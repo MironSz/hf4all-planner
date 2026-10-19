@@ -81,8 +81,9 @@ python tools/extract_cards.py --download
 ```
 
 This downloads `High_frontier4_1.6.1.vmod` (75 MB) from the Vassal module library into
-`.cache/`, checks its SHA-256, and writes 166 card images (77 patent cards x 2 sides + 6
-Crew cards x 2 factions) plus 92 graphics into `assets/gfx/`. If you already have the
+`.cache/`, checks its SHA-256, and writes 194 card images (77 patent cards x 2 sides + 14
+Module 1 cards x 2 sides (Black and Purple) + 6 Crew cards x 2 factions) plus 92 graphics
+into `assets/gfx/`. If you already have the
 module file: `python tools/extract_cards.py path/to/High_frontier4_1.6.1.vmod`. Without the
 images the game draws everything itself; *Menu → Original game graphics* switches between
 the two.
@@ -183,7 +184,7 @@ hf4all-game/
   assets/fuel-strip.png the Fuel Strip cut out of the rulebook (same file the planner uses)
   data/
     map.js              GENERATED graph: 1486 nodes, edges, Hohmann lane labels, zones
-    cards.js            the 77 core patent cards + 6 Crew cards, transcribed (strict JSON)
+    cards.js            the 77 core patent cards + 14 Module 1 cards + 6 Crew cards, transcribed (strict JSON)
     playmat.js          GENERATED positions on the original playmat graphics (Fuel Strip steps etc.)
     fuelstrip.js        GENERATED positions of the 57 steps on assets/fuel-strip.png (from the planner)
     fuelrules.js        (served by the game server, not a file) the strip's intervals and weight classes from FuelStrip
@@ -361,7 +362,7 @@ Spacecraft can never stop on them and the drawn path follows the printed curves.
        Mooncable, glitch repair, heroism vote), End turn, recent log.
      - *Mat* - not a tab: the button opens the playmat (above), as do `2` and `P`.
      - *Hand* - full cards, White/Black-Side toggle, discard.
-     - *Patents* - the six decks with the always-visible top card and Auction buttons.
+     - *Patents* - the six decks (with Module 1 also the GW/TW and Freighter decks) with the always-visible top card and Auction buttons.
      - *Players* - a stacked **VP race** with the game clock, all factions, VP breakdowns, stack locations, exploitation tracks,
        glory chits, heroism chits; "Negotiate a deal" and a Deal button per opponent.
      - *Log* - filterable (all / dice / events / current player).
@@ -517,8 +518,8 @@ Simplified or not yet implemented (candidates for the next iteration):
 
 ### Card data
 
-`data/cards.js` holds the real core-game cards, transcribed from the card faces in the
-official Vassal module: 77 patent cards (12 thrusters, 12 robonauts, 12 refineries, 12
+`data/cards.js` holds the real core-game cards and the Module 1 (Terawatt) cards,
+transcribed from the card faces in the official Vassal module: 77 patent cards (12 thrusters, 12 robonauts, 12 refineries, 12
 reactors, 12 radiators, 17 generators), both sides each, with ids = printed card numbers
 (`CT044` = CT044F / CT044R), and the 6 Crew cards (12 factions with their real privileges,
 clout, Crew thrust triangles and ISRU platforms). Glory chit values (Mercury 3, Venus /
@@ -538,6 +539,20 @@ Superlens), Nanites re-roll, Scavenging (double refuel), Arcology (no robonaut i
 zones), Power Girdle / Ionosat (permanent Powersat) and Project Valkyrie. Display-only
 for now: Mine Revival (Termite Nest), Jellybots (Solid Flame) and the "cannot support
 Bernals" restriction (Bernals are Module 2).
+
+**Module 1 cards** (`"module": "m1"`, decks `gw` and `freighter`, 7 cards each, ids `M1W156`-`M1W162` and
+`M1F163`-`M1F169`) have no White-Side: a Black-Side `b` and a Purple-Side `p`. Their *front* side - what
+a Hand card shows and an auction offers - is the Black-Side (`CardDef.front()` on the server,
+`HF.cards.front(id)` in the browser); the Alt key and "both sides" views flip Black <-> Purple. They carry
+extra fields (title bar `kind`, promotion `dome`, Freighter `load` / `pivots` / `factoryOnly`, the GW
+afterburn `abGain`, `req.reactors`, the Futures text) described in the header of `data/cards.js`. In a
+Module 1 game the two decks are created after the core decks (the core decks fall as in a core game), take
+part in the Inspiration event and in research auctions (the Patents tab and the auction dialogs list
+them). Implemented so far: they are researched like patents but enter the map only via ET production -
+a Boost is refused (1A2a) - and a player may own only one Freighter and one GW/TW card, so cannot start or
+join a research auction for another while one is in their Hand or any stack (1A4; the server's view says
+why per player and deck in `bidBlocks`; Hand-card deals that would break the limit are refused too).
+Not yet: ET production of them, Freighter movement, isotope fuel, GW thrust, promotion and Futures.
 
 ---
 

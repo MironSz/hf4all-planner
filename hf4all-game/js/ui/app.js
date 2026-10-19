@@ -633,7 +633,11 @@
     library() {
       const st = { deck: 'thruster', side: 'w' };
       const draw = (root) => {
-        const decks = HF.cards.DECKS.concat(['crew']);
+        const decks = HF.cards.ALL_DECKS.concat(['crew']);
+        // Module 1 cards have a Black-Side and a Purple-Side (no White-Side): the side chips follow the deck.
+        const sides = HF.cards.isModuleDeck(st.deck) ? ['b', 'p'] : ['w', 'b'];
+        if (!sides.includes(st.side)) st.side = sides[0];
+        const SIDE_NAME = { w: 'White-Side', b: 'Black-Side', p: 'Purple-Side' };
         let cards;
         if (st.deck === 'crew') {
           cards = HF_CARDS.crews.flatMap(c => c.sides.map((s, f) => UI.cardFull(HF.cards.stats({ crew: c.id, face: f }))));
@@ -643,7 +647,7 @@
         }
         root.querySelector('.modal-body').innerHTML = '<div class="chips">' + decks.map(d => '<button class="chip' + (st.deck === d ? ' on' : '') + '" data-d="' + d + '">' +
           HF.cards.DECK_INFO[d].name + '</button>').join('') + '<span style="flex:1"></span>' +
-          (st.deck === 'crew' ? '' : ['w', 'b'].map(s => '<button class="chip' + (st.side === s ? ' on' : '') + '" data-s="' + s + '">' + (s === 'w' ? 'White-Side' : 'Black-Side') + '</button>').join('')) +
+          (st.deck === 'crew' ? '' : sides.map(s => '<button class="chip' + (st.side === s ? ' on' : '') + '" data-s="' + s + '">' + SIDE_NAME[s] + '</button>').join('')) +
           '</div><div class="card-grid">' + cards.join('') + '</div>' +
           '<p class="hint">Card art © ION Game Design / Sierra Madre Games (from the official Vassal module). Without assets/cards the drawn cards are shown.</p>';
       };

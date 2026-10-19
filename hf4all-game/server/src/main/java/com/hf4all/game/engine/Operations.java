@@ -104,9 +104,53 @@ public final class Operations {
     }
 
     /* I2 Research auction */
+
+    /** The academia hand limit (I2a): may player {@code pi} take part in a research auction at all? */
     public static boolean canBid(GameState g, int pi) {
         Player p = g.players.get(pi);
         return p.hand.size() < 4 || StateOps.privilegeActive(g, p, "skunkworks");
+    }
+
+    /** May player {@code pi} initiate or bid in a research auction for a card of {@code deck} (I2a, 1A4)? */
+    public static boolean canBid(GameState g, int pi, String deck) {
+        return bidBlock(g, pi, deck) == null;
+    }
+
+    /** Module 1 card limit group of a patent deck (1A4): "Freighter" or "GW/TW"; null for a deck without a limit. */
+    public static String limitName(String deck) {
+        if (deck == null) return null;
+        return switch (deck) {
+            case "freighter" -> "Freighter";
+            case "gw" -> "GW/TW";
+            default -> null;
+        };
+    }
+
+    /** Does player {@code p} own a card of {@code deck}, in the Hand or in any of their stacks (1A4)? */
+    public static boolean ownsFrom(Player p, String deck) {
+        for (String id : p.hand) if (deck.equals(cards().deckOf(id))) return true;
+        for (String key : StateOps.STACKS) {
+            Stack s = p.stacks.get(key);
+            if (s == null) continue;
+            for (CardInst c : s.cards) if (c.crew == null && deck.equals(cards().deckOf(c.id))) return true;
+        }
+        return false;
+    }
+
+    /** The 1A4 card limit: owning a Freighter (GW/TW) card bars a player from auctions for another one. */
+    private static boolean limitReached(Player p, String deck) {
+        return limitName(deck) != null && ownsFrom(p, deck);
+    }
+
+    /**
+     * Why player {@code pi} may not initiate or bid in a research auction for a card of {@code deck}
+     * (short, for the view), or null when they may: the academia hand limit (I2a) and, with Module 1,
+     * the one-Freighter / one-GW/TW card limit (1A4).
+     */
+    public static String bidBlock(GameState g, int pi, String deck) {
+        if (!canBid(g, pi)) return "Academia hand limit (I2a): 4+ Hand cards";
+        if (limitReached(g.players.get(pi), deck)) return "Already owns a " + limitName(deck) + " card (1A4)";
+        return null;
     }
 
     public static void startAuction(GameState g, String deck) {
@@ -114,10 +158,11 @@ public final class Operations {
         Player p = me(g);
         check(canBid(g, p.idx), "Academia hand limit: you hold 4+ cards (I2a). Discard first.");
         check(g.decks.get(deck) != null && !g.decks.get(deck).isEmpty(), "That deck is empty.");
+        check(!limitReached(p, deck), "You already own a " + limitName(deck) + " card (in your Hand or a stack): you may not start a research auction for another (1A4).");
         String card = g.decks.get(deck).get(0);
         g.pending = Pending.auction(deck, card, p.idx);
         g.turn.op = "auction";
-        Dice.log(g, p.name + " opens a Research Auction for " + cards().def(card).w.name + ".");
+        Dice.log(g, p.name + " opens a Research Auction for " + cards().def(card).front().name + ".");
     }
 
     /** bids: player index -> bid (absent = not bidding). tieWinner: picked by the initiator when needed. */
@@ -133,6 +178,7 @@ public final class Operations {
             if (v == null || v.isNaN()) continue;
             check(pi >= 0 && pi < g.players.size(), "No such player.");
             check(canBid(g, pi), g.players.get(pi).name + " exceeds the academia hand limit and cannot bid.");
+            check(!limitReached(g.players.get(pi), pd.deck), g.players.get(pi).name + " already owns a " + limitName(pd.deck) + " card and cannot take part in this research auction (1A4).");
             check(v >= 0 && v <= g.players.get(pi).aquas, g.players.get(pi).name + " cannot bid " + Fmt.js(v) + " Aquas.");
             valid.put(pi, (int) Math.floor(v));
         }
@@ -159,10 +205,10 @@ public final class Operations {
         g.decks.get(pd.deck).remove(0);
         w.hand.add(pd.card);
         CardDb.CardDef def = cards().def(pd.card);
-        Dice.log(g, w.name + " wins " + def.w.name + " for " + high + " Aqua" + (high == 1 ? "" : "s") +
+        Dice.log(g, w.name + " wins " + def.front().name + " for " + high + " Aqua" + (high == 1 ? "" : "s") +
                 (winner != init ? " (paid to " + g.players.get(init).name + ")" : "") + ".", winner, "good");
         // I2g bonus supports
-        CardDb.Req req = def.w.req;
+        CardDb.Req req = def.front().req;
         List<String> bonus = new ArrayList<>();
         if (req != null && req.gen != null && !req.gen.isEmpty()) bonus.add("generator");
         if (req != null && req.reactor != null && !req.reactor.isEmpty()) bonus.add("reactor");
@@ -171,7 +217,7 @@ public final class Operations {
             if (!g.decks.get(d).isEmpty()) {
                 String id = g.decks.get(d).remove(0);
                 w.hand.add(id);
-                Dice.log(g, w.name + " also takes the bonus support " + cards().def(id).w.name + " (I2g).", winner, null);
+                Dice.log(g, w.name + " also takes the bonus support " + cards().def(id).front().name + " (I2g).", winner, null);
             }
         }
         g.pending = null;
@@ -186,7 +232,7 @@ public final class Operations {
         String id = p.hand.remove(handIdx);
         g.decks.get(cards().deckOf(id)).add(id);
         p.aquas += 3;
-        Dice.log(g, p.name + " sells " + cards().def(id).w.name + " on the Free Market for 3 Aquas.");
+        Dice.log(g, p.name + " sells " + cards().def(id).front().name + " on the Free Market for 3 Aquas.");
         done(g, "freeMarket");
     }
 
@@ -225,12 +271,19 @@ public final class Operations {
         public BoostItem(int handIdx, String orient) { this.handIdx = handIdx; this.orient = orient; }
     }
 
+    /** Freighter and GW/TW cards are researched like patents but enter the map only via ET production (1A2a). */
+    public static boolean entersViaEt(String cardId) {
+        return limitName(cards().deckOf(cardId)) != null;
+    }
+
     public static int boostCost(GameState g, List<BoostItem> items) {
         Player p = me(g);
         int sum = 0;
         for (BoostItem it : items) {
             check(it.handIdx >= 0 && it.handIdx < p.hand.size(), "No such Hand card.");
-            CardStats s = Cards.sideStats(p.hand.get(it.handIdx), "w");
+            String id = p.hand.get(it.handIdx);
+            check(!entersViaEt(id), cards().def(id).front().name + " is a " + limitName(cards().deckOf(id)) + " card: it enters the map only via ET production, never by Boost (1A2a).");
+            CardStats s = Cards.sideStats(id, "w");
             sum += "radiator".equals(s.deck) && "light".equals(it.orient) ? s.light.mass : s.massOr0();
         }
         return sum;
@@ -251,7 +304,7 @@ public final class Operations {
             CardInst inst = CardInst.patent(id, "w", newUid(g));
             if ("radiator".equals(cards().deckOf(id))) inst.orient = "light".equals(it.orient) ? "light" : "heavy";
             p.stacks.leo.cards.add(inst);
-            names.add(cards().def(id).w.name);
+            names.add(cards().def(id).front().name);
         }
         Dice.log(g, p.name + " boosts " + String.join(", ", names) + " to LEO for " + cost + " Aquas.");
         for (Player o : g.players) {

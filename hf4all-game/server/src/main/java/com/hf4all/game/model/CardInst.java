@@ -1,8 +1,9 @@
 package com.hf4all.game.model;
 
 /**
- * A card in a stack. Patents: {@code {id, side: 'w'|'b', uid, orient?}}
- * (orient only for radiators). The Crew: {@code {id: 'crew', crew, face, glory, uid}}.
+ * A card in a stack. Patents: {@code {id, side: 'w'|'b'|'p', uid, orient?}}
+ * (orient only for radiators; 'p' = Purple-Side, Module 1 cards only, which have no 'w').
+ * The Crew: {@code {id: 'crew', crew, face, glory, uid}}.
  */
 public final class CardInst {
     public String id;

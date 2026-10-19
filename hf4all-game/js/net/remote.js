@@ -32,7 +32,18 @@
 
   HF.ops = Object.assign(cmds('ops', ['income', 'startAuction', 'resolveAuction', 'sellHand', 'sellBlack', 'boost', 'refuel',
     'prospect', 'industrialize', 'etProduce', 'deliver', 'mineRevival']), {
-    canBid: (G, pi) => G.players[pi].hand.length < 4 || HF.state.privilegeActive(G, G.players[pi], 'skunkworks'),
+    /**
+     * Why player pi may not initiate or bid in a research auction for a card of `deck`, or null: the
+     * academia hand limit (I2a) and, with Module 1, the one-Freighter / one-GW/TW card limit (1A4),
+     * as the server worked it out with the state (view.bidBlocks).
+     */
+    bidBlock(G, pi, deck) {
+      const bb = (V().bidBlocks || [])[pi];
+      if (bb) return bb[deck] || null;
+      return HF.ops.canBid(G, pi) ? null : 'Academia hand limit (I2a): 4+ Hand cards';
+    },
+    /** May pi take part in an auction for `deck`? Without a deck: only the academia hand limit (I2a). */
+    canBid: (G, pi, deck) => deck ? !HF.ops.bidBlock(G, pi, deck) : (G.players[pi].hand.length < 4 || HF.state.privilegeActive(G, G.players[pi], 'skunkworks')),
     /** Stock price of a Black-Side card in one of the current player's stacks in LEO (I3b), or null. */
     blackSalePrice(G, card) {
       const p = G.players[G.current];

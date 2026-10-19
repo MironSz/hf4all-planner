@@ -620,6 +620,6 @@ public final class Actions {
         check(handIdx >= 0 && handIdx < p.hand.size(), "No such Hand card.");
         String id = p.hand.remove(handIdx);
         g.decks.get(GameData().cards.deckOf(id)).add(id);
-        Dice.log(g, p.name + " discards " + GameData().cards.def(id).w.name + " to the bottom of its deck.");
+        Dice.log(g, p.name + " discards " + GameData().cards.def(id).front().name + " to the bottom of its deck.");
     }
 }

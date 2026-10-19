@@ -1,6 +1,5 @@
 package com.hf4all.game.engine;
 
-import com.hf4all.game.data.CardDb;
 import com.hf4all.game.data.GameData;
 import com.hf4all.game.data.GameMap;
 import com.hf4all.game.data.Rules;
@@ -103,9 +102,9 @@ public final class Events {
         String season = StateOps.season(g);
         List<Integer> order = StateOps.order(g);
         if (v <= 2) {
-            for (String d : CardDb.DECKS) {
+            for (String d : StateOps.patentDecks(g)) {
                 List<String> deck = g.decks.get(d);
-                if (!deck.isEmpty()) deck.add(deck.remove(0));
+                if (deck != null && !deck.isEmpty()) deck.add(deck.remove(0));
             }
             Dice.log(g, "Event: Inspiration - the top card of every patent deck goes to the bottom.", null, "event");
             g.lastEvent = new GameState.EventInfo(v, "Inspiration", "The top card of each patent deck was put on the bottom.");
@@ -242,7 +241,7 @@ public final class Events {
         check(handIdx >= 0 && handIdx < p.hand.size(), "Choose a Hand card.");
         String id = p.hand.remove(handIdx);
         g.decks.get(GameData.get().cards.deckOf(id)).add(id);
-        Dice.log(g, p.name + " loses " + GameData.get().cards.def(id).w.name + " to budget cuts.", p.idx, null);
+        Dice.log(g, p.name + " loses " + GameData.get().cards.def(id).front().name + " to budget cuts.", p.idx, null);
         pd.queue.remove(0);
         if (pd.queue.isEmpty()) g.pending = null;
     }

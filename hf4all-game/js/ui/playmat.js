@@ -120,7 +120,7 @@
       if (!box) return;
       const G = HF.app.G;
       let s, status = null;
-      if (t.dataset.hi != null) s = HF.cards.sideStats(G.players[+t.dataset.p].hand[+t.dataset.hi], HF.app.ui.handBlack ? 'b' : 'w');
+      if (t.dataset.hi != null) { const hid = G.players[+t.dataset.p].hand[+t.dataset.hi]; s = HF.app.ui.handBlack ? HF.cards.back(hid) : HF.cards.front(hid); }
       else {
         const p = G.players[+t.dataset.p];
         const st = p.stacks[t.dataset.key];
@@ -227,7 +227,7 @@
       const black = HF.app.ui.handBlack;
       const av = UI.panels.opAvailability(G);
       const body = p.hand.map((id, i) => {
-        const s = HF.cards.sideStats(id, black ? 'b' : 'w');
+        const s = black ? HF.cards.back(id) : HF.cards.front(id);
         const art = UI.artSrc(s);
         const info = HF.cards.DECK_INFO[s.deck];
         return '<div class="pc hand has-alt' + (dnd ? ' dnd-hand' : '') + '"' + (dnd ? ' draggable="true"' : '') + ' data-pm="hand" data-p="' + p.idx + '" data-hi="' + i + '" style="--deck:' + info.color + '">' +
@@ -237,7 +237,7 @@
       return '<section class="pm-slot hand' + (dnd ? ' dnd-zone' : '') + '" data-key="hand" style="--flex:' + g.flex + ';--ov:' + (p.hand.length > 5 ? 0.86 : 0.8) + '">' +
         '<div class="slot-main">' + PM.slotBg('hand', false) + '<div class="slot-body" style="width:' + g.body + ';padding-top:' + g.pad + '">' + body + '</div></div>' +
         '<div class="pm-foot"><span>' + p.hand.length + ' card' + (p.hand.length === 1 ? '' : 's') + (locked ? ' · <span class="warn" data-tip="Academia hand limit (I2a)">auction-locked</span>' : '') + '</span>' +
-        '<label class="toggle small"><input type="checkbox" data-pm="black" ' + (black ? 'checked' : '') + '> Black-Sides</label></div>' +
+        '<label class="toggle small"><input type="checkbox" data-pm="black" ' + (black ? 'checked' : '') + '> ' + (p.hand.some(id => HF.cards.def(id).module) ? 'Other sides' : 'Black-Sides') + '</label></div>' +
         (dnd ? '<div class="pm-targets">' +
           '<div class="pm-target dnd-zone" data-key="sell" data-tip="' + esc(av.freeMarket.ok ? 'Drop a Hand card: sell it for 3 Aquas (Free Market, your Operation)' : av.freeMarket.why || 'Operation already used') + '">💱 Sell 3</div>' +
           '<div class="pm-target dnd-zone" data-key="discard" data-tip="Drop a Hand card: discard it to the bottom of its deck (G6, free action)">🗑 Discard</div></div>' : '') +
@@ -281,20 +281,21 @@
       const G = App.G;
       const p = G.players[pi];
       const id = p.hand[i];
-      const w = HF.cards.sideStats(id, 'w'), b = HF.cards.sideStats(id, 'b');
+      const w = HF.cards.front(id), b = HF.cards.back(id);
       const mine = pi === G.current && !G.move && !G.pending && !G.gameOver;
       const av = UI.panels.opAvailability(G);
       const buttons = [{ label: 'Close' }];
       if (mine) {
         buttons.unshift({ label: '🗑 Discard (G6)', kind: 'danger', onClick: c => { c(); App.act(g => HF.actions.discardHand(g, i)); } });
         buttons.unshift({ label: '💱 Sell for 3 Aquas', disabled: !av.freeMarket.ok, onClick: c => { c(); App.act(g => HF.ops.sellHand(g, i)); } });
-        buttons.unshift({ label: '🚀 Boost to LEO…', kind: 'primary', disabled: !av.boost.ok, onClick: c => { c(); UI.dialogs.op_boost([i]); } });
+        buttons.unshift({ label: '🚀 Boost to LEO…', kind: 'primary', disabled: !av.boost.ok || HF.cards.entersViaEt(id), onClick: c => { c(); UI.dialogs.op_boost([i]); } });
       }
       UI.modal({
         title: esc(w.name), wide: true, buttons,
         body: '<div class="card-pair">' + UI.cardFull(w) + UI.cardFull(b) + '</div>' +
           '<p class="hint">' + esc(p.name) + '’s Hand. Boost costs Aquas equal to the White-Side Mass (I4) and is your Operation; selling on the Free Market (I3) also uses the Operation; ' +
-          'discarding (G6) is a free action.' + (mine && !av.boost.ok ? ' Boost: ' + esc(av.boost.why || '') : '') + '</p>'
+          'discarding (G6) is a free action.' + (mine && !av.boost.ok ? ' Boost: ' + esc(av.boost.why || '') : '') +
+          (mine && HF.cards.entersViaEt(id) ? ' This card enters the map only via ET production, not by Boost (1A2a).' : '') + '</p>'
       });
     },
 

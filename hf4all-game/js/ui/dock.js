@@ -134,9 +134,9 @@
       h += '<section class="dock-hand" data-d="hand" data-tip="Hand cards (open information). Click to open the Hand tab.">' +
         '<div class="dk-h">Hand <span class="muted">' + p.hand.length + (p.hand.length >= 4 && !S.privilegeActive(G, p, 'skunkworks') ? ' · auction-locked' : '') + '</span></div><div class="fan">' +
         p.hand.slice(0, 8).map((id, i) => {
-          const s = HF.cards.sideStats(id, 'w');
+          const s = HF.cards.front(id);
           const art = UI.artSrc(s);
-          const b = HF.cards.sideStats(id, 'b');
+          const b = HF.cards.back(id);
           const bart = UI.artSrc(b);
           return '<div class="fan-card has-alt" style="--i:' + i + ';--n:' + Math.min(8, p.hand.length) + '" data-tip="' + esc(UI.artTip(s) + '<b>' + esc(s.name) + '</b>') + '">' +
             (art ? '<img class="front-side" src="' + art + '" alt="" draggable="false" onerror="this.remove()">' : '<span class="front-side">' + esc(s.name) + '</span>') +
@@ -260,8 +260,11 @@
       const p = G.players[G.current];
       if (src.hand) {
         const id = p.hand[src.i];
-        const name = esc(HF.cards.def(id).w.name);
-        if (to === 'leo') return UI.dialogs.op_boost([src.i]);
+        const name = esc(HF.cards.front(id).name);
+        if (to === 'leo') {
+          if (HF.cards.entersViaEt(id)) return UI.toast(HF.cards.front(id).name + ' enters the map only via ET production, not by Boost (1A2a).', 'bad');
+          return UI.dialogs.op_boost([src.i]);
+        }
         if (to === 'sell') return UI.confirm('Free Market (I3)', '<p>Sell <b>' + name + '</b> for 3 Aquas? This is your Operation for the turn.</p>', 'Sell', () => App.act(g => HF.ops.sellHand(g, src.i)));
         if (to === 'discard') return UI.confirm('Discard (G6)', '<p>Discard <b>' + name + '</b> to the bottom of its deck (free action)?</p>', 'Discard', () => App.act(g => A.discardHand(g, src.i)), 'danger');
         return;

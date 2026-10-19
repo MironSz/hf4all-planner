@@ -28,8 +28,16 @@ public final class CardStats {
     public Integer therms;
     public CardDb.Light light;
     public String cardId;
+    /** The side these stats are of: "w", "b" or "p" (a module card's Hand side "w" is "b"). */
     public String sideKey;
     public String orient;
+    // Module 1 cards
+    /** The expansion module of the card ("m1"); null for a core card. */
+    public String module;
+    public String kind;
+    public CardDb.Dome dome;
+    public CardDb.Freighter freighter;
+    public String future;
     // Crew only
     public Boolean human;
     public String faction;
@@ -83,4 +91,21 @@ public final class CardStats {
     }
 
     public int reqTherms() { return req == null || req.therms == null ? 0 : req.therms; }
+
+    /** Reactor supports the card needs (1 unless the card says otherwise, 1C3a). */
+    public int reqReactors() { return req == null || req.reactors == null ? 1 : req.reactors; }
+
+    /** A GW Thruster's afterburn "+X" thrust (0 for no afterburn). */
+    public int abGain() { return thrust == null || thrust.abGain == null ? 0 : thrust.abGain; }
+
+    public boolean isFreighter() { return freighter != null; }
+
+    /** A Freighter's Load-limit (1B3a); 0 for a card that is not a Freighter. */
+    public int freighterLoad() { return freighter == null ? 0 : freighter.load; }
+
+    /** A Freighter's Bonus Pivots. */
+    public int freighterPivots() { return freighter == null ? 0 : freighter.pivots; }
+
+    /** "Factory loading only": the Freighter receives Cargo only at a Factory. */
+    public boolean factoryOnly() { return freighter != null && Boolean.TRUE.equals(freighter.factoryOnly); }
 }

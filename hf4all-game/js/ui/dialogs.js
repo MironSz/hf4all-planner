@@ -512,12 +512,18 @@
 
     op_auction() {
       const g = G();
-      // One row of patent decks, one of the three support decks.
-      const row = decks => '<div class="card-grid deck-row">' + decks.filter(d => g.decks[d].length).map(d =>
-        '<div class="deck-col pick" data-deck="' + d + '">' + UI.cardFull(HF.cards.sideStats(g.decks[d][0], 'w'), { footer: '<div class="card-actions"><button class="btn xs primary" data-deck="' + d + '">Auction this</button></div>' }) + '</div>').join('') + '</div>';
+      // One row of patent decks, one of the three support decks, one of the Module 1 decks when in play.
+      // A deck the player may not auction for (1A4: they already own its card) shows why instead of a button.
+      const row = decks => '<div class="card-grid deck-row">' + decks.filter(d => (g.decks[d] || []).length).map(d => {
+        const why = O.bidBlock(g, g.current, d);
+        return '<div class="deck-col pick" data-deck="' + d + '">' + UI.cardFull(HF.cards.front(g.decks[d][0]), { footer: '<div class="card-actions">' +
+          (why ? '<span class="muted small">' + esc(why) + '</span>' : '') +
+          '<button class="btn xs primary" data-deck="' + d + '"' + (why ? ' disabled' : '') + '>Auction this</button></div>' }) + '</div>';
+      }).join('') + '</div>';
+      const moduleDecks = HF.cards.decksIn(g).filter(d => HF.cards.isModuleDeck(d));
       UI.modal({
         title: 'Research auction (I2): choose a deck', wide: true,
-        body: row(['thruster', 'robonaut', 'refinery']) + row(['generator', 'reactor', 'radiator']),
+        body: row(['thruster', 'robonaut', 'refinery']) + row(['generator', 'reactor', 'radiator']) + (moduleDecks.length ? row(moduleDecks) : ''),
         onMount(root, close) {
           root.addEventListener('click', e => {
             const b = e.target.closest('button[data-deck]');
@@ -535,15 +541,16 @@
       const seq = order.slice(start).concat(order.slice(0, start));
       const rows = seq.map(pi => {
         const p = g.players[pi];
-        const ok = O.canBid(g, pi);
+        const why = O.bidBlock(g, pi, pd.deck);
+        const ok = !why;
         return '<tr><td>' + UI.pname(p) + (pi === pd.initiator ? ' <span class="tag">initiator</span>' : '') +
           (S.privilegeActive(g, p, 'marketeer') ? ' <span class="tag" data-tip="Marketeer wins ties">marketeer</span>' : '') + '</td>' +
           '<td>' + p.aquas + '</td><td>' + (ok ? '<input type="number" class="bid" data-p="' + pi + '" min="0" max="' + p.aquas + '" placeholder="' + (pi === pd.initiator ? '0+' : 'pass') + '"' + (pi === pd.initiator ? ' value="0"' : '') + '>' :
-          '<span class="muted" data-tip="Academia hand limit (4+ cards)">cannot bid</span>') + '</td></tr>';
+          '<span class="muted" data-tip="' + esc(why) + '">cannot bid</span>') + '</td></tr>';
       }).join('');
       UI.modal({
         title: '🔨 Research auction', wide: true, dismissable: false,
-        body: '<div class="auction"><div>' + UI.auction.lotHtml(g, pd, '<button class="btn xs" data-detail>See Black-Side</button>') + '</div><div>' +
+        body: '<div class="auction"><div>' + UI.auction.lotHtml(g, pd, '<button class="btn xs" data-detail>' + UI.auction.seeLabel(pd.card) + '</button>') + '</div><div>' +
           '<p>Bid in Aquas, going around the table starting with the initiator; continue until nobody raises. Enter each player’s <b>final</b> bid (empty = pass).</p>' +
           '<table class="bids"><tr><th>Player</th><th>Aquas</th><th>Final bid</th></tr>' + rows + '</table>' +
           '<div class="form-row tie-row"><label>If tied (initiator chooses)</label><select class="tie">' + seq.map(pi => '<option value="' + pi + '">' + esc(g.players[pi].name) + '</option>').join('') + '</select></div>' +
@@ -562,7 +569,7 @@
     op_freeMarket() {
       const g = G();
       const p = me();
-      const hand = p.hand.map((id, i) => '<div class="fm-item">' + UI.cardFull(HF.cards.sideStats(id, 'w'), { footer: '<div class="card-actions"><button class="btn xs primary" data-hand="' + i + '">Sell for 3</button></div>' }) + '</div>').join('');
+      const hand = p.hand.map((id, i) => '<div class="fm-item">' + UI.cardFull(HF.cards.front(id), { footer: '<div class="card-actions"><button class="btn xs primary" data-hand="' + i + '">Sell for 3</button></div>' }) + '</div>').join('');
       const black = [];
       S.ownStackKeysAt(p, HF_RULES.LEO).forEach(k => p.stacks[k].cards.forEach((c, i) => {
         const price = O.blackSalePrice(g, c);
@@ -591,9 +598,12 @@
         title: '🚀 Boost to LEO (I4)', wide: true,
         body: '<p>Pay Aquas equal to the total Mass of the White-Side cards you launch. You have <b>' + p.aquas + '</b> Aquas.</p>' +
           '<div class="boost-list">' + p.hand.map((id, i) => {
-            const s = HF.cards.sideStats(id, 'w');
-            return '<label class="boost-row"><input type="checkbox" class="b-c" value="' + i + '"' + (pre && pre.includes(i) ? ' checked' : '') + '> ' +
-              '<span class="mc-mass">' + s.mass + '</span> <b>' + esc(s.name) + '</b> <span class="muted">' + HF.cards.DECK_INFO[s.deck].name + '</span>' +
+            const s = HF.cards.front(id);
+            // Freighter and GW/TW cards enter the map only via ET production (1A2a); the server refuses a Boost.
+            const noEt = HF.cards.entersViaEt(id);
+            return '<label class="boost-row' + (noEt ? ' off' : '') + '"' + (noEt ? ' data-tip="Freighter and GW/TW cards enter the map only via ET production (1A2a)"' : '') +
+              '><input type="checkbox" class="b-c" value="' + i + '"' + (noEt ? ' disabled' : (pre && pre.includes(i) ? ' checked' : '')) + '> ' +
+              '<span class="mc-mass">' + s.mass + '</span> <b>' + esc(s.name) + '</b> <span class="muted">' + HF.cards.DECK_INFO[s.deck].name + (noEt ? ' · ET production only (1A2a)' : '') + '</span>' +
               (s.deck === 'radiator' ? ' <select class="b-o" data-i="' + i + '"><option value="heavy">heavy (' + s.mass + 'M, ❄' + s.therms + ')</option><option value="light">light (' + s.light.mass + 'M, ❄' + s.light.therms + ')</option></select>' : '') + '</label>';
           }).join('') + '</div><p class="boost-total"></p>',
         buttons: [{ label: 'Cancel' }, { label: 'Boost', kind: 'primary', id: 'boost-go', onClick: (c, w) => {
@@ -810,7 +820,7 @@
       UI.modal({
         title: '✂ Budget cuts: ' + esc(p.name), wide: true, dismissable: false,
         body: '<p>' + UI.pname(p) + ' must discard one Hand card of their choice to the bottom of its deck (K2f).</p><div class="card-grid">' +
-          p.hand.map((id, i) => UI.cardFull(HF.cards.sideStats(id, 'w'), { footer: '<div class="card-actions"><button class="btn xs danger" data-i="' + i + '">Discard this</button></div>' })).join('') + '</div>',
+          p.hand.map((id, i) => UI.cardFull(HF.cards.front(id), { footer: '<div class="card-actions"><button class="btn xs danger" data-i="' + i + '">Discard this</button></div>' })).join('') + '</div>',
         onMount(root, close) {
           root.addEventListener('click', e => {
             const b = e.target.closest('button[data-i]');

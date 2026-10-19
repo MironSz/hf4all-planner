@@ -141,7 +141,7 @@ public final class Rpc {
         cmd("ops.etProduce", (g, a) -> { Operations.etProduce(g, a.str(0), a.integer(1, -1), a.str(2), a.str(3), a.str(4)); return null; });
         cmd("ops.deliver", (g, a) -> { Operations.deliver(g, a.integer(0, -1)); return null; });
         cmd("ops.mineRevival", (g, a) -> { Operations.mineRevival(g, a.integer(0, -1), a.strList(1)); return null; });
-        query("ops.canBid", (g, a) -> Operations.canBid(g, a.integer(0, -1)));
+        query("ops.canBid", (g, a) -> a.has(1) ? Operations.canBid(g, a.integer(0, -1), a.str(1)) : Operations.canBid(g, a.integer(0, -1)));
         query("ops.boostCost", (g, a) -> Operations.boostCost(g, boostItems(a.arr(0))));
         query("ops.refuelOptions", (g, a) -> Operations.refuelOptions(g));
         query("ops.prospectOptions", (g, a) -> Operations.prospectOptions(g));

@@ -51,7 +51,7 @@
           h += '<div class="ng-cards">' + a.hand.map((id, i) => {
             const lock = N.tradeLock(g, id);
             return '<label class="chk' + (lock ? ' off' : '') + '"><input type="checkbox" class="ng-h" value="' + i + '"' + (lock ? ' disabled' : '') + '> ' +
-              UI.cardMini({ id, side: 'w' }) +
+              UI.cardMini({ id, side: HF.cards.frontKey(id) }) +
               (lock ? '<span class="tag" data-tip="' + esc('Traded from ' + g.players[lock.owner].name + '’s Hand: locked until the start of their next Turn (N2a)') + '">🔒 ' + esc(g.players[lock.owner].name) + '</span>' : '') + '</label>';
           }).join('') + '</div><div class="ng-line"><button class="btn sm primary" data-ng="hand"' + dis + '>Give selected to ' + esc(b.name) + ' ▸</button>' +
             '<span class="muted small">' + esc(b.name) + ' holds ' + HF.plural(after, 'card') + (after >= 3 ? ' - 4 or more block research auctions (I2a)' : '') + '</span></div>';

@@ -43,7 +43,8 @@ public final class Cards {
 
     public static CardStats sideStats(String id, String side) {
         CardDb.CardDef d = db().def(id);
-        CardDb.CardSide s = "b".equals(side) ? d.b : d.w;
+        CardDb.CardSide s = d.side(side);
+        if (s == null) throw new IllegalArgumentException("Card " + id + " has no side " + side + ".");
         CardStats c = new CardStats();
         c.name = s.name;
         c.mass = s.mass;
@@ -61,9 +62,14 @@ public final class Cards {
         c.text = s.text;
         c.therms = s.therms;
         c.light = s.light;
+        c.kind = s.kind;
+        c.dome = s.dome;
+        c.freighter = s.freighter;
+        c.future = s.future;
+        c.module = d.module;
         c.deck = db().deckOf(id);
         c.cardId = id;
-        c.sideKey = side;
+        c.sideKey = d.sideKey(side);
         return c;
     }
 

@@ -16,7 +16,7 @@
   const Auc = {
     /** Decks whose top card the winner also takes (I2g): one per support the card needs. */
     bonusDecks(cardId) {
-      const req = HF.cards.def(cardId).w.req || {};
+      const req = HF.cards.front(cardId).req || {};
       const out = [];
       if (req.gen && req.gen.length) out.push('generator');
       if (req.reactor && req.reactor.length) out.push('reactor');
@@ -24,19 +24,22 @@
       return out;
     },
 
+    /** Label of the button that shows the card's other side(s): a module card has no White/Black pair. */
+    seeLabel(cardId) { return HF.cards.def(cardId).module ? 'See both sides' : 'See Black-Side'; },
+
     /**
      * Everything the auction is for: the patent and, below it, the bonus supports
      * the winner also takes (I2g) - the top cards of those decks, which are open (I2f).
      */
     lotHtml(g, pd, buttons) {
       const bonus = Auc.bonusDecks(pd.card);
-      let h = '<div class="auc-lot">' + UI.cardFull(HF.cards.sideStats(pd.card, 'w')) + (buttons || '');
+      let h = '<div class="auc-lot">' + UI.cardFull(HF.cards.front(pd.card)) + (buttons || '');
       if (bonus.length) {
         h += '<div class="auc-bonus-h">+ Bonus supports (I2g): the winner also takes</div><div class="auc-bonus-cards">' + bonus.map(d => {
           const top = (g.decks[d] || [])[0];
           const name = HF.cards.DECK_INFO[d].name;
           if (!top) return '<div class="auc-bonus-none muted small">' + esc(name) + ' deck empty: no bonus</div>';
-          const s = HF.cards.sideStats(top, 'w');
+          const s = HF.cards.front(top);
           return '<div class="auc-bonus-item" data-tip="' + esc(UI.artTip(s) + '<b>' + esc(s.name) + '</b> - top of the ' + name + ' deck') + '">' +
             UI.cardFull(s) + '<div class="muted small">top ' + esc(name.toLowerCase().replace(/s$/, '')) + '</div></div>';
         }).join('') + '</div>';
@@ -51,8 +54,7 @@
       const order = S.order(g);
       const start = order.indexOf(pd.initiator);
       const ring = order.slice(start).concat(order.slice(0, start));
-      const seq = ring.filter(pi => O.canBid(g, pi));
-      const def = HF.cards.def(pd.card);
+      const seq = ring.filter(pi => O.canBid(g, pi, pd.deck));
       let st = { bids: {}, passed: {}, acted: {}, turn: 0, high: -1, log: [], tie: null };
       const undo = [];
       const P = pi => g.players[pi];
@@ -104,7 +106,7 @@
         const cur = seq[st.turn];
         const fin = done();
         const w = fin ? winner() : null;
-        let h = '<div class="auction live-auc"><div class="la-card">' + Auc.lotHtml(g, pd, '<button class="btn xs" data-a="black">See Black-Side</button>') +
+        let h = '<div class="auction live-auc"><div class="la-card">' + Auc.lotHtml(g, pd, '<button class="btn xs" data-a="black">' + Auc.seeLabel(pd.card) + '</button>') +
           '</div><div class="la-main">';
         h += '<div class="la-high">' + (st.high < 0 ? '<span class="muted">No bids yet - ' + esc(P(pd.initiator).name) + ' (initiator) opens, 0 or more.</span>' :
           'High bid <b class="la-amt">' + st.high + '</b> <i class="aqua"></i> · ' + leaders().map(pi => UI.pname(P(pi))).join(' · ')) + '</div>';
@@ -114,7 +116,7 @@
           const isCur = can && !fin && pi === cur;
           const bid = st.bids[pi];
           let status = '';
-          if (!can) status = '<span class="muted small" data-tip="Academia hand limit (I2a): 4+ Hand cards">cannot bid</span>';
+          if (!can) status = '<span class="muted small" data-tip="' + esc(O.bidBlock(g, pi, pd.deck) || 'cannot bid') + '">cannot bid</span>';
           else if (st.passed[pi]) status = '<span class="muted small">' + (bid === st.high ? 'stands' : 'passed') + '</span>';
           else if (fin) status = '';
           else if (isCur) status = '<span class="la-turn">to act</span>';
@@ -169,7 +171,7 @@
       };
 
       UI.modal({
-        title: '🔨 Research auction · ' + esc(def.w.name), wide: true, dismissable: false, cls: 'live',
+        title: '🔨 Research auction · ' + esc(HF.cards.front(pd.card).name), wide: true, dismissable: false, cls: 'live',
         body: '',
         buttons: [
           { label: 'Enter final bids instead…', kind: 'ghost', onClick: c => { c(); UI.dialogs.auctionPending(); } },

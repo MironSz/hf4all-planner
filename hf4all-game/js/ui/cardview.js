@@ -8,6 +8,8 @@
   const GEN = { electric: ['⚡E', 'Electric generator'], pulsed: ['⚡P', 'Pulsed generator'] };
   const RCT = { stationary: ['☢S', 'Stationary reactor'], burst: ['☢B', 'Burst-plasma reactor'], exotic: ['☢X', 'Exotic reactor'] };
 
+  const SIDE_NAME = { w: 'White-Side', b: 'Black-Side', p: 'Purple-Side' };
+
   UI.thrustSvg = function (t, size) {
     if (!t) return '';
     size = size || 64;
@@ -15,12 +17,12 @@
     const h = size * 0.86;
     return '<svg class="thrust-tri" width="' + size + '" height="' + (h + 6) + '" viewBox="0 0 100 92" data-tip="' +
       esc('Thrust triangle: base thrust ' + t.t + ', fuel consumption ' + HF.fmtNum(t.f) + ' steps/burn, ' + HF.cards.gradeName(t.g) + ' grade' +
-        (t.ab ? '. Afterburn: +1 thrust for ' + t.ab + ' fuel steps' : '') + (t.push ? '. Pushable (+1 with a Powersat)' : '') +
+        (t.ab ? (t.abGain ? '. Afterburn: +' + t.abGain + ' thrust for ' + t.ab + ' fuel step' + (t.ab > 1 ? 's' : '') : '. Afterburn: +1 thrust for ' + t.ab + ' fuel steps') : '') + (t.push ? '. Pushable (+1 with a Powersat)' : '') +
         (t.pivots ? '. ' + t.pivots + ' Bonus Pivot' : '')) + '">' +
       '<polygon points="50,4 97,88 3,88" fill="' + col + '" stroke="#111" stroke-width="3"/>' +
       '<text x="30" y="76" class="tt-num">' + t.t + '</text>' +
       '<text x="70" y="76" class="tt-num">' + HF.fmtNum(t.f) + '</text>' +
-      (t.ab ? '<circle cx="50" cy="22" r="11" fill="#ff7a1a" stroke="#111" stroke-width="2"/><text x="50" y="27" class="tt-ab">' + t.ab + '</text>' : '') +
+      (t.ab ? '<circle cx="50" cy="22" r="' + (t.abGain ? 13 : 11) + '" fill="#ff7a1a" stroke="#111" stroke-width="2"/><text x="50" y="27" class="tt-ab' + (t.abGain ? ' gain' : '') + '">' + (t.abGain ? '+' + t.abGain : t.ab) + '</text>' : '') +
       (t.push ? '<text x="50" y="58" class="tt-push">⇉</text>' : '<circle cx="50" cy="56" r="3" fill="#111"/>') +
       (t.pivots ? '<text x="88" y="24" class="tt-piv">✦</text>' : '') +
       '</svg>';
@@ -30,9 +32,29 @@
     if (!req) return '';
     const out = [];
     if (req.gen && req.gen.length) out.push('<span class="badge gen" data-tip="Needs ' + req.gen.map(g => GEN[g][1]).join(' or ') + '">' + req.gen.map(g => GEN[g][0]).join('/') + '</span>');
-    if (req.reactor && req.reactor.length) out.push('<span class="badge rct" data-tip="Needs ' + req.reactor.map(g => RCT[g][1]).join(' or ') + '">' + req.reactor.map(g => RCT[g][0]).join('/') + '</span>');
+    if (req.reactor && req.reactor.length) {
+      // Module 1: some cards need several reactor supports (req.reactors), each of any listed subtype (1C3a).
+      const n = req.reactors || 1;
+      out.push('<span class="badge rct" data-tip="Needs ' + (n > 1 ? n + ' reactors, each ' : '') + req.reactor.map(g => RCT[g][1]).join(' or ') + '">' +
+        (n > 1 ? n + '× ' : '') + req.reactor.map(g => RCT[g][0]).join('/') + '</span>');
+    }
     if (req.therms) out.push('<span class="badge therm" data-tip="Needs ' + req.therms + ' Therm' + (req.therms > 1 ? 's' : '') + ' of cooling">❄' + req.therms + '</span>');
     return out.join('');
+  };
+
+  /** Module 1 Freighter: Load-limit (1B3a), Bonus Pivots and "Factory loading only". */
+  UI.freighterBadges = function (f) {
+    if (!f) return '';
+    return '<span class="badge load" data-tip="Load-limit: the Mass of cards, FTs and cubes this Freighter can carry besides itself (1B3a)">Load-limit ' + f.load + '</span>' +
+      (f.pivots ? '<span class="badge piv" data-tip="Bonus Pivots">✦ ' + f.pivots + ' Bonus Pivot' + (f.pivots > 1 ? 's' : '') + '</span>' : '') +
+      (f.factoryOnly ? '<span class="badge fonly" data-tip="Factory loading only: Cargo can be loaded only at a Factory">Factory loading only</span>' : '');
+  };
+
+  /** Black-Side of a Module 1 card: the colony it promotes at. */
+  UI.domeLine = function (d) {
+    if (!d) return '';
+    const what = d.k === 'spectral' ? d.spec + ' colony' : d.k + ' colony';
+    return '<div class="card-dome" data-tip="Promotion: this card can be promoted to its Purple-Side with a colony of this kind">⌂ Promotes at: ' + esc(what) + '</div>';
   };
 
   UI.provBadge = function (s) {
@@ -74,14 +96,15 @@
 
   /**
    * Stats of the other side of a card: a patent's Black-Side for its White-Side
-   * and back (same radiator orientation), a Crew card's other faction. Null for
-   * anything without a reverse. Shown while Alt is held (body.flip).
+   * and back (same radiator orientation; a Module 1 card's Purple-Side for its
+   * Black-Side and back), a Crew card's other faction. Null for anything without
+   * a reverse. Shown while Alt is held (body.flip).
    */
   UI.otherSide = function (s) {
     if (!s) return null;
     if (s.deck === 'crew') return s.crewId != null && s.face != null ? HF.cards.stats({ crew: s.crewId, face: 1 - s.face }) : null;
     if (!s.cardId || s.cardId === 'crew') return null;
-    return HF.cards.stats({ id: s.cardId, side: s.sideKey === 'b' ? 'w' : 'b', orient: s.orient });
+    return HF.cards.stats({ id: s.cardId, side: HF.cards.otherKey(s.cardId, s.sideKey), orient: s.orient });
   };
 
   /** Tooltip HTML showing a card's art (used on mini cards); holding Alt shows the other side. */
@@ -119,11 +142,11 @@
   UI.drawnCard = function (s, cls) {
     const info = HF.cards.DECK_INFO[s.deck];
     const isCrew = s.deck === 'crew';
-    const side = isCrew ? 'crew' : (s.sideKey === 'b' ? 'b' : 'w');
+    const side = isCrew ? 'crew' : (s.sideKey === 'b' || s.sideKey === 'p' ? s.sideKey : 'w');
     const light = s.light ? '<div class="orient" data-tip="Radiator orientations: heavy / light">heavy ' + (s.mass) + 'M ❄' + s.therms +
       ' · light ' + s.light.mass + 'M ❄' + s.light.therms + '</div>' : '';
     return '<div class="card side-' + side + (cls || '') + '" style="--deck:' + info.color + '">' +
-      '<div class="card-band"><span>' + info.name.replace(/s$/, '') + (isCrew ? '' : (side === 'b' ? ' · Black-Side' : ' · White-Side')) + '</span>' +
+      '<div class="card-band"><span>' + (s.kind || info.name.replace(/s$/, '')) + (isCrew ? '' : ' · ' + SIDE_NAME[side]) + '</span>' +
       (s.spec ? '<span class="spec" data-tip="Spectral type ' + s.spec + (s.spec === 'ANY' ? ' (any Factory)' : ' - ET produced at ' + s.spec + ' Factories') + '">' + s.spec + '</span>' : '') + '</div>' +
       '<div class="card-stats"><span class="mass" data-tip="Mass (boost cost, Dry Mass)">' + (s.mass ?? 0) + '</span>' +
       '<span class="rad" data-tip="Rad-hardness">' + (s.rad ?? '-') + '</span>' + UI.provBadge(s) +
@@ -131,10 +154,12 @@
       '<div class="card-name">' + esc(s.name) + '</div>' +
       (isCrew ? '<div class="crew-sub">' + esc(s.engine || '') + ' · clout ' + esc(s.clout) + '</div>' : '') +
       '<div class="card-body">' +
-      '<div class="card-left">' + UI.reqBadges(s.req) + UI.isruBadge(s.isru) + UI.modBadge(s.mod) + light + '</div>' +
+      '<div class="card-left">' + UI.reqBadges(s.req) + UI.isruBadge(s.isru) + UI.modBadge(s.mod) + UI.freighterBadges(s.freighter) + light + '</div>' +
       '<div class="card-right">' + UI.thrustSvg(s.thrust, 58) + (isCrew ? '<div class="humans" data-tip="Humans on board">▲</div>' : '') + '</div>' +
       '</div>' +
+      UI.domeLine(s.dome) +
       (s.text ? '<div class="card-text">' + esc(s.text) + '</div>' : '') +
+      (s.future ? '<div class="card-future" data-tip="Futures (1D) are optional quests; this game does not play them">Future (not used): ' + esc(s.future) + '</div>' : '') +
       (isCrew && s.privilege ? '<div class="card-text priv"><b>' + esc(HF_RULES.privileges[s.privilege].name) + ':</b> ' + esc(HF_RULES.privileges[s.privilege].text) + '</div>' : '') +
       '</div>';
   };
@@ -147,12 +172,14 @@
     const t = s.thrust ? '<span class="mc-thrust" style="--g:' + (GRADE_COLOR[s.thrust.g] || '#888') + '">' + s.thrust.t + '·' + HF.fmtNum(s.thrust.f) + '</span>' : '';
     const tags = [];
     if (s.isru) tags.push('ISRU ' + s.isru.r);
+    if (s.freighter) tags.push('load ' + s.freighter.load);
+    if (s.thrust && s.thrust.abGain) tags.push('AB +' + s.thrust.abGain);
     for (const g of (s.prov && s.prov.gen) || []) tags.push(GEN[g][0]);
     for (const r of (s.prov && s.prov.reactor) || []) tags.push(RCT[r][0]);
     if (s.deck === 'radiator') tags.push('❄' + s.therms + (inst.orient === 'light' ? ' light' : ''));
     if (inst.glory) tags.push('★ ' + HF.zone(inst.glory).name + ' glory');
     const o = UI.otherSide(s);
-    return '<div class="mcard side-' + (inst.crew ? 'crew' : inst.side) + (o ? ' has-alt' : '') + (opts.selected ? ' selected' : '') + (opts.cls ? ' ' + opts.cls : '') +
+    return '<div class="mcard side-' + (inst.crew ? 'crew' : s.sideKey) + (o ? ' has-alt' : '') + (opts.selected ? ' selected' : '') + (opts.cls ? ' ' + opts.cls : '') +
       '" style="--deck:' + info.color + '" ' + (opts.attrs || '') + '>' +
       (opts.checkbox ? '<input type="checkbox" class="mc-check" ' + (opts.selected ? 'checked' : '') + '>' : '') +
       '<span class="mc-mass front-side" data-tip="Mass">' + (s.mass ?? 0) + '</span>' + (o ? '<span class="mc-mass alt-side" data-tip="Mass (other side)">' + (o.mass ?? 0) + '</span>' : '') +
@@ -163,10 +190,13 @@
       '</div>';
   };
 
-  /** Modal with both sides of a patent card. */
+  /** Modal with both sides of a patent card (White and Black; Black and Purple for a Module 1 card). */
   UI.showCard = function (id) {
-    const w = HF.cards.sideStats(id, 'w'), b = HF.cards.sideStats(id, 'b');
-    UI.modal({ title: esc(w.name), body: '<div class="card-pair">' + UI.cardFull(w) + UI.cardFull(b) + '</div>' +
-      '<p class="hint">White-Side is built on Earth and boosted to LEO; Black-Side is ET-produced at a Factory of spectral type <b>' + b.spec + '</b>.</p>' });
+    const w = HF.cards.front(id), b = HF.cards.back(id);
+    const hint = HF.cards.def(id).module ?
+      '<p class="hint">A Module 1 card has a Black-Side and a Purple-Side (no White-Side). Freighter and GW/TW cards are researched like patents but enter the map only via ET production (1A2a); ' +
+        'a player may own one Freighter and one GW/TW card (1A4). Futures are not played in this game.</p>' :
+      '<p class="hint">White-Side is built on Earth and boosted to LEO; Black-Side is ET-produced at a Factory of spectral type <b>' + b.spec + '</b>.</p>';
+    UI.modal({ title: esc(w.name), body: '<div class="card-pair">' + UI.cardFull(w) + UI.cardFull(b) + '</div>' + hint });
   };
 })(window.HF = window.HF || {});

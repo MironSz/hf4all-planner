@@ -72,8 +72,13 @@ public final class Negotiation {
             GameState.TradeLock lock = tradeLock(g, a.hand.get(i));
             if (lock != null) {
                 String o = g.players.get(lock.owner).name;
-                RuleError.fail(GameData.get().cards.def(a.hand.get(i)).w.name + " was traded from " + o + "'s Hand and cannot be traded again before " + o + "'s next Turn (N2a).");
+                RuleError.fail(GameData.get().cards.def(a.hand.get(i)).front().name + " was traded from " + o + "'s Hand and cannot be traded again before " + o + "'s next Turn (N2a).");
             }
+        }
+        // 1A4: a player owns at most one Freighter card and one GW/TW card.
+        for (String deck : List.of("freighter", "gw")) {
+            long given = idxs.stream().filter(i -> deck.equals(GameData.get().cards.deckOf(a.hand.get(i)))).count();
+            check(given == 0 || (given == 1 && !Operations.ownsFrom(b, deck)), b.name + " may own only one " + Operations.limitName(deck) + " card (1A4).");
         }
         List<String> ids = new ArrayList<>();
         for (int i : idxs) ids.add(0, a.hand.remove(i));
@@ -82,7 +87,7 @@ public final class Negotiation {
         for (String id : ids) locks.add(new GameState.TradeLock(id, from));
         g.tradeLocks = locks;
         List<String> names = new ArrayList<>();
-        for (String id : ids) names.add(GameData.get().cards.def(id).w.name);
+        for (String id : ids) names.add(GameData.get().cards.def(id).front().name);
         Dice.log(g, "Deal: " + a.name + " gives " + b.name + " " + String.join(", ", names) + " from Hand (N2).", from, null);
     }
 

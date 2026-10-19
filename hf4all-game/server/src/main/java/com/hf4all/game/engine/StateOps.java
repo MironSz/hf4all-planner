@@ -40,6 +40,11 @@ public final class StateOps {
         return g.config != null && g.config.modules != null && g.config.modules.contains(id);
     }
 
+    /** The patent decks of this game: the six core decks, then those of its modules (Module 1: gw, freighter). */
+    public static List<String> patentDecks(GameState g) {
+        return CardDb.decksFor(g.config == null ? null : g.config.modules);
+    }
+
     public static GameState newGame(long seed, int cycles, List<PlayerConfig> players) {
         return newGame(seed, cycles, players, null);
     }
@@ -60,7 +65,8 @@ public final class StateOps {
         g.year = 1;
         g.cyclePos = 0;
         g.seniority = g.config.cycles;
-        for (String d : CardDb.DECKS) {
+        // The core decks are shuffled first, so a module never changes how a core game's decks fall.
+        for (String d : patentDecks(g)) {
             List<String> ids = new ArrayList<>();
             for (CardDb.CardDef c : data().cards.deck(d)) ids.add(c.id);
             g.decks.put(d, Dice.shuffle(g, ids));

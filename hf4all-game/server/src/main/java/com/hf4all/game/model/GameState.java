@@ -28,7 +28,7 @@ public final class GameState {
     public Pending pending;
     public boolean anarchy;
     public List<Player> players = new ArrayList<>();
-    /** Patent decks, top card first, keyed by deck id in DECKS order. */
+    /** Patent decks, top card first, keyed by deck id in {@code StateOps.patentDecks} order (core decks, then a module's). */
     public Map<String, List<String>> decks = new LinkedHashMap<>();
     /** Site state by node id (created lazily). Iterate with {@code StateOps.siteIds} for JS key order. */
     public Map<String, Site> sites = new LinkedHashMap<>();

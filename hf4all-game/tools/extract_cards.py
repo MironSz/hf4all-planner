@@ -10,8 +10,10 @@ The module ("High Frontier 4 All" by Stefano Tine', released with permission fro
 ION/SMG) comes from the Vassal module library. The archive is only read as data:
 nothing inside it is executed.
 
-Output: assets/cards/<id>-w.jpg, <id>-b.jpg for every patent card in
-data/cards.js, and crew-<crewId>-<face>.jpg for the Crew cards; assets/gfx/ gets
+Output: assets/cards/<id>-w.jpg, <id>-b.jpg for every core patent card in
+data/cards.js, <id>-b.jpg and <id>-p.jpg (Black- and Purple-Side) for every Module 1
+card (found through its `images` field), and crew-<crewId>-<face>.jpg for the Crew
+cards; assets/gfx/ gets
 the other game graphics the UI uses (playmat, Fuel Strip, Dry/Wet chits, map
 pieces, beads, dice, glory and heroism chits, faction logos - see GFX below).
 """
@@ -111,6 +113,14 @@ def main(argv):
 
     for deck in data['decks'].values():
         for card in deck:
+            if 'images' in card:
+                # Module cards name their face files directly: {"b": "Card-311.jpg", "p": ...}
+                for side, member in card['images'].items():
+                    try:
+                        save(member, '%s-%s.jpg' % (card['id'], side))
+                    except KeyError:
+                        missing.append('%s %s image %s' % (card['id'], side, member))
+                continue
             imgs = patents.get(card['vassal'])
             if not imgs:
                 missing.append(card['id'] + ' ' + card['vassal'])

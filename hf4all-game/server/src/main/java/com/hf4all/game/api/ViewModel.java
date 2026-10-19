@@ -67,6 +67,11 @@ public final class ViewModel {
     public Actions.DirtInfo dirtRefuel;
     public List<Actions.MurderOpt> murderOptions;
     public Map<String, Integer> blackSalePrices = new LinkedHashMap<>();
+    /**
+     * Per player: patent deck -> why that player may not initiate or bid in a research auction for
+     * it (academia hand limit I2a, Module 1 card limits 1A4). Decks they may bid for are absent.
+     */
+    public List<Map<String, String>> bidBlocks = new ArrayList<>();
 
     public static ViewModel of(GameState g) {
         GameMap map = GameData.get().map;
@@ -91,6 +96,14 @@ public final class ViewModel {
             }
             v.stacks.add(sv);
             v.powersat.add(StateOps.hasPowersat(g, p));
+        }
+        for (int i = 0; i < g.players.size(); i++) {
+            Map<String, String> blocks = new LinkedHashMap<>();
+            for (String d : StateOps.patentDecks(g)) {
+                String why = Operations.bidBlock(g, i, d);
+                if (why != null) blocks.put(d, why);
+            }
+            v.bidBlocks.add(blocks);
         }
         v.endTurnProblems = Events.endTurnProblems(g);
         v.nextPlayer = StateOps.nextPlayer(g);
@@ -145,7 +158,8 @@ public final class ViewModel {
         op("income", true, null, busy);
         op("auction", Operations.canBid(g, p.idx), "Academia hand limit: discard down to 3 cards first.", busy);
         op("freeMarket", !p.hand.isEmpty() || !blackSalePrices.isEmpty(), "Nothing to sell (Hand empty, no Black-Side card in LEO).", busy);
-        op("boost", !p.hand.isEmpty(), "No cards in Hand.", busy);
+        boolean boostable = p.hand.stream().anyMatch(id -> !Operations.entersViaEt(id));
+        op("boost", boostable, p.hand.isEmpty() ? "No cards in Hand." : "Freighter and GW/TW cards enter the map only via ET production (1A2a).", busy);
         op("refuel", !refuelOptions.isEmpty(), "Needs an Operational ISRU card on a Site with enough Hydration, a Factory (yours, or an opponent’s with permission or a hijack), or an Air-Eater on an Aerobrake.", busy);
         op("prospect", !prospectOptions.isEmpty(), "Needs an Operational ISRU card on (or a raygun next to) an unclaimed Site with Hydration ≥ ISRU.", busy);
         op("industrialize", !industrializeOptions.isEmpty(), "Needs an Operational robonaut + refinery on your unindustrialized Claim.", busy);

@@ -1,8 +1,13 @@
 /*
  * Card lookup, card-instance stats and the support/operational analysis (J).
  *
- * A card instance in a stack is { id, side: 'w'|'b', orient: 'heavy'|'light' }.
+ * A card instance in a stack is { id, side: 'w'|'b'|'p', orient: 'heavy'|'light' }.
  * The Crew is { id: 'crew', crew: '<crew card id>', face: 0|1, glory: zoneId|null }.
+ *
+ * A core card has a White-Side (w) and a Black-Side (b); a Module 1 card has a Black-Side
+ * and a Purple-Side (p) and no White-Side. Its "front" - the side a Hand card shows and an
+ * auction offers - is the White-Side, or the Black-Side of a module card; the other side of
+ * the front is White <-> Black for a core card and Black <-> Purple for a module card.
  */
 (function (HF) {
   'use strict';
@@ -16,6 +21,8 @@
   for (const c of HF_CARDS.crews) CREW[c.id] = c;
 
   const DECKS = ['thruster', 'robonaut', 'refinery', 'generator', 'reactor', 'radiator'];
+  /** Patent decks each expansion module adds (G.config.modules). */
+  const MODULE_DECKS = { m1: ['gw', 'freighter'] };
   const DECK_INFO = {
     thruster: { name: 'Thrusters', short: 'THR', color: '#d9534f' },
     robonaut: { name: 'Robonauts', short: 'ROB', color: '#5b8def' },
@@ -23,6 +30,8 @@
     generator: { name: 'Generators', short: 'GEN', color: '#c86ee0' },
     reactor: { name: 'Reactors', short: 'RCT', color: '#3fb7a6' },
     radiator: { name: 'Radiators', short: 'RAD', color: '#8a9bb0' },
+    gw: { name: 'GW/TW Thrusters', short: 'GW', color: '#d9559c' },
+    freighter: { name: 'Freighters', short: 'FRT', color: '#6fae4f' },
     crew: { name: 'Crew', short: 'CREW', color: '#ff8a3d' }
   };
 
@@ -33,24 +42,65 @@
   }
 
   const C = {
-    DECKS, DECK_INFO, provides,
+    DECKS, MODULE_DECKS, DECK_INFO, provides,
+    /** Every patent deck, module decks included (the card library browses them all). */
+    ALL_DECKS: DECKS.concat(Object.values(MODULE_DECKS).flat()),
     def(id) { return DEF[id]; },
     deckOf(id) { return DECK_OF[id]; },
     crew(id) { return CREW[id]; },
     allIds() { return Object.keys(DEF); },
 
+    /** The patent decks of game G: the core decks, then those of its modules (Module 1: gw, freighter). */
+    decksIn(G) {
+      const out = DECKS.slice();
+      for (const m of (G.config && G.config.modules) || []) {
+        for (const d of MODULE_DECKS[m] || []) if (G.decks[d]) out.push(d);
+      }
+      return out;
+    },
+
+    /** Is `deck` one an expansion module adds? Such cards have a Black-Side and a Purple-Side, no White-Side. */
+    isModuleDeck(deck) { return Object.values(MODULE_DECKS).some(l => l.includes(deck)); },
+
+    /** Freighter and GW/TW cards enter the map only via ET production, never by Boost (1A2a). */
+    entersViaEt(id) { return DECK_OF[id] === 'gw' || DECK_OF[id] === 'freighter'; },
+
+    /** Key of the front side of a card: 'w', or 'b' for a card without a White-Side (module cards). */
+    frontKey(id) { return DEF[id].w ? 'w' : 'b'; },
+
+    /** The side key `side` ('w' | 'b' | 'p') stands for on this card: 'w' is the front side of a module card. */
+    sideKey(id, side) { return side === 'b' || side === 'p' ? side : C.frontKey(id); },
+
+    /** The other side of a card's side `key`: w <-> b, and b <-> p for a module card. */
+    otherKey(id, key) {
+      key = C.sideKey(id, key);
+      if (DEF[id].module) return key === 'p' ? 'b' : 'p';
+      return key === 'b' ? 'w' : 'b';
+    },
+
     /** Side stats for a hand card id viewed from a given side (each side is complete in the data). */
     sideStats(id, side) {
       const d = DEF[id];
-      const s = Object.assign({}, side === 'b' ? d.b : d.w);
+      const key = C.sideKey(id, side);
+      const s = Object.assign({}, d[key]);
       s.deck = DECK_OF[id];
       s.cardId = id;
-      s.sideKey = side;
+      s.sideKey = key;
+      if (d.module) s.module = d.module;
       return s;
     },
 
+    /** Stats of the front side: what a Hand card shows and an auction or a deck offers. */
+    front(id) { return C.sideStats(id, C.frontKey(id)); },
+
+    /** Stats of the other side of the front (Black-Side of a core card, Purple-Side of a module card). */
+    back(id) { return C.sideStats(id, C.otherKey(id, C.frontKey(id))); },
+
+    /** The Hand toggle's label: it turns cards to their other side (Black; Purple for module cards). */
+    flipLabel(ids) { return ids.some(id => DEF[id].module) ? 'other sides' : 'Black-Sides'; },
+
     /** Image path of a card side (extracted by tools/extract_cards.py). */
-    image(id, side) { return 'assets/cards/' + id + '-' + (side === 'b' ? 'b' : 'w') + '.jpg'; },
+    image(id, side) { return 'assets/cards/' + id + '-' + C.sideKey(id, side) + '.jpg'; },
     crewImage(crewId, face) { return 'assets/cards/crew-' + crewId + '-' + face + '.jpg'; },
 
     /** Stats of a card instance in a stack (resolves Crew and radiator orientation). */

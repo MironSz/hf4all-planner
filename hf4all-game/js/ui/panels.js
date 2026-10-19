@@ -155,10 +155,10 @@
       const ui = HF.app.ui;
       let h = '<div class="hand-tools"><span>' + esc(p.name) + ' holds <b>' + p.hand.length + '</b> card' + (p.hand.length === 1 ? '' : 's') +
         (p.hand.length >= 4 && !S.privilegeActive(G, p, 'skunkworks') ? ' <span class="warn" data-tip="Academia hand limit (I2a)">auction-locked</span>' : '') + '</span>' +
-        '<label class="toggle"><input type="checkbox" data-act="hand-black" ' + (ui.handBlack ? 'checked' : '') + '> show Black-Sides</label></div>';
+        '<label class="toggle"' + (p.hand.some(id => HF.cards.def(id).module) ? ' data-tip="Black-Side of a core card, Purple-Side of a Module 1 card"' : '') + '><input type="checkbox" data-act="hand-black" ' + (ui.handBlack ? 'checked' : '') + '> show ' + HF.cards.flipLabel(p.hand) + '</label></div>';
       if (!p.hand.length) return h + '<p class="hint">Your Hand is empty. Win patents in Research Auctions (Patents tab) - decommissioned cards also return here.</p>';
       h += '<div class="card-grid">' + p.hand.map((id, i) => {
-        const s = HF.cards.sideStats(id, ui.handBlack ? 'b' : 'w');
+        const s = ui.handBlack ? HF.cards.back(id) : HF.cards.front(id);
         const lock = HF.negotiation.tradeLock(G, id);
         return UI.cardFull(s, { footer: '<div class="card-actions">' +
           (lock ? '<span class="tag" data-tip="' + esc('Traded from ' + G.players[lock.owner].name + '’s Hand: cannot be traded again before their next Turn (N2a)') + '">🔒</span>' : '') +
@@ -173,15 +173,16 @@
       const p = G.players[G.current];
       const canOp = !G.turn.op && !G.move && !G.pending && !G.gameOver;
       let h = '<p class="hint">The front of each deck’s top card is always visible (I2f). Auctioning it is your Operation for the turn.</p><div class="card-grid">';
-      for (const d of HF.cards.DECKS) {
+      for (const d of HF.cards.decksIn(G)) {
         const deck = G.decks[d];
         const info = HF.cards.DECK_INFO[d];
         h += '<div class="deck-col"><div class="deck-h" style="--deck:' + info.color + '">' + info.name + ' <span class="muted">' + deck.length + ' left</span></div>';
         if (deck.length) {
-          const can = canOp && O.canBid(G, p.idx);
-          h += UI.cardFull(HF.cards.sideStats(deck[0], 'w'), { footer: '<div class="card-actions"><button class="btn xs" data-act="card-detail" data-id="' + deck[0] + '">Both sides</button>' +
+          const why = O.bidBlock(G, p.idx, d);
+          const can = canOp && !why;
+          h += UI.cardFull(HF.cards.front(deck[0]), { footer: '<div class="card-actions"><button class="btn xs" data-act="card-detail" data-id="' + deck[0] + '">Both sides</button>' +
             '<button class="btn xs primary' + (can ? '' : ' off') + '" data-act="auction" data-deck="' + d + '"' +
-            (can ? '' : ' data-tip="Needs your Operation for the turn and fewer than 4 Hand cards (I2a)."') + '>Auction</button></div>' });
+            (can ? '' : ' data-tip="' + esc(why ? why + ': you cannot start an auction for this deck.' : 'Needs your Operation for the turn and fewer than 4 Hand cards (I2a).') + '"') + '>Auction</button></div>' });
         } else h += '<p class="muted">Empty</p>';
         h += '</div>';
       }
@@ -300,7 +301,7 @@
         '<h3>❸ Cards, cargo and fuel</h3><ul>' +
         '<li>The <b>dock</b> under the map shows your Rocket with its Fuel Strip, the stacks on the same Space and your Hand. <b>Drag</b> cards and FT chips between stacks (cargo transfer), onto the <b>New outpost</b> slot, or onto the Fuel Strip to load fuel. ' + kb('D') + ' shows or hides it - also while moving.</li>' +
         '<li><b>Playmat</b> (' + kb('P') + ', or the <b>Mat</b> button) shows a playmat as on the table: Fuel Strip with the Dry and Wet chits, all four stacks wherever they are, the Hand and the fuel actions; drag cards there too, drop Hand cards on LEO to boost them, click FT beads to jettison them. The player chips at its top show the other players\' mats. During a move it opens read-only.</li>' +
-        '<li>Hover a card to see it large; <b>hold ' + kb('Alt') + ' to see the other side</b> of every card (Black-Side / White-Side, the Crew\'s other faction). Click a card for its actions (move, decommission, rotate a radiator).</li>' +
+        '<li>Hover a card to see it large; <b>hold ' + kb('Alt') + ' to see the other side</b> of every card (Black-Side / White-Side, Black-Side / Purple-Side for Module 1 cards, the Crew\'s other faction). Click a card for its actions (move, decommission, rotate a radiator).</li>' +
         '<li>A green dot on a card means Operational; hover the card for the reason when it is not.</li></ul>' +
         '<h3>❹ Operations and auctions</h3><ul>' +
         '<li>Pick the Operation in the Turn tab. Patents: the <b>Patents</b> tab shows each deck\'s top card - <b>Auction</b> it.</li>' +
