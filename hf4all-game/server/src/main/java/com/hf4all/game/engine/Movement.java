@@ -657,7 +657,7 @@ public final class Movement {
         if (B.t.equals("radhaz")) o.flags.add("Radiation Belt: Belt Roll (1d6 - " + Math.max(0, m.net) + (sea == Season.RED ? " + " + MoveRules.RED_SEASON_BELT_PENALTY + " red" : "") + ")");
         boolean flyby = B.t.equals("flyby") || B.t.equals("venus");
         if (flyby && alive) o.flags.add("Flyby: +" + B.fly + " Bonus Burn" + (B.fly > 1 ? "s" : ""));
-        if (B.oberth && alive && !m.oberth) o.flags.add("Solar Oberth: +" + MoveRules.oberthBonus(m.base, m.afterburn) + " Bonus Burns");
+        if (B.oberth && alive && !m.oberth) o.flags.add("Solar Oberth: +" + MoveRules.oberthBonus(m.base, m.afterburn ? AFTERBURN_THRUST_GAIN : 0) + " Bonus Burns");
         boolean magSail = m.magSail && B.t.equals("radhaz") && !m.belts.contains(B.id) && alive;
         if (magSail) o.flags.add("Mag Sail: +" + MoveRules.MAG_SAIL_BELT_BONUS + " Bonus Burn");
         if (B.land > 0) o.cantStop = true;
@@ -674,7 +674,7 @@ public final class Movement {
         next.path.add(B.id);
         next.landed = Boolean.TRUE.equals(o.endsMove);
         next.bonus += MoveRules.flybyBonus(B.planner, alive);
-        if (B.oberth && alive && !m.oberth) { next.bonus += MoveRules.oberthBonus(m.base, m.afterburn); next.oberth = true; }
+        if (B.oberth && alive && !m.oberth) { next.bonus += MoveRules.oberthBonus(m.base, m.afterburn ? AFTERBURN_THRUST_GAIN : 0); next.oberth = true; }
         if (magSail) { next.bonus += MoveRules.MAG_SAIL_BELT_BONUS; next.belts.add(B.id); }
         next.bonus = MoveRules.bonusAfterOneWay(next.bonus, route.oneWay, ONE_WAY_CLEARS_BONUS);
         o.next = next;

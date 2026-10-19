@@ -19,8 +19,9 @@ package com.hf4all.planner.pathfinder;
  *                        steps + afterburn cost, if any).
  * @param thrust          frozen net thrust for the rest of the movement.
  * @param oberthBonus     1 if this option includes afterburn (drives the
- *                        Solar-Oberth +1, H8e, and the FrontierKey's
- *                        afterburn bit); 0 otherwise.
+ *                        Solar-Oberth afterburn bonus, H8e - the engine's
+ *                        afterburn gain - and the FrontierKey's afterburn
+ *                        bit); 0 otherwise.
  * @param jettisonedSteps fuel steps jettisoned to reach this option's weight
  *                        class (0 if this option didn't jettison). Provenance
  *                        only — used for response badges, not for dominance.

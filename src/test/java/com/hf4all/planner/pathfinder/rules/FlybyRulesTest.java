@@ -124,6 +124,48 @@ class FlybyRulesTest {
     }
 
     /**
+     * H8e — an afterburn on the Solar Oberth adds the afterburn's thrust gain
+     * to its Bonus Burns: +1 for an MW afterburn, the afterburn bonus for a
+     * GW/TW thruster (1C2).
+     *
+     * <p>A GW engine (base 4, fuel 1, afterburn 1 step for +3) starts at 190,
+     * three paid burns before the Oberth 1486, and afterburns: it enters the
+     * Oberth with 4 + 3 = 7 Bonus Burns instead of the old flat 4 + 1 = 5.
+     * The two extra Bonus Burns reach 938, 988 and 1381 in the same turn; with
+     * the old +1 none of them was reachable in turn 1 (checked against the
+     * previous rule on this subgraph).
+     */
+    @Test
+    void oberthAfterburnBonusIsTheAfterburnGain() {
+        SolarMap sub = MapSubgraph.extract(fullMap, "1486", 20);
+        EngineSpec gw = new EngineSpec(4, 1, 1, false, 0, 1, 3, false, false);
+        TraverseResponse r = Pathfinder.traverse(sub, new TraverseRequest("190", List.of(gw), 4, 29, false));
+        assertEquals("ok", r.status());
+
+        Set<String> turn1 = firstTurnReach(r);
+        for (String id : List.of("938", "988", "1381")) {
+            assertTrue(turn1.contains(id),
+                    id + " must be reached in turn 1 with the +3 Oberth afterburn bonus (H8e); turn 1 = " + turn1);
+        }
+    }
+
+    /** Map Spaces the search tree reaches in its first turn. */
+    private static Set<String> firstTurnReach(TraverseResponse r) {
+        List<PathNode> all = new ArrayList<>();
+        Deque<PathNode> q = new ArrayDeque<>(List.of(r.tree()));
+        int first = Integer.MAX_VALUE;
+        while (!q.isEmpty()) {
+            PathNode n = q.poll();
+            all.add(n);
+            first = Math.min(first, n.turns());
+            q.addAll(n.children());
+        }
+        Set<String> out = new TreeSet<>();
+        for (PathNode n : all) if (n.turns() == first) out.add(n.nodeId());
+        return out;
+    }
+
+    /**
      * H8d-ish — the same flyby must not be entered twice within a single turn.
      * Structural check over the full search tree: no path from root to leaf
      * contains the same flyby node id twice at the same turn counter.

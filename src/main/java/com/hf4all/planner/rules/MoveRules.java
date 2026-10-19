@@ -149,9 +149,15 @@ public final class MoveRules {
         return allowReentry || !usedThisMove;
     }
 
-    /** H8e Solar Oberth: the activated thruster's base thrust, +1 after an afterburn. */
-    public static int oberthBonus(int baseThrust, boolean afterburned) {
-        return baseThrust + (afterburned ? 1 : 0);
+    /**
+     * H8e Solar Oberth: the activated thruster's base thrust, plus the gain of
+     * the afterburn made this movement - one Bonus Burn for an MW afterburn
+     * (H3a), the afterburn bonus for a GW/TW thruster (1C2).
+     *
+     * @param afterburnGain net-thrust gain of this movement's afterburn, {@code 0} if none
+     */
+    public static int oberthBonus(int baseThrust, int afterburnGain) {
+        return baseThrust + afterburnGain;
     }
 
     /** H5e: Bonus Burns cannot pay a lander burn. */

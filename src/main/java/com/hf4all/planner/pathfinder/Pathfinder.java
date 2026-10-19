@@ -154,7 +154,7 @@ public final class Pathfinder {
      *  coasting), so no hop horizon is sound. Clamping at the global cap is
      *  sound because above it every clearable gate clears and every belt
      *  roll floors identically. The afterburn bit matters via the Solar
-     *  Oberth +1 (H8e). {@code decommissioned} separates states whose set of
+     *  Oberth afterburn bonus (H8e). {@code decommissioned} separates states whose set of
      *  permanently dead engines differs — a state that lost its sail must
      *  never displace one that kept it. All three are sentinel (0/false/0)
      *  when the feature is off.
@@ -490,7 +490,7 @@ public final class Pathfinder {
         // only when the cap is positive. On a map with no clearable gate and no
         // belt the cap would be 0, dropping both even though each can still
         // change future costs in ways no dominance axis captures:
-        //  - H8e (afterburn bit): a pending Solar-Oberth +1 distinguishes an
+        //  - H8e (afterburn bit): a pending Solar-Oberth afterburn bonus distinguishes an
         //    afterburned state from its no-AB sibling for the rest of the
         //    movement — the no-AB sibling would unsoundly dominate it once the
         //    extra burns are spent, pre-harvest. Needs an Oberth node and an
@@ -1324,20 +1324,22 @@ public final class Pathfinder {
         Fraction newPartial = current.partialStepsThisMove.add(burnCost);
 
         // H8e Solar Oberth flyby: lander burn that grants Bonus Burns equal
-        // to the activated thruster's BASE thrust (not net), +1 if the ship
-        // afterburned this movement. Once per move per node (use bonusSites).
+        // to the activated thruster's BASE thrust (not net), plus the
+        // afterburn gain if the ship afterburned this movement (+1 for MW,
+        // the afterburn bonus for GW/TW). Once per move per node (use bonusSites).
         boolean oberthBoost = dest.solarOberth() && operationalAtDest
                 && !current.bonusSites.contains(dest.id());
         int oberthBonusBurns = 0;
         List<String> bonusSitesAfterEntry = current.bonusSites;
         if (oberthBoost) {
-            oberthBonusBurns = MoveRules.oberthBonus(engine.baseThrust(), current.afterburnedThisMove());
+            oberthBonusBurns = MoveRules.oberthBonus(engine.baseThrust(),
+                    current.afterburnedThisMove() ? engine.afterburnThrustGain() : 0);
             bonusSitesAfterEntry = new ArrayList<>(current.bonusSites);
             bonusSitesAfterEntry.add(dest.id());
         }
         // Solar-Oberth trigger: entering an Oberth node without having
-        // afterburned this movement. The AB sibling harvests +1 Oberth bonus
-        // burn (H8e), a strictly better route this movement.
+        // afterburned this movement. The AB sibling harvests the afterburn
+        // gain as extra Oberth bonus burns (H8e), a strictly better route this movement.
         if (dest.solarOberth() && !current.afterburnedThisMove()) {
             maybeSpawnBoostAlt(current, 0, TriggerKind.OBERTH);
         }
@@ -1536,12 +1538,13 @@ public final class Pathfinder {
         // (expandBurn handles the canonical lander-burn-typed Oberth.)
         if (!sameNode && dest.solarOberth() && operationalAtDest
                 && !current.bonusSites.contains(dest.id())) {
-            newFreeBurns += MoveRules.oberthBonus(engine.baseThrust(), current.afterburnedThisMove());
+            newFreeBurns += MoveRules.oberthBonus(engine.baseThrust(),
+                    current.afterburnedThisMove() ? engine.afterburnThrustGain() : 0);
             newBonusSites.add(dest.id());
         }
         // Solar-Oberth trigger (cross-node entries only): entering an Oberth
         // node without having afterburned this movement. The AB sibling
-        // harvests +1 Oberth bonus burn (H8e), a strictly better route.
+        // harvests the afterburn gain as extra Oberth bonus burns (H8e), a strictly better route.
         if (!sameNode && dest.solarOberth() && !current.afterburnedThisMove()) {
             maybeSpawnBoostAlt(current, 0, TriggerKind.OBERTH);
         }
