@@ -59,6 +59,8 @@ public final class GameState {
     public static final class Config {
         public int cycles;
         public boolean heroism;
+        /** Expansion modules in play ("m1" = Terawatt); null in a core-only game. */
+        public List<String> modules;
     }
 
     public static final class GameOver {

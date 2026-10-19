@@ -68,7 +68,12 @@ public final class GameService {
         }
         long seed = cfg.has("seed") && !cfg.get("seed").isJsonNull() ? cfg.get("seed").getAsLong() : (random.nextInt() & 0x7fffffffL);
         int cycles = cfg.has("cycles") && !cfg.get("cycles").isJsonNull() ? cfg.get("cycles").getAsInt() : 4;
-        return open(StateOps.newGame(seed, cycles, players));
+        List<String> modules = null;
+        if (cfg.has("modules") && cfg.get("modules").isJsonArray()) {
+            modules = new ArrayList<>();
+            for (JsonElement m : cfg.getAsJsonArray("modules")) modules.add(m.getAsString());
+        }
+        return open(StateOps.newGame(seed, cycles, players, modules));
     }
 
     public JsonObject createDemo() { return open(DemoFactory.build()); }

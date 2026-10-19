@@ -255,7 +255,7 @@ hf4all-game/
 | Request | Does |
 |---|---|
 | `GET /api/games` | the saved games, most recent first |
-| `POST /api/games` `{players:[{name,crew,face}], cycles, seed}` | new game |
+| `POST /api/games` `{players:[{name,crew,face}], cycles, seed, modules?}` | new game; `modules` lists the expansion modules in play (`["m1"]` = Module 1 Terawatt; omitted = core game, `G.config.modules` stays null) |
 | `POST /api/games/demo` `{scenario?}` | a new copy of the demo position, or of a demo scenario (the reply adds `scenario`: id, group, title, text) |
 | `GET /api/scenarios` | the demo scenarios: id, group, title, what to do |
 | `POST /api/games/import` `{state}` | a saved game file becomes a new game |
@@ -293,8 +293,8 @@ Spacecraft can never stop on them and the drawn path follows the printed curves.
 
 1. **Title** - new game, continue a game the server keeps, load a file, demo scenarios, rules summary.
 2. **Setup** - 1-5 players; each is dealt a Crew card and picks one of its two faction
-   sides (privilege, clout, crew thruster shown); game length 4 / 2 / 1 sunspot cycles;
-   seed; optional "pass the device" screen. The best clout becomes 1st Player.
+   sides (privilege, clout, crew thruster shown); game length 4 / 2 / 1 sunspot cycles (and 5, a 60-year game,
+   with the "Module 1 - Terawatt" toggle on, 1A2b); seed; optional "pass the device" screen. The best clout becomes 1st Player.
 3. **Game table**
    - **Top bar** - the head of the right column (the map uses the whole height on the
      left; on narrow screens the bar sits on top): sunspot-cycle dial (seasons, event spaces,

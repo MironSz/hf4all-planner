@@ -25,7 +25,7 @@
         '<button class="btn big" data-t="load">Load game file…</button>' +
         '<button class="btn big ghost" data-t="rules">Rules summary</button></div>' +
         '<div class="saved-games"></div>' +
-        '<p class="small muted">Core game only (no modules). One browser window, every player takes turns at the same screen; the game server keeps every game. ' +
+        '<p class="small muted">Core game, or with Module 1 (Terawatt) chosen at setup. One browser window, every player takes turns at the same screen; the game server keeps every game. ' +
         'Original card art: run <code>python tools/extract_cards.py --download</code> once (see README).</p></div></div>';
       root.querySelector('.title-card').addEventListener('click', e => {
         const b = e.target.closest('button');
@@ -57,7 +57,7 @@
 
     setup(root) {
       if (!SU.st) {
-        SU.st = { n: 3, cycles: 4, seed: Math.floor(Math.random() * 1e9), handover: true, rows: [] };
+        SU.st = { n: 3, cycles: 4, m1: false, seed: Math.floor(Math.random() * 1e9), handover: true, rows: [] };
         SU.deal();
       }
       SU.draw(root);
@@ -100,7 +100,8 @@
         '<div class="setup-screen"><div class="setup-card"><h1>New game</h1>' +
         '<div class="setup-opts"><div><label>Players</label><div class="chips">' + [1, 2, 3, 4, 5].map(n =>
           '<button class="chip' + (st.n === n ? ' on' : '') + '" data-n="' + n + '">' + n + '</button>').join('') + '</div></div>' +
-        '<div><label>Length</label><div class="chips">' + [[4, 'Full: 4 cycles (48 years)'], [2, 'Medium: 2 cycles (24y)'], [1, 'Taster: 1 cycle (12y)']].map(([c, l]) =>
+        '<div><label>Module</label><label class="chk"><input type="checkbox" class="m1" ' + (st.m1 ? 'checked' : '') + '> Module 1 – Terawatt</label></div>' +
+        '<div><label>Length</label><div class="chips">' + (st.m1 ? [[5, 'Module 1: 5 cycles (60 years)']] : []).concat([[4, 'Full: 4 cycles (48 years)'], [2, 'Medium: 2 cycles (24y)'], [1, 'Taster: 1 cycle (12y)']]).map(([c, l]) =>
           '<button class="chip' + (st.cycles === c ? ' on' : '') + '" data-c="' + c + '">' + l + '</button>').join('') + '</div></div>' +
         '<div><label>Seed</label><input class="seed" type="number" value="' + st.seed + '"></div>' +
         '<div><label class="chk"><input type="checkbox" class="ho" ' + (st.handover ? 'checked' : '') + '> "Pass the device" screen between turns</label></div></div>' +
@@ -126,6 +127,11 @@
         if (t.classList.contains('sr-crew')) { st.rows[+t.dataset.i].crew = t.value; SU.draw(root); }
         if (t.classList.contains('seed')) st.seed = +t.value || 1;
         if (t.classList.contains('ho')) st.handover = t.checked;
+        if (t.classList.contains('m1')) {
+          st.m1 = t.checked;
+          if (!st.m1 && st.cycles === 5) st.cycles = 4; // the 60-year game is a Module 1 length (1A2b)
+          SU.draw(root);
+        }
       });
       root.querySelector('.setup-card').addEventListener('input', e => {
         const t = e.target;
@@ -139,7 +145,7 @@
       const ids = players.map(p => p.crew);
       if (new Set(ids).size !== ids.length) return UI.toast('Each player needs a different Crew card.', 'bad');
       HF.app.settings.handover = st.handover;
-      HF.app.startGame({ players, cycles: st.cycles, seed: st.seed });
+      HF.app.startGame({ players, cycles: st.cycles, seed: st.seed, modules: st.m1 ? ['m1'] : undefined });
       SU.st = null;
     }
   };

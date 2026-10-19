@@ -140,6 +140,25 @@ class ApiTest {
     }
 
     @Test
+    void modulesAreChosenWhenCreatingAGame() throws Exception {
+        String players = "\"players\":[{\"name\":\"Ann\",\"crew\":\"CW\",\"face\":0},{\"name\":\"Bob\",\"crew\":\"CP\",\"face\":0}]";
+        Res m1 = call("POST", "/api/games", "{\"seed\":42,\"cycles\":5,\"modules\":[\"m1\"]," + players + "}");
+        assertEquals(201, m1.status(), String.valueOf(m1.body()));
+        JsonObject state = m1.obj().getAsJsonObject("state");
+        assertEquals("[\"m1\"]", state.getAsJsonObject("config").get("modules").toString());
+        assertEquals(5, state.get("seniority").getAsInt());
+        JsonObject delivery = m1.obj().getAsJsonObject("view").getAsJsonObject("ops").getAsJsonObject("delivery");
+        assertFalse(delivery.get("ok").getAsBoolean());
+        assertEquals("The delivery operation is not used with Module 1 (1A8).", delivery.get("why").getAsString());
+
+        Res core = call("POST", "/api/games", "{\"seed\":42,\"cycles\":4," + players + "}");
+        assertEquals(201, core.status());
+        assertTrue(core.obj().getAsJsonObject("state").getAsJsonObject("config").get("modules").isJsonNull());
+
+        assertEquals(422, call("POST", "/api/games", "{\"seed\":42,\"modules\":[\"m9\"]," + players + "}").status(), "unknown module");
+    }
+
+    @Test
     void demoAndMovement() throws Exception {
         Res demo = call("POST", "/api/games/demo", null);
         assertEquals(201, demo.status());

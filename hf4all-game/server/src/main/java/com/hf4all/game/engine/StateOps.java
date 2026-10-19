@@ -32,7 +32,20 @@ public final class StateOps {
     /** A player at setup: name (blank = faction), Crew card and its face. */
     public record PlayerConfig(String name, String crew, int face) {}
 
+    /** Module ids a game may use: Module 1 (Terawatt). */
+    public static final List<String> MODULES = List.of("m1");
+
+    /** Is expansion module {@code id} ("m1") in play in this game? */
+    public static boolean hasModule(GameState g, String id) {
+        return g.config != null && g.config.modules != null && g.config.modules.contains(id);
+    }
+
     public static GameState newGame(long seed, int cycles, List<PlayerConfig> players) {
+        return newGame(seed, cycles, players, null);
+    }
+
+    /** A new game; {@code modules} lists the expansion modules in play (null or empty = core only). */
+    public static GameState newGame(long seed, int cycles, List<PlayerConfig> players, List<String> modules) {
         GameState g = new GameState();
         long s = seed & 0xFFFFFFFFL;
         g.rng = s != 0 ? s : 1;
@@ -40,6 +53,10 @@ public final class StateOps {
         g.config = new GameState.Config();
         g.config.cycles = cycles > 0 ? cycles : 4;
         g.config.heroism = players.size() >= 3;
+        if (modules != null && !modules.isEmpty()) {
+            for (String m : modules) RuleError.check(MODULES.contains(m), "Unknown module " + m + ".");
+            g.config.modules = new ArrayList<>(new LinkedHashSet<>(modules));
+        }
         g.year = 1;
         g.cyclePos = 0;
         g.seniority = g.config.cycles;

@@ -24,7 +24,7 @@ import java.util.regex.Pattern;
  * <pre>
  *   GET    /api/health
  *   GET    /api/games                      list of saved games
- *   POST   /api/games                      {players:[{name,crew,face}], cycles, seed} -> new game
+ *   POST   /api/games                      {players:[{name,crew,face}], cycles, seed, modules?:["m1"]} -> new game
  *   POST   /api/games/demo                 {scenario?} the demo position, or a demo scenario (+ scenario info)
  *   GET    /api/scenarios                  the demo scenarios {id, group, title, text}
  *   POST   /api/games/import               {state} (a saved game file)

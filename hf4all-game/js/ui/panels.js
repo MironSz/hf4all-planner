@@ -13,6 +13,9 @@
     ['turn', 'Turn', '▶'], ['mat', 'Mat', '🛰'], ['hand', 'Hand', '🂠'], ['patents', 'Patents', '🔬'], ['players', 'Players', '👥'], ['log', 'Log', '📜'], ['help', 'Help', '❔']
   ];
 
+  /** Expansion modules a game can use, by id (G.config.modules). */
+  const MODULE_NAMES = { m1: 'Module 1 – Terawatt' };
+
   const P = {
     render(G) {
       const root = document.getElementById('side');
@@ -241,7 +244,8 @@
       }).join('');
       h += '<div class="vr-legend">' + parts.map(([, l, c]) => '<span><i style="background:' + c + '"></i>' + l + '</span>').join('') + '</div>';
       h += '<div class="vr-clock" data-tip="The game ends when the last Seniority Disk is taken (at a seniority threshold), or after ' + total + ' years"><span>Year ' + G.year + ' / ' + total + '</span>' +
-        '<div class="vr-clock-bar"><i style="width:' + Math.min(100, G.year / total * 100).toFixed(1) + '%"></i></div><span>' + G.seniority + ' Seniority Disk' + (G.seniority === 1 ? '' : 's') + ' left</span></div></section>';
+        '<div class="vr-clock-bar"><i style="width:' + Math.min(100, G.year / total * 100).toFixed(1) + '%"></i></div><span>' + G.seniority + ' Seniority Disk' + (G.seniority === 1 ? '' : 's') + ' left</span></div>' +
+        (G.config.modules ? '<div class="vr-modules muted small">Modules: ' + G.config.modules.map(m => esc(MODULE_NAMES[m] || m)).join(', ') + '</div>' : '') + '</section>';
       return h;
     },
 

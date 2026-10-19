@@ -140,7 +140,7 @@
       });
     },
 
-    /** cfg: { seed, cycles, players: [{ name, crew, face }] } */
+    /** cfg: { seed, cycles, modules?: ['m1'], players: [{ name, crew, face }] } */
     async startGame(cfg) {
       App.saveSettings();
       try { App.open(await HF.api.create(cfg)); } catch (e) { UI.toast(e.message, 'bad'); }

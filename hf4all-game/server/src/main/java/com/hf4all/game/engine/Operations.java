@@ -923,9 +923,13 @@ public final class Operations {
         public String name;
     }
 
+    /** The Delivery Operation is not used with Module 1 (1A8). */
+    public static final String DELIVERY_NOT_USED = "The delivery operation is not used with Module 1 (1A8).";
+
     public static List<DeliveryOpt> deliveryOptions(GameState g) {
-        Player p = me(g);
         List<DeliveryOpt> out = new ArrayList<>();
+        if (StateOps.hasModule(g, "m1")) return out;
+        Player p = me(g);
         for (String key : StateOps.STACKS) {
             Stack s = p.stacks.get(key);
             if (s == null || key.equals("leo")) continue;
@@ -951,6 +955,7 @@ public final class Operations {
     }
 
     public static void deliver(GameState g, int optIndex) {
+        check(!StateOps.hasModule(g, "m1"), DELIVERY_NOT_USED);
         requireOp(g);
         Player p = me(g);
         List<DeliveryOpt> opts = deliveryOptions(g);

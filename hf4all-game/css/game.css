@@ -640,6 +640,7 @@ table.keys td:first-child { white-space: nowrap; width: 1%; }
 .vr-clock { display: flex; align-items: center; gap: 10px; font-size: 12px; color: #c4cfe4; }
 .vr-clock-bar { flex: 1; height: 6px; border-radius: 3px; background: var(--bg2); overflow: hidden; }
 .vr-clock-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--blue), var(--yellow), var(--red)); }
+.vr-modules { margin-top: 4px; }
 .fig-ini { font: 900 17px var(--font); text-anchor: middle; fill: #111; opacity: .8; pointer-events: none; }
 .fig-halo { fill: none; stroke-width: 6; stroke-dasharray: 10 7; animation: halo 6s linear infinite; opacity: .95; }
 @keyframes halo { to { stroke-dashoffset: -170; } }
