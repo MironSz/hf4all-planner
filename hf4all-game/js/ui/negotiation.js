@@ -68,17 +68,21 @@
           h += '<div class="chips">' + keys.map(k => '<button class="chip' + (k === st.key ? ' on' : '') + '" data-ng-key="' + k + '">' + S.STACK_NAME[k] + ' · ' + esc(MAP.name(S.stackNode(a, k))) + '</button>').join('') + '</div>';
           h += '<div class="ng-cards">' + (s.cards.length ? s.cards.map((c, i) => {
             const owner = c.crew ? g.players[S.crewOwner(g, c, st.a)] : null;
-            return '<label class="chk"><input type="checkbox" class="ng-c" value="' + i + '"> ' + UI.cardMini(c) +
-              (owner ? '<span class="tag" data-tip="A Crew moved into an opponent’s stack stays under its owner’s control (N3d)">' + esc(owner.name) + '’s Human</span>' : '') + '</label>';
+            const promoted = c.side === 'p'; // 1A5d: a promoted card is never transferred
+            return '<label class="chk' + (promoted ? ' off' : '') + '"><input type="checkbox" class="ng-c" value="' + i + '"' + (promoted ? ' disabled' : '') + '> ' + UI.cardMini(c) +
+              (owner ? '<span class="tag" data-tip="A Crew moved into an opponent’s stack stays under its owner’s control (N3d)">' + esc(owner.name) + '’s Human</span>' : '') +
+              (promoted ? '<span class="tag" data-tip="A promoted (Purple-Side) card cannot be transferred to another player (N3b, 1A5d)">promoted</span>' : '') + '</label>';
           }).join('') : '<p class="muted small">no cards</p>') + '</div>';
           h += '<div class="ng-line">' + (fts ? (st.key === 'leo' ? 'Aquas' : 'FTs') + ' <input type="number" class="ng-ft" min="0" max="' + fts + '" value="0"> <span class="muted small">of ' + fts + '</span> · ' : '') +
             'into <select class="ng-to">' + targets.map(t => '<option value="' + t.key + '">' + esc(b.name) + '’s ' + esc(t.label) + '</option>').join('') + '</select> ' +
             '<button class="btn sm primary" data-ng="cargo"' + (targets.length ? dis : ' disabled') + '>Give ▸</button></div>';
           if (st.key !== 'leo') {
             const free = N.freeSlots(g, st.b);
+            const hasPromoted = s.cards.some(c => c.side === 'p'); // 1A5d
             h += '<div class="ng-line ng-whole">Hand over the whole ' + S.STACK_NAME[st.key] + ' at ' + esc(MAP.name(node)) + ' (its Figure changes colour) as ' +
               (free.length ? '<select class="ng-slot">' + free.map(k => '<option value="' + k + '"' + (k === st.key ? ' selected' : '') + '>' + esc(b.name) + '’s ' + S.STACK_NAME[k] + '</option>').join('') + '</select> ' +
-                '<button class="btn sm" data-ng="stack"' + dis + '>Hand over ▸</button>' +
+                '<button class="btn sm" data-ng="stack"' + (hasPromoted ? ' disabled' : dis) + '>Hand over ▸</button>' +
+                (hasPromoted ? ' <span class="muted small">(it holds a promoted card, which cannot be transferred, N3b)</span>' : '') +
                 (st.key === 'rocket' ? ' <span class="muted small">(as an Outpost its Fuel is lost)</span>' : '')
                 : '<span class="muted">- ' + esc(b.name) + ' has no free Rocket / Outpost slot (E3)</span>') + '</div>';
           }

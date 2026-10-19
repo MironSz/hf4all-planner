@@ -1,5 +1,6 @@
 package com.hf4all.game.engine;
 
+import com.hf4all.game.data.GameData;
 import com.hf4all.game.model.CardInst;
 import com.hf4all.game.model.GameState;
 import com.hf4all.game.model.Player;
@@ -40,6 +41,7 @@ public final class Scenarios {
     private static final String PHOBOS = "260";         // Bo's Factory (C)
     private static final String NEREUS = "333";         // Amelia's Claim (V)
     private static final String LUNA = "115";           // Clara's Factory + Colony (S, size 9)
+    private static final String ARISTARCHUS = "114";    // Luna: Aristarchus plateau (H, size 9)
     private static final String VESTA = "365";          // Clara's glitched Outpost
     private static final String CERES = "353";
     private static final String CERES_L = "354";        // Lagrange Space next to Ceres, Minerva and Aegis
@@ -164,6 +166,28 @@ public final class Scenarios {
                     return g;
                 },
                 g -> need(Operations.industrializeOptions(g).stream().anyMatch(o -> Boolean.TRUE.equals(o.free)), "free industrialization"));
+
+        add("m1-promote", "Operations", "Module 1: Promotion (1A5)",
+                "A Module 1 game. Amelia's Rocket stands at her own Colony on Luna: Aristarchus plateau (an H Site) with the VISTA GW thruster (dome H), and her Outpost 1 at Clara's Colony on Luna: Shackleton (an S Site) with the Poodle Steam Freighter (dome S). Promotion: flip a card to its Purple-Side - Clara's Colony needs her permission.",
+                () -> {
+                    GameState g = DemoFactory.build();
+                    module1(g);
+                    Site own = StateOps.site(g, ARISTARCHUS);
+                    own.claim = AMELIA;
+                    own.factory = true;
+                    own.colony = true;
+                    own.visited = new ArrayList<>(List.of(AMELIA));
+                    rocket(g, AMELIA, ARISTARCHUS, 3, card(g, "M1W159", "b"));
+                    Stack outpost = Stack.at(LUNA);
+                    outpost.cards.add(card(g, "M1F166", "b"));
+                    pl(g, AMELIA).stacks.out1 = outpost;
+                    return g;
+                },
+                g -> {
+                    List<Promotion.Opt> o = Promotion.options(g);
+                    need(o.size() == 2 && o.stream().anyMatch(x -> x.owner == null && x.why.equals("H Spectral Colony"))
+                            && o.stream().anyMatch(x -> x.owner != null && x.owner == CLARA && x.why.equals("S Spectral Colony")), "an own and an opponent's promotion Colony");
+                });
 
         /* ------------------------------------------------------------ Movement (H) */
         add("mv-engine", "Movement", "Engine builder: choose the supports (J1c)",
@@ -422,6 +446,17 @@ public final class Scenarios {
 
     private static void need(boolean ok, String what) {
         if (!ok) throw new IllegalStateException("Scenario not ready: " + what);
+    }
+
+    /** Turn the demo game into a Module 1 game: the module in play and its decks, as {@code StateOps.newGame} makes them. */
+    private static void module1(GameState g) {
+        g.config.modules = new ArrayList<>(List.of("m1"));
+        for (String d : StateOps.patentDecks(g)) {
+            if (g.decks.containsKey(d)) continue;
+            List<String> ids = new ArrayList<>();
+            for (var c : GameData.get().cards.deck(d)) ids.add(c.id);
+            g.decks.put(d, Dice.shuffle(g, ids));
+        }
     }
 
     private static Player pl(GameState g, int i) { return g.players.get(i); }

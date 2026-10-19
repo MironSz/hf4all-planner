@@ -54,8 +54,9 @@
       // Operation
       if (!G.turn.op) {
         const PHRASE = { industrialize: 'Industrialize your Claim here', prospect: 'Prospect a Site from here', etProduction: 'Run ET Production at a Factory',
-          delivery: 'Deliver a Black-Side card from a Factory', refuel: 'Refuel from the Site (Operation)', mineRevival: 'Revive the busted mine here' };
-        const strong = ['industrialize', 'prospect', 'etProduction', 'delivery', 'refuel', 'mineRevival'].filter(id => av[id].ok);
+          delivery: 'Deliver a Black-Side card from a Factory', refuel: 'Refuel from the Site (Operation)', mineRevival: 'Revive the busted mine here',
+          promote: 'Promote a card at a Colony here' };
+        const strong = ['industrialize', 'prospect', 'etProduction', 'delivery', 'refuel', 'mineRevival', 'promote'].filter(id => av[id].ok);
         for (const id of strong) {
           const o = HF_RULES.operations.find(x => x.id === id);
           add(UI.panels.opIcon(id), PHRASE[id] + ' (' + o.ref + ').', 'op', ' data-op="' + id + '"');

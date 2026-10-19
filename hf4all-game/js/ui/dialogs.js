@@ -279,7 +279,8 @@
 
     /**
      * Using an opponent's Factory (o.owner / o.factoryOwner): the owner's permission is an
-     * orange tick box, unticked every time; the Factory Hijack (Felony) is the alternative.
+     * orange tick box, unticked every time; the Factory Hijack (Felony) is the alternative
+     * (an option without a `hijack` check - Promotion - has the permission only).
      */
     permBox(o, cls, i, ref, note) {
       const ownerIdx = o.owner != null ? o.owner : o.factoryOwner;
@@ -287,8 +288,8 @@
       const owner = G().players[ownerIdx];
       return '<div class="perm-box" data-i="' + i + '">' +
         '<label class="chk perm"><input type="checkbox" class="' + cls + '-perm" data-i="' + i + '"><span>' + UI.dot(owner) + '<b>' + esc(owner.name) + ' gives permission</b> (' + ref + ')' + (note || '') + '</span></label>' +
-        '<label class="chk' + (o.hijack.ok ? '' : ' off') + '"><input type="checkbox" class="' + cls + '-hijack" data-i="' + i + '"' + (o.hijack.ok ? '' : ' disabled') + '> ☠ Factory Hijack instead (Felony, no permission)' +
-        (o.hijack.ok ? '' : ' <span class="muted">- ' + esc(o.hijack.reason) + '</span>') + '</label></div>';
+        (o.hijack ? '<label class="chk' + (o.hijack.ok ? '' : ' off') + '"><input type="checkbox" class="' + cls + '-hijack" data-i="' + i + '"' + (o.hijack.ok ? '' : ' disabled') + '> ☠ Factory Hijack instead (Felony, no permission)' +
+          (o.hijack.ok ? '' : ' <span class="muted">- ' + esc(o.hijack.reason) + '</span>') + '</label>' : '') + '</div>';
     },
 
     /** 'permission' / 'hijack' as ticked in a permBox, or null. */
@@ -759,6 +760,46 @@
           const vacate = sel(w, '.mr-vacate') && sel(w, '.mr-vacate').value ? [sel(w, '.mr-vacate').value] : null;
           c(); act(g2 => O.mineRevival(g2, i, vacate));
         } }]
+      });
+    },
+
+    /**
+     * PROMOTION (Module 1, 1A5): flip a Freighter or GW thruster to its Purple-Side at a Colony of the
+     * type its dome icon shows. The server lists the (card, Site) pairs; an opponent's Colony needs
+     * their permission (N6), an orange tick box that starts unticked.
+     */
+    op_promote() {
+      const g = G();
+      const opts = O.promoteOptions();
+      const draw = (root, i) => {
+        const o = opts[i];
+        const b = HF.cards.sideStats(o.card, 'b'), pu = HF.cards.sideStats(o.card, 'p');
+        sel(root, '.pr-prev').innerHTML = '<div class="card-pair">' + UI.cardFull(b, { noAlt: true }) + '<div class="pr-arrow">▸</div>' + UI.cardFull(pu, { noAlt: true }) + '</div>' +
+          '<p class="hint">The Purple-Side is permanent: it cannot be sold on the Free Market nor given to another player (1A5d). Decommissioned, the card returns to the Hand as a normal patent card.</p>';
+      };
+      UI.modal({
+        title: '🟣 Promotion (1A5)', wide: true,
+        body: '<p>As your Operation, flip a Freighter or GW thruster from its Black-Side to its Purple-Side. It must be in one of your stacks on a Site with a <b>Colony</b> of the type its dome icon shows (1A5a): ' +
+          'a Site of that spectral type, a Push, Submarine, Astrobiology or Atmospheric Site. The Colony is yours, or an opponent’s with their permission (N6).</p>' +
+          opts.map((o, i) => {
+            const owner = o.owner != null ? g.players[o.owner] : null;
+            return '<label class="opt-row"><input type="radio" name="pro" value="' + i + '" ' + (i === 0 ? 'checked' : '') + '> ' +
+              '<b>' + esc(HF.cards.sideStats(o.card, 'b').name) + '</b> ▸ ' + esc(HF.cards.sideStats(o.card, 'p').name) +
+              ' — ' + S.STACK_NAME[o.key] + ' at ' + esc(MAP.name(o.node)) + ' — <b>' + esc(o.why) + '</b> · ' +
+              (owner ? UI.dot(owner) + esc(owner.name) + '’s Colony' : 'your Colony') + '</label>' + (owner ? D.permBox(o, 'pr', i, 'N6', ' to use their Colony for the promotion') : '');
+          }).join('') +
+          '<div class="pr-prev"></div>',
+        buttons: [{ label: 'Cancel' }, { label: 'Promote', kind: 'primary', onClick: (c, w) => {
+          const i = +sel(w, 'input[name=pro]:checked').value;
+          const o = opts[i];
+          const use = D.permUse(w, 'pr', i);
+          if (o.owner != null && !use) return UI.toast('Tick “' + g.players[o.owner].name + ' gives permission” (N6).', 'bad');
+          c(); act(g2 => O.promote(g2, i, use));
+        } }],
+        onMount(root) {
+          draw(root, 0);
+          root.addEventListener('change', e => { if (e.target.name === 'pro') draw(root, +e.target.value); });
+        }
       });
     },
 

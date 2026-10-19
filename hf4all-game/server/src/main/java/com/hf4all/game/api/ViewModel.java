@@ -9,6 +9,7 @@ import com.hf4all.game.engine.FuelTrack;
 import com.hf4all.game.engine.Movement;
 import com.hf4all.game.engine.Negotiation;
 import com.hf4all.game.engine.Operations;
+import com.hf4all.game.engine.Promotion;
 import com.hf4all.game.engine.StateOps;
 import com.hf4all.game.model.CardInst;
 import com.hf4all.game.model.GameState;
@@ -62,6 +63,8 @@ public final class ViewModel {
     public record ProspectTarget(int mod, int water, boolean luna) {}
     public List<Operations.IndustrializeOpt> industrializeOptions;
     public List<Operations.MineRevivalOpt> mineRevivalOptions;
+    /** Module 1: the cards that can promote now (1A5); empty in a core game. */
+    public List<Promotion.Opt> promoteOptions;
     public List<Operations.EtOpt> etOptions;
     public List<Operations.DeliveryOpt> deliveryOptions;
     public Actions.DirtInfo dirtRefuel;
@@ -134,6 +137,7 @@ public final class ViewModel {
         }
         v.industrializeOptions = Operations.industrializeOptions(g);
         v.mineRevivalOptions = Operations.mineRevivalOptions(g);
+        v.promoteOptions = Promotion.options(g);
         v.etOptions = Operations.etOptions(g);
         v.deliveryOptions = Operations.deliveryOptions(g);
         v.dirtRefuel = Actions.dirtRefuelInfo(g);
@@ -168,6 +172,8 @@ public final class ViewModel {
                 StateOps.hasModule(g, "m1") ? Operations.DELIVERY_NOT_USED : "Needs a Black-Side card and enough FTs in a stack at a Factory.", busy);
         // A card Operation is offered only while the player has that card in play.
         if (hasAbility(p, "mineRevival")) op("mineRevival", !mineRevivalOptions.isEmpty(), "Needs an Operational Termite Nest on a Busted Site of Size 2+.", busy);
+        // Promotion (1A5) exists only in a Module 1 game.
+        if (StateOps.hasModule(g, "m1")) op("promote", !promoteOptions.isEmpty(), "Needs a Freighter or GW thruster on its Black-Side at a matching promotion Colony (1A5).", busy);
     }
 
     private static boolean hasAbility(Player p, String key) {

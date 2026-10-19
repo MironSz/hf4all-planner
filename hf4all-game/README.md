@@ -61,7 +61,7 @@ the note says so. The server builds them (`server/.../engine/Scenarios.java`) an
 
 | Group | Scenarios |
 |---|---|
-| Operations | income; research auction with a tie (equal Aquas, the initiator picks); free market (Hand card / Black-Side card in LEO); boost with a radiator orientation (Launch Fees); site refuel - ISRU or an opponent's Factory with permission; Air-Eater refuel with FINAO or the Hazard Roll; raygun prospect of several Sites with the Nanites re-roll; prospecting Luna with the 1st Player's permission; industrialize choosing a robonaut and a refinery; ET production at your own or an opponent's Factory; delivery; Mine Revival (Termite Nest, a card Operation); industrializing as a free action (Solid Flame JELLYBOTS) |
+| Operations | income; research auction with a tie (equal Aquas, the initiator picks); free market (Hand card / Black-Side card in LEO); boost with a radiator orientation (Launch Fees); site refuel - ISRU or an opponent's Factory with permission; Air-Eater refuel with FINAO or the Hazard Roll; raygun prospect of several Sites with the Nanites re-roll; prospecting Luna with the 1st Player's permission; industrialize choosing a robonaut and a refinery; ET production at your own or an opponent's Factory; delivery; Mine Revival (Termite Nest, a card Operation); industrializing as a free action (Solid Flame JELLYBOTS); Module 1 Promotion at your own or an opponent's Colony |
 | Movement | the engine builder with a support choice; aerobrake Hazard with FINAO or a loaded roll of 1 (the Rocket explodes); a radiation belt roll that fries weak cards; liftoff with an opponent's Factory (permission + Hazard Roll); a negotiated Powersat push |
 | Free actions | fuel and cargo (load, FT ↔ fuel, jettison, light radiator, swap); take a glory chit; build a colony; claim jump and Murder/Suicide (Bo, Felonious); glitch repair (Clara); dirt refuel; Mooncable; heroism vote; discarding your Factory / Claim |
 | Year end & events | the end of the Sunspot Cycle (a Seniority Disk goes, the 1st Player starts the year - the 1st Player does not change in the core game); Glitch event tie; pad explosion ties (Clara, then Amelia, choose the lost card); budget cuts; solar flare; Anarchy; the Kreutz sungrazer melting; the end of the game |
@@ -552,7 +552,14 @@ them). Implemented so far: they are researched like patents but enter the map on
 a Boost is refused (1A2a) - and a player may own only one Freighter and one GW/TW card, so cannot start or
 join a research auction for another while one is in their Hand or any stack (1A4; the server's view says
 why per player and deck in `bidBlocks`; Hand-card deals that would break the limit are refused too).
-Not yet: ET production of them, Freighter movement, isotope fuel, GW thrust, promotion and Futures.
+**Promotion** (1A5, `engine/Promotion.java`, the Promote button of the Operation grid in a Module 1 game): as the
+Operation, a Freighter or GW thruster on its Black-Side in one of your stacks flips to its Purple-Side for good when the
+stack stands on a Site with a Colony of the type its dome icon shows - a Site of the given spectral type, or a Site with
+the push, submarine (waves), astrobiology (leaf) or atmospheric (cloud) icon, read from the planner map's Site flags. The
+Colony is your own, or an opponent's with their permission (N6, an orange tick box). A Purple-Side card cannot be sold
+on the Free Market nor handed over in a stack transfer (1A5d); decommissioned it returns to the Hand as a normal patent
+card and re-enters play Black-Side up. Hook left for Module 2: the Lab (a promoted, anchored Bernal).
+Not yet: ET production of them, Freighter movement, isotope fuel, GW thrust, Mobile Factories and Futures.
 
 ---
 

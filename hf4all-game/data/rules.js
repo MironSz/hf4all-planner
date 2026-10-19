@@ -84,6 +84,8 @@ window.HF_RULES = {
     { id: 'etProduction', name: 'ET Production', ref: 'I8', text: 'Bring a Hand card into play Black-Side up at your Factory of matching spectral type.' },
     { id: 'delivery', name: 'Delivery', ref: 'I9', text: 'Send a Black-Side card from a Factory to LEO for 2 FTs per zone from Earth (+1 if Size 7+).' },
     // A card Operation (shown only while the player has the card in play).
-    { id: 'mineRevival', name: 'Mine Revival', ref: 'Termite Nest', card: true, text: 'Remove the busted disk from a Site of Size 2+ where your Operational Termite Nest stands and place your Claim there.' }
+    { id: 'mineRevival', name: 'Mine Revival', ref: 'Termite Nest', card: true, text: 'Remove the busted disk from a Site of Size 2+ where your Operational Termite Nest stands and place your Claim there.' },
+    // Module 1 only (shown in the Operation grid only in a Module 1 game).
+    { id: 'promote', name: 'Promotion', ref: '1A5', module: 'm1', text: 'Flip a Freighter or GW thruster on its Black-Side to its Purple-Side at a Colony of the type its dome icon shows (an opponent’s Colony needs their permission, N6).' }
   ]
 };

@@ -43,7 +43,7 @@ public final class Operations {
         check(g.turn.op == null, "You already performed an Operation this turn (D1b).");
     }
 
-    private static void done(GameState g, String id) {
+    static void done(GameState g, String id) {
         g.turn.op = id;
         g.turn.opDetail = null;
     }
@@ -252,6 +252,7 @@ public final class Operations {
         check(s != null && map().leo.equals(StateOps.stackNode(p, key)), "Only cards in your Bank (your stacks in LEO) can be sold (I3b).");
         check(idx >= 0 && idx < s.cards.size(), "No such card.");
         CardInst c = s.cards.get(idx);
+        check(!Promotion.isPromoted(c), "A promoted (Purple-Side) card cannot be sold on the Free Market (1A5d).");
         Integer price = blackSalePrice(g, c);
         check(price != null, "Only Black-Side cards (not type ANY) in LEO can be sold at stock price.");
         s.cards.remove(idx);

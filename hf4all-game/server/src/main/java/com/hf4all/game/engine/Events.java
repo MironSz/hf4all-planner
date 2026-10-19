@@ -202,7 +202,7 @@ public final class Events {
             if (s == null || !map().leo.equals(StateOps.stackNode(p, k))) continue;
             for (int i = 0; i < s.cards.size(); i++) {
                 CardInst c = s.cards.get(i);
-                if (c.crew != null || "b".equals(c.side)) continue;
+                if (c.crew != null || "b".equals(c.side) || Promotion.isPromoted(c)) continue; // White-Side cards only (not Black, nor a promoted Purple-Side one, 1A5d)
                 int m = Cards.massOf(c);
                 if (m > most) { most = m; best.clear(); }
                 if (m == most) best.add(k + ":" + i);

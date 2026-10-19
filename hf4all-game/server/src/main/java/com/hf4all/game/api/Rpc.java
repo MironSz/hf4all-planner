@@ -8,6 +8,7 @@ import com.hf4all.game.engine.Events;
 import com.hf4all.game.engine.Movement;
 import com.hf4all.game.engine.Negotiation;
 import com.hf4all.game.engine.Operations;
+import com.hf4all.game.engine.Promotion;
 import com.hf4all.game.engine.RuleError;
 import com.hf4all.game.engine.StateOps;
 import com.hf4all.game.model.GameState;
@@ -141,6 +142,7 @@ public final class Rpc {
         cmd("ops.etProduce", (g, a) -> { Operations.etProduce(g, a.str(0), a.integer(1, -1), a.str(2), a.str(3), a.str(4)); return null; });
         cmd("ops.deliver", (g, a) -> { Operations.deliver(g, a.integer(0, -1)); return null; });
         cmd("ops.mineRevival", (g, a) -> { Operations.mineRevival(g, a.integer(0, -1), a.strList(1)); return null; });
+        cmd("ops.promote", (g, a) -> { Promotion.promote(g, a.integer(0, -1), a.str(1)); return null; });
         query("ops.canBid", (g, a) -> a.has(1) ? Operations.canBid(g, a.integer(0, -1), a.str(1)) : Operations.canBid(g, a.integer(0, -1)));
         query("ops.boostCost", (g, a) -> Operations.boostCost(g, boostItems(a.arr(0))));
         query("ops.refuelOptions", (g, a) -> Operations.refuelOptions(g));
@@ -149,6 +151,7 @@ public final class Rpc {
         query("ops.etOptions", (g, a) -> Operations.etOptions(g));
         query("ops.deliveryOptions", (g, a) -> Operations.deliveryOptions(g));
         query("ops.mineRevivalOptions", (g, a) -> Operations.mineRevivalOptions(g));
+        query("ops.promoteOptions", (g, a) -> Promotion.options(g));
         internal("ops.sizeRollMod", (g, a) -> Operations.sizeRollMod(g, a.player(g, 0), a.str(1), a.str(2), a.bool(3)));
         internal("ops.siteWater", (g, a) -> Operations.siteWater(g, a.player(g, 0), a.str(1)));
 

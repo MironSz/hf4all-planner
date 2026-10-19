@@ -283,6 +283,8 @@ i.aqua { display: inline-block; width: 11px; height: 11px; border-radius: 50%; b
 .deck-row + .deck-row { margin-top: 14px; }
 .card-pair { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
 .card-pair .cardwrap { width: 240px; }
+/* The Promotion dialog: the Black-Side, an arrow, the Purple-Side */
+.pr-arrow { align-self: center; font-size: 30px; color: var(--muted); }
 /* Original card art (assets/cards); the drawn .card is the fallback until/unless the image loads. */
 .cardwrap { position: relative; min-width: 0; }
 .cardwrap > .card-art { display: none; width: 100%; height: auto; border-radius: 11px; box-shadow: 0 4px 14px rgba(0, 0, 0, .55); user-select: none; }

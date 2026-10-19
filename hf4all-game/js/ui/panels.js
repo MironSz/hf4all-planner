@@ -68,7 +68,7 @@
         (G.turn.op ? '<span class="state done">✓ ' + esc(HF_RULES.operations.find(o => o.id === G.turn.op).name) + '</span>' : '') + '</div>';
       if (!G.turn.op) {
         const av = P.opAvailability(G);
-        h += '<div class="op-grid">' + HF_RULES.operations.filter(o => !o.card || ((HF.app.V && HF.app.V.ops) || {})[o.id]).map(o => {
+        h += '<div class="op-grid">' + HF_RULES.operations.filter(o => !(o.card || o.module) || ((HF.app.V && HF.app.V.ops) || {})[o.id]).map(o => {
           const a = av[o.id];
           return '<button class="op-btn' + (a.ok ? '' : ' off') + '" data-act="op" data-op="' + o.id + '" data-tip="' + esc('<b>' + o.name + ' (' + o.ref + ')</b><br>' + o.text + (a.ok ? '' : '<br><i>' + a.why + '</i>')) + '">' +
             '<span class="op-ic">' + P.opIcon(o.id) + '</span><span>' + o.name + '</span></button>';
@@ -98,7 +98,7 @@
 
     opIcon(id) {
       return { income: '💧', auction: '🔨', freeMarket: '💱', boost: '🚀', refuel: '⛽', prospect: '⛏',
-        industrialize: '🏭', etProduction: '⚙', delivery: '📦', mineRevival: '🐜' }[id];
+        industrialize: '🏭', etProduction: '⚙', delivery: '📦', mineRevival: '🐜', promote: '🟣' }[id];
     },
 
     /** The nine Operations with the reason when one is not possible - decided by the server (view.ops). */
@@ -271,7 +271,7 @@
         '<li><b>Flybys</b> give Bonus Burns (no fuel, no limit). <b>Radiation belts</b>: Belt Roll 1d6 − net thrust (+2 in red); cards with rad-hardness below it are lost.</li>' +
         '<li><b>Hazards</b>: roll 1d6, on a 1 the whole stack is lost - or pay FINAO (4 Aquas).</li>' +
         '<li><b>Landing/liftoff</b> on a Site: net thrust &gt; Size, or aerobrake path (landing only), or factory-assist (Hazard Roll unless colonised/Powersat).</li></ul>' +
-        '<h3>Operations (I)</h3><ul>' + HF_RULES.operations.map(o => '<li><b>' + o.name + '</b> (' + o.ref + '): ' + o.text + '</li>').join('') + '</ul>' +
+        '<h3>Operations (I)</h3><ul>' + HF_RULES.operations.filter(o => !o.module).map(o => '<li><b>' + o.name + '</b> (' + o.ref + '): ' + o.text + '</li>').join('') + '</ul>' +
         '<h3>Supports (J)</h3><ul><li>Cards list required generators (⚡E electric / ⚡P pulsed), reactors (☢S/B/X) and cooling Therms (❄). A card is <b>Operational</b> when Operational supports of that kind are in the same stack and the stack’s radiators give enough Therms.</li>' +
         '<li>Wrench supports in the activated thruster’s chain modify thrust / fuel consumption. You pick one support per requirement when preparing a move (J1c).</li></ul>' +
         '<h3>Negotiation (N) & Felonies</h3><ul><li>Any two players may trade Aquas, Hand cards, stack cargo, whole stacks and Claims at any time except during movement (🤝 Deal). ' +

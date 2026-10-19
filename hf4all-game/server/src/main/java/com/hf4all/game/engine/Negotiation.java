@@ -92,6 +92,10 @@ public final class Negotiation {
     }
 
     /* N3 Stacks & Figures */
+
+    /** Why a stack transfer (cards, or a whole Rocket / Outpost) is refused while it holds a Purple-Side card. */
+    public static final String PROMOTED_NO_TRANSFER = "A promoted (Purple-Side) card cannot be transferred to another player (N3b, 1A5d).";
+
     public static final class Target {
         public String key;
         public String label;
@@ -125,6 +129,8 @@ public final class Negotiation {
         int fts = (int) Math.floor(ftsIn);
         check(!idxs.isEmpty() || fts > 0, "Nothing selected to give.");
         check(idxs.stream().allMatch(i -> i >= 0 && i < src.cards.size()), "No such card.");
+        // N3b / 1A5d: a promoted (Purple-Side) card is never transferred to another player.
+        check(idxs.stream().noneMatch(i -> Promotion.isPromoted(src.cards.get(i))), PROMOTED_NO_TRANSFER);
         check(fts >= 0 && fts <= StateOps.stackFts(a, key), "Not enough " + (key.equals("leo") ? "Aquas" : "FTs") + ".");
         if (!StateOps.STACKS.contains(toKey) || b.stacks.get(toKey) == null) {
             check(!"leo".equals(toKey) && StateOps.STACKS.contains(toKey), "Pick a stack of " + b.name + ".");
@@ -180,6 +186,7 @@ public final class Negotiation {
         check(List.of("rocket", "out1", "out2").contains(toKey) && b.stacks.get(toKey) == null,
                 b.name + " has no free " + (STACK_NAME.containsKey(toKey) ? STACK_NAME.get(toKey) : "slot") + " (stack limits, E3 / N3b).");
         Stack s = a.stacks.get(key);
+        check(s.cards.stream().noneMatch(Promotion::isPromoted), PROMOTED_NO_TRANSFER);
         a.stacks.set(key, null);
         if (key.equals("rocket") && !toKey.equals("rocket")) {
             if (s.fuel != null && FuelTrack.fuelSteps(s.fuel) > 0) Dice.log(g, "The Fuel on the Rocket's Fuel Strip is lost: it becomes an Outpost.", from, null);

@@ -31,7 +31,7 @@
   });
 
   HF.ops = Object.assign(cmds('ops', ['income', 'startAuction', 'resolveAuction', 'sellHand', 'sellBlack', 'boost', 'refuel',
-    'prospect', 'industrialize', 'etProduce', 'deliver', 'mineRevival']), {
+    'prospect', 'industrialize', 'etProduce', 'deliver', 'mineRevival', 'promote']), {
     /**
      * Why player pi may not initiate or bid in a research auction for a card of `deck`, or null: the
      * academia hand limit (I2a) and, with Module 1, the one-Freighter / one-GW/TW card limit (1A4),
@@ -62,6 +62,8 @@
     prospectOptions: () => V().prospectOptions || [],
     industrializeOptions: () => V().industrializeOptions || [],
     mineRevivalOptions: () => V().mineRevivalOptions || [],
+    /** Module 1: the cards that can promote now (1A5), as the server worked them out. */
+    promoteOptions: () => V().promoteOptions || [],
     etOptions: () => V().etOptions || [],
     deliveryOptions: () => V().deliveryOptions || [],
     deliveryCost: (node) => 2 * HF.map.zonesFromEarth(node) + (HF.map.node(node).size >= 7 ? 1 : 0),
