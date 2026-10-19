@@ -153,18 +153,20 @@ public final class Rpc {
         internal("ops.siteWater", (g, a) -> Operations.siteWater(g, a.player(g, 0), a.str(1)));
 
         /* ---------------- movement (H) ---------------- */
-        cmd("movement.start", (g, a) -> { Movement.start(g, a.integer(0, -1), a.bool(1), planOpts(a.get(2))); return null; });
-        cmd("movement.saveEngine", (g, a) -> Movement.saveEngine(g, a.integer(0, -1), Args.intMap(a.get(1))));
-        cmd("movement.deleteEngine", (g, a) -> { Movement.deleteEngine(g, a.str(0)); return null; });
-        cmd("movement.startEngine", (g, a) -> { Movement.startEngine(g, a.str(0), a.bool(1), planOpts(a.get(2))); return null; });
-        query("movement.engines", (g, a) -> Movement.engines(g));
+        // Each takes an optional trailing stack key of the moving Spacecraft (1A3); omitted = the Rocket.
+        cmd("movement.start", (g, a) -> { Movement.start(g, a.integer(0, -1), a.bool(1), planOpts(a.get(2)), a.str(3)); return null; });
+        cmd("movement.saveEngine", (g, a) -> Movement.saveEngine(g, a.integer(0, -1), Args.intMap(a.get(1)), a.str(2)));
+        cmd("movement.deleteEngine", (g, a) -> { Movement.deleteEngine(g, a.str(0), a.str(1)); return null; });
+        cmd("movement.startEngine", (g, a) -> { Movement.startEngine(g, a.str(0), a.bool(1), planOpts(a.get(2)), a.str(3)); return null; });
+        query("movement.engines", (g, a) -> Movement.engines(g, a.str(0)));
         cmd("movement.step", (g, a) -> { Movement.step(g, a.str(0), stepChoices(a.get(1))); return null; });
         cmd("movement.end", (g, a) -> { Movement.end(g); return null; });
         cmd("movement.cancel", (g, a) -> { Movement.cancel(g); return null; });
-        query("movement.thrustOptions", (g, a) -> Movement.thrustOptions(g, planOpts(a.get(0))));
+        query("movement.thrustOptions", (g, a) -> Movement.thrustOptions(g, planOpts(a.get(0)), a.str(1)));
         query("movement.plan", (g, a) -> {
-            RuleError.check(g.players.get(g.current).stacks.rocket != null, "You have no Rocket.");
-            return Movement.plan(g, a.integer(0, -1), a.bool(1), planOpts(a.get(2)));
+            String craft = Movement.resolveCraft(a.str(3));
+            RuleError.check(g.players.get(g.current).stacks.get(craft) != null, "You have no " + StateOps.STACK_NAME.getOrDefault(craft, craft) + ".");
+            return Movement.plan(g, a.integer(0, -1), a.bool(1), planOpts(a.get(2)), craft);
         });
         query("movement.options", (g, a) -> Movement.options(g));
         query("movement.canEnd", (g, a) -> Movement.canEnd(g));

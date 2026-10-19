@@ -44,6 +44,16 @@ public final class MoveState {
     public Boolean thrusterAlive;
     /** Pushed by a Powersat (H3d); set only when true. Keeps Solar-Powered cards alive in the Neptune zone. */
     public Boolean pushed;
+    /**
+     * The Wet Mass chit (step) before the move, set only when the Rocket starts on an
+     * Atmospheric Site with a Factory: the acetylene rocketplane's water cost (H6c).
+     */
+    public Integer wetStart;
+    /**
+     * Stack key of the moving Spacecraft (1A3, H1b); null = the Rocket, which stays null so
+     * Rocket moves serialize as before. See {@code Movement.craftKey}.
+     */
+    public String craft;
 
     /** Shallow copy with copied lists (the JS {@code Object.assign({}, m)}). */
     public MoveState copy() {
@@ -79,6 +89,8 @@ public final class MoveState {
         m.landed = landed;
         m.thrusterAlive = thrusterAlive;
         m.pushed = pushed;
+        m.wetStart = wetStart;
+        m.craft = craft;
         return m;
     }
 

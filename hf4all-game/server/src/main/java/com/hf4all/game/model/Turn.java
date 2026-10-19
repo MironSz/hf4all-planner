@@ -1,10 +1,18 @@
 package com.hf4all.game.model;
 
+import java.util.List;
+
 /** Per-turn bookkeeping ({@code G.turn}), reset when a player's turn begins. */
 public final class Turn {
     /** Operation done this turn (operation id) or null. */
     public String op;
+    /** The Rocket has moved this Turn (H1b); other Spacecraft are in {@link #movedCraft}. */
     public boolean moved;
+    /**
+     * Stack keys of the other Spacecraft that moved this Turn (1A3, H1b); null until one does.
+     * Use {@code StateOps.hasMoved} / {@code markMoved}, which keep the Rocket in {@link #moved}.
+     */
+    public List<String> movedCraft;
     public boolean mooncable;
     public boolean crewDirt;
     public boolean felony;

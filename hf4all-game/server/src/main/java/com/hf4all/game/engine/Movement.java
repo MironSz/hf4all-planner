@@ -25,11 +25,15 @@ import java.util.TreeMap;
 import static com.hf4all.game.engine.RuleError.check;
 
 /**
- * Rocket movement (H), one move per turn (ported from the former browser engine):
- * {@link #plan} previews a thrust triangle activation (H2, H3), {@link #start}
+ * Spacecraft movement (H), one move per Spacecraft per Turn (ported from the former browser
+ * engine): {@link #plan} previews a thrust triangle activation (H2, H3), {@link #start}
  * commits it, {@link #options} / {@link #step} move Space by Space (H4-H10)
  * and {@link #end} rounds fractional fuel up (H5b). {@link #evaluate} is pure:
  * it prices one route from a move state without touching the game.
+ *
+ * <p>The moving Spacecraft is a stack key (1A3, H1b): {@link #craftKey} reads it from the
+ * {@link MoveState}, and the functions that run before a move exists take it as a
+ * trailing argument (the Rocket when omitted). Only the Rocket can move today.
  *
  * <p>Fuel arithmetic uses the planner's exact {@link Fraction} (as the
  * planner's Pathfinder does for burn costs), so 1/3 or 1/10 fuel per burn and
@@ -45,6 +49,29 @@ public final class Movement {
     private static Integer zoneSolar(String zone) { return rules().zone(zone).solar(); }
     /** Solar-Power modifier in the Neptune zone when pushed by a Powersat (H3c, J5d). */
     static final int NEPTUNE_PUSHED_SOLAR = -6;
+
+    /* ------------------------------------------------------------- the moving craft */
+
+    /** Stack key of the Rocket, the default moving Spacecraft. */
+    static final String ROCKET = StateOps.ROCKET;
+    /** Stack keys of the Spacecraft that can move, each once per Turn (1A3, H1b): only the Rocket so far. */
+    static final List<String> CRAFT = List.of(ROCKET);
+
+    /** Stack key of the Spacecraft a move is moving ({@code MoveState.craft}); null move or craft = the Rocket. */
+    public static String craftKey(MoveState m) { return m != null && m.craft != null ? m.craft : ROCKET; }
+
+    /** The moving Spacecraft's stack (null once it is gone). */
+    public static Stack craftStack(Player p, MoveState m) { return p.stacks.get(craftKey(m)); }
+
+    /** A craft-key argument as given by a caller: null = the Rocket; anything that cannot move is a rule error. */
+    public static String resolveCraft(String key) {
+        if (key == null) return ROCKET;
+        check(CRAFT.contains(key), "No such Spacecraft: " + key + ".");
+        return key;
+    }
+
+    /** How messages call the Spacecraft on stack {@code key} ("Rocket"). */
+    private static String craftName(String key) { return StateOps.STACK_NAME.getOrDefault(key, key); }
 
     /* ------------------------------------------------------------- planning */
 
@@ -97,7 +124,6 @@ public final class Movement {
         public Map<String, Integer> chain;
     }
 
-    /** Every card in the Rocket with a thrust triangle, with its activation preview. */
     /* Where the game and the planner apply a movement rule differently (planner.rules.MoveRules):
      * the game's calls, made against the rulebook. */
     /** H5e: no fixed thrust requirement on lander burns - only that the move can be completed. */
@@ -110,20 +136,29 @@ public final class Movement {
     /** The game's season name as the planner's {@link Season}. */
     static Season plannerSeason(String season) { return Season.valueOf(season.toUpperCase(java.util.Locale.ROOT)); }
 
-    public static List<Plan> thrustOptions(GameState g, PlanOpts opts) {
+    /** Every card in the Rocket with a thrust triangle, with its activation preview. */
+    public static List<Plan> thrustOptions(GameState g, PlanOpts opts) { return thrustOptions(g, opts, ROCKET); }
+
+    /** {@link #thrustOptions(GameState, PlanOpts)} for the Spacecraft on stack {@code craft} (null = the Rocket). */
+    public static List<Plan> thrustOptions(GameState g, PlanOpts opts, String craft) {
+        String ck = resolveCraft(craft);
         Player p = me(g);
-        Stack r = p.stacks.rocket;
+        Stack r = p.stacks.get(ck);
         List<Plan> out = new ArrayList<>();
         if (r == null) return out;
         Cards.Analysis an = Cards.analyze(r.cards, map().zoneOf(r.node));
-        for (int i = 0; i < an.st.size(); i++) if (an.st.get(i).thrust != null) out.add(plan(g, i, false, opts));
+        for (int i = 0; i < an.st.size(); i++) if (an.st.get(i).thrust != null) out.add(plan(g, i, false, opts, ck));
         return out;
     }
 
-    public static Plan plan(GameState g, int idx, boolean afterburn, PlanOpts opts) {
+    public static Plan plan(GameState g, int idx, boolean afterburn, PlanOpts opts) { return plan(g, idx, afterburn, opts, ROCKET); }
+
+    /** Activation preview of thrust triangle {@code idx} of the Spacecraft on stack {@code craft} (null = the Rocket). */
+    public static Plan plan(GameState g, int idx, boolean afterburn, PlanOpts opts, String craft) {
         if (opts == null) opts = new PlanOpts();
+        String ck = resolveCraft(craft);
         Player p = me(g);
-        Stack r = p.stacks.rocket;
+        Stack r = p.stacks.get(ck);
         String zone = map().zoneOf(r.node);
         CardStats s0 = Cards.stats(r.cards.get(idx));
         boolean pushed = s0.thrust != null && Boolean.TRUE.equals(s0.thrust.push) && (StateOps.hasPowersat(g, p) || opts.push);
@@ -170,7 +205,7 @@ public final class Movement {
             res.fail("needs " + thermsNeeded + " therms of cooling (" + an.therms + " available" +
                     (res.canAfterburn && !afterburn && thermsNeeded == an.therms + 1 ? " - afterburn gives +1" : "") + ")");
         }
-        Fuel tank = r.fuel != null ? r.fuel : FuelTrack.create(Math.max(1, StateOps.cargoMass(p, "rocket")));
+        Fuel tank = r.fuel != null ? r.fuel : FuelTrack.create(Math.max(1, StateOps.cargoMass(p, ck)));
         int fuel = FuelTrack.fuelSteps(tank);
         if (tank.dry > FuelTrack.MAX_DRY_TO_MOVE) res.fail("Dry Mass " + tank.dry + " exceeds 23 (F2a)");
 
@@ -238,7 +273,7 @@ public final class Movement {
         } catch (IllegalArgumentException e) {
             res.fail(e.getMessage());
         }
-        if (g.turn.moved) res.fail("your Rocket already moved this turn (H1b)");
+        if (StateOps.hasMoved(g, ck)) res.fail("your " + craftName(ck) + " already moved this turn (H1b)");
         return res;
     }
 
@@ -262,21 +297,27 @@ public final class Movement {
         return out;
     }
 
-    public static void start(GameState g, int idx, boolean afterburn, PlanOpts opts) {
+    public static void start(GameState g, int idx, boolean afterburn, PlanOpts opts) { start(g, idx, afterburn, opts, ROCKET); }
+
+    /** Activate thrust triangle {@code idx} of the Spacecraft on stack {@code craft} (null = the Rocket) and begin its move (H2). */
+    public static void start(GameState g, int idx, boolean afterburn, PlanOpts opts, String craft) {
+        String ck = resolveCraft(craft);
         check(g.move == null, "Already moving.");
         check(g.pending == null, "Resolve the pending decision first.");
         Player p = me(g);
-        Stack r = p.stacks.rocket;
-        check(r != null && !r.cards.isEmpty(), "You have no Rocket.");
+        Stack r = p.stacks.get(ck);
+        check(r != null && !r.cards.isEmpty(), "You have no " + craftName(ck) + ".");
         check(idx >= 0 && idx < r.cards.size() && Cards.stats(r.cards.get(idx)).thrust != null, "That card has no thrust triangle.");
-        Plan pl = plan(g, idx, afterburn, opts);
+        Plan pl = plan(g, idx, afterburn, opts, ck);
         check(pl.ok, "Cannot activate " + pl.name + ": " + pl.reason + ".");
-        if (r.fuel == null) r.fuel = FuelTrack.create(Math.max(1, StateOps.cargoMass(p, "rocket")));
+        if (r.fuel == null) r.fuel = FuelTrack.create(Math.max(1, StateOps.cargoMass(p, ck)));
         EngineSpec engine = pl.engine;
+        int wetBefore = r.fuel.wet;
         if (afterburn) FuelTrack.burn(r.fuel, engine.afterburnFuelCost());
         // Heatsink fountains that had to provide cooling flip to light (Orientation c).
-        if (pl.thermsNeeded != 0) Actions.useCooling(g, p, "rocket", pl.thermsNeeded, afterburn ? 1 : 0, pl.pushed);
+        if (pl.thermsNeeded != 0) Actions.useCooling(g, p, ck, pl.thermsNeeded, afterburn ? 1 : 0, pl.pushed);
         MoveState m = new MoveState();
+        if (!ck.equals(ROCKET)) m.craft = ck; // stays null for the Rocket
         m.thrusterUid = pl.uid;
         for (int j : pl.chain) m.chainUids.add(r.cards.get(j).uid);
         m.name = pl.name;
@@ -295,6 +336,7 @@ public final class Movement {
         m.node = r.node;
         m.start = r.node;
         m.path.add(r.node);
+        if (rocketplaneSite(g, r.node)) m.wetStart = wetBefore;
         m.coastOnly = pl.coastOnly;
         m.magSail = engine.magSail();
         m.sail = engine.decommissionsOnAerobrake();
@@ -305,7 +347,7 @@ public final class Movement {
         Dice.log(g, p.name + " activates " + pl.name + (afterburn ? " with afterburn" : "") + ": net thrust " + pl.net +
                 ", fuel " + Fmt.num(pl.fuelCons) + "/burn" + (pl.chainNames.isEmpty() ? "" : " (supports: " + String.join(", ", pl.chainNames) + ")") + ".");
         // Project Valkyrie: when activated, Colocated cards (all the player's stacks on the
-        // Rocket's Space) with Rad-Hard < 4 are decommissioned.
+        // craft's Space) with Rad-Hard < 4 are decommissioned.
         boolean valkyrie = false;
         for (int u : m.chainUids) {
             for (CardInst c : r.cards) if (c.uid != null && c.uid == u && Cards.stats(c).ab("valkyrie")) valkyrie = true;
@@ -328,7 +370,7 @@ public final class Movement {
                 Dice.log(g, "Felony: " + p.name + "'s Project Valkyrie kills Humans.", null, "bad");
             }
             StateOps.cleanupStacks(g, p);
-            if (p.stacks.rocket == null) { g.move = null; g.turn.moved = true; return; }
+            if (p.stacks.get(ck) == null) { g.move = null; StateOps.markMoved(g, ck); return; }
         }
         g.diceLocked = false;
     }
@@ -341,9 +383,12 @@ public final class Movement {
         return false;
     }
 
-    /** Name of an Operational card that lets the Rocket enter aerobrakes safely, or null. */
-    public static String aeroSafe(GameState g) {
-        Stack r = me(g).stacks.rocket;
+    /** Name of an Operational card that lets the moving craft enter aerobrakes safely, or null. */
+    public static String aeroSafe(GameState g) { return aeroSafe(g, g.move); }
+
+    /** {@link #aeroSafe(GameState)} for the craft moving in {@code m} (null = the Rocket). */
+    static String aeroSafe(GameState g, MoveState m) {
+        Stack r = craftStack(me(g), m);
         if (r == null) return null;
         Cards.Analysis an = Cards.analyze(r.cards, map().zoneOf(r.node));
         for (int j = 0; j < an.st.size(); j++) if (an.st.get(j).ab("aeroSafe") && Cards.operational(an, j)) return an.st.get(j).name;
@@ -351,10 +396,10 @@ public final class Movement {
     }
 
     public static boolean thrusterAlive(GameState g) {
-        Stack r = me(g).stacks.rocket;
+        Stack r = craftStack(me(g), g.move);
         if (r == null) return false;
         int i = thrusterIndex(r, g.move.thrusterUid);
-        return i >= 0 && rocketAnalysis(g).supported[i];
+        return i >= 0 && craftAnalysis(g).supported[i];
     }
 
     private static int thrusterIndex(Stack r, Integer uid) {
@@ -362,10 +407,10 @@ public final class Movement {
         return -1;
     }
 
-    /** The moving Rocket's support analysis: pushed if the move was, or if the activated thruster is pushable and the player has a Powersat. */
-    static Cards.Analysis rocketAnalysis(GameState g) {
+    /** The moving craft's support analysis: pushed if the move was, or if the activated thruster is pushable and the player has a Powersat. */
+    static Cards.Analysis craftAnalysis(GameState g) {
         Player p = me(g);
-        Stack r = p.stacks.rocket;
+        Stack r = craftStack(p, g.move);
         int i = thrusterIndex(r, g.move.thrusterUid);
         CardStats t = i >= 0 ? Cards.stats(r.cards.get(i)) : null;
         boolean pushed = Boolean.TRUE.equals(g.move.pushed) || (t != null && t.thrust != null && Boolean.TRUE.equals(t.thrust.push) && StateOps.hasPowersat(g, p));
@@ -417,21 +462,25 @@ public final class Movement {
     }
 
     /** The current player's engines: the always-available cards first, then the built ones. */
-    public static List<EngineView> engines(GameState g) {
+    public static List<EngineView> engines(GameState g) { return engines(g, ROCKET); }
+
+    /** {@link #engines(GameState)} of the Spacecraft on stack {@code craft} (null = the Rocket). */
+    public static List<EngineView> engines(GameState g, String craft) {
+        String ck = resolveCraft(craft);
         List<EngineView> out = new ArrayList<>();
-        Stack r = me(g).stacks.rocket;
+        Stack r = me(g).stacks.get(ck);
         if (r == null) return out;
-        for (int i = 0; i < r.cards.size(); i++) if (simpleEngine(Cards.stats(r.cards.get(i)))) out.add(engineView(g, null, i, null));
+        for (int i = 0; i < r.cards.size(); i++) if (simpleEngine(Cards.stats(r.cards.get(i)))) out.add(engineView(g, ck, null, i, null));
         if (r.engines != null) {
             for (Engine e : r.engines) {
                 Resolved rs = resolve(r, e);
-                if (rs != null) out.add(engineView(g, e.id, rs.idx(), rs.chain()));
+                if (rs != null) out.add(engineView(g, ck, e.id, rs.idx(), rs.chain()));
             }
         }
         return out;
     }
 
-    private static EngineView engineView(GameState g, String id, int idx, Map<String, Integer> chain) {
+    private static EngineView engineView(GameState g, String ck, String id, int idx, Map<String, Integer> chain) {
         PlanOpts o = new PlanOpts();
         o.chain = chain;
         EngineView v = new EngineView();
@@ -439,8 +488,8 @@ public final class Movement {
         v.idx = idx;
         v.chain = chain;
         v.simple = id == null;
-        v.plan = plan(g, idx, false, o);
-        if (v.plan.canAfterburn) v.planAb = plan(g, idx, true, o);
+        v.plan = plan(g, idx, false, o, ck);
+        if (v.plan.canAfterburn) v.planAb = plan(g, idx, true, o, ck);
         v.name = v.plan.name + (v.plan.chainNames.isEmpty() ? "" : " + " + String.join(" + ", v.plan.chainNames));
         return v;
     }
@@ -450,11 +499,15 @@ public final class Movement {
      * support for every requirement of its chain ({@code choice}: "cardIdx:gen|reactor"
      * -> provider index). Returns its id.
      */
-    public static String saveEngine(GameState g, int idx, Map<String, Integer> choice) {
+    public static String saveEngine(GameState g, int idx, Map<String, Integer> choice) { return saveEngine(g, idx, choice, ROCKET); }
+
+    /** {@link #saveEngine(GameState, int, Map)} for the Spacecraft on stack {@code craft} (null = the Rocket). */
+    public static String saveEngine(GameState g, int idx, Map<String, Integer> choice, String craft) {
+        String ck = resolveCraft(craft);
         check(g.gameOver == null, "The game is over.");
         check(g.move == null, "Engines are built before a movement, not during it.");
-        Stack r = me(g).stacks.rocket;
-        check(r != null, "You have no Rocket.");
+        Stack r = me(g).stacks.get(ck);
+        check(r != null, "You have no " + craftName(ck) + ".");
         check(idx >= 0 && idx < r.cards.size(), "No such card.");
         CardStats s = Cards.stats(r.cards.get(idx));
         check(s.thrust != null, "That card has no thrust triangle.");
@@ -466,7 +519,7 @@ public final class Movement {
         e.thruster = uidOf(r, idx);
         for (Cards.Slot sl : cs.slots) {
             String what = (sl.type.equals("gen") ? "generator" : "reactor") + " for " + an.st.get(sl.k).name;
-            check(!sl.options.isEmpty(), "No card in the Rocket can be the " + what + ".");
+            check(!sl.options.isEmpty(), "No card in the " + craftName(ck) + " can be the " + what + ".");
             check(sl.chosen && !sl.invalid && sl.pick >= 0, "Choose the " + what + " (J1c).");
             e.picks.put(uidOf(r, sl.k) + ":" + sl.type, uidOf(r, sl.pick));
         }
@@ -483,33 +536,43 @@ public final class Movement {
         return u;
     }
 
-    public static void deleteEngine(GameState g, String id) {
+    public static void deleteEngine(GameState g, String id) { deleteEngine(g, id, ROCKET); }
+
+    /** {@link #deleteEngine(GameState, String)} on the Spacecraft on stack {@code craft} (null = the Rocket). */
+    public static void deleteEngine(GameState g, String id, String craft) {
+        String ck = resolveCraft(craft);
         check(g.move == null, "Not during a movement.");
-        Stack r = me(g).stacks.rocket;
+        Stack r = me(g).stacks.get(ck);
         check(r != null && r.engines != null && r.engines.removeIf(e -> e.id.equals(id)), "No such engine.");
         if (r.engines.isEmpty()) r.engines = null;
     }
 
     /** Activate a built engine (H2): its thruster with its saved support chain. */
-    public static void startEngine(GameState g, String id, boolean afterburn, PlanOpts opts) {
-        Stack r = me(g).stacks.rocket;
-        check(r != null, "You have no Rocket.");
+    public static void startEngine(GameState g, String id, boolean afterburn, PlanOpts opts) { startEngine(g, id, afterburn, opts, ROCKET); }
+
+    /** {@link #startEngine(GameState, String, boolean, PlanOpts)} of the Spacecraft on stack {@code craft} (null = the Rocket). */
+    public static void startEngine(GameState g, String id, boolean afterburn, PlanOpts opts, String craft) {
+        String ck = resolveCraft(craft);
+        Stack r = me(g).stacks.get(ck);
+        check(r != null, "You have no " + craftName(ck) + ".");
         Engine e = r.engines == null ? null : r.engines.stream().filter(x -> x.id.equals(id)).findFirst().orElse(null);
         check(e != null, "No such engine.");
         Resolved rs = resolve(r, e);
-        check(rs != null, "A card of that engine is no longer in the Rocket.");
+        check(rs != null, "A card of that engine is no longer in the " + craftName(ck) + ".");
         if (opts == null) opts = new PlanOpts();
         opts.chain = rs.chain();
-        start(g, rs.idx(), afterburn, opts);
+        start(g, rs.idx(), afterburn, opts, ck);
     }
 
-    /** Drop every built engine one of whose cards left its Rocket (after each command). */
+    /** Drop every built engine one of whose cards left its Spacecraft (after each command). */
     public static void pruneEngines(GameState g) {
         for (Player p : g.players) {
-            Stack r = p.stacks.rocket;
-            if (r == null || r.engines == null) continue;
-            r.engines.removeIf(e -> resolve(r, e) == null);
-            if (r.engines.isEmpty()) r.engines = null;
+            for (String ck : CRAFT) {
+                Stack r = p.stacks.get(ck);
+                if (r == null || r.engines == null) continue;
+                r.engines.removeIf(e -> resolve(r, e) == null);
+                if (r.engines.isEmpty()) r.engines = null;
+            }
         }
     }
 
@@ -528,6 +591,8 @@ public final class Movement {
         public double fuel;
         public List<String> flags = new ArrayList<>();
         public Boolean factoryLiftoff;
+        /** Acetylene rocketplane liftoff (H6c): the water FTs it costs, else null. */
+        public Integer rocketplane;
         public Boolean hazardRoll;
         public Integer factoryOwner;
         public StateOps.Check hijack;
@@ -583,11 +648,20 @@ public final class Movement {
             Site site = g.sites.get(X.id);
             if (MoveRules.poweredLanding(m.net, X.size)) o.flags.add("Powered liftoff (thrust " + m.net + " > size " + X.size + ")");
             else if (site != null && site.factory) {
-                if (B.land > 0) return o.no("factory-assist cannot enter a lander burn (H6c)");
+                if (B.land > 0) {
+                    // High Gravity Limit, except the ACETYLENE ROCKETPLANE: from an Atmospheric Site,
+                    // factory-assist may enter one lander burn for water FTs at the Site (H6c).
+                    if (!X.atmo) return o.no("factory-assist cannot enter a lander burn (H6c); an acetylene rocketplane needs an Atmospheric Site");
+                    int cost = rocketplaneCost(p, m);
+                    int have = siteFts(p, X.id);
+                    if (have < cost) return o.no("an acetylene rocketplane needs " + cost + " FTs at the Site (2 x Wet Mass), you have " + have + " (H6c)");
+                    o.rocketplane = cost;
+                }
                 o.factoryLiftoff = true;
                 o.hazardRoll = !(site.colony || StateOps.hasPowersat(g, p));
                 factoryUse(g, p, o, X.id, site, false);
-                o.flags.add("Factory-assisted liftoff" + (o.hazardRoll ? " (Hazard Roll)" : "") + factoryUseFlag(g, o));
+                o.flags.add((o.rocketplane != null ? "Acetylene rocketplane liftoff (" + o.rocketplane + " FTs)" : "Factory-assisted liftoff") +
+                        (o.hazardRoll ? " (Hazard Roll)" : "") + factoryUseFlag(g, o));
             } else return o.no("liftoff needs net thrust > " + X.size + " (H6a)");
         }
 
@@ -638,21 +712,21 @@ public final class Movement {
             else if (site != null && site.factory && X.land == 0 && alive) {
                 o.factoryLanding = true;
                 o.hazardRoll = !(site.colony || StateOps.hasPowersat(g, p));
-                factoryUse(g, p, o, B.id, site, crewAboard(g, p));
+                factoryUse(g, p, o, B.id, site, crewAboard(g, p, m));
                 o.flags.add("Factory-assisted landing" + (o.hazardRoll ? " (Hazard Roll)" : "") + factoryUseFlag(g, o));
             } else return o.no("landing needs net thrust > " + B.size + " (H6a)");
             o.endsMove = true;
         }
 
         if (B.haz != null && !(Boolean.TRUE.equals(o.factoryLiftoff) && m.path.size() == 1)) {
-            String safe = B.haz.equals("aero") ? aeroSafe(g) : null;
+            String safe = B.haz.equals("aero") ? aeroSafe(g, m) : null;
             if (MoveRules.sailBurnsUp(true, B.haz.equals("aero"), true)) o.aeroBurn = true;
             if (safe != null) o.flags.add("Aerobrake entered safely (" + safe + ")");
             else {
                 o.hazard = B.haz;
                 o.flags.add(B.haz.equals("aero") ? "Aerobrake Hazard roll" : "Crash Hazard roll");
             }
-            if (Boolean.TRUE.equals(o.aeroBurn) && hasSails(g)) o.flags.add("Sails burn up!");
+            if (Boolean.TRUE.equals(o.aeroBurn) && hasSails(g, m)) o.flags.add("Sails burn up!");
         }
         if (B.t.equals("radhaz")) o.flags.add("Radiation Belt: Belt Roll (1d6 - " + Math.max(0, m.net) + (sea == Season.RED ? " + " + MoveRules.RED_SEASON_BELT_PENALTY + " red" : "") + ")");
         boolean flyby = B.t.equals("flyby") || B.t.equals("venus");
@@ -709,6 +783,52 @@ public final class Movement {
         return true;
     }
 
+    /* ACETYLENE ROCKETPLANE LIFTOFF (H6c) */
+
+    /** An Atmospheric Site with a Factory: where a rocketplane can lift off. */
+    static boolean rocketplaneSite(GameState g, String node) {
+        GameMap.Node N = map().node(node);
+        Site site = g.sites.get(node);
+        return N != null && N.isSite() && N.atmo && site != null && site.factory;
+    }
+
+    /** The water cost: blue FTs equal to twice the Wet Mass of the moving craft at the start of the move. */
+    static int rocketplaneCost(Player p, MoveState m) {
+        int wet = m.wetStart != null ? m.wetStart : craftStack(p, m).fuel.wet;
+        return 2 * FuelTrack.stepToPos(wet).mass();
+    }
+
+    /** FTs in the player's stacks on the Site (the moving craft's cargo included). */
+    static int siteFts(Player p, String site) {
+        int n = 0;
+        for (String k : StateOps.ownStackKeysAt(p, site)) if (!k.equals("leo")) n += p.stacks.get(k).ftsOr0();
+        return n;
+    }
+
+    /**
+     * Spend the rocketplane's FTs at the Site: the Outposts' first, then the moving craft's
+     * cargo ({@code craft}, its stack key). They are expended, not loaded: they add nothing
+     * to its Wet or Dry Mass.
+     */
+    private static void payRocketplane(GameState g, Player p, String craft, String site, int cost) {
+        int left = cost;
+        List<String> keys = new ArrayList<>();
+        for (String k : List.of("out1", "out2")) if (p.stacks.get(k) != null && site.equals(StateOps.stackNode(p, k))) keys.add(k);
+        keys.add(craft);
+        for (String k : keys) {
+            Stack s = p.stacks.get(k);
+            int take = Math.min(left, s.ftsOr0());
+            if (take == 0) continue;
+            s.fts = s.ftsOr0() - take;
+            left -= take;
+        }
+        check(left == 0, "Not enough FTs at the Site for the acetylene rocketplane.");
+        StateOps.syncDry(p, craft);
+        StateOps.cleanupStacks(g, p);
+        Dice.log(g, p.name + " fuels an acetylene rocketplane with " + cost + " FTs on " + map().name(site) +
+                " (2 x Wet Mass, H6c).");
+    }
+
     /** Factory-assist at an opponent's Factory (H6c): permission (N5) or a Factory Hijack (Felony). */
     private static void factoryUse(GameState g, Player p, MoveOption o, String siteId, Site site, boolean aboard) {
         if (site.claim == null || site.claim == p.idx) return;
@@ -721,16 +841,16 @@ public final class Movement {
         return " at " + g.players.get(o.factoryOwner).name + "'s Factory: needs permission" + (o.hijack.ok ? " or a Factory Hijack" : "");
     }
 
-    /** Does the current player's own Crew ride in their Rocket? */
-    private static boolean crewAboard(GameState g, Player p) {
-        Stack r = p.stacks.rocket;
+    /** Does the current player's own Crew ride in the craft moving in {@code m}? */
+    private static boolean crewAboard(GameState g, Player p, MoveState m) {
+        Stack r = craftStack(p, m);
         if (r == null) return false;
         for (CardInst c : r.cards) if (c.crew != null && StateOps.crewOwner(g, c, p.idx) == p.idx) return true;
         return false;
     }
 
-    private static boolean hasSails(GameState g) {
-        Stack r = me(g).stacks.rocket;
+    private static boolean hasSails(GameState g, MoveState m) {
+        Stack r = craftStack(me(g), m);
         if (r == null) return false;
         for (CardInst c : r.cards) if (c.crew == null && Boolean.TRUE.equals(Cards.stats(c).sail)) return true;
         return false;
@@ -777,6 +897,7 @@ public final class Movement {
             check(!choices.hijack || opt.hijack.ok, "Factory Hijack impossible: " + opt.hijack.reason + ".");
         }
         MoveState m = g.move;
+        String ck = craftKey(m);
         String factorySite = Boolean.TRUE.equals(opt.factoryLanding) ? to : m.node;
         MoveState nm = opt.next;
         m.bonus = nm.bonus;
@@ -792,7 +913,7 @@ public final class Movement {
         m.oberth = nm.oberth;
         m.belts = nm.belts;
         m.routes.add(new MoveState.RouteRef(opt.route.from, opt.route.to, opt.route.via));
-        Stack r = p.stacks.rocket;
+        Stack r = p.stacks.get(ck);
         r.node = to;
         GameMap.Node B = map().node(to);
         Dice.log(g, p.name + " -> " + map().name(to) + (opt.flags.isEmpty() ? "" : " [" + String.join("; ", opt.flags) + "]"));
@@ -803,22 +924,23 @@ public final class Movement {
             Dice.log(g, owner.name + " permits " + p.name + " to use their Factory on " + map().name(factorySite) + " for factory-assist (N5).");
         }
 
+        if (opt.rocketplane != null) payRocketplane(g, p, ck, factorySite, opt.rocketplane);
         // Factory-assist Hazard Roll (H6c).
         if ((Boolean.TRUE.equals(opt.factoryLiftoff) || Boolean.TRUE.equals(opt.factoryLanding)) && Boolean.TRUE.equals(opt.hazardRoll)) {
-            if (Actions.hazardRoll(g, p.idx, "rocket", choices.finao, "factory-assist").lost()) { abort(g); return; }
+            if (Actions.hazardRoll(g, p.idx, ck, choices.finao, "factory-assist").lost()) { abort(g); return; }
         }
         // Sail burn-up (H6b) on any aerobrake, then the Hazard Roll (H7) unless entered safely.
         if (Boolean.TRUE.equals(opt.aeroBurn)) {
             for (int i = r.cards.size() - 1; i >= 0; i--) {
                 if (r.cards.get(i).crew == null && Boolean.TRUE.equals(Cards.stats(r.cards.get(i)).sail)) {
-                    Actions.decommission(g, p.idx, "rocket", i, Actions.Decom.of(true, false, "sail burn-up"));
+                    Actions.decommission(g, p.idx, ck, i, Actions.Decom.of(true, false, "sail burn-up"));
                 }
             }
             StateOps.cleanupStacks(g, p);
-            if (p.stacks.rocket == null) { abort(g); return; }
+            if (p.stacks.get(ck) == null) { abort(g); return; }
         }
         if (opt.hazard != null) {
-            if (Actions.hazardRoll(g, p.idx, "rocket", choices.finao, opt.hazard.equals("aero") ? "aerobrake" : "crash hazard").lost()) { abort(g); return; }
+            if (Actions.hazardRoll(g, p.idx, ck, choices.finao, opt.hazard.equals("aero") ? "aerobrake" : "crash hazard").lost()) { abort(g); return; }
         }
         // Radiation belt (H10).
         if (B.t.equals("radhaz")) {
@@ -826,32 +948,33 @@ public final class Movement {
             // H10: a negative net thrust is not subtracted.
             int sev = MoveRules.beltSeverity(roll, Math.max(0, m.net), plannerSeason(StateOps.season(g)));
             Dice.log(g, "Belt Roll severity " + sev + ".", null, "dice");
-            Stack rk = p.stacks.rocket;
+            Stack rk = p.stacks.get(ck);
             // An Ability works only while its card is Operational (J2e).
-            Cards.Analysis immune = rocketAnalysis(g);
+            Cards.Analysis immune = craftAnalysis(g);
             for (int i = rk.cards.size() - 1; i >= 0; i--) {
                 CardStats st = Cards.stats(rk.cards.get(i));
                 if (st.ab("beltImmune") && Cards.operational(immune, i)) continue;
-                if (st.radOr0() < sev) Actions.decommission(g, p.idx, "rocket", i, Actions.Decom.of(true, true, "radiation belt"));
+                if (st.radOr0() < sev) Actions.decommission(g, p.idx, ck, i, Actions.Decom.of(true, true, "radiation belt"));
             }
             StateOps.cleanupStacks(g, p);
-            if (p.stacks.rocket == null) { abort(g); return; }
+            if (p.stacks.get(ck) == null) { abort(g); return; }
         }
         // Flyby Glitch Trigger (H8g).
-        if ((B.t.equals("flyby") || B.t.equals("venus")) && p.stacks.rocket != null && p.stacks.rocket.glitch) {
-            Actions.glitchRoll(g, p.idx, "rocket", "flyby");
+        if ((B.t.equals("flyby") || B.t.equals("venus")) && p.stacks.get(ck) != null && p.stacks.get(ck).glitch) {
+            Actions.glitchRoll(g, p.idx, ck, "flyby");
             StateOps.cleanupStacks(g, p);
-            if (p.stacks.rocket == null) { abort(g); return; }
+            if (p.stacks.get(ck) == null) { abort(g); return; }
         }
         if (!thrusterAlive(g)) Dice.log(g, "The activated thruster is no longer Operational: coasting only (H2b).");
         if (Boolean.TRUE.equals(opt.endsMove)) {
-            markLanding(g, p, to);
+            markLanding(g, p, ck, to);
             end(g);
         }
     }
 
-    static void markLanding(GameState g, Player p, String siteId) {
-        Stack r = p.stacks.rocket;
+    /** Record the landing at {@code siteId} of the craft on stack {@code craft}: its Humans' visits and the first-Humans glory (L). */
+    static void markLanding(GameState g, Player p, String craft, String siteId) {
+        Stack r = p.stacks.get(craft);
         List<Integer> humans = new ArrayList<>();
         if (r != null) for (CardInst c : r.cards) if (c.crew != null) humans.add(StateOps.crewOwner(g, c, p.idx));
         if (humans.isEmpty()) return;
@@ -878,20 +1001,20 @@ public final class Movement {
         check(c.ok, c.reason);
         Player p = me(g);
         MoveState m = g.move;
-        Stack r = p.stacks.rocket;
+        Stack r = craftStack(p, m);
         int steps = MoveRules.spentSteps(Fractions.of(m.spent));
         if (r != null && steps > 0) FuelTrack.burn(r.fuel, Math.min(steps, FuelTrack.fuelSteps(r.fuel)));
-        g.turn.moved = true;
+        StateOps.markMoved(g, craftKey(m));
         Dice.log(g, p.name + " ends movement at " + map().name(m.node) + ": " + m.burnsUsed + " burn" + (m.burnsUsed == 1 ? "" : "s") +
                 ", " + steps + " fuel step" + (steps == 1 ? "" : "s") + " expended.");
         g.move = null;
         if (r != null) Actions.checkParade(g, p);
     }
 
-    /** The Rocket was destroyed mid-move. */
+    /** The moving craft was destroyed mid-move. */
     static void abort(GameState g) {
+        StateOps.markMoved(g, craftKey(g.move));
         g.move = null;
-        g.turn.moved = true;
     }
 
     /** Leave movement mode without moving (before the first step only). */

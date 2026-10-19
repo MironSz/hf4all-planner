@@ -107,6 +107,26 @@ public final class StateOps {
         if (g.tradeLocks != null) g.tradeLocks.removeIf(l -> l.owner == pi);
     }
 
+    /** The stack key of the Rocket, the default Spacecraft that moves (1A3). */
+    public static final String ROCKET = "rocket";
+
+    /**
+     * Has the Spacecraft on stack {@code craft} (null = the Rocket) moved this Turn? Each
+     * Spacecraft may move once per Turn (H1b, 1A3). The Rocket's flag is {@code Turn.moved}
+     * (wire format); any other craft is listed in {@code Turn.movedCraft}.
+     */
+    public static boolean hasMoved(GameState g, String craft) {
+        if (craft == null || craft.equals(ROCKET)) return g.turn.moved;
+        return g.turn.movedCraft != null && g.turn.movedCraft.contains(craft);
+    }
+
+    /** Record that the Spacecraft on stack {@code craft} (null = the Rocket) has moved this Turn (H1b). */
+    public static void markMoved(GameState g, String craft) {
+        if (craft == null || craft.equals(ROCKET)) { g.turn.moved = true; return; }
+        if (g.turn.movedCraft == null) g.turn.movedCraft = new ArrayList<>();
+        if (!g.turn.movedCraft.contains(craft)) g.turn.movedCraft.add(craft);
+    }
+
     public static boolean privilegeActive(GameState g, Player p, String key) {
         return g.anarchy ? key.equals("felonious") : key.equals(p.privilege);
     }
@@ -144,10 +164,13 @@ public final class StateOps {
     }
 
     /** Recompute the Rocket's Dry Mass chit after cargo changed (F2b). */
-    public static void syncRocketDry(Player p) {
-        Stack r = p.stacks.rocket;
+    public static void syncRocketDry(Player p) { syncDry(p, ROCKET); }
+
+    /** {@link #syncRocketDry} for the Spacecraft on stack {@code key} (the moving craft, 1A3). */
+    public static void syncDry(Player p, String key) {
+        Stack r = p.stacks.get(key);
         if (r == null) return;
-        int dry = Math.max(1, cargoMass(p, "rocket"));
+        int dry = Math.max(1, cargoMass(p, key));
         if (r.fuel == null) r.fuel = FuelTrack.create(dry);
         else if (dry != r.fuel.dry) FuelTrack.setDry(r.fuel, dry, "red");
     }
