@@ -709,6 +709,7 @@
         case 'move-cube': D.moveFreighter(b.dataset.key); break;
         case 'swap-big-cube': D.swapBigCube(); break;
         case 'cube-cargo': D.cubeCargo(); break;
+        case 'elevator-transfer': D.elevatorTransfer(); break;
         case 'op': D.op(b.dataset.op); break;
         case 'auction': App.act(g => HF.ops.startAuction(g, b.dataset.deck)); break;
         case 'end-turn': UI.assist.guardEndTurn(App.G, () => App.act(g => HF.events.endTurn(g))); break;

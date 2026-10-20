@@ -393,7 +393,28 @@
           }
         });
       }
-      B.layers.sites.innerHTML = s;
+      // Module 1 (1B9): built Space Elevators are wooden sticks laid over the two Spaces of the map icon; while the Epic Hazard can be
+      // performed, the icon spots of the elevators that could be built now are ringed.
+      let el = '';
+      for (const eid of (G.elevators || [])) {
+        const e = (HF_RULES.elevators || []).find(x => x.id === eid);
+        if (!e) continue;
+        const a = MAP.node(e.a), b = MAP.node(e.b);
+        el += '<g class="elevator" data-tip="' + esc(e.name + ' Space Elevator (' + MAP.name(e.a) + ' ↔ ' + MAP.name(e.b) + '): a Factory at an end may cargo-transfer between the Spaces (1B9c); connected Factories count their stock price double (1B9d)') + '">' +
+          '<line class="elev-bg" x1="' + a.px.toFixed(1) + '" y1="' + a.py.toFixed(1) + '" x2="' + b.px.toFixed(1) + '" y2="' + b.py.toFixed(1) + '"/>' +
+          '<line class="elev-stick" x1="' + a.px.toFixed(1) + '" y1="' + a.py.toFixed(1) + '" x2="' + b.px.toFixed(1) + '" y2="' + b.py.toFixed(1) + '"/></g>';
+      }
+      const V0 = HF.app.V || {};
+      if (!G.move && !G.pending && !G.gameOver && !G.turn.op && ((V0.ops || {}).epicHazard || {}).ok) {
+        for (const o of (V0.epicOptions || [])) {
+          for (const end of [o.a, o.b]) {
+            const n = MAP.node(end);
+            el += '<circle class="elev-ring" cx="' + n.px.toFixed(1) + '" cy="' + n.py.toFixed(1) + '" r="' + (n.t === 'site' ? 60 : 34) + '" data-tip="' +
+              esc(o.name + ' Space Elevator could be built here: Epic Hazard (1A6)') + '"/>';
+          }
+        }
+      }
+      B.layers.sites.innerHTML = el + s;
       B.layers.figs.innerHTML = f;
       B.renderMove(G);
       B.drawHover();

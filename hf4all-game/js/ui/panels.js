@@ -121,7 +121,7 @@
 
     opIcon(id) {
       return { income: '💧', auction: '🔨', freeMarket: '💱', boost: '🚀', refuel: '⛽', prospect: '⛏',
-        industrialize: '🏭', etProduction: '⚙', delivery: '📦', mineRevival: '🐜', promote: '🟣' }[id];
+        industrialize: '🏭', etProduction: '⚙', delivery: '📦', mineRevival: '🐜', promote: '🟣', epicHazard: '🛗' }[id];
     },
 
     /** The nine Operations with the reason when one is not possible - decided by the server (view.ops). */
@@ -155,6 +155,9 @@
       if (free.swapBigCube && S.hasModule(G, 'm1') && HF.movement.mobileCubes().length) {
         add('swap-big-cube', '⇄ Swap big cube', '1B8: while your promoted Freighter Stack carries nothing, swap its big cube with one of your small cubes on the map. Does not use the Freighter\'s move.', free.swapBigCube);
         add('cube-cargo', '📥 Cubes as Cargo', '1B6a: load a Mobile Factory into a Colocated stack (it weighs what the Freighter card does) or set a carried one down.', { ok: true });
+      }
+      if (free.elevatorTransfer && HF.actions.elevators().length) {
+        add('elevator-transfer', '🛗 Space Elevator', '1B9c: cargo transfer (cards, FTs, Mobile Factories) between the two Spaces of a built Space Elevator - for a Factory owner at an end, or with their permission. Not a move.', free.elevatorTransfer);
       }
       if (G.config.heroism) {
         const lastYear = G.year >= G.config.cycles * 12;
@@ -241,7 +244,7 @@
           (p.isoStd ? '<div class="pc-iso" data-tip="' + esc(P.isoTip(p)) + '">' + UI.goldBead() + ' ' + esc(P.isoName(p)) + '</div>' : '') +
           '<div class="pc-stats"><span><i class="aqua"></i> ' + p.aquas + '</span><span>🂠 ' + p.hand.length + '</span>' +
           '<span data-tip="Claims">● ' + c.claims + '</span><span data-tip="Factories">■ ' + c.factories + '</span><span data-tip="Colonies">⌂ ' + c.colonies + '</span></div>' +
-          '<div class="pc-vp">tokens ' + sc.tokens + (sc.mobile ? ' <span data-tip="Mobile Factories not on a Claim (the big cube included) count as Factory cubes for token VP but give no stock VP (1E2, 1B6c)">(incl. ' + sc.mobile + ' Mobile Factor' + (sc.mobile === 1 ? 'y' : 'ies') + ')</span>' : '') + ' · stock ' + sc.stock + ' · colonies +' + sc.colonyBonus + ' · glory ' + sc.glory + ' · heroism ' + sc.heroism + '</div>' +
+          '<div class="pc-vp">tokens ' + sc.tokens + (sc.mobile ? ' <span data-tip="Mobile Factories not on a Claim (the big cube included) count as Factory cubes for token VP but give no stock VP (1E2, 1B6c)">(incl. ' + sc.mobile + ' Mobile Factor' + (sc.mobile === 1 ? 'y' : 'ies') + ')</span>' : '') + ' · stock ' + sc.stock + (sc.elevator ? ' <span data-tip="Space Elevators double the stock price of the Factories they connect (1B9d): +' + sc.elevator + ' VP of this stock value">(incl. +' + sc.elevator + ' 🛗)</span>' : '') + ' · colonies +' + sc.colonyBonus + ' · glory ' + sc.glory + ' · heroism ' + sc.heroism + '</div>' +
           '<div class="pc-stacks">' + ['rocket', 'out1', 'out2', 'freighter'].filter(k => p.stacks[k]).map(k =>
             '<a data-act="goto" data-node="' + p.stacks[k].node + '">' + S.STACK_NAME[k] + ': ' + esc(MAP.name(p.stacks[k].node)) + '</a>').join('') + '</div>' +
           '<div class="btn-row"><button class="btn xs" data-act="mat-player" data-p="' + pi + '">Playmat</button>' +

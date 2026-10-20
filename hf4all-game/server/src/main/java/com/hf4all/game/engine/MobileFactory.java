@@ -258,6 +258,14 @@ public final class MobileFactory {
         return active(g, p) && s != null && s.claim != null && !s.factory;
     }
 
+    /** A Mobile Factory entry was set down at its Space without a move (a Space Elevator, 1B9c): on a free own Claim it is a Factory (1B6c). */
+    static void arrived(GameState g, Player p, String key) {
+        if (p.stacks.get(key) instanceof Mobile e && canEstablish(g, p, e.node)) {
+            establishFactory(g, p, e.node, false);
+            p.stacks.set(key, null);
+        }
+    }
+
     /** The craft left {@code from}: a cube that was a Factory there abandons it (1B6c). */
     static void onLeave(GameState g, Player p, String key, String from) {
         if (isEntryKey(key)) {

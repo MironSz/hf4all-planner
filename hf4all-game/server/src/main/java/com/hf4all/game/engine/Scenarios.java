@@ -361,6 +361,29 @@ public final class Scenarios {
                     need(StateOps.hasPowersat(g, pl(g, CLARA)) && Movement.plan(g, index(pl(g, AMELIA).stacks.rocket, "CT048"), false, push).ok, "push plan");
                 });
 
+        add("m1-elevator", "Operations", "Module 1: Epic Hazard and the Mars Space Elevator (1A6, 1B9)",
+                "A Module 1 game. Amelia has a Factory on Arsia Mons caves (Mars) and a Freighter Stack on Phobos - the other end of the Mars Space Elevator, where Bo's Factory stands. " +
+                "Epic Hazard ▸ Mars: roll the Hazard Roll (the die is loaded: a 5, the elevator is built) or pay FINAO; on a 1 the cube is decommissioned and nothing is built. " +
+                "Once it stands, the free action ‘Space Elevator’ moves cards and FTs between Amelia's stacks at the two ends (the Factory owners may; Clara needs a permission), and the stock price of both Mars Factories counts double in the endgame.",
+                () -> {
+                    GameState g = DemoFactory.build();
+                    module1(g);
+                    Site arsia = StateOps.site(g, "341");
+                    arsia.claim = AMELIA;
+                    arsia.factory = true;
+                    Stack fs = Stack.at(PHOBOS);
+                    fs.cards.add(card(g, "M1F163", "b"));
+                    pl(g, AMELIA).stacks.freighter = fs;
+                    rig(g, 5);
+                    return g;
+                },
+                g -> {
+                    need(Elevators.options(g).stream().anyMatch(o -> o.elevator.equals("mars") && o.units.stream().anyMatch(u -> u.key.equals("factory:341")) && o.units.stream().anyMatch(u -> u.key.equals("freighter"))),
+                            "the Mars elevator is buildable");
+                    Elevators.epicHazard(g, "mars", "freighter", false);
+                    need(Elevators.built(g, "mars"), "built with the loaded die");
+                });
+
         add("m1-freighter-move", "Movement", "Module 1: moving the Freighter Stack (1B4)",
                 "A Module 1 game. Amelia's Freighter Stack (a Z-Pinch freighter: 1 Bonus Pivot, no Fuel) floats at the Lagrange Space by Ceres; her Rocket is still in LEO. " +
                 "Move Freighter (turn panel or dock): net thrust 1 = one Burn, then it coasts - the Burn Space next door leads to a Hohmann, where the Bonus Pivot turns for free. " +

@@ -62,7 +62,7 @@ the note says so. The server builds them (`server/.../engine/Scenarios.java`) an
 | Group | Scenarios |
 |---|---|
 | Operations | income; research auction with a tie (equal Aquas, the initiator picks); free market (Hand card / Black-Side card in LEO); boost with a radiator orientation (Launch Fees); site refuel - ISRU or an opponent's Factory with permission; Air-Eater refuel with FINAO or the Hazard Roll; raygun prospect of several Sites with the Nanites re-roll; prospecting Luna with the 1st Player's permission; industrialize choosing a robonaut and a refinery; ET production at your own or an opponent's Factory; delivery; Mine Revival (Termite Nest, a card Operation); industrializing as a free action (Solid Flame JELLYBOTS); Module 1 Promotion at your own or an opponent's Colony; Module 1 GW thruster with isotope refuel, loading gold Fuel and a GW afterburn; Module 1 Freighter Stack (ET production into a new Freighter Stack, the Load Limit) |
-| Movement | the engine builder with a support choice; aerobrake Hazard with FINAO or a loaded roll of 1 (the Rocket explodes); a radiation belt roll that fries weak cards; liftoff with an opponent's Factory (permission + Hazard Roll); a factory-assisted liftoff from a high-gravity Site (Psyche: Hazard Roll, the crash Hazard next to it ignored); an acetylene rocketplane liftoff from the Venus Aerostat-Xity to Low Venus Orbit (the rulebook example); a negotiated Powersat push; Module 1 moving the Freighter Stack (1 Burn, a push for 2, a Bonus Pivot, landing at a Size 1 Site); Module 1 Mobile Factories (`m1-mobile`: a promoted Freighter turns the cubes into Spacecraft - lift a Factory cube off its Claim, land a cube on a free own Claim, the big cube swap, the 1B7a decision after the Freighter's loss) |
+| Movement | the engine builder with a support choice; aerobrake Hazard with FINAO or a loaded roll of 1 (the Rocket explodes); a radiation belt roll that fries weak cards; liftoff with an opponent's Factory (permission + Hazard Roll); a factory-assisted liftoff from a high-gravity Site (Psyche: Hazard Roll, the crash Hazard next to it ignored); an acetylene rocketplane liftoff from the Venus Aerostat-Xity to Low Venus Orbit (the rulebook example); a negotiated Powersat push; Module 1 moving the Freighter Stack (1 Burn, a push for 2, a Bonus Pivot, landing at a Size 1 Site); Module 1 Mobile Factories (`m1-mobile`: a promoted Freighter turns the cubes into Spacecraft - lift a Factory cube off its Claim, land a cube on a free own Claim, the big cube swap, the 1B7a decision after the Freighter's loss); Module 1 Epic Hazard building the Mars Space Elevator (`m1-elevator`: FINAO or a loaded die, then crossing it as a free action) |
 | Free actions | fuel and cargo (load, FT ↔ fuel, jettison, light radiator, swap); take a glory chit; build a colony; claim jump and Murder/Suicide (Bo, Felonious); glitch repair (Clara); dirt refuel; Mooncable; heroism vote; discarding your Factory / Claim |
 | Year end & events | the end of the Sunspot Cycle (a Seniority Disk goes, the 1st Player starts the year - the 1st Player does not change in the core game); Glitch event tie; pad explosion ties (Clara, then Amelia, choose the lost card); budget cuts; solar flare; Anarchy; the Kreutz sungrazer melting; the end of the game |
 | Negotiation | a deal with both Rockets in LEO |
@@ -161,6 +161,12 @@ Tests: `mvn test` in `server/`:
   small cube failing a belt / flare is discarded; pad-explosion immunity; cubes as Cargo (the Freighter card's Mass, the Load Limit);
   the big cube swap (1B8); the decision after a promoted Freighter's decommission (1B7a: replace a small cube with the big cube or
   return the card to the Hand); token VP without stock VP off a Claim (1E2); the seven-cube limit; a core game untouched;
+- **Module 1 Epic Hazard and Space Elevators** (`ElevatorTest`): the board's eight elevators in `data/rules.js` (`elevators`, ids and ends),
+  building with FINAO or a rolled success, a 1 decommissioning the unit (Factory cube, Mobile Factory, the Freighter: 1B7) and building
+  nothing, the requirements (a Factory at one end, your cube at the other, an elevator that exists and is not built yet), the automatic
+  Claim of an unclaimed (also Busted) end, cargo transfer across an elevator by a Factory owner and by another player with a Factory
+  owner's permission, destruction at the end of a Turn with no industrialized end, the doubled stock price in the endgame scoring, a
+  core game untouched;
 - **acetylene rocketplane** (`RocketplaneTest`): the price (2 x the Wet Mass before the
   afterburn), FTs burnt not loaded, Outposts paying before the craft's cargo, too few FTs,
   no rocketplane from an airless Site.
@@ -239,7 +245,8 @@ hf4all-game/
       model/            the game state, field for field the JSON the client renders
       engine/           the rules: FuelTrack (on the planner's FuelStrip), Dice (mulberry32),
                         Cards (J), Isotope (Module 1 iso-standard), FreighterStack (Module 1 Freighter Stack, 1B), MobileFactory (Module 1 Mobile Factories,
-                        big cube swap and the promoted Freighter's loss, 1B6-1B8),
+                        big cube swap and the promoted Freighter's loss, 1B6-1B8), Elevators (Module 1 Epic Hazard and
+                        Space Elevators, 1A6, 1B9),
                         StateOps, Actions (G), Movement (H, Fraction fuel),
                         Operations (I), Events (D, K, M), Negotiation (N), DemoFactory,
                         Scenarios (the demo scenarios, with loaded dice)

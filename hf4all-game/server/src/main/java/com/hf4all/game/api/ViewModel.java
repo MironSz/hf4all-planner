@@ -4,6 +4,7 @@ import com.hf4all.game.data.GameData;
 import com.hf4all.game.data.GameMap;
 import com.hf4all.game.engine.Actions;
 import com.hf4all.game.engine.Cards;
+import com.hf4all.game.engine.Elevators;
 import com.hf4all.game.engine.Events;
 import com.hf4all.game.engine.FuelTrack;
 import com.hf4all.game.engine.MobileFactory;
@@ -79,6 +80,10 @@ public final class ViewModel {
     /** Module 1: the cards that can promote now (1A5); empty in a core game. */
     public List<Promotion.Opt> promoteOptions;
     public List<Operations.EtOpt> etOptions;
+    /** Module 1 (1A6, 1B9): the Space Elevators the current player could build now, with the cubes that can perform the Epic Hazard. */
+    public List<Elevators.Opt> epicOptions;
+    /** Module 1 (1B9c): the built Space Elevators, who owns a Factory at an end and whether the current player may cross one unasked; null in a core game. */
+    public List<Elevators.Info> elevators;
     public List<Operations.DeliveryOpt> deliveryOptions;
     public Actions.DirtInfo dirtRefuel;
     public List<Actions.MurderOpt> murderOptions;
@@ -155,6 +160,10 @@ public final class ViewModel {
         v.mineRevivalOptions = Operations.mineRevivalOptions(g);
         v.promoteOptions = Promotion.options(g);
         v.etOptions = Operations.etOptions(g);
+        if (StateOps.hasModule(g, "m1")) {
+            v.epicOptions = Elevators.options(g);
+            v.elevators = Elevators.built(g, p);
+        }
         v.deliveryOptions = Operations.deliveryOptions(g);
         v.dirtRefuel = Actions.dirtRefuelInfo(g);
         v.murderOptions = Actions.murderOptions(g);
@@ -175,6 +184,7 @@ public final class ViewModel {
         if (StateOps.hasModule(g, "m1")) {
             String why = MobileFactory.swapProblem(g, p);
             v.free.put("swapBigCube", new Avail(why == null, why));
+            v.free.put("elevatorTransfer", new Avail(!v.elevators.isEmpty(), "No Space Elevator is built yet (1B9)."));
         }
         return v;
     }
@@ -197,6 +207,7 @@ public final class ViewModel {
         // A card Operation is offered only while the player has that card in play.
         if (hasAbility(p, "mineRevival")) op("mineRevival", !mineRevivalOptions.isEmpty(), "Needs an Operational Termite Nest on a Busted Site of Size 2+.", busy);
         // Promotion (1A5) exists only in a Module 1 game.
+        if (StateOps.hasModule(g, "m1")) op("epicHazard", !epicOptions.isEmpty(), "Needs a Factory at one end of a Space Elevator's two Spaces and your cube (Factory, Freighter or Mobile Factory) at the other (1A6, 1B9).", busy);
         if (StateOps.hasModule(g, "m1")) op("promote", !promoteOptions.isEmpty(), "Needs a Freighter or GW thruster on its Black-Side at a matching promotion Colony (1A5).", busy);
     }
 

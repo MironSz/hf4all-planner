@@ -48,6 +48,20 @@ window.HF_RULES = {
 
   // Exploitation track (B5, I7d): stock price by number of Factories of a type.
   stockPrice: [10, 8, 5, 4],
+
+  // Module 1 (1B9a): the Space Elevators, each built between the two Spaces marked with the elevator icon on the map
+  // (node ids of the board; `a` / `b` are the two ends, either may be a Site or a Lagrange / barycenter Space).
+  // MODULE 2 HOOK: the GEO Space Elevator (Earth <-> GEO 96) is built only by anchoring the GEO Elevator Bernal (2B4i, 1B9e).
+  elevators: [
+    { id: 'luna', name: 'Luna', a: '114', b: '116' },          // Aristarchus plateau <-> Earth-Luna L1
+    { id: 'mars', name: 'Mars', a: '341', b: '260' },          // Arsia Mons caves <-> Phobos
+    { id: 'saturn', name: 'Saturn', a: '1188', b: '1187' },    // Saturn Aerostat <-> Prometheus
+    { id: 'uranus', name: 'Uranus', a: '685', b: '715' },      // Uranus aerostat <-> Cordelia
+    { id: 'neptune', name: 'Neptune', a: '770', b: '765' },    // Neptune Aerostat <-> Despina
+    { id: 'pluto', name: 'Pluto', a: '801', b: '793' },        // Pluto <-> Pluto/Charon barycenter
+    { id: 'charon', name: 'Charon', a: '798', b: '793' },      // Charon <-> Pluto/Charon barycenter
+    { id: 'haumea', name: 'Haumea', a: '880', b: '876' }       // Haumea <-> Haumea barycenter
+  ],
   spectralTypes: {
     C: 'Carbon', S: 'Stone', M: 'Metal', V: 'Vestoid', D: 'Dark', H: 'Helium-3'
   },
@@ -86,6 +100,7 @@ window.HF_RULES = {
     // A card Operation (shown only while the player has the card in play).
     { id: 'mineRevival', name: 'Mine Revival', ref: 'Termite Nest', card: true, text: 'Remove the busted disk from a Site of Size 2+ where your Operational Termite Nest stands and place your Claim there.' },
     // Module 1 only (shown in the Operation grid only in a Module 1 game).
+    { id: 'epicHazard', name: 'Epic Hazard', ref: '1A6', module: 'm1', text: 'Build a Space Elevator (1B9): with a Factory at one of its two Spaces and your cube (Factory, Freighter or Mobile Factory) at the other, make a Hazard Roll (or pay FINAO). On a 1 the elevator is not built and the cube is decommissioned.' },
     { id: 'promote', name: 'Promotion', ref: '1A5', module: 'm1', text: 'Flip a Freighter or GW thruster on its Black-Side to its Purple-Side at a Colony of the type its dome icon shows (an opponent’s Colony needs their permission, N6).' }
   ]
 };

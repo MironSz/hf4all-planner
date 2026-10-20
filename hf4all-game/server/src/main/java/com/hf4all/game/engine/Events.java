@@ -40,6 +40,7 @@ public final class Events {
         check(probs.isEmpty(), probs.isEmpty() ? null : probs.get(0));
         Player p = g.players.get(g.current);
         StateOps.cleanupStacks(g, p);
+        Elevators.destroyUnsupported(g); // 1B9f: at the end of a Turn
         Dice.log(g, p.name + " ends the turn.", null, "system");
         Integer next = StateOps.nextPlayer(g);
         g.rolls = new ArrayList<>();
@@ -298,12 +299,18 @@ public final class Events {
     public static Score score(GameState g, int pi) {
         Player p = g.players.get(pi);
         Score b = new Score();
+        int elevatorBonus = 0;
         for (String id : StateOps.siteIds(g)) {
             Site s = g.sites.get(id);
             if (s.claim == null || s.claim != pi) continue;
             GameMap.Node N = map().node(id);
             b.claims++;
-            if (s.factory) { b.factories++; b.stock += StateOps.stockPrice(g, N.spec); }
+            if (s.factory) {
+                b.factories++;
+                int price = StateOps.stockPrice(g, N.spec);
+                b.stock += price;
+                if (Elevators.connected(g, id)) { b.stock += price; elevatorBonus += price; } // 1B9d: a Factory connected by a Space Elevator counts double
+            }
             if (s.colony) { b.colonies++; b.colonyBonus += N.sub ? 2 : (N.astro ? 1 : 0); }
         }
         if (p.stacks.rocket != null) b.rocket = 1;
@@ -313,6 +320,7 @@ public final class Events {
         if (loc != null && g.players.get(loc.pi()).stacks.get(loc.key()).cards.get(loc.idx()).glory != null) b.glory += 1;
         b.heroism = 2 * p.heroism.size();
         // 1E2: Mobile Factories (the big cube included) count as Factory cubes for the token VP; off a Claim they are no Factory (no stock VP, 1B6c).
+        if (elevatorBonus > 0) b.elevator = elevatorBonus;
         int mobile = MobileFactory.tokenCubes(g, p);
         if (mobile > 0) b.mobile = mobile;
         b.tokens = b.claims + b.factories + b.colonies + b.rocket + mobile;

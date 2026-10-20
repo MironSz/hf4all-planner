@@ -25,14 +25,18 @@
   HF.actions = Object.assign(cmds('actions', ['transfer', 'loadFuel', 'ftToFuel', 'fuelToFt', 'jettisonFuel', 'jettisonFts',
     'voluntaryDecommission', 'radiatorToLight', 'phileasFogg', 'dirtRefuel', 'mooncable', 'swapRocket', 'swapStacks', 'buildColony', 'claimJump',
     'loadGlory', 'glitchRepair', 'murder', 'discardHand', 'discardFactory', 'discardClaim',
-    'swapBigCube', 'loadCube', 'unloadCube']), {  // Module 1: the big cube swap (1B8), Mobile Factories as Cargo (1B6a)
+    'swapBigCube', 'loadCube', 'unloadCube', 'elevatorTransfer', 'elevatorCube']), {  // Module 1: the big cube swap (1B8), Mobile Factories as Cargo (1B6a), Space Elevators (1B9c)
+    /** Module 1 (1B9c): the built Space Elevators - { id, name, a, b, holders, mine } - from the server's view. */
+    elevators: () => V().elevators || [],
     dirtRefuelInfo: () => V().dirtRefuel || { ok: false, reason: 'Not available.' },
     murderOptions: () => V().murderOptions || [],
     finaoCost: (G, p) => (HF.state.privilegeActive(G, p, 'openSourceFinao') ? 3 : 4)
   });
 
   HF.ops = Object.assign(cmds('ops', ['income', 'startAuction', 'resolveAuction', 'sellHand', 'sellBlack', 'boost', 'refuel',
-    'prospect', 'industrialize', 'etProduce', 'deliver', 'mineRevival', 'promote']), {
+    'prospect', 'industrialize', 'etProduce', 'deliver', 'mineRevival', 'promote', 'epicHazard']), {
+    /** Module 1 (1A6, 1B9): the Space Elevators the current player could build now - { elevator, name, a, b, units: [{ key, node, label }] }. */
+    epicOptions: () => V().epicOptions || [],
     /**
      * Why player pi may not initiate or bid in a research auction for a card of `deck`, or null: the
      * academia hand limit (I2a) and, with Module 1, the one-Freighter / one-GW/TW card limit (1A4),

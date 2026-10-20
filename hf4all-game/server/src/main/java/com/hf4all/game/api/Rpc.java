@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.hf4all.game.engine.Actions;
+import com.hf4all.game.engine.Elevators;
 import com.hf4all.game.engine.Events;
 import com.hf4all.game.engine.MobileFactory;
 import com.hf4all.game.engine.Movement;
@@ -187,6 +188,12 @@ public final class Rpc {
         cmd("actions.loadCube", (g, a) -> { MobileFactory.load(g, a.str(0), a.str(1)); return null; });
         cmd("actions.unloadCube", (g, a) -> { MobileFactory.unload(g, a.str(0)); return null; });
         cmd("actions.swapBigCube", (g, a) -> { MobileFactory.swapBigCube(g, a.str(0)); return null; });
+        // Epic Hazard (1A6) builds a Space Elevator (1B9): (elevator id, unit key, finao). Crossing one is a free action (1B9c):
+        // (from, to, card indices, FTs, isotope FTs, elevator id, the permitting Factory owner or null) and (elevator id, Mobile Factory key, permitting owner).
+        cmd("ops.epicHazard", (g, a) -> { Elevators.epicHazard(g, a.str(0), a.str(1), a.bool(2)); return null; });
+        query("ops.epicOptions", (g, a) -> Elevators.options(g));
+        cmd("actions.elevatorTransfer", (g, a) -> { Actions.transfer(g, a.str(0), a.str(1), a.intList(2), a.integer(3, 0), a.integer(4, 0), a.str(5), a.integer(6)); return null; });
+        cmd("actions.elevatorCube", (g, a) -> { Elevators.moveCube(g, a.str(0), a.str(1), a.integer(2)); return null; });
         cmd("events.resolveFreighterDecom", (g, a) -> { MobileFactory.resolveFreighterDecom(g, a.str(0)); return null; });
 
         /* ---------------- turn, events, scoring ---------------- */

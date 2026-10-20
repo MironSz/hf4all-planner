@@ -44,6 +44,8 @@ public final class GameState {
     /** Last issued card-instance uid (ops.newUid). */
     public Integer uid;
     public List<TradeLock> tradeLocks;
+    /** Module 1 (1B9): the ids ({@code Rules.elevators}) of the Space Elevators built so far; null until the first (always in a core game). */
+    public List<String> elevators;
     /** Sunspot event to show once (cleared by the client after display). */
     public EventInfo lastEvent;
     /**

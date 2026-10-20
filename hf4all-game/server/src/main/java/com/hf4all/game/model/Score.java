@@ -14,6 +14,8 @@ public final class Score {
     public int heroism;
     /** Module 1 (1E2): Mobile Factory cubes (and the big cube) that are not the Factory of a Claim: token VP, no stock VP; null when none. */
     public Integer mobile;
+    /** Module 1 (1B9d): the stock VP gained because Space Elevators double the stock price of connected Factories (already in {@code stock}); null when none. */
+    public Integer elevator;
     public int tokens;
     public int total;
 }

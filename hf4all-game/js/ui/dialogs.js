@@ -981,6 +981,99 @@
       });
     },
 
+    /**
+     * EPIC HAZARD (Module 1, 1A6) building a Space Elevator (1B9): with a Factory at one end of an elevator's two Spaces and your cube
+     * (Factory, Freighter big cube or Mobile Factory) at the other, make a Hazard Roll - a 1 fails, the elevator is not built and the cube
+     * is decommissioned - or pay FINAO to skip the roll.
+     */
+    op_epicHazard() {
+      const g = G();
+      const p = me();
+      const opts = O.epicOptions();
+      const cost = HF.actions.finaoCost(g, p);
+      const rows = [];
+      opts.forEach(o => o.units.forEach(u => rows.push({ o, u })));
+      UI.modal({
+        title: '🛗 Epic Hazard: build a Space Elevator (1A6, 1B9)', wide: true,
+        body: '<p>A Space Elevator links two Spaces marked with the elevator icon. One of them must be industrialized (a Factory, anyone\'s) and the unit performing the Epic Hazard - your Factory cube, ' +
+          'your Freighter\'s big cube or a Mobile Factory - stands at the <b>other</b> end. Roll a die: on a <b>1</b> the elevator is not built and the unit is decommissioned (a Freighter: 1B7). ' +
+          'Or pay <b>FINAO</b> (' + cost + ' Aquas) and skip the roll. A built elevator Claims its unclaimed Sites (even Busted ones); a Factory it connects counts its stock price double at the end of the game.</p>' +
+          rows.map((r, i) => '<label class="opt-row"><input type="radio" name="eh" value="' + i + '" ' + (i === 0 ? 'checked' : '') + '> <b>' + esc(r.o.name) + '</b> Space Elevator (' +
+            esc(MAP.name(r.o.a)) + ' ↔ ' + esc(MAP.name(r.o.b)) + ') — your ' + esc(r.u.label.toLowerCase()) + ' at <b>' + esc(MAP.name(r.u.node)) + '</b></label>').join('') +
+          '<label class="chk"><input type="checkbox" class="eh-finao"> <span>Pay FINAO (' + cost + ' Aquas) instead of rolling' + (p.aquas < cost ? ' <span class="bad">(you have ' + p.aquas + ')</span>' : '') + '</span></label>',
+        buttons: [{ label: 'Cancel' }, { label: 'Epic Hazard', kind: 'primary', onClick: (c, w) => {
+          const r = rows[+sel(w, 'input[name=eh]:checked').value];
+          const finao = sel(w, '.eh-finao').checked;
+          if (finao && p.aquas < cost) return UI.toast('FINAO costs ' + cost + ' Aquas.', 'bad');
+          c(); act(g2 => O.epicHazard(g2, r.o.elevator, r.u.key, finao));
+        } }]
+      });
+    },
+
+    /**
+     * SPACE ELEVATOR (Module 1, 1B9c): a free action. A player with a Factory at one end of a built elevator cargo-transfers cards and FTs between their
+     * stacks at its two Spaces (the destination may be a new stack there), or sends a Mobile Factory across; anyone else needs a Factory owner's
+     * permission (a negotiated privilege - the orange tick box).
+     */
+    elevatorTransfer() {
+      const g = G();
+      const p = me();
+      const els = HF.actions.elevators();
+      if (!els.length) return UI.toast('No Space Elevator is built yet (1B9).', 'bad');
+      const keys = ['rocket', 'out1', 'out2', 'freighter'];
+      const nm = k => (k === 'freighter' ? 'Freighter Stack' : S.STACK_NAME[k]);
+      const rows = [];   // every way to cross: a stack or a Mobile Factory standing at an end
+      els.forEach(el => [el.a, el.b].forEach(end => {
+        const far = end === el.a ? el.b : el.a;
+        keys.forEach(k => { if (p.stacks[k] && p.stacks[k].node === end) rows.push({ el, end, far, k }); });
+        (p.stacks.mobile || []).forEach(m => { if (m.node === end) rows.push({ el, end, far, cube: m.id }); });
+      }));
+      if (!rows.length) return UI.toast('None of your stacks or Mobile Factories stands at the end of a Space Elevator.', 'bad');
+      const others = (el) => el.holders.filter(h => h !== p.idx);
+      UI.modal({
+        title: '🛗 Space Elevator (1B9c)', wide: true,
+        body: '<p>Cargo transfer (G1) between the two Spaces of an elevator is a free action, not a move. Cards (Humans too), FTs and Mobile Factories cross.</p>' +
+          rows.map((r, i) => '<label class="opt-row"><input type="radio" name="el" value="' + i + '" ' + (i === 0 ? 'checked' : '') + '> ' +
+            (r.cube ? 'Mobile Factory' : nm(r.k)) + ' at <b>' + esc(MAP.name(r.end)) + '</b> ▸ <b>' + esc(MAP.name(r.far)) + '</b> (' + esc(r.el.name) + ')</label>').join('') +
+          '<div class="el-form"></div>',
+        buttons: [{ label: 'Cancel' }, { label: 'Transfer', kind: 'primary', onClick: (c, w) => {
+          const r = rows[+sel(w, 'input[name=el]:checked').value];
+          const byv = r.el.mine || !sel(w, '.el-by') ? '' : sel(w, '.el-by').value;
+          const by = byv === '' ? null : +byv;
+          if (!r.el.mine && by == null) return UI.toast('You need a Factory owner\'s permission to use this elevator (1B9c).', 'bad');
+          if (r.cube) { c(); return act(g2 => HF.actions.elevatorCube(g2, r.el.id, r.cube, by)); }
+          const cards = [...w.querySelectorAll('.el-card:checked')].map(x => +x.value);
+          const fts = +(sel(w, '.el-fts').value || 0), iso = +(sel(w, '.el-iso').value || 0);
+          const to = sel(w, '.el-to').value;
+          c(); act(g2 => HF.actions.elevatorTransfer(g2, r.k, to, cards, fts, iso, r.el.id, by));
+        } }],
+        onMount(root) {
+          const draw = () => {
+            const r = rows[+sel(root, 'input[name=el]:checked').value];
+            let h = '';
+            if (!r.el.mine) {
+              const hs = others(r.el);
+              h += '<div class="form-row"><label>Permission from</label><select class="el-by"><option value="">— nobody yet —</option>' +
+                hs.map(x => '<option value="' + x + '">' + esc(g.players[x].name) + ' (Factory owner)</option>').join('') + '</select></div>' +
+                '<p class="hint">You have no Factory at either end: a Factory owner gives you permission (a negotiated privilege, 1B9c). Pick who does.</p>';
+            }
+            if (!r.cube) {
+              const s = p.stacks[r.k];
+              const targets = keys.filter(k => k !== r.k && ((p.stacks[k] && p.stacks[k].node === r.far) || (!p.stacks[k] && k !== 'freighter')));
+              h += '<div class="form-row"><label>Into</label><select class="el-to">' + targets.map(k => '<option value="' + k + '">' + nm(k) +
+                (p.stacks[k] ? ' (at ' + esc(MAP.name(r.far)) + ')' : ' (new, at ' + esc(MAP.name(r.far)) + ')') + '</option>').join('') + '</select></div>' +
+                '<div class="card-grid">' + s.cards.map((c, i) => '<label class="pickable"><input type="checkbox" class="el-card" value="' + i + '">' + UI.cardFull(HF.cards.stats(c), {}) + '</label>').join('') + '</div>' +
+                '<div class="form-row"><label>FTs (max ' + (s.fts || 0) + ')</label><input type="number" class="el-fts" min="0" max="' + (s.fts || 0) + '" value="0"></div>' +
+                '<div class="form-row"><label>Isotope FTs (max ' + (s.isoFts || 0) + ')</label><input type="number" class="el-iso" min="0" max="' + (s.isoFts || 0) + '" value="0"></div>';
+            }
+            sel(root, '.el-form').innerHTML = h;
+          };
+          draw();
+          root.addEventListener('change', e => { if (e.target.name === 'el') draw(); });
+        }
+      });
+    },
+
     op_etProduction() {
       const g = G();
       const p = me();

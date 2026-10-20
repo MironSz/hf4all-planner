@@ -931,3 +931,9 @@ body.gfx i.iso { background: url("../assets/gfx/isotope-bead.png") center / 118%
 .fig.mobile-cube.current .small-cube polygon { stroke: #fff; }
 .fr-row .small-cube-svg { vertical-align: -3px; }
 .cube-rows { display: grid; gap: 4px; }
+
+/* Module 1: Space Elevators (1B9): a wooden stick between the two Spaces; ringed spots when one can be built */
+.elevator, .elev-ring { pointer-events: none; }
+.elevator .elev-bg { stroke: #111; stroke-width: 15; stroke-linecap: round; opacity: .7; }
+.elevator .elev-stick { stroke: #c9955b; stroke-width: 9; stroke-linecap: round; }
+.elev-ring { fill: none; stroke: #ffb547; stroke-width: 5; stroke-dasharray: 14 9; opacity: .9; }

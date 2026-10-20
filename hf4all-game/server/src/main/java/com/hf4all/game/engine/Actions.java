@@ -184,12 +184,22 @@ public final class Actions {
      * a Spacecraft can carry both colours (F4d). LEO holds none (its FTs are Aquas, water).
      */
     public static void transfer(GameState g, String from, String to, List<Integer> cardIdxs, int fts, int isoFts) {
+        transfer(g, from, to, cardIdxs, fts, isoFts, null, null);
+    }
+
+    /**
+     * {@link #transfer(GameState, String, String, List, int, int)} through a Space Elevator (Module 1, 1B9c): with
+     * {@code elevator} (its id) the destination stack is at the other end of the elevator from {@code from}, not on the same
+     * Space. The player needs a Factory at one of its ends, or the permission of a player who has one ({@code by}).
+     */
+    public static void transfer(GameState g, String from, String to, List<Integer> cardIdxs, int fts, int isoFts, String elevator, Integer by) {
         requireFree(g);
         Player p = me(g);
         check(!from.equals(to), "Pick two different stacks.");
         Stack src = p.stacks.get(from);
         check(src != null, "No " + STACK_NAME.get(from) + " stack.");
         String node = StateOps.stackNode(p, from);
+        if (elevator != null) node = Elevators.crossing(g, p, elevator, node, by); // the destination is at the far end (1B9c)
         if (p.stacks.get(to) == null) {
             check(!to.equals("leo"), "LEO always exists.");
             if (to.equals(FreighterStack.KEY)) {

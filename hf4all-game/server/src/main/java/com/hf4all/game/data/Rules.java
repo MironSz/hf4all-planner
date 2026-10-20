@@ -33,6 +33,11 @@ public final class Rules {
     public record CycleSpace(String season, boolean event) {}
     public record Privilege(String name, String text) {}
     public record Operation(String id, String name, String ref, String text) {}
+    /** A Space Elevator of Module 1 (1B9a): its id and the two Spaces it connects. */
+    public record Elevator(String id, String name, String a, String b) {}
+
+    /** The Space Elevators of Module 1 (1B9a), in board order. MODULE 2 HOOK: the GEO elevator (2B4i) is not listed. */
+    public final List<Elevator> elevators = new ArrayList<>();
 
     public Rules(Path rulesJs) {
         JsonObject r = Json.readJsData(rulesJs).getAsJsonObject();
@@ -62,6 +67,12 @@ public final class Rules {
             JsonObject p = en.getValue().getAsJsonObject();
             privileges.put(en.getKey(), new Privilege(p.get("name").getAsString(), p.get("text").getAsString()));
         });
+        if (r.has("elevators")) {
+            for (JsonElement e : r.getAsJsonArray("elevators")) {
+                JsonObject o = e.getAsJsonObject();
+                elevators.add(new Elevator(o.get("id").getAsString(), o.get("name").getAsString(), o.get("a").getAsString(), o.get("b").getAsString()));
+            }
+        }
         for (JsonElement e : r.getAsJsonArray("operations")) {
             JsonObject o = e.getAsJsonObject();
             operations.add(new Operation(o.get("id").getAsString(), o.get("name").getAsString(), o.get("ref").getAsString(), o.get("text").getAsString()));
