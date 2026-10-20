@@ -70,7 +70,7 @@
       const els = HF.actions.elevators();
       const crossable = els.filter(e => [e.a, e.b].some(end => S.STACKS.some(k => p.stacks[k] && p.stacks[k].node === end) || (p.stacks.mobile || []).some(m => m.node === end)));
       if (crossable.length) {
-        add('🛗', 'Your stacks stand at the ' + crossable.map(e => esc(e.name)).join(', ') + ' Space Elevator' + (crossable.length > 1 ? 's' : '') + ': cargo can cross it as a free action' + (crossable.every(e => !e.mine) ? ' (with a Factory owner\'s permission)' : '') + ' (1B9c).', 'elevator-transfer', '', 'info');
+        add('🗼', 'Your stacks stand at the ' + crossable.map(e => esc(e.name)).join(', ') + ' Space Elevator' + (crossable.length > 1 ? 's' : '') + ': cargo can cross it as a free action' + (crossable.every(e => !e.mine) ? ' (with a Factory owner\'s permission)' : '') + ' (1B9c).', 'elevator-transfer', '', 'info');
       }
       // Operation
       if (!G.turn.op) {

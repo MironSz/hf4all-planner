@@ -994,7 +994,7 @@
       const rows = [];
       opts.forEach(o => o.units.forEach(u => rows.push({ o, u })));
       UI.modal({
-        title: '🛗 Epic Hazard: build a Space Elevator (1A6, 1B9)', wide: true,
+        title: '🗼 Epic Hazard: build a Space Elevator (1A6, 1B9)', wide: true,
         body: '<p>A Space Elevator links two Spaces marked with the elevator icon. One of them must be industrialized (a Factory, anyone\'s) and the unit performing the Epic Hazard - your Factory cube, ' +
           'your Freighter\'s big cube or a Mobile Factory - stands at the <b>other</b> end. Roll a die: on a <b>1</b> the elevator is not built and the unit is decommissioned (a Freighter: 1B7). ' +
           'Or pay <b>FINAO</b> (' + cost + ' Aquas) and skip the roll. A built elevator Claims its unclaimed Sites (even Busted ones); a Factory it connects counts its stock price double at the end of the game.</p>' +
@@ -1031,7 +1031,7 @@
       if (!rows.length) return UI.toast('None of your stacks or Mobile Factories stands at the end of a Space Elevator.', 'bad');
       const others = (el) => el.holders.filter(h => h !== p.idx);
       UI.modal({
-        title: '🛗 Space Elevator (1B9c)', wide: true,
+        title: '🗼 Space Elevator (1B9c)', wide: true,
         body: '<p>Cargo transfer (G1) between the two Spaces of an elevator is a free action, not a move. Cards (Humans too), FTs and Mobile Factories cross.</p>' +
           rows.map((r, i) => '<label class="opt-row"><input type="radio" name="el" value="' + i + '" ' + (i === 0 ? 'checked' : '') + '> ' +
             (r.cube ? 'Mobile Factory' : nm(r.k)) + ' at <b>' + esc(MAP.name(r.end)) + '</b> ▸ <b>' + esc(MAP.name(r.far)) + '</b> (' + esc(r.el.name) + ')</label>').join('') +
