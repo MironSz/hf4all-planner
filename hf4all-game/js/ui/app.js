@@ -387,10 +387,11 @@
         return s + (n > 16 ? '<span class="muted small">+' + (n - 16) + '</span>' : '');
       };
       const pct = v => (m.fuelAvail ? Math.min(100, Math.ceil(v - 1e-9) / m.fuelAvail * 100) : 0).toFixed(1) + '%';
+      const fr = m.craft === 'freighter'; // the Freighter Stack (Module 1, 1B4): no Fuel Strip, no weight class
       hud.className = 'hud';
       hud.style.setProperty('--pc', S.color(p));
       hud.innerHTML =
-        '<div class="hud-top"><div class="hud-title">' + UI.dot(p) + ' Moving with <b>' + esc(m.name) + '</b>' + (m.afterburn ? ' <span class="tag">afterburn' + (m.afterburnGain ? ' +' + m.afterburnGain : '') + '</span>' : '') + (alive ? '' : ' <span class="tag bad">coasting</span>') +
+        '<div class="hud-top"><div class="hud-title">' + UI.dot(p) + (fr ? ' Moving the Freighter Stack <b>' + esc(m.name) + '</b>' : ' Moving with <b>' + esc(m.name) + '</b>') + (m.afterburn ? ' <span class="tag">afterburn' + (m.afterburnGain ? ' +' + m.afterburnGain : '') + '</span>' : '') + (alive ? '' : ' <span class="tag bad">coasting</span>') +
         ' · at <b>' + esc(MAP.name(m.node)) + '</b> <span class="muted small">step ' + (m.path.length - 1) + '</span></div>' +
         '<div class="hud-btns">' +
         '<button class="btn sm" data-h="undo" ' + (App.canUndo ? '' : 'disabled') + ' data-tip="Step back (Backspace)">↶ Step back</button>' +
@@ -399,8 +400,9 @@
         '<div class="hud-meters">' +
         '<div class="hm" data-tip="Burns used / burn limit (H5c) - the burn limit is the net thrust"><span>Burns</span><div class="pips">' + pips(m.burnLimit, m.burnsUsed, 'burn') + '</div><b>' + m.burnsUsed + '/' + m.burnLimit + '</b></div>' +
         (m.bonus || m.bonusPivots ? '<div class="hm" data-tip="Bonus Burns from flybys (free, but not for lander burns) and Bonus Pivots"><span>Bonus</span><div class="pips">' + pips(m.bonus, 0, 'bonus') + pips(m.bonusPivots, 0, 'pivot') + '</div><b>' + m.bonus + (m.bonusPivots ? '+' + m.bonusPivots + '✦' : '') + '</b></div>' : '') +
-        '<div class="hm" data-tip="Fuel steps expended this move (rounded up when the move ends) / fuel available. The pale part previews the hovered Space."><span>Fuel</span><div class="fbar"><i class="pv" style="width:' + pct(m.spent) + '"></i><i class="sp" style="width:' + pct(m.spent) + '"></i></div><b>' + HF.fmtNum(m.spent) + '/' + m.fuelAvail + '</b></div>' +
-        '<div class="hm sm" data-tip="Net thrust (H3), fuel per burn (H5) and weight class"><span>Thrust</span><b>' + m.net + '</b><span class="muted small">' + HF.fmtNum(m.fuelCons) + '/burn · ' + m.weightClass + '</span></div>' +
+        (fr ? '' : '<div class="hm" data-tip="Fuel steps expended this move (rounded up when the move ends) / fuel available. The pale part previews the hovered Space."><span>Fuel</span><div class="fbar"><i class="pv" style="width:' + pct(m.spent) + '"></i><i class="sp" style="width:' + pct(m.spent) + '"></i></div><b>' + HF.fmtNum(m.spent) + '/' + m.fuelAvail + '</b></div>') +
+        (fr ? '<div class="hm sm" data-tip="Net thrust of the Freighter Stack (1B4c): 1, 2 pushed by a Powersat, plus its Abilities. No Fuel is burned or tracked."><span>Thrust</span><b>' + m.net + '</b><span class="muted small">' + (m.pushed ? 'pushed · ' : '') + 'no Fuel</span></div>'
+          : '<div class="hm sm" data-tip="Net thrust (H3), fuel per burn (H5) and weight class"><span>Thrust</span><b>' + m.net + '</b><span class="muted small">' + HF.fmtNum(m.fuelCons) + '/burn · ' + m.weightClass + '</span></div>') +
         '</div>' +
         '<div class="hud-preview">' + App.previewHtml(G, UI.board.hover) + '</div>';
     },
@@ -413,7 +415,7 @@
       if (!o.legal) return '<span class="bad">✕ ' + esc(MAP.name(id)) + ': ' + esc(o.reason) + '</span>';
       const n = o.next;
       return '<b>→ ' + esc(MAP.name(id)) + '</b>: ' + (o.burns ? HF.plural(o.burns, 'burn') : 'no burn') + (o.bonusUsed ? ' + ' + o.bonusUsed + ' bonus' : '') +
-        (o.pivotUsed ? ' (bonus pivot)' : '') + ' · then burns <b>' + n.burnsUsed + '/' + m.burnLimit + '</b>, fuel <b>' + HF.fmtNum(n.spent) + '/' + m.fuelAvail + '</b>' +
+        (o.pivotUsed ? ' (bonus pivot)' : '') + ' · then burns <b>' + n.burnsUsed + '/' + m.burnLimit + '</b>' + (m.craft === 'freighter' ? '' : ', fuel <b>' + HF.fmtNum(n.spent) + '/' + m.fuelAvail + '</b>') +
         (o.cantStop ? ' · <span class="warn">cannot stop there</span>' : '') + (o.flags.length ? '<div class="small muted">' + esc(o.flags.join(' · ')) + '</div>' : '');
     },
 
@@ -689,6 +691,7 @@
         case 'playmat': UI.playmat.open(b.dataset.p != null ? +b.dataset.p : null); break;
         case 'goto': UI.board.centerOn(b.dataset.node); ui.selectedNode = b.dataset.node; App.renderInspector(App.G); UI.board.drawHover(); break;
         case 'move-prep': D.movePrep(); break;
+        case 'move-freighter': D.moveFreighter(); break;
         case 'op': D.op(b.dataset.op); break;
         case 'auction': App.act(g => HF.ops.startAuction(g, b.dataset.deck)); break;
         case 'end-turn': UI.assist.guardEndTurn(App.G, () => App.act(g => HF.events.endTurn(g))); break;

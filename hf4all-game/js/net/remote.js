@@ -72,7 +72,7 @@
     prospectTarget: (optIndex, siteId) => ((V().prospectTargets || [])[optIndex] || {})[siteId] || { mod: 0, water: HF.map.node(siteId).water, luna: false }
   });
 
-  HF.movement = Object.assign(cmds('movement', ['start', 'step', 'end', 'cancel', 'saveEngine', 'deleteEngine', 'startEngine']), {
+  HF.movement = Object.assign(cmds('movement', ['start', 'step', 'end', 'cancel', 'saveEngine', 'deleteEngine', 'startEngine', 'startFreighter']), {
     thrustOptions: () => V().thrustOptions || [],
     /** The current player's engines - built ones and supportless thrust triangles - with previews. */
     engines: () => V().engines || [],
@@ -81,6 +81,11 @@
     options: () => V().moveOptions || [],
     canEnd: () => V().canEnd || { ok: false },
     thrusterAlive: () => V().thrusterAlive !== false,
+    /**
+     * Module 1: the Freighter Stack's move (1B4) as the server worked it out - net thrust, burn limit, Bonus Pivots, zone limit -
+     * or null (no Freighter Stack). A negotiated push is asked with HF.app.query('movement.freighterPlan', [{ push: true }]).
+     */
+    freighterPlan: () => V().freighterPlan || null,
     /** The default activation preview; other variants come from HF.app.query('movement.plan', ...). */
     plan: (G, idx) => (V().thrustOptions || []).find(o => o.idx === idx) || null
   });

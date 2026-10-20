@@ -19,6 +19,78 @@
   const D = {
     /* ================= Movement ================= */
     /**
+     * Prepare the Freighter Stack's move (Module 1, 1B4): no thrust triangle and no Fuel - the Freighter card moves the stack with
+     * net thrust 1 (2 pushed by a Powersat, plus its Abilities). A negotiated push (N4a) is asked from the server like in movePrep.
+     */
+    moveFreighter() {
+      const g = G();
+      const p = me();
+      const fr = p.stacks.freighter;
+      if (!fr) return UI.toast('You have no Freighter Stack.', 'bad');
+      const V = HF.app.V || {};
+      const own = (V.powersat || [])[p.idx];
+      const others = g.players.filter(q => q.idx !== p.idx && (V.powersat || [])[q.idx]);
+      const card = fr.cards.find(c => !c.crew && HF.cards.deckOf(c.id) === 'freighter');
+      const state = { push: false, plan: Mv.freighterPlan(g), seq: 0 };
+      let root = null;
+      const fetchPlan = () => {
+        if (!state.push) { state.plan = Mv.freighterPlan(g); return draw(); }
+        const seq = ++state.seq;
+        state.plan = null;
+        draw();
+        HF.app.query('movement.freighterPlan', [{ push: true }]).then(pl => {
+          if (seq !== state.seq) return;
+          state.plan = pl;
+          if (root && root.isConnected) draw();
+        }).catch(err => UI.toast(err.message, 'bad'));
+      };
+      const draw = () => {
+        const pl = state.plan;
+        let h = '<p class="hint">The Freighter Stack moves with its Freighter card, not a thrust triangle: <b>no Fuel</b> is burned or tracked (1B4). ' +
+          'It can move 1 Burn Space and then coasts; pushed by a Powersat it can move 2 - one Pivot or 2 Burn Spaces. Flybys give Bonus Burns as usual (H8). ' +
+          'It moves once per Turn, independently of your Rocket (H1b).</p>';
+        if (!pl) h += '<p class="muted">Loading…</p>';
+        else {
+          h += '<div class="thr-row' + (pl.ok ? ' on' : ' bad') + '" style="grid-template-columns:56px 1fr">' +
+            '<div class="thr-card">' + (card ? UI.cardThumb(card, {}) : UI.bigCube(S.color(p), 40)) + '</div>' +
+            '<div class="thr-info"><div class="thr-name">' + esc(pl.name) + ' <span class="tag" data-tip="No Fuel Strip, no weight class, no solar modifier, no supports (1B4, J5d)">no Fuel</span></div>' +
+            '<table class="breakdown">' + pl.parts.map(x => '<tr><td>' + esc(x.label) + '</td><td>' + (x.value > 0 ? '+' : '') + x.value + '</td></tr>').join('') +
+            '<tr class="tot"><td>Net thrust (burn limit)</td><td>' + pl.net + '</td></tr></table>' +
+            '<div class="thr-foot">' + HF.plural(pl.burnLimit, 'Burn Space') + ' · ' + (pl.pivots ? HF.plural(pl.pivots, 'Bonus Pivot') + ' (not convertible into Burns, 1B4a)' : 'no Bonus Pivots') +
+            (pl.pushed ? ' · <span class="good">pushed by a Powersat</span>' : '') + '</div>' +
+            (pl.zoneLimit ? '<div class="thr-foot warn">Solar heated: unpushed, it may move out only as far as the ' + esc(HF.zone(pl.zoneLimit).name) + ' zone.</div>' : '') +
+            '<div class="thr-foot muted small">Landing and liftoff: always at Size 1 Sites; larger Sites with factory-assist (not through lander burns), net thrust above the Size or an aerobrake landing' +
+            (pl.landBelow ? '; Sites below Size ' + pl.landBelow + ' without help' : '') + ' (1B4b). Hazards apply (H7).</div>' +
+            (pl.ok ? '' : '<div class="why">✖ ' + esc(pl.reason) + '</div>') + '</div></div>';
+        }
+        h += own ? '<p class="muted small">Your Powersat pushes the Freighter Stack automatically.</p>'
+          : (others.length ? '<label class="chk perm"><input type="checkbox" data-push ' + (state.push ? 'checked' : '') + '><span>' + others.map(q => UI.dot(q) + '<b>' + esc(q.name) + '</b>').join(' / ') +
+            ' <b>gives permission</b>: a negotiated push from ' + (others.length > 1 ? 'a' : 'their') + ' Powersat (N4a)</span></label>' : '');
+        root.querySelector('.modal-body').innerHTML = h;
+        const go = root.querySelector('.fr-go');
+        if (go) go.disabled = !(pl && pl.ok);
+      };
+      UI.modal({
+        title: 'Move Freighter Stack', wide: true, body: '',
+        buttons: [{ label: 'Cancel' }, {
+          label: 'Start movement ▸', kind: 'primary fr-go', onClick: (c) => {
+            if (!state.plan || !state.plan.ok) return UI.toast('The Freighter Stack cannot move: ' + (state.plan && state.plan.reason), 'bad');
+            const push = state.push;
+            c();
+            act(g2 => Mv.startFreighter(g2, { push }), () => UI.board.centerOnPlayer());
+          }
+        }],
+        onMount(r0) {
+          root = r0;
+          draw();
+          root.addEventListener('change', e => {
+            if (e.target.hasAttribute('data-push')) { state.push = e.target.checked; fetchPlan(); }
+          });
+        }
+      });
+    },
+
+    /**
      * Prepare movement (H2): only the player's engines - the ones built in the
      * engine builder and the thrust triangles that need no supports.
      */

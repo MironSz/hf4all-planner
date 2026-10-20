@@ -74,7 +74,7 @@
     strip(G, p, dnd) {
       const r = p.stacks.rocket;
       const fuel = r ? (r.fuel || FS.create(Math.max(1, S.cargoMass(p, 'rocket')))) : null;
-      const moving = G.move && p.idx === G.current;
+      const moving = G.move && p.idx === G.current && G.move.craft !== 'freighter';
       const best = p.idx === G.current && r && !G.gameOver ? UI.dock.bestThrust(G) : null;
       const net = moving ? G.move.net : best ? best.net : null;
       const cap = r ? UI.fuelSummary(fuel) + (net != null ? ' · net thrust <b>' + net + '</b>' + (best && !moving ? ' (' + esc(best.name) + ')' : '') : '') : 'No Rocket - the chits wait in Chit Storage.';
@@ -93,10 +93,15 @@
         '<div class="muted">' + esc(p.faction) + '</div><div class="pm-priv" data-tip="' + esc(priv.text) + '">✦ ' + esc(priv.name) + '</div></div>' +
         '<div class="pm-score"><span data-tip="Aquas in LEO"><i class="aqua"></i> ' + p.aquas + '</span><span data-tip="Victory points">' + UI.gfx.icon('star-gold.png', '★', 'vp-ico') + ' ' + sc.total + '</span>' +
         '<span data-tip="Hand cards">🂠 ' + p.hand.length + '</span></div></div>';
-      if (mine && r && G.move) {
+      if (mine && (r || (G.move && G.move.craft === 'freighter')) && G.move) {
         const m = G.move;
-        h += '<div class="pm-sec"><div class="pm-sec-h">Movement</div><div class="small">' + esc(m.name) + ' · net thrust <b>' + m.net + '</b> · burns <b>' + m.burnsUsed + '</b> / ' + m.burnLimit +
-          (m.bonus ? ' · bonus burns <b>' + m.bonus + '</b>' : '') + ' · fuel to burn <b>' + HF.fmtNum(m.spent) + '</b> step' + (m.spent === 1 ? '' : 's') + '</div></div>';
+        h += '<div class="pm-sec"><div class="pm-sec-h">Movement' + (m.craft === 'freighter' ? ' · Freighter Stack' : '') + '</div><div class="small">' + esc(m.name) + ' · net thrust <b>' + m.net + '</b> · burns <b>' + m.burnsUsed + '</b> / ' + m.burnLimit +
+          (m.bonus ? ' · bonus burns <b>' + m.bonus + '</b>' : '') + (m.craft === 'freighter' ? ' · no Fuel' : ' · fuel to burn <b>' + HF.fmtNum(m.spent) + '</b> step' + (m.spent === 1 ? '' : 's')) + '</div></div>';
+      }
+      if (mine && p.stacks.freighter && !G.move && !(G.turn.movedCraft || []).includes('freighter')) {
+        const fp = HF.movement.freighterPlan(G);
+        h += '<div class="pm-sec"><div class="pm-sec-h">Freighter Stack <button class="btn xs" data-pm="move-freighter" data-tip="Move the Freighter Stack (1B4): net thrust 1, 2 pushed by a Powersat; no Fuel"' + (fp && !fp.ok ? ' disabled' : '') + '>Move Freighter ▸</button></div>' +
+          (fp ? '<div class="small">net thrust <b>' + fp.net + '</b>' + (fp.pivots ? ' · ' + fp.pivots + ' Bonus Pivot' + (fp.pivots === 1 ? '' : 's') : '') + (fp.ok ? '' : ' · <span class="bad">' + esc(fp.reason) + '</span>') + '</div>' : '') + '</div>';
       }
       if (mine && r && !G.turn.moved && !G.move) {
         const th = UI.dock.thrusters(G);
@@ -266,6 +271,7 @@
       if (a === 'player') { PM.pi = +t.dataset.p; return App.render(); }
       if (a === 'goto') { PM.close(); UI.board.centerOn(t.dataset.node); App.ui.selectedNode = t.dataset.node; return App.render(); }
       if (a === 'move') { PM.close(); return D.movePrep(); }
+      if (a === 'move-freighter') { PM.close(); return D.moveFreighter(); }
       if (a === 'engines') return D.engineBuilder(false);
       if (a === 'fuel') {
         const f = { load: D.loadFuel, ft2fuel: D.ftToFuel, fuel2ft: D.fuelToFt, jettison: D.jettisonFuel, fogg: D.fogg, swap: D.swap }[t.dataset.f];

@@ -2,7 +2,7 @@
  * The ready-made mid-game demo and the demo scenarios ("Demo scenarios" on the
  * title screen): the server builds the positions (DemoFactory, Scenarios). Also
  * reachable as index.html?demo=1, or ?demo=<scenario id> for a scenario (with its
- * intro), with optional &tab=<side tab>&open=<move|movePrep|
+ * intro), with optional &tab=<side tab>&open=<move|movePrep|moveFreighter|
  * auction|boost|card|site|score|negotiate|murder|...> for jumping straight to
  * a screen (`murder` turns on Anarchy and puts Amelia's Rocket on Nereus so a
  * Felony is possible; `score` jumps to the end of the game).
@@ -59,6 +59,7 @@
       else if (open === 'playmat') HF.ui.playmat.open(q.get('p') != null ? +q.get('p') : null);
       else if (open === 'keys') App.help();
       else if (open === 'movePrep') D.movePrep();
+      else if (open === 'moveFreighter') D.moveFreighter();
       else if (open === 'auction') await App.act(g => HF.ops.startAuction(g, 'reactor'));
       else if (open === 'boost') D.op_boost();
       else if (open === 'card') D.cardActions(0, 'rocket', 1);

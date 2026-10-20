@@ -359,6 +359,30 @@ public final class Scenarios {
                     need(StateOps.hasPowersat(g, pl(g, CLARA)) && Movement.plan(g, index(pl(g, AMELIA).stacks.rocket, "CT048"), false, push).ok, "push plan");
                 });
 
+        add("m1-freighter-move", "Movement", "Module 1: moving the Freighter Stack (1B4)",
+                "A Module 1 game. Amelia's Freighter Stack (a Z-Pinch freighter: 1 Bonus Pivot, no Fuel) floats at the Lagrange Space by Ceres; her Rocket is still in LEO. " +
+                "Move Freighter (turn panel or dock): net thrust 1 = one Burn, then it coasts - the Burn Space next door leads to a Hohmann, where the Bonus Pivot turns for free. " +
+                "Tick “Clara gives permission” (her Powersat, N4a) for net thrust 2: two Burns or one paid Pivot. Aegis moonlet (Size 1) is a landing at any time; Minerva (Size 3) is not, without factory-assist.",
+                () -> {
+                    GameState g = DemoFactory.build();
+                    module1(g);
+                    Stack fs = Stack.at(CERES_L);
+                    fs.cards.add(card(g, "M1F167", "b"));
+                    pl(g, AMELIA).stacks.freighter = fs;
+                    return g;
+                },
+                g -> {
+                    Player a = pl(g, AMELIA);
+                    need(a.stacks.freighter != null && CERES_L.equals(a.stacks.freighter.node), "a Freighter Stack by Ceres");
+                    Movement.Plan own = Movement.freighterPlan(g, null);
+                    need(own.ok && own.net == 1 && own.pivots == 1, "net 1 and a Bonus Pivot");
+                    Movement.PlanOpts push = new Movement.PlanOpts();
+                    push.push = true;
+                    need(StateOps.hasPowersat(g, pl(g, CLARA)) && Movement.freighterPlan(g, push).net == 2, "a negotiated push: net 2");
+                    Movement.startFreighter(g, null);
+                    need(option(g, "355").legal && option(g, "350").legal && !option(g, "349").legal, "a Burn, a Size 1 landing, no Size 3 landing");
+                });
+
         /* -------------------------------------------------------- Free actions (G) */
         add("fa-fuel", "Free actions", "Fuel and cargo (G1, G2)",
                 "Amelia's Rocket and Outpost 1 are in LEO with FTs and a heavy radiator: load fuel, FT ↔ fuel, jettison, turn the radiator light, swap the Rocket with the Outpost.",

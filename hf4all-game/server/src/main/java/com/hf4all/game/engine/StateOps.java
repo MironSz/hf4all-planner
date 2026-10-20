@@ -134,6 +134,28 @@ public final class StateOps {
         if (!g.turn.movedCraft.contains(craft)) g.turn.movedCraft.add(craft);
     }
 
+    /**
+     * H1b "no component moves twice": after a move of at least one Space, remember the cards of the Spacecraft on
+     * stack {@code craft}. Only a Module 1 game keeps this (its Freighters let cargo change Spacecraft within a Turn);
+     * a core game's state stays as it was.
+     */
+    public static void markCardsMoved(GameState g, Player p, String craft) {
+        Stack s = p.stacks.get(craft);
+        if (s == null || !hasModule(g, "m1")) return;
+        for (CardInst c : s.cards) {
+            if (c.uid == null) continue;
+            if (g.turn.movedCards == null) g.turn.movedCards = new ArrayList<>();
+            if (!g.turn.movedCards.contains(c.uid)) g.turn.movedCards.add(c.uid);
+        }
+    }
+
+    /** The first card of {@code cards} that already moved this Turn in a Spacecraft (H1b), or null. */
+    public static CardInst alreadyMovedCard(GameState g, List<CardInst> cards) {
+        if (g.turn.movedCards == null) return null;
+        for (CardInst c : cards) if (c.uid != null && g.turn.movedCards.contains(c.uid)) return c;
+        return null;
+    }
+
     public static boolean privilegeActive(GameState g, Player p, String key) {
         return g.anarchy ? key.equals("felonious") : key.equals(p.privilege);
     }
@@ -190,7 +212,7 @@ public final class StateOps {
     /** {@link #syncRocketDry} for the Spacecraft on stack {@code key} (the moving craft, 1A3). */
     public static void syncDry(Player p, String key) {
         Stack r = p.stacks.get(key);
-        if (r == null) return;
+        if (r == null || key.equals(FreighterStack.KEY)) return; // a Freighter Stack has no Fuel Strip (1B3)
         int dry = Math.max(1, cargoMass(p, key));
         if (r.fuel == null) r.fuel = FuelTrack.create(dry);
         else if (dry != r.fuel.dry) FuelTrack.setDry(r.fuel, dry, "red");

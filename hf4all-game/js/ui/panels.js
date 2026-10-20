@@ -62,6 +62,18 @@
       h += '<section class="step"><div class="step-h"><span class="step-n">1</span> Movement <small>(H) once per turn</small>' + mv + '</div>';
       if (r) h += '<div class="step-sub">Rocket at <a data-act="goto" data-node="' + r.node + '">' + esc(MAP.name(r.node)) + '</a> · ' + UI.fuelSummary(r.fuel) + '</div>';
       else h += '<div class="step-sub">Create a Rocket by dragging cards out of LEO in the dock or the playmat (or click a card ▸ Move to…).</div>';
+      // Module 1: the Freighter Stack moves on its own, once per Turn, with no Fuel (1B4, H1b).
+      const fr = p.stacks.freighter;
+      if (fr) {
+        const fp = HF.movement.freighterPlan(G);
+        const fmoved = (G.turn.movedCraft || []).includes('freighter');
+        h += '<div class="step-sub fr-row">' + UI.bigCube(S.color(p), 16) + ' Freighter Stack at <a data-act="goto" data-node="' + fr.node + '">' + esc(MAP.name(fr.node)) + '</a>' +
+          (fp ? ' · net thrust <b>' + fp.net + '</b>' + (fp.pivots ? ' · ' + fp.pivots + '✦' : '') : '') + ' ' +
+          (G.move ? (G.move.craft === 'freighter' ? '<span class="state live">moving…</span>' : '')
+            : fmoved ? '<span class="state done">✓ moved</span>'
+            : fp && !fp.ok ? '<span class="state na" data-tip="' + esc(fp.reason) + '">cannot move</span>'
+            : '<button class="btn primary sm" data-act="move-freighter" data-tip="Move the Freighter Stack (1B4): one Burn, two when pushed by a Powersat; no Fuel">Move Freighter ▸</button>') + '</div>';
+      }
       h += '</section>';
 
       // Operation

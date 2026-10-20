@@ -176,6 +176,9 @@ public final class Rpc {
         query("movement.canEnd", (g, a) -> Movement.canEnd(g));
         query("movement.aeroSafe", (g, a) -> Movement.aeroSafe(g));
         query("movement.thrusterAlive", (g, a) -> g.move != null && Movement.thrusterAlive(g));
+        // The Freighter Stack (Module 1, 1B4) moves with its Freighter card: no thrust triangle, no Fuel. Argument: {push}.
+        cmd("movement.startFreighter", (g, a) -> { Movement.startFreighter(g, planOpts(a.get(0))); return null; });
+        query("movement.freighterPlan", (g, a) -> Movement.freighterPlan(g, planOpts(a.get(0))));
 
         /* ---------------- turn, events, scoring ---------------- */
         cmd("events.endTurn", (g, a) -> { Events.endTurn(g); return null; });

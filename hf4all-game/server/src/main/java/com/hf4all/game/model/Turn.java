@@ -13,6 +13,11 @@ public final class Turn {
      * Use {@code StateOps.hasMoved} / {@code markMoved}, which keep the Rocket in {@link #moved}.
      */
     public List<String> movedCraft;
+    /**
+     * Ids ({@code CardInst.uid}) of the cards that moved this Turn in a Spacecraft (H1b: no component moves twice);
+     * kept only in a Module 1 game, where cargo can change Spacecraft, and null until one moves.
+     */
+    public List<Integer> movedCards;
     public boolean mooncable;
     public boolean crewDirt;
     public boolean felony;

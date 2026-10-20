@@ -51,6 +51,11 @@
           add('⚖', 'Jettisoning ' + HF.plural(need, 'fuel step') + ' drops you to the ' + FS.weightClass(r.fuel.wet - need).name + ' class (+1 net thrust).', 'jettison-fuel', '', 'info');
         }
       }
+      // Module 1: the Freighter Stack moves on its own (1B4).
+      if (p.stacks.freighter && !(G.turn.movedCraft || []).includes('freighter')) {
+        const fp = HF.movement.freighterPlan(G);
+        if (fp && fp.ok) add('📦', 'Move your Freighter Stack: net thrust ' + fp.net + ', no Fuel' + (fp.pivots ? ', ' + fp.pivots + ' Bonus Pivot' + (fp.pivots === 1 ? '' : 's') : '') + '.', 'move-freighter', '', 'info');
+      }
       // Operation
       if (!G.turn.op) {
         const PHRASE = { industrialize: 'Industrialize your Claim here', prospect: 'Prospect a Site from here', etProduction: 'Run ET Production at a Factory',

@@ -261,14 +261,18 @@ public final class Events {
                 int eff = sev + rules().zone(N.z).flare();
                 // An Ability works only while its card is Operational (J2e): a sail in the Neptune zone is not immune.
                 Cards.Analysis an = Cards.analyze(s.cards, N.z);
+                List<Integer> failed = new ArrayList<>();
                 for (int i = s.cards.size() - 1; i >= 0; i--) {
                     CardStats st = Cards.stats(s.cards.get(i));
                     if (st.ab("flareImmune") && Cards.operational(an, i)) continue;
                     if (st.radOr0() < eff) {
+                        // 1B6e: a Cargo card failing in a Freighter Stack glitches the stack (only its Freighter card is decommissioned).
+                        if (k.equals(FreighterStack.KEY)) { failed.add(i); continue; }
                         hits.add(p.name + ": " + st.name);
                         Actions.decommission(g, pi, k, i, Actions.Decom.of(true, false, "solar flare"));
                     }
                 }
+                if (k.equals(FreighterStack.KEY)) FreighterStack.failRadCheck(g, p, failed, false, "solar flare", hits);
             }
             StateOps.cleanupStacks(g, p);
         }

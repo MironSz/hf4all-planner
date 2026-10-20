@@ -52,6 +52,11 @@ public final class ViewModel {
     public List<Movement.EngineView> engines;
     /** Fuel steps to jettison for the next lighter weight class (+1 net thrust), or null. */
     public Integer jettisonToLighterClass;
+    /**
+     * Module 1: the current player's Freighter Stack move (1B4) - net thrust, burn limit, Bonus Pivots, zone limit - while
+     * they have a Freighter Stack and are not moving; null otherwise. Not ok once it has moved this Turn.
+     */
+    public Movement.Plan freighterPlan;
     public List<Movement.MoveOption> moveOptions;
     public StateOps.Check canEnd;
     public Boolean thrusterAlive;
@@ -121,10 +126,13 @@ public final class ViewModel {
             v.moveOptions = Movement.options(g);
             v.canEnd = Movement.canEnd(g);
             v.thrusterAlive = Movement.thrusterAlive(g);
-        } else if (p.stacks.rocket != null) {
-            v.thrustOptions = Movement.thrustOptions(g, null);
-            v.engines = Movement.engines(g);
-            v.jettisonToLighterClass = FuelTrack.jettisonToLighterClass(p.stacks.rocket.fuel);
+        } else {
+            if (p.stacks.rocket != null) {
+                v.thrustOptions = Movement.thrustOptions(g, null);
+                v.engines = Movement.engines(g);
+                v.jettisonToLighterClass = FuelTrack.jettisonToLighterClass(p.stacks.rocket.fuel);
+            }
+            if (p.stacks.freighter != null) v.freighterPlan = Movement.freighterPlan(g, null);
         }
         v.refuelOptions = Operations.refuelOptions(g);
         v.prospectOptions = Operations.prospectOptions(g);

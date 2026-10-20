@@ -62,7 +62,7 @@ the note says so. The server builds them (`server/.../engine/Scenarios.java`) an
 | Group | Scenarios |
 |---|---|
 | Operations | income; research auction with a tie (equal Aquas, the initiator picks); free market (Hand card / Black-Side card in LEO); boost with a radiator orientation (Launch Fees); site refuel - ISRU or an opponent's Factory with permission; Air-Eater refuel with FINAO or the Hazard Roll; raygun prospect of several Sites with the Nanites re-roll; prospecting Luna with the 1st Player's permission; industrialize choosing a robonaut and a refinery; ET production at your own or an opponent's Factory; delivery; Mine Revival (Termite Nest, a card Operation); industrializing as a free action (Solid Flame JELLYBOTS); Module 1 Promotion at your own or an opponent's Colony; Module 1 GW thruster with isotope refuel, loading gold Fuel and a GW afterburn; Module 1 Freighter Stack (ET production into a new Freighter Stack, the Load Limit) |
-| Movement | the engine builder with a support choice; aerobrake Hazard with FINAO or a loaded roll of 1 (the Rocket explodes); a radiation belt roll that fries weak cards; liftoff with an opponent's Factory (permission + Hazard Roll); a factory-assisted liftoff from a high-gravity Site (Psyche: Hazard Roll, the crash Hazard next to it ignored); an acetylene rocketplane liftoff from the Venus Aerostat-Xity to Low Venus Orbit (the rulebook example); a negotiated Powersat push |
+| Movement | the engine builder with a support choice; aerobrake Hazard with FINAO or a loaded roll of 1 (the Rocket explodes); a radiation belt roll that fries weak cards; liftoff with an opponent's Factory (permission + Hazard Roll); a factory-assisted liftoff from a high-gravity Site (Psyche: Hazard Roll, the crash Hazard next to it ignored); an acetylene rocketplane liftoff from the Venus Aerostat-Xity to Low Venus Orbit (the rulebook example); a negotiated Powersat push; Module 1 moving the Freighter Stack (1 Burn, a push for 2, a Bonus Pivot, landing at a Size 1 Site) |
 | Free actions | fuel and cargo (load, FT ↔ fuel, jettison, light radiator, swap); take a glory chit; build a colony; claim jump and Murder/Suicide (Bo, Felonious); glitch repair (Clara); dirt refuel; Mooncable; heroism vote; discarding your Factory / Claim |
 | Year end & events | the end of the Sunspot Cycle (a Seniority Disk goes, the 1st Player starts the year - the 1st Player does not change in the core game); Glitch event tie; pad explosion ties (Clara, then Amelia, choose the lost card); budget cuts; solar flare; Anarchy; the Kreutz sungrazer melting; the end of the game |
 | Negotiation | a deal with both Rockets in LEO |
@@ -149,6 +149,11 @@ Tests: `mvn test` in `server/`:
   Freighter card leaves (Cargo to an Outpost), no Fuel and minimum Mass 1, the Load Limit (cards, blue and gold FTs, the Freighter
   card excluded, the Purple-Side's larger limit), Factory loading only, ANY Freighters not sellable, on-board nuclear supports,
   unpromoted decommission, deals into the stack;
+- **Module 1 Freighter movement** (`FreighterMovementTest`): net thrust 1 / 2 pushed, one Burn then coasting, Pivots (a push or a
+  Bonus Pivot), flyby Bonus Burns, Factory / belt-start thrust, landing and liftoff (Size 1, Size 3 refused, factory-assist but
+  not through a lander burn, `landBelow`, thrust above the Size), the rocketplane price (2 x Mass) and the look-ahead through lander
+  burns, the solar-heated zone limit, Hazards, Belt Rolls with net thrust 1, a failed Cargo card glitching the stack (belt and
+  flare), the Freighter card failing, H1b per craft and per card, the Rpc and the view;
 - **acetylene rocketplane** (`RocketplaneTest`): the price (2 x the Wet Mass before the
   afterburn), FTs burnt not loaded, Outposts paying before the craft's cargo, too few FTs,
   no rocketplane from an airless Site.
@@ -628,10 +633,26 @@ slot of the playmat (the printed slot of `LEO_outposts_freighter.png`, `data/pla
 - A Freighter Stack cannot be handed over whole in a deal, and a deal cannot create one.
 - Freighter cards with `prov` (Rotary Dirt Launcher, Fission-heated Steam, Z-Pinch, HIIPER Beam Rider) are generator / reactor
   supports in the same stack (1B5), and can be decommissioned to support industrialization (I7).
-- Card abilities (`ab` keys in `data/cards.js`, used by the Freighter's movement, not yet applied there): `solarLimit`, `factoryThrust`,
-  `beltStartThrust`, `landBelow`; Fusion Fragment Sail's `flareImmune` / `beltImmune` already work.
+- Card abilities (`ab` keys in `data/cards.js`): `solarLimit`, `factoryThrust`, `beltStartThrust`, `landBelow` (applied by the Freighter's
+  movement below); Fusion Fragment Sail's `flareImmune` / `beltImmune`.
 
-Not yet: Freighter movement (the Freighter is not in `Movement.CRAFT`), Mobile Factories and Futures.
+*Movement* (1B4, 1B6e; `Movement.freighterPlan` / `startFreighter`, `"freighter"` in `Movement.CRAFT`; Rpc `movement.startFreighter({push?})` and
+the query `movement.freighterPlan({push?})`; the view's `freighterPlan`): the stack moves with its Freighter card instead of a thrust triangle,
+once per Turn and independently of the Rocket (H1b; in a Module 1 game `Turn.movedCards` also remembers the cards that moved, so a card
+that moved in the Rocket cannot move again in the Freighter Stack). No Fuel is burned or tracked (`fuelCons` 0, no Fuel Strip changes).
+- *Net thrust* 1; 2 when pushed by a Powersat (the player's own, or a negotiated push, N4a); plus `factoryThrust` (+2) when the move starts
+  on a Factory and `beltStartThrust` (+1) when it starts on a radiation belt. Weight classes, solar modifiers and supports do not apply.
+  The Solar Oberth bonus uses base thrust 1. Burn limit = net thrust; Bonus Pivots = the card's `pivots` (not convertible); flybys give Bonus
+  Burns as for Rockets.
+- *Landing / liftoff*: always at Size 1 (and 0) Sites; net thrust above the Size; `landBelow` Sites smaller than 6; aerobrake landings;
+  otherwise factory-assist (H6c) - but not into a lander burn, except the acetylene rocketplane, which costs 2 x the stack's Mass (at least 1)
+  in FTs of the Outposts there (and the stack's own cargo). The look-ahead through lander burns uses the Freighter's thrust.
+- *Solar heated* (`solarLimit` "ceres" / "jupiter"): unless pushed, the stack may not enter a Space in a zone beyond that zone.
+- *Hazards* (H7) as for Rockets (FINAO or the roll; a 1 loses the stack: the Freighter card goes to the Hand). *Belts and flares* (1B6e):
+  the Belt Roll uses the net thrust; the Freighter card failing is decommissioned (the stack dissolves, 1B7b); a Cargo card failing glitches
+  the whole stack instead (nothing if it is already glitched). `flareImmune` / `beltImmune` protect the Freighter card only.
+
+Not yet: Mobile Factories and Futures.
 
 ---
 

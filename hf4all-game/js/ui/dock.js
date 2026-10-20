@@ -79,6 +79,8 @@
       const collapsed = Dock.isCollapsed(G);
       const act = !moving && !G.pending;
       const p = G.players[G.current];
+      const frMove = !!G.move && G.move.craft === 'freighter';    // the Freighter Stack is the Spacecraft moving (Module 1, 1B4)
+      const rocketMoving = moving && !frMove;
       el.className = 'dock' + (collapsed ? ' collapsed' : '');
       el.style.setProperty('--pc', S.color(p));
       const r = p.stacks.rocket;
@@ -101,13 +103,13 @@
           // The original Fuel Strip, large: drop FTs / Aquas on it to load them as fuel. The Rocket's
           // numbers, engines and buttons fill the empty corner under the strip's curve.
           '<div class="ds-gauge ds-strip" data-tip="' + (act ? 'Fuel Strip: drop FTs or Aquas here to load them as fuel' : 'Fuel Strip') + '">' +
-          UI.fuelStrip(fuel, { color: S.color(p), pending: moving ? m.spent : 0 }) +
+          UI.fuelStrip(fuel, { color: S.color(p), pending: rocketMoving ? m.spent : 0 }) +
           '<div class="ds-over">' +
           '<div class="ds-row"><b class="wc wc-' + wc.name.toLowerCase() + '">' + wc.name + ' ' + (wc.mod > 0 ? '+' : '') + wc.mod + '</b>' +
           '<span class="ds-k">Dry</span><b>' + fuel.dry + '</b><span class="ds-k">Wet</span><b>' + FS.label(fuel.wet) + '</b>' +
           '<span class="ds-fuel"><b>' + FS.fuelSteps(fuel) + '</b> steps' + (fuel.grade ? ' ' + HF.cards.gradeName(fuel.grade) : '') + '</span></div>' +
-          (moving ? '<div class="ds-move">Moving with <b>' + esc(m.name) + '</b> · net <b>' + m.net + '</b> · burns <b>' + m.burnsUsed + '</b>/' + m.burnLimit +
-              ' · fuel to burn <b>' + HF.fmtNum(m.spent) + '</b></div>' :
+          (rocketMoving ? '<div class="ds-move">Moving with <b>' + esc(m.name) + '</b> · net <b>' + m.net + '</b> · burns <b>' + m.burnsUsed + '</b>/' + m.burnLimit +
+              ' · fuel to burn <b>' + HF.fmtNum(m.spent) + '</b></div>' : frMove ? '' :
             '<div class="ds-thr">' + Dock.thrusters(G).map(o => '<button class="thr-chip" data-d="move" data-tip="' + esc('<b>' + esc(o.engineName || o.name) + '</b><br>net thrust ' + o.net + ' (= burn limit) · ' +
               HF.fmtNum(o.fuelCons) + ' fuel steps per burn') + '"><span class="tc-n">' + esc(o.name) + '</span>' +
               '<b>' + o.net + '</b><span class="tc-b">' + (o.fuelCons > 0 ? Math.floor(o.fuelAvail / o.fuelCons) + '×' : '∞') + '</span></button>').join('') +
@@ -121,6 +123,20 @@
       } else {
         h += '<section class="dock-sum empty dnd-zone" data-key="rocket" data-new="1"><div class="dock-cta"><b>No Rocket</b><span>Drag cards here from a stack to build one (E5).</span>' +
           '<span class="muted small">It starts with empty tanks: then drop Aquas on its fuel gauge.</span></div></section>';
+      }
+      // Module 1: the Freighter Stack's own move (1B4), wherever it is: net thrust, no Fuel Strip.
+      const fr = p.stacks.freighter;
+      if (fr) {
+        const fp = HF.movement.freighterPlan(G);
+        const fmoved = (G.turn.movedCraft || []).includes('freighter');
+        h += '<section class="dock-fr"><div class="dk-h">' + UI.bigCube(S.color(p), 18) + ' Freighter Stack <span class="muted">at <a data-d="goto" data-node="' + fr.node + '">' + esc(MAP.name(fr.node)) + '</a> · no Fuel</span></div>' +
+          '<div class="ds-btns">' + (frMove ? '<div class="ds-move">Moving: net <b>' + G.move.net + '</b> · burns <b>' + G.move.burnsUsed + '</b>/' + G.move.burnLimit + (G.move.bonusPivots ? ' · ' + G.move.bonusPivots + '✦ left' : '') + '</div>'
+            : moving ? ''
+            : fmoved ? '<span class="state done">✓ moved</span>'
+            : fp && fp.ok ? '<button class="thr-chip" data-d="move-freighter" data-tip="' + esc('<b>' + esc(fp.name) + '</b><br>net thrust ' + fp.net + ' (= burn limit)' + (fp.pivots ? ' · ' + fp.pivots + ' Bonus Pivot' + (fp.pivots === 1 ? '' : 's') : '') + ' · no Fuel (1B4)') +
+              '"><span class="tc-n">' + esc(fp.name) + '</span><b>' + fp.net + '</b><span class="tc-b">∞</span></button>' +
+              '<button class="btn primary xs" data-d="move-freighter" data-tip="Move the Freighter Stack (1B4)">Move Freighter ▸</button>'
+            : '<span class="muted small">' + esc(fp ? fp.reason : 'cannot move') + '</span>') + '</div></section>';
       }
       // Rocket cards
       if (r) {
@@ -183,6 +199,7 @@
       if (d === 'toggle') Dock.toggle();
       if (d === 'goto') UI.board.centerOn(b.dataset.node);
       if (d === 'move') UI.dialogs.movePrep();
+      if (d === 'move-freighter') UI.dialogs.moveFreighter();
       if (d === 'load') UI.dialogs.loadFuel();
       if (d === 'engines') UI.dialogs.engineBuilder(false);
       if (d === 'mat') UI.playmat.open();

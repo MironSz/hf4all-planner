@@ -23,7 +23,8 @@ import static com.hf4all.game.engine.RuleError.check;
  * and carries at most the Freighter card's Load-limit (1Bc, 1B3a) of cards, FTs (blue and gold, Mass 1
  * each) and, later, Mobile Factories - not counting the Freighter card itself. A Freighter with
  * "Factory loading only" adds cards to its stack only at a Factory (1B3b). The Freighter's movement
- * is a later part of Module 1 (it is not yet in {@code Movement.CRAFT}).
+ * moves with its Freighter card instead of a thrust triangle ({@link Movement#freighterPlan}, 1B4) and is
+ * in {@code Movement.CRAFT}; the radiation rules of 1B6e are {@link #failRadCheck}.
  */
 public final class FreighterStack {
 
@@ -115,6 +116,55 @@ public final class FreighterStack {
         if (s != null && s.factory) return true;
         // MODULE 2 HOOK (1B3b): an Anchored Bernal that is not in its Home Orbit is a loading place too.
         return false;
+    }
+
+    /** Stats of the Freighter card (the side that is up) in a stack, or null. */
+    public static CardStats cardStats(Stack s) {
+        if (s == null) return null;
+        int i = indexOfCard(s.cards);
+        return i < 0 ? null : Cards.stats(s.cards.get(i));
+    }
+
+    /**
+     * The zone id past which the Freighter card keeps an unpushed stack from moving out ("SOLAR HEATED",
+     * the {@code solarLimit} ability: "ceres" / "jupiter"), or null.
+     */
+    public static String solarLimit(Stack s) {
+        CardStats c = cardStats(s);
+        return c == null ? null : c.abString("solarLimit");
+    }
+
+    /** The {@code landBelow} ability: the stack may land and lift off at Sites smaller than this without factory-assist (0 = none). */
+    public static int landBelow(Stack s) {
+        CardStats c = cardStats(s);
+        return c == null ? 0 : c.abInt("landBelow");
+    }
+
+    /**
+     * 1B6e: cards of the Freighter Stack at {@code failed} (indices) failed a rad-hardness check (a radiation belt,
+     * a solar flare). The Freighter card itself is decommissioned (1B7b: the stack dissolves); a failed
+     * card it only carries glitches the whole stack instead - nothing happens if the stack is already glitched.
+     * When the Freighter card fails too, the stack is gone and the Cargo is dealt with by {@link #dissolve}.
+     * Names of the cards lost go to {@code hits} (a glitch is listed as "(Glitch)"). The caller cleans up the stacks.
+     */
+    public static void failRadCheck(GameState g, Player p, List<Integer> failed, boolean ablate, String why, List<String> hits) {
+        Stack s = p.stacks.freighter;
+        if (s == null || failed.isEmpty()) return;
+        int fc = indexOfCard(s.cards);
+        if (failed.contains(fc)) {
+            if (hits != null) hits.add(p.name + ": " + Cards.stats(s.cards.get(fc)).name);
+            Actions.decommission(g, p.idx, KEY, fc, Actions.Decom.of(true, ablate, why));
+            return;
+        }
+        List<String> names = new ArrayList<>();
+        for (int i : failed) names.add(Cards.stats(s.cards.get(i)).name);
+        if (s.glitch) {
+            Dice.log(g, p.name + "'s Freighter Stack is already glitched: " + String.join(", ", names) + " (" + why + ") change nothing (1B6e).", p.idx, null);
+            return;
+        }
+        s.glitch = true;
+        if (hits != null) hits.add(p.name + ": Freighter Stack glitched (" + String.join(", ", names) + ")");
+        Dice.log(g, "Glitch! " + p.name + "'s Freighter Stack suffers a Glitch instead of decommissioning " + String.join(", ", names) + " (" + why + ", 1B6e).", p.idx, "bad");
     }
 
     /** The first free Outpost slot of the player, or null (E3: two Outpost chits). */
