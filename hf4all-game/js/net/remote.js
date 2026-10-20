@@ -24,7 +24,8 @@
 
   HF.actions = Object.assign(cmds('actions', ['transfer', 'loadFuel', 'ftToFuel', 'fuelToFt', 'jettisonFuel', 'jettisonFts',
     'voluntaryDecommission', 'radiatorToLight', 'phileasFogg', 'dirtRefuel', 'mooncable', 'swapRocket', 'swapStacks', 'buildColony', 'claimJump',
-    'loadGlory', 'glitchRepair', 'murder', 'discardHand', 'discardFactory', 'discardClaim']), {
+    'loadGlory', 'glitchRepair', 'murder', 'discardHand', 'discardFactory', 'discardClaim',
+    'swapBigCube', 'loadCube', 'unloadCube']), {  // Module 1: the big cube swap (1B8), Mobile Factories as Cargo (1B6a)
     dirtRefuelInfo: () => V().dirtRefuel || { ok: false, reason: 'Not available.' },
     murderOptions: () => V().murderOptions || [],
     finaoCost: (G, p) => (HF.state.privilegeActive(G, p, 'openSourceFinao') ? 3 : 4)
@@ -72,7 +73,15 @@
     prospectTarget: (optIndex, siteId) => ((V().prospectTargets || [])[optIndex] || {})[siteId] || { mod: 0, water: HF.map.node(siteId).water, luna: false }
   });
 
-  HF.movement = Object.assign(cmds('movement', ['start', 'step', 'end', 'cancel', 'saveEngine', 'deleteEngine', 'startEngine', 'startFreighter']), {
+  HF.movement = Object.assign(cmds('movement', ['start', 'step', 'end', 'cancel', 'saveEngine', 'deleteEngine', 'startEngine', 'startFreighter', 'startMobile']), {
+    /**
+     * Module 1 (1B6): the current player's small cubes that are Mobile Factories - { key, node, onClaim, colony, moved, ok, why } -
+     * ("mfc:<site>" for a Factory cube on its Claim, "mf:<id>" for one off a Claim); empty until the Freighter is promoted.
+     * The plan of one comes from HF.app.query('movement.mobilePlan', [key, { push }]).
+     */
+    mobileCubes: () => V().mobileCubes || [],
+    /** Module 1 (1B8): the small cubes the big cube could swap with now (cube keys). */
+    swapTargets: () => V().swapTargets || [],
     thrustOptions: () => V().thrustOptions || [],
     /** The current player's engines - built ones and supportless thrust triangles - with previews. */
     engines: () => V().engines || [],
@@ -90,7 +99,7 @@
     plan: (G, idx) => (V().thrustOptions || []).find(o => o.idx === idx) || null
   });
 
-  HF.events = Object.assign(cmds('events', ['endTurn', 'resolveBudgetCut', 'resolveGlitch', 'resolvePadExplosion', 'awardHeroism']), {
+  HF.events = Object.assign(cmds('events', ['endTurn', 'resolveBudgetCut', 'resolveGlitch', 'resolvePadExplosion', 'awardHeroism', 'resolveFreighterDecom']), {
     score: (G, pi) => (V().scores || [])[pi] || { claims: 0, factories: 0, colonies: 0, rocket: 0, stock: 0, colonyBonus: 0, glory: 0, heroism: 0, tokens: 0, total: 0 },
     endTurnProblems: () => V().endTurnProblems || []
   });

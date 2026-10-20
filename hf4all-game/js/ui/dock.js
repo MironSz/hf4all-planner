@@ -79,7 +79,7 @@
       const collapsed = Dock.isCollapsed(G);
       const act = !moving && !G.pending;
       const p = G.players[G.current];
-      const frMove = !!G.move && G.move.craft === 'freighter';    // the Freighter Stack is the Spacecraft moving (Module 1, 1B4)
+      const frMove = !!G.move && (G.move.craft === 'freighter' || /^mf:/.test(G.move.craft || ''));    // the Freighter Stack or a Mobile Factory is the Spacecraft moving (Module 1, 1B4, 1B6)
       const rocketMoving = moving && !frMove;
       el.className = 'dock' + (collapsed ? ' collapsed' : '');
       el.style.setProperty('--pc', S.color(p));

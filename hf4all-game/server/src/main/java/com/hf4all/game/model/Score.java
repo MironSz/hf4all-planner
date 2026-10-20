@@ -12,6 +12,8 @@ public final class Score {
     public int colonyBonus;
     public int glory;
     public int heroism;
+    /** Module 1 (1E2): Mobile Factory cubes (and the big cube) that are not the Factory of a Claim: token VP, no stock VP; null when none. */
+    public Integer mobile;
     public int tokens;
     public int total;
 }

@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.hf4all.game.engine.Actions;
 import com.hf4all.game.engine.Events;
+import com.hf4all.game.engine.MobileFactory;
 import com.hf4all.game.engine.Movement;
 import com.hf4all.game.engine.Negotiation;
 import com.hf4all.game.engine.Operations;
@@ -179,6 +180,14 @@ public final class Rpc {
         // The Freighter Stack (Module 1, 1B4) moves with its Freighter card: no thrust triangle, no Fuel. Argument: {push}.
         cmd("movement.startFreighter", (g, a) -> { Movement.startFreighter(g, planOpts(a.get(0))); return null; });
         query("movement.freighterPlan", (g, a) -> Movement.freighterPlan(g, planOpts(a.get(0))));
+        // A Mobile Factory cube (Module 1, 1B6) moves like the Freighter: arguments (cube key "mfc:<site>" | "mf:<id>", {push}).
+        cmd("movement.startMobile", (g, a) -> { Movement.startMobile(g, a.str(0), planOpts(a.get(1))); return null; });
+        query("movement.mobilePlan", (g, a) -> Movement.freighterPlan(g, planOpts(a.get(1)), a.str(0)));
+        // Mobile Factories as Cargo (1B6a) and the big cube swap (1B8).
+        cmd("actions.loadCube", (g, a) -> { MobileFactory.load(g, a.str(0), a.str(1)); return null; });
+        cmd("actions.unloadCube", (g, a) -> { MobileFactory.unload(g, a.str(0)); return null; });
+        cmd("actions.swapBigCube", (g, a) -> { MobileFactory.swapBigCube(g, a.str(0)); return null; });
+        cmd("events.resolveFreighterDecom", (g, a) -> { MobileFactory.resolveFreighterDecom(g, a.str(0)); return null; });
 
         /* ---------------- turn, events, scoring ---------------- */
         cmd("events.endTurn", (g, a) -> { Events.endTurn(g); return null; });

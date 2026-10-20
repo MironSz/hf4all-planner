@@ -74,6 +74,16 @@
             : fp && !fp.ok ? '<span class="state na" data-tip="' + esc(fp.reason) + '">cannot move</span>'
             : '<button class="btn primary sm" data-act="move-freighter" data-tip="Move the Freighter Stack (1B4): one Burn, two when pushed by a Powersat; no Fuel">Move Freighter ▸</button>') + '</div>';
       }
+      // Module 1 (1B6): once the Freighter is promoted every small cube is a Mobile Factory that moves like it, once per Turn, in any order.
+      const cubes = HF.movement.mobileCubes();
+      if (cubes.length) {
+        h += '<div class="step-sub cube-rows" data-tip="Your cubes are Mobile Factories (1B6): each moves like the promoted Freighter, once per Turn (H1b), in any order. A cube is a Factory only on top of your own Claim disk (1B6c).">' +
+          cubes.map(c => '<div class="fr-row">' + UI.smallCube(S.color(p), 15) + ' ' + (c.onClaim ? 'Factory' : 'Mobile Factory') + ' at <a data-act="goto" data-node="' + c.node + '">' + esc(MAP.name(c.node)) + '</a> ' +
+            (G.move ? (G.move.craft === c.key ? '<span class="state live">moving…</span>' : '')
+              : c.moved ? '<span class="state done">✓ moved</span>'
+              : !c.ok ? '<span class="state na" data-tip="' + esc(c.why || '') + '">cannot move</span>'
+              : '<button class="btn primary sm" data-act="move-cube" data-key="' + c.key + '" data-tip="Move this cube (1B6): like the Freighter, no Fuel">Move ▸</button>') + '</div>').join('') + '</div>';
+      }
       h += '</section>';
 
       // Operation
@@ -141,6 +151,10 @@
       if (free.jellybots) add('jellybots', '🏭 Industrialize (Jellybots)', 'JELLYBOTS (Solid Flame): industrializing on the Space of your Operational Solid Flame is a free action.', free.jellybots);
       for (const k of S.STACKS) {
         if (free['glitchRepair:' + k]) add('glitch-repair', 'Repair glitch: ' + S.STACK_NAME[k], 'G7: a Human on the same Space removes the Glitch.', free['glitchRepair:' + k], ' data-key="' + k + '"');
+      }
+      if (free.swapBigCube && S.hasModule(G, 'm1') && HF.movement.mobileCubes().length) {
+        add('swap-big-cube', '⇄ Swap big cube', '1B8: while your promoted Freighter Stack carries nothing, swap its big cube with one of your small cubes on the map. Does not use the Freighter\'s move.', free.swapBigCube);
+        add('cube-cargo', '📥 Cubes as Cargo', '1B6a: load a Mobile Factory into a Colocated stack (it weighs what the Freighter card does) or set a carried one down.', { ok: true });
       }
       if (G.config.heroism) {
         const lastYear = G.year >= G.config.cycles * 12;
@@ -227,7 +241,7 @@
           (p.isoStd ? '<div class="pc-iso" data-tip="' + esc(P.isoTip(p)) + '">' + UI.goldBead() + ' ' + esc(P.isoName(p)) + '</div>' : '') +
           '<div class="pc-stats"><span><i class="aqua"></i> ' + p.aquas + '</span><span>🂠 ' + p.hand.length + '</span>' +
           '<span data-tip="Claims">● ' + c.claims + '</span><span data-tip="Factories">■ ' + c.factories + '</span><span data-tip="Colonies">⌂ ' + c.colonies + '</span></div>' +
-          '<div class="pc-vp">tokens ' + sc.tokens + ' · stock ' + sc.stock + ' · colonies +' + sc.colonyBonus + ' · glory ' + sc.glory + ' · heroism ' + sc.heroism + '</div>' +
+          '<div class="pc-vp">tokens ' + sc.tokens + (sc.mobile ? ' <span data-tip="Mobile Factories not on a Claim (the big cube included) count as Factory cubes for token VP but give no stock VP (1E2, 1B6c)">(incl. ' + sc.mobile + ' Mobile Factor' + (sc.mobile === 1 ? 'y' : 'ies') + ')</span>' : '') + ' · stock ' + sc.stock + ' · colonies +' + sc.colonyBonus + ' · glory ' + sc.glory + ' · heroism ' + sc.heroism + '</div>' +
           '<div class="pc-stacks">' + ['rocket', 'out1', 'out2', 'freighter'].filter(k => p.stacks[k]).map(k =>
             '<a data-act="goto" data-node="' + p.stacks[k].node + '">' + S.STACK_NAME[k] + ': ' + esc(MAP.name(p.stacks[k].node)) + '</a>').join('') + '</div>' +
           '<div class="btn-row"><button class="btn xs" data-act="mat-player" data-p="' + pi + '">Playmat</button>' +

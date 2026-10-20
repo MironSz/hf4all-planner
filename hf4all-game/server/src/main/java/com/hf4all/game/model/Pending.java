@@ -45,6 +45,20 @@ public final class Pending {
         return p;
     }
 
+    /**
+     * A promoted Freighter was decommissioned (Module 1, 1B7a): {@code queue} = the players who decide, {@code stacks}
+     * = the small cubes of the first one that the big cube could replace ({@code "mfc:<site>"} for a Factory cube on
+     * its Claim, {@code "mf:<id>"} for a Mobile Factory off a Claim); the other choice is to leave the figure in the
+     * Reserves and return the card to the Hand.
+     */
+    public static Pending freighterDecom(List<Integer> queue, List<String> stacks) {
+        Pending p = new Pending();
+        p.type = "freighterDecom";
+        p.queue = queue;
+        p.stacks = stacks;
+        return p;
+    }
+
     public static Pending budgetCuts(List<Integer> queue) {
         Pending p = new Pending();
         p.type = "budgetCuts";

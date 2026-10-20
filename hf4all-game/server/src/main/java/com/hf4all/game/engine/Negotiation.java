@@ -239,7 +239,8 @@ public final class Negotiation {
         check(site != null && site.claim != null && site.claim == from, a.name + " does not own that Site.");
         StateOps.Counts c = StateOps.counts(g, to);
         check(c.claims() < 9, b.name + " has no Claim disk left (G4a, N3b).");
-        check(!site.factory || c.factories() < 7, b.name + " has no Factory cube left (I7f, N3b).");
+        check(!Boolean.TRUE.equals(site.big), "That Factory is " + a.name + "'s big cube (the Freighter Stack's figure): it cannot be handed over (1B6c).");
+        check(!site.factory || StateOps.smallCubesInUse(g, to) < 7, b.name + " has no Factory cube left (I7f, N3b).");
         site.claim = to;
         String what = site.colony ? "Colony, Factory and Claim" : site.factory ? "Factory and Claim" : "Claim";
         Dice.log(g, "Deal: " + a.name + " hands " + b.name + " the " + what + " on " + map().name(siteId) + " (N3).", from, null);

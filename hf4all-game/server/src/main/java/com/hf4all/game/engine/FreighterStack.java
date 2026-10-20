@@ -65,21 +65,27 @@ public final class FreighterStack {
      * The Mass carried against the Load-limit (1B3a): every card but the Freighter card itself,
      * plus the FTs, blue and gold (Mass 1 each). Mobile Factories join here later (1B6).
      */
-    public static int load(List<CardInst> cards, int fts, int isoFts) {
+    public static int load(List<CardInst> cards, int fts, int isoFts) { return load(cards, fts, isoFts, 0); }
+
+    /** {@link #load(List, int, int)} with {@code cubes} Mobile Factories carried, each with the Freighter card's Mass (1B6a). */
+    public static int load(List<CardInst> cards, int fts, int isoFts, int cubes) {
         int skip = indexOfCard(cards);
         int m = fts + isoFts;
         for (int i = 0; i < cards.size(); i++) if (i != skip) m += Cards.massOf(cards.get(i));
+        if (cubes > 0 && skip >= 0) m += cubes * Cards.massOf(cards.get(skip));
         return m;
     }
 
     /** The Load used by a stack (cargo against the Freighter card's limit). */
-    public static int load(Stack s) { return s == null ? 0 : load(s.cards, s.ftsOr0(), s.isoFtsOr0()); }
+    public static int load(Stack s) { return s == null ? 0 : load(s.cards, s.ftsOr0(), s.isoFtsOr0(), s.cubesOr0()); }
 
     /** The stack's Mass as a Spacecraft: all its cards and FTs, at least 1 (1Bb, F2a). */
     public static int mass(Stack s) {
         if (s == null) return 1;
         int m = s.allFts();
         for (CardInst c : s.cards) m += Cards.massOf(c);
+        int fi = indexOfCard(s.cards);
+        if (s.cubesOr0() > 0 && fi >= 0) m += s.cubesOr0() * Cards.massOf(s.cards.get(fi));
         return Math.max(1, m);
     }
 
@@ -88,11 +94,14 @@ public final class FreighterStack {
      * joined {@code dst}'s cargo ({@code dst} may be a new, empty stack: then the Freighter card must be
      * among the incoming cards).
      */
-    public static void checkLoad(Stack dst, List<CardInst> incoming, int fts, int isoFts) {
+    public static void checkLoad(Stack dst, List<CardInst> incoming, int fts, int isoFts) { checkLoad(dst, incoming, fts, isoFts, 0); }
+
+    /** {@link #checkLoad(Stack, List, int, int)} with {@code cubes} more Mobile Factories joining the Cargo (1B6a). */
+    public static void checkLoad(Stack dst, List<CardInst> incoming, int fts, int isoFts, int cubes) {
         List<CardInst> all = new ArrayList<>(dst.cards);
         all.addAll(incoming);
         int limit = loadLimit(all);
-        int load = load(all, dst.ftsOr0() + fts, dst.isoFtsOr0() + isoFts);
+        int load = load(all, dst.ftsOr0() + fts, dst.isoFtsOr0() + isoFts, dst.cubesOr0() + cubes);
         check(load <= limit, "Load limit exceeded: the Freighter Stack could carry " + limit + " Mass, this would make " + load + " (1B3a).");
     }
 
@@ -172,7 +181,7 @@ public final class FreighterStack {
         return p.stacks.out1 == null ? "out1" : (p.stacks.out2 == null ? "out2" : null);
     }
 
-    private static boolean hasCargo(Stack s) { return s != null && (!s.cards.isEmpty() || s.allFts() > 0); }
+    private static boolean hasCargo(Stack s) { return s != null && (!s.cards.isEmpty() || s.allFts() > 0 || s.cubesOr0() > 0); }
 
     /**
      * Taking the Freighter card out of the Freighter Stack dissolves it (1B2): Cargo left behind needs a
@@ -197,6 +206,7 @@ public final class FreighterStack {
         Stack s = p.stacks.freighter;
         if (s == null || holdsCard(s)) return;
         p.stacks.freighter = null;
+        MobileFactory.bigCubeGone(g, p, s.node); // 1B6c / 1B7a: the big cube may have been the Factory of a Claim
         if (!hasCargo(s)) {
             Dice.log(g, p.name + "'s Freighter Stack has no Freighter card: the big cube returns to the Reserves.", p.idx, null);
             return;
@@ -214,6 +224,7 @@ public final class FreighterStack {
         for (int i = s.cards.size() - 1; i >= 0; i--) Actions.decommission(g, p.idx, KEY, i, Actions.Decom.of(false, false, "Freighter Stack dissolved"));
         if (s.ftsOr0() > 0) Dice.log(g, s.fts + " FTs are lost with the stack.", p.idx, null);
         if (s.isoFtsOr0() > 0) Dice.log(g, s.isoFts + " isotope FTs are lost with the stack.", p.idx, null);
+        if (s.cubesOr0() > 0) Dice.log(g, s.cubesOr0() + " carried Mobile Factor" + (s.cubesOr0() == 1 ? "y is" : "ies are") + " lost with the stack.", p.idx, null);
         p.stacks.freighter = null;
     }
 }

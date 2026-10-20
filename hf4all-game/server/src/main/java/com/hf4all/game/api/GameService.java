@@ -304,7 +304,7 @@ public final class GameService {
         if (seat == null) return;
         int who;
         if (cmd.startsWith("negotiation.")) who = a.integer(0, -1);
-        else if ((cmd.equals("events.resolveBudgetCut") || cmd.equals("events.resolveGlitch") || cmd.equals("events.resolvePadExplosion"))
+        else if ((cmd.equals("events.resolveBudgetCut") || cmd.equals("events.resolveGlitch") || cmd.equals("events.resolvePadExplosion") || cmd.equals("events.resolveFreighterDecom"))
                 && g.pending != null && g.pending.queue != null) who = g.pending.queue.get(0);
         else if (cmd.equals("ops.resolveAuction") && g.pending != null && g.pending.initiator != null) who = g.pending.initiator;
         else if (cmd.equals("events.awardHeroism")) return; // decided by vote at the table

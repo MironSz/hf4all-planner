@@ -85,6 +85,7 @@ public final class Events {
                 }
                 if (p.stacks.get(k) != null) p.stacks.get(k).loseFts();
             }
+            MobileFactory.melt(g, p, id);
             StateOps.cleanupStacks(g, p);
         }
         // Cards, cubes and FTs are decommissioned (glossary: Synodic Comet b); the Claim disk stays.
@@ -93,6 +94,7 @@ public final class Events {
             Dice.log(g, "The kreutz sungrazer passes perihelion: its Factory is lost (the Claim stays).", null, "bad");
             site.factory = false;
             site.colony = false;
+            site.big = null;
         }
     }
 
@@ -274,6 +276,7 @@ public final class Events {
                 }
                 if (k.equals(FreighterStack.KEY)) FreighterStack.failRadCheck(g, p, failed, false, "solar flare", hits);
             }
+            MobileFactory.flare(g, p, sev, hits); // 1B6e: the Mobile Factories in the open
             StateOps.cleanupStacks(g, p);
         }
         Dice.log(g, "Event: Solar Flare severity " + sev + (hits.isEmpty() ? " - no damage" : " - lost: " + String.join(", ", hits)) + ".", null, "event");
@@ -309,7 +312,10 @@ public final class Events {
         StateOps.CrewLoc loc = StateOps.crewLocation(g, p);
         if (loc != null && g.players.get(loc.pi()).stacks.get(loc.key()).cards.get(loc.idx()).glory != null) b.glory += 1;
         b.heroism = 2 * p.heroism.size();
-        b.tokens = b.claims + b.factories + b.colonies + b.rocket;
+        // 1E2: Mobile Factories (the big cube included) count as Factory cubes for the token VP; off a Claim they are no Factory (no stock VP, 1B6c).
+        int mobile = MobileFactory.tokenCubes(g, p);
+        if (mobile > 0) b.mobile = mobile;
+        b.tokens = b.claims + b.factories + b.colonies + b.rocket + mobile;
         b.total = b.tokens + b.stock + b.colonyBonus + b.glory + b.heroism;
         return b;
     }

@@ -331,6 +331,8 @@
           const st = p.stacks[k];
           if (st) put(st.node, { pi, k, st });
         }
+        // Module 1 (1B6): Mobile Factories off a Claim - small cubes in the player's colour, in space or next to a Claim disk.
+        for (const st of (p.stacks.mobile || [])) put(st.node, { pi, k: 'mobile', st });
       });
       let s = '', f = '';
       for (const id in byNode) {
@@ -352,6 +354,14 @@
           const col = colorOf(it.pi);
           const cur = it.pi === G.current ? ' current' : '';
           const p = G.players[it.pi];
+          if (it.k === 'mobile') {
+            const site = G.sites[id];
+            const where = site && site.claim != null ? 'next to the Claim disk (not part of the Claim)' : 'in space';
+            f += '<g class="fig mobile-cube' + cur + '" transform="translate(' + x.toFixed(1) + ',' + y.toFixed(1) + ') scale(' + (1.1 * B.figScale()).toFixed(3) + ')" data-tip="' +
+              esc(p.name + ' - Mobile Factory (small cube) ' + where + ': no ET production, no colony, no stock price (1B6b)') + '" data-node="' + id + '">' +
+              (cur ? '<circle r="26" class="fig-halo" stroke="' + col + '"/>' : '') + UI.smallCubeInner(col) + '</g>';
+            return;
+          }
           const fl = it.k === 'freighter' ? S.freighterLoad(p) : null;
           const tip = esc(p.name + ' - ' + (fl ? 'Freighter Stack (big cube, Load ' + fl.used + '/' + fl.limit + ')' : S.STACK_NAME[it.k]) + ': ' + it.st.cards.map(cc => HF.cards.stats(cc).name).join(', ') + (it.st.fts ? ' + ' + it.st.fts + ' FT' : '') + (it.st.isoFts ? ' + ' + it.st.isoFts + ' isotope FT' : '') + (it.st.glitch ? ' [GLITCH]' : ''));
           const ini = esc((p.name.trim()[0] || '?').toUpperCase());

@@ -203,6 +203,8 @@ public final class StateOps {
         if (s == null) return 0;
         int m = 0;
         for (CardInst c : s.cards) m += Cards.massOf(c);
+        // 1B6a: a Mobile Factory carried as Cargo weighs what the promoted Freighter card does.
+        if (s.cubesOr0() > 0) m += s.cubesOr0() * MobileFactory.cubeMass(p);
         return m + (key.equals("leo") ? 0 : s.allFts());
     }
 
@@ -212,7 +214,7 @@ public final class StateOps {
     /** {@link #syncRocketDry} for the Spacecraft on stack {@code key} (the moving craft, 1A3). */
     public static void syncDry(Player p, String key) {
         Stack r = p.stacks.get(key);
-        if (r == null || key.equals(FreighterStack.KEY)) return; // a Freighter Stack has no Fuel Strip (1B3)
+        if (r == null || key.equals(FreighterStack.KEY) || MobileFactory.isEntryKey(key)) return; // a Freighter Stack and a Mobile Factory have no Fuel Strip (1B3)
         int dry = Math.max(1, cargoMass(p, key));
         if (r.fuel == null) r.fuel = FuelTrack.create(dry);
         else if (dry != r.fuel.dry) FuelTrack.setDry(r.fuel, dry, "red");
@@ -240,7 +242,7 @@ public final class StateOps {
 
     public static boolean stackIsEmpty(Player p, String key) {
         Stack s = p.stacks.get(key);
-        return s == null || (s.cards.isEmpty() && !(s.allFts() > 0));
+        return s == null || (s.cards.isEmpty() && !(s.allFts() > 0) && s.cubesOr0() == 0);
     }
 
     /** E2e: an empty non-LEO stack loses its Figure. */
@@ -252,6 +254,7 @@ public final class StateOps {
             }
         }
         FreighterStack.dissolve(g, p); // 1B2: no Freighter card, no Freighter Stack
+        MobileFactory.afterCleanup(g, p); // 1B7a: a decommissioned promoted Freighter
     }
 
     /** The player controlling a Crew card (a Crew in an opponent's stack stays its owner's, N3d). */
@@ -366,6 +369,22 @@ public final class StateOps {
             if (s.colony) colonies++;
         }
         return new Counts(claims, factories, colonies);
+    }
+
+    /**
+     * Small cubes the player has on the map against the 7 Factory cubes (I7f): Factories (not the big cube),
+     * Mobile Factories off a Claim, cubes carried as Cargo (Module 1). In a core game this is the Factory count.
+     */
+    public static int smallCubesInUse(GameState g, int pi) {
+        int n = 0;
+        for (String id : siteIds(g)) {
+            Site s = g.sites.get(id);
+            if (s.factory && s.claim != null && s.claim == pi && !Boolean.TRUE.equals(s.big)) n++;
+        }
+        Player p = g.players.get(pi);
+        if (p.stacks.mobile != null) n += p.stacks.mobile.size();
+        for (String k : STACKS) if (p.stacks.get(k) != null) n += p.stacks.get(k).cubesOr0();
+        return n;
     }
 
     public static String season(GameState g) { return rules().seasonAt(g.cyclePos); }

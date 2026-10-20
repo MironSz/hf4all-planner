@@ -22,23 +22,24 @@
      * Prepare the Freighter Stack's move (Module 1, 1B4): no thrust triangle and no Fuel - the Freighter card moves the stack with
      * net thrust 1 (2 pushed by a Powersat, plus its Abilities). A negotiated push (N4a) is asked from the server like in movePrep.
      */
-    moveFreighter() {
+    moveFreighter(cube) {
       const g = G();
       const p = me();
       const fr = p.stacks.freighter;
-      if (!fr) return UI.toast('You have no Freighter Stack.', 'bad');
+      // Module 1 (1B6): with a cube key ("mfc:<site>" / "mf:<id>") the same dialog moves a Mobile Factory, which moves like the Freighter.
+      if (!fr && !cube) return UI.toast('You have no Freighter Stack.', 'bad');
       const V = HF.app.V || {};
       const own = (V.powersat || [])[p.idx];
       const others = g.players.filter(q => q.idx !== p.idx && (V.powersat || [])[q.idx]);
-      const card = fr.cards.find(c => !c.crew && HF.cards.deckOf(c.id) === 'freighter');
-      const state = { push: false, plan: Mv.freighterPlan(g), seq: 0 };
+      const card = cube ? null : fr.cards.find(c => !c.crew && HF.cards.deckOf(c.id) === 'freighter');
+      const state = { push: false, plan: cube ? null : Mv.freighterPlan(g), seq: 0 };
       let root = null;
       const fetchPlan = () => {
-        if (!state.push) { state.plan = Mv.freighterPlan(g); return draw(); }
+        if (!state.push && !cube) { state.plan = Mv.freighterPlan(g); return draw(); }
         const seq = ++state.seq;
         state.plan = null;
         draw();
-        HF.app.query('movement.freighterPlan', [{ push: true }]).then(pl => {
+        (cube ? HF.app.query('movement.mobilePlan', [cube, { push: state.push }]) : HF.app.query('movement.freighterPlan', [{ push: true }])).then(pl => {
           if (seq !== state.seq) return;
           state.plan = pl;
           if (root && root.isConnected) draw();
@@ -46,13 +47,17 @@
       };
       const draw = () => {
         const pl = state.plan;
-        let h = '<p class="hint">The Freighter Stack moves with its Freighter card, not a thrust triangle: <b>no Fuel</b> is burned or tracked (1B4). ' +
+        let h = cube
+          ? '<p class="hint">A <b>Mobile Factory</b> (1B6) moves like your promoted Freighter, with its numbers: <b>no Fuel</b>, 1 Burn Space then it coasts (2 pushed by a Powersat), the card\'s Bonus Pivots. ' +
+            'It lands and lifts off a Claim of Size 5 or less using itself as the Factory (1B6b); on top of your own free Claim it becomes a Factory, leaving your Claim abandons the Factory (1B6c). ' +
+            'Each cube moves once per Turn, in any order (H1b).</p>'
+          : '<p class="hint">The Freighter Stack moves with its Freighter card, not a thrust triangle: <b>no Fuel</b> is burned or tracked (1B4). ' +
           'It can move 1 Burn Space and then coasts; pushed by a Powersat it can move 2 - one Pivot or 2 Burn Spaces. Flybys give Bonus Burns as usual (H8). ' +
           'It moves once per Turn, independently of your Rocket (H1b).</p>';
         if (!pl) h += '<p class="muted">Loading…</p>';
         else {
           h += '<div class="thr-row' + (pl.ok ? ' on' : ' bad') + '" style="grid-template-columns:56px 1fr">' +
-            '<div class="thr-card">' + (card ? UI.cardThumb(card, {}) : UI.bigCube(S.color(p), 40)) + '</div>' +
+            '<div class="thr-card">' + (card ? UI.cardThumb(card, {}) : cube ? UI.smallCube(S.color(p), 34) : UI.bigCube(S.color(p), 40)) + '</div>' +
             '<div class="thr-info"><div class="thr-name">' + esc(pl.name) + ' <span class="tag" data-tip="No Fuel Strip, no weight class, no solar modifier, no supports (1B4, J5d)">no Fuel</span></div>' +
             '<table class="breakdown">' + pl.parts.map(x => '<tr><td>' + esc(x.label) + '</td><td>' + (x.value > 0 ? '+' : '') + x.value + '</td></tr>').join('') +
             '<tr class="tot"><td>Net thrust (burn limit)</td><td>' + pl.net + '</td></tr></table>' +
@@ -71,18 +76,18 @@
         if (go) go.disabled = !(pl && pl.ok);
       };
       UI.modal({
-        title: 'Move Freighter Stack', wide: true, body: '',
+        title: cube ? 'Move Mobile Factory' : 'Move Freighter Stack', wide: true, body: '',
         buttons: [{ label: 'Cancel' }, {
           label: 'Start movement ▸', kind: 'primary fr-go', onClick: (c) => {
-            if (!state.plan || !state.plan.ok) return UI.toast('The Freighter Stack cannot move: ' + (state.plan && state.plan.reason), 'bad');
+            if (!state.plan || !state.plan.ok) return UI.toast('The ' + (cube ? 'Mobile Factory' : 'Freighter Stack') + ' cannot move: ' + (state.plan && state.plan.reason), 'bad');
             const push = state.push;
             c();
-            act(g2 => Mv.startFreighter(g2, { push }), () => UI.board.centerOnPlayer());
+            act(g2 => (cube ? Mv.startMobile(g2, cube, { push }) : Mv.startFreighter(g2, { push })), () => UI.board.centerOnPlayer());
           }
         }],
         onMount(r0) {
           root = r0;
-          draw();
+          if (cube) fetchPlan(); else draw();
           root.addEventListener('change', e => {
             if (e.target.hasAttribute('data-push')) { state.push = e.target.checked; fetchPlan(); }
           });
@@ -1098,6 +1103,90 @@
       });
     },
 
+    /**
+     * 1B7a: the promoted Freighter card was decommissioned. The big cube is discarded and so are the small cubes off a Claim,
+     * except that the big cube may replace one small cube (it becomes the Freighter Stack there and the promoted card stays
+     * in play); or the figure stays in the Reserves and the card returns to the Hand.
+     */
+    freighterDecom() {
+      const g = G();
+      const pd = g.pending;
+      const p = g.players[pd.queue[0]];
+      const what = k => k.startsWith('mfc:')
+        ? 'the Factory cube on <b>' + esc(MAP.name(k.slice(4))) + '</b>' + (g.sites[k.slice(4)].colony ? ' (its Colony: it may not lift off)' : ' (it stays a Factory: the Exploitation Track is unchanged)')
+        : 'the Mobile Factory at <b>' + esc(MAP.name((p.stacks.mobile || []).find(m => m.id === k).node)) + '</b>';
+      const card = p.heldFreighter ? HF.cards.stats(p.heldFreighter).name : 'Freighter';
+      UI.modal({
+        title: '📦 Promoted Freighter lost: ' + esc(p.name) + ' decides', wide: true, dismissable: false,
+        body: '<p>' + UI.pname(p) + '’s promoted <b>' + esc(card) + '</b> was decommissioned (1B7a): its big cube is discarded, its Cargo became an Outpost or was decommissioned, and the small cubes not on a Claim are discarded. ' +
+          'The big cube may <b>replace one small cube</b> on the map: that becomes the new Freighter Stack and the promoted card stays in the Freighter slot. Or the figure stays in the Reserves and the card returns to the Hand.</p>' +
+          '<div class="btn-col">' + pd.stacks.map(k => '<button class="btn" data-k="' + k + '">Replace ' + what(k) + '</button>').join('') +
+          '<button class="btn" data-k="hand">Figure to the Reserves, card to the Hand</button></div>',
+        onMount(root, close) {
+          root.addEventListener('click', e => {
+            const b = e.target.closest('button[data-k]');
+            if (b) { close(); act(g2 => HF.events.resolveFreighterDecom(g2, b.dataset.k === 'hand' ? null : b.dataset.k)); }
+          });
+        }
+      });
+    },
+
+    /** 1B8: swap the (empty) promoted Freighter Stack's big cube with one of the small cubes - a free action. */
+    swapBigCube() {
+      const g = G();
+      const p = me();
+      const targets = HF.movement.swapTargets();
+      if (!targets.length) return UI.toast((((HF.app.V || {}).free || {}).swapBigCube || {}).why || 'No small cube to swap with.', 'bad');
+      const where = k => k.startsWith('mfc:') ? 'Factory cube on ' + esc(MAP.name(k.slice(4))) : 'Mobile Factory at ' + esc(MAP.name((p.stacks.mobile || []).find(m => m.id === k).node));
+      UI.modal({
+        title: 'Swap the big cube (1B8)',
+        body: '<p>Your promoted Freighter Stack at <b>' + esc(MAP.name(p.stacks.freighter.node)) + '</b> carries nothing, so its big cube may trade places with one of your small cubes (a 3D-printer reconfiguration). ' +
+          'The Freighter Stack (card and figure) is then where that cube was; a small cube takes its old place - a Factory there if the big cube was the Claim\'s Factory. ' +
+          'It is a free action and does not use the Freighter\'s move for the Turn.</p><div class="btn-col">' +
+          targets.map(k => '<button class="btn" data-k="' + k + '">Swap with the ' + where(k) + '</button>').join('') + '</div>',
+        buttons: [{ label: 'Cancel' }],
+        onMount(root, close) {
+          root.addEventListener('click', e => {
+            const b = e.target.closest('button[data-k]');
+            if (b) { close(); act(g2 => HF.actions.swapBigCube(g2, b.dataset.k)); }
+          });
+        }
+      });
+    },
+
+    /** 1B6a: Mobile Factories as Cargo (G1): load a cube into a Colocated stack, or set one down. */
+    cubeCargo() {
+      const g = G();
+      const p = me();
+      const rows = [];
+      for (const c of HF.movement.mobileCubes()) {
+        if (c.colony) continue;
+        for (const k of ['rocket', 'out1', 'out2', 'freighter']) {
+          const st = p.stacks[k];
+          if (st && st.node === c.node) rows.push('<button class="btn" data-load="' + c.key + '" data-k="' + k + '">Load the cube ' + (c.onClaim ? 'on its Claim' : 'next to it') + ' at ' + esc(MAP.name(c.node)) +
+            ' into the ' + (k === 'freighter' ? 'Freighter Stack' : S.STACK_NAME[k]) + '</button>');
+        }
+      }
+      for (const k of ['rocket', 'out1', 'out2', 'freighter']) {
+        const st = p.stacks[k];
+        if (st && st.cubes) rows.push('<button class="btn" data-unload="' + k + '">Set a cube down from the ' + (k === 'freighter' ? 'Freighter Stack' : S.STACK_NAME[k]) + ' (' + st.cubes + ') at ' + esc(MAP.name(st.node)) + '</button>');
+      }
+      if (!rows.length) return UI.toast('No Mobile Factory shares a Space with one of your stacks, and none is carried.', 'bad');
+      UI.modal({
+        title: 'Mobile Factories as Cargo (G1, 1B6a)',
+        body: '<p>A Mobile Factory weighs what your promoted Freighter card does and counts in a Freighter Stack\'s Load-limit. Small cubes cannot carry Cargo themselves.</p><div class="btn-col">' + rows.join('') + '</div>',
+        buttons: [{ label: 'Close' }],
+        onMount(root, close) {
+          root.addEventListener('click', e => {
+            const b = e.target.closest('button');
+            if (!b) return;
+            if (b.dataset.load) { close(); act(g2 => HF.actions.loadCube(g2, b.dataset.load, b.dataset.k)); }
+            if (b.dataset.unload) { close(); act(g2 => HF.actions.unloadCube(g2, b.dataset.unload)); }
+          });
+        }
+      });
+    },
+
     eventPopup(ev, after) {
       UI.modal({
         title: '☀ Sunspot event: ' + esc(ev.name), cls: 'event-modal',
@@ -1131,7 +1220,7 @@
       const rows = go.ranking.map((pi, rank) => {
         const s = go.scores[pi];
         const p = g.players[pi];
-        return '<tr' + (rank === 0 ? ' class="winner"' : '') + '><td>' + (rank + 1) + '</td><td>' + UI.pname(p) + '</td><td>' + s.claims + '</td><td>' + s.factories + '</td><td>' + s.colonies + '</td><td>' + s.rocket +
+        return '<tr' + (rank === 0 ? ' class="winner"' : '') + '><td>' + (rank + 1) + '</td><td>' + UI.pname(p) + '</td><td>' + s.claims + '</td><td>' + s.factories + (s.mobile ? ' <span class="muted" data-tip="Mobile Factories off a Claim, the big cube included: token VP, no stock VP (1E2)">+' + s.mobile + ' mobile</span>' : '') + '</td><td>' + s.colonies + '</td><td>' + s.rocket +
           '</td><td>' + s.stock + '</td><td>' + s.colonyBonus + '</td><td>' + s.glory + '</td><td>' + s.heroism + '</td><td><b>' + s.total + '</b></td><td>' + s.aquas + '</td></tr>';
       }).join('');
       UI.modal({

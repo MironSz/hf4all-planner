@@ -2,7 +2,9 @@
  * Game state creation and shared state queries.
  *
  * The whole game is one plain JSON object `G` (saved/undone by snapshot):
- *   G.players[i].stacks = { leo, rocket, out1, out2, freighter }
+ *   G.players[i].stacks = { leo, rocket, out1, out2, freighter, mobile }
+ *     mobile  : [{ id: 'mf:<uid>', node, ... }]  Module 1 Mobile Factories (1B6) off a Claim (null when none); a Factory cube on its Claim is
+ *               G.sites[id].factory (and sites[id].big when it is the big cube). A stack may carry `cubes` (Mobile Factories as Cargo).
  *     leo    : { cards, glitch }                      (FTs in LEO are the player's Aquas)
  *     rocket : { node, cards, fts, fuel, glitch }     (fuel = Fuel Strip, see fuelstrip.js)
  *     out1/2 : { node, cards, fts, glitch }
@@ -104,7 +106,17 @@
     cargoMass(p, key) {
       const s = p.stacks[key];
       if (!s) return 0;
-      return HF.sum(s.cards, HF.cards.massOf) + (key === 'leo' ? 0 : (s.fts || 0) + (s.isoFts || 0));
+      return HF.sum(s.cards, HF.cards.massOf) + (key === 'leo' ? 0 : (s.fts || 0) + (s.isoFts || 0)) + (s.cubes || 0) * S.cubeMass(p);
+    },
+
+    /** Module 1 (1B6a): the Mass of one Mobile Factory carried as Cargo - the promoted Freighter card's (display only; the server decides). */
+    cubeMass(p) {
+      for (const k of STACKS) {
+        const s = p.stacks[k];
+        const c = s && s.cards.find(x => !x.crew && HF.cards.deckOf(x.id) === 'freighter' && x.side === 'p');
+        if (c) return HF.cards.massOf(c);
+      }
+      return 0;
     },
 
     /** Is expansion module `id` ("m1" = Terawatt) in play in this game? */
@@ -129,6 +141,7 @@
       const f = HF.cards.stats(s.cards[fi]).freighter || { load: 0 };
       let used = (s.fts || 0) + (s.isoFts || 0);
       s.cards.forEach((c, i) => { if (i !== fi) used += HF.cards.massOf(c); });
+      used += (s.cubes || 0) * HF.cards.massOf(s.cards[fi]); // carried Mobile Factories (1B6a)
       return { card: fi, limit: f.load, used, factoryOnly: !!f.factoryOnly, pivots: f.pivots || 0 };
     },
 

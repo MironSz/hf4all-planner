@@ -61,9 +61,16 @@ public final class Movement {
     /** Is the move {@code m} (null = the Rocket's) a Freighter Stack's? */
     static boolean isFreighter(MoveState m) { return m != null && FreighterStack.KEY.equals(m.craft); }
 
-    /** A Freighter Stack moves with its Freighter card, never with a thrust triangle (1B4). */
+    /** Is the move {@code m} a Mobile Factory cube's (Module 1, 1B6)? */
+    static boolean isMobile(MoveState m) { return m != null && MobileFactory.isEntryKey(m.craft); }
+
+    /** A Freighter Stack or a Mobile Factory: moves like the Freighter (1B4, 1B6). */
+    static boolean isFreighterLike(MoveState m) { return isFreighter(m) || isMobile(m); }
+
+    /** A Freighter Stack or a Mobile Factory moves with the Freighter card, never with a thrust triangle (1B4, 1B6). */
     private static void noThrustTriangle(String craftKey) {
-        check(!FreighterStack.KEY.equals(craftKey), "A Freighter Stack moves with its Freighter card, not a thrust triangle (1B4): use Move Freighter.");
+        check(!FreighterStack.KEY.equals(craftKey) && !MobileFactory.isCubeKey(craftKey),
+                "A Freighter Stack or Mobile Factory moves with the Freighter card, not a thrust triangle (1B4): use Move Freighter.");
     }
 
     /** Stack key of the Spacecraft a move is moving ({@code MoveState.craft}); null move or craft = the Rocket. */
@@ -75,7 +82,7 @@ public final class Movement {
     /** A craft-key argument as given by a caller: null = the Rocket; anything that cannot move is a rule error. */
     public static String resolveCraft(String key) {
         if (key == null) return ROCKET;
-        check(CRAFT.contains(key), "No such Spacecraft: " + key + ".");
+        check(CRAFT.contains(key) || MobileFactory.isCubeKey(key), "No such Spacecraft: " + key + ".");
         return key;
     }
 
@@ -131,6 +138,8 @@ public final class Movement {
         public String zoneLimit;
         /** Freighter only: it lands and lifts off without factory-assist at Sites smaller than this (landBelow), else null. */
         public Integer landBelow;
+        /** A Mobile Factory's plan (Module 1, 1B6): the cube's key ("mfc:&lt;site&gt;" or "mf:&lt;id&gt;"); null otherwise. */
+        public String craft;
         /** The activated thruster as the planner's engine model (not sent to the client). */
         public transient EngineSpec engine;
 
@@ -170,7 +179,7 @@ public final class Movement {
         Player p = me(g);
         Stack r = p.stacks.get(ck);
         List<Plan> out = new ArrayList<>();
-        if (r == null || ck.equals(FreighterStack.KEY)) return out; // the Freighter has no thrust triangle (1B4)
+        if (r == null || ck.equals(FreighterStack.KEY) || MobileFactory.isCubeKey(ck)) return out; // the Freighter has no thrust triangle (1B4)
         Cards.Analysis an = Cards.analyze(r.cards, map().zoneOf(r.node));
         for (int i = 0; i < an.st.size(); i++) if (an.st.get(i).thrust != null) out.add(plan(g, i, false, opts, ck));
         return out;
@@ -322,34 +331,61 @@ public final class Movement {
      * movement-modifying supports (J5d) do not apply. Burn limit = net thrust; Bonus Pivots = the card's.
      * Not ok (with a reason) when there is no Freighter Stack or it already moved. {@code idx} is -1.
      */
-    public static Plan freighterPlan(GameState g, PlanOpts opts) {
+    public static Plan freighterPlan(GameState g, PlanOpts opts) { return freighterPlan(g, opts, FreighterStack.KEY); }
+
+    /**
+     * {@link #freighterPlan(GameState, PlanOpts)} for the craft {@code craft}: the Freighter Stack, or a Mobile Factory cube
+     * (Module 1, 1B6: {@code "mfc:<site>"} for a Factory cube on its Claim, {@code "mf:<id>"} for one off a Claim), which
+     * moves with the promoted Freighter card's numbers. {@code Plan.craft} names the cube.
+     */
+    public static Plan freighterPlan(GameState g, PlanOpts opts, String craft) {
         if (opts == null) opts = new PlanOpts();
+        String ck = craft == null ? FreighterStack.KEY : craft;
+        boolean cube = MobileFactory.isCubeKey(ck);
         Player p = me(g);
-        Stack r = p.stacks.freighter;
+        Stack r = cube ? null : p.stacks.freighter;
         Plan res = new Plan();
         res.idx = -1;
         res.deck = "freighter";
         res.freighter = true;
-        res.name = "Freighter Stack";
+        if (cube) res.craft = ck;
+        res.name = cube ? "Mobile Factory" : "Freighter Stack";
         res.base = FREIGHTER_BASE_THRUST;
         res.gradeOk = true;
-        int ci = r == null ? -1 : FreighterStack.indexOfCard(r.cards);
-        if (ci < 0) {
-            res.fail("You have no Freighter Stack.");
-            return res;
+        CardStats s;
+        String node;
+        if (cube) {
+            CardInst pc = MobileFactory.promotedCard(p);
+            MobileFactory.Cube c = pc == null || !StateOps.hasModule(g, "m1") ? null : MobileFactory.find(g, p, ck);
+            if (pc == null || c == null) {
+                res.fail(pc == null ? "Your cubes become Mobile Factories when your Freighter is promoted (1B6)." : "That is not one of your Mobile Factories.");
+                return res;
+            }
+            s = Cards.stats(pc);
+            res.name = "Mobile Factory (" + s.name + ")";
+            res.uid = pc.uid;
+            node = c.node;
+            if (c.colony) res.fail("a cube under a Colony dome is permanent: it cannot move (G6b, 1B6d)");
+        } else {
+            int ci = r == null ? -1 : FreighterStack.indexOfCard(r.cards);
+            if (ci < 0) {
+                res.fail("You have no Freighter Stack.");
+                return res;
+            }
+            CardInst card = r.cards.get(ci);
+            s = Cards.stats(card);
+            res.name = s.name;
+            res.uid = card.uid;
+            node = r.node;
         }
-        CardInst card = r.cards.get(ci);
-        CardStats s = Cards.stats(card);
-        res.name = s.name;
-        res.uid = card.uid;
         res.pivots = s.freighterPivots();
         boolean pushed = StateOps.hasPowersat(g, p) || opts.push;
         res.pushed = pushed;
-        res.parts.add(new Part("Freighter Stack net thrust (1B4c)", FREIGHTER_BASE_THRUST));
+        res.parts.add(new Part((cube ? "Mobile Factory" : "Freighter Stack") + " net thrust (" + (cube ? "1B6" : "1B4c") + ")", FREIGHTER_BASE_THRUST));
         int net = FREIGHTER_BASE_THRUST;
         if (pushed) { res.parts.add(new Part("Beamed power push (Powersat)", 1)); net += 1; }
-        GameMap.Node here = map().node(r.node);
-        Site site = g.sites.get(r.node);
+        GameMap.Node here = map().node(node);
+        Site site = g.sites.get(node);
         if (s.abInt("factoryThrust") > 0 && here.isSite() && site != null && site.factory) {
             res.parts.add(new Part(s.name + ": the move starts on a Factory", s.abInt("factoryThrust")));
             net += s.abInt("factoryThrust");
@@ -364,11 +400,15 @@ public final class Movement {
         res.fuelAvail = 0;
         res.burnLimit = MoveRules.burnLimit(net);
         res.coastOnly = net < 1;
-        String limit = FreighterStack.solarLimit(r);
+        String limit = s.abString("solarLimit");
         if (limit != null && !pushed) res.zoneLimit = limit;
-        int lb = FreighterStack.landBelow(r);
+        int lb = s.abInt("landBelow");
         if (lb > 0) res.landBelow = lb;
         res.engine = new EngineSpec(FREIGHTER_BASE_THRUST, 0, 1, false, res.pivots, 0, 0, false, false);
+        if (cube) {
+            if (StateOps.hasMoved(g, ck)) res.fail("that Mobile Factory already moved this turn (H1b)");
+            return res;
+        }
         if (StateOps.hasMoved(g, FreighterStack.KEY)) res.fail("your Freighter already moved this turn (H1b)");
         CardInst movedCard = StateOps.alreadyMovedCard(g, r.cards);
         if (movedCard != null) res.fail(Cards.stats(movedCard).name + " already moved this turn in another Spacecraft (H1b)");
@@ -379,15 +419,30 @@ public final class Movement {
      * Begin the Freighter Stack's move (1B4): the Freighter card is "activated" with no Fuel and no thrust triangle.
      * {@code opts.push}: a negotiated Powersat push (N4a); the player's own Powersat is used on its own.
      */
-    public static void startFreighter(GameState g, PlanOpts opts) {
+    public static void startFreighter(GameState g, PlanOpts opts) { startFreighterLike(g, opts, FreighterStack.KEY); }
+
+    /**
+     * Begin the move of a Mobile Factory cube (Module 1, 1B6): it moves like the Freighter with the promoted card's numbers.
+     * {@code cube} is {@code "mfc:<site>"} (a Factory cube on its Claim: it becomes an entry now and abandons the Factory
+     * with its first step away) or {@code "mf:<id>"}.
+     */
+    public static void startMobile(GameState g, String cube, PlanOpts opts) {
+        check(MobileFactory.isCubeKey(cube), "Pick one of your Mobile Factories.");
+        startFreighterLike(g, opts, cube);
+    }
+
+    private static void startFreighterLike(GameState g, PlanOpts opts, String craft) {
         check(g.move == null, "Already moving.");
         check(g.pending == null, "Resolve the pending decision first.");
+        check(g.gameOver == null, "The game is over.");
         Player p = me(g);
-        Plan pl = freighterPlan(g, opts);
-        check(pl.ok, "Cannot move the Freighter Stack: " + pl.reason + ".");
-        Stack r = p.stacks.freighter;
+        boolean cube = MobileFactory.isCubeKey(craft);
+        Plan pl = freighterPlan(g, opts, craft);
+        check(pl.ok, "Cannot move the " + (cube ? "Mobile Factory" : "Freighter Stack") + ": " + pl.reason + ".");
+        String ck = cube ? MobileFactory.begin(g, p, craft) : FreighterStack.KEY;
+        Stack r = p.stacks.get(ck);
         MoveState m = new MoveState();
-        m.craft = FreighterStack.KEY;
+        m.craft = ck;
         m.thrusterUid = pl.uid != null ? pl.uid : 0;
         m.name = pl.name;
         m.net = pl.net;
@@ -403,7 +458,7 @@ public final class Movement {
         m.coastOnly = pl.coastOnly;
         if (pl.pushed) m.pushed = true;
         g.move = m;
-        Dice.log(g, p.name + " moves the Freighter Stack (" + pl.name + "): net thrust " + pl.net + (pl.pushed ? ", pushed by a Powersat" : "") +
+        Dice.log(g, p.name + " moves " + (cube ? "a " : "the Freighter Stack (") + pl.name + (cube ? "" : ")") + ": net thrust " + pl.net + (pl.pushed ? ", pushed by a Powersat" : "") +
                 ", " + pl.burnLimit + " burn" + (pl.burnLimit == 1 ? "" : "s") + (pl.pivots > 0 ? ", " + pl.pivots + " Bonus Pivot" + (pl.pivots == 1 ? "" : "s") : "") + ", no Fuel (1B4).");
         g.diceLocked = false;
     }
@@ -523,6 +578,7 @@ public final class Movement {
     static String aeroSafe(GameState g, MoveState m) {
         Stack r = craftStack(me(g), m);
         if (r == null) return null;
+        if (isMobile(m)) return MobileFactory.abilityOn(g, me(g), "aeroSafe") ? MobileFactory.cardStats(me(g)).name : null;
         Cards.Analysis an = Cards.analyze(r.cards, map().zoneOf(r.node));
         for (int j = 0; j < an.st.size(); j++) if (an.st.get(j).ab("aeroSafe") && Cards.operational(an, j)) return an.st.get(j).name;
         return null;
@@ -531,6 +587,7 @@ public final class Movement {
     public static boolean thrusterAlive(GameState g) {
         Stack r = craftStack(me(g), g.move);
         if (r == null) return false;
+        if (isMobile(g.move)) return MobileFactory.cardOperational(g, me(g)); // a Mobile Factory is as alive as the promoted card (1B6)
         // A Freighter Stack "fires" its Freighter card (1B4): alive while the card is in the stack and Operational.
         int i = isFreighter(g.move) ? FreighterStack.indexOfCard(r.cards) : thrusterIndex(r, g.move.thrusterUid);
         return i >= 0 && craftAnalysis(g).supported[i];
@@ -556,7 +613,7 @@ public final class Movement {
         int i = thrusterIndex(r, g.move.thrusterUid);
         CardStats t = i >= 0 ? Cards.stats(r.cards.get(i)) : null;
         boolean pushed = Boolean.TRUE.equals(g.move.pushed) || (t != null && t.thrust != null && Boolean.TRUE.equals(t.thrust.push) && StateOps.hasPowersat(g, p))
-                || (isFreighter(g.move) && StateOps.hasPowersat(g, p));
+                || (isFreighterLike(g.move) && StateOps.hasPowersat(g, p));
         return Cards.analyze(r.cards, map().zoneOf(r.node), pushed);
     }
 
@@ -612,7 +669,7 @@ public final class Movement {
         String ck = resolveCraft(craft);
         List<EngineView> out = new ArrayList<>();
         Stack r = me(g).stacks.get(ck);
-        if (r == null || ck.equals(FreighterStack.KEY)) return out; // the Freighter has no engines (1B4)
+        if (r == null || ck.equals(FreighterStack.KEY) || MobileFactory.isCubeKey(ck)) return out; // the Freighter has no engines (1B4)
         for (int i = 0; i < r.cards.size(); i++) if (simpleEngine(Cards.stats(r.cards.get(i)))) out.add(engineView(g, ck, null, i, null));
         if (r.engines != null) {
             for (Engine e : r.engines) {
@@ -784,10 +841,11 @@ public final class Movement {
         if (!tw && !MoveRules.seasonGateOpen(map().solar(), X.planner, sea)) return o.no("cannot leave a synodic comet out of season " + map().synodic(m.node));
 
         // A Freighter Stack (1B4): the zone its card lets it reach without a push, and its landing rules.
-        boolean fr = isFreighter(m);
-        Stack craftSt = fr ? craftStack(p, m) : null;
+        boolean fr = isFreighterLike(m);
+        // The Freighter card whose numbers and Abilities the craft has: the Stack's own, or the promoted card for a Mobile Factory (1B6a).
+        CardStats frCard = !fr ? null : isMobile(m) ? MobileFactory.cardStats(p) : FreighterStack.cardStats(craftStack(p, m));
         if (fr && !Boolean.TRUE.equals(m.pushed)) {
-            String lim = FreighterStack.solarLimit(craftSt);
+            String lim = frCard == null ? null : frCard.abString("solarLimit");
             if (lim != null && rules().zoneIndex(B.z) > rules().zoneIndex(lim)) {
                 return o.no("solar-heated Freighter: without a Powersat push it may move out only as far as the " + rules().zone(lim).name() + " zone (1B4)");
             }
@@ -803,10 +861,16 @@ public final class Movement {
         // Liftoff (H6): leaving a Site at the start of the move.
         if (X.t.equals("site") && m.path.size() == 1 && X.size > 0) {
             Site site = g.sites.get(X.id);
-            String frBasis = fr ? freighterPowered(m, X.size, craftSt) : null;
+            if (fr) {
+                String stuck = MobileFactory.cannotLiftOff(g, p, m, X.id); // 1B6d: Colonies are permanent
+                if (stuck != null) return o.no(stuck);
+            }
+            // 1B6b: a Mobile Factory is its own Factory on a Claim that has none.
+            boolean self = fr && MobileFactory.selfAssist(g, p, X.id) && (X.size <= 5 || (B.land > 0 && X.atmo));
+            String frBasis = fr ? freighterPowered(m, X.size, frCard) : null;
             if (fr ? frBasis != null : MoveRules.poweredLanding(m.net, X.size)) {
-                o.flags.add(fr ? "Freighter liftoff (" + frBasis + ")" : "Powered liftoff (thrust " + m.net + " > size " + X.size + ")");
-            } else if (site != null && site.factory) {
+                o.flags.add(fr ? (isMobile(m) ? "Mobile Factory liftoff (" : "Freighter liftoff (") + frBasis + ")" : "Powered liftoff (thrust " + m.net + " > size " + X.size + ")");
+            } else if ((site != null && site.factory) || self) {
                 if (B.land > 0) {
                     // High Gravity Limit, except the ACETYLENE ROCKETPLANE: from an Atmospheric Site,
                     // factory-assist may enter one lander burn for water FTs at the Site (H6c).
@@ -818,10 +882,11 @@ public final class Movement {
                 }
                 o.factoryLiftoff = true;
                 o.hazardRoll = !(site.colony || StateOps.hasPowersat(g, p));
-                factoryUse(g, p, o, X.id, site, false);
-                o.flags.add((o.rocketplane != null ? "Acetylene rocketplane liftoff (" + o.rocketplane + " FTs)" : "Factory-assisted liftoff") +
+                boolean ownFactory = site.factory;
+                if (ownFactory) factoryUse(g, p, o, X.id, site, false);
+                o.flags.add((o.rocketplane != null ? "Acetylene rocketplane liftoff (" + o.rocketplane + " FTs)" : ownFactory ? "Factory-assisted liftoff" : "Self-assisted liftoff (the Mobile Factory is its own Factory, 1B6b)") +
                         (o.hazardRoll ? " (Hazard Roll)" : "") + factoryUseFlag(g, o));
-            } else return o.no(fr ? freighterNoPower("lifts off from", X.size, craftSt) : "liftoff needs net thrust > " + X.size + " (H6a)");
+            } else return o.no(fr ? freighterNoPower("lifts off from", X.size, frCard) : "liftoff needs net thrust > " + X.size + " (H6a)");
         }
 
         // Direction change at a labelled Space (H4c/H4d).
@@ -866,15 +931,20 @@ public final class Movement {
             // whether it crossed a one-way edge; a bend into a big Site is not an aerobrake by
             // itself (Europa and Io have bent routes from their radiation belts, and no atmosphere).
             boolean aero = MoveRules.aerobrakeLanding(route.oneWay, route.viaDeco, "aero".equals(X.haz), B.size, true);
-            String frBasis = fr ? freighterPowered(m, B.size, craftSt) : null;
-            if (fr ? frBasis != null : MoveRules.poweredLanding(m.net, B.size)) o.flags.add(fr ? "Freighter landing (" + frBasis + ")" : "Powered landing");
+            String frBasis = fr ? freighterPowered(m, B.size, frCard) : null;
+            if (fr ? frBasis != null : MoveRules.poweredLanding(m.net, B.size)) o.flags.add(fr ? (isMobile(m) ? "Mobile Factory landing (" : "Freighter landing (") + frBasis + ")" : "Powered landing");
             else if (aero) { o.aerobrake = true; o.flags.add("Aerobrake landing"); }
             else if (site != null && site.factory && X.land == 0 && alive) {
                 o.factoryLanding = true;
                 o.hazardRoll = !(site.colony || StateOps.hasPowersat(g, p));
                 factoryUse(g, p, o, B.id, site, crewAboard(g, p, m));
                 o.flags.add("Factory-assisted landing" + (o.hazardRoll ? " (Hazard Roll)" : "") + factoryUseFlag(g, o));
-            } else return o.no(fr ? freighterNoPower("lands on", B.size, craftSt) : "landing needs net thrust > " + B.size + " (H6a)");
+            } else if (fr && MobileFactory.selfAssist(g, p, B.id) && B.size <= 5 && X.land == 0 && alive) {
+                // 1B6b: on a Claim (yours or an opponent's) with no Factory, the Mobile Factory is its own Factory.
+                o.factoryLanding = true;
+                o.hazardRoll = !StateOps.hasPowersat(g, p);
+                o.flags.add("Self-assisted landing (the Mobile Factory is its own Factory, 1B6b)" + (o.hazardRoll ? " (Hazard Roll)" : ""));
+            } else return o.no(fr ? freighterNoPower("lands on", B.size, frCard) : "landing needs net thrust > " + B.size + " (H6a)");
             o.endsMove = true;
         }
 
@@ -931,16 +1001,16 @@ public final class Movement {
      * 1B4b: why a Freighter Stack lands on or lifts off a Site of {@code size} without factory-assist, else null:
      * always at Size 1 (and 0), with net thrust above the Size, or with the {@code landBelow} ability at a smaller Size.
      */
-    private static String freighterPowered(MoveState m, int size, Stack craft) {
+    private static String freighterPowered(MoveState m, int size, CardStats card) {
         if (size <= 1) return size == 1 ? "a Size 1 Site" : "no gravity";
         if (MoveRules.poweredLanding(m.net, size)) return "thrust " + m.net + " > size " + size;
-        int lb = FreighterStack.landBelow(craft);
+        int lb = card == null ? 0 : card.abInt("landBelow");
         if (lb > size) return "lands below Size " + lb;
         return null;
     }
 
-    private static String freighterNoPower(String verb, int size, Stack craft) {
-        int lb = FreighterStack.landBelow(craft);
+    private static String freighterNoPower(String verb, int size, CardStats card) {
+        int lb = card == null ? 0 : card.abInt("landBelow");
         return "a Freighter " + verb + " a Size " + size + " Site only with factory-assist, net thrust > " + size +
                 (lb > 0 ? " or a Site below Size " + lb : "") + " (1B4b); it always manages Size 1";
     }
@@ -974,6 +1044,7 @@ public final class Movement {
     static int rocketplaneCost(Player p, MoveState m) {
         // A Freighter Stack pays 2 x its Mass (1Bb, F2a: at least 1); it has no Wet Mass chit.
         if (isFreighter(m)) return 2 * FreighterStack.mass(p.stacks.freighter);
+        if (isMobile(m)) return 2 * Math.max(1, MobileFactory.cubeMass(p)); // a cube weighs the promoted card's Mass (1B6a), at least 1 (F2a)
         int wet = m.wetStart != null ? m.wetStart : craftStack(p, m).fuel.wet;
         return 2 * FuelTrack.stepToPos(wet).mass();
     }
@@ -1078,6 +1149,7 @@ public final class Movement {
         }
         MoveState m = g.move;
         String ck = craftKey(m);
+        String from = m.node;
         String factorySite = Boolean.TRUE.equals(opt.factoryLanding) ? to : m.node;
         MoveState nm = opt.next;
         m.bonus = nm.bonus;
@@ -1095,6 +1167,7 @@ public final class Movement {
         m.routes.add(new MoveState.RouteRef(opt.route.from, opt.route.to, opt.route.via));
         Stack r = p.stacks.get(ck);
         r.node = to;
+        MobileFactory.onLeave(g, p, ck, from); // 1B6c: a cube leaving its own Claim abandons the Factory
         GameMap.Node B = map().node(to);
         Dice.log(g, p.name + " -> " + map().name(to) + (opt.flags.isEmpty() ? "" : " [" + String.join("; ", opt.flags) + "]"));
         if (owner != null && choices.hijack) {
@@ -1130,8 +1203,12 @@ public final class Movement {
             Dice.log(g, "Belt Roll severity " + sev + ".", null, "dice");
             Stack rk = p.stacks.get(ck);
             // An Ability works only while its card is Operational (J2e).
-            Cards.Analysis immune = craftAnalysis(g);
+            Cards.Analysis immune = isMobile(m) ? null : craftAnalysis(g);
             List<Integer> failed = new ArrayList<>();
+            if (isMobile(m)) { // 1B6e: a Mobile Factory has the promoted card's rad-hardness; a small cube that fails is discarded
+                MobileFactory.beltRoll(g, p, ck, sev);
+                if (p.stacks.get(ck) == null) { abort(g); return; }
+            }
             for (int i = rk.cards.size() - 1; i >= 0; i--) {
                 CardStats st = Cards.stats(rk.cards.get(i));
                 if (st.ab("beltImmune") && Cards.operational(immune, i)) continue;
@@ -1192,7 +1269,13 @@ public final class Movement {
         if (r != null && steps > 0 && r.fuel != null) FuelTrack.burn(r.fuel, Math.min(steps, FuelTrack.fuelSteps(r.fuel)));
         StateOps.markMoved(g, craftKey(m));
         if (m.path.size() > 1) StateOps.markCardsMoved(g, p, craftKey(m)); // H1b: these cards have moved (Module 1)
-        if (isFreighter(m)) {
+        if (isFreighterLike(m)) {
+            // 1B6c: landing on a free own Claim establishes a Factory; a cube that never left its Claim is still its Factory.
+            for (String k : MobileFactory.finishMove(g, p, craftKey(m))) StateOps.markMoved(g, k);
+        }
+        if (isMobile(m)) {
+            Dice.log(g, p.name + " ends the Mobile Factory's movement at " + map().name(m.node) + ": " + m.burnsUsed + " burn" + (m.burnsUsed == 1 ? "" : "s") + ".");
+        } else if (isFreighter(m)) {
             Dice.log(g, p.name + " ends the Freighter Stack's movement at " + map().name(m.node) + ": " + m.burnsUsed + " burn" + (m.burnsUsed == 1 ? "" : "s") + ".");
         } else Dice.log(g, p.name + " ends movement at " + map().name(m.node) + ": " + m.burnsUsed + " burn" + (m.burnsUsed == 1 ? "" : "s") +
                 ", " + steps + " fuel step" + (steps == 1 ? "" : "s") + " expended.");
@@ -1210,6 +1293,7 @@ public final class Movement {
     public static void cancel(GameState g) {
         check(g.move != null && g.move.path.size() == 1, "You already moved - end the movement instead.");
         check(!g.move.afterburn, "Afterburn fuel was already spent - end the movement instead.");
+        if (isMobile(g.move)) MobileFactory.cancelMove(g, me(g), g.move); // a cube that started on its Claim is back on it
         g.move = null;
     }
 }

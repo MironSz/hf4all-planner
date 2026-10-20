@@ -27,6 +27,14 @@ public final class Player {
      * hold, set by the Black-Side spectral type of the GW/TW thruster they have in space; null until then.
      */
     public String isoStd;
+    /**
+     * Module 1 (1B7a): the promoted Freighter card that was just decommissioned, kept aside (Purple-Side up) until the
+     * player has decided whether the big cube replaces one of their small cubes (card stays in play) or the card
+     * returns to the Hand. Null otherwise, always in a core game.
+     */
+    public CardInst heldFreighter;
+    /** With {@link #heldFreighter}: the Space of the Freighter Stack it was decommissioned from, or null when it was not in one. */
+    public String heldAt;
 
     public static final class Glory {
         public String zone;
@@ -45,8 +53,18 @@ public final class Player {
         public Stack out1;
         public Stack out2;
         public Stack freighter;
+        /**
+         * Module 1 (1B6): the Mobile Factory cubes that are not the Factory of a Claim (in space, or next to a Claim
+         * disk), as stacks with no cards under the keys {@code "mf:<uid>"}. Null when there are none (a core game).
+         */
+        public List<Mobile> mobile;
 
         public Stack get(String key) {
+            if (key.startsWith(MOBILE_PREFIX)) {
+                if (mobile != null) for (Mobile m : mobile) if (m.id.equals(key)) return m;
+                return null;
+            }
+            if (key.startsWith(CLAIM_CUBE_PREFIX)) return null; // a Factory cube on its Claim is no stack (Site.factory)
             return switch (key) {
                 case "leo" -> leo;
                 case "rocket" -> rocket;
@@ -57,7 +75,21 @@ public final class Player {
             };
         }
 
+        /** Key prefix of a Mobile Factory entry ({@link Mobile#id}). */
+        public static final String MOBILE_PREFIX = "mf:";
+        /** Key prefix of the Factory cube standing on its owner's Claim at a Site ({@code "mfc:<site>"}); not a stack. */
+        public static final String CLAIM_CUBE_PREFIX = "mfc:";
+
         public void set(String key, Stack s) {
+            if (key.startsWith(MOBILE_PREFIX)) {
+                if (mobile != null) mobile.removeIf(m -> m.id.equals(key));
+                if (mobile != null && mobile.isEmpty()) mobile = null;
+                if (s != null) {
+                    if (mobile == null) mobile = new ArrayList<>();
+                    mobile.add((Mobile) s);
+                }
+                return;
+            }
             switch (key) {
                 case "leo" -> leo = s;
                 case "rocket" -> rocket = s;

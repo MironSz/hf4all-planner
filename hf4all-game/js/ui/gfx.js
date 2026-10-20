@@ -83,5 +83,19 @@
     return '<svg class="big-cube-svg" viewBox="-30 -30 60 64" height="' + (px || 32) + '" width="' + Math.round((px || 32) * 60 / 64) + '" aria-hidden="true">' + UI.bigCubeInner(col) + '</svg>';
   };
 
+  /** A small cube (a Factory cube / Mobile Factory, Module 1) of the given colour, as markup for use inside an <svg> (about 36 units high). */
+  UI.smallCubeInner = function (col) {
+    const top = '0,-15 15,-7.5 0,0 -15,-7.5', left = '-15,-7.5 0,0 0,17 -15,9.5', right = '0,0 15,-7.5 15,9.5 0,17';
+    return '<g class="small-cube" stroke="#111" stroke-width="2.5" stroke-linejoin="round">' +
+      '<polygon points="' + left + '" fill="' + col + '"/><polygon points="' + right + '" fill="' + col + '"/><polygon points="' + top + '" fill="' + col + '"/>' +
+      '<polygon points="' + left + '" fill="#000" opacity=".12" stroke="none"/><polygon points="' + right + '" fill="#000" opacity=".34" stroke="none"/>' +
+      '<polygon points="' + top + '" fill="#fff" opacity=".3" stroke="none"/></g>';
+  };
+
+  /** A small cube as a small inline <svg> of the given pixel height. */
+  UI.smallCube = function (col, px) {
+    return '<svg class="small-cube-svg" viewBox="-18 -18 36 38" height="' + (px || 20) + '" width="' + Math.round((px || 20) * 36 / 38) + '" aria-hidden="true">' + UI.smallCubeInner(col) + '</svg>';
+  };
+
   UI.gfx = Gfx;
 })(window.HF = window.HF || {});

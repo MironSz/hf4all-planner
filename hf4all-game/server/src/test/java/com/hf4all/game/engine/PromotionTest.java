@@ -330,6 +330,10 @@ class PromotionTest {
         s.factory = true;
         stack(p, "out1", NEREUS, inst(g, ZPINCH, "p"));
         Actions.voluntaryDecommission(g, "out1", 0);
+        // 1B7a: with a Factory cube on the map the player decides first (the big cube may replace it); the Hand is the other choice.
+        assertEquals("freighterDecom", g.pending.type);
+        MobileFactory.resolveFreighterDecom(g, "hand");
+        assertNull(g.pending);
         assertEquals(List.of(ZPINCH), p.hand.subList(p.hand.size() - 1, p.hand.size()), "the card id: a normal patent card again");
         assertNull(p.stacks.out1, "the empty Outpost leaves the map");
         // ET production (a V Factory, spectral type V) brings it into play on its Black-Side.

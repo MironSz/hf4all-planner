@@ -885,7 +885,7 @@ public final class Operations {
         boolean noRobo = robo == null || robo < 0;
         check(opt != null && opt.refs.contains(ref) && (noRobo ? opt.arcology.contains(ref) : opt.robos.contains(robo)),
                 "Pick an Operational robonaut and refinery" + (opt != null && !opt.arcology.isEmpty() ? " (or an ARCOLOGY refinery alone)" : "") + ".");
-        int factories = StateOps.counts(g, p.idx).factories();
+        int factories = StateOps.smallCubesInUse(g, p.idx); // Module 1: Mobile Factories off a Claim and carried cubes are Factory cubes too
         check(factories < 7, "All 7 Factory cubes are in use (I7f): discard one first (G6a, not a colonized Factory).");
         if (free) Dice.log(g, p.name + "'s Solid Flame jellybots industrialize as a free action (JELLYBOTS).");
         else done(g, "industrialize");

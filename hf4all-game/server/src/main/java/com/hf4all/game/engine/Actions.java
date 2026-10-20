@@ -77,6 +77,9 @@ public final class Actions {
             }
             owner.stacks.leo.cards.add(card);
             if (!key.equals("leo") || owner != p) Dice.log(g, owner.name + "'s Crew is returned to LEO.", owner.idx, null);
+        } else if (FreighterStack.isFreighterCard(card) && Promotion.isPromoted(card) && StateOps.hasModule(g, "m1")) {
+            // 1B7a: a promoted Freighter is kept aside until its owner decides what the big cube does (MobileFactory.afterCleanup).
+            MobileFactory.freighterDecommissioned(g, p, card);
         } else {
             p.hand.add(card.id);
             Dice.log(g, p.name + ": " + st.name + " decommissioned to Hand" + (opts.why != null && !opts.why.isEmpty() ? " (" + opts.why + ")" : "") + ".", pi, null);
@@ -138,6 +141,10 @@ public final class Actions {
         }
         int v = Dice.d6(g, "Hazard Roll (" + label + ")", pi);
         if (v != 1) return new Hazard(false, v, false);
+        if (MobileFactory.isEntryKey(key)) { // a Mobile Factory has no cards: the cube is lost (1B6, H7)
+            MobileFactory.lose(g, p, key, label);
+            return new Hazard(false, v, true);
+        }
         Stack s = p.stacks.get(key);
         Dice.log(g, "Disaster! " + p.name + "'s " + STACK_NAME.get(key) + " is lost.", pi, "bad");
         for (int i = s.cards.size() - 1; i >= 0; i--) decommission(g, pi, key, i, Decom.of(true, true, "hazard"));
@@ -700,6 +707,7 @@ public final class Actions {
         Site site = g.sites.get(siteId);
         check(site != null && site.factory && site.claim != null && site.claim == p.idx, "You have no Factory there.");
         check(!site.colony, "A colonized Factory is permanent (G6b).");
+        check(!Boolean.TRUE.equals(site.big), "That Factory is your big cube (the Freighter Stack's figure): move it away or swap it (1B6c, 1B8).");
         site.factory = false;
         Dice.log(g, p.name + " discards the Factory cube on " + map().name(siteId) + " (G6a).");
     }

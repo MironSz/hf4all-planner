@@ -925,3 +925,9 @@ body.gfx i.iso { background: url("../assets/gfx/isotope-bead.png") center / 118%
 .fr-row .big-cube-svg { vertical-align: -3px; }
 .dock-fr { background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; min-width: 190px; align-self: flex-start; }
 .dock-fr .ds-btns { flex-wrap: wrap; }
+
+/* Module 1: Mobile Factories (1B6): small cubes off a Claim, one row per cube in the turn panel */
+.fig.mobile-cube { cursor: pointer; }
+.fig.mobile-cube.current .small-cube polygon { stroke: #fff; }
+.fr-row .small-cube-svg { vertical-align: -3px; }
+.cube-rows { display: grid; gap: 4px; }

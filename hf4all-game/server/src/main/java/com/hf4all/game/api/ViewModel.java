@@ -6,6 +6,7 @@ import com.hf4all.game.engine.Actions;
 import com.hf4all.game.engine.Cards;
 import com.hf4all.game.engine.Events;
 import com.hf4all.game.engine.FuelTrack;
+import com.hf4all.game.engine.MobileFactory;
 import com.hf4all.game.engine.Movement;
 import com.hf4all.game.engine.Negotiation;
 import com.hf4all.game.engine.Operations;
@@ -57,6 +58,13 @@ public final class ViewModel {
      * they have a Freighter Stack and are not moving; null otherwise. Not ok once it has moved this Turn.
      */
     public Movement.Plan freighterPlan;
+    /**
+     * Module 1 (1B6): the current player's small cubes that are Mobile Factories (Factory cubes on their Claims, cubes off a
+     * Claim) with whether each can move now; null in a core game and until the Freighter is promoted.
+     */
+    public List<MobileFactory.Cube> mobileCubes;
+    /** Module 1 (1B8): the small cubes the big cube could swap with now (cube keys); null in a core game. */
+    public List<String> swapTargets;
     public List<Movement.MoveOption> moveOptions;
     public StateOps.Check canEnd;
     public Boolean thrusterAlive;
@@ -158,8 +166,16 @@ public final class ViewModel {
                 if (price != null) v.blackSalePrices.put(k + ":" + i, price);
             }
         }
+        if (StateOps.hasModule(g, "m1") && MobileFactory.active(g, p)) {
+            v.mobileCubes = MobileFactory.cubes(g, p);
+            v.swapTargets = MobileFactory.swapTargets(g, p);
+        }
         v.opAvailability(g, p);
         v.freeActions(g, p, map);
+        if (StateOps.hasModule(g, "m1")) {
+            String why = MobileFactory.swapProblem(g, p);
+            v.free.put("swapBigCube", new Avail(why == null, why));
+        }
         return v;
     }
 

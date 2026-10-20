@@ -50,6 +50,8 @@ public final class Scenarios {
     private static final String VESTA = "365";          // Clara's glitched Outpost
     private static final String CERES = "353";
     private static final String CERES_L = "354";        // Lagrange Space next to Ceres, Minerva and Aegis
+    private static final String MINERVA = "349";        // size 3, next to the Lagrange Space by Ceres
+    private static final String AEGIS = "350";          // size 1, next to the Lagrange Space by Ceres
     private static final String KREUTZ = "619";
     private static final int AMELIA = 0, BO = 1, CLARA = 2;
 
@@ -381,6 +383,32 @@ public final class Scenarios {
                     need(StateOps.hasPowersat(g, pl(g, CLARA)) && Movement.freighterPlan(g, push).net == 2, "a negotiated push: net 2");
                     Movement.startFreighter(g, null);
                     need(option(g, "355").legal && option(g, "350").legal && !option(g, "349").legal, "a Burn, a Size 1 landing, no Size 3 landing");
+                });
+
+        add("m1-mobile", "Movement", "Module 1: Mobile Factories, the big cube swap, the Freighter's loss (1B6-1B8)",
+                "A Module 1 game. Amelia's Freighter is promoted (a Z-Pinch Target Fusion fleet): every cube of hers now moves like it, once per Turn each. Her Factory cube on Minerva (a Size 3 Claim, no Colony) can lift off by itself - the Factory is abandoned (the stock price of its type falls back to 10 if it was the last) - and a Mobile Factory already floats by Ceres: it can land on any Claim of Size 5 or less, on top of her own free Claim it becomes a Factory again. " +
+                "Her Freighter Stack at Aegis is empty, so the big cube can swap places with a small cube (free action ‘Swap big cube’). Decommission the Freighter card (voluntary, from its stack) to see the 1B7a decision: the big cube replaces a small cube, or the card goes back to the Hand.",
+                () -> {
+                    GameState g = DemoFactory.build();
+                    module1(g);
+                    Player a = pl(g, AMELIA);
+                    Site minerva = StateOps.site(g, MINERVA);
+                    minerva.claim = AMELIA;
+                    minerva.factory = true;
+                    Stack fs = Stack.at(AEGIS);
+                    fs.cards.add(card(g, "M1F167", "p"));
+                    a.stacks.freighter = fs;
+                    com.hf4all.game.model.Mobile e = com.hf4all.game.model.Mobile.at(MobileFactory.ENTRY + Operations.newUid(g), CERES_L);
+                    a.stacks.set(e.id, e);
+                    return g;
+                },
+                g -> {
+                    Player a = pl(g, AMELIA);
+                    need(MobileFactory.active(g, a), "a promoted Freighter");
+                    need(MobileFactory.cubes(g, a).size() == 2 && MobileFactory.cubes(g, a).stream().allMatch(c -> c.ok), "two cubes that can move");
+                    need(MobileFactory.swapProblem(g, a) == null, "an empty Freighter Stack to swap with");
+                    Movement.startMobile(g, "mfc:" + MINERVA, null);
+                    need(option(g, CERES_L).legal, "a self-assisted liftoff from Minerva");
                 });
 
         /* -------------------------------------------------------- Free actions (G) */

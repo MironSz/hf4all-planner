@@ -7,7 +7,7 @@ import java.util.List;
  * A stack of cards on a playmat slot. LEO has neither {@code node} nor
  * {@code fts} (its FTs are the player's Aquas); only the Rocket has a Fuel Strip.
  */
-public final class Stack {
+public class Stack {
     public String node;
     public List<CardInst> cards = new ArrayList<>();
     /** Water FTs (blue beads). */
@@ -17,6 +17,11 @@ public final class Stack {
      * game). Each has Mass 1 like a water FT; the player's iso-standard says their type.
      */
     public Integer isoFts;
+    /**
+     * Module 1 (1B6a): the Mobile Factory cubes (small cubes) carried as Cargo, each with the Mass of the
+     * promoted Freighter card; null when none (always null in a core game). Use {@link #cubesOr0}.
+     */
+    public Integer cubes;
     public Fuel fuel;
     public boolean glitch;
     /** Engines built for this stack as a Rocket (null when none); they travel with the stack. */
@@ -36,15 +41,21 @@ public final class Stack {
 
     public int isoFtsOr0() { return isoFts == null ? 0 : isoFts; }
 
+    public int cubesOr0() { return cubes == null ? 0 : cubes; }
+
+    /** Set the carried Mobile Factory cubes; zero is stored as null so a core game's state never carries the field. */
+    public void setCubes(int n) { cubes = n > 0 ? n : null; }
+
     /** Water and isotope FTs together: the beads that weigh on the stack (F2). */
     public int allFts() { return ftsOr0() + isoFtsOr0(); }
 
     /** Set the isotope FTs; zero is stored as null so a core game's state never carries the field. */
     public void setIsoFts(int n) { isoFts = n > 0 ? n : null; }
 
-    /** All FTs of the stack are lost (hazard, comet, emptied stack). */
+    /** All FTs of the stack are lost (hazard, comet, emptied stack); so are the Mobile Factory cubes it carried. */
     public void loseFts() {
         fts = 0;
         isoFts = null;
+        cubes = null;
     }
 }

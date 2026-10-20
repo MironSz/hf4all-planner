@@ -274,6 +274,7 @@
       if (G.pending.type === 'budgetCuts') UI.dialogs.budgetCuts();
       if (G.pending.type === 'glitchEvent') UI.dialogs.glitchChoice();
       if (G.pending.type === 'padExplosion') UI.dialogs.padChoice();
+      if (G.pending.type === 'freighterDecom') UI.dialogs.freighterDecom();
     },
 
     async undo() {
@@ -387,11 +388,12 @@
         return s + (n > 16 ? '<span class="muted small">+' + (n - 16) + '</span>' : '');
       };
       const pct = v => (m.fuelAvail ? Math.min(100, Math.ceil(v - 1e-9) / m.fuelAvail * 100) : 0).toFixed(1) + '%';
-      const fr = m.craft === 'freighter'; // the Freighter Stack (Module 1, 1B4): no Fuel Strip, no weight class
+      const cube = /^mf:/.test(m.craft || ''); // a Mobile Factory (Module 1, 1B6) moves like the Freighter
+      const fr = m.craft === 'freighter' || cube; // the Freighter Stack (Module 1, 1B4): no Fuel Strip, no weight class
       hud.className = 'hud';
       hud.style.setProperty('--pc', S.color(p));
       hud.innerHTML =
-        '<div class="hud-top"><div class="hud-title">' + UI.dot(p) + (fr ? ' Moving the Freighter Stack <b>' + esc(m.name) + '</b>' : ' Moving with <b>' + esc(m.name) + '</b>') + (m.afterburn ? ' <span class="tag">afterburn' + (m.afterburnGain ? ' +' + m.afterburnGain : '') + '</span>' : '') + (alive ? '' : ' <span class="tag bad">coasting</span>') +
+        '<div class="hud-top"><div class="hud-title">' + UI.dot(p) + (cube ? ' Moving a Mobile Factory <b>' + esc(m.name) + '</b>' : fr ? ' Moving the Freighter Stack <b>' + esc(m.name) + '</b>' : ' Moving with <b>' + esc(m.name) + '</b>') + (m.afterburn ? ' <span class="tag">afterburn' + (m.afterburnGain ? ' +' + m.afterburnGain : '') + '</span>' : '') + (alive ? '' : ' <span class="tag bad">coasting</span>') +
         ' · at <b>' + esc(MAP.name(m.node)) + '</b> <span class="muted small">step ' + (m.path.length - 1) + '</span></div>' +
         '<div class="hud-btns">' +
         '<button class="btn sm" data-h="undo" ' + (App.canUndo ? '' : 'disabled') + ' data-tip="Step back (Backspace)">↶ Step back</button>' +
@@ -415,7 +417,7 @@
       if (!o.legal) return '<span class="bad">✕ ' + esc(MAP.name(id)) + ': ' + esc(o.reason) + '</span>';
       const n = o.next;
       return '<b>→ ' + esc(MAP.name(id)) + '</b>: ' + (o.burns ? HF.plural(o.burns, 'burn') : 'no burn') + (o.bonusUsed ? ' + ' + o.bonusUsed + ' bonus' : '') +
-        (o.pivotUsed ? ' (bonus pivot)' : '') + ' · then burns <b>' + n.burnsUsed + '/' + m.burnLimit + '</b>' + (m.craft === 'freighter' ? '' : ', fuel <b>' + HF.fmtNum(n.spent) + '/' + m.fuelAvail + '</b>') +
+        (o.pivotUsed ? ' (bonus pivot)' : '') + ' · then burns <b>' + n.burnsUsed + '/' + m.burnLimit + '</b>' + (m.craft === 'freighter' || /^mf:/.test(m.craft || '') ? '' : ', fuel <b>' + HF.fmtNum(n.spent) + '/' + m.fuelAvail + '</b>') +
         (o.cantStop ? ' · <span class="warn">cannot stop there</span>' : '') + (o.flags.length ? '<div class="small muted">' + esc(o.flags.join(' · ')) + '</div>' : '');
     },
 
@@ -467,6 +469,17 @@
             (x.stack.fts ? '<div class="small">' + x.stack.fts + ' FT</div>' : '') + (x.stack.isoFts ? '<div class="small">' + UI.goldBead() + ' ' + x.stack.isoFts + ' isotope FT</div>' : '') + '</div></div>';
         }).join('') + '</div>';
       }
+      // Module 1 (1B6): Mobile Factories - small cubes off a Claim - standing here; your own can be moved.
+      const canAct = !G.move && !G.pending && !G.gameOver;
+      const cubes = [];
+      G.players.forEach(q => (q.stacks.mobile || []).forEach(m => { if (m.node === id) cubes.push({ q, m }); }));
+      if (cubes.length) {
+        h += '<div class="ins-stacks">' + cubes.map(x => '<div class="ins-stack">' + UI.smallCube(S.color(x.q), 16) + ' ' + UI.pname(x.q) + ' Mobile Factory <span class="muted small">(not part of a Claim)</span>' +
+          (x.q.idx === G.current && canAct ? ' <button class="btn xs" data-i="moveCube" data-key="' + x.m.id + '" data-tip="Move this Mobile Factory (1B6)">Move ▸</button>' : '') + '</div>').join('') + '</div>';
+      }
+      if (canAct && HF.movement.mobileCubes().some(c => c.key === 'mfc:' + id && c.ok)) {
+        h += '<div class="ins-acts"><button class="btn xs primary" data-i="moveCube" data-key="mfc:' + id + '" data-tip="Your Factory cube is a Mobile Factory (1B6): lift off by itself; the Factory is abandoned.">Move this Factory cube ▸</button></div>';
+      }
       el.innerHTML = h;
     },
 
@@ -494,6 +507,7 @@
       if (!t) return;
       if (t.dataset.i === 'close') { App.ui.selectedNode = null; App.renderInspector(App.G); UI.board.drawHover(); }
       if (t.dataset.i === 'card') UI.dialogs.cardActions(+t.dataset.p, t.dataset.key, +t.dataset.ci);
+      if (t.dataset.i === 'moveCube') UI.dialogs.moveFreighter(t.dataset.key);
       const id = App.ui.selectedNode;
       if (t.dataset.i === 'discardFactory') UI.confirm('Discard Factory cube (G6a)', '<p>The Factory cube on ' + esc(MAP.name(id)) + ' returns to your Reserve. The Claim stays; the stock price of its type rises.</p>',
         'Discard', () => App.act(g => HF.actions.discardFactory(g, id)), 'danger');
@@ -692,6 +706,9 @@
         case 'goto': UI.board.centerOn(b.dataset.node); ui.selectedNode = b.dataset.node; App.renderInspector(App.G); UI.board.drawHover(); break;
         case 'move-prep': D.movePrep(); break;
         case 'move-freighter': D.moveFreighter(); break;
+        case 'move-cube': D.moveFreighter(b.dataset.key); break;
+        case 'swap-big-cube': D.swapBigCube(); break;
+        case 'cube-cargo': D.cubeCargo(); break;
         case 'op': D.op(b.dataset.op); break;
         case 'auction': App.act(g => HF.ops.startAuction(g, b.dataset.deck)); break;
         case 'end-turn': UI.assist.guardEndTurn(App.G, () => App.act(g => HF.events.endTurn(g))); break;
