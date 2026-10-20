@@ -90,6 +90,7 @@ def main(argv):
             'leo': {'img': 'LEO_outposts_freighter.png', 'iw': 1665, 'ih': 517, 'x': 0, 'w': 548, 'card': 338, 'top': 116,
                     'aquas': [342, 150, 547, 517], 'glories': [376, 30, 481, 135]},
             'rocket': {'img': 'Rocket_stack.png', 'iw': 338, 'ih': 517, 'x': 0, 'w': 338, 'card': 338, 'top': 66},
+            'freighter': {'img': 'LEO_outposts_freighter.png', 'iw': 1665, 'ih': 517, 'x': 578, 'w': 337, 'card': 337, 'top': 116},
             'out1': {'img': 'LEO_outposts_freighter.png', 'iw': 1665, 'ih': 517, 'x': 946, 'w': 337, 'card': 337, 'top': 116},
             'out2': {'img': 'LEO_outposts_freighter.png', 'iw': 1665, 'ih': 517, 'x': 1312, 'w': 337, 'card': 337, 'top': 116},
             'hand': {'img': 'hand.png', 'iw': 338, 'ih': 515, 'x': 0, 'w': 338, 'card': 338, 'top': 62}

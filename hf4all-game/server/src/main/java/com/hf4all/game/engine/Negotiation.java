@@ -111,7 +111,7 @@ public final class Negotiation {
         List<Target> out = new ArrayList<>();
         for (String k : StateOps.STACKS) {
             if (b.stacks.get(k) != null && node != null && node.equals(StateOps.stackNode(b, k))) out.add(new Target(k, STACK_NAME.get(k), true));
-            else if (b.stacks.get(k) == null && !k.equals("leo")) out.add(new Target(k, "new " + STACK_NAME.get(k) + " here", false));
+            else if (b.stacks.get(k) == null && !k.equals("leo") && !k.equals(FreighterStack.KEY)) out.add(new Target(k, "new " + STACK_NAME.get(k) + " here", false));
         }
         return out;
     }
@@ -141,11 +141,21 @@ public final class Negotiation {
         check(isoFts == 0 || !"leo".equals(toKey), "Isotope FTs cannot be kept in LEO: its FTs are Aquas, which are water (F4, G1).");
         if (!StateOps.STACKS.contains(toKey) || b.stacks.get(toKey) == null) {
             check(!"leo".equals(toKey) && StateOps.STACKS.contains(toKey), "Pick a stack of " + b.name + ".");
+            check(!FreighterStack.KEY.equals(toKey), b.name + " has no Freighter Stack here: it is created only by moving their own Freighter card into it (1B2).");
             b.stacks.set(toKey, Stack.at(node));
             Dice.log(g, b.name + " creates a new " + STACK_NAME.get(toKey) + " at " + map().name(node) + " to receive the cargo (N3).", to, null);
         }
         check(node.equals(StateOps.stackNode(b, toKey)), "The receiving stack must be on the same Space (" + map().name(node) + ").");
         Stack dst = b.stacks.get(toKey);
+        if (toKey.equals(FreighterStack.KEY) || key.equals(FreighterStack.KEY)) {
+            List<CardInst> intent = new ArrayList<>();
+            for (int i : idxs) intent.add(src.cards.get(i));
+            if (toKey.equals(FreighterStack.KEY)) {
+                FreighterStack.checkFactoryLoading(g, dst.cards, intent, node); // 1B3b
+                FreighterStack.checkLoad(dst, intent, fts, isoFts);             // 1B3a
+            }
+            if (key.equals(FreighterStack.KEY)) FreighterStack.checkCanRelease(a, src, intent, fts, isoFts, 0); // 1B2
+        }
         if (src.glitch || dst.glitch) {
             Actions.glitchRoll(g, from, key, a.name + " " + STACK_NAME.get(key));
             Actions.glitchRoll(g, to, toKey, b.name + " " + STACK_NAME.get(toKey));
@@ -194,6 +204,7 @@ public final class Negotiation {
         requireDeal(g, from, to);
         Player a = g.players.get(from), b = g.players.get(to);
         check(StateOps.STACKS.contains(key) && !key.equals("leo") && a.stacks.get(key) != null, "Pick a Rocket or Outpost of " + a.name + ".");
+        check(!key.equals(FreighterStack.KEY), "A Freighter Stack cannot be handed over whole: give its Cargo and cards one by one (1B2, N3).");
         check(List.of("rocket", "out1", "out2").contains(toKey) && b.stacks.get(toKey) == null,
                 b.name + " has no free " + (STACK_NAME.containsKey(toKey) ? STACK_NAME.get(toKey) : "slot") + " (stack limits, E3 / N3b).");
         Stack s = a.stacks.get(key);

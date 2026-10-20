@@ -167,7 +167,7 @@ public final class Events {
         Player p = g.players.get(pi);
         List<String> best = new ArrayList<>();
         int most = -1;
-        for (String k : List.of("rocket", "out1", "out2")) {
+        for (String k : List.of("rocket", "out1", "out2", FreighterStack.KEY)) { // the Freighter Stack is a stack like the others (1B)
             Stack s = p.stacks.get(k);
             if (s == null || s.glitch || !StateOps.humansAt(g, StateOps.stackNode(p, k)).isEmpty()) continue;
             if (s.cards.size() > most) { most = s.cards.size(); best.clear(); }

@@ -347,18 +347,24 @@
       const p = me();
       const src = p.stacks[fromKey];
       const node = S.stackNode(p, fromKey);
-      const targets = S.STACKS.filter(k => k !== fromKey && ((p.stacks[k] && S.stackNode(p, k) === node) || (!p.stacks[k] && k !== 'leo')));
+      // A Freighter Stack (Module 1) is created only by moving the Freighter card into the free slot (1Ba, 1B2).
+      const hasFc = src.cards.some(c => !c.crew && HF.cards.deckOf(c.id) === 'freighter');
+      const targets = S.STACKS.filter(k => k !== fromKey && ((p.stacks[k] && S.stackNode(p, k) === node) ||
+        (!p.stacks[k] && k !== 'leo' && (k !== 'freighter' || (S.hasModule(g, 'm1') && hasFc)))));
       if (!targets.length) return UI.toast('No other stack here and no free Rocket/Outpost slot.', 'bad');
+      const tName = k => (k === 'freighter' ? 'Freighter Stack' : S.STACK_NAME[k]);
       const ftsMax = S.stackFts(p, fromKey);
       const isoMax = S.stackIsoFts(p, fromKey); // gold FTs (Module 1): carried like blue ones, never kept in LEO
       const body = '<div class="form-row"><label>Destination</label><select class="t-to">' + targets.map(k =>
-        '<option value="' + k + '">' + S.STACK_NAME[k] + (p.stacks[k] ? '' : ' (create here)') + '</option>').join('') + '</select></div>' +
+        '<option value="' + k + '">' + tName(k) + (p.stacks[k] ? (k === 'freighter' ? ' (Load ' + S.freighterLoad(p).used + '/' + S.freighterLoad(p).limit + ')' : '') : ' (create here)') + '</option>').join('') + '</select></div>' +
         '<div class="form-row"><label>Cards</label><div class="t-cards">' + (src.cards.length ? src.cards.map((c, i) =>
           '<label class="chk"><input type="checkbox" value="' + i + '" ' + (preselect != null && preselect === i ? 'checked' : '') + '> ' + UI.cardMini(c) + '</label>').join('') : '<span class="muted">none</span>') + '</div></div>' +
         '<div class="form-row"><label>' + (fromKey === 'leo' ? 'Aquas' : 'FTs') + ' (0-' + ftsMax + ')</label><input type="number" class="t-fts" min="0" max="' + ftsMax + '" value="0"></div>' +
         (isoMax ? '<div class="form-row"><label>' + UI.goldBead() + ' Isotope FTs (0-' + isoMax + ')</label><input type="number" class="t-iso" min="0" max="' + isoMax + '" value="0"></div>' : '') +
         '<div class="form-row t-fuel-row"><label></label><label class="chk"><input type="checkbox" class="t-asfuel"> load these as Wet Mass <b>Fuel</b> on the Fuel Strip (G1b) instead of cargo FT beads</label></div>' +
-        '<p class="hint">Cargo transfer (G1) between Colocated stacks. A new Rocket starts with empty tanks; Dry Mass = cards + FT beads.</p>';
+        '<p class="hint">Cargo transfer (G1) between Colocated stacks. A new Rocket starts with empty tanks; Dry Mass = cards + FT beads.' +
+        (S.hasModule(g, 'm1') ? ' The Freighter Stack carries at most its Freighter card’s Load-limit (cards and FTs, not the card itself, 1B3a); a Freighter with “Factory loading only” takes cards only at a Factory (1B3b). ' +
+          'Taking the Freighter card out of it dissolves it: its other Cargo becomes an Outpost (1B2).' : '') + '</p>';
       UI.modal({
         title: 'Transfer from ' + S.STACK_NAME[fromKey] + ' at ' + esc(MAP.name(node)), body, wide: true,
         buttons: [{ label: 'Cancel' }, {
@@ -537,10 +543,35 @@
     },
 
     swap() {
+      const g = G();
+      if (S.hasModule(g, 'm1')) return D.swapStacks();
       UI.modal({
         title: 'Swap Rocket and Outpost (G1e)', body: '<p>The Rocket figure and an outpost chit trade places (and stacks). Fuel left on the strip is lost - convert it to FTs first if you want to keep it.</p>',
         buttons: [{ label: 'Cancel' }, { label: 'With Outpost 1', onClick: c => { c(); act(g2 => A.swapRocket(g2, 'out1')); } },
           { label: 'With Outpost 2', onClick: c => { c(); act(g2 => A.swapRocket(g2, 'out2')); } }]
+      });
+    },
+
+    /**
+     * G1e with Module 1: exchange any two of the Rocket, Outpost and Freighter slots (1Ba). A stack becomes the
+     * Freighter Stack only if it holds the Freighter card (1B2) and fits its Load-limit (1B3a).
+     */
+    swapStacks() {
+      const p = me();
+      const slots = ['rocket', 'out1', 'out2', 'freighter'];
+      const nm = k => (k === 'freighter' ? 'Freighter Stack' : S.STACK_NAME[k]);
+      const opt = (k, sel_) => '<option value="' + k + '"' + (k === sel_ ? ' selected' : '') + '>' + nm(k) + (p.stacks[k] ? ' (' + HF.escape(HF.map.name(p.stacks[k].node)) + ')' : ' (empty slot)') + '</option>';
+      UI.modal({
+        title: 'Swap stacks (G1e)',
+        body: '<p>Exchange two of your Rocket, Outpost and Freighter stacks: their figures and the stacks (cards, Glitch, FTs) trade slots; an empty slot just receives the stack. ' +
+          'Fuel left on the Rocket’s strip is lost - convert it to FTs first. The Freighter Stack must hold your Freighter card and carry no more than its Load-limit; it has no Fuel Strip.</p>' +
+          '<div class="form-row"><label>Swap</label><select class="sw-a">' + slots.map(k => opt(k, 'rocket')).join('') + '</select></div>' +
+          '<div class="form-row"><label>with</label><select class="sw-b">' + slots.map(k => opt(k, 'freighter')).join('') + '</select></div>',
+        buttons: [{ label: 'Cancel' }, { label: 'Swap', kind: 'primary', onClick: (c, w) => {
+          const a = sel(w, '.sw-a').value, b = sel(w, '.sw-b').value;
+          if (a === b) return UI.toast('Pick two different slots.', 'bad');
+          c(); act(g2 => A.swapStacks(g2, a, b));
+        } }]
       });
     },
 
@@ -693,9 +724,15 @@
       });
     },
 
-    targetSelect(p, node, cls) {
+    /**
+     * Where FTs / a produced card go: the player's stacks on the Space, or a new Outpost. `cid` = the produced
+     * card (ET production): a Freighter card may start a new Freighter Stack at the Factory (Module 1, 1Ba / I8),
+     * offered first.
+     */
+    targetSelect(p, node, cls, cid) {
       const own = S.ownStackKeysAt(p, node);
-      const opts = own.map(k => '<option value="' + k + '">' + S.STACK_NAME[k] + '</option>');
+      const opts = own.map(k => '<option value="' + k + '">' + (k === 'freighter' ? 'Freighter Stack' : S.STACK_NAME[k]) + '</option>');
+      if (cid && !p.stacks.freighter && HF.cards.deckOf(cid) === 'freighter') opts.unshift('<option value="freighter">new Freighter Stack here (big cube, Load-limit from the card)</option>');
       if (!p.stacks.out1 || !p.stacks.out2) opts.push('<option value="new">new Outpost here</option>');
       return '<select class="' + cls + '">' + opts.join('') + '</select>';
     },
@@ -878,7 +915,7 @@
           // Module 1: a GW thruster in space sets the iso-standard, the type of isotope FTs this player can make (1C-b).
           (o.cards.some(x => HF.cards.deckOf(x.cid) === 'gw') ? '<p class="hint">' + UI.goldBead() + ' A GW thruster in space sets your <b>iso-standard</b> to its spectral type (1C-b); ' +
             'gold isotope FTs are then refuelled at Factories of that type, 1 per refuel (1C1a).' + (p.isoStd ? ' Now: ' + esc(p.isoStd) + '.' : '') + '</p>' : '') +
-          '<div class="form-row"><label>Place into</label>' + D.targetSelect(p, o.node, 'et-t') + '</div>' +
+          '<div class="form-row"><label>Place into</label><span class="et-tsel"></span></div>' +
           '<div class="form-row"><label>Radiator orientation</label><select class="et-o"><option value="heavy">heavy</option><option value="light">light</option></select></div>';
       };
       UI.modal({
@@ -900,8 +937,19 @@
           c(); act(g2 => O.etProduce(g2, o.node, hi, t, or, use));
         } }],
         onMount(root) {
+          // The target list follows the chosen card: a Freighter card can start a Freighter Stack (1Ba).
+          const fill = () => {
+            const k = +sel(root, 'input[name=eto]:checked').value;
+            const x = sel(root, 'input[name=etc]:checked');
+            const cid = x ? (opts[k].cards.find(y => y.i === +x.value) || {}).cid : null;
+            sel(root, '.et-tsel').innerHTML = D.targetSelect(p, opts[k].node, 'et-t', cid);
+          };
           draw(root, 0);
-          root.addEventListener('change', e => { if (e.target.name === 'eto') draw(root, +e.target.value); });
+          fill();
+          root.addEventListener('change', e => {
+            if (e.target.name === 'eto') { draw(root, +e.target.value); fill(); }
+            if (e.target.name === 'etc') fill();
+          });
         }
       });
     },

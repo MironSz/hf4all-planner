@@ -145,9 +145,16 @@ public final class Promotion {
             check("permission".equals(use), "Promoting at " + owner.name + "'s Colony needs their permission (N6).");
             Dice.log(g, owner.name + " permits " + p.name + " to use their Colony on " + map().name(o.node) + " for promotion (N6).");
         }
-        Operations.done(g, "promote");
         Stack s = p.stacks.get(o.key);
         CardInst c = s.cards.get(o.idx);
+        if (o.key.equals(FreighterStack.KEY) && !FreighterStack.isFreighterCard(c)) {
+            // A Cargo card with a heavier Purple-Side must still fit the Load-limit (1B3a).
+            c.side = "p";
+            int load = FreighterStack.load(s), limit = FreighterStack.loadLimit(s.cards);
+            c.side = "b";
+            check(load <= limit, "Load limit exceeded: promoted, the Cargo would weigh " + load + " Mass, the Freighter carries " + limit + " (1B3a).");
+        }
+        Operations.done(g, "promote");
         String from = Cards.stats(c).name;
         c.side = "p";
         dropEnginesOf(s, c.uid);

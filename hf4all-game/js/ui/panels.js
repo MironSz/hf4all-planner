@@ -216,7 +216,7 @@
           '<div class="pc-stats"><span><i class="aqua"></i> ' + p.aquas + '</span><span>🂠 ' + p.hand.length + '</span>' +
           '<span data-tip="Claims">● ' + c.claims + '</span><span data-tip="Factories">■ ' + c.factories + '</span><span data-tip="Colonies">⌂ ' + c.colonies + '</span></div>' +
           '<div class="pc-vp">tokens ' + sc.tokens + ' · stock ' + sc.stock + ' · colonies +' + sc.colonyBonus + ' · glory ' + sc.glory + ' · heroism ' + sc.heroism + '</div>' +
-          '<div class="pc-stacks">' + ['rocket', 'out1', 'out2'].filter(k => p.stacks[k]).map(k =>
+          '<div class="pc-stacks">' + ['rocket', 'out1', 'out2', 'freighter'].filter(k => p.stacks[k]).map(k =>
             '<a data-act="goto" data-node="' + p.stacks[k].node + '">' + S.STACK_NAME[k] + ': ' + esc(MAP.name(p.stacks[k].node)) + '</a>').join('') + '</div>' +
           '<div class="btn-row"><button class="btn xs" data-act="mat-player" data-p="' + pi + '">Playmat</button>' +
           (pi !== G.current ? '<button class="btn xs" data-act="negotiate" data-p="' + pi + '" data-tip="' + esc('Deal between ' + G.players[G.current].name + ' and ' + p.name) + '">🤝 Deal…</button>' : '') + '</div></section>';

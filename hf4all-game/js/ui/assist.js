@@ -71,7 +71,7 @@
       if (crew && G.turn.gloryEligible === crew.node && G.glory[MAP.zoneOf(crew.node)]) add('★', 'Take the ' + HF.zone(MAP.zoneOf(crew.node)).name + ' glory chit with your Crew!', 'load-glory');
       for (const k of S.STACKS) if (p.stacks[k] && p.stacks[k].glitch) add('🔧', S.STACK_NAME[k] + ' is glitched - a Human on the same Space can repair it.', 'glitch-repair', ' data-key="' + k + '"', 'warn');
       if (S.season(G) === 'red') {
-        const exposed = ['rocket', 'out1', 'out2'].filter(k => p.stacks[k] && Assist.flareExposed(p.stacks[k].node));
+        const exposed = ['rocket', 'out1', 'out2', 'freighter'].filter(k => p.stacks[k] && Assist.flareExposed(p.stacks[k].node));
         if (exposed.length) add('☀', 'Red season: solar flares may hit your ' + exposed.map(k => S.STACK_NAME[k]).join(', ') + ' (not shielded by LEO, a Site or a planetary belt).', null, '', 'warn');
       }
       if (G.turn.op && (G.turn.moved || !r)) add('✓', 'Done for this year? End your turn.', 'end-turn', '', 'go');

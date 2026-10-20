@@ -92,6 +92,7 @@ public final class Operations {
             Dice.log(g, p.name + " creates " + STACK_NAME.get(k) + " at " + map().name(node) + ".");
         }
         check(StateOps.STACKS.contains(target) && p.stacks.get(target) != null && node.equals(StateOps.stackNode(p, target)), "Target stack is not here.");
+        if (target.equals(FreighterStack.KEY)) FreighterStack.checkLoad(p.stacks.freighter, List.of(), isotope ? 0 : n, isotope ? n : 0); // 1B3a
         if (isotope) StateOps.addIsoFts(p, target, n);
         else StateOps.addFts(p, target, n);
         if (target.equals("rocket")) StateOps.syncRocketDry(p);
@@ -233,6 +234,7 @@ public final class Operations {
         requireOp(g);
         Player p = me(g);
         check(handIdx >= 0 && handIdx < p.hand.size(), "No such card.");
+        check(!"ANY".equals(Cards.sideStats(p.hand.get(handIdx), "b").spec), cards().def(p.hand.get(handIdx)).front().name + " has Spectral Type ANY: it cannot be sold on the Free Market (I3b, 1B1a).");
         String id = p.hand.remove(handIdx);
         g.decks.get(cards().deckOf(id)).add(id);
         p.aquas += 3;
@@ -978,7 +980,12 @@ public final class Operations {
         check(opt.cards.stream().anyMatch(x -> x.i == handIdx), "That card does not match the Factory's spectral type (I8a).");
         if (opt.owner != null) useOpponentFactory(g, p, opt.owner, opt.node, opt.hijack, use, "ET production");
         String id = p.hand.get(handIdx);
-        if (target == null || target.isEmpty() || target.equals("new")) {
+        if (FreighterStack.KEY.equals(target) && p.stacks.freighter == null) {
+            // 1Ba / I8: a produced Freighter card may start a new Freighter Stack at the Factory.
+            check("freighter".equals(cards().deckOf(id)), "Only your Freighter card can start a Freighter Stack (1B2).");
+            p.stacks.freighter = Stack.at(node);
+            Dice.log(g, p.name + " creates a new Freighter Stack at " + map().name(node) + ".");
+        } else if (target == null || target.isEmpty() || target.equals("new")) {
             String k = freeOutpostKey(p);
             check(k != null, "Both Outposts are in use: pick an existing stack at the Factory.");
             p.stacks.set(k, Stack.at(node));
@@ -988,15 +995,19 @@ public final class Operations {
         p.hand.remove(handIdx);
         CardInst inst = CardInst.patent(id, "b", newUid(g));
         if ("radiator".equals(cards().deckOf(id))) inst.orient = "light".equals(orient) ? "light" : "heavy";
-        if (target.equals("rocket") && p.stacks.rocket.glitch) {
-            // The card comes into play in an Outpost (I8); moving it into the glitched Rocket is a
-            // cargo transfer, a Glitch Trigger (G1h).
-            Actions.glitchRoll(g, p.idx, "rocket", "cargo transfer");
-            if (p.stacks.rocket == null) {
+        if (target.equals(FreighterStack.KEY)) {
+            FreighterStack.checkFactoryLoading(g, p.stacks.freighter.cards, List.of(inst), node); // 1B3b: always met at a Factory
+            FreighterStack.checkLoad(p.stacks.freighter, List.of(inst), 0, 0);                   // 1B3a
+        }
+        if ((target.equals("rocket") || target.equals(FreighterStack.KEY)) && p.stacks.get(target).glitch) {
+            // The card comes into play in an Outpost (I8); moving it into the glitched Rocket (or Freighter Stack)
+            // is a cargo transfer, a Glitch Trigger (G1h).
+            Actions.glitchRoll(g, p.idx, target, "cargo transfer");
+            if (p.stacks.get(target) == null) {
                 String k = freeOutpostKey(p);
                 if (k == null) {
                     p.hand.add(id);
-                    Dice.log(g, "The Rocket was lost to the Glitch and no Outpost chit is free: " + Cards.stats(inst).name + " stays in the Hand.", null, "bad");
+                    Dice.log(g, "The " + STACK_NAME.get(target) + " was lost to the Glitch and no Outpost chit is free: " + Cards.stats(inst).name + " stays in the Hand.", null, "bad");
                     done(g, "etProduction");
                     return;
                 }

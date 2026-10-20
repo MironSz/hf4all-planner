@@ -18,6 +18,11 @@
  *   solar   Solar-Powered card; sail: DeCom in aerobrakes (sails)
  *   radiators: mass/rad/therms = heavy orientation, light: { mass, rad, therms }
  *   ab      ability keys used by the engine; text = ability text printed on the card
+ *           (Freighter keys, used by the Freighter's movement: solarLimit "ceres"|"jupiter" = without a
+ *           Powersat the Freighter moves out only as far as that zone; factoryThrust n = +n thrust if its
+ *           move starts on a Factory; flareImmune / beltImmune; beltStartThrust n = +n net thrust if its move
+ *           starts on a radiation belt; landBelow s = lifts off / lands on Sites smaller than size s without
+ *           factory-assist)
  *   vassal  the card's entry name in the Vassal module (used to find its images)
  *
  * Module 1 cards (`"module": "m1"`, decks "gw" and "freighter") have no White-Side: side
@@ -308,26 +313,26 @@ window.HF_CARDS = {
 ],
 "freighter": [
  {"id": "M1F163", "vassal": "Inflatable Solar-heated", "module": "m1", "images": {"b": "Card-325.jpg", "p": "Card-326.jpg"},
-  "b": {"name": "Inflatable Solar-heated", "kind": "Freighter", "mass": 0, "rad": 5, "spec": "ANY", "dome": {"k": "spectral", "spec": "C"}, "freighter": {"load": 2, "pivots": 0, "factoryOnly": true}, "text": "SOLAR HEATED: If not using Powersat, may move out only as far as the Ceres zone."},
-  "p": {"name": "Archimedes Palmer Lens", "kind": "Freighter Fleet", "mass": 0, "rad": 10, "freighter": {"load": 5, "pivots": 0, "factoryOnly": true}, "text": "SOLAR HEATED: If not using Powersat, may move out only as far as the Jupiter zone.", "future": "TERRAFORM FUTURE: Req = Promoted Bernal at a non-martian Atmospheric Dirtside. Effect = 8 VP."}},
+  "b": {"name": "Inflatable Solar-heated", "kind": "Freighter", "mass": 0, "rad": 5, "spec": "ANY", "dome": {"k": "spectral", "spec": "C"}, "freighter": {"load": 2, "pivots": 0, "factoryOnly": true}, "ab": {"solarLimit": "ceres"}, "text": "SOLAR HEATED: If not using Powersat, may move out only as far as the Ceres zone."},
+  "p": {"name": "Archimedes Palmer Lens", "kind": "Freighter Fleet", "mass": 0, "rad": 10, "freighter": {"load": 5, "pivots": 0, "factoryOnly": true}, "ab": {"solarLimit": "jupiter"}, "text": "SOLAR HEATED: If not using Powersat, may move out only as far as the Jupiter zone.", "future": "TERRAFORM FUTURE: Req = Promoted Bernal at a non-martian Atmospheric Dirtside. Effect = 8 VP."}},
  {"id": "M1F164", "vassal": "Rotary Dirt Launcher", "module": "m1", "images": {"b": "Card-327.jpg", "p": "Card-328.jpg"},
   "b": {"name": "Rotary Dirt Launcher", "kind": "Freighter", "mass": 5, "rad": 4, "spec": "ANY", "dome": {"k": "spectral", "spec": "C"}, "prov": {"gen": ["electric"], "reactor": ["stationary"]}, "freighter": {"load": 2, "pivots": 0, "factoryOnly": true}},
   "p": {"name": "KESTS Hoop Dirt Launcher", "kind": "Freighter Fleet", "mass": 15, "rad": 8, "prov": {"gen": ["electric"], "reactor": ["stationary"]}, "freighter": {"load": 15, "pivots": 0, "factoryOnly": true}, "future": "BEEHIVE ARK FUTURE: Req = Promoted Bernal anchored at a Synodic Comet. Effect = 7 VP."}},
  {"id": "M1F165", "vassal": "Fission-heated Steam", "module": "m1", "images": {"b": "Card-329.jpg", "p": "Card-330.jpg"},
   "b": {"name": "Fission-heated Steam", "kind": "Freighter", "mass": 0, "rad": 5, "spec": "ANY", "dome": {"k": "spectral", "spec": "M"}, "prov": {"reactor": ["stationary"]}, "freighter": {"load": 2, "pivots": 0, "factoryOnly": true}},
-  "p": {"name": "Fission GCR", "kind": "Freighter Fleet", "mass": 1, "rad": 6, "prov": {"reactor": ["stationary"]}, "freighter": {"load": 6, "pivots": 0}, "text": "Can liftoff/land on Sites that are less than size 6 without factory-assist.", "future": "EXOPLANET HUNT FUTURE: Req = Claim Sedna. Effect = (Endgame) 12 VP."}},
+  "p": {"name": "Fission GCR", "kind": "Freighter Fleet", "mass": 1, "rad": 6, "prov": {"reactor": ["stationary"]}, "freighter": {"load": 6, "pivots": 0}, "ab": {"landBelow": 6}, "text": "Can liftoff/land on Sites that are less than size 6 without factory-assist.", "future": "EXOPLANET HUNT FUTURE: Req = Claim Sedna. Effect = (Endgame) 12 VP."}},
  {"id": "M1F166", "vassal": "Poodle Steam", "module": "m1", "images": {"b": "Card-331.jpg", "p": "Card-332.jpg"},
-  "b": {"name": "Poodle Steam", "kind": "Freighter", "mass": 0, "rad": 7, "spec": "ANY", "dome": {"k": "spectral", "spec": "S"}, "freighter": {"load": 2, "pivots": 0, "factoryOnly": true}, "text": "RADIOISOTOPE: +2 thrust if its move starts on a Factory."},
+  "b": {"name": "Poodle Steam", "kind": "Freighter", "mass": 0, "rad": 7, "spec": "ANY", "dome": {"k": "spectral", "spec": "S"}, "freighter": {"load": 2, "pivots": 0, "factoryOnly": true}, "ab": {"factoryThrust": 2}, "text": "RADIOISOTOPE: +2 thrust if its move starts on a Factory."},
   "p": {"name": "D-nanotube Dirt Launcher", "kind": "Freighter Fleet", "mass": 0, "rad": 9, "freighter": {"load": 3, "pivots": 0}, "future": "BEANSTALK FUTURE: Req = 3+ Space Elevators built by any player. Effect (Endgame) = +3 VP for each Factory connected to a Space Elevator."}},
  {"id": "M1F167", "vassal": "Z-Pinch D-T / 6Li Fusion", "module": "m1", "images": {"b": "Card-333.jpg", "p": "Card-334.jpg"},
   "b": {"name": "Z-Pinch D-T / 6Li Fusion", "kind": "Freighter", "mass": 5, "rad": 3, "spec": "V", "dome": {"k": "spectral", "spec": "H"}, "prov": {"gen": ["pulsed"], "reactor": ["exotic"]}, "freighter": {"load": 3, "pivots": 1}},
   "p": {"name": "Z-Pinch 3He-D Target Fusion", "kind": "Freighter Fleet", "mass": 2, "rad": 6, "prov": {"gen": ["pulsed"], "reactor": ["exotic"]}, "freighter": {"load": 6, "pivots": 2}, "future": "GOLDEN APPLES FUTURE: Req = Industrialize kreutz sungrazer. Effects = Ignore solar flares, 14 VP."}},
  {"id": "M1F168", "vassal": "Fusion Fragment Sail", "module": "m1", "images": {"b": "Card-335.jpg", "p": "Card-336.jpg"},
-  "b": {"name": "Fusion Fragment Sail", "kind": "Freighter", "mass": 2, "rad": 1, "spec": "V", "dome": {"k": "spectral", "spec": "M"}, "freighter": {"load": 2, "pivots": 1}, "text": "Immune to flares & radiation belts."},
-  "p": {"name": "Antiproton Sail and Harvester", "kind": "Freighter Fleet", "mass": 2, "rad": 9, "freighter": {"load": 6, "pivots": 4}, "text": "+1 net thrust if starting its move on a radiation belt.", "future": "ANTIMATTER FUTURE: Req = Promoted Bernal with S Dirtside. Effects = double isotope refuel, 10 VP."}},
+  "b": {"name": "Fusion Fragment Sail", "kind": "Freighter", "mass": 2, "rad": 1, "spec": "V", "dome": {"k": "spectral", "spec": "M"}, "freighter": {"load": 2, "pivots": 1}, "ab": {"flareImmune": true, "beltImmune": true}, "text": "Immune to flares & radiation belts."},
+  "p": {"name": "Antiproton Sail and Harvester", "kind": "Freighter Fleet", "mass": 2, "rad": 9, "freighter": {"load": 6, "pivots": 4}, "ab": {"beltStartThrust": 1}, "text": "+1 net thrust if starting its move on a radiation belt.", "future": "ANTIMATTER FUTURE: Req = Promoted Bernal with S Dirtside. Effects = double isotope refuel, 10 VP."}},
  {"id": "M1F169", "vassal": "HIIPER Beam Rider", "module": "m1", "images": {"b": "Card-337.jpg", "p": "Card-338.jpg"},
   "b": {"name": "HIIPER Beam Rider", "kind": "Freighter", "mass": 4, "rad": 4, "spec": "V", "dome": {"k": "push"}, "prov": {"gen": ["electric"]}, "freighter": {"load": 4, "pivots": 1}},
-  "p": {"name": "Magnetic Mirror Beam Rider", "kind": "Freighter Fleet", "mass": 3, "rad": 6, "prov": {"gen": ["electric"]}, "freighter": {"load": 5, "pivots": 3}, "text": "Can liftoff/land on Sites that are less than size 6 without factory-assist.", "future": "STAR WISP FUTURE: Req = Promoted Freighter (End game) at either neutrino sunlens (6VP) or EM sunlens = 11VP."}}
+  "p": {"name": "Magnetic Mirror Beam Rider", "kind": "Freighter Fleet", "mass": 3, "rad": 6, "prov": {"gen": ["electric"]}, "freighter": {"load": 5, "pivots": 3}, "ab": {"landBelow": 6}, "text": "Can liftoff/land on Sites that are less than size 6 without factory-assist.", "future": "STAR WISP FUTURE: Req = Promoted Freighter (End game) at either neutrino sunlens (6VP) or EM sunlens = 11VP."}}
 ]
 },
 "crews": [

@@ -62,13 +62,15 @@
       if (!MM.el) return;
       let s = '';
       G.players.forEach((p, pi) => {
-        for (const key of ['rocket', 'out1', 'out2']) {
+        for (const key of ['rocket', 'out1', 'out2', 'freighter']) {
           const st = p.stacks[key];
           if (!st) continue;
           const n = MAP.node(st.node);
           s += key === 'rocket'
             ? '<circle cx="' + n.px + '" cy="' + n.py + '" r="' + (pi === G.current ? 95 : 70) + '" fill="' + S.color(p) + '" stroke="#000" stroke-width="22"/>'
-            : '<rect x="' + (n.px - 50) + '" y="' + (n.py - 50) + '" width="100" height="100" fill="' + S.color(p) + '" stroke="#000" stroke-width="18"/>';
+            : key === 'freighter'
+              ? '<rect x="' + (n.px - 60) + '" y="' + (n.py - 60) + '" width="120" height="120" transform="rotate(45 ' + n.px + ' ' + n.py + ')" fill="' + S.color(p) + '" stroke="#000" stroke-width="18"/>'
+              : '<rect x="' + (n.px - 50) + '" y="' + (n.py - 50) + '" width="100" height="100" fill="' + S.color(p) + '" stroke="#000" stroke-width="18"/>';
         }
       });
       if (G.move) {

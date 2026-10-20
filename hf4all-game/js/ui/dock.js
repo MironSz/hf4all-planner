@@ -134,13 +134,18 @@
       for (const k of S.ownStackKeysAt(p, node)) {
         if (k === 'rocket') continue;
         const s = p.stacks[k];
-        h += '<section class="dock-stack dnd-zone" data-key="' + k + '"><div class="dk-h">' + S.STACK_NAME[k] + ' <span class="muted">here</span></div><div class="thumbs">' +
+        const fl = k === 'freighter' ? S.freighterLoad(p) : null; // Module 1: Load used / limit, no Fuel Strip (1B3)
+        h += '<section class="dock-stack dnd-zone" data-key="' + k + '"><div class="dk-h">' + (fl ? UI.bigCube(S.color(p), 18) + ' Freighter Stack' : S.STACK_NAME[k]) +
+          ' <span class="muted">here' + (fl ? ' · <b data-tip="Load-limit (1B3a): the Mass carried besides the Freighter card, FTs included">Load ' + fl.used + '/' + fl.limit + '</b>' +
+            (fl.factoryOnly ? ' · <span data-tip="Cards can be added only at a Factory (1B3b); taking them out is allowed anywhere">Factory loading only</span>' : '') : '') + '</span></div><div class="thumbs">' +
           s.cards.map((c, i) => { const st = HF.cards.statusAt(p.idx, k, i); return UI.cardThumb(c, { drag: act, status: st, statusOk: st === 'Operational', attrs: 'data-d="card" data-p="' + p.idx + '" data-key="' + k + '" data-i="' + i + '"' }); }).join('') +
           UI.ftChip(p.idx, k, S.stackFts(p, k), act) + UI.ftChip(p.idx, k, S.stackIsoFts(p, k), act, 'isotope') +
           (s.cards.length || S.stackFts(p, k) || S.stackIsoFts(p, k) ? '' : '<span class="muted small">empty</span>') + '</div></section>';
       }
       // Free Outpost slots as drop targets (new Outpost on this Space)
       const free = ['out1', 'out2'].filter(k => !p.stacks[k]);
+      // Module 1: a free Freighter slot is a drop target for the Freighter card, when one of your stacks here holds it (1Ba)
+      if (act && S.hasModule(G, 'm1') && !p.stacks.freighter && S.freighterCardAt(p, node)) h += '<section class="dock-new dnd-zone" data-key="freighter" data-new="1" data-tip="Drop your Freighter card here to create a Freighter Stack on this Space (1Ba): the big cube, no Fuel Strip, Load-limit from the card"><span>' + UI.bigCube(S.color(p), 26) + '</span>New Freighter Stack</section>';
       if (free.length && act) h += '<section class="dock-new dnd-zone" data-key="' + free[0] + '" data-new="1" data-tip="Drop cards or FTs here to leave them in a new ' + S.STACK_NAME[free[0]] + ' on this Space (E6)"><span>＋</span>New outpost</section>';
       // Hand
       h += '<section class="dock-hand" data-d="hand" data-tip="Hand cards (open information). Click to open the Hand tab.">' +
@@ -253,6 +258,10 @@
       if (z.dataset.only === 'ft' && !src.ft) return false;
       if (src.ft && src.grade === 'isotope' && k === 'leo') return false; // gold FTs are not Aquas
       if (z.dataset.fuel && src.ft && p.stacks.rocket && S.stackNode(p, 'rocket') === from) return true;
+      if (k === 'freighter' && !p.stacks.freighter) { // only the Freighter card creates a Freighter Stack (1B2)
+        const c = !src.ft && p.stacks[src.key].cards[src.i];
+        if (!c || c.crew || HF.cards.deckOf(c.id) !== 'freighter') return false;
+      }
       const to = p.stacks[k] ? S.stackNode(p, k) : from;
       return k !== src.key && to === from && !(k === 'leo' && from !== MAP.LEO);
     },

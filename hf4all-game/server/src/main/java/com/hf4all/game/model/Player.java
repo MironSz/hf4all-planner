@@ -35,12 +35,16 @@ public final class Player {
         public Glory(String zone, int vp) { this.zone = zone; this.vp = vp; }
     }
 
-    /** The four stacks of the playmat; rocket and outposts are null when not in play. */
+    /**
+     * The stacks of the playmat; rocket and outposts are null when not in play. {@code freighter} is the
+     * Module 1 Freighter Stack (1B): null in a core game and whenever the player has none.
+     */
     public static final class Stacks {
         public Stack leo = new Stack();
         public Stack rocket;
         public Stack out1;
         public Stack out2;
+        public Stack freighter;
 
         public Stack get(String key) {
             return switch (key) {
@@ -48,6 +52,7 @@ public final class Player {
                 case "rocket" -> rocket;
                 case "out1" -> out1;
                 case "out2" -> out2;
+                case "freighter" -> freighter;
                 default -> throw new IllegalArgumentException("No stack " + key);
             };
         }
@@ -58,6 +63,7 @@ public final class Player {
                 case "rocket" -> rocket = s;
                 case "out1" -> out1 = s;
                 case "out2" -> out2 = s;
+                case "freighter" -> freighter = s;
                 default -> throw new IllegalArgumentException("No stack " + key);
             }
         }

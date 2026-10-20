@@ -2,17 +2,19 @@
  * Game state creation and shared state queries.
  *
  * The whole game is one plain JSON object `G` (saved/undone by snapshot):
- *   G.players[i].stacks = { leo, rocket, out1, out2 }
+ *   G.players[i].stacks = { leo, rocket, out1, out2, freighter }
  *     leo    : { cards, glitch }                      (FTs in LEO are the player's Aquas)
  *     rocket : { node, cards, fts, fuel, glitch }     (fuel = Fuel Strip, see fuelstrip.js)
  *     out1/2 : { node, cards, fts, glitch }
+ *     freighter : { node, cards, fts, isoFts, glitch }  Module 1 Freighter Stack (1B): null in a core game; holds the
+ *                                                       Freighter card, no Fuel Strip, carries up to its Load-limit
  *   G.sites[nodeId] = { claim: playerIdx|null, factory, colony, busted, visited: [playerIdx] }
  */
 (function (HF) {
   'use strict';
 
-  const STACKS = ['leo', 'rocket', 'out1', 'out2'];
-  const STACK_NAME = { leo: 'LEO', rocket: 'Rocket', out1: 'Outpost 1', out2: 'Outpost 2' };
+  const STACKS = ['leo', 'rocket', 'out1', 'out2', 'freighter'];
+  const STACK_NAME = { leo: 'LEO', rocket: 'Rocket', out1: 'Outpost 1', out2: 'Outpost 2', freighter: 'Freighter' };
 
   const S = {
     STACKS, STACK_NAME,
@@ -42,7 +44,7 @@
           crew: pc.crew, face: pc.face, faction: side.faction, privilege: side.privilege, clout: side.clout,
           aquas: 6 + (side.privilege === 'secretaryGeneral' ? 2 : 0),
           hand: [],
-          stacks: { leo: { cards: [{ id: 'crew', crew: pc.crew, face: pc.face, glory: null, uid: i + 1 }], glitch: false }, rocket: null, out1: null, out2: null },
+          stacks: { leo: { cards: [{ id: 'crew', crew: pc.crew, face: pc.face, glory: null, uid: i + 1 }], glitch: false }, rocket: null, out1: null, out2: null, freighter: null },
           glories: [], heroism: []
         });
       });
@@ -105,6 +107,37 @@
       return HF.sum(s.cards, HF.cards.massOf) + (key === 'leo' ? 0 : (s.fts || 0) + (s.isoFts || 0));
     },
 
+    /** Is expansion module `id` ("m1" = Terawatt) in play in this game? */
+    hasModule(G, id) { return !!(G.config && G.config.modules && G.config.modules.includes(id)); },
+
+    /** Does the player have a Freighter card in one of their stacks at `node` (that could become the Freighter Stack, 1B2)? */
+    freighterCardAt(p, node) {
+      return STACKS.some(k => k !== 'freighter' && p.stacks[k] && S.stackNode(p, k) === node &&
+        p.stacks[k].cards.some(c => !c.crew && HF.cards.deckOf(c.id) === 'freighter'));
+    },
+
+    /**
+     * The Freighter Stack's load (1B3a): { card, limit, used, factoryOnly } - the Mass of everything but the
+     * Freighter card itself (cards, blue and gold FTs, 1 each) against the Freighter card's Load-limit - or
+     * null when the stack is not a Freighter Stack. The server enforces the limit; this is for display.
+     */
+    freighterLoad(p, key) {
+      const s = p.stacks[key || 'freighter'];
+      if (!s) return null;
+      const fi = s.cards.findIndex(c => !c.crew && HF.cards.deckOf(c.id) === 'freighter');
+      if (fi < 0) return null;
+      const f = HF.cards.stats(s.cards[fi]).freighter || { load: 0 };
+      let used = (s.fts || 0) + (s.isoFts || 0);
+      s.cards.forEach((c, i) => { if (i !== fi) used += HF.cards.massOf(c); });
+      return { card: fi, limit: f.load, used, factoryOnly: !!f.factoryOnly, pivots: f.pivots || 0 };
+    },
+
+    /** A Freighter Stack has a minimum Mass of 1 (1Bb, F2a); other stacks show their cargo Mass. */
+    stackMass(p, key) {
+      const m = S.cargoMass(p, key);
+      return key === 'freighter' ? Math.max(1, m) : m;
+    },
+
     /** Recompute the Rocket's Dry Mass chit after cargo changed (F2b). */
     syncRocketDry(p) {
       const r = p.stacks.rocket;
@@ -135,7 +168,7 @@
 
     /** E2e: an empty non-LEO stack loses its Figure. */
     cleanupStacks(G, p) {
-      for (const k of ['rocket', 'out1', 'out2']) {
+      for (const k of ['rocket', 'out1', 'out2', 'freighter']) {
         if (p.stacks[k] && S.stackIsEmpty(p, k)) {
           HF.log(G, p.name + "'s " + STACK_NAME[k] + ' is empty and leaves the map.', { player: p.idx });
           p.stacks[k] = null;

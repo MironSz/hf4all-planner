@@ -185,8 +185,13 @@ public final class Actions {
         String node = StateOps.stackNode(p, from);
         if (p.stacks.get(to) == null) {
             check(!to.equals("leo"), "LEO always exists.");
+            if (to.equals(FreighterStack.KEY)) {
+                // 1Ba: a Freighter Stack is created by moving the Freighter card into the empty Freighter slot.
+                check(cardIdxs != null && cardIdxs.stream().anyMatch(i -> i != null && i >= 0 && i < src.cards.size() && FreighterStack.isFreighterCard(src.cards.get(i))),
+                        "A Freighter Stack must contain your Freighter card (1B2): transfer the Freighter card into it.");
+            }
             p.stacks.set(to, Stack.at(node));
-            Dice.log(g, p.name + " creates a new " + STACK_NAME.get(to) + " at " + map().name(node) + ".");
+            Dice.log(g, p.name + " creates a new " + STACK_NAME.get(to) + (to.equals(FreighterStack.KEY) ? " Stack" : "") + " at " + map().name(node) + ".");
         }
         Stack dst = p.stacks.get(to);
         check(node.equals(StateOps.stackNode(p, to)), "Stacks must be Colocated for cargo transfer.");
@@ -196,6 +201,15 @@ public final class Actions {
         check(fts <= StateOps.stackFts(p, from), "Not enough FTs.");
         check(isoFts >= 0 && isoFts <= StateOps.stackIsoFts(p, from), "Not enough isotope FTs.");
         check(isoFts == 0 || !to.equals("leo"), "Isotope FTs cannot be kept in LEO: its FTs are Aquas, which are water (F4, G1).");
+        if (to.equals(FreighterStack.KEY) || from.equals(FreighterStack.KEY)) {
+            List<CardInst> intent = new ArrayList<>();
+            for (int i : idxs) if (i >= 0 && i < src.cards.size()) intent.add(src.cards.get(i));
+            if (to.equals(FreighterStack.KEY)) {
+                FreighterStack.checkFactoryLoading(g, dst.cards, intent, node); // 1B3b
+                FreighterStack.checkLoad(dst, intent, fts, isoFts);             // 1B3a
+            }
+            if (from.equals(FreighterStack.KEY)) FreighterStack.checkCanRelease(p, src, intent, fts, isoFts, 0); // 1B2
+        }
         if (src.glitch || dst.glitch) {
             glitchRoll(g, p.idx, from, STACK_NAME.get(from));
             if (p.stacks.get(to) != null) glitchRoll(g, p.idx, to, STACK_NAME.get(to));
@@ -516,6 +530,41 @@ public final class Actions {
         p.stacks.set(outKey, r);
         if (p.stacks.rocket != null) StateOps.syncRocketDry(p);
         Dice.log(g, p.name + " swaps Rocket and " + STACK_NAME.get(outKey) + ".");
+        StateOps.cleanupStacks(g, p);
+    }
+
+    /** The slots of the playmat whose stacks may be swapped (G1e): the Rocket, the Outposts and, with Module 1, the Freighter Stack. */
+    public static final List<String> SWAP_SLOTS = List.of("rocket", "out1", "out2", FreighterStack.KEY);
+
+    /**
+     * G1e with the Freighter Stack (1Ba): exchange any two of your Rocket, Outpost and Freighter slots
+     * ({@code a} and {@code b}; one may be empty, then the stack just moves). A stack becomes the
+     * Freighter Stack only if it holds your Freighter card (1B2) and its Cargo fits the Load-limit (1B3a);
+     * a stack leaving the Rocket slot flushes its Fuel as in {@link #swapRocket}, one entering it gets its
+     * Dry Mass from its Cargo. The Freighter Stack has no Fuel Strip.
+     */
+    public static void swapStacks(GameState g, String a, String b) {
+        requireFree(g);
+        Player p = me(g);
+        check(SWAP_SLOTS.contains(a) && SWAP_SLOTS.contains(b) && !a.equals(b), "Pick two different slots among the Rocket, Outposts and Freighter Stack.");
+        Stack x = p.stacks.get(a), y = p.stacks.get(b);
+        check(x != null || y != null, "Nothing to swap.");
+        for (String[] slot : new String[][]{{a, "y"}, {b, "x"}}) {
+            Stack incoming = slot[1].equals("y") ? y : x; // what the slot receives
+            if (!slot[0].equals(FreighterStack.KEY) || incoming == null) continue;
+            check(FreighterStack.holdsCard(incoming), "Only a stack holding your Freighter card can become the Freighter Stack (1B2).");
+            check(FreighterStack.load(incoming) <= FreighterStack.loadLimit(incoming.cards),
+                    "Load limit exceeded: that stack carries " + FreighterStack.load(incoming) + " Mass, the Freighter " + FreighterStack.loadLimit(incoming.cards) + " (1B3a).");
+        }
+        for (Stack s : new Stack[]{x, y}) {
+            if (s == null) continue;
+            if (s == p.stacks.rocket && s.fuel != null && FuelTrack.fuelSteps(s.fuel) > 0) Dice.log(g, "Fuel left on the Fuel Strip is flushed (convert it to FTs first to keep it).");
+            s.fuel = null;
+        }
+        p.stacks.set(a, y);
+        p.stacks.set(b, x);
+        if (p.stacks.rocket != null) StateOps.syncRocketDry(p);
+        Dice.log(g, p.name + " swaps " + STACK_NAME.get(a) + " and " + STACK_NAME.get(b) + ".");
         StateOps.cleanupStacks(g, p);
     }
 

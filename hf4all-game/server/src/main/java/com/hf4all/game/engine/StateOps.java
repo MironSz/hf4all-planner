@@ -22,8 +22,9 @@ public final class StateOps {
 
     private StateOps() {}
 
-    public static final List<String> STACKS = List.of("leo", "rocket", "out1", "out2");
-    public static final Map<String, String> STACK_NAME = Map.of("leo", "LEO", "rocket", "Rocket", "out1", "Outpost 1", "out2", "Outpost 2");
+    /** The playmat's stacks; "freighter" is the Module 1 Freighter Stack (1B), null unless the player has one. */
+    public static final List<String> STACKS = List.of("leo", "rocket", "out1", "out2", FreighterStack.KEY);
+    public static final Map<String, String> STACK_NAME = Map.of("leo", "LEO", "rocket", "Rocket", "out1", "Outpost 1", "out2", "Outpost 2", FreighterStack.KEY, "Freighter");
 
     static GameData data() { return GameData.get(); }
     static GameMap map() { return GameData.get().map; }
@@ -228,6 +229,7 @@ public final class StateOps {
                 p.stacks.set(k, null);
             }
         }
+        FreighterStack.dissolve(g, p); // 1B2: no Freighter card, no Freighter Stack
     }
 
     /** The player controlling a Crew card (a Crew in an opponent's stack stays its owner's, N3d). */

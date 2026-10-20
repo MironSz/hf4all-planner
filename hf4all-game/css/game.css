@@ -741,6 +741,11 @@ body.gfx i.aqua { background: url("../assets/gfx/aqua-bead.png") center / 118% n
 .pm-foot a { color: var(--accent2); cursor: pointer; text-decoration: underline dotted; }
 .pm-piece.rocket { height: 36px; }
 .pm-piece.out1, .pm-piece.out2 { height: 24px; border-radius: 4px; }
+.pm-piece.freighter { display: inline-flex; align-items: center; height: 30px; }
+.pm-load { background: rgba(0, 0, 0, .35); border-radius: 999px; padding: 2px 9px; font-size: 12px; white-space: nowrap; }
+.pm-load.full { color: #ffd34d; }
+.dock-new .big-cube-svg { display: block; }
+.dk-h .big-cube-svg { vertical-align: -4px; }
 .pm-beads { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 1px; background: rgba(0, 0, 0, .35); border-radius: 999px; padding: 2px 8px 2px 4px; }
 .pm-beads.dnd-ft { cursor: grab; }
 .pm-beads img { width: 16px; height: 16px; user-select: none; }

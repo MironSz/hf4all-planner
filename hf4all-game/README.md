@@ -61,7 +61,7 @@ the note says so. The server builds them (`server/.../engine/Scenarios.java`) an
 
 | Group | Scenarios |
 |---|---|
-| Operations | income; research auction with a tie (equal Aquas, the initiator picks); free market (Hand card / Black-Side card in LEO); boost with a radiator orientation (Launch Fees); site refuel - ISRU or an opponent's Factory with permission; Air-Eater refuel with FINAO or the Hazard Roll; raygun prospect of several Sites with the Nanites re-roll; prospecting Luna with the 1st Player's permission; industrialize choosing a robonaut and a refinery; ET production at your own or an opponent's Factory; delivery; Mine Revival (Termite Nest, a card Operation); industrializing as a free action (Solid Flame JELLYBOTS); Module 1 Promotion at your own or an opponent's Colony; Module 1 GW thruster with isotope refuel, loading gold Fuel and a GW afterburn |
+| Operations | income; research auction with a tie (equal Aquas, the initiator picks); free market (Hand card / Black-Side card in LEO); boost with a radiator orientation (Launch Fees); site refuel - ISRU or an opponent's Factory with permission; Air-Eater refuel with FINAO or the Hazard Roll; raygun prospect of several Sites with the Nanites re-roll; prospecting Luna with the 1st Player's permission; industrialize choosing a robonaut and a refinery; ET production at your own or an opponent's Factory; delivery; Mine Revival (Termite Nest, a card Operation); industrializing as a free action (Solid Flame JELLYBOTS); Module 1 Promotion at your own or an opponent's Colony; Module 1 GW thruster with isotope refuel, loading gold Fuel and a GW afterburn; Module 1 Freighter Stack (ET production into a new Freighter Stack, the Load Limit) |
 | Movement | the engine builder with a support choice; aerobrake Hazard with FINAO or a loaded roll of 1 (the Rocket explodes); a radiation belt roll that fries weak cards; liftoff with an opponent's Factory (permission + Hazard Roll); a factory-assisted liftoff from a high-gravity Site (Psyche: Hazard Roll, the crash Hazard next to it ignored); an acetylene rocketplane liftoff from the Venus Aerostat-Xity to Low Venus Orbit (the rulebook example); a negotiated Powersat push |
 | Free actions | fuel and cargo (load, FT ↔ fuel, jettison, light radiator, swap); take a glory chit; build a colony; claim jump and Murder/Suicide (Bo, Felonious); glitch repair (Clara); dirt refuel; Mooncable; heroism vote; discarding your Factory / Claim |
 | Year end & events | the end of the Sunspot Cycle (a Seniority Disk goes, the 1st Player starts the year - the 1st Player does not change in the core game); Glitch event tie; pad explosion ties (Clara, then Amelia, choose the lost card); budget cuts; solar flare; Anarchy; the Kreutz sungrazer melting; the end of the game |
@@ -145,6 +145,10 @@ Tests: `mvn test` in `server/`:
   Fuel <-> FT, mass), fuel mixing, the iso-standard, isotope factory refuel, the additive refuel
   count, the GW afterburn "+X" and its Oberth bonus, no movement-modifying supports, TW Synodic
   Comets, Colliding FRC's two reactors;
+- **Module 1 Freighter Stack** (`FreighterStackTest`): creation by transfer / ET production / stack swap, dissolution when the
+  Freighter card leaves (Cargo to an Outpost), no Fuel and minimum Mass 1, the Load Limit (cards, blue and gold FTs, the Freighter
+  card excluded, the Purple-Side's larger limit), Factory loading only, ANY Freighters not sellable, on-board nuclear supports,
+  unpromoted decommission, deals into the stack;
 - **acetylene rocketplane** (`RocketplaneTest`): the price (2 x the Wet Mass before the
   afterburn), FTs burnt not loaded, Outposts paying before the craft's cargo, too few FTs,
   no rocketplane from an airless Site.
@@ -222,7 +226,8 @@ hf4all-game/
                         GameMap = the planner's SolarMap + game overlay (zones, site flags, routes)
       model/            the game state, field for field the JSON the client renders
       engine/           the rules: FuelTrack (on the planner's FuelStrip), Dice (mulberry32),
-                        Cards (J), Isotope (Module 1 iso-standard), StateOps, Actions (G), Movement (H, Fraction fuel),
+                        Cards (J), Isotope (Module 1 iso-standard), FreighterStack (Module 1 Freighter Stack, 1B),
+                        StateOps, Actions (G), Movement (H, Fraction fuel),
                         Operations (I), Events (D, K, M), Negotiation (N), DemoFactory,
                         Scenarios (the demo scenarios, with loaded dice)
       api/              Rpc (commands and queries by name), ViewModel, GameService
@@ -335,7 +340,7 @@ Spacecraft can never stop on them and the drawn path follows the printed curves.
      thrust is in the caption under it, the dock and the movement HUD); the LEO slot with Aquas beads and glory
      chits, the Rocket, Outpost 1 and Outpost 2 slots with their cards cascading as real
      stacks, and the Hand. Drag cards and FT beads between stacks on the same Space (cargo
-     transfer, free action), onto an empty slot to create it, onto the Fuel Strip to load
+     transfer, free action), onto an empty slot to create it (a Freighter slot, with Module 1: the Freighter card only), onto the Fuel Strip to load
      fuel, or a stack card onto the Hand to decommission it; drag a Hand card onto LEO to
      boost it, onto *Sell* (Free Market) or *Discard*; click a Hand card for Boost / Sell /
      Discard / both sides; click FT beads to jettison them. Hovering a card shows it large
@@ -602,7 +607,31 @@ card and re-enters play Black-Side up. Hook left for Module 2: the Lab (a promot
   generator plus two *different* reactor supports (`req.reactors`; the engine builder shows two reactor slots,
   keys `k:reactor` and `k:reactor2`).
 
-Not yet: Freighter movement, Mobile Factories and Futures.
+**The Freighter Stack** (1B, `engine/FreighterStack.java`, stack key `freighter` in `Player.Stacks`, null in a core game and whenever the
+player has none): a Spacecraft stack shown on the map by the player's *big cube* (larger than the Factory cubes) and in the Freighter
+slot of the playmat (the printed slot of `LEO_outposts_freighter.png`, `data/playmat.js`). It must hold the player's Freighter card (1B2).
+- *Creation* (1Ba): cargo transfer (drag the Freighter card onto the empty slot, or the dock's *New Freighter Stack* target), ET
+  production (target *new Freighter Stack* at the Factory, any Factory for a Spectral Type ANY Freighter, 1B1a), or stack swapping
+  (`actions.swapStacks(a, b)`: any two of Rocket / Outposts / Freighter; the stack entering the Freighter slot must hold the Freighter
+  card and fit its Load-limit; a stack leaving the Rocket slot flushes its Fuel as in G1e).
+- *Dissolution*: with no Freighter card the cube returns to the Reserves (`StateOps.cleanupStacks` -> `FreighterStack.dissolve`) and
+  the remaining Cargo becomes an Outpost (E6) when a slot is free, else it is decommissioned. A voluntary transfer that would lose
+  Cargo that way is refused. Decommissioning the (unpromoted) Freighter card: cube to Reserves, card to the Hand, Cargo as above (1B7b);
+  a promoted Freighter's decommission (1B7a, replacing a small cube) is a later part.
+- *No Fuel Strip* (`fuel` stays null), minimum Mass 1 (`FreighterStack.mass`); the Freighter Stack is a stack like the others for
+  Glitches (Glitch event candidates, Glitch Rolls), flares, hazards and Murder/Suicide.
+- *Load Limit* (1Bc, 1B3a): the Mass of the cards and FTs (blue and gold, 1 each) carried, not the Freighter card, at most the card's
+  `load` (Black or Purple side as it lies). Checked at every way cargo enters the stack: cargo transfer, ET production, site refuel
+  FTs, deals (`giveStackItems`), stack swap, and a promotion that would make a carried card heavier.
+- *Factory loading only* (1B3b): a Freighter card with `factoryOnly` takes cards into its stack only at a Factory (any player's);
+  removing cards and FTs are not restricted (`FreighterStack.loadingPlace`, with a marked Module 2 hook for Anchored Bernals).
+- A Freighter Stack cannot be handed over whole in a deal, and a deal cannot create one.
+- Freighter cards with `prov` (Rotary Dirt Launcher, Fission-heated Steam, Z-Pinch, HIIPER Beam Rider) are generator / reactor
+  supports in the same stack (1B5), and can be decommissioned to support industrialization (I7).
+- Card abilities (`ab` keys in `data/cards.js`, used by the Freighter's movement, not yet applied there): `solarLimit`, `factoryThrust`,
+  `beltStartThrust`, `landBelow`; Fusion Fragment Sail's `flareImmune` / `beltImmune` already work.
+
+Not yet: Freighter movement (the Freighter is not in `Movement.CRAFT`), Mobile Factories and Futures.
 
 ---
 

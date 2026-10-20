@@ -78,7 +78,8 @@ class Module1CardsTest {
         assertEquals(CardDb.DECKS, List.copyOf(core.decks.keySet()));
         assertEquals(CardDb.DECKS, StateOps.patentDecks(core));
         assertFalse(Json.write(core).contains("\"gw\""));
-        assertFalse(Json.write(core).contains("\"freighter\""));
+        assertNull(core.decks.get("freighter"));
+        for (var pl : core.players) assertNull(pl.stacks.freighter); // the Freighter slot (1B) is null in a core game
         // The module decks are shuffled after the core ones: a module never changes how the core decks fall.
         GameState m1 = m1();
         for (String d : CardDb.DECKS) assertEquals(core.decks.get(d), m1.decks.get(d), d);

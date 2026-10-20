@@ -78,7 +78,7 @@
             (iso ? UI.goldBead() + ' isotope FTs <input type="number" class="ng-iso" min="0" max="' + iso + '" value="0"> <span class="muted small">of ' + iso + '</span> · ' : '') +
             'into <select class="ng-to">' + targets.map(t => '<option value="' + t.key + '">' + esc(b.name) + '’s ' + esc(t.label) + '</option>').join('') + '</select> ' +
             '<button class="btn sm primary" data-ng="cargo"' + (targets.length ? dis : ' disabled') + '>Give ▸</button></div>';
-          if (st.key !== 'leo') {
+          if (st.key !== 'leo' && st.key !== 'freighter') { // a Freighter Stack is not handed over whole: its cards and FTs go one by one
             const free = N.freeSlots(g, st.b);
             const hasPromoted = s.cards.some(c => c.side === 'p'); // 1A5d
             h += '<div class="ng-line ng-whole">Hand over the whole ' + S.STACK_NAME[st.key] + ' at ' + esc(MAP.name(node)) + ' (its Figure changes colour) as ' +

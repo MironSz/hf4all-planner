@@ -23,7 +23,7 @@
   const cmds = (prefix, names) => Object.fromEntries(names.map(n => [n, cmd(prefix + '.' + n)]));
 
   HF.actions = Object.assign(cmds('actions', ['transfer', 'loadFuel', 'ftToFuel', 'fuelToFt', 'jettisonFuel', 'jettisonFts',
-    'voluntaryDecommission', 'radiatorToLight', 'phileasFogg', 'dirtRefuel', 'mooncable', 'swapRocket', 'buildColony', 'claimJump',
+    'voluntaryDecommission', 'radiatorToLight', 'phileasFogg', 'dirtRefuel', 'mooncable', 'swapRocket', 'swapStacks', 'buildColony', 'claimJump',
     'loadGlory', 'glitchRepair', 'murder', 'discardHand', 'discardFactory', 'discardClaim']), {
     dirtRefuelInfo: () => V().dirtRefuel || { ok: false, reason: 'Not available.' },
     murderOptions: () => V().murderOptions || [],
@@ -100,7 +100,7 @@
       const out = [];
       for (const k of S.STACKS) {
         if (b.stacks[k] && S.stackNode(b, k) === node) out.push({ key: k, label: S.STACK_NAME[k], exists: true });
-        else if (!b.stacks[k] && k !== 'leo') out.push({ key: k, label: 'new ' + S.STACK_NAME[k] + ' here', exists: false });
+        else if (!b.stacks[k] && k !== 'leo' && k !== 'freighter') out.push({ key: k, label: 'new ' + S.STACK_NAME[k] + ' here', exists: false });
       }
       return out;
     },

@@ -224,6 +224,34 @@ public final class Scenarios {
                     need(ab.ok && Integer.valueOf(3).equals(ab.afterburnGain), "GW afterburn +3");
                 });
 
+        add("m1-freighter", "Operations", "Module 1: the Freighter Stack (1B)",
+                "A Module 1 game. Amelia stands on her own Factory on Nereus with a Poodle Steam Freighter card in her Hand and an Outpost there holding two cards and 3 FTs. ET production ▸ the Freighter card ▸ 'new Freighter Stack' (one click; Poodle Steam has Load-limit 2, Factory loading only). Then drag the Outpost's cards and FTs into the Freighter Stack on the playmat or in the dock: Mass 2 fits, a third unit does not (Load Limit, 1B3a). Clara's promoted Freighter Stack on Luna (the big cube on the map) carries 5 of its 6 Mass.",
+                () -> {
+                    GameState g = DemoFactory.build();
+                    module1(g);
+                    StateOps.site(g, NEREUS).factory = true;
+                    Player a = pl(g, AMELIA);
+                    a.hand.add("M1F166");
+                    for (List<String> deck : g.decks.values()) deck.remove("M1F166");
+                    Stack out = Stack.at(NEREUS);
+                    out.cards.addAll(List.of(card(g, "CG104", "b"), card(g, "CB059", "b")));
+                    out.fts = 3;
+                    a.stacks.out1 = out;
+                    // Clara: a promoted Fission GCR (Load-limit 6) with 5 Mass of Cargo, on her Luna Factory.
+                    Stack fr = Stack.at(LUNA);
+                    fr.cards.addAll(List.of(card(g, "M1F165", "p"), card(g, "CG111", "b"), card(g, "CX081", "b"), card(g, "CB065", "b")));
+                    fr.fts = 2;
+                    pl(g, CLARA).stacks.freighter = fr;
+                    return g;
+                },
+                g -> {
+                    Player a = pl(g, AMELIA), c = pl(g, CLARA);
+                    need(a.stacks.freighter == null && a.hand.contains("M1F166"), "a Freighter card in the Hand");
+                    need(Operations.etOptions(g).stream().anyMatch(o -> o.node.equals(NEREUS) && o.cards.stream().anyMatch(x -> x.cid.equals("M1F166"))), "ET production of the Freighter at Nereus");
+                    need(c.stacks.freighter != null && FreighterStack.load(c.stacks.freighter) == 5 && FreighterStack.loadLimit(c.stacks.freighter.cards) == 6, "Clara's Freighter Stack near its Load-limit");
+                    need(a.stacks.out1 != null && NEREUS.equals(a.stacks.out1.node), "cargo at the Factory");
+                });
+
         /* ------------------------------------------------------------ Movement (H) */
         add("mv-engine", "Movement", "Engine builder: choose the supports (J1c)",
                 "Amelia's Rocket has thrusters needing reactors and generators. Move ▸ Construct new engine: the Ablative Plate can fire with two different reactors.",

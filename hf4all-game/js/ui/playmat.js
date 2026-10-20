@@ -1,8 +1,8 @@
 /*
  * The playmat: a full-screen "as on the table" view of one player's mat - the
  * original Fuel Strip (the planner's rulebook cut-out, UI.fuelStrip) with the Dry /
- * Wet Mass chits, the four stack slots (LEO with its Aquas and glories, Rocket,
- * Outpost 1, Outpost 2) and the Hand, all with the original graphics when
+ * Wet Mass chits, the stack slots (LEO with its Aquas and glories, Rocket, with Module 1 the
+ * Freighter Stack - big cube, Load used / limit, no Fuel Strip -, Outpost 1, Outpost 2) and the Hand, all with the original graphics when
  * assets/gfx is present (drawn fallbacks otherwise).
  *
  * Cards and FT beads are dragged between Colocated stacks (G1 cargo transfer, via
@@ -66,7 +66,7 @@
           mine ? 'Resolve the pending decision first.' : 'Viewing ' + esc(p.name) + '’s mat (open information) - only the active player can act.') + '</div>' +
         '<button class="btn sm" data-pm="close" data-tip="Back to the map (P / Esc)">✕ Map</button></div>' +
         '<div class="pm-top">' + PM.strip(G, p, dnd) + PM.info(G, p, mine, dnd) + '</div>' +
-        '<div class="pm-slots">' + ['leo', 'rocket', 'out1', 'out2'].map(k => PM.slot(G, p, k, dnd)).join('') + PM.handSlot(G, p, dnd) + '</div>';
+        '<div class="pm-slots">' + (S.hasModule(G, 'm1') ? ['leo', 'rocket', 'freighter', 'out1', 'out2'] : ['leo', 'rocket', 'out1', 'out2']).map(k => PM.slot(G, p, k, dnd)).join('') + PM.handSlot(G, p, dnd) + '</div>';
       if (keep) el.querySelector('.pm-preview').innerHTML = keep;
     },
 
@@ -110,6 +110,9 @@
           [['load', 'Load fuel…'], ['ft2fuel', 'FT → Fuel…'], ['fuel2ft', 'Fuel → FT…'], ['jettison', 'Jettison…'], ['fogg', 'Phileas Fogg…'], ['swap', 'Swap…']]
             .map(([f, l]) => '<button class="btn xs" data-pm="fuel" data-f="' + f + '">' + l + '</button>').join('') + '</div></div>';
       }
+      if (mine && !r && dnd && S.hasModule(G, 'm1')) {
+        h += '<div class="pm-sec"><div class="pm-sec-h">Stacks (G1e)</div><div class="pm-btns"><button class="btn xs" data-pm="fuel" data-f="swap" data-tip="Exchange two of your Rocket, Outpost and Freighter slots">Swap stacks…</button></div></div>';
+      }
       h += '<div class="pm-preview"><div class="muted small">Point at a card to see it here.</div></div></aside>';
       return h;
     },
@@ -135,7 +138,7 @@
     /** Slot background (the printed playmat slot); `extra` goes on top of it in its own coordinates. */
     slotBg(key, empty, extra) {
       const D = PM_DATA();
-      if (!UI.gfx.on() || !D) return '<div class="slot-bg plain' + (empty ? ' empty' : '') + '" style="aspect-ratio:338/517"><b>' + (key === 'hand' ? 'HAND' : S.STACK_NAME[key].toUpperCase()) + '</b></div>';
+      if (!UI.gfx.on() || !D || !D.slots[key]) return '<div class="slot-bg plain' + (empty ? ' empty' : '') + '" style="aspect-ratio:338/517"><b>' + (key === 'hand' ? 'HAND' : key === 'freighter' ? 'FREIGHTER STACK' : S.STACK_NAME[key].toUpperCase()) + '</b></div>';
       const sd = D.slots[key];
       return '<div class="slot-bg" style="aspect-ratio:' + sd.w + '/' + sd.ih + '">' +
         '<img class="' + (empty ? 'empty' : '') + '" src="assets/gfx/' + sd.img + '" alt="" draggable="false" style="width:' + pct(sd.iw / sd.w) + ';left:' + pct(-sd.x / sd.w) + '">' + (extra || '') + '</div>';
@@ -144,7 +147,7 @@
     /** Grid cell style for a slot: title space and card column width (fractions of the slot width). */
     slotGeom(key) {
       const D = PM_DATA();
-      const sd = D && UI.gfx.on() ? D.slots[key] : { w: 338, card: 338, top: 70 };
+      const sd = D && UI.gfx.on() && D.slots[key] ? D.slots[key] : { w: 338, card: 338, top: 70 };
       return { pad: pct((sd.top || 70) / sd.w), body: pct(sd.card / sd.w), flex: sd.w };
     },
 
@@ -194,10 +197,15 @@
       if (s) {
         const sv = HF.cards.stackViewAt(p.idx, k);
         body = s.cards.map((c, i) => PM.cardHtml(G, p, c, k, i, dnd)).join('');
-        const piece = k === 'leo' ? null : UI.gfx.piece(k === 'rocket' ? 'rocket' : k, p);
-        foot = (piece ? '<img class="pm-piece ' + k + '" src="' + piece + '" alt="">' : '') +
+        const piece = k === 'leo' || k === 'freighter' ? null : UI.gfx.piece(k === 'rocket' ? 'rocket' : k, p);
+        // The Freighter Stack (Module 1, 1B): the big cube, the Load used / limit (1B3a) and the Mass (at least 1) - no Fuel Strip.
+        const fl = k === 'freighter' ? S.freighterLoad(p) : null;
+        foot = (piece ? '<img class="pm-piece ' + k + '" src="' + piece + '" alt="">' : '') + (k === 'freighter' ? '<span class="pm-piece freighter">' + UI.bigCube(S.color(p), 30) + '</span>' : '') +
           '<span>' + (k === 'leo' ? 'Low Earth Orbit' : 'at <a data-pm="goto" data-node="' + node + '">' + esc(MAP.name(node)) + '</a>') + '</span>' +
-          '<span class="muted small">mass ' + S.cargoMass(p, k) + ' · ❄' + sv.therms + '</span>' + (s.glitch ? '<span class="glitch">GLITCH</span>' : '') +
+          (fl ? '<span class="pm-load' + (fl.used >= fl.limit ? ' full' : '') + '" data-tip="' + esc('Load-limit (1B3a): the Mass of the cards and FTs carried, not counting the Freighter card itself. ' +
+              (fl.factoryOnly ? 'Factory loading only: cards can be added only at a Factory (1B3b); taking them out is allowed anywhere.' : 'This Freighter can be loaded anywhere.')) + '">Load <b>' + fl.used + '/' + fl.limit + '</b>' + (fl.factoryOnly ? ' · Factory loading only' : '') + '</span>' +
+            '<span class="muted small" data-tip="A Freighter Stack tracks no Fuel; minimum Mass 1 (1Bb, F2a)">mass ' + S.stackMass(p, k) + ' · ❄' + sv.therms + '</span>'
+            : '<span class="muted small">mass ' + S.cargoMass(p, k) + ' · ❄' + sv.therms + '</span>') + (s.glitch ? '<span class="glitch">GLITCH</span>' : '') +
           (k !== 'leo' ? PM.beads(p, k, s.fts || 0, dnd) + PM.beads(p, k, s.isoFts || 0, dnd, 'isotope') : '');
         if (k === 'leo') {
           const D = PM_DATA();
@@ -213,8 +221,8 @@
           }
         }
       } else {
-        body = '<div class="pm-empty">' + (dnd ? 'Not in play - drag cards here to create it' : 'Not in play') + '</div>';
-        foot = '<span class="muted small">no ' + S.STACK_NAME[k] + '</span>';
+        body = '<div class="pm-empty">' + (dnd ? (k === 'freighter' ? 'No Freighter Stack - drag your Freighter card here from a stack on the same Space to create it (1Ba)' : 'Not in play - drag cards here to create it') : 'Not in play') + '</div>';
+        foot = '<span class="muted small">no ' + (k === 'freighter' ? 'Freighter Stack' : S.STACK_NAME[k]) + '</span>';
       }
       const n = s ? s.cards.length : 0;
       return '<section class="pm-slot' + (dnd ? ' dnd-zone' : '') + (s ? '' : ' off') + '" data-key="' + k + '"' + (s ? '' : ' data-new="1"') +

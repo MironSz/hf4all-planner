@@ -66,5 +66,22 @@
     }
   };
 
+  /**
+   * The Freighter Figure (Module 1, 1B2): the player's big wooden cube (12 mm, larger than the Factory
+   * cubes) as an isometric drawing in the player's colour, centred on the origin, 52 x 56 units.
+   */
+  UI.bigCubeInner = function (col) {
+    const top = '0,-26 26,-13 0,0 -26,-13', left = '-26,-13 0,0 0,30 -26,17', right = '0,0 26,-13 26,17 0,30';
+    return '<g class="big-cube" stroke="#111" stroke-width="3" stroke-linejoin="round">' +
+      '<polygon points="' + left + '" fill="' + col + '"/><polygon points="' + right + '" fill="' + col + '"/><polygon points="' + top + '" fill="' + col + '"/>' +
+      '<polygon points="' + left + '" fill="#000" opacity=".12" stroke="none"/><polygon points="' + right + '" fill="#000" opacity=".34" stroke="none"/>' +
+      '<polygon points="' + top + '" fill="#fff" opacity=".3" stroke="none"/></g>';
+  };
+
+  /** The big cube as a small inline <svg> of the given pixel height. */
+  UI.bigCube = function (col, px) {
+    return '<svg class="big-cube-svg" viewBox="-30 -30 60 64" height="' + (px || 32) + '" width="' + Math.round((px || 32) * 60 / 64) + '" aria-hidden="true">' + UI.bigCubeInner(col) + '</svg>';
+  };
+
   UI.gfx = Gfx;
 })(window.HF = window.HF || {});

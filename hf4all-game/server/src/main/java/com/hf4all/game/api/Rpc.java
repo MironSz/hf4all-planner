@@ -114,6 +114,7 @@ public final class Rpc {
         cmd("actions.dirtRefuel", (g, a) -> { Actions.dirtRefuel(g, a.integer(0, 0)); return null; });
         cmd("actions.mooncable", (g, a) -> { Actions.mooncable(g); return null; });
         cmd("actions.swapRocket", (g, a) -> { Actions.swapRocket(g, a.str(0)); return null; });
+        cmd("actions.swapStacks", (g, a) -> { Actions.swapStacks(g, a.str(0), a.str(1)); return null; });
         cmd("actions.buildColony", (g, a) -> { Actions.buildColony(g); return null; });
         cmd("actions.claimJump", (g, a) -> { Actions.claimJump(g); return null; });
         cmd("actions.loadGlory", (g, a) -> { Actions.loadGlory(g); return null; });

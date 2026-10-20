@@ -327,7 +327,7 @@
         if (site.busted) put(id, { k: 'busted', site });
       }
       G.players.forEach((p, pi) => {
-        for (const k of ['rocket', 'out1', 'out2']) {
+        for (const k of ['rocket', 'out1', 'out2', 'freighter']) {
           const st = p.stacks[k];
           if (st) put(st.node, { pi, k, st });
         }
@@ -352,9 +352,16 @@
           const col = colorOf(it.pi);
           const cur = it.pi === G.current ? ' current' : '';
           const p = G.players[it.pi];
-          const tip = esc(p.name + ' - ' + S.STACK_NAME[it.k] + ': ' + it.st.cards.map(cc => HF.cards.stats(cc).name).join(', ') + (it.st.fts ? ' + ' + it.st.fts + ' FT' : '') + (it.st.isoFts ? ' + ' + it.st.isoFts + ' isotope FT' : '') + (it.st.glitch ? ' [GLITCH]' : ''));
+          const fl = it.k === 'freighter' ? S.freighterLoad(p) : null;
+          const tip = esc(p.name + ' - ' + (fl ? 'Freighter Stack (big cube, Load ' + fl.used + '/' + fl.limit + ')' : S.STACK_NAME[it.k]) + ': ' + it.st.cards.map(cc => HF.cards.stats(cc).name).join(', ') + (it.st.fts ? ' + ' + it.st.fts + ' FT' : '') + (it.st.isoFts ? ' + ' + it.st.isoFts + ' isotope FT' : '') + (it.st.glitch ? ' [GLITCH]' : ''));
           const ini = esc((p.name.trim()[0] || '?').toUpperCase());
           const badge = (bx, by) => '<circle cx="' + bx + '" cy="' + by + '" r="11" fill="' + col + '" stroke="#111" stroke-width="3"/><text x="' + bx + '" y="' + (by + 6) + '" class="fig-ini sm">' + ini + '</text>';
+          if (it.k === 'freighter') {
+            // The big cube (1B2): larger than the Factory cubes, in the player's colour, drawn the same with or without the original graphics.
+            f += '<g class="fig freighter' + cur + '" transform="translate(' + x.toFixed(1) + ',' + (y - 2).toFixed(1) + ') scale(' + (1.05 * B.figScale()).toFixed(3) + ')" data-tip="' + tip + '" data-node="' + id + '">' +
+              (cur ? '<circle r="46" class="fig-halo" stroke="' + col + '"/>' : '') + UI.bigCubeInner(col) + badge(0, 12) + (it.st.glitch ? '<circle cx="20" cy="-26" r="9" class="glitch-dot"/>' : '') + '</g>';
+            return;
+          }
           if (GX.on()) {
             const glitch = it.st.glitch ? '<circle cx="' + (it.k === 'rocket' ? 14 : 16) + '" cy="' + (it.k === 'rocket' ? -22 : -30) + '" r="9" class="glitch-dot"/>' : '';
             // The rocket image has empty space under the figure (visible part: the top 137 of 190 px);
