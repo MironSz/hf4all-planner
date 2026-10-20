@@ -64,10 +64,14 @@
             '<table class="breakdown">' + pl.parts.map(x => '<tr><td>' + esc(x.label) + '</td><td>' + (x.value > 0 ? '+' : '') + x.value + '</td></tr>').join('') +
             '<tr class="tot"><td>Net thrust (burn limit)</td><td>' + pl.net + '</td></tr></table>' +
             '<div class="thr-foot">Fuel ' + HF.fmtNum(pl.fuelCons) + ' steps/burn' + (pl.fuelMul !== 1 ? ' (×' + HF.fmtNum(pl.fuelMul) + ')' : '') + ' · ' + pl.fuelAvail + ' steps available' +
-            (pl.fuelCons > 0 ? ' ≈ ' + Math.floor(pl.fuelAvail / pl.fuelCons) + ' burns' : '') + (pl.gradeOk ? '' : ' · <span class="bad">fuel grade too low</span>') +
+            (pl.fuelCons > 0 ? ' ≈ ' + Math.floor(pl.fuelAvail / pl.fuelCons) + ' burns' : '') +
+            (pl.gradeOk ? '' : ' · <span class="bad">' + (pl.grade === 'isotope' ? 'an Isotope thruster needs gold Fuel (F4c)' : 'fuel grade too low') + '</span>') +
             (pl.thermsNeeded ? ' · cooling ' + pl.thermsNeeded + '/' + pl.thermsHave + ' ❄' : '') +
             (pl.coastOnly ? ' · <span class="warn">net &lt; 1: coasting only</span>' : '') + (pl.pivots ? ' · ' + pl.pivots + ' bonus pivot' : '') + '</div>' +
-            (pl.canAfterburn ? '<label class="ab"><input type="checkbox" data-ab="' + k + '" ' + (state.ab[k] ? 'checked' : '') + '> Afterburn (+1 thrust for ' + pl.abSteps + ' fuel steps, +1 Therm)</label>' : '') +
+            (an.st[e.idx].deck === 'gw' ? '<div class="thr-foot muted small">' + (pl.twSynodic ? 'Terawatt: may enter and exit Synodic Comets in any season (1C3b). ' : '') +
+              'GW/TW thrusters ignore movement-modifying supports (1C-a).</div>' : '') +
+            (pl.canAfterburn ? '<label class="ab"><input type="checkbox" data-ab="' + k + '" ' + (state.ab[k] ? 'checked' : '') + '> Afterburn (+' + (pl.afterburnGain || 1) + ' thrust for ' + pl.abSteps + ' fuel step' + (pl.abSteps === 1 ? '' : 's') + ', +1 Therm' +
+              (pl.afterburnGain ? '; a GW/TW afterburn, 1C2' : '') + ')</label>' : '') +
             (pl.ok ? '' : '<div class="why">✖ ' + esc(pl.reason) + '</div>') + '</div></label>';
         }).join('');
         root.querySelector('.modal-body').innerHTML = '<p class="hint">Choose the engine for this move (H2). Net thrust is fixed for the whole move (H3). ' +
@@ -214,11 +218,14 @@
         if (m.fuelMul) bits.push('fuel ×' + HF.fmtNum(m.fuelMul));
         if (req.therms) bits.push('❄' + req.therms);
         if ((req.gen || []).length) bits.push('needs ' + req.gen.join('/') + ' gen.');
-        if ((req.reactor || []).length) bits.push('needs ' + req.reactor.join('/') + ' reactor');
+        if ((req.reactor || []).length) bits.push('needs ' + ((req.reactors || 1) > 1 ? req.reactors + ' ' : '') + req.reactor.join('/') + ((req.reactors || 1) > 1 ? ' reactors' : ' reactor'));
         return s.name + (bits.length ? ' (' + bits.join(', ') + ')' : '');
       };
       return '<div class="chain"><div class="chain-h">Support chain (J1c)</div>' + slots.map(sl => {
-        const what = esc(an.st[sl.k].name) + ' needs a ' + (sl.type === 'gen' ? 'generator' : 'reactor') + ': ';
+        // A card needing two reactors (Colliding FRC, 1C3a) has two reactor slots, keys 'k:reactor' and 'k:reactor2'.
+        const nReact = (an.st[sl.k].req || {}).reactors || 1;
+        const ord = sl.type === 'reactor' && nReact > 1 ? ' (' + (+sl.key.replace(/^\d+:reactor/, '') || 1) + ' of ' + nReact + ')' : '';
+        const what = esc(an.st[sl.k].name) + ' needs a ' + (sl.type === 'gen' ? 'generator' : 'reactor') + ord + ': ';
         let pick;
         if (sl.pick < 0 || !sl.options.length) pick = '<span class="bad">none Operational</span>';
         else if (sl.options.length === 1 && (!explicit || sl.chosen)) pick = '<b>' + esc(note(sl.options[0])) + '</b>';
@@ -242,7 +249,7 @@
       if (!opt.legal) { UI.toast('Cannot move to ' + MAP.name(nodeId) + ': ' + opt.reason, 'bad'); return true; }
       const needsRoll = opt.hazard || ((opt.factoryLiftoff || opt.factoryLanding) && opt.hazardRoll);
       const owner = opt.factoryOwner != null ? g.players[opt.factoryOwner] : null;
-      if (!needsRoll && !owner) { act(g2 => Mv.step(g2, nodeId, {})); return true; }
+      if (!needsRoll && !owner && !opt.rocketplane) { act(g2 => Mv.step(g2, nodeId, {})); return true; }
       // null when the opponent's Factory is used without a ticked permission or hijack.
       const choices = (w, finao) => {
         const c = { finao };
@@ -256,18 +263,22 @@
       const factory = owner ? '<div class="fac-use"><p>This factory-assisted ' + (opt.factoryLanding ? 'landing' : 'liftoff') + ' uses <b>' + esc(owner.name) + '’s Factory</b> on ' +
         esc(MAP.name(opt.factoryLanding ? nodeId : g.move.node)) + ' (H6c).</p>' +
         D.permBox(opt, 'fu', 0, 'N5', ' - agree any price in the 🤝 Deal screen') + '</div>' : '';
+      const plane = opt.rocketplane ? '<p>🛩 <b>Acetylene rocketplane liftoff</b> (H6c): your stacks on ' + esc(MAP.name(g.move.node)) + ' spend <b>' +
+        opt.rocketplane + ' FTs</b> (2 × the Wet Mass at liftoff; they are burnt, not loaded aboard). The rocketplane carries you into the lander burn ' +
+        'without thrust above the Site’s Size; after it, lander burns are burns you cannot stop on.</p>' : '';
       if (!needsRoll) {
         UI.modal({
-          title: '🏭 Opponent’s Factory', body: factory,
-          buttons: [{ label: 'Cancel' }, { label: 'Move ▸', kind: 'primary', onClick: (c, w) => { const ch = choices(w, false); if (!ch) return; c(); act(g2 => Mv.step(g2, nodeId, ch)); } }]
+          title: opt.rocketplane ? '🛩 Acetylene rocketplane (H6c)' : '🏭 Opponent’s Factory', body: plane + factory,
+          buttons: [{ label: 'Cancel' }, { label: opt.rocketplane ? 'Spend ' + opt.rocketplane + ' FTs & lift off ▸' : 'Move ▸', kind: 'primary', onClick: (c, w) => { const ch = choices(w, false); if (!ch) return; c(); act(g2 => Mv.step(g2, nodeId, ch)); } }]
         });
         return true;
       }
       const cost = A.finaoCost(g, me());
-      const what = opt.hazard ? (opt.hazard === 'aero' ? 'an Aerobrake Hazard' : 'a Crash Hazard') : 'a factory-assisted ' + (opt.factoryLanding ? 'landing' : 'liftoff');
+      const what = opt.hazard ? (opt.hazard === 'aero' ? 'an Aerobrake Hazard' : 'a Crash Hazard') :
+        opt.rocketplane ? 'a factory-assisted rocketplane liftoff' : 'a factory-assisted ' + (opt.factoryLanding ? 'landing' : 'liftoff');
       UI.modal({
         title: '⚠ Hazard Roll (H7)',
-        body: factory + '<p>Moving to <b>' + esc(MAP.name(nodeId)) + '</b> means ' + what + '. Roll 1d6: on a <b>1</b> every card and FT in your Rocket is lost.</p>' +
+        body: plane + factory + '<p>Moving to <b>' + esc(MAP.name(nodeId)) + '</b> means ' + what + '. Roll 1d6: on a <b>1</b> every card and FT in your Rocket is lost.</p>' +
           (opt.flags.includes('Sails burn up!') ? '<p class="warn">Your Sails are decommissioned on entering the aerobrake regardless of the roll.</p>' : '') +
           '<p>You may instead pay <b>FINAO</b> (' + cost + ' Aquas, you have ' + me().aquas + ') to succeed automatically.</p>',
         buttons: [{ label: 'Cancel' },
@@ -339,11 +350,13 @@
       const targets = S.STACKS.filter(k => k !== fromKey && ((p.stacks[k] && S.stackNode(p, k) === node) || (!p.stacks[k] && k !== 'leo')));
       if (!targets.length) return UI.toast('No other stack here and no free Rocket/Outpost slot.', 'bad');
       const ftsMax = S.stackFts(p, fromKey);
+      const isoMax = S.stackIsoFts(p, fromKey); // gold FTs (Module 1): carried like blue ones, never kept in LEO
       const body = '<div class="form-row"><label>Destination</label><select class="t-to">' + targets.map(k =>
         '<option value="' + k + '">' + S.STACK_NAME[k] + (p.stacks[k] ? '' : ' (create here)') + '</option>').join('') + '</select></div>' +
         '<div class="form-row"><label>Cards</label><div class="t-cards">' + (src.cards.length ? src.cards.map((c, i) =>
           '<label class="chk"><input type="checkbox" value="' + i + '" ' + (preselect != null && preselect === i ? 'checked' : '') + '> ' + UI.cardMini(c) + '</label>').join('') : '<span class="muted">none</span>') + '</div></div>' +
         '<div class="form-row"><label>' + (fromKey === 'leo' ? 'Aquas' : 'FTs') + ' (0-' + ftsMax + ')</label><input type="number" class="t-fts" min="0" max="' + ftsMax + '" value="0"></div>' +
+        (isoMax ? '<div class="form-row"><label>' + UI.goldBead() + ' Isotope FTs (0-' + isoMax + ')</label><input type="number" class="t-iso" min="0" max="' + isoMax + '" value="0"></div>' : '') +
         '<div class="form-row t-fuel-row"><label></label><label class="chk"><input type="checkbox" class="t-asfuel"> load these as Wet Mass <b>Fuel</b> on the Fuel Strip (G1b) instead of cargo FT beads</label></div>' +
         '<p class="hint">Cargo transfer (G1) between Colocated stacks. A new Rocket starts with empty tanks; Dry Mass = cards + FT beads.</p>';
       UI.modal({
@@ -353,11 +366,14 @@
             const to = sel(w, '.t-to').value;
             const cards = UI.$$('.t-cards input:checked', w).map(x => +x.value);
             const n = Math.max(0, Math.min(ftsMax, +sel(w, '.t-fts').value || 0));
+            const iso = sel(w, '.t-iso') ? Math.max(0, Math.min(isoMax, +sel(w, '.t-iso').value || 0)) : 0;
             const asFuel = to === 'rocket' && sel(w, '.t-asfuel').checked;
+            if (iso && to === 'leo') return UI.toast('Isotope FTs cannot be kept in LEO: its FTs are Aquas, which are water (F4).', 'bad');
             c();
             act(g2 => {
-              if (cards.length || (n && !asFuel)) A.transfer(g2, fromKey, to, cards, asFuel ? 0 : n);
+              if (cards.length || ((n || iso) && !asFuel)) A.transfer(g2, fromKey, to, cards, asFuel ? 0 : n, asFuel ? 0 : iso);
               if (asFuel && n) A.loadFuel(g2, fromKey, n);
+              if (asFuel && iso) A.loadFuel(g2, fromKey, iso, 'isotope');
             });
           }
         }],
@@ -390,30 +406,70 @@
         '<p class="hint">' + esc(p.name) + ' · ' + S.STACK_NAME[key] + ' at ' + esc(MAP.name(S.stackNode(p, key))) + '</p>', buttons });
     },
 
+    /** Mixing note for Fuel of the Rocket's tanks meeting FTs of `grade` (F4d), or ''. */
+    mixNote(fuel, grade) {
+      if (!fuel || !FS.fuelSteps(fuel) || !fuel.grade || fuel.grade === grade) return '';
+      const low = HF.cards.gradeName(FS.lowerGrade(fuel.grade, grade)).toLowerCase();
+      return '<p class="warn">Your Fuel is ' + HF.cards.gradeName(fuel.grade).toLowerCase() + ' grade: loading ' + HF.cards.gradeName(grade).toLowerCase() + ' makes all of it ' + low + ' grade (F4d).</p>';
+    },
+
+    /**
+     * Ask for a number of FTs of one colour: counts = { water: n, isotope: m } (blue / gold beads, F4); the
+     * colour is a choice only when both are there. cb(grade, n).
+     */
+    askFts(title, html, counts, label, cb) {
+      const grades = ['water', 'isotope'].filter(g => counts[g] > 0);
+      if (!grades.length) return UI.toast('No FTs.', 'bad');
+      const name = g => (g === 'isotope' ? 'isotope (gold) FTs' : 'water (blue) FTs');
+      UI.modal({
+        title, body: html +
+          (grades.length > 1 ? '<div class="form-row"><label>Colour</label><select class="af-g">' + grades.map(g => '<option value="' + g + '">' + name(g) + ' (' + counts[g] + ')</option>').join('') + '</select></div>' : '') +
+          '<div class="form-row"><label>How many</label><input type="number" class="af-n" min="1" max="' + Math.max(...grades.map(g => counts[g])) + '" value="1"></div>',
+        buttons: [{ label: 'Cancel' }, { label, kind: 'primary', onClick: (c, w) => {
+          const g = sel(w, '.af-g') ? sel(w, '.af-g').value : grades[0];
+          const n = Math.max(1, Math.min(counts[g], +sel(w, '.af-n').value || 1));
+          c(); cb(g, n);
+        } }]
+      });
+    },
+
     loadFuel() {
       const p = me();
       const r = p.stacks.rocket;
-      const srcs = S.STACKS.filter(k => k !== 'rocket' && p.stacks[k] && S.stackNode(p, k) === r.node && S.stackFts(p, k) > 0);
-      if (r.fts) srcs.push('rocket');
+      // Sources are (stack, colour): blue FTs / Aquas, and gold isotope FTs (Module 1).
+      const srcs = [];
+      for (const k of S.STACKS) {
+        if (k === 'rocket' || !p.stacks[k] || S.stackNode(p, k) !== r.node) continue;
+        if (S.stackFts(p, k) > 0) srcs.push({ k, g: 'water', n: S.stackFts(p, k) });
+        if (S.stackIsoFts(p, k) > 0) srcs.push({ k, g: 'isotope', n: S.stackIsoFts(p, k) });
+      }
+      if (r.fts) srcs.push({ k: 'rocket', g: 'water', n: r.fts });
+      if (r.isoFts) srcs.push({ k: 'rocket', g: 'isotope', n: r.isoFts });
       if (!srcs.length) return UI.toast('No FTs or Aquas are Colocated with your Rocket.', 'bad');
       const room = FS.MAX_MASS - FS.stepToPos(r.fuel ? r.fuel.wet : FS.massToStep(r.fuel ? r.fuel.dry : 1)).mass;
+      const label = x => (x.k === 'rocket' ? 'Rocket cargo' : S.STACK_NAME[x.k]) + ' (' + x.n + (x.g === 'isotope' ? ' isotope FT, gold' : (x.k === 'leo' ? ' Aquas' : ' FT')) + ')';
       UI.modal({
         title: 'Load fuel (G1b)',
-        body: '<div class="form-row"><label>From</label><select class="lf-src">' + srcs.map(k => '<option value="' + k + '">' + (k === 'rocket' ? 'Rocket cargo FTs (' + r.fts + ')' : S.STACK_NAME[k] + ' (' + S.stackFts(p, k) + (k === 'leo' ? ' Aquas' : ' FT') + ')') + '</option>').join('') + '</select></div>' +
-          '<div class="form-row"><label>Tanks</label><input type="number" class="lf-n" min="1" value="1"></div><p class="hint">Each tank moves the Wet Mass chit one step right along the red line; room left on the strip: ' + room + ' tanks.</p>' +
+        body: '<div class="form-row"><label>From</label><select class="lf-src">' + srcs.map((x, i) => '<option value="' + i + '">' + esc(label(x)) + '</option>').join('') + '</select></div>' +
+          '<div class="form-row"><label>Tanks</label><input type="number" class="lf-n" min="1" value="1"></div><p class="hint">Each tank moves the Wet Mass chit one step right along the red line; room left on the strip: ' + room + ' tanks. ' +
+          'Gold (isotope) FTs give isotope Fuel, the only grade a GW/TW thruster burns; Fuel of two grades mixes down to the lower one (F4d).</p>' +
           '<div class="lf-preview"></div>',
         buttons: [{ label: 'Cancel' }, { label: 'Load', kind: 'primary', onClick: (c, w) => {
-          const k = sel(w, '.lf-src').value, n = +sel(w, '.lf-n').value;
-          c(); act(g2 => (k === 'rocket' ? A.ftToFuel(g2, n) : A.loadFuel(g2, k, n)));
+          const x = srcs[+sel(w, '.lf-src').value], n = +sel(w, '.lf-n').value;
+          c(); act(g2 => (x.k === 'rocket' ? A.ftToFuel(g2, n, x.g) : A.loadFuel(g2, x.k, n, x.g)));
         } }],
         onMount(root) {
           const upd = () => {
             const n = +sel(root, '.lf-n').value || 0;
+            const x = srcs[+sel(root, '.lf-src').value];
             const f = Object.assign({}, r.fuel || FS.create(Math.max(1, S.cargoMass(p, 'rocket'))));
-            try { FS.addFuel(f, n, 'water'); sel(root, '.lf-preview').innerHTML = UI.fuelStrip(f, { color: S.color(p) }) + '<p>' + UI.fuelSummary(f) + '</p>'; }
-            catch (e) { sel(root, '.lf-preview').innerHTML = '<p class="bad">' + esc(e.message) + '</p>'; }
+            try {
+              FS.addFuel(f, n, x.g);
+              sel(root, '.lf-preview').innerHTML = D.mixNote(r.fuel, x.g) + UI.fuelStrip(f, { color: S.color(p) }) + '<p>' + UI.fuelSummary(f) + '</p>';
+            } catch (e) { sel(root, '.lf-preview').innerHTML = '<p class="bad">' + esc(e.message) + '</p>'; }
           };
           sel(root, '.lf-n').addEventListener('input', upd);
+          sel(root, '.lf-src').addEventListener('change', upd);
           upd();
         }
       });
@@ -421,8 +477,10 @@
 
     ftToFuel() {
       const r = me().stacks.rocket;
-      if (!r.fts) return UI.toast('Your Rocket carries no FT beads.', 'bad');
-      UI.askNumber('FT → Fuel (G2a)', '<p>Turn FT beads carried as cargo into Wet Mass Fuel. Dry Mass drops, Wet Mass stays.</p>', 1, r.fts, r.fts, 'Convert', n => act(g2 => A.ftToFuel(g2, n)));
+      if (!r.fts && !r.isoFts) return UI.toast('Your Rocket carries no FT beads.', 'bad');
+      D.askFts('FT → Fuel (G2a)', '<p>Turn FT beads carried as cargo into Wet Mass Fuel. Dry Mass drops, Wet Mass stays. Gold FTs give isotope Fuel; mixed grades mix down (F4d).</p>' +
+        (r.fuel && FS.fuelSteps(r.fuel) ? '<p class="muted small">Your Fuel is ' + HF.cards.gradeName(r.fuel.grade).toLowerCase() + ' grade.</p>' : ''),
+        { water: r.fts || 0, isotope: r.isoFts || 0 }, 'Convert', (g, n) => act(g2 => A.ftToFuel(g2, n, g)));
     },
 
     fuelToFt() {
@@ -431,7 +489,8 @@
       let max = 0;
       while (r.fuel.wet >= FS.massToStep(r.fuel.dry + max + 1) && r.fuel.dry + max + 1 <= FS.MAX_MASS) max++;
       if (!max) return UI.toast('Not enough fuel for a whole FT.', 'bad');
-      UI.askNumber('Fuel → FT (G2b)', '<p>Turn fuel into FT beads carried as cargo (not possible with dirt fuel).</p>', 1, max, max, 'Convert', n => act(g2 => A.fuelToFt(g2, n)));
+      const gold = r.fuel.grade === 'isotope';
+      UI.askNumber('Fuel → FT (G2b)', '<p>Turn fuel into ' + (gold ? 'gold (isotope) ' : '') + 'FT beads carried as cargo (not possible with dirt fuel).</p>', 1, max, max, 'Convert', n => act(g2 => A.fuelToFt(g2, n)));
     },
 
     jettisonFuel() {
@@ -455,9 +514,12 @@
       });
     },
 
-    jettisonFts(key) {
-      const n = S.stackFts(me(), key);
-      UI.askNumber('Jettison FTs (G1g)', '<p>Discard FT beads from ' + S.STACK_NAME[key] + ' to the Pool.</p>', 1, n, 1, 'Jettison', v => act(g2 => A.jettisonFts(g2, key, v)));
+    /** Jettison FT beads of a stack; grade ('isotope' for the gold beads) when the bead clicked is known. */
+    jettisonFts(key, grade) {
+      const counts = { water: S.stackFts(me(), key), isotope: S.stackIsoFts(me(), key) };
+      if (grade === 'isotope') counts.water = 0;
+      else if (grade === 'water') counts.isotope = 0;
+      D.askFts('Jettison FTs (G1g)', '<p>Discard FT beads from ' + S.STACK_NAME[key] + ' to the Pool.</p>', counts, 'Jettison', (g, v) => act(g2 => A.jettisonFts(g2, key, v, g)));
     },
 
     fogg() {
@@ -644,7 +706,9 @@
       UI.modal({
         title: '⛽ Site refuel (I5)', wide: true,
         body: '<p>Produces FTs at a Site (a Glitch Trigger). Load them as fuel afterwards with a free action.</p>' +
-          opts.map((o, i) => '<label class="opt-row"><input type="radio" name="rf" value="' + i + '" ' + (i === 0 ? 'checked' : '') + '> <b>' + esc(o.label) + '</b> at ' + esc(MAP.name(o.node)) + ' → <b>' + o.fts + ' FT</b>' +
+          (p.isoStd ? '<p class="hint">' + UI.goldBead() + ' Your iso-standard is <b>' + esc(p.isoStd + ' (' + HF_RULES.spectralTypes[p.isoStd] + ')') + '</b>: a ' + esc(p.isoStd) + ' Factory can refuel gold isotope FTs instead of water - 1 per refuel (1C1a).</p>' : '') +
+          opts.map((o, i) => '<label class="opt-row"><input type="radio" name="rf" value="' + i + '" ' + (i === 0 ? 'checked' : '') + '> <b>' + esc(o.label) + '</b> at ' + esc(MAP.name(o.node)) + ' → ' +
+            (o.grade === 'isotope' ? UI.goldBead() + ' <b>' + o.fts + ' isotope FT' + (o.fts === 1 ? '' : 's') + '</b>' : '<b>' + o.fts + ' FT</b>') +
             ' · into ' + D.targetSelect(p, o.node, 'rf-t').replace('<select', '<select data-i="' + i + '"') + '</label>' + D.permBox(o, 'rf', i, 'N6')).join('') +
           (opts.some(o => o.kind === 'airEater') ? '<label class="chk"><input type="checkbox" class="rf-finao"> Pay FINAO for the air-eater Hazard Roll (' + A.finaoCost(G(), p) + ' Aquas)</label>' : ''),
         buttons: [{ label: 'Cancel' }, { label: 'Refuel', kind: 'primary', onClick: (c, w) => {
@@ -811,6 +875,9 @@
         const o = opts[k];
         sel(root, '.et-cards').innerHTML = '<div class="card-grid">' + o.cards.map((x, j) => '<label class="pickable"><input type="radio" name="etc" value="' + x.i + '" ' + (j === 0 ? 'checked' : '') + '>' +
           UI.cardFull(HF.cards.sideStats(x.cid, 'b')) + '</label>').join('') + '</div>' +
+          // Module 1: a GW thruster in space sets the iso-standard, the type of isotope FTs this player can make (1C-b).
+          (o.cards.some(x => HF.cards.deckOf(x.cid) === 'gw') ? '<p class="hint">' + UI.goldBead() + ' A GW thruster in space sets your <b>iso-standard</b> to its spectral type (1C-b); ' +
+            'gold isotope FTs are then refuelled at Factories of that type, 1 per refuel (1C1a).' + (p.isoStd ? ' Now: ' + esc(p.isoStd) + '.' : '') + '</p>' : '') +
           '<div class="form-row"><label>Place into</label>' + D.targetSelect(p, o.node, 'et-t') + '</div>' +
           '<div class="form-row"><label>Radiator orientation</label><select class="et-o"><option value="heavy">heavy</option><option value="light">light</option></select></div>';
       };
@@ -880,7 +947,7 @@
           '<div class="btn-col">' + g.pending.stacks.map(k => {
             const s = p.stacks[k];
             return '<button class="btn" data-k="' + k + '">' + S.STACK_NAME[k] + ' at ' + esc(MAP.name(s.node)) + ' · ' + s.cards.length + ' card' + (s.cards.length === 1 ? '' : 's') +
-              (s.fts ? ' · ' + s.fts + ' FT' : '') + '</button>';
+              (s.fts ? ' · ' + s.fts + ' FT' : '') + (s.isoFts ? ' · ' + s.isoFts + ' isotope FT' : '') + '</button>';
           }).join('') + '</div>',
         onMount(root, close) {
           root.addEventListener('click', e => {

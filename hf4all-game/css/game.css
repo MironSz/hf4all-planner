@@ -903,3 +903,14 @@ select.eb-open { outline: 2px solid var(--accent); }
 .auc-bonus-item { width: calc(50% - 4px); text-align: center; }
 .auc-bonus-item .cardwrap { margin-bottom: 2px; }
 .auc-bonus-none { padding: 6px 0; }
+
+/* ---------- isotope FTs: gold beads and chits (Module 1, F4, 1C) ---------- */
+i.iso { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff2b0, #f0b800 55%, #8a6200); vertical-align: -1px; }
+body.gfx i.iso { background: url("../assets/gfx/isotope-bead.png") center / 118% no-repeat; width: 13px; height: 13px; }
+.ft-chip.gold { background: #2c2208; border-color: #b8901c; color: #ffe58a; }
+.pm-beads.gold { background: rgba(60, 44, 0, .55); }
+.pm-beads i.iso { margin: 0 1px; }
+.iso-img { height: 1.15em; width: auto; vertical-align: -0.22em; }
+.iso-std, .pc-iso { color: #ffd34d; font-weight: 600; }
+.pc-iso { font-size: 12.5px; margin: 2px 0; }
+.iso-std .iso-img, .pc-iso .iso-img { height: 1.1em; }

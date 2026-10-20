@@ -170,8 +170,10 @@
       if (r.gen && r.gen.length && !st.some((s, j) => j !== i && alive[j] && provides(s, 'gen', r.gen))) {
         miss.push(r.gen.join('/') + ' generator');
       }
-      if (r.reactor && r.reactor.length && !st.some((s, j) => j !== i && alive[j] && provides(s, 'reactor', r.reactor))) {
-        miss.push(r.reactor.join('/') + ' reactor');
+      // Colliding FRC needs a generator plus two reactor supports, distinct cards (1C3a).
+      const need = r.reactors || 1;
+      if (r.reactor && r.reactor.length && st.filter((s, j) => j !== i && alive[j] && provides(s, 'reactor', r.reactor)).length < need) {
+        miss.push((need > 1 ? need + ' ' : '') + r.reactor.join('/') + (need > 1 ? ' reactors' : ' reactor'));
       }
       return miss;
     },
@@ -195,6 +197,8 @@
      * best thrust modifier (solarMod = zone's solar modifier), reusing a support
      * already in the chain when possible. A picked provider that cannot fill the
      * slot is replaced by the automatic pick and the slot is marked `invalid`.
+     * A card needing two reactors (req.reactors, 1C3a) has two reactor slots, keys 'k:reactor' and
+     * 'k:reactor2', filled by different cards.
      * Returns { chain: card indices, slots: [{ k, type, key, options, pick, depth, chosen, invalid }] }.
      */
     chainSlots(an, i, solarMod, choice) {
@@ -207,18 +211,23 @@
       const visit = (k, depth) => {
         for (const type of ['gen', 'reactor']) {
           if (!((an.st[k].req || {})[type] || []).length) continue;
-          const options = C.providers(an, k, type);
-          const key = k + ':' + type;
-          const want = choice && choice[key] != null ? +choice[key] : null;
-          const slot = { k, type, key, options, depth, pick: -1, chosen: want != null, invalid: false };
-          if (want != null && options.includes(want)) slot.pick = want;
-          else {
-            slot.invalid = want != null;
-            let bestScore = -Infinity;
-            for (const j of options) { const sc = score(j); if (sc > bestScore) { bestScore = sc; slot.pick = j; } }
+          const count = type === 'reactor' ? ((an.st[k].req || {}).reactors || 1) : 1;
+          const taken = [];
+          for (let n = 0; n < count; n++) {
+            const options = C.providers(an, k, type).filter(j => !taken.includes(j));
+            const key = k + ':' + type + (n > 0 ? n + 1 : '');
+            const want = choice && choice[key] != null ? +choice[key] : null;
+            const slot = { k, type, key, options, depth, pick: -1, chosen: want != null, invalid: false };
+            if (want != null && options.includes(want)) slot.pick = want;
+            else {
+              slot.invalid = want != null;
+              let bestScore = -Infinity;
+              for (const j of options) { const sc = score(j); if (sc > bestScore) { bestScore = sc; slot.pick = j; } }
+            }
+            slots.push(slot);
+            if (slot.pick >= 0) taken.push(slot.pick);
+            if (slot.pick >= 0 && !picked.has(slot.pick)) { picked.add(slot.pick); visit(slot.pick, depth + 1); }
           }
-          slots.push(slot);
-          if (slot.pick >= 0 && !picked.has(slot.pick)) { picked.add(slot.pick); visit(slot.pick, depth + 1); }
         }
       };
       visit(i, 0);

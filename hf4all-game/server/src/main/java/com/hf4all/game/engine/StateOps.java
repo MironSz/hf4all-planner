@@ -160,13 +160,27 @@ public final class StateOps {
         RuleError.check(s.fts >= 0, "Not enough FTs in " + STACK_NAME.get(key) + ".");
     }
 
-    /** Cargo mass of a stack: cards + FT beads (F2). */
+    /** Isotope FTs (gold beads) in a stack; LEO holds none (its FTs are Aquas, which are water). */
+    public static int stackIsoFts(Player p, String key) {
+        Stack s = key.equals("leo") ? null : p.stacks.get(key);
+        return s != null ? s.isoFtsOr0() : 0;
+    }
+
+    public static void addIsoFts(Player p, String key, int n) {
+        RuleError.check(!key.equals("leo"), "Isotope FTs cannot be kept in LEO: its FTs are Aquas, which are water (F4, G1).");
+        Stack s = p.stacks.get(key);
+        int now = s.isoFtsOr0() + n;
+        RuleError.check(now >= 0, "Not enough isotope FTs in " + STACK_NAME.get(key) + ".");
+        s.setIsoFts(now);
+    }
+
+    /** Cargo mass of a stack: cards + FT beads, water and isotope (F2, each FT has Mass 1). */
     public static int cargoMass(Player p, String key) {
         Stack s = p.stacks.get(key);
         if (s == null) return 0;
         int m = 0;
         for (CardInst c : s.cards) m += Cards.massOf(c);
-        return m + (key.equals("leo") ? 0 : s.ftsOr0());
+        return m + (key.equals("leo") ? 0 : s.allFts());
     }
 
     /** Recompute the Rocket's Dry Mass chit after cargo changed (F2b). */
@@ -203,7 +217,7 @@ public final class StateOps {
 
     public static boolean stackIsEmpty(Player p, String key) {
         Stack s = p.stacks.get(key);
-        return s == null || (s.cards.isEmpty() && !(s.ftsOr0() > 0));
+        return s == null || (s.cards.isEmpty() && !(s.allFts() > 0));
     }
 
     /** E2e: an empty non-LEO stack loses its Figure. */

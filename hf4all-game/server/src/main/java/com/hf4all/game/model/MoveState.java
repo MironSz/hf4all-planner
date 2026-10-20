@@ -54,6 +54,11 @@ public final class MoveState {
      * Rocket moves serialize as before. See {@code Movement.craftKey}.
      */
     public String craft;
+    /**
+     * The net-thrust gain of this move's afterburn (1C2: a GW/TW thruster's "+X"); set only when
+     * it differs from the MW afterburn's +1, so Rocket MW moves serialize as before.
+     */
+    public Integer afterburnGain;
 
     /** Shallow copy with copied lists (the JS {@code Object.assign({}, m)}). */
     public MoveState copy() {
@@ -91,6 +96,7 @@ public final class MoveState {
         m.pushed = pushed;
         m.wetStart = wetStart;
         m.craft = craft;
+        m.afterburnGain = afterburnGain;
         return m;
     }
 

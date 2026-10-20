@@ -47,6 +47,7 @@
         '<div class="th-priv' + (G.anarchy ? ' struck' : '') + '" data-tip="' + esc(priv.text) + '">✦ ' + esc(priv.name) + '</div>' +
         (G.anarchy ? '<div class="th-priv anarchy" data-tip="Anarchy (K2e): privileges replaced by Felonious until season blue ends">☠ Anarchy: Felonious</div>' : '') +
         '<div class="th-stats"><span data-tip="Aquas (water in LEO = money)"><i class="aqua"></i> ' + p.aquas + '</span>' +
+        (p.isoStd ? '<span class="iso-std" data-tip="' + esc(P.isoTip(p)) + '">' + UI.goldBead() + ' ' + esc(P.isoName(p)) + '</span>' : '') +
         '<span data-tip="Hand cards (academia limit: auctions need fewer than 4)">🂠 ' + p.hand.length + '</span>' +
         '<span data-tip="Current victory points">★ ' + sc.total + ' VP</span></div></section>';
       h += UI.assist.html(G);
@@ -189,6 +190,14 @@
       return h + '</div>';
     },
 
+    /** "Isotope: H (Helium-3)": the player's iso-standard (Module 1, 1C-b), the one type of isotope fuel they make and hold. */
+    isoName(p) { return 'Isotope: ' + p.isoStd + ' (' + HF_RULES.spectralTypes[p.isoStd] + ')'; },
+
+    isoTip(p) {
+      return '<b>Iso-standard ' + p.isoStd + '</b> (' + HF_RULES.spectralTypes[p.isoStd] + ')<br>Set by the GW/TW thruster this player has had in space (1C-b). Isotope FTs (gold) are made only ' +
+        'by factory refuel at a ' + p.isoStd + ' Factory, 1 per refuel (1C1a), and all the isotope fuel they hold is of this type (1C1c).';
+    },
+
     /* ---------------- Players ---------------- */
     players(G) {
       let h = '<div class="btn-row"><button class="btn sm primary" data-act="negotiate" data-tip="Negotiation (N): Aquas, Hand cards, stack cargo, stacks and Claims">🤝 Negotiate a deal…</button>' +
@@ -203,6 +212,7 @@
           '<div class="pc-h">' + UI.gfx.logoHtml(p, 24) + ' <b>' + esc(p.name) + '</b> <span class="muted">' + esc(p.faction) + '</span>' +
           (pi === G.firstPlayer ? '<span data-tip="1st Player (Sol secretary-general)">' + UI.gfx.icon('firstplayer.png', '<span class="first">1st</span>', 'first-ico') + '</span>' : '') + '<span class="vp">' + sc.total + ' VP</span></div>' +
           '<div class="pc-priv">' + esc(HF_RULES.privileges[p.privilege].name) + '</div>' +
+          (p.isoStd ? '<div class="pc-iso" data-tip="' + esc(P.isoTip(p)) + '">' + UI.goldBead() + ' ' + esc(P.isoName(p)) + '</div>' : '') +
           '<div class="pc-stats"><span><i class="aqua"></i> ' + p.aquas + '</span><span>🂠 ' + p.hand.length + '</span>' +
           '<span data-tip="Claims">● ' + c.claims + '</span><span data-tip="Factories">■ ' + c.factories + '</span><span data-tip="Colonies">⌂ ' + c.colonies + '</span></div>' +
           '<div class="pc-vp">tokens ' + sc.tokens + ' · stock ' + sc.stock + ' · colonies +' + sc.colonyBonus + ' · glory ' + sc.glory + ' · heroism ' + sc.heroism + '</div>' +
@@ -265,7 +275,7 @@
       return '<div class="rules-ref">' +
         '<h3>Year (D)</h3><ol><li>Each player, from the 1st Player clockwise, takes a Turn: <b>move</b> the Rocket once, perform <b>one Operation</b>, and any number of <b>free actions</b> (not during a move or an operation).</li>' +
         '<li>The Sunspot Cube advances. Crossing an <b>event</b> space rolls an Event; crossing the <b>seniority</b> threshold removes a Seniority Disk - the last one ends the game.</li></ol>' +
-        '<h3>Movement (H)</h3><ul><li>Activate one Operational thrust triangle. <b>Net thrust</b> = base + afterburn (+1) + weight class + solar + push + supports. It is the <b>burn limit</b>.</li>' +
+        '<h3>Movement (H)</h3><ul><li>Activate one Operational thrust triangle. <b>Net thrust</b> = base + afterburn (+1; a GW/TW thruster adds its printed +X, Module 1) + weight class + solar + push + supports. It is the <b>burn limit</b>.</li>' +
         '<li>Entering a magenta <b>Burn</b> space costs 1 burn (fuel steps = fuel consumption). <b>Lander burns</b>: no stopping, no bonus burns, half-landers cost half fuel.</li>' +
         '<li>Turning at a <b>Hohmann</b> is a Pivot: 2 burns. Turning at any marked space is free. Stopping and leaving next turn (loiter) is free. No U-turns.</li>' +
         '<li><b>Flybys</b> give Bonus Burns (no fuel, no limit). <b>Radiation belts</b>: Belt Roll 1d6 − net thrust (+2 in red); cards with rad-hardness below it are lost.</li>' +

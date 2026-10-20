@@ -37,6 +37,11 @@ public final class Scenarios {
     private static final String AEROBRAKE = "98";       // aerobrake Hazard entered from that flyby
     private static final String OPEN_SPACE = "18";      // an Earth-zone Hohmann, unshielded against flares
     private static final String UNITAS = "364";         // size 4 Site whose exit is no lander burn
+    private static final String VENUS_AEROSTAT = "35";  // Venus Aerostat-Xity: Atmospheric, size 11, a Push Site
+    private static final String VENUS_LANDER = "1484";  // the first of the 3 lander burns above it (then 1483, 1482)
+    private static final String LVO = "1481";           // Low Venus Orbit, above the lander burns
+    private static final String PSYCHE = "377";         // size 5 Site; its only exit is a crash Hazard, no lander burn
+    private static final String PSYCHE_EXIT = "376";
     private static final String VAN_ALLEN = "92";       // radiation belt
     private static final String PHOBOS = "260";         // Bo's Factory (C)
     private static final String NEREUS = "333";         // Amelia's Claim (V)
@@ -189,6 +194,36 @@ public final class Scenarios {
                             && o.stream().anyMatch(x -> x.owner != null && x.owner == CLARA && x.why.equals("S Spectral Colony")), "an own and an opponent's promotion Colony");
                 });
 
+        add("m1-gw", "Operations", "Module 1: GW thruster, isotope fuel and afterburn (1C)",
+                "A Module 1 game; Amelia's iso-standard is H (Helium-3, from her VISTA GW thruster). Her Rocket stands on her Factory on Luna: Aristarchus plateau (an H Site) with 2 steps of gold Fuel and 1 gold FT; Outpost 1 holds 3 more gold FTs. Site Refuel ▸ Isotope factory refuel (1 gold FT, not 7 water); Free actions ▸ Load fuel ▸ gold FTs (water would mix the Fuel down, F4d); Move ▸ the VISTA GW with afterburn: +3 net thrust for one step of gold Fuel.",
+                () -> {
+                    GameState g = DemoFactory.build();
+                    module1(g);
+                    Site own = StateOps.site(g, ARISTARCHUS);
+                    own.claim = AMELIA;
+                    own.factory = true;
+                    own.colony = true;
+                    own.visited = new ArrayList<>(List.of(AMELIA));
+                    rocket(g, AMELIA, ARISTARCHUS, 0, card(g, "M1W159", "b"), card(g, "CG111", "b"), card(g, "CD092", "w"));
+                    Stack r = pl(g, AMELIA).stacks.rocket;
+                    r.setIsoFts(1);
+                    StateOps.syncRocketDry(pl(g, AMELIA));
+                    FuelTrack.addFuel(r.fuel, 2, "isotope");
+                    Stack outpost = Stack.at(ARISTARCHUS);
+                    outpost.setIsoFts(3);
+                    pl(g, AMELIA).stacks.out1 = outpost;
+                    Isotope.sync(g, pl(g, AMELIA));
+                    return g;
+                },
+                g -> {
+                    Player a = pl(g, AMELIA);
+                    need("H".equals(a.isoStd), "iso-standard H");
+                    need(Operations.refuelOptions(g).stream().anyMatch(o -> "isotope".equals(o.grade) && o.fts == 1 && o.owner == null), "isotope factory refuel");
+                    need(a.stacks.rocket.isoFtsOr0() == 1 && a.stacks.out1.isoFtsOr0() == 3 && "isotope".equals(a.stacks.rocket.fuel.grade), "gold FTs and gold Fuel");
+                    Movement.Plan ab = Movement.plan(g, index(a.stacks.rocket, "M1W159"), true, null);
+                    need(ab.ok && Integer.valueOf(3).equals(ab.afterburnGain), "GW afterburn +3");
+                });
+
         /* ------------------------------------------------------------ Movement (H) */
         add("mv-engine", "Movement", "Engine builder: choose the supports (J1c)",
                 "Amelia's Rocket has thrusters needing reactors and generators. Move ▸ Construct new engine: the Ablative Plate can fire with two different reactors.",
@@ -234,6 +269,58 @@ public final class Scenarios {
                 g -> {
                     Movement.start(g, index(pl(g, AMELIA).stacks.rocket, "CT048"), false, null);
                     need(Movement.options(g).stream().anyMatch(o -> Boolean.TRUE.equals(o.factoryLiftoff) && o.factoryOwner != null && o.factoryOwner == CLARA), "factory liftoff");
+                });
+        add("mv-factory-liftoff", "Movement", "Factory-assisted liftoff from a high-gravity Site (H6c)",
+                "Amelia's probe (a Pulsed Plasmoid, no Crew: net thrust far below Size 5) is on Psyche at her own Factory - no Colony, no Powersat. Move ▸ to the Space next to it: " +
+                "the liftoff is factory-assisted, so a Hazard Roll (loaded die: a 4) or FINAO, and the crash Hazard of that first Space is ignored.",
+                () -> {
+                    GameState g = DemoFactory.build();
+                    Site s = StateOps.site(g, PSYCHE);
+                    s.claim = AMELIA;
+                    s.factory = true;
+                    s.colony = false;
+                    s.busted = false;
+                    probe(g, AMELIA, PSYCHE, 3, card(g, "CT047", "b"));
+                    rig(g, 4);
+                    return g;
+                },
+                g -> {
+                    need(!StateOps.hasPowersat(g, pl(g, AMELIA)), "no Powersat");
+                    Movement.start(g, index(pl(g, AMELIA).stacks.rocket, "CT047"), false, null);
+                    need(g.move.net <= 5, "thrust below the Site's Size");
+                    Movement.MoveOption o = option(g, PSYCHE_EXIT);
+                    need(o.legal && Boolean.TRUE.equals(o.factoryLiftoff) && Boolean.TRUE.equals(o.hazardRoll) && o.hazard == null, "factory liftoff, its Hazard ignored");
+                    Movement.step(g, PSYCHE_EXIT, null);
+                    need(PSYCHE_EXIT.equals(pl(g, AMELIA).stacks.rocket.node), "lifted off");
+                });
+        add("mv-rocketplane", "Movement", "Acetylene rocketplane liftoff (H6c)",
+                "Amelia's probe (a Pulsed Plasmoid, no Crew - far below Size 11) is on the Venus Aerostat-Xity, where she has a Push Factory (so no Hazard Roll for the factory-assist), " +
+                "and Outpost 1 there holds 30 FTs. Move ▸ and click the lander burn above: the rocketplane burns 2 x the Wet Mass in FTs. Then cross the 3 lander burns " +
+                "(the acid-cloud Hazard on the way: loaded die, a 4) to Low Venus Orbit - the rulebook example [H6c].",
+                () -> {
+                    GameState g = DemoFactory.build();
+                    Site s = StateOps.site(g, VENUS_AEROSTAT);
+                    s.claim = AMELIA;
+                    s.factory = true;
+                    s.colony = false;
+                    s.busted = false;
+                    probe(g, AMELIA, VENUS_AEROSTAT, 3, card(g, "CT047", "b"));
+                    Stack o = Stack.at(VENUS_AEROSTAT);
+                    o.fts = 30;
+                    pl(g, AMELIA).stacks.out1 = o;
+                    rig(g, 4);
+                    return g;
+                },
+                g -> {
+                    Movement.start(g, index(pl(g, AMELIA).stacks.rocket, "CT047"), false, null);
+                    Movement.MoveOption o = option(g, VENUS_LANDER);
+                    need(o.legal && o.rocketplane != null && !Boolean.TRUE.equals(o.hazardRoll), "rocketplane liftoff");
+                    int fts = pl(g, AMELIA).stacks.out1.ftsOr0();
+                    Movement.step(g, VENUS_LANDER, null);
+                    Stack out1 = pl(g, AMELIA).stacks.out1;
+                    need((out1 == null ? 0 : out1.ftsOr0()) == fts - o.rocketplane, "FTs spent");
+                    for (String n : List.of("1483", "1482", LVO)) Movement.step(g, n, null);
+                    need(LVO.equals(pl(g, AMELIA).stacks.rocket.node), "in Low Venus Orbit");
                 });
         add("mv-push", "Movement", "Negotiated push from a Powersat (N4a)",
                 "Clara has the Powersat privilege. Move: tick “Clara gives permission” and see Re Solar Moth's net thrust change.",
@@ -493,6 +580,28 @@ public final class Scenarios {
         StateOps.syncRocketDry(p);
         FuelTrack.addFuel(s.fuel, tanks, "water");
         for (Player q : g.players) StateOps.cleanupStacks(g, q);
+    }
+
+    /** Player pi's Rocket at node without the Crew (it goes back to LEO): the given cards and `tanks` of water. */
+    private static void probe(GameState g, int pi, String node, int tanks, CardInst... cards) {
+        Player p = pl(g, pi);
+        StateOps.CrewLoc at = StateOps.crewLocation(g, p);
+        if (at != null && !(at.pi() == pi && at.key().equals("leo"))) {
+            CardInst crew = g.players.get(at.pi()).stacks.get(at.key()).cards.remove(at.idx());
+            if (p.stacks.leo == null) p.stacks.leo = Stack.at(LEO);
+            p.stacks.leo.cards.add(crew);
+        }
+        Stack s = Stack.at(node);
+        s.cards.addAll(Arrays.asList(cards));
+        p.stacks.rocket = s;
+        StateOps.syncRocketDry(p);
+        FuelTrack.addFuel(s.fuel, tanks, "water");
+        for (Player q : g.players) StateOps.cleanupStacks(g, q);
+    }
+
+    private static Movement.MoveOption option(GameState g, String to) {
+        return Movement.options(g).stream().filter(o -> o.to.equals(to)).findFirst()
+                .orElseThrow(() -> new IllegalStateException("Scenario not ready: no move to " + to));
     }
 
     private static void turnOf(GameState g, int pi) {

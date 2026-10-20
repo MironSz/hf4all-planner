@@ -83,7 +83,7 @@ public final class Events {
                 for (int i = p.stacks.get(k).cards.size() - 1; i >= 0; i--) {
                     Actions.decommission(g, pi, k, i, Actions.Decom.of(true, false, "kreutz sungrazer"));
                 }
-                if (p.stacks.get(k) != null) p.stacks.get(k).fts = 0;
+                if (p.stacks.get(k) != null) p.stacks.get(k).loseFts();
             }
             StateOps.cleanupStacks(g, p);
         }

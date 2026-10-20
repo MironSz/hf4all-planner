@@ -83,7 +83,8 @@ public final class Actions {
         }
         if (opts.involuntary && s.cards.isEmpty() && !key.equals("leo")) {
             if (s.ftsOr0() > 0) Dice.log(g, s.fts + " FTs are lost with the stack.", pi, null);
-            s.fts = 0;
+            if (s.isoFtsOr0() > 0) Dice.log(g, s.isoFts + " isotope FTs are lost with the stack.", pi, null);
+            s.loseFts();
         }
         if (key.equals("rocket")) {
             if (opts.involuntary && s.cards.stream().noneMatch(Cards::hasThrust) && s.fuel != null && FuelTrack.fuelSteps(s.fuel) > 0) {
@@ -140,7 +141,7 @@ public final class Actions {
         Stack s = p.stacks.get(key);
         Dice.log(g, "Disaster! " + p.name + "'s " + STACK_NAME.get(key) + " is lost.", pi, "bad");
         for (int i = s.cards.size() - 1; i >= 0; i--) decommission(g, pi, key, i, Decom.of(true, true, "hazard"));
-        if (p.stacks.get(key) != null) p.stacks.get(key).fts = 0;
+        if (p.stacks.get(key) != null) p.stacks.get(key).loseFts();
         if (key.equals("rocket") && p.stacks.rocket != null) p.stacks.rocket.fuel = null;
         StateOps.cleanupStacks(g, p);
         return new Hazard(false, v, true);
@@ -168,6 +169,14 @@ public final class Actions {
 
     /** Move cards and/or FTs between two colocated stacks; `to` may be an empty slot, created here (E2c). */
     public static void transfer(GameState g, String from, String to, List<Integer> cardIdxs, int fts) {
+        transfer(g, from, to, cardIdxs, fts, 0);
+    }
+
+    /**
+     * {@link #transfer(GameState, String, String, List, int)} with isotope FTs (gold beads) too:
+     * a Spacecraft can carry both colours (F4d). LEO holds none (its FTs are Aquas, water).
+     */
+    public static void transfer(GameState g, String from, String to, List<Integer> cardIdxs, int fts, int isoFts) {
         requireFree(g);
         Player p = me(g);
         check(!from.equals(to), "Pick two different stacks.");
@@ -183,8 +192,10 @@ public final class Actions {
         check(node.equals(StateOps.stackNode(p, to)), "Stacks must be Colocated for cargo transfer.");
         List<Integer> idxs = new ArrayList<>(cardIdxs == null ? List.of() : cardIdxs);
         idxs.sort((a, b) -> b - a);
-        check(!idxs.isEmpty() || fts != 0, "Nothing selected to transfer.");
+        check(!idxs.isEmpty() || fts != 0 || isoFts != 0, "Nothing selected to transfer.");
         check(fts <= StateOps.stackFts(p, from), "Not enough FTs.");
+        check(isoFts >= 0 && isoFts <= StateOps.stackIsoFts(p, from), "Not enough isotope FTs.");
+        check(isoFts == 0 || !to.equals("leo"), "Isotope FTs cannot be kept in LEO: its FTs are Aquas, which are water (F4, G1).");
         if (src.glitch || dst.glitch) {
             glitchRoll(g, p.idx, from, STACK_NAME.get(from));
             if (p.stacks.get(to) != null) glitchRoll(g, p.idx, to, STACK_NAME.get(to));
@@ -200,47 +211,81 @@ public final class Actions {
         }
         dst.cards.addAll(moved);
         if (fts != 0) { StateOps.addFts(p, from, -fts); StateOps.addFts(p, to, fts); }
+        if (isoFts != 0) { StateOps.addIsoFts(p, from, -isoFts); StateOps.addIsoFts(p, to, isoFts); }
         if (from.equals("rocket") || to.equals("rocket")) StateOps.syncRocketDry(p);
         List<String> what = new ArrayList<>();
         for (CardInst c : moved) what.add(Cards.stats(c).name);
         if (fts != 0) what.add(Fmt.plural(fts, "FT"));
+        if (isoFts != 0) what.add(Fmt.plural(isoFts, "isotope FT"));
         Dice.log(g, p.name + " transfers " + String.join(", ", what) + ": " + STACK_NAME.get(from) + " -> " + STACK_NAME.get(to) + ".");
         checkParade(g, p);
         StateOps.cleanupStacks(g, p);
     }
 
     /** G1b: FTs from a colocated stack (Aquas in LEO) become Wet Mass Fuel. */
-    public static void loadFuel(GameState g, String from, int n) {
+    public static void loadFuel(GameState g, String from, int n) { loadFuel(g, from, n, "water"); }
+
+    /**
+     * G1b with the FTs' colour: {@code grade} "water" (blue FTs, Aquas in LEO; the default) or
+     * "isotope" (gold FTs). Fuel of another grade than the Wet Mass chit mixes down to the
+     * lower grade (F4d); an empty tank takes the grade loaded.
+     */
+    public static void loadFuel(GameState g, String from, int n, String grade) {
         requireFree(g);
         Player p = me(g);
         Stack r = p.stacks.rocket;
+        String gr = ftGrade(grade);
         check(r != null, "You have no Rocket.");
         check(n > 0, "Choose how many FTs to load.");
-        if (from.equals("rocket")) { ftToFuel(g, n); return; }
+        if (from.equals("rocket")) { ftToFuel(g, n, gr); return; }
         check(p.stacks.get(from) != null && r.node.equals(StateOps.stackNode(p, from)), "That stack is not Colocated with your Rocket.");
-        check(StateOps.stackFts(p, from) >= n, "Not enough FTs.");
+        boolean iso = gr.equals("isotope");
+        check((iso ? StateOps.stackIsoFts(p, from) : StateOps.stackFts(p, from)) >= n, iso ? "Not enough isotope FTs." : "Not enough FTs.");
         if (r.fuel == null) r.fuel = FuelTrack.create(Math.max(1, StateOps.cargoMass(p, "rocket")));
-        FuelTrack.addFuel(r.fuel, n, "water");
-        StateOps.addFts(p, from, -n);
-        Dice.log(g, p.name + " loads " + Fmt.plural(n, "tank") + " of water from " + STACK_NAME.get(from) + " (Wet Mass " + FuelTrack.label(r.fuel.wet) + ").");
+        boolean mixes = mixesIsotope(r.fuel, gr);
+        FuelTrack.addFuel(r.fuel, n, gr);
+        if (iso) StateOps.addIsoFts(p, from, -n);
+        else StateOps.addFts(p, from, -n);
+        Dice.log(g, p.name + " loads " + Fmt.plural(n, "tank") + " of " + (iso ? "isotope fuel" : "water") + " from " + STACK_NAME.get(from) + " (Wet Mass " + FuelTrack.label(r.fuel.wet) + ").");
+        if (mixes) Dice.log(g, "Fuel mixing: all Fuel becomes " + r.fuel.grade + " grade (F4d).");
         StateOps.cleanupStacks(g, p);
+    }
+
+    /** Does adding Fuel of grade {@code add} mix down a tank holding another grade, isotope being one of the two (F4d)? */
+    private static boolean mixesIsotope(com.hf4all.game.model.Fuel f, String add) {
+        return FuelTrack.fuelSteps(f) > 0 && !add.equals(f.grade) && (add.equals("isotope") || "isotope".equals(f.grade));
+    }
+
+    /** The grade of the FTs a command names: null or "water" = blue, "isotope" = gold (F4a). */
+    private static String ftGrade(String grade) {
+        check(grade == null || grade.equals("water") || grade.equals("isotope"), "FTs are water (blue) or isotope (gold) (F4).");
+        return grade == null ? "water" : grade;
     }
 
     /* ---------------- G2 Internal tankage ---------------- */
 
-    public static void ftToFuel(GameState g, int n) {
+    public static void ftToFuel(GameState g, int n) { ftToFuel(g, n, "water"); }
+
+    /** G2a with the FTs' colour ("water" or "isotope"): FT beads of that colour become Wet Mass Fuel. */
+    public static void ftToFuel(GameState g, int n, String grade) {
         requireFree(g);
         Player p = me(g);
         Stack r = p.stacks.rocket;
-        check(r != null && r.ftsOr0() >= n && n > 0, "Not enough FTs carried as Cargo.");
+        String gr = ftGrade(grade);
+        boolean iso = gr.equals("isotope");
+        check(r != null && n > 0 && (iso ? r.isoFtsOr0() : r.ftsOr0()) >= n, iso ? "Not enough isotope FTs carried as Cargo." : "Not enough FTs carried as Cargo.");
         if (r.fuel == null) r.fuel = FuelTrack.create(Math.max(1, StateOps.cargoMass(p, "rocket")));
         boolean had = FuelTrack.fuelSteps(r.fuel) > 0;
-        r.fts -= n;
+        boolean mixes = mixesIsotope(r.fuel, gr);
+        if (iso) r.setIsoFts(r.isoFts - n);
+        else r.fts -= n;
         FuelTrack.setDry(r.fuel, Math.max(1, StateOps.cargoMass(p, "rocket")), "fixed");
-        r.fuel.grade = had ? FuelTrack.lowerGrade(r.fuel.grade, "water") : "water";
-        Dice.log(g, p.name + " converts " + Fmt.plural(n, "FT") + " into Wet Mass Fuel.");
+        r.fuel.grade = had ? FuelTrack.lowerGrade(r.fuel.grade, gr) : gr;
+        Dice.log(g, p.name + " converts " + Fmt.plural(n, iso ? "isotope FT" : "FT") + " into Wet Mass Fuel.");
+        if (mixes) Dice.log(g, "Fuel mixing: all Fuel becomes " + r.fuel.grade + " grade (F4d).");
     }
 
+    /** G2b: Fuel becomes FT beads of the Wet Mass chit's colour (isotope fuel gives gold FTs). */
     public static void fuelToFt(GameState g, int n) {
         requireFree(g);
         Player p = me(g);
@@ -249,9 +294,11 @@ public final class Actions {
         check(!"dirt".equals(r.fuel.grade), "Dirt fuel cannot be changed into FTs (G2b).");
         int newDry = r.fuel.dry + n;
         check(r.fuel.wet >= FuelTrack.massToStep(newDry), "Not enough Fuel for " + Fmt.plural(n, "FT") + ".");
-        r.fts = r.ftsOr0() + n;
+        boolean iso = "isotope".equals(r.fuel.grade);
+        if (iso) r.setIsoFts(r.isoFtsOr0() + n);
+        else r.fts = r.ftsOr0() + n;
         FuelTrack.setDry(r.fuel, newDry, "fixed");
-        Dice.log(g, p.name + " converts Fuel into " + Fmt.plural(n, "FT") + " carried as Cargo.");
+        Dice.log(g, p.name + " converts Fuel into " + Fmt.plural(n, iso ? "isotope FT" : "FT") + " carried as Cargo.");
     }
 
     /** G1f */
@@ -265,14 +312,19 @@ public final class Actions {
     }
 
     /** G1g: jettison FT beads. */
-    public static void jettisonFts(GameState g, String key, int n) {
+    public static void jettisonFts(GameState g, String key, int n) { jettisonFts(g, key, n, "water"); }
+
+    /** G1g: jettison FT beads of one colour ("water" blue or "isotope" gold). */
+    public static void jettisonFts(GameState g, String key, int n, String grade) {
         requireFree(g);
         Player p = me(g);
-        check(!key.equals("leo"), "Aquas in LEO are money - spend them instead.");
-        check(n > 0 && StateOps.stackFts(p, key) >= n, "Not enough FTs.");
-        StateOps.addFts(p, key, -n);
+        boolean iso = ftGrade(grade).equals("isotope");
+        check(!key.equals("leo"), iso ? "Isotope FTs cannot be kept in LEO." : "Aquas in LEO are money - spend them instead.");
+        check(n > 0 && (iso ? StateOps.stackIsoFts(p, key) : StateOps.stackFts(p, key)) >= n, iso ? "Not enough isotope FTs." : "Not enough FTs.");
+        if (iso) StateOps.addIsoFts(p, key, -n);
+        else StateOps.addFts(p, key, -n);
         if (key.equals("rocket")) StateOps.syncRocketDry(p);
-        Dice.log(g, p.name + " jettisons " + Fmt.plural(n, "FT") + " from " + STACK_NAME.get(key) + ".");
+        Dice.log(g, p.name + " jettisons " + Fmt.plural(n, iso ? "isotope FT" : "FT") + " from " + STACK_NAME.get(key) + ".");
         StateOps.cleanupStacks(g, p);
     }
 

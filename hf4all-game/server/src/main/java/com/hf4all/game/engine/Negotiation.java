@@ -118,6 +118,11 @@ public final class Negotiation {
 
     /** Trade cards and FTs from `from`'s stack into `to`'s stack on the same Space (created if free). */
     public static void giveStackItems(GameState g, int from, String key, List<Integer> cardIdxs, double ftsIn, int to, String toKey) {
+        giveStackItems(g, from, key, cardIdxs, ftsIn, to, toKey, 0);
+    }
+
+    /** {@link #giveStackItems(GameState, int, String, List, double, int, String)} with isotope FTs (gold beads) too. */
+    public static void giveStackItems(GameState g, int from, String key, List<Integer> cardIdxs, double ftsIn, int to, String toKey, int isoFts) {
         requireDeal(g, from, to);
         Player a = g.players.get(from), b = g.players.get(to);
         check(StateOps.STACKS.contains(key), "Pick a stack.");
@@ -127,11 +132,13 @@ public final class Negotiation {
         List<Integer> idxs = new ArrayList<>(new LinkedHashSet<>(cardIdxs == null ? List.of() : cardIdxs));
         idxs.sort((x, y) -> y - x);
         int fts = (int) Math.floor(ftsIn);
-        check(!idxs.isEmpty() || fts > 0, "Nothing selected to give.");
+        check(!idxs.isEmpty() || fts > 0 || isoFts > 0, "Nothing selected to give.");
         check(idxs.stream().allMatch(i -> i >= 0 && i < src.cards.size()), "No such card.");
         // N3b / 1A5d: a promoted (Purple-Side) card is never transferred to another player.
         check(idxs.stream().noneMatch(i -> Promotion.isPromoted(src.cards.get(i))), PROMOTED_NO_TRANSFER);
         check(fts >= 0 && fts <= StateOps.stackFts(a, key), "Not enough " + (key.equals("leo") ? "Aquas" : "FTs") + ".");
+        check(isoFts >= 0 && isoFts <= StateOps.stackIsoFts(a, key), "Not enough isotope FTs.");
+        check(isoFts == 0 || !"leo".equals(toKey), "Isotope FTs cannot be kept in LEO: its FTs are Aquas, which are water (F4, G1).");
         if (!StateOps.STACKS.contains(toKey) || b.stacks.get(toKey) == null) {
             check(!"leo".equals(toKey) && StateOps.STACKS.contains(toKey), "Pick a stack of " + b.name + ".");
             b.stacks.set(toKey, Stack.at(node));
@@ -158,6 +165,8 @@ public final class Negotiation {
         dst.cards.addAll(moved);
         int ftsNow = Math.min(fts, StateOps.stackFts(a, key));
         if (ftsNow != 0) { StateOps.addFts(a, key, -ftsNow); StateOps.addFts(b, toKey, ftsNow); }
+        int isoNow = Math.min(isoFts, StateOps.stackIsoFts(a, key));
+        if (isoNow != 0) { StateOps.addIsoFts(a, key, -isoNow); StateOps.addIsoFts(b, toKey, isoNow); }
         if (key.equals("rocket")) StateOps.syncRocketDry(a);
         if (toKey.equals("rocket")) StateOps.syncRocketDry(b);
         List<String> what = new ArrayList<>();
@@ -165,11 +174,13 @@ public final class Negotiation {
             what.add(Cards.stats(c).name + (c.crew != null ? " (stays under " + g.players.get(StateOps.crewOwner(g, c, from)).name + "'s control)" : ""));
         }
         if (ftsNow != 0) what.add(Fmt.plural(ftsNow, key.equals("leo") ? "Aqua" : "FT"));
+        if (isoNow != 0) what.add(Fmt.plural(isoNow, "isotope FT"));
         Dice.log(g, "Deal: " + a.name + " gives " + b.name + " " + (what.isEmpty() ? "nothing" : String.join(", ", what)) + ": " +
                 STACK_NAME.get(key) + " -> " + STACK_NAME.get(toKey) + " at " + map().name(node) + " (N3).", from, null);
         Actions.checkParade(g, b);
         StateOps.cleanupStacks(g, a);
         StateOps.cleanupStacks(g, b);
+        Isotope.sync(g, b); // a GW/TW thruster received sets the iso-standard (1C-b)
     }
 
     public static List<String> freeSlots(GameState g, int to) {
@@ -197,6 +208,7 @@ public final class Negotiation {
         if (toKey.equals("rocket")) StateOps.syncRocketDry(b);
         Dice.log(g, "Deal: " + a.name + "'s " + STACK_NAME.get(key) + " at " + map().name(s.node) + " becomes " + b.name + "'s " + STACK_NAME.get(toKey) + " (N3).", from, null);
         Actions.checkParade(g, b);
+        Isotope.sync(g, b); // a GW/TW thruster received sets the iso-standard (1C-b)
     }
 
     public static List<String> ownedSites(GameState g, int pi) {

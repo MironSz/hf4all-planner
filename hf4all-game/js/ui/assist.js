@@ -41,7 +41,7 @@
         if (unbuilt) add('🔧', 'Build an engine: pick a thruster of your Rocket and the supports it fires with (J1c).', 'engines', '', best ? 'info' : 'warn');
         if (!best && !unbuilt) add('⚠', 'Your Rocket has no engine that can fire - add a thruster and its supports.', 'tab', ' data-tab="mat"', 'warn');
         else if (!fuel && best.fuelCons > 0) {
-          const here = S.ownStackKeysAt(p, r.node).some(k => k !== 'rocket' && S.stackFts(p, k) > 0) || r.fts > 0;
+          const here = S.ownStackKeysAt(p, r.node).some(k => k !== 'rocket' && (S.stackFts(p, k) > 0 || S.stackIsoFts(p, k) > 0)) || r.fts > 0 || r.isoFts > 0;
           add('⛽', here ? 'Your tanks are empty: load fuel (drop Aquas/FTs on the fuel gauge).' : 'Your tanks are empty and no FTs are here: refuel on a Site or coast.', here ? 'load-fuel' : null, '', 'warn');
         } else add('🚀', 'Move your Rocket: ' + esc(best.name) + ', net thrust ' + best.net + (best.fuelCons > 0 ? ', fuel for ' + HF.plural(Math.floor(best.fuelAvail / best.fuelCons), 'burn') : '') + '.', 'move-prep');
         // A few fuel steps above a weight class boundary: jettisoning them buys +1 net thrust

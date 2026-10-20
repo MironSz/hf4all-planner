@@ -61,8 +61,8 @@ the note says so. The server builds them (`server/.../engine/Scenarios.java`) an
 
 | Group | Scenarios |
 |---|---|
-| Operations | income; research auction with a tie (equal Aquas, the initiator picks); free market (Hand card / Black-Side card in LEO); boost with a radiator orientation (Launch Fees); site refuel - ISRU or an opponent's Factory with permission; Air-Eater refuel with FINAO or the Hazard Roll; raygun prospect of several Sites with the Nanites re-roll; prospecting Luna with the 1st Player's permission; industrialize choosing a robonaut and a refinery; ET production at your own or an opponent's Factory; delivery; Mine Revival (Termite Nest, a card Operation); industrializing as a free action (Solid Flame JELLYBOTS); Module 1 Promotion at your own or an opponent's Colony |
-| Movement | the engine builder with a support choice; aerobrake Hazard with FINAO or a loaded roll of 1 (the Rocket explodes); a radiation belt roll that fries weak cards; liftoff with an opponent's Factory (permission + Hazard Roll); a negotiated Powersat push |
+| Operations | income; research auction with a tie (equal Aquas, the initiator picks); free market (Hand card / Black-Side card in LEO); boost with a radiator orientation (Launch Fees); site refuel - ISRU or an opponent's Factory with permission; Air-Eater refuel with FINAO or the Hazard Roll; raygun prospect of several Sites with the Nanites re-roll; prospecting Luna with the 1st Player's permission; industrialize choosing a robonaut and a refinery; ET production at your own or an opponent's Factory; delivery; Mine Revival (Termite Nest, a card Operation); industrializing as a free action (Solid Flame JELLYBOTS); Module 1 Promotion at your own or an opponent's Colony; Module 1 GW thruster with isotope refuel, loading gold Fuel and a GW afterburn |
+| Movement | the engine builder with a support choice; aerobrake Hazard with FINAO or a loaded roll of 1 (the Rocket explodes); a radiation belt roll that fries weak cards; liftoff with an opponent's Factory (permission + Hazard Roll); a factory-assisted liftoff from a high-gravity Site (Psyche: Hazard Roll, the crash Hazard next to it ignored); an acetylene rocketplane liftoff from the Venus Aerostat-Xity to Low Venus Orbit (the rulebook example); a negotiated Powersat push |
 | Free actions | fuel and cargo (load, FT ↔ fuel, jettison, light radiator, swap); take a glory chit; build a colony; claim jump and Murder/Suicide (Bo, Felonious); glitch repair (Clara); dirt refuel; Mooncable; heroism vote; discarding your Factory / Claim |
 | Year end & events | the end of the Sunspot Cycle (a Seniority Disk goes, the 1st Player starts the year - the 1st Player does not change in the core game); Glitch event tie; pad explosion ties (Clara, then Amelia, choose the lost card); budget cuts; solar flare; Anarchy; the Kreutz sungrazer melting; the end of the game |
 | Negotiation | a deal with both Rockets in LEO |
@@ -140,7 +140,14 @@ Tests: `mvn test` in `server/`:
   only while Operational, Divining Nubots and Scoop on Colocated ISRU cards, the
   Atmospheric Scoop's Adjacent Sites, Scavenging on ISRU and Factory refuels, Project
   Valkyrie's Felony, the Magnetocaloric
-  Refrigerator cooling its own generator.
+  Refrigerator cooling its own generator;
+- **isotope fuel and GW/TW thrusters** (`IsotopeTest`): gold FTs as cargo (transfer, load, jettison,
+  Fuel <-> FT, mass), fuel mixing, the iso-standard, isotope factory refuel, the additive refuel
+  count, the GW afterburn "+X" and its Oberth bonus, no movement-modifying supports, TW Synodic
+  Comets, Colliding FRC's two reactors;
+- **acetylene rocketplane** (`RocketplaneTest`): the price (2 x the Wet Mass before the
+  afterburn), FTs burnt not loaded, Outposts paying before the craft's cargo, too few FTs,
+  no rocketplane from an airless Site.
 
 **Planner cross-check** (`server/src/test/java/.../engine/PlannerCrossCheck.java`, a
 program, not part of `mvn test`): Rockets are assembled in the game, their engines typed
@@ -215,7 +222,7 @@ hf4all-game/
                         GameMap = the planner's SolarMap + game overlay (zones, site flags, routes)
       model/            the game state, field for field the JSON the client renders
       engine/           the rules: FuelTrack (on the planner's FuelStrip), Dice (mulberry32),
-                        Cards (J), StateOps, Actions (G), Movement (H, Fraction fuel),
+                        Cards (J), Isotope (Module 1 iso-standard), StateOps, Actions (G), Movement (H, Fraction fuel),
                         Operations (I), Events (D, K, M), Negotiation (N), DemoFactory,
                         Scenarios (the demo scenarios, with loaded dice)
       api/              Rpc (commands and queries by name), ViewModel, GameService
@@ -444,7 +451,13 @@ Implemented:
   turns, no U-turn, aerobrake one-way paths, lander burns (no stop, no bonus burns,
   half-burns, and no fixed thrust requirement: the look-ahead checks the move can be
   completed, e.g. a powered landing below or an aerobrake path), powered / aerobrake (only
-  along one-way aerobrake paths) / factory-assisted landing and liftoff,
+  along one-way aerobrake paths) / factory-assisted landing and liftoff (a Hazard Roll
+  unless colonized or Powersat, the first Space's Hazard ignored on liftoff, never into or
+  out of a lander burn), the **acetylene rocketplane liftoff** (H6c: from an Atmospheric
+  Site with a Factory, factory-assist may enter one lander burn for water FTs equal to twice
+  the Wet Mass at the start of the move, burnt from the player's stacks on the Site -
+  Outposts first, then the craft's cargo - and not loaded; the lander burns after it are
+  ordinary lander burns: paid, no stop),
   hazard rolls with FINAO, sail burn-up, flybys, Venus flyby in blue only, Solar Oberth,
   Solar-Powered cards in the Neptune zone only when pushed by a Powersat (-6),
   radiation belts (+2 in red), Mag Sail belt bonus, flyby glitch trigger, synodic comets,
@@ -491,7 +504,7 @@ Implemented:
   industrializing on its Space is a free action, also after the Turn's Operation);
   Divining Nubots (-1) and Scoop (-2 at Aerostat Sites) for every Colocated ISRU card;
   Atmospheric Scoop (Aerostat Sites on or Adjacent to its Space have Hydration 2);
-  Scavenging (doubles every Site refuel - ISRU and Factory); MagBeam push; Air-Eaters; aerobrake-safe generators;
+  Scavenging (one more refuel on every Site refuel - ISRU and Factory); MagBeam push; Air-Eaters; aerobrake-safe generators;
   the Magnetoshell Plasma Parachute supports nothing during industrialization; sails are
   immune to flares and Belt Rolls (not in the Neptune zone unless pushed - there they are
   not Operational); Mag Sail belt Bonus Burns; Heatsink Fountains; the Magnetocaloric
@@ -506,7 +519,8 @@ Simplified or not yet implemented (candidates for the next iteration):
 
 - Buggy-road multi-site prospecting and Crew buggy movement (the map data has no buggy
   roads).
-- Isotope fuel / gold FTs (no core thruster burns isotope fuel), Acetylene rocketplanes.
+- Module 1 isotope fuel: factory refuel at a Bernal's Dirtside Factory (1C1, Module 2) and the Futures' "double
+  isotope refuel" are not modelled; the refuel count (`Operations.refuelCount`) is where they plug in.
 - Negotiation: promises and permissions are the table's word (the permission choices
   are confirmed by the active player); a whole stack can only be handed over into a free
   Rocket / Outpost slot (the temporary third Outpost of N3b is not modelled); a Claim and
@@ -535,7 +549,7 @@ that the engine applies: DeCom sails, flare & belt immunity, Mag Sail belt bonus
 air-eaters, safe aerobraking (Magnetoshell / Granular Rainbow), heatsink fountains,
 MagBeam push (+3 thrust, -1 ISRU), Divining Nubots (-1 ISRU), SCOOP (-2 ISRU / Hydration 2
 at aerostats), size-roll modifiers (Thorium Breeder, Foamed Nickel, Comet Lichen,
-Superlens), Nanites re-roll, Scavenging (double refuel), Arcology (no robonaut in the inner
+Superlens), Nanites re-roll, Scavenging (one more refuel, see below), Arcology (no robonaut in the inner
 zones), Power Girdle / Ionosat (permanent Powersat) and Project Valkyrie. Display-only
 for now: Mine Revival (Termite Nest), Jellybots (Solid Flame) and the "cannot support
 Bernals" restriction (Bernals are Module 2).
@@ -559,7 +573,36 @@ the push, submarine (waves), astrobiology (leaf) or atmospheric (cloud) icon, re
 Colony is your own, or an opponent's with their permission (N6, an orange tick box). A Purple-Side card cannot be sold
 on the Free Market nor handed over in a stack transfer (1A5d); decommissioned it returns to the Hand as a normal patent
 card and re-enters play Black-Side up. Hook left for Module 2: the Lab (a promoted, anchored Bernal).
-Not yet: ET production of them, Freighter movement, isotope fuel, GW thrust, Mobile Factories and Futures.
+**Isotope fuel and GW/TW thrusters** (1C, F4; `engine/Isotope.java`, `Operations.refuelOptions`, `Movement.plan`):
+- *Gold FTs.* `Stack.isoFts` (null when none; a core game never has the field set) counts the isotope FTs of a
+  stack beside the water FTs `Stack.fts`; each has Mass 1 and is cargo. A Spacecraft carries both colours (F4d).
+  Cargo transfer (`actions.transfer`, a 6th argument), loading Fuel (`actions.loadFuel` / `ftToFuel`, a trailing
+  grade `"water"` | `"isotope"`), Fuel -> FT (isotope Fuel gives gold FTs, dirt none, G2b), jettison
+  (`actions.jettisonFts`, a trailing grade) and deals (`negotiation.giveStackItems`, a 7th argument) handle them
+  like blue FTs; LEO holds none (its FTs are Aquas, which are water). A stack with only gold FTs still exists.
+- *Grades.* Isotope Fuel is the gold Wet Mass chit (`Fuel.grade`); mixing makes all Fuel the lower grade and an
+  empty tank takes the grade loaded (F4d). A thruster fires only on an equal or higher grade (F4c): an Isotope
+  thruster needs gold Fuel ("an Isotope thruster needs gold Fuel (F4c)"); a thruster with fuel consumption 0
+  burns on anything.
+- *Iso-standard.* `Player.isoStd` is the spectral type of the GW/TW card the player has in space (its Black-Side
+  type, the same on both sides): set when the card enters space for them (ET production, or received in a deal /
+  stack transfer, `Isotope.sync`), logged, and kept when the card is lost or sold; a new GW/TW card changes it and
+  the gold FTs held count as the new type (1C-b, 1C1c). Until then no isotope FTs can be produced.
+- *Refuel.* At a Factory (own, or an opponent's with permission or a hijack, also into a new Outpost) of the
+  player's iso-standard type, a factory refuel may produce **1 isotope FT** (`RefuelOpt.grade = "isotope"`)
+  instead of 7 water FTs (1C1a). Refuel modifiers are **additive** (user ruling, from later errata): every effect
+  that doubles the refuel or gives a free extra one (Scavenging, Dharma Refuel's ISRU x2, later others) is one more
+  refuel done together, so refuels = 1 + the modifiers and the yield = refuels x one refuel: 7 / 14 / 21 water or
+  1 / 2 / 3 isotope at a Factory, never x4 (`RefuelOpt.refuels`, labels like "(2 refuels: Scavenging)").
+- *Movement.* A GW/TW afterburn spends its one fuel step for the printed "+X" net thrust (`thrust.abGain`; the MW
+  afterburn stays +1) and gives one Therm; the gain also adds to the Solar Oberth bonus (`MoveState.afterburnGain`,
+  set only when it is not 1, so Rocket MW moves keep their wire format). The weight class is taken after the
+  afterburn step as before (H3b). A GW/TW thruster ignores the movement-modifying supports (1C-a, J5d). A TW
+  thruster (a promoted GW) may enter and exit Synodic Comets in any season (1C3b). Colliding FRC needs a
+  generator plus two *different* reactor supports (`req.reactors`; the engine builder shows two reactor slots,
+  keys `k:reactor` and `k:reactor2`).
+
+Not yet: Freighter movement, Mobile Factories and Futures.
 
 ---
 

@@ -172,11 +172,13 @@ public final class Cards {
         for (String type : List.of("gen", "reactor")) {
             List<String> want = st.get(i).reqList(type);
             if (want.isEmpty()) continue;
-            boolean found = false;
+            // Colliding FRC needs a generator plus two reactor supports, distinct cards (1C3a).
+            int need = type.equals("reactor") ? st.get(i).reqReactors() : 1;
+            int found = 0;
             for (int j = 0; j < st.size(); j++) {
-                if (j != i && alive[j] && provides(st.get(j), type, want)) { found = true; break; }
+                if (j != i && alive[j] && provides(st.get(j), type, want)) found++;
             }
-            if (!found) miss.add(String.join("/", want) + (type.equals("gen") ? " generator" : " reactor"));
+            if (found < need) miss.add((need > 1 ? need + " " : "") + String.join("/", want) + (type.equals("gen") ? " generator" : (need > 1 ? " reactors" : " reactor")));
         }
         return miss;
     }
@@ -197,6 +199,8 @@ public final class Cards {
         public int k;
         public String type;
         public String key;
+        /** Which of the card's supports of this type the slot is: 0, or 1 for the second reactor of a card needing two (1C3a). */
+        public transient int n;
         public List<Integer> options;
         public int depth;
         public int pick = -1;
@@ -238,29 +242,37 @@ public final class Cards {
     private static void visit(Analysis an, int k, int depth, Integer solarMod, Map<String, Integer> choice, Set<Integer> picked, List<Slot> slots) {
         for (String type : List.of("gen", "reactor")) {
             if (an.st.get(k).reqList(type).isEmpty()) continue;
-            List<Integer> options = providers(an, k, type);
-            String key = k + ":" + type;
-            Integer want = choice != null ? choice.get(key) : null;
-            Slot slot = new Slot();
-            slot.k = k;
-            slot.type = type;
-            slot.key = key;
-            slot.options = options;
-            slot.depth = depth;
-            slot.chosen = want != null;
-            if (want != null && options.contains(want)) slot.pick = want;
-            else {
-                slot.invalid = want != null;
-                double best = Double.NEGATIVE_INFINITY;
-                for (int j : options) {
-                    double sc = score(an, j, solarMod, picked);
-                    if (sc > best) { best = sc; slot.pick = j; }
+            // One slot per support needed: a card needing two reactors (1C3a) has two, each a different card.
+            int count = type.equals("reactor") ? an.st.get(k).reqReactors() : 1;
+            List<Integer> taken = new ArrayList<>();
+            for (int n = 0; n < count; n++) {
+                List<Integer> options = new ArrayList<>(providers(an, k, type));
+                options.removeAll(taken);
+                String key = k + ":" + type + (n > 0 ? String.valueOf(n + 1) : "");
+                Integer want = choice != null ? choice.get(key) : null;
+                Slot slot = new Slot();
+                slot.k = k;
+                slot.type = type;
+                slot.key = key;
+                slot.n = n;
+                slot.options = options;
+                slot.depth = depth;
+                slot.chosen = want != null;
+                if (want != null && options.contains(want)) slot.pick = want;
+                else {
+                    slot.invalid = want != null;
+                    double best = Double.NEGATIVE_INFINITY;
+                    for (int j : options) {
+                        double sc = score(an, j, solarMod, picked);
+                        if (sc > best) { best = sc; slot.pick = j; }
+                    }
                 }
-            }
-            slots.add(slot);
-            if (slot.pick >= 0 && !picked.contains(slot.pick)) {
-                picked.add(slot.pick);
-                visit(an, slot.pick, depth + 1, solarMod, choice, picked, slots);
+                slots.add(slot);
+                if (slot.pick >= 0) taken.add(slot.pick);
+                if (slot.pick >= 0 && !picked.contains(slot.pick)) {
+                    picked.add(slot.pick);
+                    visit(an, slot.pick, depth + 1, solarMod, choice, picked, slots);
+                }
             }
         }
     }

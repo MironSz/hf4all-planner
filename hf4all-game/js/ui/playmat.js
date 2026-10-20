@@ -172,15 +172,17 @@
         (oart ? '<img class="pc-art alt-side" src="' + oart + '" alt="" draggable="false" onerror="this.remove()">' : '') + (o ? fb(o, ' alt-side') : '');
     },
 
-    beads(p, key, n, drag) {
+    /** FT beads of a stack; grade 'isotope' = the gold beads of Module 1 (F4), which never sit in LEO. */
+    beads(p, key, n, drag, grade) {
       if (!n) return '';
-      const src = UI.gfx.src('aqua-bead.png');
+      const gold = grade === 'isotope';
+      const src = UI.gfx.src(gold ? 'isotope-bead.png' : 'aqua-bead.png');
       const shown = Math.min(n, key === 'leo' ? 16 : 10);
       let b = '';
-      for (let i = 0; i < shown; i++) b += src ? '<img src="' + src + '" alt="" draggable="false">' : '<i class="aqua"></i>';
+      for (let i = 0; i < shown; i++) b += src ? '<img src="' + src + '" alt="" draggable="false">' : '<i class="' + (gold ? 'iso' : 'aqua') + '"></i>';
       const jettison = drag && key !== 'leo';
-      return '<div class="pm-beads' + (drag ? ' dnd-ft' : '') + '"' + (drag ? ' draggable="true"' : '') + (jettison ? ' data-pm="beads"' : '') + ' data-p="' + p.idx + '" data-key="' + key + '" data-n="' + n + '" data-tip="' +
-        esc(n + (key === 'leo' ? ' Aquas' : ' FT') + (drag ? ' - drag onto another stack, or onto the Fuel Strip to load fuel' : '') + (jettison ? '; click to jettison FTs (G1g)' : '')) + '">' + b +
+      return '<div class="pm-beads' + (gold ? ' gold' : '') + (drag ? ' dnd-ft' : '') + '"' + (drag ? ' draggable="true"' : '') + (jettison ? ' data-pm="beads"' : '') + ' data-p="' + p.idx + '" data-key="' + key + '" data-n="' + n + '"' + (gold ? ' data-g="isotope"' : '') + ' data-tip="' +
+        esc(n + (key === 'leo' ? ' Aquas' : (gold ? ' isotope FT (gold)' : ' FT')) + (drag ? ' - drag onto another stack, or onto the Fuel Strip to load ' + (gold ? 'isotope ' : '') + 'fuel' : '') + (jettison ? '; click to jettison FTs (G1g)' : '')) + '">' + b +
         '<span class="pm-bn">' + n + '</span></div>';
     },
 
@@ -196,7 +198,7 @@
         foot = (piece ? '<img class="pm-piece ' + k + '" src="' + piece + '" alt="">' : '') +
           '<span>' + (k === 'leo' ? 'Low Earth Orbit' : 'at <a data-pm="goto" data-node="' + node + '">' + esc(MAP.name(node)) + '</a>') + '</span>' +
           '<span class="muted small">mass ' + S.cargoMass(p, k) + ' · ❄' + sv.therms + '</span>' + (s.glitch ? '<span class="glitch">GLITCH</span>' : '') +
-          (k !== 'leo' ? PM.beads(p, k, s.fts || 0, dnd) : '');
+          (k !== 'leo' ? PM.beads(p, k, s.fts || 0, dnd) + PM.beads(p, k, s.isoFts || 0, dnd, 'isotope') : '');
         if (k === 'leo') {
           const D = PM_DATA();
           const sd = D && D.slots.leo;
@@ -262,7 +264,7 @@
         return f && f.call(D);
       }
       if (a === 'card') return D.cardActions(+t.dataset.p, t.dataset.key, +t.dataset.i);
-      if (a === 'beads') return D.jettisonFts(t.dataset.key);
+      if (a === 'beads') return D.jettisonFts(t.dataset.key, t.dataset.g);
       if (a === 'hand') return PM.handActions(+t.dataset.p, +t.dataset.hi);
     },
 

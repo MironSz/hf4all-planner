@@ -112,6 +112,10 @@ public final class Movement {
         public int burnLimit;
         public boolean coastOnly;
         public int pivots;
+        /** The afterburn's net-thrust gain when it is not the MW +1 (a GW/TW thruster's "+X", 1C2); null otherwise. */
+        public Integer afterburnGain;
+        /** A TW thruster (promoted GW): may enter and exit Synodic Comets in any season (1C3b); set only when true. */
+        public Boolean twSynodic;
         /** The activated thruster as the planner's engine model (not sent to the client). */
         public transient EngineSpec engine;
 
@@ -130,8 +134,14 @@ public final class Movement {
     static final boolean LANDER_BURN_THRUST_GATE = false;
     /** Crossing a one-way aerobrake path keeps the Bonus Burns. */
     static final boolean ONE_WAY_CLEARS_BONUS = false;
-    /** H3a: an afterburn adds 1 to the net thrust. */
+    /** H3a: an MW afterburn adds 1 to the net thrust (a GW/TW thruster adds its "+X", 1C2a). */
     static final int AFTERBURN_THRUST_GAIN = 1;
+
+    /** The net-thrust gain of the thruster's afterburn: its printed "+X" (GW/TW, 1C2a) or the MW +1 (H3a). */
+    static int afterburnGain(CardStats s) { return s.abGain() > 0 ? s.abGain() : AFTERBURN_THRUST_GAIN; }
+
+    /** The net-thrust gain of the afterburn spent at the start of move {@code m}. */
+    static int afterburnGain(MoveState m) { return m.afterburnGain != null ? m.afterburnGain : AFTERBURN_THRUST_GAIN; }
 
     /** The game's season name as the planner's {@link Season}. */
     static Season plannerSeason(String season) { return Season.valueOf(season.toUpperCase(java.util.Locale.ROOT)); }
@@ -176,6 +186,10 @@ public final class Movement {
         res.abSteps = t.ab != null ? t.ab : 0;
         res.afterburn = afterburn;
         res.uid = r.cards.get(idx).uid;
+        boolean gw = Isotope.isGw(r.cards.get(idx));
+        int gain = afterburnGain(s);
+        if (res.canAfterburn && gain != AFTERBURN_THRUST_GAIN) res.afterburnGain = gain;
+        if (gw && Promotion.isPromoted(r.cards.get(idx))) res.twSynodic = true;
 
         if (!an.supported[idx]) {
             String why = String.join("; ", an.reasons.get(idx));
@@ -215,16 +229,16 @@ public final class Movement {
         if (afterburn) {
             if (!res.canAfterburn) res.fail("this thrust triangle cannot afterburn");
             else if (fuel < t.ab) res.fail("afterburn needs " + t.ab + " fuel steps");
-            else if (!FuelTrack.gradeOk(t.g, tank.grade)) res.fail("fuel grade too low to afterburn");
-            else { wetStep -= t.ab; abGain = AFTERBURN_THRUST_GAIN; res.parts.add(new Part("Afterburn (" + t.ab + " fuel steps)", abGain)); }
+            else if (!FuelTrack.gradeOk(t.g, tank.grade)) res.fail(Isotope.afterburnGradeNeeded(t.g));
+            else { wetStep -= t.ab; abGain = gain; res.parts.add(new Part("Afterburn (" + t.ab + " fuel steps)", abGain)); }
         }
         FuelTrack.WeightClass wc = FuelTrack.weightClass(wetStep);
         res.weightClass = wc.name();
         res.parts.add(new Part("Weight class: " + wc.name() + " (Wet Mass " + FuelTrack.label(wetStep) + ")", wc.mod()));
 
         // J5d: modifiers count only for the thruster and the supports it needs (recursively),
-        // not for supports needed only by a reactor or a radiator.
-        java.util.Set<Integer> modded = modifierMembers(an, idx, cs.slots);
+        // not for supports needed only by a reactor or a radiator. A GW/TW thruster ignores them all (1C-a).
+        java.util.Set<Integer> modded = gw ? java.util.Set.of(idx) : modifierMembers(an, idx, cs.slots);
         boolean solar = false;
         for (int j : chain) {
             if (!modded.contains(j)) continue;
@@ -268,7 +282,7 @@ public final class Movement {
         try {
             Fraction perBurn = Fractions.of(res.fuelCons);
             res.engine = new EngineSpec(t.t, perBurn.numerator(), perBurn.denominator(), solar, res.pivots,
-                    res.canAfterburn ? res.abSteps : 0, res.canAfterburn ? AFTERBURN_THRUST_GAIN : 0,
+                    res.canAfterburn ? res.abSteps : 0, res.canAfterburn ? gain : 0,
                     Boolean.TRUE.equals(s.magSail), Boolean.TRUE.equals(s.sail));
         } catch (IllegalArgumentException e) {
             res.fail(e.getMessage());
@@ -333,6 +347,7 @@ public final class Movement {
         m.spent = 0;
         m.fuelAvail = pl.fuelAvail;
         m.afterburn = afterburn;
+        if (afterburn && engine.afterburnThrustGain() != AFTERBURN_THRUST_GAIN) m.afterburnGain = engine.afterburnThrustGain();
         m.node = r.node;
         m.start = r.node;
         m.path.add(r.node);
@@ -400,6 +415,14 @@ public final class Movement {
         if (r == null) return false;
         int i = thrusterIndex(r, g.move.thrusterUid);
         return i >= 0 && craftAnalysis(g).supported[i];
+    }
+
+    /** Is the activated thruster of move {@code m} a TW thruster (a promoted GW card, 1C3) still in its craft? */
+    static boolean twActivated(GameState g, MoveState m) {
+        Stack r = craftStack(me(g), m);
+        if (r == null) return false;
+        int i = thrusterIndex(r, m.thrusterUid);
+        return i >= 0 && Isotope.isGw(r.cards.get(i)) && Promotion.isPromoted(r.cards.get(i));
     }
 
     private static int thrusterIndex(Stack r, Integer uid) {
@@ -521,7 +544,7 @@ public final class Movement {
             String what = (sl.type.equals("gen") ? "generator" : "reactor") + " for " + an.st.get(sl.k).name;
             check(!sl.options.isEmpty(), "No card in the " + craftName(ck) + " can be the " + what + ".");
             check(sl.chosen && !sl.invalid && sl.pick >= 0, "Choose the " + what + " (J1c).");
-            e.picks.put(uidOf(r, sl.k) + ":" + sl.type, uidOf(r, sl.pick));
+            e.picks.put(uidOf(r, sl.k) + sl.key.substring(sl.key.indexOf(':')), uidOf(r, sl.pick));
         }
         if (r.engines == null) r.engines = new ArrayList<>();
         for (Engine x : r.engines) check(!(x.thruster == e.thruster && x.picks.equals(e.picks)), "That engine is already built.");
@@ -633,8 +656,10 @@ public final class Movement {
         if (m.landed) return o.no("movement ended with the landing");
         if (m.path.size() > 1 && MoveRules.isUTurn(m.prevFirst, route.first)) return o.no("no U-turn (H4e)");
         if (!MoveRules.venusOpen(B.planner, sea)) return o.no("Venus flyby only in season blue (H8c)");
-        if (!MoveRules.seasonGateOpen(map().solar(), B.planner, sea)) return o.no("synodic comet: only in season " + map().synodic(route.to) + " (B7h)");
-        if (!MoveRules.seasonGateOpen(map().solar(), X.planner, sea)) return o.no("cannot leave a synodic comet out of season " + map().synodic(m.node));
+        // A Rocket with an activated TW thruster may enter and exit Synodic Comets in any season (1C3b).
+        boolean tw = twActivated(g, m);
+        if (!tw && !MoveRules.seasonGateOpen(map().solar(), B.planner, sea)) return o.no("synodic comet: only in season " + map().synodic(route.to) + " (B7h)");
+        if (!tw && !MoveRules.seasonGateOpen(map().solar(), X.planner, sea)) return o.no("cannot leave a synodic comet out of season " + map().synodic(m.node));
 
         Acc a = new Acc();
         a.bonus = m.bonus;
@@ -731,7 +756,7 @@ public final class Movement {
         if (B.t.equals("radhaz")) o.flags.add("Radiation Belt: Belt Roll (1d6 - " + Math.max(0, m.net) + (sea == Season.RED ? " + " + MoveRules.RED_SEASON_BELT_PENALTY + " red" : "") + ")");
         boolean flyby = B.t.equals("flyby") || B.t.equals("venus");
         if (flyby && alive) o.flags.add("Flyby: +" + B.fly + " Bonus Burn" + (B.fly > 1 ? "s" : ""));
-        if (B.oberth && alive && !m.oberth) o.flags.add("Solar Oberth: +" + MoveRules.oberthBonus(m.base, m.afterburn ? AFTERBURN_THRUST_GAIN : 0) + " Bonus Burns");
+        if (B.oberth && alive && !m.oberth) o.flags.add("Solar Oberth: +" + MoveRules.oberthBonus(m.base, m.afterburn ? afterburnGain(m) : 0) + " Bonus Burns");
         boolean magSail = m.magSail && B.t.equals("radhaz") && !m.belts.contains(B.id) && alive;
         if (magSail) o.flags.add("Mag Sail: +" + MoveRules.MAG_SAIL_BELT_BONUS + " Bonus Burn");
         if (B.land > 0) o.cantStop = true;
@@ -748,7 +773,7 @@ public final class Movement {
         next.path.add(B.id);
         next.landed = Boolean.TRUE.equals(o.endsMove);
         next.bonus += MoveRules.flybyBonus(B.planner, alive);
-        if (B.oberth && alive && !m.oberth) { next.bonus += MoveRules.oberthBonus(m.base, m.afterburn ? AFTERBURN_THRUST_GAIN : 0); next.oberth = true; }
+        if (B.oberth && alive && !m.oberth) { next.bonus += MoveRules.oberthBonus(m.base, m.afterburn ? afterburnGain(m) : 0); next.oberth = true; }
         if (magSail) { next.bonus += MoveRules.MAG_SAIL_BELT_BONUS; next.belts.add(B.id); }
         next.bonus = MoveRules.bonusAfterOneWay(next.bonus, route.oneWay, ONE_WAY_CLEARS_BONUS);
         o.next = next;
@@ -773,7 +798,7 @@ public final class Movement {
         if (m.coastOnly || !alive) { o.no("coasting: no Burns or Pivots allowed (H2b)"); return false; }
         if (a.burnsUsed + n > m.burnLimit) { o.no("burn limit " + m.burnLimit + " reached (H5c)"); return false; }
         Fraction cost = MoveRules.burnFuel(fuelCons, n, frac);
-        if (cost.isGreaterThan(Fraction.ZERO) && !m.gradeOk) { o.no("fuel grade too low for this thruster (F4c)"); return false; }
+        if (cost.isGreaterThan(Fraction.ZERO) && !m.gradeOk) { o.no(Isotope.gradeNeeded(m.grade)); return false; }
         if (!MoveRules.fuelCovers(a.spent.add(cost), m.fuelAvail)) { o.no("insufficient Fuel (H5d)"); return false; }
         a.burnsUsed += n;
         a.spent = a.spent.add(cost);

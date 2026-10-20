@@ -390,7 +390,7 @@
       hud.className = 'hud';
       hud.style.setProperty('--pc', S.color(p));
       hud.innerHTML =
-        '<div class="hud-top"><div class="hud-title">' + UI.dot(p) + ' Moving with <b>' + esc(m.name) + '</b>' + (m.afterburn ? ' <span class="tag">afterburn</span>' : '') + (alive ? '' : ' <span class="tag bad">coasting</span>') +
+        '<div class="hud-top"><div class="hud-title">' + UI.dot(p) + ' Moving with <b>' + esc(m.name) + '</b>' + (m.afterburn ? ' <span class="tag">afterburn' + (m.afterburnGain ? ' +' + m.afterburnGain : '') + '</span>' : '') + (alive ? '' : ' <span class="tag bad">coasting</span>') +
         ' · at <b>' + esc(MAP.name(m.node)) + '</b> <span class="muted small">step ' + (m.path.length - 1) + '</span></div>' +
         '<div class="hud-btns">' +
         '<button class="btn sm" data-h="undo" ' + (App.canUndo ? '' : 'disabled') + ' data-tip="Step back (Backspace)">↶ Step back</button>' +
@@ -462,7 +462,7 @@
           const p = G.players[x.p];
           return '<div class="ins-stack">' + UI.pname(p) + ' ' + S.STACK_NAME[x.key] + '<div class="mcards">' + x.stack.cards.map((c, i) =>
             UI.cardMini(c, { attrs: 'data-i="card" data-p="' + x.p + '" data-key="' + x.key + '" data-ci="' + i + '"' })).join('') +
-            (x.stack.fts ? '<div class="small">' + x.stack.fts + ' FT</div>' : '') + '</div></div>';
+            (x.stack.fts ? '<div class="small">' + x.stack.fts + ' FT</div>' : '') + (x.stack.isoFts ? '<div class="small">' + UI.goldBead() + ' ' + x.stack.isoFts + ' isotope FT</div>' : '') + '</div></div>';
         }).join('') + '</div>';
       }
       el.innerHTML = h;

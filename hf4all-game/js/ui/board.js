@@ -243,7 +243,7 @@
         if (st.length) {
           h += '<div class="tip-stacks">' + st.map(x => {
             const p = G.players[x.p];
-            return UI.dot(p) + ' ' + esc(p.name) + ' ' + S.STACK_NAME[x.key] + ' (' + x.stack.cards.length + ' cards' + (x.stack.fts ? ', ' + x.stack.fts + ' FT' : '') + ')';
+            return UI.dot(p) + ' ' + esc(p.name) + ' ' + S.STACK_NAME[x.key] + ' (' + x.stack.cards.length + ' cards' + (x.stack.fts ? ', ' + x.stack.fts + ' FT' : '') + (x.stack.isoFts ? ', ' + x.stack.isoFts + ' isotope FT' : '') + ')';
           }).join('<br>') + '</div>';
         }
         const opt = HF.app.moveOptionFor && HF.app.moveOptionFor(id);
@@ -352,7 +352,7 @@
           const col = colorOf(it.pi);
           const cur = it.pi === G.current ? ' current' : '';
           const p = G.players[it.pi];
-          const tip = esc(p.name + ' - ' + S.STACK_NAME[it.k] + ': ' + it.st.cards.map(cc => HF.cards.stats(cc).name).join(', ') + (it.st.fts ? ' + ' + it.st.fts + ' FT' : '') + (it.st.glitch ? ' [GLITCH]' : ''));
+          const tip = esc(p.name + ' - ' + S.STACK_NAME[it.k] + ': ' + it.st.cards.map(cc => HF.cards.stats(cc).name).join(', ') + (it.st.fts ? ' + ' + it.st.fts + ' FT' : '') + (it.st.isoFts ? ' + ' + it.st.isoFts + ' isotope FT' : '') + (it.st.glitch ? ' [GLITCH]' : ''));
           const ini = esc((p.name.trim()[0] || '?').toUpperCase());
           const badge = (bx, by) => '<circle cx="' + bx + '" cy="' + by + '" r="11" fill="' + col + '" stroke="#111" stroke-width="3"/><text x="' + bx + '" y="' + (by + 6) + '" class="fig-ini sm">' + ini + '</text>';
           if (GX.on()) {

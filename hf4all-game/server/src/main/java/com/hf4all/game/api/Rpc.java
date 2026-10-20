@@ -100,12 +100,12 @@ public final class Rpc {
 
     static {
         /* ---------------- free actions (G) ---------------- */
-        cmd("actions.transfer", (g, a) -> { Actions.transfer(g, a.str(0), a.str(1), a.intList(2), a.integer(3, 0)); return null; });
-        cmd("actions.loadFuel", (g, a) -> { Actions.loadFuel(g, a.str(0), a.integer(1, 0)); return null; });
-        cmd("actions.ftToFuel", (g, a) -> { Actions.ftToFuel(g, a.integer(0, 0)); return null; });
+        cmd("actions.transfer", (g, a) -> { Actions.transfer(g, a.str(0), a.str(1), a.intList(2), a.integer(3, 0), a.integer(4, 0)); return null; });
+        cmd("actions.loadFuel", (g, a) -> { Actions.loadFuel(g, a.str(0), a.integer(1, 0), a.str(2)); return null; });
+        cmd("actions.ftToFuel", (g, a) -> { Actions.ftToFuel(g, a.integer(0, 0), a.str(1)); return null; });
         cmd("actions.fuelToFt", (g, a) -> { Actions.fuelToFt(g, a.integer(0, 0)); return null; });
         cmd("actions.jettisonFuel", (g, a) -> { Actions.jettisonFuel(g, a.integer(0, 0)); return null; });
-        cmd("actions.jettisonFts", (g, a) -> { Actions.jettisonFts(g, a.str(0), a.integer(1, 0)); return null; });
+        cmd("actions.jettisonFts", (g, a) -> { Actions.jettisonFts(g, a.str(0), a.integer(1, 0), a.str(2)); return null; });
         cmd("actions.voluntaryDecommission", (g, a) -> { Actions.voluntaryDecommission(g, a.str(0), a.integer(1, -1)); return null; });
         cmd("actions.radiatorToLight", (g, a) -> { Actions.radiatorToLight(g, a.str(0), a.integer(1, -1), a.bool(2)); return null; });
         cmd("actions.discardFactory", (g, a) -> { Actions.discardFactory(g, a.str(0)); return null; });
@@ -189,7 +189,7 @@ public final class Rpc {
         cmd("negotiation.giveAquas", (g, a) -> { Negotiation.giveAquas(g, a.integer(0, -1), a.integer(1, -1), a.number(2) == null ? 0 : a.number(2)); return null; });
         cmd("negotiation.giveHandCards", (g, a) -> { Negotiation.giveHandCards(g, a.integer(0, -1), a.integer(1, -1), a.intList(2)); return null; });
         cmd("negotiation.giveStackItems", (g, a) -> {
-            Negotiation.giveStackItems(g, a.integer(0, -1), a.str(1), a.intList(2), a.number(3) == null ? 0 : a.number(3), a.integer(4, -1), a.str(5));
+            Negotiation.giveStackItems(g, a.integer(0, -1), a.str(1), a.intList(2), a.number(3) == null ? 0 : a.number(3), a.integer(4, -1), a.str(5), a.integer(6, 0));
             return null;
         });
         cmd("negotiation.giveStack", (g, a) -> { Negotiation.giveStack(g, a.integer(0, -1), a.str(1), a.integer(2, -1), a.str(3)); return null; });

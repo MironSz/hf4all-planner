@@ -35,11 +35,22 @@
       '</div>';
   };
 
-  /** Draggable FT chip ("3 FT" / "5 Aquas"). */
-  UI.ftChip = function (pi, key, n, drag) {
+  /** A gold isotope bead (Module 1, F4): the original graphic, or a drawn dot. */
+  UI.goldBead = function () {
+    const src = UI.gfx && UI.gfx.src('isotope-bead.png');
+    return src ? '<img class="gico iso-img" src="' + src + '" alt="" draggable="false">' : '<i class="iso"></i>';
+  };
+
+  /**
+   * Draggable FT chip ("3 FT" / "5 Aquas"); grade 'isotope' = gold FTs (Module 1, 1C1), which
+   * move, load as isotope Fuel and jettison like the blue ones but cannot be kept in LEO.
+   */
+  UI.ftChip = function (pi, key, n, drag, grade) {
     if (!n) return '';
-    return '<div class="ft-chip' + (drag ? ' dnd-ft' : '') + '"' + (drag ? ' draggable="true"' : '') + ' data-p="' + pi + '" data-key="' + key + '" data-n="' + n + '"' +
-      ' data-tip="' + esc(drag ? 'Drag onto another stack to move FTs, or onto the Fuel Strip to load them as fuel' : '') + '"><i class="aqua"></i> ' + n + (key === 'leo' ? ' Aquas' : ' FT') + '</div>';
+    const gold = grade === 'isotope';
+    return '<div class="ft-chip' + (gold ? ' gold' : '') + (drag ? ' dnd-ft' : '') + '"' + (drag ? ' draggable="true"' : '') + ' data-p="' + pi + '" data-key="' + key + '" data-n="' + n + '"' + (gold ? ' data-g="isotope"' : '') +
+      ' data-tip="' + esc((gold ? '<b>Isotope FTs</b> (gold beads, Mass 1 each)<br>' : '') + (drag ? 'Drag onto another stack to move FTs, or onto the Fuel Strip to load them as ' + (gold ? 'isotope ' : '') + 'fuel' : '')) + '">' +
+      (gold ? UI.goldBead() : '<i class="aqua"></i>') + ' ' + n + (key === 'leo' ? ' Aquas' : (gold ? ' isotope FT' : ' FT')) + '</div>';
   };
 
   const Dock = {
@@ -117,7 +128,7 @@
         h += '<section class="dock-stack dnd-zone" data-key="rocket"><div class="dk-h">Rocket <span class="muted">mass ' + S.cargoMass(p, 'rocket') + ' · ❄' + sv.therms + '</span>' +
           (r.glitch ? ' <span class="glitch">GLITCH</span>' : '') + '</div><div class="thumbs">' +
           r.cards.map((c, i) => { const st = HF.cards.statusAt(p.idx, 'rocket', i); return UI.cardThumb(c, { drag: act, status: st, statusOk: st === 'Operational', attrs: 'data-d="card" data-p="' + p.idx + '" data-key="rocket" data-i="' + i + '"' }); }).join('') +
-          UI.ftChip(p.idx, 'rocket', r.fts, act) + '</div></section>';
+          UI.ftChip(p.idx, 'rocket', r.fts, act) + UI.ftChip(p.idx, 'rocket', r.isoFts, act, 'isotope') + '</div></section>';
       }
       // Other own stacks on the same Space (where cargo can move to/from)
       for (const k of S.ownStackKeysAt(p, node)) {
@@ -125,7 +136,8 @@
         const s = p.stacks[k];
         h += '<section class="dock-stack dnd-zone" data-key="' + k + '"><div class="dk-h">' + S.STACK_NAME[k] + ' <span class="muted">here</span></div><div class="thumbs">' +
           s.cards.map((c, i) => { const st = HF.cards.statusAt(p.idx, k, i); return UI.cardThumb(c, { drag: act, status: st, statusOk: st === 'Operational', attrs: 'data-d="card" data-p="' + p.idx + '" data-key="' + k + '" data-i="' + i + '"' }); }).join('') +
-          UI.ftChip(p.idx, k, S.stackFts(p, k), act) + (s.cards.length || S.stackFts(p, k) ? '' : '<span class="muted small">empty</span>') + '</div></section>';
+          UI.ftChip(p.idx, k, S.stackFts(p, k), act) + UI.ftChip(p.idx, k, S.stackIsoFts(p, k), act, 'isotope') +
+          (s.cards.length || S.stackFts(p, k) || S.stackIsoFts(p, k) ? '' : '<span class="muted small">empty</span>') + '</div></section>';
       }
       // Free Outpost slots as drop targets (new Outpost on this Space)
       const free = ['out1', 'out2'].filter(k => !p.stacks[k]);
@@ -187,7 +199,7 @@
         const G = HF.app.G;
         if (+c.dataset.p !== G.current || G.move || G.pending || G.gameOver) { e.preventDefault(); return; }
         DnD.src = c.classList.contains('dnd-hand') ? { hand: true, i: +c.dataset.hi }
-          : { key: c.dataset.key, i: c.dataset.i != null ? +c.dataset.i : null, n: c.dataset.n != null ? +c.dataset.n : 0, ft: c.classList.contains('dnd-ft') };
+          : { key: c.dataset.key, i: c.dataset.i != null ? +c.dataset.i : null, n: c.dataset.n != null ? +c.dataset.n : 0, ft: c.classList.contains('dnd-ft'), grade: c.dataset.g || 'water' };
         e.dataTransfer.effectAllowed = 'move';
         try { e.dataTransfer.setData('text/plain', 'hf4a'); } catch (err) { /* IE */ }
         c.classList.add('dragging');
@@ -239,6 +251,7 @@
       const from = S.stackNode(p, src.key);
       if (k === 'hand') return !src.ft && !p.stacks[src.key].cards[src.i].crew;
       if (z.dataset.only === 'ft' && !src.ft) return false;
+      if (src.ft && src.grade === 'isotope' && k === 'leo') return false; // gold FTs are not Aquas
       if (z.dataset.fuel && src.ft && p.stacks.rocket && S.stackNode(p, 'rocket') === from) return true;
       const to = p.stacks[k] ? S.stackNode(p, k) : from;
       return k !== src.key && to === from && !(k === 'leo' && from !== MAP.LEO);
@@ -275,14 +288,19 @@
           'Decommission', () => App.act(g => A.voluntaryDecommission(g, src.key, src.i)), 'danger');
       }
       if (src.ft) {
-        const max = S.stackFts(p, src.key);
+        const gold = src.grade === 'isotope';
+        const max = gold ? S.stackIsoFts(p, src.key) : S.stackFts(p, src.key);
+        const what = gold ? 'isotope FTs' : (src.key === 'leo' ? 'Aquas' : 'FTs');
         if (asFuel && to === 'rocket') {
-          return UI.askNumber('Load fuel (G1b)', '<p>Load ' + (src.key === 'leo' ? 'Aquas' : 'FTs') + ' from ' + S.STACK_NAME[src.key] + ' as Wet Mass Fuel.</p>', 1, max, Math.min(max, 3), 'Load',
-            n => App.act(g => (src.key === 'rocket' ? A.ftToFuel(g, n) : A.loadFuel(g, src.key, n))));
+          const mixes = r => r.fuel && FS.fuelSteps(r.fuel) > 0 && r.fuel.grade && r.fuel.grade !== src.grade && (gold || r.fuel.grade === 'isotope');
+          const rk = p.stacks.rocket;
+          return UI.askNumber('Load fuel (G1b)', '<p>Load ' + what + ' from ' + S.STACK_NAME[src.key] + ' as Wet Mass Fuel' + (gold ? ' (gold, isotope grade)' : '') + '.</p>' +
+            (mixes(rk) ? '<p class="warn">Your Fuel is ' + HF.cards.gradeName(rk.fuel.grade).toLowerCase() + ' grade: mixing makes all of it the lower grade (F4d).</p>' : ''), 1, max, Math.min(max, 3), 'Load',
+            n => App.act(g => (src.key === 'rocket' ? A.ftToFuel(g, n, src.grade) : A.loadFuel(g, src.key, n, src.grade))));
         }
         if (to === src.key) return;
-        return UI.askNumber('Move FTs (G1)', '<p>Move ' + (src.key === 'leo' ? 'Aquas' : 'FTs') + ' from ' + S.STACK_NAME[src.key] + ' to ' + S.STACK_NAME[to] + ' as cargo.</p>', 1, max, max, 'Move',
-          n => App.act(g => A.transfer(g, src.key, to, [], n)));
+        return UI.askNumber('Move FTs (G1)', '<p>Move ' + what + ' from ' + S.STACK_NAME[src.key] + ' to ' + S.STACK_NAME[to] + ' as cargo.</p>', 1, max, max, 'Move',
+          n => App.act(g => (gold ? A.transfer(g, src.key, to, [], 0, n) : A.transfer(g, src.key, to, [], n))));
       }
       if (to === src.key) return;
       App.act(g => A.transfer(g, src.key, to, [src.i], 0));

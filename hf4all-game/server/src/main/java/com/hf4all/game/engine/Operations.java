@@ -80,7 +80,10 @@ public final class Operations {
     }
 
     /** Put FTs into an existing colocated stack or a new outpost there. */
-    private static String placeFts(GameState g, Player p, String node, String target, int n) {
+    private static String placeFts(GameState g, Player p, String node, String target, int n) { return placeFts(g, p, node, target, n, false); }
+
+    /** {@link #placeFts(GameState, Player, String, String, int)}: isotope FTs (gold beads) when {@code isotope}. */
+    private static String placeFts(GameState g, Player p, String node, String target, int n, boolean isotope) {
         if ("new".equals(target)) {
             String k = freeOutpostKey(p);
             check(k != null, "Both Outpost chits are in use.");
@@ -89,7 +92,8 @@ public final class Operations {
             Dice.log(g, p.name + " creates " + STACK_NAME.get(k) + " at " + map().name(node) + ".");
         }
         check(StateOps.STACKS.contains(target) && p.stacks.get(target) != null && node.equals(StateOps.stackNode(p, target)), "Target stack is not here.");
-        StateOps.addFts(p, target, n);
+        if (isotope) StateOps.addIsoFts(p, target, n);
+        else StateOps.addFts(p, target, n);
         if (target.equals("rocket")) StateOps.syncRocketDry(p);
         return target;
     }
@@ -323,10 +327,37 @@ public final class Operations {
         public String key;
         public Integer idx;
         public String node;
+        /** FTs the refuel yields: the refuels done together x the amount of one refuel. */
         public int fts;
+        /** "isotope" for a factory refuel into gold FTs (1C1); null = water FTs. */
+        public String grade;
+        /** Refuels done together (1 + every effect that doubles or adds a refuel); null = 1. */
+        public Integer refuels;
         public String label;
         public Integer owner;
         public StateOps.Check hijack;
+    }
+
+    /** FTs of one factory refuel (I5b) and of one isotope factory refuel (1C1a). */
+    static final int FACTORY_REFUEL_FTS = 7, ISOTOPE_REFUEL_FTS = 1;
+
+    /**
+     * Refuel modifiers are additive (user ruling 2026-10-20, from later errata): every effect that "doubles
+     * the refuel" (Scavenging, Dharma Refuel's ISRU x2) or gives a free extra refuel counts as one more refuel
+     * done together, so refuels = 1 + the number of modifiers and the yield = refuels x one refuel
+     * (7 / 14 / 21 water at a Factory, 1 / 2 / 3 isotope), never multiplied together.
+     */
+    static int refuelCount(List<String> mods) { return 1 + mods.size(); }
+
+    private static void setYield(RefuelOpt o, int per, List<String> mods) {
+        int refuels = refuelCount(mods);
+        o.fts = refuels * per;
+        if (refuels > 1) o.refuels = refuels;
+    }
+
+    /** "; 2 refuels: Scavenging, Dharma" (empty for one refuel), for the end of a label. */
+    private static String refuelsNote(List<String> mods) {
+        return mods.isEmpty() ? "" : "; " + refuelCount(mods) + " refuels: " + String.join(", ", mods);
     }
 
     public static List<RefuelOpt> refuelOptions(GameState g) {
@@ -346,35 +377,40 @@ public final class Operations {
                     if (st.isru == null || !Cards.operational(an, i)) continue;
                     int isru = isruAt(g, p, node, an, i).r;
                     if (isru > water) continue;
-                    int fts = 1 + water - isru;
                     boolean dharma = "crew".equals(st.deck) && s.cards.get(i).glory != null && StateOps.privilegeActive(g, p, "dharmaRefuel");
-                    if (dharma) fts *= 2;
-                    if (scav != null) fts *= 2;
+                    List<String> mods = new ArrayList<>();
+                    if (dharma) mods.add("Dharma");
+                    if (scav != null) mods.add("Scavenging");
                     RefuelOpt o = new RefuelOpt();
                     o.kind = "isru";
                     o.key = key;
                     o.idx = i;
                     o.node = node;
-                    o.fts = fts;
-                    o.label = "ISRU refuel with " + st.name + " (ISRU " + isru + ", hydration " + water + ")" + (dharma ? " x2 Dharma" : "") + (scav != null ? " x2 Scavenging" : "");
+                    setYield(o, 1 + water - isru, mods);
+                    o.label = "ISRU refuel with " + st.name + " (ISRU " + isru + ", hydration " + water + refuelsNote(mods) + ")";
                     out.add(o);
                 }
                 Site site = g.sites.get(node);
                 if (site != null && site.factory && site.claim != null) {
-                    RefuelOpt o = new RefuelOpt();
-                    o.kind = "factory";
-                    o.key = key;
-                    o.node = node;
-                    // SCAVENGING doubles every Site refuel, a Factory's too.
-                    o.fts = scav != null ? 14 : 7;
-                    String x2 = scav != null ? " x2 Scavenging" : "";
-                    o.label = "Factory refuel (" + o.fts + " water FTs)" + x2;
-                    if (site.claim != p.idx) {
-                        o.owner = site.claim;
-                        o.hijack = StateOps.felonyAt(g, p, node, false);
-                        o.label = "Factory refuel at " + g.players.get(site.claim).name + "'s Factory (" + o.fts + " water FTs)" + x2;
+                    // SCAVENGING counts as one more refuel of a Factory's too.
+                    List<String> mods = scav != null ? List.of("Scavenging") : List.of();
+                    for (boolean iso : new boolean[]{false, true}) {
+                        if (iso && !isotopeSite(p, N)) continue;
+                        RefuelOpt o = new RefuelOpt();
+                        o.kind = "factory";
+                        o.key = key;
+                        o.node = node;
+                        setYield(o, iso ? ISOTOPE_REFUEL_FTS : FACTORY_REFUEL_FTS, mods);
+                        if (iso) o.grade = "isotope";
+                        String what = o.fts + (iso ? (o.fts == 1 ? " isotope FT" : " isotope FTs") : " water FTs") + refuelsNote(mods);
+                        o.label = (iso ? "Isotope factory refuel (" : "Factory refuel (") + what + ")";
+                        if (site.claim != p.idx) {
+                            o.owner = site.claim;
+                            o.hijack = StateOps.felonyAt(g, p, node, false);
+                            o.label = (iso ? "Isotope factory refuel at " : "Factory refuel at ") + g.players.get(site.claim).name + "'s Factory (" + what + ")";
+                        }
+                        out.add(o);
                     }
-                    out.add(o);
                 }
             }
             if ("aero".equals(N.haz)) {
@@ -402,19 +438,29 @@ public final class Operations {
         for (String id : freeOutpostKey(p) == null ? List.<String>of() : StateOps.siteIds(g)) {
             Site site = g.sites.get(id);
             if (!site.factory || site.claim == null || !StateOps.ownStackKeysAt(p, id).isEmpty()) continue;
-            RefuelOpt o = new RefuelOpt();
-            o.kind = "factory";
-            o.node = id;
-            o.fts = 7;
-            o.label = "Factory refuel (7 water FTs) into a new Outpost";
-            if (site.claim != p.idx) {
-                o.owner = site.claim;
-                o.hijack = StateOps.felonyAt(g, p, id, false);
-                o.label = "Factory refuel at " + g.players.get(site.claim).name + "'s Factory (7 water FTs) into a new Outpost";
+            for (boolean iso : new boolean[]{false, true}) {
+                if (iso && !isotopeSite(p, map().node(id))) continue;
+                RefuelOpt o = new RefuelOpt();
+                o.kind = "factory";
+                o.node = id;
+                o.fts = iso ? ISOTOPE_REFUEL_FTS : FACTORY_REFUEL_FTS;
+                if (iso) o.grade = "isotope";
+                String what = o.fts + (iso ? " isotope FT" : " water FTs");
+                o.label = (iso ? "Isotope factory refuel (" : "Factory refuel (") + what + ") into a new Outpost";
+                if (site.claim != p.idx) {
+                    o.owner = site.claim;
+                    o.hijack = StateOps.felonyAt(g, p, id, false);
+                    o.label = (iso ? "Isotope factory refuel at " : "Factory refuel at ") + g.players.get(site.claim).name + "'s Factory (" + what + ") into a new Outpost";
+                }
+                out.add(o);
             }
-            out.add(o);
         }
         return out;
+    }
+
+    /** 1C1: a factory refuel gives isotope only at a Site whose spectral type is the player's iso-standard (1C-b). */
+    private static boolean isotopeSite(Player p, GameMap.Node site) {
+        return p.isoStd != null && p.isoStd.equals(site.spec);
     }
 
     /** use: "permission" | "hijack" when refuelling at an opponent's Factory. */
@@ -443,8 +489,9 @@ public final class Operations {
             for (int i = 0; i < an.st.size(); i++) if (an.st.get(i).ab("airEater") && Cards.operational(an, i)) { cardUid = st.cards.get(i).uid; break; }
         }
         if (cardUid != null) coolUsedCard(g, p, opt.key, cardUid);
-        String t = placeFts(g, p, opt.node, target == null || target.isEmpty() ? (opt.key != null ? opt.key : "new") : target, opt.fts);
-        Dice.log(g, p.name + ": " + opt.label + " -> " + opt.fts + " FTs into " + STACK_NAME.get(t) + ".", null, "good");
+        boolean iso = "isotope".equals(opt.grade);
+        String t = placeFts(g, p, opt.node, target == null || target.isEmpty() ? (opt.key != null ? opt.key : "new") : target, opt.fts, iso);
+        Dice.log(g, p.name + ": " + opt.label + " -> " + (iso ? Fmt.plural(opt.fts, "isotope FT") : opt.fts + " FTs") + " into " + STACK_NAME.get(t) + ".", null, "good");
     }
 
     private static int indexOfUid(Stack s, int uid) {
@@ -960,6 +1007,7 @@ public final class Operations {
         p.stacks.get(target).cards.add(inst);
         if (target.equals("rocket")) StateOps.syncRocketDry(p);
         Dice.log(g, p.name + " ET-produces " + Cards.stats(inst).name + " (Black-Side) on " + map().name(node) + ".", null, "good");
+        Isotope.sync(g, p); // a GW thruster in space sets the iso-standard (1C-b)
         done(g, "etProduction");
     }
 

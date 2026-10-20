@@ -64,6 +64,7 @@
           const s = a.stacks[st.key];
           const node = S.stackNode(a, st.key);
           const fts = S.stackFts(a, st.key);
+          const iso = S.stackIsoFts(a, st.key); // gold FTs (Module 1, F4)
           const targets = N.stackTargets(g, st.a, st.key, st.b);
           h += '<div class="chips">' + keys.map(k => '<button class="chip' + (k === st.key ? ' on' : '') + '" data-ng-key="' + k + '">' + S.STACK_NAME[k] + ' · ' + esc(MAP.name(S.stackNode(a, k))) + '</button>').join('') + '</div>';
           h += '<div class="ng-cards">' + (s.cards.length ? s.cards.map((c, i) => {
@@ -74,6 +75,7 @@
               (promoted ? '<span class="tag" data-tip="A promoted (Purple-Side) card cannot be transferred to another player (N3b, 1A5d)">promoted</span>' : '') + '</label>';
           }).join('') : '<p class="muted small">no cards</p>') + '</div>';
           h += '<div class="ng-line">' + (fts ? (st.key === 'leo' ? 'Aquas' : 'FTs') + ' <input type="number" class="ng-ft" min="0" max="' + fts + '" value="0"> <span class="muted small">of ' + fts + '</span> · ' : '') +
+            (iso ? UI.goldBead() + ' isotope FTs <input type="number" class="ng-iso" min="0" max="' + iso + '" value="0"> <span class="muted small">of ' + iso + '</span> · ' : '') +
             'into <select class="ng-to">' + targets.map(t => '<option value="' + t.key + '">' + esc(b.name) + '’s ' + esc(t.label) + '</option>').join('') + '</select> ' +
             '<button class="btn sm primary" data-ng="cargo"' + (targets.length ? dis : ' disabled') + '>Give ▸</button></div>';
           if (st.key !== 'leo') {
@@ -129,7 +131,8 @@
               case 'cargo': {
                 const cards = UI.$$('.ng-c:checked', root).map(x => +x.value);
                 const fts = val('.ng-ft') ? +val('.ng-ft').value || 0 : 0;
-                run(root, g => N.giveStackItems(g, st.a, st.key, cards, fts, st.b, val('.ng-to').value));
+                const isoFts = val('.ng-iso') ? +val('.ng-iso').value || 0 : 0;
+                run(root, g => N.giveStackItems(g, st.a, st.key, cards, fts, st.b, val('.ng-to').value, isoFts));
                 break;
               }
               case 'stack': run(root, g => N.giveStack(g, st.a, st.key, st.b, val('.ng-slot').value)); break;

@@ -86,6 +86,11 @@
       return p.stacks[key] ? p.stacks[key].fts || 0 : 0;
     },
 
+    /** Isotope FTs (gold beads, Module 1) in a stack; LEO holds none. */
+    stackIsoFts(p, key) {
+      return key !== 'leo' && p.stacks[key] ? p.stacks[key].isoFts || 0 : 0;
+    },
+
     addFts(p, key, n) {
       if (key === 'leo') { p.aquas += n; HF.check(p.aquas >= 0, 'Not enough Aquas.'); return; }
       const s = p.stacks[key];
@@ -93,11 +98,11 @@
       HF.check(s.fts >= 0, 'Not enough FTs in ' + STACK_NAME[key] + '.');
     },
 
-    /** Cargo mass of a stack: cards + FT beads (F2). */
+    /** Cargo mass of a stack: cards + FT beads, water and isotope (F2). */
     cargoMass(p, key) {
       const s = p.stacks[key];
       if (!s) return 0;
-      return HF.sum(s.cards, HF.cards.massOf) + (key === 'leo' ? 0 : (s.fts || 0));
+      return HF.sum(s.cards, HF.cards.massOf) + (key === 'leo' ? 0 : (s.fts || 0) + (s.isoFts || 0));
     },
 
     /** Recompute the Rocket's Dry Mass chit after cargo changed (F2b). */
@@ -125,7 +130,7 @@
 
     stackIsEmpty(p, key) {
       const s = p.stacks[key];
-      return !s || (s.cards.length === 0 && !(s.fts > 0));
+      return !s || (s.cards.length === 0 && !(s.fts > 0) && !(s.isoFts > 0));
     },
 
     /** E2e: an empty non-LEO stack loses its Figure. */

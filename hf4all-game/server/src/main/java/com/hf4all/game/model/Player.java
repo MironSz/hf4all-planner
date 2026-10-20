@@ -22,6 +22,11 @@ public final class Player {
     public List<String> heroism = new ArrayList<>();
     /** Permanent Powersat privilege (POWER GIRDLE / IONOSAT). */
     public Boolean powersat;
+    /**
+     * The player's iso-standard (1C-b, 1C1c): the spectral type of the isotope FTs they produce and
+     * hold, set by the Black-Side spectral type of the GW/TW thruster they have in space; null until then.
+     */
+    public String isoStd;
 
     public static final class Glory {
         public String zone;
