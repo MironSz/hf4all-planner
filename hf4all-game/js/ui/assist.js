@@ -56,12 +56,30 @@
         const fp = HF.movement.freighterPlan(G);
         if (fp && fp.ok) add('📦', 'Move your Freighter Stack: net thrust ' + fp.net + ', no Fuel' + (fp.pivots ? ', ' + fp.pivots + ' Bonus Pivot' + (fp.pivots === 1 ? '' : 's') : '') + '.', 'move-freighter', '', 'info');
       }
+      // Module 1: the Mobile Factories (1B6) - every small cube moves like the promoted Freighter, once per Turn each.
+      const cubes = HF.movement.mobileCubes().filter(c => c.ok);
+      if (cubes.length) {
+        add('🧊', 'Move a Mobile Factory (' + cubes.length + ' can still move, like the promoted Freighter: no Fuel): a cube on a free own Claim of yours is a Factory, leaving its Claim abandons it.', 'move-cube', ' data-key="' + cubes[0].key + '"', 'info');
+      }
+      // Module 1: the big cube swap (1B8) - a free action while the promoted Freighter Stack carries nothing.
+      const sw = ((HF.app.V || {}).free || {}).swapBigCube;
+      if (sw && sw.ok && HF.movement.swapTargets().length) {
+        add('⇄', 'Your Freighter Stack carries nothing: swap its big cube with a small cube anywhere on the map (free, 1B8).', 'swap-big-cube', '', 'info');
+      }
+      // Module 1: crossing a built Space Elevator with cargo (1B9c) - a Factory owner at an end, or with permission.
+      const els = HF.actions.elevators();
+      const crossable = els.filter(e => [e.a, e.b].some(end => S.STACKS.some(k => p.stacks[k] && p.stacks[k].node === end) || (p.stacks.mobile || []).some(m => m.node === end)));
+      if (crossable.length) {
+        add('🛗', 'Your stacks stand at the ' + crossable.map(e => esc(e.name)).join(', ') + ' Space Elevator' + (crossable.length > 1 ? 's' : '') + ': cargo can cross it as a free action' + (crossable.every(e => !e.mine) ? ' (with a Factory owner\'s permission)' : '') + ' (1B9c).', 'elevator-transfer', '', 'info');
+      }
       // Operation
       if (!G.turn.op) {
+        // Module 1 (1C1a): an isotope refuel (1 gold FT) is on offer at a Factory of the iso-standard's type.
+        const isoRefuel = G.config && S.hasModule(G, 'm1') && av.refuel && av.refuel.ok && O.refuelOptions().some(o => o.grade === 'isotope');
         const PHRASE = { industrialize: 'Industrialize your Claim here', prospect: 'Prospect a Site from here', etProduction: 'Run ET Production at a Factory',
-          delivery: 'Deliver a Black-Side card from a Factory', refuel: 'Refuel from the Site (Operation)', mineRevival: 'Revive the busted mine here',
-          promote: 'Promote a card at a Colony here' };
-        const strong = ['industrialize', 'prospect', 'etProduction', 'delivery', 'refuel', 'mineRevival', 'promote'].filter(id => av[id].ok);
+          delivery: 'Deliver a Black-Side card from a Factory', refuel: isoRefuel ? 'Refuel from the Site, or take 1 isotope FT at your ' + (p.isoStd || '') + ' Factory (gold fuel for the GW thruster)' : 'Refuel from the Site (Operation)', mineRevival: 'Revive the busted mine here',
+          promote: 'Promote a card at a Colony here', epicHazard: 'Build a Space Elevator with the Epic Hazard' };
+        const strong = ['industrialize', 'prospect', 'etProduction', 'delivery', 'refuel', 'mineRevival', 'promote', 'epicHazard'].filter(id => av[id] && av[id].ok);
         for (const id of strong) {
           const o = HF_RULES.operations.find(x => x.id === id);
           add(UI.panels.opIcon(id), PHRASE[id] + ' (' + o.ref + ').', 'op', ' data-op="' + id + '"');

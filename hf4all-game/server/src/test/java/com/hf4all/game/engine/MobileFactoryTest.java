@@ -239,6 +239,88 @@ class MobileFactoryTest {
     }
 
     @Test
+    void aMobileFactoryLiftsOffAnAtmosphericClaimWithTheAcetyleneRocketplane() {
+        // Mars: Arsia Mons caves, Atmospheric, Size 10, behind lander burns. Its Claim has no Factory: the cube is its own (1B6b),
+        // and pays water FTs stored at the Site - 2 x the promoted card's Mass (2) = 4 (H6c).
+        String arsia = "341", lander = "339";
+        GameState g = m1();
+        Player p = cur(g);
+        claim(g, arsia, p, false);
+        freighter(g, LEO, true);
+        Stack out = Stack.at(arsia);
+        out.fts = 9;
+        p.stacks.out1 = out;
+        String key = entry(g, p, arsia);
+        Movement.PlanOpts push = new Movement.PlanOpts();
+        push.push = true;
+        Movement.startMobile(g, key, push);
+        assertEquals(2, g.move.net, "net thrust 1, pushed 2");
+        assertEquals(4, Movement.rocketplaneCost(p, g.move));
+        Movement.MoveOption o = option(g, lander);
+        assertTrue(o.legal, o.reason);
+        assertEquals(Integer.valueOf(4), o.rocketplane);
+        assertTrue(o.flags.stream().anyMatch(f -> f.contains("Acetylene rocketplane liftoff")), o.flags.toString());
+        assertNull(o.factoryOwner, "its own Factory: no permission");
+        rig(g, 4);
+        Movement.step(g, lander, null);
+        assertEquals(5, p.stacks.out1.ftsOr0(), "the Outpost paid 4 of its 9 FTs");
+        assertEquals(lander, p.stacks.get(key).node);
+        assertTrue(logged(g, "acetylene rocketplane"));
+
+        // Too few FTs at the Site: refused, with the price in the reason.
+        GameState h = m1();
+        Player q = cur(h);
+        claim(h, arsia, q, false);
+        freighter(h, LEO, true);
+        Stack poor = Stack.at(arsia);
+        poor.fts = 3;
+        q.stacks.out1 = poor;
+        String k2 = entry(h, q, arsia);
+        Movement.startMobile(h, k2, push);
+        Movement.MoveOption no = option(h, lander);
+        assertFalse(no.legal);
+        assertTrue(no.reason.contains("needs 4 FTs"), no.reason);
+
+        // And with no Claim at all the cube has nothing to assist it.
+        GameState i = m1();
+        Player r = cur(i);
+        freighter(i, LEO, true);
+        Stack out3 = Stack.at(arsia);
+        out3.fts = 9;
+        r.stacks.out1 = out3;
+        String k3 = entry(i, r, arsia);
+        Movement.startMobile(i, k3, push);
+        assertFalse(option(i, lander).legal);
+    }
+
+    @Test
+    void aMobileFactoryCannotLandOnASizeSixPlusClaimByItself() {
+        // Every route into a Size 6+ Site from a Space that is no lander burn: the self-assist stops at Size 5 (1B6b),
+        // so the cube lands there only with an aerobrake (H6b), never by factory-assist.
+        var map = GameData.get().map;
+        int tried = 0;
+        for (var x : map.nodes().values()) {
+            if (x.isSite() || x.land != 0 || x.t.equals("burn")) continue;
+            for (var r : map.routes(x.id)) {
+                var b = map.node(r.to);
+                if (b == null || !b.isSite() || b.size < 6 || tried >= 20) continue;
+                GameState g = m1();
+                Player p = cur(g);
+                claim(g, b.id, p, false);
+                freighter(g, LEO, true);
+                String key = entry(g, p, x.id);
+                Movement.startMobile(g, key, null);
+                Movement.MoveOption o = Movement.options(g).stream().filter(y -> y.to.equals(b.id)).findFirst().orElse(null);
+                if (o == null) continue;
+                tried++;
+                assertTrue(!o.legal || Boolean.TRUE.equals(o.aerobrake), x.id + " -> " + b.id + " " + o.flags);
+                if (!o.legal) assertNotEquals(Boolean.TRUE, o.factoryLanding, x.id + " -> " + b.id);
+            }
+        }
+        assertTrue(tried >= 5, "tried " + tried + " routes");
+    }
+
+    @Test
     void aSiteBiggerThanFiveNeedsMoreThanItself() {
         GameState g = m1();
         Player p = cur(g);

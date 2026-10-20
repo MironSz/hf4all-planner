@@ -61,8 +61,9 @@ the note says so. The server builds them (`server/.../engine/Scenarios.java`) an
 
 | Group | Scenarios |
 |---|---|
-| Operations | income; research auction with a tie (equal Aquas, the initiator picks); free market (Hand card / Black-Side card in LEO); boost with a radiator orientation (Launch Fees); site refuel - ISRU or an opponent's Factory with permission; Air-Eater refuel with FINAO or the Hazard Roll; raygun prospect of several Sites with the Nanites re-roll; prospecting Luna with the 1st Player's permission; industrialize choosing a robonaut and a refinery; ET production at your own or an opponent's Factory; delivery; Mine Revival (Termite Nest, a card Operation); industrializing as a free action (Solid Flame JELLYBOTS); Module 1 Promotion at your own or an opponent's Colony; Module 1 GW thruster with isotope refuel, loading gold Fuel and a GW afterburn; Module 1 Freighter Stack (ET production into a new Freighter Stack, the Load Limit) |
-| Movement | the engine builder with a support choice; aerobrake Hazard with FINAO or a loaded roll of 1 (the Rocket explodes); a radiation belt roll that fries weak cards; liftoff with an opponent's Factory (permission + Hazard Roll); a factory-assisted liftoff from a high-gravity Site (Psyche: Hazard Roll, the crash Hazard next to it ignored); an acetylene rocketplane liftoff from the Venus Aerostat-Xity to Low Venus Orbit (the rulebook example); a negotiated Powersat push; Module 1 moving the Freighter Stack (1 Burn, a push for 2, a Bonus Pivot, landing at a Size 1 Site); Module 1 Mobile Factories (`m1-mobile`: a promoted Freighter turns the cubes into Spacecraft - lift a Factory cube off its Claim, land a cube on a free own Claim, the big cube swap, the 1B7a decision after the Freighter's loss); Module 1 Epic Hazard building the Mars Space Elevator (`m1-elevator`: FINAO or a loaded die, then crossing it as a free action) |
+| Operations | income; research auction with a tie (equal Aquas, the initiator picks); free market (Hand card / Black-Side card in LEO); boost with a radiator orientation (Launch Fees); site refuel - ISRU or an opponent's Factory with permission; Air-Eater refuel with FINAO or the Hazard Roll; raygun prospect of several Sites with the Nanites re-roll; prospecting Luna with the 1st Player's permission; industrialize choosing a robonaut and a refinery; ET production at your own or an opponent's Factory; delivery; Mine Revival (Termite Nest, a card Operation); industrializing as a free action (Solid Flame JELLYBOTS) |
+| Movement | the engine builder with a support choice; aerobrake Hazard with FINAO or a loaded roll of 1 (the Rocket explodes); a radiation belt roll that fries weak cards; liftoff with an opponent's Factory (permission + Hazard Roll); a factory-assisted liftoff from a high-gravity Site (Psyche: Hazard Roll, the crash Hazard next to it ignored); an acetylene rocketplane liftoff from the Venus Aerostat-Xity to Low Venus Orbit (the rulebook example); a negotiated Powersat push |
+| Module 1 - Terawatt (`m1-*`) | `m1-promote` Promotion at your own or an opponent's Colony (1A5); `m1-gw` a GW thruster with isotope refuel, loading gold Fuel and a GW afterburn (1C); `m1-freighter` ET production into a new Freighter Stack and the Load Limit (1B); `m1-freighter-move` moving the Freighter Stack (1 Burn, a push for 2, a Bonus Pivot, landing at a Size 1 Site, 1B4); `m1-mobile` a promoted Freighter turns the cubes into Spacecraft - lift a Factory cube off its Claim, land a cube on a free own Claim, the big cube swap, the 1B7a decision after the Freighter's loss (1B6-1B8); `m1-elevator` the Epic Hazard building the Mars Space Elevator (FINAO or a loaded die), then crossing it as a free action (1A6, 1B9) |
 | Free actions | fuel and cargo (load, FT ↔ fuel, jettison, light radiator, swap); take a glory chit; build a colony; claim jump and Murder/Suicide (Bo, Felonious); glitch repair (Clara); dirt refuel; Mooncable; heroism vote; discarding your Factory / Claim |
 | Year end & events | the end of the Sunspot Cycle (a Seniority Disk goes, the 1st Player starts the year - the 1st Player does not change in the core game); Glitch event tie; pad explosion ties (Clara, then Amelia, choose the lost card); budget cuts; solar flare; Anarchy; the Kreutz sungrazer melting; the end of the game |
 | Negotiation | a deal with both Rockets in LEO |
@@ -160,13 +161,17 @@ Tests: `mvn test` in `server/`:
   Claim it stands next to the disk; a cube uses itself as the Factory on a Claim of Size 5 or less; a colonized cube cannot move; a
   small cube failing a belt / flare is discarded; pad-explosion immunity; cubes as Cargo (the Freighter card's Mass, the Load Limit);
   the big cube swap (1B8); the decision after a promoted Freighter's decommission (1B7a: replace a small cube with the big cube or
-  return the card to the Hand); token VP without stock VP off a Claim (1E2); the seven-cube limit; a core game untouched;
+  return the card to the Hand); token VP without stock VP off a Claim (1E2); the seven-cube limit; a core game untouched; a Mobile Factory's acetylene rocketplane liftoff from an Atmospheric Claim and the refusal to land on a Size 6+ Claim by itself;
 - **Module 1 Epic Hazard and Space Elevators** (`ElevatorTest`): the board's eight elevators in `data/rules.js` (`elevators`, ids and ends),
   building with FINAO or a rolled success, a 1 decommissioning the unit (Factory cube, Mobile Factory, the Freighter: 1B7) and building
   nothing, the requirements (a Factory at one end, your cube at the other, an elevator that exists and is not built yet), the automatic
   Claim of an unclaimed (also Busted) end, cargo transfer across an elevator by a Factory owner and by another player with a Factory
   owner's permission, destruction at the end of a Turn with no industrialized end, the doubled stock price in the endgame scoring, a
   core game untouched;
+- **Module 1 scoring and the scripted game** (`Module1ScoringTest`, `Module1IntegrationTest`): a three-player one-cycle Module 1 game played to its end through `endTurn` with
+  the full breakdown checked (Claims, Factories, Colony, Rocket, Mobile Factories and the big cube as token VP, elevator-doubled stock, Colony bonus, heroism), a 5-cycle
+  game ending after 60 years, and a single-player scripted game through `Rpc.call` only: two research auctions (GW and Freighter), ET production of both, an isotope
+  refuel, a GW move with afterburn, Promotion at a Colony, a Freighter move, a Mobile Factory move and an Epic Hazard with FINAO;
 - **acetylene rocketplane** (`RocketplaneTest`): the price (2 x the Wet Mass before the
   afterburn), FTs burnt not loaded, Outposts paying before the craft's cargo, too few FTs,
   no rocketplane from an airless Site.
@@ -300,7 +305,11 @@ hf4all-game/
 
 Command and query names are `module.function` (`movement.step`, `ops.prospect`,
 `negotiation.giveSite`, ...) with positional arguments; the full list is
-`server/.../api/Rpc.java`.
+`server/.../api/Rpc.java`. Module 1 adds (all `COMMAND`s unless marked): `ops.promote`, `ops.epicHazard` (+ query `ops.epicOptions`), `movement.startFreighter`, `movement.startMobile`
+(+ queries `movement.freighterPlan`, `movement.mobilePlan`), `actions.swapStacks`, `actions.swapBigCube`, `actions.loadCube`, `actions.unloadCube`, `actions.elevatorTransfer`,
+`actions.elevatorCube` and `events.resolveFreighterDecom` (the pending Freighter decision of 1B7a, decided by the first player of `pending.queue`); `actions.transfer`,
+`actions.loadFuel`, `actions.jettisonFts` and `negotiation.giveStackItems` take the trailing isotope / grade arguments. The view carries `freighterPlan`, `mobileCubes`,
+`swapTargets`, `epicOptions`, `elevators` and `promoteOptions` (null in a core game).
 
 ### Map data
 
@@ -443,7 +452,7 @@ Spacecraft can never stop on them and the drawn path follows the printed curves.
 
 ---
 
-## Rules coverage (core game)
+## Rules coverage (core game and Module 1)
 
 Implemented:
 
@@ -555,30 +564,29 @@ Simplified or not yet implemented (candidates for the next iteration):
 - Industrialize still decommissions the automatic support chains (only movement has the
   hand-picked chain).
 
-### Card data
+### Module 1 - Terawatt
 
-`data/cards.js` holds the real core-game cards and the Module 1 (Terawatt) cards,
-transcribed from the card faces in the official Vassal module: 77 patent cards (12 thrusters, 12 robonauts, 12 refineries, 12
-reactors, 12 radiators, 17 generators), both sides each, with ids = printed card numbers
-(`CT044` = CT044F / CT044R), and the 6 Crew cards (12 factions with their real privileges,
-clout, Crew thrust triangles and ISRU platforms). Glory chit values (Mercury 3, Venus /
-Earth / Mars / Ceres 2, Jupiter 3, Saturn 4, Uranus 5, Neptune 6) and the sunspot cycle
-(six event thresholds per cycle, blue season straddling START) come from the module's
-components. *Menu → Card library* browses every card.
+Opt-in at setup (`modules: ["m1"]`, `G.config.modules`; a game of 5 Sunspot Cycles = 60 years is offered with it). Every Module 1 field of the state is
+nullable and stays null in a core game, so core games, saved files and the golden traces are unchanged. The Module 1 rules live in `engine/Promotion`,
+`Isotope`, `FreighterStack`, `MobileFactory`, `Elevators` and the Freighter branch of `Movement`; tests: `Module1CardsTest`, `PromotionTest`, `IsotopeTest`,
+`FreighterStackTest`, `FreighterMovementTest`, `MobileFactoryTest`, `ElevatorTest`, `Module1ScoringTest` and the scripted `Module1IntegrationTest` (see Tests).
 
-Every number on the cards is used by the engine (mass, rad-hardness, thrust triangles
-with afterburn / push / bonus pivots / solar power, fuel grade, ISRU rating and platforms,
-supports needed and provided - several subtypes per card -, wrench thrust and fuel
-modifiers, both radiator orientations with their own rad-hardness). Printed abilities
-that the engine applies: DeCom sails, flare & belt immunity, Mag Sail belt bonus burns,
-air-eaters, safe aerobraking (Magnetoshell / Granular Rainbow), heatsink fountains,
-MagBeam push (+3 thrust, -1 ISRU), Divining Nubots (-1 ISRU), SCOOP (-2 ISRU / Hydration 2
-at aerostats), size-roll modifiers (Thorium Breeder, Foamed Nickel, Comet Lichen,
-Superlens), Nanites re-roll, Scavenging (one more refuel, see below), Arcology (no robonaut in the inner
-zones), Power Girdle / Ionosat (permanent Powersat) and Project Valkyrie. Display-only
-for now: Mine Revival (Termite Nest), Jellybots (Solid Flame) and the "cannot support
-Bernals" restriction (Bernals are Module 2).
+**Implemented**
+- 1A: the two new patent decks (GW/TW thrusters, Freighters) and their card limits; entry by ET production only; the Delivery operation is not used (1A8);
+  **Promotion** (1A5); **Epic Hazard** (1A6) for Space Elevators.
+- 1B: the **Freighter Stack** (big cube, Load Limit, movement without Fuel, belts and flares), **Mobile Factories** (every cube moves like a promoted
+  Freighter, Factory establish / abandon), the promoted Freighter's decommission (1B7a), the **big cube swap** (1B8) and **Space Elevators** (1B9).
+- 1C: **isotope fuel** (gold FTs, grades, the iso-standard, isotope Factory refuel) and **GW/TW thrusters** (afterburn "+X", TW Synodic Comets).
+- 1E: scoring (Mobile Factories as Factory cubes without stock VP off a Claim, elevator-doubled stock prices) and the game length (4 / 5 cycles, D2b).
 
+**Not implemented / hooks left**
+- **Futures** (1D): the Purple-Side `future` texts are display only - no stars, no Epic Hazard for a Future, no endgame Future checks; the 84-year game
+  length of 1E1 is therefore not offered.
+- **Module 2** (Bernals, Labs, the GEO elevator, nanofacture), each with a marked hook: `Promotion.where` (the Lab, 1A5b), `FreighterStack.loadingPlace`
+  (a Bernal as a loading place, 1B3b), `MobileFactory.abandonBlock` (a Dirtside Factory cannot be abandoned, 1B6c), the GEO elevator beside
+  `data/rules.js` `elevators` (1B9e), Nanofacture (1A7), and `Operations.refuelCount` (isotope refuel at a Dirtside Factory).
+- Smaller interpretations: carried Mobile Factories are not rad-checked (lost with their carrier); an elevator never Claim-Jumps a foreign Claim (the
+  Claim Jump free action stays separate); Module 0 is not played.
 **Module 1 cards** (`"module": "m1"`, decks `gw` and `freighter`, 7 cards each, ids `M1W156`-`M1W162` and
 `M1F163`-`M1F169`) have no White-Side: a Black-Side `b` and a Purple-Side `p`. Their *front* side - what
 a Hand card shows and an auction offers - is the Black-Side (`CardDef.front()` on the server,
@@ -637,7 +645,7 @@ slot of the playmat (the printed slot of `LEO_outposts_freighter.png`, `data/pla
 - *Dissolution*: with no Freighter card the cube returns to the Reserves (`StateOps.cleanupStacks` -> `FreighterStack.dissolve`) and
   the remaining Cargo becomes an Outpost (E6) when a slot is free, else it is decommissioned. A voluntary transfer that would lose
   Cargo that way is refused. Decommissioning the (unpromoted) Freighter card: cube to Reserves, card to the Hand, Cargo as above (1B7b);
-  a promoted Freighter's decommission (1B7a, replacing a small cube) is a later part.
+  a promoted Freighter's decommission (1B7a, below).
 - *No Fuel Strip* (`fuel` stays null), minimum Mass 1 (`FreighterStack.mass`); the Freighter Stack is a stack like the others for
   Glitches (Glitch event candidates, Glitch Rolls), flares, hazards and Murder/Suicide.
 - *Load Limit* (1Bc, 1B3a): the Mass of the cards and FTs (blue and gold, 1 each) carried, not the Freighter card, at most the card's
@@ -667,7 +675,62 @@ that moved in the Rocket cannot move again in the Freighter Stack). No Fuel is b
   the Belt Roll uses the net thrust; the Freighter card failing is decommissioned (the stack dissolves, 1B7b); a Cargo card failing glitches
   the whole stack instead (nothing if it is already glitched). `flareImmune` / `beltImmune` protect the Freighter card only.
 
-Not yet: Mobile Factories and Futures.
+**Mobile Factories** (1B6, `engine/MobileFactory.java`, `model/Mobile.java`): once a player's Freighter card is promoted (a Purple-Side Freighter in any of their
+stacks) every cube of theirs moves like the Freighter, with the promoted card's stats, once per Turn each in any order (H1b).
+- *Representation*: a small cube on top of its own Claim disk is a Factory (`Site.factory`; movement key `mfc:<site>`); a cube anywhere else (in space, or next to a
+  Claim disk it is not part of) is an entry of `Player.Stacks.mobile` - a `Mobile`, a Stack with no cards, key `mf:<uid>`. The big cube is the Freighter Stack;
+  `Site.big` marks it as the Factory of a Claim. A cube starting from its Claim becomes an entry at once; the Factory is abandoned by the first step away.
+- *Moves*: `movement.startMobile(key, {push?})` and the query `movement.mobilePlan(key, {push?})` (the `freighterPlan` numbers: net thrust 1 / 2 pushed,
+  Bonus Pivots, `factoryThrust`, `solarLimit`, `landBelow`); the view's `mobileCubes` says which can move. Hazards, Belt Rolls (the card's rad-hardness; a small cube
+  failing is discarded, the big cube means a Freighter decommission) and flares as for the Freighter; pad explosions never hit a cube (K2c).
+- *Factory establish / abandon* (1B6c): landing on a free own Claim establishes a Factory (the Exploitation Track follows `Site.factory`; the last Factory of a
+  type gone = stock price 10); landing on an industrialized or foreign Claim leaves the cube next to the disk. A Colony makes a cube permanent (it cannot
+  lift off, move or be discarded). Factory-assist with itself (1B6b): on a Claim without a Factory of another cube, Size 5 or less, no permission needed; the
+  acetylene rocketplane works from an Atmospheric Site with a Claim (2 x the card's Mass, at least 1, in the Outposts' FTs there).
+- *Cargo* (1B6a): `Stack.cubes` carried cubes weigh the promoted card's Mass and count in a Freighter Stack's Load Limit (`actions.loadCube` / `unloadCube`).
+- *Limits*: the seven Factory cubes count Factories, cubes off a Claim and carried cubes (not the big cube).
+- *1B7a* (a promoted Freighter is decommissioned): the card is held aside (`Player.heldFreighter`); the big cube goes, its Cargo becomes an Outpost, a Factory it
+  was goes (or stays as a small cube under a Colony); the small cubes off a Claim are discarded - unless the owner decides (pending `freighterDecom`,
+  `events.resolveFreighterDecom(choice)`) that the big cube replaces one small cube (it becomes the new Freighter Stack with the card still promoted) or that
+  the figure stays in the Reserves and the card returns to the Hand. With no small cube there is no choice.
+- *1B8 big cube swap* (`actions.swapBigCube(cube)`): a free action while the promoted Freighter Stack carries nothing (no cards, FTs or cubes); the big cube and a small
+  cube trade places, a Factory there stays a Factory; the Freighter's move is not used.
+
+**Epic Hazard and Space Elevators** (1A6, 1B9, `engine/Elevators.java`; the eight elevators of the board in `data/rules.js` `elevators`, `GameState.elevators` once
+built): the Operation `ops.epicHazard(elevator, unit, finao)` (query `ops.epicOptions`) needs a Factory (anyone's) at one end and the player's cube - Factory cube
+`factory:<site>`, the Freighter's big cube `freighter` or a Mobile Factory `mf:<id>` - at the other end. A Hazard Roll (a 1 fails) unless FINAO is paid; a failure
+builds nothing and decommissions the unit (a Freighter: 1B7). Success Claims every unclaimed Site end (a Busted one too, the marker replaced); a foreign Claim stays.
+Free action `actions.elevatorTransfer(from, to, cards, FTs, isotope FTs, elevator, by)` / `actions.elevatorCube`: a Factory owner at an end moves cards (Humans),
+FTs and Mobile Factories between their stacks at the two Spaces; another player names the Factory owner who permits (`by`, a negotiated privilege). The stock
+price of a Factory at an end counts double in the scoring (`Score.elevator`); an elevator with no industrialized end at the end of a Turn is destroyed.
+
+**Scoring and game length** (1E, M2): `Events.score` adds to the core breakdown the token VP of the Mobile Factories and the big cube off a Claim (`Score.mobile`) and the
+doubled stock price of elevator-connected Factories (`Score.elevator`, already inside `stock`); the Futures give nothing. The game ends when the last Seniority Disk goes
+(D2b): after 4 or 5 Sunspot Cycles in a Module 1 game exactly as in core (`Module1ScoringTest`).
+
+### Card data
+
+`data/cards.js` holds the real core-game cards and the Module 1 (Terawatt) cards,
+transcribed from the card faces in the official Vassal module: 77 patent cards (12 thrusters, 12 robonauts, 12 refineries, 12
+reactors, 12 radiators, 17 generators), both sides each, with ids = printed card numbers
+(`CT044` = CT044F / CT044R), and the 6 Crew cards (12 factions with their real privileges,
+clout, Crew thrust triangles and ISRU platforms). Glory chit values (Mercury 3, Venus /
+Earth / Mars / Ceres 2, Jupiter 3, Saturn 4, Uranus 5, Neptune 6) and the sunspot cycle
+(six event thresholds per cycle, blue season straddling START) come from the module's
+components. *Menu → Card library* browses every card.
+
+Every number on the cards is used by the engine (mass, rad-hardness, thrust triangles
+with afterburn / push / bonus pivots / solar power, fuel grade, ISRU rating and platforms,
+supports needed and provided - several subtypes per card -, wrench thrust and fuel
+modifiers, both radiator orientations with their own rad-hardness). Printed abilities
+that the engine applies: DeCom sails, flare & belt immunity, Mag Sail belt bonus burns,
+air-eaters, safe aerobraking (Magnetoshell / Granular Rainbow), heatsink fountains,
+MagBeam push (+3 thrust, -1 ISRU), Divining Nubots (-1 ISRU), SCOOP (-2 ISRU / Hydration 2
+at aerostats), size-roll modifiers (Thorium Breeder, Foamed Nickel, Comet Lichen,
+Superlens), Nanites re-roll, Scavenging (one more refuel, see below), Arcology (no robonaut in the inner
+zones), Power Girdle / Ionosat (permanent Powersat) and Project Valkyrie. Display-only
+for now: Mine Revival (Termite Nest), Jellybots (Solid Flame) and the "cannot support
+Bernals" restriction (Bernals are Module 2).
 
 ---
 

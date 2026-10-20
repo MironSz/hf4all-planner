@@ -138,6 +138,16 @@
               '<button class="btn primary xs" data-d="move-freighter" data-tip="Move the Freighter Stack (1B4)">Move Freighter ▸</button>'
             : '<span class="muted small">' + esc(fp ? fp.reason : 'cannot move') + '</span>') + '</div></section>';
       }
+      // Module 1 (1B6, 1B8, 1B9): the Mobile Factories (every cube moves like the promoted Freighter) and the free actions around them.
+      const cubes = HF.movement.mobileCubes();
+      if (cubes.length) {
+        h += '<section class="dock-fr"><div class="dk-h">' + UI.smallCube(S.color(p), 16) + ' Mobile Factories <span class="muted">· each moves once per Turn, no Fuel</span></div><div class="ds-btns">' +
+          cubes.map(c => '<span class="cube-chip">' + (c.onClaim ? 'Factory' : 'Mobile') + ' at <a data-d="goto" data-node="' + c.node + '">' + esc(MAP.name(c.node)) + '</a> ' +
+            (moving ? '' : c.moved ? '<span class="state done">✓</span>' : !c.ok ? '<span class="muted small" data-tip="' + esc(c.why || '') + '">fixed</span>'
+              : '<button class="btn primary xs" data-d="move-cube" data-key="' + c.key + '" data-tip="Move this cube (1B6)">Move ▸</button>') + '</span>').join('') +
+          (act && ((HF.app.V || {}).free || {}).swapBigCube && HF.app.V.free.swapBigCube.ok ? '<button class="btn xs" data-d="swap-big-cube" data-tip="1B8: swap the big cube with a small cube (free action)">⇄ Swap big cube</button>' : '') +
+          '</div></section>';
+      }
       // Rocket cards
       if (r) {
         const sv = HF.cards.stackViewAt(p.idx, 'rocket');
@@ -200,6 +210,8 @@
       if (d === 'goto') UI.board.centerOn(b.dataset.node);
       if (d === 'move') UI.dialogs.movePrep();
       if (d === 'move-freighter') UI.dialogs.moveFreighter();
+      if (d === 'move-cube') UI.dialogs.moveFreighter(b.dataset.key);
+      if (d === 'swap-big-cube') UI.dialogs.swapBigCube();
       if (d === 'load') UI.dialogs.loadFuel();
       if (d === 'engines') UI.dialogs.engineBuilder(false);
       if (d === 'mat') UI.playmat.open();

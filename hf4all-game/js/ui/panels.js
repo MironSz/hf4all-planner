@@ -318,7 +318,14 @@
         '<li>Felonies need the Felonious privilege or Anarchy: claim jump, Murder/Suicide (once per Turn) and Factory Hijack - using an opponent’s Factory without permission while your Human is there and no enemy Human is.</li></ul>' +
         '<h3>Events (K2)</h3><table class="ev"><tr><td>1-2</td><td>Inspiration: top card of each deck to the bottom</td></tr><tr><td>3</td><td>Glitch: each player glitches their biggest unmanned stack</td></tr>' +
         '<tr><td>4</td><td>Pad explosion: each player loses their heaviest White-Side card in LEO</td></tr><tr><td>5-6</td><td>Blue: Anarchy · Yellow: Budget cuts · Red: Solar flare</td></tr></table>' +
-        '<h3>Scoring (M2)</h3><ul><li>1 VP per Claim disk, Factory cube, Colony dome and Rocket figure on the map.</li><li>Each Factory: its stock price (8 / 5 / 4).</li>' +
+        '<h3>Module 1 - Terawatt (optional, chosen at setup)</h3><ul>' +
+        '<li><b>New cards</b>: <b>Freighters</b> (a big-cube Spacecraft with no Fuel: one Burn, two when pushed; a Load Limit for its Cargo) and <b>GW / TW thrusters</b> (isotope fuel, a big afterburn "+X"). A player owns one of each. They enter play by ET production, never by Boost, and the Delivery operation is not used. Games may last 5 Sunspot Cycles (60 years).</li>' +
+        '<li><b>Isotope</b>: gold FTs. A GW/TW thruster in space sets your iso-standard (its spectral type); you refuel 1 isotope FT at Factories of that type.</li>' +
+        '<li><b>Promotion</b> (an Operation): at a Colony of the type on its dome icon a Freighter or GW card flips to its Purple-Side - permanent, never sold or traded (a GW card becomes a TW thruster).</li>' +
+        '<li><b>Mobile Factories</b>: once your Freighter is promoted every cube of yours moves like it, once per Turn each; a cube is a Factory only on top of your own Claim disk (leaving abandons it, landing on a free own Claim establishes one; a Colony makes it permanent). The big cube may swap places with a small cube while the Freighter carries nothing. If the promoted Freighter is decommissioned the big cube may replace one small cube; the others off a Claim are discarded.</li>' +
+        '<li><b>Space Elevators</b>: the <b>Epic Hazard</b> Operation (Hazard Roll or FINAO) builds one between two marked Spaces - a Factory at one end, your cube at the other. It Claims unclaimed ends, lets Factory owners cargo-transfer across it as a free action and doubles the stock price of the Factories it connects; it is destroyed when neither end is industrialized at the end of a Turn.</li>' +
+        '<li>Not played: Futures (the Purple-Side star texts) and Module 2 (Bernals, Labs, the GEO elevator, nanofacture).</li></ul>' +
+        '<h3>Scoring (M2)</h3><ul><li>1 VP per Claim disk, Factory cube, Colony dome and Rocket figure on the map (Module 1: Mobile Factories and the big cube count as Factory cubes, with no stock value off a Claim).</li><li>Each Factory: its stock price (8 / 5 / 4); doubled when a Space Elevator connects it.</li>' +
         '<li>Colony on astrobiology +1, submarine +2. Glory chits as shown, heroism 2 VP. Ties: most Aquas.</li></ul>' +
         '<p class="hint">Card data transcribed from the official Vassal module; some printed abilities are display-only (see README). How to use the app: the Help tab.</p></div>';
     },
@@ -355,6 +362,11 @@
         '<li><b>Undo</b> (' + kb('Ctrl+Z') + ') works within the turn until a die is rolled - dice are final.</li>' +
         '<li>The game server keeps every game: the title screen lists them under <i>Continue a game</i>. <b>Save</b> downloads a file, <i>Menu → Load game file</i> opens one.</li>' +
         '<li><b>Menu</b>: hand-over screen, hints, the end-turn confirmation, original game graphics, card library, rules summary.</li></ul>' +
+        '<h3>❽ Module 1 in the app</h3><ul>' +
+        '<li>The Freighter Stack (a big cube on the map) has its own <b>Move Freighter ▸</b> in the Turn tab, the dock and the playmat; no Fuel Strip.</li>' +
+        '<li>After a Promotion every cube gets its own <b>Move ▸</b> row in the Turn tab (or select its Space on the map and use the inspector); small cubes off a Claim are drawn next to the Claim disk or in space. <b>⇄ Swap big cube</b>, <b>📥 Cubes as Cargo</b> and <b>🛗 Space Elevator</b> are free-action buttons.</li>' +
+        '<li><b>Epic Hazard</b> is an Operation: the map rings the Spaces of the elevators you could build; the dialog offers FINAO or the roll. Built elevators are sticks between their Spaces.</li>' +
+        '<li>A decommissioned promoted Freighter asks what the big cube does (1B7a); the Players tab and the final scores show Mobile Factories and the elevator bonus.</li></ul>' +
         '<h3>⌨ Keyboard</h3><table class="keys">' + HF.app.SHORTCUTS.map(([k, d]) => '<tr><td>' + kb(k) + '</td><td>' + esc(d) + '</td></tr>').join('') + '</table>' +
         '</div>';
     }
