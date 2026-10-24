@@ -416,7 +416,7 @@ Spacecraft can never stop on them and the drawn path follows the printed curves.
    - **Dialogs** - movement preparation (only the player's **engines**, each with a full
      net-thrust breakdown, afterburn and the negotiated push; a 🗑 deletes a built engine),
      the **engine builder** (pick a thrust-triangle card of the Rocket and one support per
-     requirement, recursively - J1c; a requirement only one card can meet fills itself; the
+     requirement, recursively - J1c; the player adds every support: the stack's cards stand next to the engine, those that can meet the current requirement are highlighted, a click or a drag onto the requirement adds one, a wrong drop says why, ✕ takes one out; nothing fills itself; the
      engine is saved with the Rocket until one of its cards leaves it; thrust triangles that
      need no supports - Crew, sails, plain thrusters - are always available and need no
      building), another player's **permission** as an orange tick box that starts unticked

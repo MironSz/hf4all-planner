@@ -11,6 +11,8 @@
   const esc = HF.escape;
   const W = MAP.W, H = MAP.H;
 
+  /** Radius of the Claim disk in board pixels: the largest circle that fits inside a Site's hex (flat-to-flat about 80 px). */
+  const CLAIM_R = 40;
   const ROCKET = 'M0,-34 C11,-24 13,-8 13,8 L21,22 L9,19 L7,26 L-7,26 L-9,19 L-21,22 L-13,8 C-13,-8 -11,-24 0,-34 Z';
   const TYPE_COLOR = { burn: '#ff2fa0', hohmann: '#ffb070', lagrange: '#ffd27a', site: '#6cf', radhaz: '#ffe600', flyby: '#7cff8a', venus: '#7cff8a' };
 
@@ -23,7 +25,7 @@
         '<div class="board-world" style="width:' + W + 'px;height:' + H + 'px">' +
         '<img class="board-img" src="assets/board.jpg" width="' + W + '" height="' + H + '" alt="High Frontier 4 All map" draggable="false">' +
         '<svg class="board-svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '">' +
-        '<g class="l-spaces"></g><g class="l-sites"></g><g class="l-chits"></g><g class="l-path"></g><g class="l-figs"></g>' +
+        '<g class="l-spaces"></g><g class="l-sites"></g><g class="l-chits"></g><g class="l-path"></g><g class="l-figs"></g><g class="l-fx"></g>' +
         '<g class="l-opts"></g><g class="l-sel"></g><g class="l-hits"></g></svg>' +
         '</div></div>' +
         '<div class="board-tools">' +
@@ -37,7 +39,7 @@
         '<div class="board-legend"></div>';
       B.el = container;
       const svg = container.querySelector('.board-svg');
-      ['spaces', 'sites', 'chits', 'path', 'figs', 'opts', 'sel', 'hits'].forEach(k => { B.layers[k] = svg.querySelector('.l-' + k); });
+      ['spaces', 'sites', 'chits', 'path', 'figs', 'fx', 'opts', 'sel', 'hits'].forEach(k => { B.layers[k] = svg.querySelector('.l-' + k); });
       B.drawHits();
       B.bindPanZoom();
       container.querySelector('.board-tools').addEventListener('click', e => {
@@ -123,6 +125,28 @@
       const s = scale || Math.max(B.view.s, 0.35);
       B.view = { s, x: r.width / 2 - n.px * s, y: (r.height - B.padB()) / 2 - n.py * s };
       B.apply();
+    },
+
+    /**
+     * Centre the map on a Space and draw the eye to the figure that is there: fk is "<player index>:<stack key>" (a Rocket, an Outpost, the
+     * Freighter Stack, a Mobile Factory "mf:<id>") as the "at <Space>" links give it; without it the Space itself is pulsed.
+     */
+    focus(nodeId, fk) {
+      B.centerOn(nodeId);
+      B.pulse(nodeId, fk);
+    },
+
+    /** A soft ring that grows and fades around a figure for about a second (a short static highlight with reduced motion). */
+    pulse(nodeId, fk) {
+      const n = MAP.node(nodeId);
+      const pos = (fk && B.figPos && B.figPos[fk]) || (n && { x: n.px, y: n.py });
+      if (!pos || !B.layers.fx) return;
+      const fs = B.figScale();
+      const col = (fk && HF.app.G && HF.app.G.players[+fk.split(':')[0]]) ? S.color(HF.app.G.players[+fk.split(':')[0]]) : '#ffd84a';
+      B.layers.fx.innerHTML = '<g class="focus-pulse" transform="translate(' + pos.x.toFixed(1) + ',' + pos.y.toFixed(1) + ')"><circle class="fp-ring" r="' + (46 * fs).toFixed(0) + '" stroke="' + col + '"/>' +
+        '<circle class="fp-glow" r="' + (46 * fs).toFixed(0) + '" fill="' + col + '"/></g>';
+      clearTimeout(B.pulseT);
+      B.pulseT = setTimeout(() => { if (B.layers.fx) B.layers.fx.innerHTML = ''; }, 1100);
     },
 
     /** Center the view on a board-pixel point, keeping the zoom (minimap). */
@@ -272,29 +296,35 @@
       const colorOf = pi => S.color(G.players[pi]);
       const GX = UI.gfx;
       const img = (src, x, y, w, h, extra) => '<image href="' + src + '" x="' + (x - w / 2).toFixed(1) + '" y="' + (y - h / 2).toFixed(1) + '" width="' + w + '" height="' + h + '"' + (extra || '') + '/>';
-      // A Claim with its Factory / Colony stacked on the disk, centred on (x, y) as one piece.
-      const claimSvg = (site, x, y) => {
+      // A Claim with its Factory cube and Colony dome, drawn as one piece that never moves from the Site's centre and has a fixed size in
+      // board pixels (it does not grow when zoomed out like the Spacecraft figures). The Claim disk is the largest circle that fits inside the
+      // Site's hex (radius CLAIM_R). The Site's spectral type letter is written on the Factory cube (or the disk); a Claim without a Factory also
+      // shows the Site's Hydration (water drops).
+      const claimSvg = (site, id, x, y) => {
         const o = G.players[site.claim];
+        const N = MAP.node(id);
+        const R = CLAIM_R;
+        const lbl = (tx, ty, txt, cls) => '<text x="' + tx + '" y="' + ty + '" class="claim-lbl ' + cls + '">' + txt + '</text>';
+        const letter = (ty) => lbl(x, ty, esc(N.spec || ''), 'spec');
+        const water = '<text x="' + x + '" y="' + (y + 27) + '" class="claim-lbl hyd">' + (N.water ? '💧' + N.water : 'dry') + '</text>';
         if (GX.on()) {
-          // The cube stands in the middle of the disk and the dome on the cube's top face,
-          // as stacked on the table; the whole stack is centred on the Space.
-          y += site.factory && site.colony ? 13 : site.factory ? 3 : 0;
           // The Vassal pieces are translucent: drawing each twice makes them read like solid wood on the map.
           const solid = (src, px, py, w, h) => img(src, px, py, w, h) + img(src, px, py, w, h);
-          let g = '<g class="claim gfx">' + solid(GX.piece('claim', o), x, y, 48, 48);
-          if (site.factory) g += solid(GX.piece('factory', o), x, y - 10, 36, 41);
-          if (site.colony) g += solid(GX.piece('colony', o), x, y - (site.factory ? 33.5 : 8.5), 40, 33);
+          let g = '<g class="claim gfx" data-claim="' + id + '">' + solid(GX.piece('claim', o), x, y, 2 * R, 2 * R);
+          if (site.factory) g += solid(GX.piece('factory', o), x, y - 2, 40, 45);
+          if (site.colony) g += solid(GX.piece('colony', o), x, y - (site.factory ? 28 : 6), 44, 36);
+          g += site.factory ? letter(y + 14) : letter(y - 2) + water;
           return g + '</g>';
         }
-        y += site.factory && site.colony ? 10 : site.factory ? 2 : 0;
         const c = colorOf(site.claim);
-        let g = '<g class="claim"><ellipse cx="' + x + '" cy="' + (y + 8) + '" rx="24" ry="10" fill="#000" opacity=".5"/>' +
-          '<ellipse cx="' + x + '" cy="' + y + '" rx="24" ry="12" fill="' + c + '" stroke="#111" stroke-width="4"/>';
-        if (site.factory) g += '<rect x="' + (x - 15) + '" y="' + (y - 22) + '" width="30" height="30" rx="3" fill="' + c + '" stroke="#111" stroke-width="4"/>';
-        if (site.colony) g += '<path d="M' + (x - 17) + ',' + (y + (site.factory ? -22 : 2)) + ' a17,17 0 0 1 34,0 z" fill="' + c + '" stroke="#111" stroke-width="4"/>';
+        let g = '<g class="claim" data-claim="' + id + '"><circle cx="' + x + '" cy="' + y + '" r="' + R + '" fill="' + c + '" stroke="#111" stroke-width="4"/>' +
+          '<circle cx="' + x + '" cy="' + y + '" r="' + (R - 7) + '" fill="none" stroke="#111" stroke-width="1.5" opacity=".35"/>';
+        if (site.factory) g += '<rect x="' + (x - 19) + '" y="' + (y - 18) + '" width="38" height="36" rx="3" fill="' + c + '" stroke="#111" stroke-width="4"/>' +
+          '<rect x="' + (x - 19) + '" y="' + (y - 18) + '" width="38" height="9" rx="3" fill="#fff" opacity=".28"/>';
+        if (site.colony) g += '<path d="M' + (x - 17) + ',' + (y - (site.factory ? 18 : 2)) + ' a17,17 0 0 1 34,0 z" fill="' + c + '" stroke="#111" stroke-width="4"/>';
+        g += site.factory ? letter(y + 12) : letter(y - 2) + water;
         return g + '</g>';
-      };
-      // A Busted Site (I6b): a translucent red disk in both graphics modes (the module's disk is blue).
+      };      // A Busted Site (I6b): a translucent red disk in both graphics modes (the module's disk is blue).
       const bustedSvg = (x, y) => '<g class="busted" data-tip="Busted"><circle cx="' + x + '" cy="' + y + '" r="23"/>' +
         '<circle class="busted-rim" cx="' + x + '" cy="' + y + '" r="15"/></g>';
 
@@ -335,21 +365,42 @@
         for (const st of (p.stacks.mobile || [])) put(st.node, { pi, k: 'mobile', st });
       });
       let s = '', f = '';
+      B.figPos = {};
       for (const id in byNode) {
         const n = MAP.node(id);
         const list = byNode[id];
         const many = list.length;
         const wide = list.some(it => it.k !== 'rocket');  // Outposts and Claims are wider than a Rocket
-        const rr = (many === 2 ? (wide ? 40 : 26) : (wide ? 46 : 32)) * B.figScale();
+        const fs = B.figScale();
+        const rr = (many === 2 ? (wide ? 40 : 26) : (wide ? 46 : 32)) * fs;
+        // A Site with a Claim (or a Busted marker): the Claim, its Factory and Colony and the Busted marker stand on the hex centre and never move;
+        // Rockets stand beside the hex on its right, the Freighter's big cube and Mobile Factories on its left, Outposts above and below it.
+        const onSite = n.t === 'site' && list.some(it => it.k === 'claim' || it.k === 'busted');
+        const grpOf = it => (it.k === 'out1' || it.k === 'out2') ? 'out' : it.k === 'rocket' ? 'right' : (it.k === 'claim' || it.k === 'busted') ? 'centre' : 'left';
+        const cnt = { out: 0, right: 0, left: 0 }, seen = { out: 0, right: 0, left: 0 };
+        if (onSite) list.forEach(it => { const gname = grpOf(it); if (cnt[gname] != null) cnt[gname]++; });
         list.forEach((it, i) => {
           let x = n.px, y = n.py;
-          if (many > 1) {
+          if (onSite) {
+            const gname = grpOf(it);
+            if (gname !== 'centre') {
+              const j = seen[gname]++;
+              if (gname === 'out') {
+                const row = Math.floor(j / 2), side = row === 0 ? 0 : (row % 2 ? 1 : -1) * Math.ceil(row / 2);
+                x += side * 62 * fs;
+                y += (j % 2 === 0 ? -1 : 1) * (54 + 18 * fs);
+              } else {
+                x += (gname === 'right' ? 1 : -1) * (64 + 30 * fs);
+                y += (j - (cnt[gname] - 1) / 2) * 58 * fs;
+              }
+            }
+          } else if (many > 1) {
             // Two side by side; three or more in a ring starting at the top.
             const ang = many === 2 ? (i === 0 ? Math.PI : 0) : (-Math.PI / 2 + i * 2 * Math.PI / many);
             x += Math.cos(ang) * rr;
             y += Math.sin(ang) * rr;
           }
-          if (it.k === 'claim') { s += claimSvg(it.site, x, y); return; }
+          if (it.k !== 'claim' && it.k !== 'busted') B.figPos[it.pi + ':' + (it.k === 'mobile' ? it.st.id : it.k)] = { x, y };          if (it.k === 'claim') { s += claimSvg(it.site, id, x, y); return; }
           if (it.k === 'busted') { s += bustedSvg(x, y); return; }
           const col = colorOf(it.pi);
           const cur = it.pi === G.current ? ' current' : '';

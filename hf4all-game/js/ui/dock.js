@@ -88,7 +88,7 @@
       const head = '<div class="dock-head"><button class="icon-btn dock-toggle" data-d="toggle" data-tip="' + (collapsed ? 'Show' : 'Hide') + ' the ship dock (D)">' + (collapsed ? '▴' : '▾') + '</button>' +
         UI.gfx.logoHtml(p, 20) + '<b>' + esc(p.name) + '</b><span class="muted">' + esc(p.faction) + '</span>' +
         '<span class="dock-pill"><i class="aqua"></i> ' + p.aquas + '</span><span class="dock-pill" data-tip="Victory points">★ ' + HF.events.score(G, p.idx).total + '</span>' +
-        (r ? '<span class="dock-loc">Rocket at <a data-d="goto" data-node="' + r.node + '">' + esc(MAP.name(r.node)) + '</a></span>' : '<span class="dock-loc muted">no Rocket yet</span>') + '</div>';
+        (r ? '<span class="dock-loc">Rocket at <a data-d="goto" data-fk="' + p.idx + ':rocket" data-node="' + r.node + '">' + esc(MAP.name(r.node)) + '</a></span>' : '<span class="dock-loc muted">no Rocket yet</span>') + '</div>';
       if (collapsed) { el.innerHTML = head; return; }
 
       let h = head + '<div class="dock-body">';
@@ -129,7 +129,7 @@
       if (fr) {
         const fp = HF.movement.freighterPlan(G);
         const fmoved = (G.turn.movedCraft || []).includes('freighter');
-        h += '<section class="dock-fr"><div class="dk-h">' + UI.bigCube(S.color(p), 18) + ' Freighter Stack <span class="muted">at <a data-d="goto" data-node="' + fr.node + '">' + esc(MAP.name(fr.node)) + '</a> · no Fuel</span></div>' +
+        h += '<section class="dock-fr"><div class="dk-h">' + UI.bigCube(S.color(p), 18) + ' Freighter Stack <span class="muted">at <a data-d="goto" data-fk="' + p.idx + ':freighter" data-node="' + fr.node + '">' + esc(MAP.name(fr.node)) + '</a> · no Fuel</span></div>' +
           '<div class="ds-btns">' + (frMove ? '<div class="ds-move">Moving: net <b>' + G.move.net + '</b> · burns <b>' + G.move.burnsUsed + '</b>/' + G.move.burnLimit + (G.move.bonusPivots ? ' · ' + G.move.bonusPivots + '✦ left' : '') + '</div>'
             : moving ? ''
             : fmoved ? '<span class="state done">✓ moved</span>'
@@ -142,7 +142,7 @@
       const cubes = HF.movement.mobileCubes();
       if (cubes.length) {
         h += '<section class="dock-fr"><div class="dk-h">' + UI.smallCube(S.color(p), 16) + ' Mobile Factories <span class="muted">· each moves once per Turn, no Fuel</span></div><div class="ds-btns">' +
-          cubes.map(c => '<span class="cube-chip">' + (c.onClaim ? 'Factory' : 'Mobile') + ' at <a data-d="goto" data-node="' + c.node + '">' + esc(MAP.name(c.node)) + '</a> ' +
+          cubes.map(c => '<span class="cube-chip">' + (c.onClaim ? 'Factory' : 'Mobile') + ' at <a data-d="goto"' + (c.onClaim ? '' : ' data-fk="' + p.idx + ':' + c.key + '"') + ' data-node="' + c.node + '">' + esc(MAP.name(c.node)) + '</a> ' +
             (moving ? '' : c.moved ? '<span class="state done">✓</span>' : !c.ok ? '<span class="muted small" data-tip="' + esc(c.why || '') + '">fixed</span>'
               : '<button class="btn primary xs" data-d="move-cube" data-key="' + c.key + '" data-tip="Move this cube (1B6)">Move ▸</button>') + '</span>').join('') +
           (act && ((HF.app.V || {}).free || {}).swapBigCube && HF.app.V.free.swapBigCube.ok ? '<button class="btn xs" data-d="swap-big-cube" data-tip="1B8: swap the big cube with a small cube (free action)">⇄ Swap big cube</button>' : '') +
@@ -207,7 +207,7 @@
       const d = b.dataset.d;
       const App = HF.app;
       if (d === 'toggle') Dock.toggle();
-      if (d === 'goto') UI.board.centerOn(b.dataset.node);
+      if (d === 'goto') UI.board.focus(b.dataset.node, b.dataset.fk);
       if (d === 'move') UI.dialogs.movePrep();
       if (d === 'move-freighter') UI.dialogs.moveFreighter();
       if (d === 'move-cube') UI.dialogs.moveFreighter(b.dataset.key);

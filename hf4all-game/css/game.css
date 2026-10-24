@@ -937,3 +937,49 @@ body.gfx i.iso { background: url("../assets/gfx/isotope-bead.png") center / 118%
 .elevator .elev-bg { stroke: #111; stroke-width: 15; stroke-linecap: round; opacity: .7; }
 .elevator .elev-stick { stroke: #c9955b; stroke-width: 9; stroke-linecap: round; }
 .elev-ring { fill: none; stroke: #ffb547; stroke-width: 5; stroke-dasharray: 14 9; opacity: .9; }
+
+/* Claim, Factory and Colony: a fixed-size piece in the Site's hex; the spectral type letter (and the Hydration of a Claim without a Factory) is written on it */
+.claim-lbl { text-anchor: middle; font: 900 24px var(--font); fill: #fff; stroke: #111; stroke-width: 5px; paint-order: stroke; stroke-linejoin: round; pointer-events: none; }
+.claim-lbl.hyd { font-size: 17px; stroke-width: 4px; }
+.claim { pointer-events: none; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .6)); }
+
+/* "Rocket at <Space>" and similar links: a soft ring and glow that grow and fade for about a second */
+.l-fx { pointer-events: none; }
+.focus-pulse circle { transform-box: fill-box; transform-origin: center; }
+.focus-pulse .fp-ring { fill: none; stroke-width: 7; animation: fp-ring 1.05s ease-out forwards; }
+.focus-pulse .fp-glow { opacity: 0; animation: fp-glow 1.05s ease-out forwards; }
+@keyframes fp-ring { from { transform: scale(.35); opacity: .95; } to { transform: scale(1.5); opacity: 0; } }
+@keyframes fp-glow { from { transform: scale(.4); opacity: .5; } to { transform: scale(1.1); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .focus-pulse .fp-ring { animation: fp-static 1s linear forwards; }
+  .focus-pulse .fp-glow { animation: none; opacity: .28; }
+  @keyframes fp-static { from { opacity: .95; } 70% { opacity: .95; } to { opacity: 0; } }
+}
+[hidden] { display: none !important; }
+
+/* Engine builder: the engine being built next to the cards of the stack; the supports are added by click or drag */
+.eb-wrap { display: grid; grid-template-columns: minmax(280px, 1.1fr) minmax(220px, 1fr); gap: 14px; align-items: start; margin-top: 8px; }
+@media (max-width: 760px) { .eb-wrap { grid-template-columns: 1fr; } }
+.eb-head { font-weight: 700; margin-bottom: 6px; color: var(--muted, #9aa3ad); text-transform: uppercase; font-size: 11px; letter-spacing: .06em; }
+.eb-engine, .eb-stack { background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .1); border-radius: 8px; padding: 10px; }
+.eb-thr, .eb-got { display: flex; align-items: center; gap: 8px; }
+.eb-mini.thumb { width: 36px; height: 55px; cursor: default; box-shadow: 0 2px 4px rgba(0, 0, 0, .5); }
+.eb-mini.thumb:hover { transform: none; }
+.eb-slot { margin: 6px 0 6px calc(var(--d, 0) * 18px); padding: 6px 8px; border: 2px dashed rgba(255, 255, 255, .25); border-radius: 8px; display: grid; gap: 4px; }
+.eb-slot.filled { border-style: solid; border-color: rgba(120, 220, 140, .45); }
+.eb-slot.current { border-color: var(--accent, #ffb547); box-shadow: 0 0 0 2px rgba(255, 181, 71, .25); }
+.eb-req { font-size: 12.5px; }
+.eb-hole { color: var(--muted, #9aa3ad); font-size: 12px; font-style: italic; }
+.eb-slot.drop-ok { border-color: var(--good); background: rgba(80, 200, 120, .12); outline: none; }
+.eb-slot.drop-no { border-color: #c55; opacity: .7; }
+.eb-slot.drop-hover { background: rgba(255, 255, 255, .1); }
+.eb-grid { display: flex; flex-wrap: wrap; gap: 10px; }
+.eb-card { display: grid; gap: 3px; width: 66px; justify-items: center; cursor: pointer; transition: opacity .12s; }
+.eb-card .thumb { cursor: inherit; }
+.eb-card.eligible .thumb { outline: 3px solid var(--good); outline-offset: 2px; box-shadow: 0 0 12px rgba(80, 220, 120, .65); }
+.eb-card.dim { opacity: .4; }
+.eb-card.used { opacity: .45; cursor: not-allowed; }
+.eb-card.dragging { opacity: .5; }
+.eb-card[draggable="true"] { cursor: grab; }
+.eb-tag { font-size: 10px; text-align: center; line-height: 1.1; color: var(--muted, #9aa3ad); }
+.eb-card.eligible .eb-tag { color: var(--good); font-weight: 700; }

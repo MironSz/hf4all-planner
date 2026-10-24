@@ -197,9 +197,12 @@
     },
 
     /**
-     * Engine builder (J1c): pick a thrust-triangle card of the Rocket and, one by
-     * one, the support for each of its requirements; the saved engine stays with the
-     * Rocket until one of its cards leaves it. `back`: return to Prepare movement.
+     * Engine builder (J1c): pick a thrust-triangle card of the Rocket, then ADD its supports one by one from the cards of the stack - nothing
+     * is filled in for the player. The engine being built (the thruster and its open requirements: a generator, one or two reactors, the
+     * supports of the supports you pick) stands next to the stack's cards; the cards that can meet the current requirement are highlighted and
+     * the player clicks one or drags it onto a requirement (an ineligible drop says why). A picked support can be removed again. The engine
+     * can be saved only when every requirement is filled; the saved engine stays with the Rocket until one of its cards leaves it.
+     * `back`: return to Prepare movement.
      */
     engineBuilder(back) {
       const g = G();
@@ -211,27 +214,59 @@
       const simple = an.st.filter(s => s.thrust && !Mv.needsSupports(s)).map(s => s.name);
       const built = Mv.engines(g).filter(e => !e.simple);
       const solar = HF.zone(MAP.zoneOf(r.node)).solar;
-      const state = { pick: cands.length ? cands[0].i : null, chain: {}, plan: null, seq: 0 };
+      const state = { pick: cands.length ? cands[0].i : null, chain: {}, plan: null, seq: 0, drag: null };
       let root = null;
       const complete = pl => pl && pl.slots && pl.slots.every(sl => sl.chosen && !sl.invalid && sl.pick >= 0);
       const dup = pl => complete(pl) && built.some(e => e.idx === state.pick && e.chain && Object.keys(e.chain).length === pl.slots.length &&
         pl.slots.every(sl => e.chain[sl.key] === sl.pick));
+      const picked = () => Object.values(state.chain);
+      /** The requirements the player can see: the thruster's, and those of the supports they have picked so far. */
+      const visible = pl => ((pl && pl.slots) || []).filter(sl => sl.k === state.pick || picked().includes(sl.k));
+      const current = pl => visible(pl).find(sl => !sl.chosen) || null;
+      const slotText = sl => {
+        const req = an.st[sl.k].req || {};
+        const kinds = (sl.type === 'gen' ? req.gen : req.reactor) || [];
+        const n = (req.reactors || 1) > 1 && sl.type === 'reactor' ? (+sl.key.replace(/^\d+:reactor/, '') || 1) + ' of ' + req.reactors + ' ' : '';
+        return esc(an.st[sl.k].name) + ' needs ' + (sl.type === 'gen' ? 'a generator' : 'a reactor') + ' (' + n + esc(kinds.join(' / ') || 'any') + ')';
+      };
+      /** Why card j cannot meet requirement sl (the drop is refused with this), or null when it can. */
+      const why = (sl, j) => {
+        const s = an.st[j], kind = sl.type === 'gen' ? 'generator' : 'reactor';
+        if (j === sl.k) return s.name + ' cannot support itself.';
+        if (j === state.pick) return 'The thruster is the engine itself.';
+        if (picked().includes(j)) return s.name + ' already supports another requirement of this engine (J1c).';
+        const prov = ((s.prov || {})[sl.type === 'gen' ? 'gen' : 'reactor']) || [];
+        const want = ((an.st[sl.k].req || {})[sl.type === 'gen' ? 'gen' : 'reactor']) || [];
+        if (!prov.length) return s.name + ' is not a ' + kind + '.';
+        if (!prov.some(x => want.includes(x))) return s.name + ' is a ' + prov.join(' / ') + ' ' + kind + '; ' + an.st[sl.k].name + ' needs ' + want.join(' / ') + '.';
+        if (!(sl.options || []).includes(j)) return s.name + ' is not Operational here (it needs its own supports and cooling).';
+        return null;
+      };
       const fetch = () => {
         if (state.pick == null) return draw();
         const seq = ++state.seq;
         HF.app.query('movement.plan', [state.pick, false, { chain: state.chain }]).then(pl => {
           if (seq !== state.seq) return;
-          // A requirement only one card can meet needs no click.
-          const auto = (pl.slots || []).filter(sl => !sl.chosen && sl.options.length === 1);
-          if (auto.length) { auto.forEach(sl => { state.chain[sl.key] = sl.options[0]; }); return fetch(); }
           state.plan = pl;
           if (root && root.isConnected) draw();
         }).catch(err => UI.toast(err.message, 'bad'));
       };
+      const assign = (sl, j) => {
+        const bad = why(sl, j);
+        if (bad) return UI.toast(bad, 'bad');
+        state.chain[sl.key] = j;
+        fetch();
+      };
+      /** Take a support out again, with the supports that were picked for it. */
+      const remove = key => {
+        const j = state.chain[key];
+        delete state.chain[key];
+        ((state.plan && state.plan.slots) || []).filter(x => x.k === j && state.chain[x.key] != null).forEach(x => remove(x.key));
+      };
       const draw = () => {
         const pl = state.plan;
-        let h = '<p class="hint">An engine is a thrust triangle with the supports you choose for it (J1c): one card per requirement, ' +
-          'and the supports of those supports. It stays with the Rocket, ready in Prepare movement, until one of its cards leaves the Rocket.</p>';
+        let h = '<p class="hint">An engine is a thrust triangle with the supports you choose for it (J1c). <b>Add the supports yourself</b>: for each requirement click a highlighted card of the stack, ' +
+          'or drag a card onto the requirement. Supports can have requirements of their own. The engine stays with the Rocket, ready in Prepare movement, until one of its cards leaves it.</p>';
         if (simple.length) h += '<p class="hint">Always available, nothing to build: ' + simple.map(esc).join(', ') + '.</p>';
         if (built.length) h += '<p class="hint">Built: ' + built.map(e => esc(e.name)).join('; ') + '.</p>';
         if (!cands.length) {
@@ -241,12 +276,34 @@
             UI.thrustSvg(x.s.thrust, 30) + ' <b>' + esc(x.s.name) + '</b></label>').join('') + '</div>';
           if (!pl) h += '<p class="muted">Loading…</p>';
           else {
-            h += D.chainPicker(an, state.pick, pl.slots, solar, true) +
+            const cur = current(pl);
+            const slotsHtml = visible(pl).map(sl => {
+              const j = sl.chosen ? state.chain[sl.key] : null;
+              const head = '<span class="eb-req">' + slotText(sl) + '</span>';
+              const body = j != null
+                ? '<span class="eb-got">' + UI.cardThumb(r.cards[j], { cls: 'eb-mini' }) + '<b>' + esc(an.st[j].name) + '</b>' + (sl.invalid ? ' <span class="bad">cannot support it</span>' : '') +
+                  ' <button type="button" class="icon-btn" data-rm="' + sl.key + '" data-tip="Remove this support (back to the stack)">✕</button></span>'
+                : !sl.options.length ? '<span class="bad">no Operational card of your stack can meet this</span>'
+                : '<span class="eb-hole">' + (cur === sl ? 'click a highlighted card, or drop one here' : 'drop a card here') + '</span>';
+              return '<div class="eb-slot ' + (j != null ? 'filled' : 'open') + (cur === sl ? ' current' : '') + '" data-slot="' + sl.key + '" style="--d:' + sl.depth + '">' + head + body + '</div>';
+            }).join('');
+            const stackHtml = r.cards.map((c, j) => {
+              if (j === state.pick) return '';
+              const used = picked().includes(j);
+              const ok = cur && !used && !why(cur, j);
+              const rad = an.st[j].deck === 'radiator';
+              return '<div class="eb-card' + (used ? ' used' : ok ? ' eligible' : cur ? ' dim' : '') + '" data-j="' + j + '"' + (used ? '' : ' draggable="true"') + '>' +
+                UI.cardThumb(c, { attrs: 'draggable="false"' }) + '<span class="eb-tag">' + (used ? 'in the engine' : rad ? '❄ ' + (an.st[j].therms || '') + ' (cools automatically)' : ok ? 'can be added' : '') + '</span></div>';
+            }).join('');
+            h += '<div class="eb-wrap"><div class="eb-engine"><div class="eb-head">The engine' + (cur ? '' : complete(pl) ? ' - complete' : '') + '</div>' +
+              '<div class="eb-thr">' + UI.cardThumb(r.cards[state.pick], { cls: 'eb-mini' }) + '<b>' + esc(an.st[state.pick].name) + '</b></div>' +
+              (slotsHtml || '<p class="muted">No requirement.</p>') +
               '<table class="breakdown">' + pl.parts.map(x => '<tr><td>' + esc(x.label) + '</td><td>' + (x.value > 0 ? '+' : '') + x.value + '</td></tr>').join('') +
               '<tr class="tot"><td>Net thrust now (burn limit)</td><td>' + pl.net + '</td></tr></table>' +
               '<div class="thr-foot">Fuel ' + HF.fmtNum(pl.fuelCons) + ' steps/burn' + (pl.fuelMul !== 1 ? ' (×' + HF.fmtNum(pl.fuelMul) + ')' : '') +
               (pl.thermsNeeded ? ' · cooling ' + pl.thermsNeeded + '/' + pl.thermsHave + ' ❄' : '') + '</div>' +
-              (dup(pl) ? '<p class="hint">✓ This engine is already built.</p>' : complete(pl) ? '' : '<p class="warn">Choose a support for every requirement to save the engine.</p>');
+              (dup(pl) ? '<p class="hint">✓ This engine is already built.</p>' : complete(pl) ? '' : '<p class="warn">' + (cur ? 'Next: ' + slotText(cur) + '.' : 'Complete the supports of the supports.') + ' Every requirement must be filled to save the engine.</p>') +
+              '</div><div class="eb-stack"><div class="eb-head">Cards in your Rocket</div><div class="eb-grid">' + stackHtml + '</div></div></div>';
           }
         }
         root.querySelector('.modal-body').innerHTML = h;
@@ -268,22 +325,63 @@
           root = r0;
           draw();
           fetch();
+          const markSlots = on => root.querySelectorAll('.eb-slot.open').forEach(s => {
+            s.classList.remove('drop-ok', 'drop-no', 'drop-hover');
+            if (!on || state.drag == null) return;
+            const sl = ((state.plan && state.plan.slots) || []).find(x => x.key === s.dataset.slot);
+            s.classList.add(sl && !why(sl, state.drag) ? 'drop-ok' : 'drop-no');
+          });
           root.addEventListener('change', e => {
             const t = e.target;
             if (t.name === 'ebt') { state.pick = +t.value; state.chain = {}; state.plan = null; draw(); fetch(); }
-            if (t.dataset.slot != null) {
-              if (t.value === '') delete state.chain[t.dataset.slot];
-              else state.chain[t.dataset.slot] = +t.value;
-              // Supports further down the chain depend on this choice: choose them again.
-              const sl = (state.plan.slots || []).find(x => x.key === t.dataset.slot);
-              if (sl) (state.plan.slots || []).filter(x => x.depth > sl.depth).forEach(x => { delete state.chain[x.key]; });
-              fetch();
-            }
+          });
+          root.addEventListener('click', e => {
+            const rm = e.target.closest('[data-rm]');
+            if (rm) { remove(rm.dataset.rm); return fetch(); }
+            const card = e.target.closest('.eb-card[data-j]');
+            if (!card || !state.plan) return;
+            const j = +card.dataset.j;
+            const cur = current(state.plan);
+            if (picked().includes(j)) return UI.toast(an.st[j].name + ' is already in the engine: remove it with ✕ first.', 'bad');
+            if (!cur) return UI.toast('Every requirement is filled' + (complete(state.plan) ? ': save the engine.' : '.'), 'bad');
+            assign(cur, j);
+          });
+          root.addEventListener('dragstart', e => {
+            const card = e.target.closest('.eb-card[data-j]');
+            if (!card) return;
+            state.drag = +card.dataset.j;
+            e.dataTransfer.effectAllowed = 'move';
+            try { e.dataTransfer.setData('text/plain', 'hf4a-support'); } catch (err) { /* old browsers */ }
+            card.classList.add('dragging');
+            markSlots(true);
+          });
+          root.addEventListener('dragend', () => { state.drag = null; root.querySelectorAll('.dragging').forEach(x => x.classList.remove('dragging')); markSlots(false); });
+          root.addEventListener('dragover', e => {
+            const s = e.target.closest('.eb-slot');
+            if (!s || state.drag == null || !s.classList.contains('open')) return;
+            e.preventDefault();   // always accept, so the drop can say why it was refused
+            e.dataTransfer.dropEffect = 'move';
+            s.classList.add('drop-hover');
+          });
+          root.addEventListener('dragleave', e => {
+            const s = e.target.closest('.eb-slot');
+            if (s && !s.contains(e.relatedTarget)) s.classList.remove('drop-hover');
+          });
+          root.addEventListener('drop', e => {
+            const s = e.target.closest('.eb-slot');
+            if (!s || state.drag == null) return;
+            e.preventDefault();
+            const j = state.drag;
+            state.drag = null;
+            markSlots(false);
+            const sl = ((state.plan && state.plan.slots) || []).find(x => x.key === s.dataset.slot);
+            if (!sl) return;
+            if (s.classList.contains('filled')) return UI.toast('Remove the support in that slot first (✕).', 'bad');
+            assign(sl, j);
           });
         }
       });
     },
-
     /** The support chain of thruster i as one picker per requirement (J1b, J1c). */
     chainPicker(an, i, slots, solar, explicit) {
       if (!slots || !slots.length) return '';
@@ -418,56 +516,7 @@
       });
     },
 
-    /* ================= Cargo ================= */
-    transfer(fromKey, preselect) {
-      const g = G();
-      const p = me();
-      const src = p.stacks[fromKey];
-      const node = S.stackNode(p, fromKey);
-      // A Freighter Stack (Module 1) is created only by moving the Freighter card into the free slot (1Ba, 1B2).
-      const hasFc = src.cards.some(c => !c.crew && HF.cards.deckOf(c.id) === 'freighter');
-      const targets = S.STACKS.filter(k => k !== fromKey && ((p.stacks[k] && S.stackNode(p, k) === node) ||
-        (!p.stacks[k] && k !== 'leo' && (k !== 'freighter' || (S.hasModule(g, 'm1') && hasFc)))));
-      if (!targets.length) return UI.toast('No other stack here and no free Rocket/Outpost slot.', 'bad');
-      const tName = k => (k === 'freighter' ? 'Freighter Stack' : S.STACK_NAME[k]);
-      const ftsMax = S.stackFts(p, fromKey);
-      const isoMax = S.stackIsoFts(p, fromKey); // gold FTs (Module 1): carried like blue ones, never kept in LEO
-      const body = '<div class="form-row"><label>Destination</label><select class="t-to">' + targets.map(k =>
-        '<option value="' + k + '">' + tName(k) + (p.stacks[k] ? (k === 'freighter' ? ' (Load ' + S.freighterLoad(p).used + '/' + S.freighterLoad(p).limit + ')' : '') : ' (create here)') + '</option>').join('') + '</select></div>' +
-        '<div class="form-row"><label>Cards</label><div class="t-cards">' + (src.cards.length ? src.cards.map((c, i) =>
-          '<label class="chk"><input type="checkbox" value="' + i + '" ' + (preselect != null && preselect === i ? 'checked' : '') + '> ' + UI.cardMini(c) + '</label>').join('') : '<span class="muted">none</span>') + '</div></div>' +
-        '<div class="form-row"><label>' + (fromKey === 'leo' ? 'Aquas' : 'FTs') + ' (0-' + ftsMax + ')</label><input type="number" class="t-fts" min="0" max="' + ftsMax + '" value="0"></div>' +
-        (isoMax ? '<div class="form-row"><label>' + UI.goldBead() + ' Isotope FTs (0-' + isoMax + ')</label><input type="number" class="t-iso" min="0" max="' + isoMax + '" value="0"></div>' : '') +
-        '<div class="form-row t-fuel-row"><label></label><label class="chk"><input type="checkbox" class="t-asfuel"> load these as Wet Mass <b>Fuel</b> on the Fuel Strip (G1b) instead of cargo FT beads</label></div>' +
-        '<p class="hint">Cargo transfer (G1) between Colocated stacks. A new Rocket starts with empty tanks; Dry Mass = cards + FT beads.' +
-        (S.hasModule(g, 'm1') ? ' The Freighter Stack carries at most its Freighter card’s Load-limit (cards and FTs, not the card itself, 1B3a); a Freighter with “Factory loading only” takes cards only at a Factory (1B3b). ' +
-          'Taking the Freighter card out of it dissolves it: its other Cargo becomes an Outpost (1B2).' : '') + '</p>';
-      UI.modal({
-        title: 'Transfer from ' + S.STACK_NAME[fromKey] + ' at ' + esc(MAP.name(node)), body, wide: true,
-        buttons: [{ label: 'Cancel' }, {
-          label: 'Transfer', kind: 'primary', onClick: (c, w) => {
-            const to = sel(w, '.t-to').value;
-            const cards = UI.$$('.t-cards input:checked', w).map(x => +x.value);
-            const n = Math.max(0, Math.min(ftsMax, +sel(w, '.t-fts').value || 0));
-            const iso = sel(w, '.t-iso') ? Math.max(0, Math.min(isoMax, +sel(w, '.t-iso').value || 0)) : 0;
-            const asFuel = to === 'rocket' && sel(w, '.t-asfuel').checked;
-            if (iso && to === 'leo') return UI.toast('Isotope FTs cannot be kept in LEO: its FTs are Aquas, which are water (F4).', 'bad');
-            c();
-            act(g2 => {
-              if (cards.length || ((n || iso) && !asFuel)) A.transfer(g2, fromKey, to, cards, asFuel ? 0 : n, asFuel ? 0 : iso);
-              if (asFuel && n) A.loadFuel(g2, fromKey, n);
-              if (asFuel && iso) A.loadFuel(g2, fromKey, iso, 'isotope');
-            });
-          }
-        }],
-        onMount(root) {
-          const upd = () => { sel(root, '.t-fuel-row').style.display = sel(root, '.t-to').value === 'rocket' ? '' : 'none'; };
-          sel(root, '.t-to').addEventListener('change', upd);
-          upd();
-        }
-      });
-    },
-
+    /* ================= Cargo: cards and FTs move by drag and drop (dock, playmat), no dialog ================= */
     cardActions(pi, key, idx) {
       const g = G();
       const p = g.players[pi];
@@ -477,7 +526,6 @@
       const mine = pi === g.current && !g.move && !g.pending;
       const buttons = [{ label: 'Close' }];
       if (mine) {
-        buttons.unshift({ label: 'Move to…', onClick: cl => { cl(); D.transfer(key, idx); } });
         if (!c.crew) buttons.unshift({ label: 'Decommission to Hand', kind: 'danger', onClick: cl => { cl(); act(g2 => A.voluntaryDecommission(g2, key, idx)); } });
         if (st.deck === 'radiator' && c.orient !== 'light') buttons.unshift({ label: 'Rotate to light', onClick: cl => { cl(); act(g2 => A.radiatorToLight(g2, key, idx)); } });
         const fuel = key === 'rocket' && p.stacks.rocket.fuel;
@@ -1086,7 +1134,7 @@
           (o.cards.some(x => HF.cards.deckOf(x.cid) === 'gw') ? '<p class="hint">' + UI.goldBead() + ' A GW thruster in space sets your <b>iso-standard</b> to its spectral type (1C-b); ' +
             'gold isotope FTs are then refuelled at Factories of that type, 1 per refuel (1C1a).' + (p.isoStd ? ' Now: ' + esc(p.isoStd) + '.' : '') + '</p>' : '') +
           '<div class="form-row"><label>Place into</label><span class="et-tsel"></span></div>' +
-          '<div class="form-row"><label>Radiator orientation</label><select class="et-o"><option value="heavy">heavy</option><option value="light">light</option></select></div>';
+          '<div class="form-row et-orow" hidden><label>Radiator orientation</label><select class="et-o"><option value="heavy">heavy</option><option value="light">light</option></select></div>';
       };
       UI.modal({
         title: '⚙ ET production (I8)', wide: true,
@@ -1101,7 +1149,7 @@
           const k = +sel(w, 'input[name=eto]:checked').value;
           const o = opts[k];
           const hi = +sel(w, 'input[name=etc]:checked').value;
-          const t = sel(w, '.et-t').value, or = sel(w, '.et-o').value;
+          const t = sel(w, '.et-t').value, or = sel(w, '.et-orow').hidden ? null : sel(w, '.et-o').value; // the orientation only matters for a radiator
           const use = D.permUse(w, 'et', k);
           if (D.permMissing(o, use)) return;
           c(); act(g2 => O.etProduce(g2, o.node, hi, t, or, use));
@@ -1113,6 +1161,7 @@
             const x = sel(root, 'input[name=etc]:checked');
             const cid = x ? (opts[k].cards.find(y => y.i === +x.value) || {}).cid : null;
             sel(root, '.et-tsel').innerHTML = D.targetSelect(p, opts[k].node, 'et-t', cid);
+            sel(root, '.et-orow').hidden = !(cid && HF.cards.deckOf(cid) === 'radiator'); // Radiator orientation only for a radiator
           };
           draw(root, 0);
           fill();

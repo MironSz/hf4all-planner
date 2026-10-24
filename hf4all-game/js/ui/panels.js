@@ -60,14 +60,14 @@
       else if (!r) mv = '<span class="state na">no Rocket</span>';
       else mv = '<button class="btn primary sm" data-act="move-prep">Move Rocket ▸</button>';
       h += '<section class="step"><div class="step-h"><span class="step-n">1</span> Movement <small>(H) once per turn</small>' + mv + '</div>';
-      if (r) h += '<div class="step-sub">Rocket at <a data-act="goto" data-node="' + r.node + '">' + esc(MAP.name(r.node)) + '</a> · ' + UI.fuelSummary(r.fuel) + '</div>';
-      else h += '<div class="step-sub">Create a Rocket by dragging cards out of LEO in the dock or the playmat (or click a card ▸ Move to…).</div>';
+      if (r) h += '<div class="step-sub">Rocket at <a data-act="goto" data-fk="' + p.idx + ':rocket" data-node="' + r.node + '">' + esc(MAP.name(r.node)) + '</a> · ' + UI.fuelSummary(r.fuel) + '</div>';
+      else h += '<div class="step-sub">Create a Rocket by dragging cards out of LEO in the dock or the playmat (a card dropped on the empty Rocket slot starts it).</div>';
       // Module 1: the Freighter Stack moves on its own, once per Turn, with no Fuel (1B4, H1b).
       const fr = p.stacks.freighter;
       if (fr) {
         const fp = HF.movement.freighterPlan(G);
         const fmoved = (G.turn.movedCraft || []).includes('freighter');
-        h += '<div class="step-sub fr-row">' + UI.bigCube(S.color(p), 16) + ' Freighter Stack at <a data-act="goto" data-node="' + fr.node + '">' + esc(MAP.name(fr.node)) + '</a>' +
+        h += '<div class="step-sub fr-row">' + UI.bigCube(S.color(p), 16) + ' Freighter Stack at <a data-act="goto" data-fk="' + p.idx + ':freighter" data-node="' + fr.node + '">' + esc(MAP.name(fr.node)) + '</a>' +
           (fp ? ' · net thrust <b>' + fp.net + '</b>' + (fp.pivots ? ' · ' + fp.pivots + '✦' : '') : '') + ' ' +
           (G.move ? (G.move.craft === 'freighter' ? '<span class="state live">moving…</span>' : '')
             : fmoved ? '<span class="state done">✓ moved</span>'
@@ -78,7 +78,7 @@
       const cubes = HF.movement.mobileCubes();
       if (cubes.length) {
         h += '<div class="step-sub cube-rows" data-tip="Your cubes are Mobile Factories (1B6): each moves like the promoted Freighter, once per Turn (H1b), in any order. A cube is a Factory only on top of your own Claim disk (1B6c).">' +
-          cubes.map(c => '<div class="fr-row">' + UI.smallCube(S.color(p), 15) + ' ' + (c.onClaim ? 'Factory' : 'Mobile Factory') + ' at <a data-act="goto" data-node="' + c.node + '">' + esc(MAP.name(c.node)) + '</a> ' +
+          cubes.map(c => '<div class="fr-row">' + UI.smallCube(S.color(p), 15) + ' ' + (c.onClaim ? 'Factory' : 'Mobile Factory') + ' at <a data-act="goto"' + (c.onClaim ? '' : ' data-fk="' + p.idx + ':' + c.key + '"') + ' data-node="' + c.node + '">' + esc(MAP.name(c.node)) + '</a> ' +
             (G.move ? (G.move.craft === c.key ? '<span class="state live">moving…</span>' : '')
               : c.moved ? '<span class="state done">✓ moved</span>'
               : !c.ok ? '<span class="state na" data-tip="' + esc(c.why || '') + '">cannot move</span>'
@@ -246,7 +246,7 @@
           '<span data-tip="Claims">● ' + c.claims + '</span><span data-tip="Factories">■ ' + c.factories + '</span><span data-tip="Colonies">⌂ ' + c.colonies + '</span></div>' +
           '<div class="pc-vp">tokens ' + sc.tokens + (sc.mobile ? ' <span data-tip="Mobile Factories not on a Claim (the big cube included) count as Factory cubes for token VP but give no stock VP (1E2, 1B6c)">(incl. ' + sc.mobile + ' Mobile Factor' + (sc.mobile === 1 ? 'y' : 'ies') + ')</span>' : '') + ' · stock ' + sc.stock + (sc.elevator ? ' <span data-tip="Space Elevators double the stock price of the Factories they connect (1B9d): +' + sc.elevator + ' VP of this stock value">(incl. +' + sc.elevator + ' 🗼)</span>' : '') + ' · colonies +' + sc.colonyBonus + ' · glory ' + sc.glory + ' · heroism ' + sc.heroism + '</div>' +
           '<div class="pc-stacks">' + ['rocket', 'out1', 'out2', 'freighter'].filter(k => p.stacks[k]).map(k =>
-            '<a data-act="goto" data-node="' + p.stacks[k].node + '">' + S.STACK_NAME[k] + ': ' + esc(MAP.name(p.stacks[k].node)) + '</a>').join('') + '</div>' +
+            '<a data-act="goto" data-fk="' + p.idx + ':' + k + '" data-node="' + p.stacks[k].node + '">' + S.STACK_NAME[k] + ': ' + esc(MAP.name(p.stacks[k].node)) + '</a>').join('') + '</div>' +
           '<div class="btn-row"><button class="btn xs" data-act="mat-player" data-p="' + pi + '">Playmat</button>' +
           (pi !== G.current ? '<button class="btn xs" data-act="negotiate" data-p="' + pi + '" data-tip="' + esc('Deal between ' + G.players[G.current].name + ' and ' + p.name) + '">🤝 Deal…</button>' : '') + '</div></section>';
       }
@@ -347,7 +347,7 @@
         '<h3>❸ Cards, cargo and fuel</h3><ul>' +
         '<li>The <b>dock</b> under the map shows your Rocket with its Fuel Strip, the stacks on the same Space and your Hand. <b>Drag</b> cards and FT chips between stacks (cargo transfer), onto the <b>New outpost</b> slot, or onto the Fuel Strip to load fuel. ' + kb('D') + ' shows or hides it - also while moving.</li>' +
         '<li><b>Playmat</b> (' + kb('P') + ', or the <b>Mat</b> button) shows a playmat as on the table: Fuel Strip with the Dry and Wet chits, all four stacks wherever they are, the Hand and the fuel actions; drag cards there too, drop Hand cards on LEO to boost them, click FT beads to jettison them. The player chips at its top show the other players\' mats. During a move it opens read-only.</li>' +
-        '<li>Hover a card to see it large; <b>hold ' + kb('Alt') + ' to see the other side</b> of every card (Black-Side / White-Side, Black-Side / Purple-Side for Module 1 cards, the Crew\'s other faction). Click a card for its actions (move, decommission, rotate a radiator).</li>' +
+        '<li>Hover a card to see it large; <b>hold ' + kb('Alt') + ' to see the other side</b> of every card (Black-Side / White-Side, Black-Side / Purple-Side for Module 1 cards, the Crew\'s other faction). Click a card for its actions (decommission, rotate a radiator); to move cards or FTs between stacks, drag them.</li>' +
         '<li>A green dot on a card means Operational; hover the card for the reason when it is not.</li></ul>' +
         '<h3>❹ Operations and auctions</h3><ul>' +
         '<li>Pick the Operation in the Turn tab. Patents: the <b>Patents</b> tab shows each deck\'s top card - <b>Auction</b> it.</li>' +

@@ -270,7 +270,7 @@
       const a = t.dataset.pm;
       if (a === 'close') return PM.close();
       if (a === 'player') { PM.pi = +t.dataset.p; return App.render(); }
-      if (a === 'goto') { PM.close(); UI.board.centerOn(t.dataset.node); App.ui.selectedNode = t.dataset.node; return App.render(); }
+      if (a === 'goto') { PM.close(); UI.board.focus(t.dataset.node, t.dataset.fk); App.ui.selectedNode = t.dataset.node; return App.render(); }
       if (a === 'move') { PM.close(); return D.movePrep(); }
       if (a === 'move-freighter') { PM.close(); return D.moveFreighter(); }
       if (a === 'engines') return D.engineBuilder(false);

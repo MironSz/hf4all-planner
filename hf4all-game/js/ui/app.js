@@ -703,7 +703,7 @@
           break;
         case 'mat-player': UI.playmat.open(+b.dataset.p); break;
         case 'playmat': UI.playmat.open(b.dataset.p != null ? +b.dataset.p : null); break;
-        case 'goto': UI.board.centerOn(b.dataset.node); ui.selectedNode = b.dataset.node; App.renderInspector(App.G); UI.board.drawHover(); break;
+        case 'goto': UI.board.focus(b.dataset.node, b.dataset.fk); ui.selectedNode = b.dataset.node; App.renderInspector(App.G); UI.board.drawHover(); break;
         case 'move-prep': D.movePrep(); break;
         case 'move-freighter': D.moveFreighter(); break;
         case 'move-cube': D.moveFreighter(b.dataset.key); break;
