@@ -34,7 +34,9 @@
   });
 
   HF.ops = Object.assign(cmds('ops', ['income', 'startAuction', 'resolveAuction', 'sellHand', 'sellBlack', 'boost', 'refuel',
-    'prospect', 'industrialize', 'etProduce', 'deliver', 'mineRevival', 'promote', 'epicHazard']), {
+    'prospect', 'industrialize', 'etProduce', 'deliver', 'mineRevival', 'promote', 'epicHazard', 'research']), {
+    /** Solitaire research: what researching `deck` takes ({ deck, cards, cost }), or null with 2+ players. */
+    researchOffer: deck => (V().research || {})[deck] || null,
     /** Module 1 (1A6, 1B9): the Space Elevators the current player could build now - { elevator, name, a, b, units: [{ key, node, label }] }. */
     epicOptions: () => V().epicOptions || [],
     /**
@@ -45,7 +47,7 @@
     bidBlock(G, pi, deck) {
       const bb = (V().bidBlocks || [])[pi];
       if (bb) return bb[deck] || null;
-      return HF.ops.canBid(G, pi) ? null : 'Academia hand limit (I2a): 4+ Hand cards';
+      return HF.ops.canBid(G, pi) ? null : 'Academia hand limit: 4+ Hand cards';
     },
     /** May pi take part in an auction for `deck`? Without a deck: only the academia hand limit (I2a). */
     canBid: (G, pi, deck) => deck ? !HF.ops.bidBlock(G, pi, deck) : (G.players[pi].hand.length < 4 || HF.state.privilegeActive(G, G.players[pi], 'skunkworks')),

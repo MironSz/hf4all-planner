@@ -38,7 +38,7 @@
         const fuel = FS.fuelSteps(r.fuel);
         const best = UI.dock.bestThrust(G);
         const unbuilt = r.cards.some(c => HF.movement.needsSupports(HF.cards.stats(c))) && !UI.dock.engines(G).some(e => !e.simple);
-        if (unbuilt) add('🔧', 'Build an engine: pick a thruster of your Rocket and the supports it fires with (J1c).', 'engines', '', best ? 'info' : 'warn');
+        if (unbuilt) add('🔧', 'Build an engine: pick a thruster of your Rocket and the supports it fires with.', 'engines', '', best ? 'info' : 'warn');
         if (!best && !unbuilt) add('⚠', 'Your Rocket has no engine that can fire - add a thruster and its supports.', 'tab', ' data-tab="mat"', 'warn');
         else if (!fuel && best.fuelCons > 0) {
           const here = S.ownStackKeysAt(p, r.node).some(k => k !== 'rocket' && (S.stackFts(p, k) > 0 || S.stackIsoFts(p, k) > 0)) || r.fts > 0 || r.isoFts > 0;
@@ -64,13 +64,13 @@
       // Module 1: the big cube swap (1B8) - a free action while the promoted Freighter Stack carries nothing.
       const sw = ((HF.app.V || {}).free || {}).swapBigCube;
       if (sw && sw.ok && HF.movement.swapTargets().length) {
-        add('⇄', 'Your Freighter Stack carries nothing: swap its big cube with a small cube anywhere on the map (free, 1B8).', 'swap-big-cube', '', 'info');
+        add('⇄', 'Your Freighter Stack carries nothing: swap its big cube with a small cube anywhere on the map (free).', 'swap-big-cube', '', 'info');
       }
       // Module 1: crossing a built Space Elevator with cargo (1B9c) - a Factory owner at an end, or with permission.
       const els = HF.actions.elevators();
       const crossable = els.filter(e => [e.a, e.b].some(end => S.STACKS.some(k => p.stacks[k] && p.stacks[k].node === end) || (p.stacks.mobile || []).some(m => m.node === end)));
       if (crossable.length) {
-        add('🗼', 'Your stacks stand at the ' + crossable.map(e => esc(e.name)).join(', ') + ' Space Elevator' + (crossable.length > 1 ? 's' : '') + ': cargo can cross it as a free action' + (crossable.every(e => !e.mine) ? ' (with a Factory owner\'s permission)' : '') + ' (1B9c).', 'elevator-transfer', '', 'info');
+        add('🗼', 'Your stacks stand at the ' + crossable.map(e => esc(e.name)).join(', ') + ' Space Elevator' + (crossable.length > 1 ? 's' : '') + ': cargo can cross it as a free action' + (crossable.every(e => !e.mine) ? ' (with a Factory owner\'s permission)' : '') + ' .', 'elevator-transfer', '', 'info');
       }
       // Operation
       if (!G.turn.op) {
@@ -82,7 +82,7 @@
         const strong = ['industrialize', 'prospect', 'etProduction', 'delivery', 'refuel', 'mineRevival', 'promote', 'epicHazard'].filter(id => av[id] && av[id].ok);
         for (const id of strong) {
           const o = HF_RULES.operations.find(x => x.id === id);
-          add(UI.panels.opIcon(id), PHRASE[id] + ' (' + o.ref + ').', 'op', ' data-op="' + id + '"');
+          add(UI.panels.opIcon(id), PHRASE[id] + '.', 'op', ' data-op="' + id + '"');
         }
         if (!strong.length) {
           if (!av.auction.ok && p.hand.length >= 4) add('🃏', 'Auctions are locked (4+ Hand cards): boost, sell or discard first.', 'tab', ' data-tab="hand"', 'info');

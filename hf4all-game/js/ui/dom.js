@@ -20,7 +20,7 @@
     const root = document.getElementById('toast-root');
     const el = document.createElement('div');
     el.className = 'toast ' + (kind || 'info');
-    el.textContent = msg;
+    el.textContent = HF.noRefs(msg);
     root.appendChild(el);
     setTimeout(() => el.classList.add('gone'), 3800);
     setTimeout(() => el.remove(), 4400);

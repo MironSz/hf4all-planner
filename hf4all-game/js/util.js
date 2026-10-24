@@ -78,4 +78,50 @@
   HF.cap = function (s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; };
 
   HF.plural = function (n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); };
+  /**
+   * Rulebook references are for the rules lawyers, not for the player: HF.noRefs(text) removes them from a text the server or the client
+   * shows. A reference is a code - a section letter A-N, digits (and ".digit") and optional lowercase letters ("H5c", "I2a", "N6", "I6.1"),
+   * or a Module number, a letter A-C, digits and optional letters ("1A5", "1B3a", "1C1a"); "1B6-1B8" is one range - in a reference position:
+   *  - a whole parenthesis (or bracket) holding nothing but codes ("(H5c)", "(see 1B9)", "(I2a, 1A4)", "(E6 / 1B7)") disappears with the space before it;
+   *  - inside a longer parenthesis the code goes with its separator ("(2 x Wet Mass, H6c)" -> "(2 x Wet Mass)", "(1B6: a Freighter)" -> "(a Freighter)");
+   *  - ", see H5c" / "per H5c" outside parentheses goes too;
+   *  - a Module code (1B7a) is nothing else, so it goes anywhere, with the space before it ("the 1B7a decision" -> "the decision").
+   * Words, ids (CT044, M1W156, C3PO), Space names (Earth-Luna L1), "Y9", "11H" and "Wet 32" are never touched. HF.noRefs.deep(obj, skip)
+   * cleans every string of a JSON reply in place (keys listed in `skip` are left alone).
+   */
+  (function () {
+    const ONE = '(?:[A-N]\\d+(?:\\.\\d+)?(?!\\d)(?<!L[1-5])[a-z]{0,2}|\\d[A-C]\\d+[a-z]{0,2}|L\\s[a-z](?![a-z]))';
+    const CODE = '(?<![\\w.-])' + ONE + '(?:\\s*[-\u2013]\\s*' + ONE + ')?(?!\\w)';
+    const LEAD = '(?:(?:see|per|i\\.e\\.|cf\\.)\\s+)?';
+    const SEP = '\\s*(?:,|;|/|&|\\band\\b|\\bor\\b)\\s*';
+    const ONLY = new RegExp('\\s*[(\\[]\\s*' + LEAD + CODE + '(?:' + SEP + LEAD + CODE + ')*\\s*[)\\]]', 'g');
+    const TRAIL = new RegExp('\\s*(?:[,;:]|\\s-)\\s*' + LEAD + CODE + '(?:' + SEP + CODE + ')*(?=\\s*[),;\\]])', 'g');
+    const HEAD = new RegExp('[(\\[]\\s*' + LEAD + CODE + '(?:' + SEP + CODE + ')*\\s*[,;:]\\s*', 'g');
+    const SEE = new RegExp('(?:\\s*[,;])?\\s+(?:see|per)\\s+' + CODE + '(?:' + SEP + CODE + ')*', 'g');
+    // A tooltip or label that starts with a code ("G1c: refuel ...", ">N1 · without restriction").
+    const PREFIX = new RegExp('(^|[>"\u2018\u2019])(\\s*)' + CODE + '\\s*(?::|\u00b7)\\s*([a-z]?)', 'g');
+    const BARE = /\s*(?<![\w.-])\d[A-C]\d+[a-z]{0,2}(?:\s*[-\u2013]\s*\d[A-C]\d+[a-z]{0,2})?(?!\w)/g;
+    HF.noRefs = function (s) {
+      if (typeof s !== 'string' || s.length < 3) return s;
+      let t = s;
+      for (let i = 0; i < 3; i++) {
+        const before = t;
+        t = t.replace(ONLY, '').replace(HEAD, '(').replace(TRAIL, '').replace(SEE, '').replace(PREFIX, (m, a, b, c) => a + b + c.toUpperCase()).replace(BARE, '');
+        if (t === before) break;
+      }
+      if (t === s) return s;
+      return t.replace(/\(\s*\)/g, '').replace(/[ \t]{2,}/g, ' ').replace(/\s+([.,;:!?])/g, '$1').trim();
+    };
+    HF.noRefs.deep = function (o, skip) {
+      if (o == null || typeof o !== 'object') return o;
+      for (const k of Object.keys(o)) {
+        if (skip && skip.includes(k)) continue;
+        const v = o[k];
+        if (typeof v === 'string') o[k] = HF.noRefs(v);
+        else if (v && typeof v === 'object') HF.noRefs.deep(v, skip);
+      }
+      return o;
+    };
+  })();  // The rules tables (data/rules.js: Operation texts, privileges) are shown to the player too.
+  if (typeof HF_RULES !== 'undefined') HF.noRefs.deep(HF_RULES);
 })(window.HF = window.HF || {});

@@ -25,9 +25,20 @@
       let data = null;
       try { data = await r.json(); } catch (e) { /* empty or not JSON */ }
       if (!r.ok) {
-        const err = new Error((data && data.error) || ('Server error ' + r.status));
+        const err = new Error(HF.noRefs((data && data.error) || ('Server error ' + r.status)));
         err.status = r.status;
         throw err;
+      }
+      // The player reads no rulebook codes: strip them from every text the server sends (the game state itself is kept as it is, except the log).
+      if (data && typeof data === 'object' && !/\/export$/.test(path) && HF.noRefs) {
+        if (Array.isArray(data) || /\/(query|scenarios)$/.test(path)) HF.noRefs.deep(data);
+        else {
+          HF.noRefs.deep(data, ['state']);
+          if (data.state) {
+            (data.state.log || []).forEach(e => { e.text = HF.noRefs(e.text); });
+            if (data.state.lastEvent) HF.noRefs.deep(data.state.lastEvent);
+          }
+        }
       }
       return data;
     },

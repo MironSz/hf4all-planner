@@ -35,31 +35,31 @@
         let h = '<div class="ng-parties"><div class="ng-party"><span class="ng-lbl">From</span><div class="chips">' + chips('ng-a', st.a) + '</div></div>' +
           '<button class="btn sm ng-swap" data-ng="swap" data-tip="Swap giver and receiver">⇄</button>' +
           '<div class="ng-party"><span class="ng-lbl">To</span><div class="chips">' + chips('ng-b', st.b) + '</div></div></div>' +
-          '<p class="hint">Deals can be struck at any time, even on an opponent’s Turn; promises that cannot be carried out this Turn are not binding (N). ' +
+          '<p class="hint">Deals can be struck at any time, even on an opponent’s Turn; promises that cannot be carried out this Turn are not binding. ' +
           'Carry out each part of the deal below - every transfer is logged and can be undone until a die is rolled.</p>' +
           (can.ok ? '' : '<p class="ng-paused">⏸ ' + esc(can.reason) + '</p>');
 
         // N1 Aquas
-        h += '<section class="ng-sec"><div class="sec-h">💧 Aquas <small class="muted">N1 · without restriction</small></div>' +
+        h += '<section class="ng-sec"><div class="sec-h">💧 Aquas <small class="muted">Without restriction</small></div>' +
           '<div class="ng-line">' + UI.pname(a) + ' has <b>' + a.aquas + '</b> Aquas. Pay <input type="number" class="ng-aq" min="1" max="' + a.aquas + '" value="' + Math.min(1, a.aquas) + '"> ' +
           '<button class="btn sm primary" data-ng="aquas"' + (a.aquas ? dis : ' disabled') + '>Pay ' + esc(b.name) + ' ▸</button></div></section>';
 
         // N2 Hand cards
         const after = b.hand.length;
-        h += '<section class="ng-sec"><div class="sec-h">🂠 Hand cards <small class="muted">N2 · a traded card cannot be traded on before its previous holder’s next Turn</small></div>';
+        h += '<section class="ng-sec"><div class="sec-h">🂠 Hand cards <small class="muted">A traded card cannot be traded on before its previous holder’s next Turn</small></div>';
         if (a.hand.length) {
           h += '<div class="ng-cards">' + a.hand.map((id, i) => {
             const lock = N.tradeLock(g, id);
             return '<label class="chk' + (lock ? ' off' : '') + '"><input type="checkbox" class="ng-h" value="' + i + '"' + (lock ? ' disabled' : '') + '> ' +
               UI.cardMini({ id, side: HF.cards.frontKey(id) }) +
-              (lock ? '<span class="tag" data-tip="' + esc('Traded from ' + g.players[lock.owner].name + '’s Hand: locked until the start of their next Turn (N2a)') + '">🔒 ' + esc(g.players[lock.owner].name) + '</span>' : '') + '</label>';
+              (lock ? '<span class="tag" data-tip="' + esc('Traded from ' + g.players[lock.owner].name + '’s Hand: locked until the start of their next Turn') + '">🔒 ' + esc(g.players[lock.owner].name) + '</span>' : '') + '</label>';
           }).join('') + '</div><div class="ng-line"><button class="btn sm primary" data-ng="hand"' + dis + '>Give selected to ' + esc(b.name) + ' ▸</button>' +
-            '<span class="muted small">' + esc(b.name) + ' holds ' + HF.plural(after, 'card') + (after >= 3 ? ' - 4 or more block research auctions (I2a)' : '') + '</span></div>';
+            '<span class="muted small">' + esc(b.name) + ' holds ' + HF.plural(after, 'card') + (after >= 3 ? ' - 4 or more block research auctions' : '') + '</span></div>';
         } else h += '<p class="muted small">' + esc(a.name) + '’s Hand is empty.</p>';
         h += '</section>';
 
         // N3 stack cargo and whole stacks
-        h += '<section class="ng-sec"><div class="sec-h">🚀 Stacks <small class="muted">N3 · cards and FTs go to ' + esc(b.name) + '’s playmat on the same Space</small></div>';
+        h += '<section class="ng-sec"><div class="sec-h">🚀 Stacks <small class="muted">Cards and FTs go to ' + esc(b.name) + '’s playmat on the same Space</small></div>';
         if (st.key) {
           const s = a.stacks[st.key];
           const node = S.stackNode(a, st.key);
@@ -71,8 +71,8 @@
             const owner = c.crew ? g.players[S.crewOwner(g, c, st.a)] : null;
             const promoted = c.side === 'p'; // 1A5d: a promoted card is never transferred
             return '<label class="chk' + (promoted ? ' off' : '') + '"><input type="checkbox" class="ng-c" value="' + i + '"' + (promoted ? ' disabled' : '') + '> ' + UI.cardMini(c) +
-              (owner ? '<span class="tag" data-tip="A Crew moved into an opponent’s stack stays under its owner’s control (N3d)">' + esc(owner.name) + '’s Human</span>' : '') +
-              (promoted ? '<span class="tag" data-tip="A promoted (Purple-Side) card cannot be transferred to another player (N3b, 1A5d)">promoted</span>' : '') + '</label>';
+              (owner ? '<span class="tag" data-tip="A Crew moved into an opponent’s stack stays under its owner’s control">' + esc(owner.name) + '’s Human</span>' : '') +
+              (promoted ? '<span class="tag" data-tip="A promoted (Purple-Side) card cannot be transferred to another player">promoted</span>' : '') + '</label>';
           }).join('') : '<p class="muted small">no cards</p>') + '</div>';
           h += '<div class="ng-line">' + (fts ? (st.key === 'leo' ? 'Aquas' : 'FTs') + ' <input type="number" class="ng-ft" min="0" max="' + fts + '" value="0"> <span class="muted small">of ' + fts + '</span> · ' : '') +
             (iso ? UI.goldBead() + ' isotope FTs <input type="number" class="ng-iso" min="0" max="' + iso + '" value="0"> <span class="muted small">of ' + iso + '</span> · ' : '') +
@@ -84,9 +84,9 @@
             h += '<div class="ng-line ng-whole">Hand over the whole ' + S.STACK_NAME[st.key] + ' at ' + esc(MAP.name(node)) + ' (its Figure changes colour) as ' +
               (free.length ? '<select class="ng-slot">' + free.map(k => '<option value="' + k + '"' + (k === st.key ? ' selected' : '') + '>' + esc(b.name) + '’s ' + S.STACK_NAME[k] + '</option>').join('') + '</select> ' +
                 '<button class="btn sm" data-ng="stack"' + (hasPromoted ? ' disabled' : dis) + '>Hand over ▸</button>' +
-                (hasPromoted ? ' <span class="muted small">(it holds a promoted card, which cannot be transferred, N3b)</span>' : '') +
+                (hasPromoted ? ' <span class="muted small">(it holds a promoted card, which cannot be transferred)</span>' : '') +
                 (st.key === 'rocket' ? ' <span class="muted small">(as an Outpost its Fuel is lost)</span>' : '')
-                : '<span class="muted">- ' + esc(b.name) + ' has no free Rocket / Outpost slot (E3)</span>') + '</div>';
+                : '<span class="muted">- ' + esc(b.name) + ' has no free Rocket / Outpost slot</span>') + '</div>';
           }
         }
         h += '</section>';
@@ -94,14 +94,14 @@
         // N3 Sites
         const sites = N.ownedSites(g, st.a);
         const cb = S.counts(g, st.b);
-        h += '<section class="ng-sec"><div class="sec-h">● Claims & Factories <small class="muted">N3 · the Claim disk changes colour with its Factory cube and Colony dome</small></div>';
+        h += '<section class="ng-sec"><div class="sec-h">● Claims & Factories <small class="muted">The Claim disk changes colour with its Factory cube and Colony dome</small></div>';
         h += sites.length ? '<div class="ng-sites">' + sites.map(id => {
           const site = g.sites[id];
           const N0 = MAP.node(id);
           return '<div class="ng-site"><a data-ng-goto="' + id + '">' + esc(MAP.name(id)) + '</a> <span class="muted small">size ' + N0.size + ' ' + N0.spec + '</span>' +
             (site.factory ? ' <span class="tag">Factory</span>' : '') + (site.colony ? ' <span class="tag">Colony</span>' : '') +
             '<button class="btn xs" data-ng="site" data-site="' + id + '"' + dis + '>Give to ' + esc(b.name) + '</button></div>';
-        }).join('') + '</div><p class="muted small">' + esc(b.name) + ' uses ' + cb.claims + '/9 Claim disks and ' + cb.factories + '/7 Factory cubes (N3b).</p>'
+        }).join('') + '</div><p class="muted small">' + esc(b.name) + ' uses ' + cb.claims + '/9 Claim disks and ' + cb.factories + '/7 Factory cubes.</p>'
           : '<p class="muted small">' + esc(a.name) + ' owns no Claims.</p>';
         h += '</section>';
         root.querySelector('.modal-body').innerHTML = h;

@@ -118,10 +118,10 @@
           '<div class="ds-btns">' +
           (moving ? '' : (!G.turn.moved ? '<button class="btn primary xs" data-d="move" data-tip="Choose an engine and move (M)">Move ▸</button>' : '<span class="state done">✓ moved</span>') +
             '<button class="btn xs" data-d="load" data-tip="Load FTs / Aquas as fuel">Load fuel</button>' +
-            '<button class="btn xs" data-d="engines" data-tip="Engine builder: a thrust triangle with the supports you choose (J1c)">🔧</button>') +
+            '<button class="btn xs" data-d="engines" data-tip="Engine builder: a thrust triangle with the supports you choose">🔧</button>') +
           '<button class="btn xs" data-d="mat" data-tip="Your playmat as on the table (P)">Playmat ▸</button></div></div></div></section>';
       } else {
-        h += '<section class="dock-sum empty dnd-zone" data-key="rocket" data-new="1"><div class="dock-cta"><b>No Rocket</b><span>Drag cards here from a stack to build one (E5).</span>' +
+        h += '<section class="dock-sum empty dnd-zone" data-key="rocket" data-new="1"><div class="dock-cta"><b>No Rocket</b><span>Drag cards here from a stack to build one.</span>' +
           '<span class="muted small">It starts with empty tanks: then drop Aquas on its fuel gauge.</span></div></section>';
       }
       // Module 1: the Freighter Stack's own move (1B4), wherever it is: net thrust, no Fuel Strip.
@@ -133,9 +133,9 @@
           '<div class="ds-btns">' + (frMove ? '<div class="ds-move">Moving: net <b>' + G.move.net + '</b> · burns <b>' + G.move.burnsUsed + '</b>/' + G.move.burnLimit + (G.move.bonusPivots ? ' · ' + G.move.bonusPivots + '✦ left' : '') + '</div>'
             : moving ? ''
             : fmoved ? '<span class="state done">✓ moved</span>'
-            : fp && fp.ok ? '<button class="thr-chip" data-d="move-freighter" data-tip="' + esc('<b>' + esc(fp.name) + '</b><br>net thrust ' + fp.net + ' (= burn limit)' + (fp.pivots ? ' · ' + fp.pivots + ' Bonus Pivot' + (fp.pivots === 1 ? '' : 's') : '') + ' · no Fuel (1B4)') +
+            : fp && fp.ok ? '<button class="thr-chip" data-d="move-freighter" data-tip="' + esc('<b>' + esc(fp.name) + '</b><br>net thrust ' + fp.net + ' (= burn limit)' + (fp.pivots ? ' · ' + fp.pivots + ' Bonus Pivot' + (fp.pivots === 1 ? '' : 's') : '') + ' · no Fuel') +
               '"><span class="tc-n">' + esc(fp.name) + '</span><b>' + fp.net + '</b><span class="tc-b">∞</span></button>' +
-              '<button class="btn primary xs" data-d="move-freighter" data-tip="Move the Freighter Stack (1B4)">Move Freighter ▸</button>'
+              '<button class="btn primary xs" data-d="move-freighter" data-tip="Move the Freighter Stack">Move Freighter ▸</button>'
             : '<span class="muted small">' + esc(fp ? fp.reason : 'cannot move') + '</span>') + '</div></section>';
       }
       // Module 1 (1B6, 1B8, 1B9): the Mobile Factories (every cube moves like the promoted Freighter) and the free actions around them.
@@ -144,8 +144,8 @@
         h += '<section class="dock-fr"><div class="dk-h">' + UI.smallCube(S.color(p), 16) + ' Mobile Factories <span class="muted">· each moves once per Turn, no Fuel</span></div><div class="ds-btns">' +
           cubes.map(c => '<span class="cube-chip">' + (c.onClaim ? 'Factory' : 'Mobile') + ' at <a data-d="goto"' + (c.onClaim ? '' : ' data-fk="' + p.idx + ':' + c.key + '"') + ' data-node="' + c.node + '">' + esc(MAP.name(c.node)) + '</a> ' +
             (moving ? '' : c.moved ? '<span class="state done">✓</span>' : !c.ok ? '<span class="muted small" data-tip="' + esc(c.why || '') + '">fixed</span>'
-              : '<button class="btn primary xs" data-d="move-cube" data-key="' + c.key + '" data-tip="Move this cube (1B6)">Move ▸</button>') + '</span>').join('') +
-          (act && ((HF.app.V || {}).free || {}).swapBigCube && HF.app.V.free.swapBigCube.ok ? '<button class="btn xs" data-d="swap-big-cube" data-tip="1B8: swap the big cube with a small cube (free action)">⇄ Swap big cube</button>' : '') +
+              : '<button class="btn primary xs" data-d="move-cube" data-key="' + c.key + '" data-tip="Move this cube">Move ▸</button>') + '</span>').join('') +
+          (act && ((HF.app.V || {}).free || {}).swapBigCube && HF.app.V.free.swapBigCube.ok ? '<button class="btn xs" data-d="swap-big-cube" data-tip="Swap the big cube with a small cube (free action)">⇄ Swap big cube</button>' : '') +
           '</div></section>';
       }
       // Rocket cards
@@ -162,8 +162,8 @@
         const s = p.stacks[k];
         const fl = k === 'freighter' ? S.freighterLoad(p) : null; // Module 1: Load used / limit, no Fuel Strip (1B3)
         h += '<section class="dock-stack dnd-zone" data-key="' + k + '"><div class="dk-h">' + (fl ? UI.bigCube(S.color(p), 18) + ' Freighter Stack' : S.STACK_NAME[k]) +
-          ' <span class="muted">here' + (fl ? ' · <b data-tip="Load-limit (1B3a): the Mass carried besides the Freighter card, FTs included">Load ' + fl.used + '/' + fl.limit + '</b>' +
-            (fl.factoryOnly ? ' · <span data-tip="Cards can be added only at a Factory (1B3b); taking them out is allowed anywhere">Factory loading only</span>' : '') : '') + '</span></div><div class="thumbs">' +
+          ' <span class="muted">here' + (fl ? ' · <b data-tip="Load-limit: the Mass carried besides the Freighter card, FTs included">Load ' + fl.used + '/' + fl.limit + '</b>' +
+            (fl.factoryOnly ? ' · <span data-tip="Cards can be added only at a Factory; taking them out is allowed anywhere">Factory loading only</span>' : '') : '') + '</span></div><div class="thumbs">' +
           s.cards.map((c, i) => { const st = HF.cards.statusAt(p.idx, k, i); return UI.cardThumb(c, { drag: act, status: st, statusOk: st === 'Operational', attrs: 'data-d="card" data-p="' + p.idx + '" data-key="' + k + '" data-i="' + i + '"' }); }).join('') +
           UI.ftChip(p.idx, k, S.stackFts(p, k), act) + UI.ftChip(p.idx, k, S.stackIsoFts(p, k), act, 'isotope') +
           (s.cards.length || S.stackFts(p, k) || S.stackIsoFts(p, k) ? '' : '<span class="muted small">empty</span>') + '</div></section>';
@@ -172,7 +172,7 @@
       const free = ['out1', 'out2'].filter(k => !p.stacks[k]);
       // Module 1: a free Freighter slot is a drop target for the Freighter card, when one of your stacks here holds it (1Ba)
       if (act && S.hasModule(G, 'm1') && !p.stacks.freighter && S.freighterCardAt(p, node)) h += '<section class="dock-new dnd-zone" data-key="freighter" data-new="1" data-tip="Drop your Freighter card here to create a Freighter Stack on this Space (1Ba): the big cube, no Fuel Strip, Load-limit from the card"><span>' + UI.bigCube(S.color(p), 26) + '</span>New Freighter Stack</section>';
-      if (free.length && act) h += '<section class="dock-new dnd-zone" data-key="' + free[0] + '" data-new="1" data-tip="Drop cards or FTs here to leave them in a new ' + S.STACK_NAME[free[0]] + ' on this Space (E6)"><span>＋</span>New outpost</section>';
+      if (free.length && act) h += '<section class="dock-new dnd-zone" data-key="' + free[0] + '" data-new="1" data-tip="Drop cards or FTs here to leave them in a new ' + S.STACK_NAME[free[0]] + ' on this Space"><span>＋</span>New outpost</section>';
       // Hand
       h += '<section class="dock-hand" data-d="hand" data-tip="Hand cards (open information). Click to open the Hand tab.">' +
         '<div class="dk-h">Hand <span class="muted">' + p.hand.length + (p.hand.length >= 4 && !S.privilegeActive(G, p, 'skunkworks') ? ' · auction-locked' : '') + '</span></div><div class="fan">' +
@@ -313,11 +313,11 @@
         const id = p.hand[src.i];
         const name = esc(HF.cards.front(id).name);
         if (to === 'leo') {
-          if (HF.cards.entersViaEt(id)) return UI.toast(HF.cards.front(id).name + ' enters the map only via ET production, not by Boost (1A2a).', 'bad');
+          if (HF.cards.entersViaEt(id)) return UI.toast(HF.cards.front(id).name + ' enters the map only via ET production, not by Boost.', 'bad');
           return UI.dialogs.op_boost([src.i]);
         }
-        if (to === 'sell') return UI.confirm('Free Market (I3)', '<p>Sell <b>' + name + '</b> for 3 Aquas? This is your Operation for the turn.</p>', 'Sell', () => App.act(g => HF.ops.sellHand(g, src.i)));
-        if (to === 'discard') return UI.confirm('Discard (G6)', '<p>Discard <b>' + name + '</b> to the bottom of its deck (free action)?</p>', 'Discard', () => App.act(g => A.discardHand(g, src.i)), 'danger');
+        if (to === 'sell') return UI.confirm('Free Market', '<p>Sell <b>' + name + '</b> for 3 Aquas? This is your Operation for the turn.</p>', 'Sell', () => App.act(g => HF.ops.sellHand(g, src.i)));
+        if (to === 'discard') return UI.confirm('Discard', '<p>Discard <b>' + name + '</b> to the bottom of its deck (free action)?</p>', 'Discard', () => App.act(g => A.discardHand(g, src.i)), 'danger');
         return;
       }
       if (to === 'hand') {
@@ -332,12 +332,12 @@
         if (asFuel && to === 'rocket') {
           const mixes = r => r.fuel && FS.fuelSteps(r.fuel) > 0 && r.fuel.grade && r.fuel.grade !== src.grade && (gold || r.fuel.grade === 'isotope');
           const rk = p.stacks.rocket;
-          return UI.askNumber('Load fuel (G1b)', '<p>Load ' + what + ' from ' + S.STACK_NAME[src.key] + ' as Wet Mass Fuel' + (gold ? ' (gold, isotope grade)' : '') + '.</p>' +
-            (mixes(rk) ? '<p class="warn">Your Fuel is ' + HF.cards.gradeName(rk.fuel.grade).toLowerCase() + ' grade: mixing makes all of it the lower grade (F4d).</p>' : ''), 1, max, Math.min(max, 3), 'Load',
+          return UI.askNumber('Load fuel', '<p>Load ' + what + ' from ' + S.STACK_NAME[src.key] + ' as Wet Mass Fuel' + (gold ? ' (gold, isotope grade)' : '') + '.</p>' +
+            (mixes(rk) ? '<p class="warn">Your Fuel is ' + HF.cards.gradeName(rk.fuel.grade).toLowerCase() + ' grade: mixing makes all of it the lower grade.</p>' : ''), 1, max, Math.min(max, 3), 'Load',
             n => App.act(g => (src.key === 'rocket' ? A.ftToFuel(g, n, src.grade) : A.loadFuel(g, src.key, n, src.grade))));
         }
         if (to === src.key) return;
-        return UI.askNumber('Move FTs (G1)', '<p>Move ' + what + ' from ' + S.STACK_NAME[src.key] + ' to ' + S.STACK_NAME[to] + ' as cargo.</p>', 1, max, max, 'Move',
+        return UI.askNumber('Move FTs', '<p>Move ' + what + ' from ' + S.STACK_NAME[src.key] + ' to ' + S.STACK_NAME[to] + ' as cargo.</p>', 1, max, max, 'Move',
           n => App.act(g => (gold ? A.transfer(g, src.key, to, [], 0, n) : A.transfer(g, src.key, to, [], n))));
       }
       if (to === src.key) return;

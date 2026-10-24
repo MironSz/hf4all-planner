@@ -35,7 +35,7 @@
       const bonus = Auc.bonusDecks(pd.card);
       let h = '<div class="auc-lot">' + UI.cardFull(HF.cards.front(pd.card)) + (buttons || '');
       if (bonus.length) {
-        h += '<div class="auc-bonus-h">+ Bonus supports (I2g): the winner also takes</div><div class="auc-bonus-cards">' + bonus.map(d => {
+        h += '<div class="auc-bonus-h">+ Bonus supports: the winner also takes</div><div class="auc-bonus-cards">' + bonus.map(d => {
           const top = (g.decks[d] || [])[0];
           const name = HF.cards.DECK_INFO[d].name;
           if (!top) return '<div class="auc-bonus-none muted small">' + esc(name) + ' deck empty: no bonus</div>';
@@ -142,7 +142,7 @@
         if (fin) {
           const tied = leaders();
           if (w == null) {
-            h += '<div class="la-end"><b>Tie at ' + st.high + '.</b> ' + esc(P(pd.initiator).name) + ' (initiator) chooses the winner (I2e):<div class="btn-row">' +
+            h += '<div class="la-end"><b>Tie at ' + st.high + '.</b> ' + esc(P(pd.initiator).name) + ' (initiator) chooses the winner:<div class="btn-row">' +
               tied.map(pi => '<button class="btn sm" data-a="tie" data-p="' + pi + '">' + UI.dot(P(pi)) + ' ' + esc(P(pi).name) + '</button>').join('') + '</div></div>';
           } else {
             h += '<div class="la-end"><b>' + esc(P(w).name) + '</b> wins for <b>' + st.high + '</b> <i class="aqua"></i>' +

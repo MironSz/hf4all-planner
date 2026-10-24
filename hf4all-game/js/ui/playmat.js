@@ -62,7 +62,7 @@
         '<div class="pm-players">' + S.order(G).map(q => '<button class="chip' + (q === pi ? ' on' : '') + '" data-pm="player" data-p="' + q + '">' +
           UI.gfx.logoHtml(G.players[q], 18) + ' ' + esc(G.players[q].name) + (q === G.current ? ' <span class="tag">active</span>' : '') + '</button>').join('') + '</div>' +
         '<div class="pm-hint muted small">' + (dnd ? 'Drag cards and FT beads between stacks on the same Space (free action) · drag Hand cards onto LEO (boost), Sell or Discard' :
-          mine && G.move ? 'Movement in progress: the mat is read-only until the move ends (H1c) · P or Esc returns to the map.' :
+          mine && G.move ? 'Movement in progress: the mat is read-only until the move ends · P or Esc returns to the map.' :
           mine ? 'Resolve the pending decision first.' : 'Viewing ' + esc(p.name) + '’s mat (open information) - only the active player can act.') + '</div>' +
         '<button class="btn sm" data-pm="close" data-tip="Back to the map (P / Esc)">✕ Map</button></div>' +
         '<div class="pm-top">' + PM.strip(G, p, dnd) + PM.info(G, p, mine, dnd) + '</div>' +
@@ -101,23 +101,23 @@
       }
       if (mine && p.stacks.freighter && !G.move && !(G.turn.movedCraft || []).includes('freighter')) {
         const fp = HF.movement.freighterPlan(G);
-        h += '<div class="pm-sec"><div class="pm-sec-h">Freighter Stack <button class="btn xs" data-pm="move-freighter" data-tip="Move the Freighter Stack (1B4): net thrust 1, 2 pushed by a Powersat; no Fuel"' + (fp && !fp.ok ? ' disabled' : '') + '>Move Freighter ▸</button></div>' +
+        h += '<div class="pm-sec"><div class="pm-sec-h">Freighter Stack <button class="btn xs" data-pm="move-freighter" data-tip="Move the Freighter Stack: net thrust 1, 2 pushed by a Powersat; no Fuel"' + (fp && !fp.ok ? ' disabled' : '') + '>Move Freighter ▸</button></div>' +
           (fp ? '<div class="small">net thrust <b>' + fp.net + '</b>' + (fp.pivots ? ' · ' + fp.pivots + ' Bonus Pivot' + (fp.pivots === 1 ? '' : 's') : '') + (fp.ok ? '' : ' · <span class="bad">' + esc(fp.reason) + '</span>') + '</div>' : '') + '</div>';
       }
       if (mine && r && !G.turn.moved && !G.move) {
         const th = UI.dock.thrusters(G);
-        h += '<div class="pm-sec"><div class="pm-sec-h">Engines <button class="btn xs" data-pm="engines" data-tip="Engine builder: a thrust triangle with the supports you choose (J1c)">🔧 Build…</button></div>' +
+        h += '<div class="pm-sec"><div class="pm-sec-h">Engines <button class="btn xs" data-pm="engines" data-tip="Engine builder: a thrust triangle with the supports you choose">🔧 Build…</button></div>' +
           (th.length ? '<div class="ds-thr">' + th.map(o => '<button class="thr-chip" data-pm="move" data-tip="' +
-          esc('Move with ' + (o.engineName || o.name) + ' (H)') + '"><span class="tc-n">' + esc(o.name) + '</span><b>' + o.net + '</b><span class="tc-b">' + (o.fuelCons > 0 ? Math.floor(o.fuelAvail / o.fuelCons) + '×' : '∞') + '</span></button>').join('') + '</div>' :
+          esc('Move with ' + (o.engineName || o.name) + '') + '"><span class="tc-n">' + esc(o.name) + '</span><b>' + o.net + '</b><span class="tc-b">' + (o.fuelCons > 0 ? Math.floor(o.fuelAvail / o.fuelCons) + '×' : '∞') + '</span></button>').join('') + '</div>' :
           '<span class="muted small">no Operational thrust triangle</span>') + '</div>';
       }
       if (mine && r && dnd) {
-        h += '<div class="pm-sec"><div class="pm-sec-h">Fuel (G1-G2)</div><div class="pm-btns">' +
+        h += '<div class="pm-sec"><div class="pm-sec-h">Fuel</div><div class="pm-btns">' +
           [['load', 'Load fuel…'], ['ft2fuel', 'FT → Fuel…'], ['fuel2ft', 'Fuel → FT…'], ['jettison', 'Jettison…'], ['fogg', 'Phileas Fogg…'], ['swap', 'Swap…']]
             .map(([f, l]) => '<button class="btn xs" data-pm="fuel" data-f="' + f + '">' + l + '</button>').join('') + '</div></div>';
       }
       if (mine && !r && dnd && S.hasModule(G, 'm1')) {
-        h += '<div class="pm-sec"><div class="pm-sec-h">Stacks (G1e)</div><div class="pm-btns"><button class="btn xs" data-pm="fuel" data-f="swap" data-tip="Exchange two of your Rocket, Outpost and Freighter slots">Swap stacks…</button></div></div>';
+        h += '<div class="pm-sec"><div class="pm-sec-h">Stacks</div><div class="pm-btns"><button class="btn xs" data-pm="fuel" data-f="swap" data-tip="Exchange two of your Rocket, Outpost and Freighter slots">Swap stacks…</button></div></div>';
       }
       h += '<div class="pm-preview"><div class="muted small">Point at a card to see it here.</div></div></aside>';
       return h;
@@ -191,7 +191,7 @@
       for (let i = 0; i < shown; i++) b += src ? '<img src="' + src + '" alt="" draggable="false">' : '<i class="' + (gold ? 'iso' : 'aqua') + '"></i>';
       const jettison = drag && key !== 'leo';
       return '<div class="pm-beads' + (gold ? ' gold' : '') + (drag ? ' dnd-ft' : '') + '"' + (drag ? ' draggable="true"' : '') + (jettison ? ' data-pm="beads"' : '') + ' data-p="' + p.idx + '" data-key="' + key + '" data-n="' + n + '"' + (gold ? ' data-g="isotope"' : '') + ' data-tip="' +
-        esc(n + (key === 'leo' ? ' Aquas' : (gold ? ' isotope FT (gold)' : ' FT')) + (drag ? ' - drag onto another stack, or onto the Fuel Strip to load ' + (gold ? 'isotope ' : '') + 'fuel' : '') + (jettison ? '; click to jettison FTs (G1g)' : '')) + '">' + b +
+        esc(n + (key === 'leo' ? ' Aquas' : (gold ? ' isotope FT (gold)' : ' FT')) + (drag ? ' - drag onto another stack, or onto the Fuel Strip to load ' + (gold ? 'isotope ' : '') + 'fuel' : '') + (jettison ? '; click to jettison FTs' : '')) + '">' + b +
         '<span class="pm-bn">' + n + '</span></div>';
     },
 
@@ -208,9 +208,9 @@
         const fl = k === 'freighter' ? S.freighterLoad(p) : null;
         foot = (piece ? '<img class="pm-piece ' + k + '" src="' + piece + '" alt="">' : '') + (k === 'freighter' ? '<span class="pm-piece freighter">' + UI.bigCube(S.color(p), 30) + '</span>' : '') +
           '<span>' + (k === 'leo' ? 'Low Earth Orbit' : 'at <a data-pm="goto" data-node="' + node + '">' + esc(MAP.name(node)) + '</a>') + '</span>' +
-          (fl ? '<span class="pm-load' + (fl.used >= fl.limit ? ' full' : '') + '" data-tip="' + esc('Load-limit (1B3a): the Mass of the cards and FTs carried, not counting the Freighter card itself. ' +
-              (fl.factoryOnly ? 'Factory loading only: cards can be added only at a Factory (1B3b); taking them out is allowed anywhere.' : 'This Freighter can be loaded anywhere.')) + '">Load <b>' + fl.used + '/' + fl.limit + '</b>' + (fl.factoryOnly ? ' · Factory loading only' : '') + '</span>' +
-            '<span class="muted small" data-tip="A Freighter Stack tracks no Fuel; minimum Mass 1 (1Bb, F2a)">mass ' + S.stackMass(p, k) + ' · ❄' + sv.therms + '</span>'
+          (fl ? '<span class="pm-load' + (fl.used >= fl.limit ? ' full' : '') + '" data-tip="' + esc('Load-limit: the Mass of the cards and FTs carried, not counting the Freighter card itself. ' +
+              (fl.factoryOnly ? 'Factory loading only: cards can be added only at a Factory; taking them out is allowed anywhere.' : 'This Freighter can be loaded anywhere.')) + '">Load <b>' + fl.used + '/' + fl.limit + '</b>' + (fl.factoryOnly ? ' · Factory loading only' : '') + '</span>' +
+            '<span class="muted small" data-tip="A Freighter Stack tracks no Fuel; minimum Mass 1 (1Bb)">mass ' + S.stackMass(p, k) + ' · ❄' + sv.therms + '</span>'
             : '<span class="muted small">mass ' + S.cargoMass(p, k) + ' · ❄' + sv.therms + '</span>') + (s.glitch ? '<span class="glitch">GLITCH</span>' : '') +
           (k !== 'leo' ? PM.beads(p, k, s.fts || 0, dnd) + PM.beads(p, k, s.isoFts || 0, dnd, 'isotope') : '');
         if (k === 'leo') {
@@ -252,11 +252,11 @@
       const locked = p.hand.length >= 4 && !S.privilegeActive(G, p, 'skunkworks');
       return '<section class="pm-slot hand' + (dnd ? ' dnd-zone' : '') + '" data-key="hand" style="--flex:' + g.flex + ';--ov:' + (p.hand.length > 5 ? 0.86 : 0.8) + '">' +
         '<div class="slot-main">' + PM.slotBg('hand', false) + '<div class="slot-body" style="width:' + g.body + ';padding-top:' + g.pad + '">' + body + '</div></div>' +
-        '<div class="pm-foot"><span>' + p.hand.length + ' card' + (p.hand.length === 1 ? '' : 's') + (locked ? ' · <span class="warn" data-tip="Academia hand limit (I2a)">auction-locked</span>' : '') + '</span>' +
+        '<div class="pm-foot"><span>' + p.hand.length + ' card' + (p.hand.length === 1 ? '' : 's') + (locked ? ' · <span class="warn" data-tip="Academia hand limit">auction-locked</span>' : '') + '</span>' +
         '<label class="toggle small"><input type="checkbox" data-pm="black" ' + (black ? 'checked' : '') + '> ' + (p.hand.some(id => HF.cards.def(id).module) ? 'Other sides' : 'Black-Sides') + '</label></div>' +
         (dnd ? '<div class="pm-targets">' +
           '<div class="pm-target dnd-zone" data-key="sell" data-tip="' + esc(av.freeMarket.ok ? 'Drop a Hand card: sell it for 3 Aquas (Free Market, your Operation)' : av.freeMarket.why || 'Operation already used') + '">💱 Sell 3</div>' +
-          '<div class="pm-target dnd-zone" data-key="discard" data-tip="Drop a Hand card: discard it to the bottom of its deck (G6, free action)">🗑 Discard</div></div>' : '') +
+          '<div class="pm-target dnd-zone" data-key="discard" data-tip="Drop a Hand card: discard it to the bottom of its deck (free action)">🗑 Discard</div></div>' : '') +
         '</section>';
     },
 
@@ -303,16 +303,16 @@
       const av = UI.panels.opAvailability(G);
       const buttons = [{ label: 'Close' }];
       if (mine) {
-        buttons.unshift({ label: '🗑 Discard (G6)', kind: 'danger', onClick: c => { c(); App.act(g => HF.actions.discardHand(g, i)); } });
+        buttons.unshift({ label: '🗑 Discard', kind: 'danger', onClick: c => { c(); App.act(g => HF.actions.discardHand(g, i)); } });
         buttons.unshift({ label: '💱 Sell for 3 Aquas', disabled: !av.freeMarket.ok, onClick: c => { c(); App.act(g => HF.ops.sellHand(g, i)); } });
         buttons.unshift({ label: '🚀 Boost to LEO…', kind: 'primary', disabled: !av.boost.ok || HF.cards.entersViaEt(id), onClick: c => { c(); UI.dialogs.op_boost([i]); } });
       }
       UI.modal({
         title: esc(w.name), wide: true, buttons,
         body: '<div class="card-pair">' + UI.cardFull(w) + UI.cardFull(b) + '</div>' +
-          '<p class="hint">' + esc(p.name) + '’s Hand. Boost costs Aquas equal to the White-Side Mass (I4) and is your Operation; selling on the Free Market (I3) also uses the Operation; ' +
-          'discarding (G6) is a free action.' + (mine && !av.boost.ok ? ' Boost: ' + esc(av.boost.why || '') : '') +
-          (mine && HF.cards.entersViaEt(id) ? ' This card enters the map only via ET production, not by Boost (1A2a).' : '') + '</p>'
+          '<p class="hint">' + esc(p.name) + '’s Hand. Boost costs Aquas equal to the White-Side Mass and is your Operation; selling on the Free Market also uses the Operation; ' +
+          'discarding is a free action.' + (mine && !av.boost.ok ? ' Boost: ' + esc(av.boost.why || '') : '') +
+          (mine && HF.cards.entersViaEt(id) ? ' This card enters the map only via ET production, not by Boost.' : '') + '</p>'
       });
     },
 

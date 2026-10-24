@@ -400,11 +400,11 @@
         (m.path.length === 1 && !m.afterburn ? '<button class="btn sm" data-h="cancel" data-tip="Leave movement without moving (Esc)">Cancel</button>' : '') +
         '<button class="btn sm primary" data-h="end" ' + (end.ok ? 'data-tip="End the move here (Enter)"' : 'disabled data-tip="' + esc(end.reason) + '"') + '>End movement ✓</button></div></div>' +
         '<div class="hud-meters">' +
-        '<div class="hm" data-tip="Burns used / burn limit (H5c) - the burn limit is the net thrust"><span>Burns</span><div class="pips">' + pips(m.burnLimit, m.burnsUsed, 'burn') + '</div><b>' + m.burnsUsed + '/' + m.burnLimit + '</b></div>' +
+        '<div class="hm" data-tip="Burns used / burn limit - the burn limit is the net thrust"><span>Burns</span><div class="pips">' + pips(m.burnLimit, m.burnsUsed, 'burn') + '</div><b>' + m.burnsUsed + '/' + m.burnLimit + '</b></div>' +
         (m.bonus || m.bonusPivots ? '<div class="hm" data-tip="Bonus Burns from flybys (free, but not for lander burns) and Bonus Pivots"><span>Bonus</span><div class="pips">' + pips(m.bonus, 0, 'bonus') + pips(m.bonusPivots, 0, 'pivot') + '</div><b>' + m.bonus + (m.bonusPivots ? '+' + m.bonusPivots + '✦' : '') + '</b></div>' : '') +
         (fr ? '' : '<div class="hm" data-tip="Fuel steps expended this move (rounded up when the move ends) / fuel available. The pale part previews the hovered Space."><span>Fuel</span><div class="fbar"><i class="pv" style="width:' + pct(m.spent) + '"></i><i class="sp" style="width:' + pct(m.spent) + '"></i></div><b>' + HF.fmtNum(m.spent) + '/' + m.fuelAvail + '</b></div>') +
-        (fr ? '<div class="hm sm" data-tip="Net thrust of the Freighter Stack (1B4c): 1, 2 pushed by a Powersat, plus its Abilities. No Fuel is burned or tracked."><span>Thrust</span><b>' + m.net + '</b><span class="muted small">' + (m.pushed ? 'pushed · ' : '') + 'no Fuel</span></div>'
-          : '<div class="hm sm" data-tip="Net thrust (H3), fuel per burn (H5) and weight class"><span>Thrust</span><b>' + m.net + '</b><span class="muted small">' + HF.fmtNum(m.fuelCons) + '/burn · ' + m.weightClass + '</span></div>') +
+        (fr ? '<div class="hm sm" data-tip="Net thrust of the Freighter Stack: 1, 2 pushed by a Powersat, plus its Abilities. No Fuel is burned or tracked."><span>Thrust</span><b>' + m.net + '</b><span class="muted small">' + (m.pushed ? 'pushed · ' : '') + 'no Fuel</span></div>'
+          : '<div class="hm sm" data-tip="Net thrust, fuel per burn and weight class"><span>Thrust</span><b>' + m.net + '</b><span class="muted small">' + HF.fmtNum(m.fuelCons) + '/burn · ' + m.weightClass + '</span></div>') +
         '</div>' +
         '<div class="hud-preview">' + App.previewHtml(G, UI.board.hover) + '</div>';
     },
@@ -454,8 +454,8 @@
         else h += '<div class="ins-own muted">Unclaimed</div>';
         // G6a: your own tokens can be discarded to your Reserve (a colonized Factory is permanent, G6b).
         if (site && site.claim === G.current && !G.move && !G.pending && !G.gameOver && !site.colony) {
-          h += '<div class="ins-acts">' + (site.factory ? '<button class="btn xs" data-i="discardFactory" data-tip="Free action (G6a): the cube returns to your Reserve; the Claim stays and can be industrialized again.">Discard Factory cube</button>'
-            : '<button class="btn xs" data-i="discardClaim" data-tip="Free action (G6a): the disk returns to your Reserve; the Site can be prospected again.">Discard Claim disk</button>') + '</div>';
+          h += '<div class="ins-acts">' + (site.factory ? '<button class="btn xs" data-i="discardFactory" data-tip="Free action: the cube returns to your Reserve; the Claim stays and can be industrialized again.">Discard Factory cube</button>'
+            : '<button class="btn xs" data-i="discardClaim" data-tip="Free action: the disk returns to your Reserve; the Site can be prospected again.">Discard Claim disk</button>') + '</div>';
         }
       } else {
         h += '<div class="small muted">' + HF.zone(n.z).name + ' zone</div>';
@@ -475,10 +475,10 @@
       G.players.forEach(q => (q.stacks.mobile || []).forEach(m => { if (m.node === id) cubes.push({ q, m }); }));
       if (cubes.length) {
         h += '<div class="ins-stacks">' + cubes.map(x => '<div class="ins-stack">' + UI.smallCube(S.color(x.q), 16) + ' ' + UI.pname(x.q) + ' Mobile Factory <span class="muted small">(not part of a Claim)</span>' +
-          (x.q.idx === G.current && canAct ? ' <button class="btn xs" data-i="moveCube" data-key="' + x.m.id + '" data-tip="Move this Mobile Factory (1B6)">Move ▸</button>' : '') + '</div>').join('') + '</div>';
+          (x.q.idx === G.current && canAct ? ' <button class="btn xs" data-i="moveCube" data-key="' + x.m.id + '" data-tip="Move this Mobile Factory">Move ▸</button>' : '') + '</div>').join('') + '</div>';
       }
       if (canAct && HF.movement.mobileCubes().some(c => c.key === 'mfc:' + id && c.ok)) {
-        h += '<div class="ins-acts"><button class="btn xs primary" data-i="moveCube" data-key="mfc:' + id + '" data-tip="Your Factory cube is a Mobile Factory (1B6): lift off by itself; the Factory is abandoned.">Move this Factory cube ▸</button></div>';
+        h += '<div class="ins-acts"><button class="btn xs primary" data-i="moveCube" data-key="mfc:' + id + '" data-tip="Your Factory cube is a Mobile Factory: lift off by itself; the Factory is abandoned.">Move this Factory cube ▸</button></div>';
       }
       el.innerHTML = h;
     },
@@ -509,9 +509,9 @@
       if (t.dataset.i === 'card') UI.dialogs.cardActions(+t.dataset.p, t.dataset.key, +t.dataset.ci);
       if (t.dataset.i === 'moveCube') UI.dialogs.moveFreighter(t.dataset.key);
       const id = App.ui.selectedNode;
-      if (t.dataset.i === 'discardFactory') UI.confirm('Discard Factory cube (G6a)', '<p>The Factory cube on ' + esc(MAP.name(id)) + ' returns to your Reserve. The Claim stays; the stock price of its type rises.</p>',
+      if (t.dataset.i === 'discardFactory') UI.confirm('Discard Factory cube', '<p>The Factory cube on ' + esc(MAP.name(id)) + ' returns to your Reserve. The Claim stays; the stock price of its type rises.</p>',
         'Discard', () => App.act(g => HF.actions.discardFactory(g, id)), 'danger');
-      if (t.dataset.i === 'discardClaim') UI.confirm('Discard Claim disk (G6a)', '<p>The Claim disk on ' + esc(MAP.name(id)) + ' returns to your Reserve; any player may prospect the Site again.</p>',
+      if (t.dataset.i === 'discardClaim') UI.confirm('Discard Claim disk', '<p>The Claim disk on ' + esc(MAP.name(id)) + ' returns to your Reserve; any player may prospect the Site again.</p>',
         'Discard', () => App.act(g => HF.actions.discardClaim(g, id)), 'danger');
     },
 
@@ -711,7 +711,7 @@
         case 'cube-cargo': D.cubeCargo(); break;
         case 'elevator-transfer': D.elevatorTransfer(); break;
         case 'op': D.op(b.dataset.op); break;
-        case 'auction': App.act(g => HF.ops.startAuction(g, b.dataset.deck)); break;
+        case 'auction': App.act(g => g.players.length === 1 ? HF.ops.research(g, b.dataset.deck) : HF.ops.startAuction(g, b.dataset.deck)); break;
         case 'end-turn': UI.assist.guardEndTurn(App.G, () => App.act(g => HF.events.endTurn(g))); break;
         case 'hints-off': App.settings.hints = false; App.saveSettings(); App.render(); UI.toast('Hints hidden - Menu turns them back on.', 'info'); break;
         case 'card': D.cardActions(+b.dataset.p, b.dataset.key, +b.dataset.i); break;
@@ -724,7 +724,7 @@
         case 'mooncable': App.act(g => A.mooncable(g)); break;
         case 'jellybots': D.op_industrialize(true); break;
         case 'load-glory': App.act(g => A.loadGlory(g)); break;
-        case 'build-colony': UI.confirm('Build colony (G3)', 'Your Crew settles at your Factory and returns to LEO as a card (it becomes the colonists). Continue?', 'Build colony', () => App.act(g => A.buildColony(g))); break;
+        case 'build-colony': UI.confirm('Build colony', 'Your Crew settles at your Factory and returns to LEO as a card (it becomes the colonists). Continue?', 'Build colony', () => App.act(g => A.buildColony(g))); break;
         case 'claim-jump': UI.confirm('Claim jump (Felony)', 'Replace the opponent’s Claim with yours?', 'Jump the claim', () => App.act(g => A.claimJump(g)), 'danger'); break;
         case 'murder': D.murder(); break;
         case 'negotiate': {

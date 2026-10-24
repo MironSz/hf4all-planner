@@ -105,7 +105,7 @@
           '<button class="chip' + (st.cycles === c ? ' on' : '') + '" data-c="' + c + '">' + l + '</button>').join('') + '</div></div>' +
         '<div><label>Seed</label><input class="seed" type="number" value="' + st.seed + '"></div>' +
         '<div><label class="chk"><input type="checkbox" class="ho" ' + (st.handover ? 'checked' : '') + '> "Pass the device" screen between turns</label></div></div>' +
-        '<div class="setup-help">Each player is dealt a Crew card (C2) and secretly picks one of its two factions. Crew lives in LEO, starts with 6 Aquas ' +
+        '<div class="setup-help">Each player is dealt a Crew card and secretly picks one of its two factions. Crew lives in LEO, starts with 6 Aquas ' +
         '(+2 for Secretary-General). The best clout becomes 1st Player: <b>' + esc(HF.cards.crew(st.rows[first.i].crew).sides[st.rows[first.i].face].faction) + '</b>.' +
         (st.n >= 3 ? ' Heroism chits are in play.' : ' Heroism chits are not used with fewer than 3 players.') + '</div>' +
         '<div class="setup-rows">' + rows + '</div>' +

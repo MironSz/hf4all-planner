@@ -409,7 +409,7 @@
             const site = G.sites[id];
             const where = site && site.claim != null ? 'next to the Claim disk (not part of the Claim)' : 'in space';
             f += '<g class="fig mobile-cube' + cur + '" transform="translate(' + x.toFixed(1) + ',' + y.toFixed(1) + ') scale(' + (1.1 * B.figScale()).toFixed(3) + ')" data-tip="' +
-              esc(p.name + ' - Mobile Factory (small cube) ' + where + ': no ET production, no colony, no stock price (1B6b)') + '" data-node="' + id + '">' +
+              esc(p.name + ' - Mobile Factory (small cube) ' + where + ': no ET production, no colony, no stock price') + '" data-node="' + id + '">' +
               (cur ? '<circle r="26" class="fig-halo" stroke="' + col + '"/>' : '') + UI.smallCubeInner(col) + '</g>';
             return;
           }
@@ -451,7 +451,7 @@
         const e = (HF_RULES.elevators || []).find(x => x.id === eid);
         if (!e) continue;
         const a = MAP.node(e.a), b = MAP.node(e.b);
-        el += '<g class="elevator" data-tip="' + esc(e.name + ' Space Elevator (' + MAP.name(e.a) + ' ↔ ' + MAP.name(e.b) + '): a Factory at an end may cargo-transfer between the Spaces (1B9c); connected Factories count their stock price double (1B9d)') + '">' +
+        el += '<g class="elevator" data-tip="' + esc(e.name + ' Space Elevator (' + MAP.name(e.a) + ' ↔ ' + MAP.name(e.b) + '): a Factory at an end may cargo-transfer between the Spaces; connected Factories count their stock price double') + '">' +
           '<line class="elev-bg" x1="' + a.px.toFixed(1) + '" y1="' + a.py.toFixed(1) + '" x2="' + b.px.toFixed(1) + '" y2="' + b.py.toFixed(1) + '"/>' +
           '<line class="elev-stick" x1="' + a.px.toFixed(1) + '" y1="' + a.py.toFixed(1) + '" x2="' + b.px.toFixed(1) + '" y2="' + b.py.toFixed(1) + '"/></g>';
       }
@@ -461,7 +461,7 @@
           for (const end of [o.a, o.b]) {
             const n = MAP.node(end);
             el += '<circle class="elev-ring" cx="' + n.px.toFixed(1) + '" cy="' + n.py.toFixed(1) + '" r="' + (n.t === 'site' ? 60 : 34) + '" data-tip="' +
-              esc(o.name + ' Space Elevator could be built here: Epic Hazard (1A6)') + '"/>';
+              esc(o.name + ' Space Elevator could be built here: Epic Hazard') + '"/>';
           }
         }
       }

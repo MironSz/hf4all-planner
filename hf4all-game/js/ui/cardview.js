@@ -45,7 +45,7 @@
   /** Module 1 Freighter: Load-limit (1B3a), Bonus Pivots and "Factory loading only". */
   UI.freighterBadges = function (f) {
     if (!f) return '';
-    return '<span class="badge load" data-tip="Load-limit: the Mass of cards, FTs and cubes this Freighter can carry besides itself (1B3a)">Load-limit ' + f.load + '</span>' +
+    return '<span class="badge load" data-tip="Load-limit: the Mass of cards, FTs and cubes this Freighter can carry besides itself">Load-limit ' + f.load + '</span>' +
       (f.pivots ? '<span class="badge piv" data-tip="Bonus Pivots">✦ ' + f.pivots + ' Bonus Pivot' + (f.pivots > 1 ? 's' : '') + '</span>' : '') +
       (f.factoryOnly ? '<span class="badge fonly" data-tip="Factory loading only: Cargo can be loaded only at a Factory">Factory loading only</span>' : '');
   };
@@ -72,7 +72,7 @@
     if (m.fuelMul && m.fuelMul !== 1) parts.push('×' + HF.fmtNum(m.fuelMul) + ' fuel');
     if (m.solar) parts.push('☀ solar thrust');
     if (!parts.length) return '';
-    return '<span class="badge wrench" data-tip="Movement-modifying support (J5): applies when in the activated thruster\'s support chain">🔧 ' + parts.join(', ') + '</span>';
+    return '<span class="badge wrench" data-tip="Movement-modifying support: applies when in the activated thruster\'s support chain">🔧 ' + parts.join(', ') + '</span>';
   };
 
   UI.isruBadge = function (isru) {
@@ -150,7 +150,7 @@
       (s.spec ? '<span class="spec" data-tip="Spectral type ' + s.spec + (s.spec === 'ANY' ? ' (any Factory)' : ' - ET produced at ' + s.spec + ' Factories') + '">' + s.spec + '</span>' : '') + '</div>' +
       '<div class="card-stats"><span class="mass" data-tip="Mass (boost cost, Dry Mass)">' + (s.mass ?? 0) + '</span>' +
       '<span class="rad" data-tip="Rad-hardness">' + (s.rad ?? '-') + '</span>' + UI.provBadge(s) +
-      (s.solar ? '<span class="badge solar" data-tip="Solar-Powered (H3c): thrust modified by zone, not Operational in Neptune zone">☀</span>' : '') + '</div>' +
+      (s.solar ? '<span class="badge solar" data-tip="Solar-Powered: thrust modified by zone, not Operational in Neptune zone">☀</span>' : '') + '</div>' +
       '<div class="card-name">' + esc(s.name) + '</div>' +
       (isCrew ? '<div class="crew-sub">' + esc(s.engine || '') + ' · clout ' + esc(s.clout) + '</div>' : '') +
       '<div class="card-body">' +
@@ -194,8 +194,8 @@
   UI.showCard = function (id) {
     const w = HF.cards.front(id), b = HF.cards.back(id);
     const hint = HF.cards.def(id).module ?
-      '<p class="hint">A Module 1 card has a Black-Side and a Purple-Side (no White-Side). Freighter and GW/TW cards are researched like patents but enter the map only via ET production (1A2a); ' +
-        'a player may own one Freighter and one GW/TW card (1A4). Futures are not played in this game.</p>' :
+      '<p class="hint">A Module 1 card has a Black-Side and a Purple-Side (no White-Side). Freighter and GW/TW cards are researched like patents but enter the map only via ET production; ' +
+        'a player may own one Freighter and one GW/TW card. Futures are not played in this game.</p>' :
       '<p class="hint">White-Side is built on Earth and boosted to LEO; Black-Side is ET-produced at a Factory of spectral type <b>' + b.spec + '</b>.</p>';
     UI.modal({ title: esc(w.name), body: '<div class="card-pair">' + UI.cardFull(w) + UI.cardFull(b) + '</div>' + hint });
   };
