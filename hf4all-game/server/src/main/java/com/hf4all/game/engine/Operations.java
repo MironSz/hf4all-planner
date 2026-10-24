@@ -158,8 +158,73 @@ public final class Operations {
         return null;
     }
 
+    /** A solitaire game: one player, research without auctions (Appendix V4c). */
+    public static boolean solitaire(GameState g) { return g.players.size() == 1; }
+
+    /** What a solitaire research of {@code deck} takes: the top card and its bonus supports, and the Aquas it costs (V4c). */
+    public static final class ResearchOffer {
+        public String deck;
+        public List<String> cards = new ArrayList<>();
+        public int cost;
+    }
+
+    /**
+     * The solitaire research (Appendix V4c): instead of an auction, take the top card of a patent
+     * deck with its bonus supports (I2g) for one Aqua per card taken; with the Marketeer privilege
+     * three or more cards cost one Aqua less.
+     */
+    public static ResearchOffer researchOffer(GameState g, String deck) {
+        ResearchOffer o = new ResearchOffer();
+        o.deck = deck;
+        List<String> d = g.decks.get(deck);
+        if (d == null || d.isEmpty()) return o;
+        o.cards.add(d.get(0));
+        for (String sup : bonusSupportDecks(cards().def(d.get(0)))) {
+            List<String> sd = g.decks.get(sup);
+            if (sd != null && !sd.isEmpty()) o.cards.add(sd.get(0));
+        }
+        o.cost = o.cards.size();
+        if (o.cards.size() >= 3 && StateOps.privilegeActive(g, me(g), "marketeer")) o.cost--;
+        return o;
+    }
+
+    /** The support decks a researched card brings its bonus supports from (I2g). */
+    private static List<String> bonusSupportDecks(CardDb.CardDef def) {
+        CardDb.Req req = def.front().req;
+        List<String> bonus = new ArrayList<>();
+        if (req != null && req.gen != null && !req.gen.isEmpty()) bonus.add("generator");
+        if (req != null && req.reactor != null && !req.reactor.isEmpty()) bonus.add("reactor");
+        if (req != null && req.therms != null && req.therms != 0) bonus.add("radiator");
+        return bonus;
+    }
+
+    /** The research Operation of a solitaire game (Appendix V4c): buy the top card of {@code deck} and its bonus supports. */
+    public static void research(GameState g, String deck) {
+        requireOp(g);
+        check(solitaire(g), "Research without an auction is the solitaire rule.");
+        Player p = me(g);
+        check(canBid(g, p.idx), "Academia hand limit: you hold 4+ cards (I2a). Discard first.");
+        check(g.decks.get(deck) != null && !g.decks.get(deck).isEmpty(), "That deck is empty.");
+        check(!limitReached(p, deck), "You already own a " + limitName(deck) + " card (in your Hand or a stack): you may not research another (1A4).");
+        ResearchOffer o = researchOffer(g, deck);
+        check(p.aquas >= o.cost, "This research costs " + o.cost + " Aqua" + (o.cost == 1 ? "" : "s") + " (one per card taken); you have " + p.aquas + ".");
+        p.aquas -= o.cost;
+        g.decks.get(deck).remove(0);
+        p.hand.add(o.cards.get(0));
+        Dice.log(g, p.name + " researches " + cards().def(o.cards.get(0)).front().name + " for " + o.cost + " Aqua" + (o.cost == 1 ? "" : "s") + ".", p.idx, "good");
+        for (int i = 1; i < o.cards.size(); i++) {
+            String id = o.cards.get(i);
+            g.decks.get(cards().deckOf(id)).remove(0);
+            p.hand.add(id);
+            Dice.log(g, p.name + " also takes the bonus support " + cards().def(id).front().name + " (I2g).", p.idx, null);
+        }
+        g.turn.op = "auction";
+        g.turn.opDetail = new Turn.OpDetail(p.idx, o.cost);
+    }
+
     public static void startAuction(GameState g, String deck) {
         requireOp(g);
+        check(!solitaire(g), "A solitaire game has no research auctions: research takes the top card for one Aqua per card.");
         Player p = me(g);
         check(canBid(g, p.idx), "Academia hand limit: you hold 4+ cards (I2a). Discard first.");
         check(g.decks.get(deck) != null && !g.decks.get(deck).isEmpty(), "That deck is empty.");
@@ -213,12 +278,7 @@ public final class Operations {
         Dice.log(g, w.name + " wins " + def.front().name + " for " + high + " Aqua" + (high == 1 ? "" : "s") +
                 (winner != init ? " (paid to " + g.players.get(init).name + ")" : "") + ".", winner, "good");
         // I2g bonus supports
-        CardDb.Req req = def.front().req;
-        List<String> bonus = new ArrayList<>();
-        if (req != null && req.gen != null && !req.gen.isEmpty()) bonus.add("generator");
-        if (req != null && req.reactor != null && !req.reactor.isEmpty()) bonus.add("reactor");
-        if (req != null && req.therms != null && req.therms != 0) bonus.add("radiator");
-        for (String d : bonus) {
+        for (String d : bonusSupportDecks(def)) {
             if (!g.decks.get(d).isEmpty()) {
                 String id = g.decks.get(d).remove(0);
                 w.hand.add(id);

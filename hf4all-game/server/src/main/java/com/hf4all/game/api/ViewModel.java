@@ -85,6 +85,8 @@ public final class ViewModel {
     /** Module 1 (1B9c): the built Space Elevators, who owns a Factory at an end and whether the current player may cross one unasked; null in a core game. */
     public List<Elevators.Info> elevators;
     public List<Operations.DeliveryOpt> deliveryOptions;
+    /** A solitaire game (Appendix V4c): what researching each patent deck takes and costs; null with 2+ players. */
+    public Map<String, Operations.ResearchOffer> research;
     public Actions.DirtInfo dirtRefuel;
     public List<Actions.MurderOpt> murderOptions;
     public Map<String, Integer> blackSalePrices = new LinkedHashMap<>();
@@ -165,6 +167,10 @@ public final class ViewModel {
             v.elevators = Elevators.built(g, p);
         }
         v.deliveryOptions = Operations.deliveryOptions(g);
+        if (Operations.solitaire(g)) {
+            v.research = new java.util.LinkedHashMap<>();
+            for (String d : StateOps.patentDecks(g)) v.research.put(d, Operations.researchOffer(g, d));
+        }
         v.dirtRefuel = Actions.dirtRefuelInfo(g);
         v.murderOptions = Actions.murderOptions(g);
         // I3b: Black-Side cards in any of the player's stacks in the Bank (LEO), keyed "stack:index".

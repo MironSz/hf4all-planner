@@ -56,9 +56,12 @@ class Module1IntegrationTest {
     /** End the Turn (a one-player game: the next year begins); the Sunspot event, if any, is a harmless Inspiration. */
     private static void nextYear(GameState g) {
         int year = g.year;
-        rig(g, 1);
-        rpc(g, "events.endTurn", "[]");
+        while (g.year == year) {
+            rig(g, 1);
+            rpc(g, "events.endTurn", "[]");
+        }
         assertEquals(year + 1, g.year);
+        assertEquals(0, g.current);
         assertNull(g.pending);
         assertNull(g.turn.op, "a fresh Turn");
         assertFalse(g.turn.moved);
@@ -84,7 +87,9 @@ class Module1IntegrationTest {
 
     @Test
     void aScriptedModule1GameThroughTheRealCommands() {
-        GameState g = StateOps.newGame(11, 4, List.of(new StateOps.PlayerConfig("A", "CW", 0)), List.of("m1"));
+        GameState g = StateOps.newGame(11, 4, List.of(new StateOps.PlayerConfig("A", "CW", 0), new StateOps.PlayerConfig("B", "CY", 0)), List.of("m1"));
+        g.firstPlayer = 0;  // a solitaire game has no research auctions (V4c): two players, the second only passes
+        g.current = 0;
         Player p = g.players.get(0);
         assertEquals(List.of("m1"), g.config.modules);
         assertTrue(g.decks.containsKey("gw") && g.decks.containsKey("freighter"));

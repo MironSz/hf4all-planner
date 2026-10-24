@@ -131,6 +131,8 @@ public final class Rpc {
         cmd("ops.income", (g, a) -> { Operations.income(g); return null; });
         cmd("ops.startAuction", (g, a) -> { Operations.startAuction(g, a.str(0)); return null; });
         cmd("ops.resolveAuction", (g, a) -> { Operations.resolveAuction(g, bids(a.obj(0)), a.integer(1)); return null; });
+        cmd("ops.research", (g, a) -> { Operations.research(g, a.str(0)); return null; });
+        query("ops.researchOffer", (g, a) -> Operations.researchOffer(g, a.str(0)));
         cmd("ops.sellHand", (g, a) -> { Operations.sellHand(g, a.integer(0, -1)); return null; });
         cmd("ops.sellBlack", (g, a) -> {
             // (leoIdx) as recorded by the browser, or (stack key, index) for any stack in the Bank.
