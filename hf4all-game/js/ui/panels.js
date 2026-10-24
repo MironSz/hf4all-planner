@@ -14,7 +14,7 @@
   ];
 
   /** Expansion modules a game can use, by id (G.config.modules). */
-  const MODULE_NAMES = { m1: 'Module 1 – Terawatt' };
+  const MODULE_NAMES = { m1: 'Module 1 – Terawatt', m2: 'Module 2 – Colonization' };
 
   const P = {
     render(G) {

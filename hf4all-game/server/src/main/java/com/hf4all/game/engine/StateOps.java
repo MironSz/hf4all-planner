@@ -33,8 +33,8 @@ public final class StateOps {
     /** A player at setup: name (blank = faction), Crew card and its face. */
     public record PlayerConfig(String name, String crew, int face) {}
 
-    /** Module ids a game may use: Module 1 (Terawatt). */
-    public static final List<String> MODULES = List.of("m1");
+    /** Module ids a game may use, in any combination: Module 1 (Terawatt), Module 2 (Colonization). */
+    public static final List<String> MODULES = List.of("m1", "m2");
 
     /** Is expansion module {@code id} ("m1") in play in this game? */
     public static boolean hasModule(GameState g, String id) {
@@ -61,7 +61,7 @@ public final class StateOps {
         g.config.heroism = players.size() >= 3;
         if (modules != null && !modules.isEmpty()) {
             for (String m : modules) RuleError.check(MODULES.contains(m), "Unknown module " + m + ".");
-            g.config.modules = new ArrayList<>(new LinkedHashSet<>(modules));
+            g.config.modules = new ArrayList<>(MODULES.stream().filter(modules::contains).toList()); // any combination, in a fixed order
         }
         g.year = 1;
         g.cyclePos = 0;

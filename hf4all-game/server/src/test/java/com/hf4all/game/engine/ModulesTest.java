@@ -61,6 +61,15 @@ class ModulesTest {
     }
 
     @Test
+    void anyCombinationOfModules() {
+        assertEquals(List.of("m2"), game(4, List.of("m2")).config.modules);
+        GameState both = game(5, List.of("m2", "m1", "m2"));
+        assertEquals(List.of("m1", "m2"), both.config.modules, "fixed order, no duplicates");
+        assertTrue(StateOps.hasModule(both, "m1") && StateOps.hasModule(both, "m2"));
+        assertEquals(5, both.seniority);
+    }
+
+    @Test
     void module1AllowsTheSixtyYearGame() {
         GameState g = game(5, List.of("m1"));
         assertEquals(5, g.config.cycles);
