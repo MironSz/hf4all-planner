@@ -139,7 +139,7 @@
 
     opIcon(id) {
       return { income: '💧', auction: '🔨', freeMarket: '💱', boost: '🚀', refuel: '⛽', prospect: '⛏',
-        industrialize: '🏭', etProduction: '⚙', delivery: '📦', mineRevival: '🐜', promote: '🟣', epicHazard: '🗼', anchor: '⚓', dirtsideAscent: '⬆', homestead: '🏠' }[id];
+        industrialize: '🏭', etProduction: '⚙', delivery: '📦', mineRevival: '🐜', promote: '🟣', epicHazard: '🗼', anchor: '⚓', dirtsideAscent: '⬆', homestead: '🏠', nanofacture: '🧬' }[id];
     },
 
     /** The nine Operations with the reason when one is not possible - decided by the server (view.ops). */
@@ -181,6 +181,7 @@
         }
         if (prof.has('industrialist')) {
           add('industrialize-free', '🏭 Industrialize (Industrialist)', 'A Colocated Industrialist industrializes once per Turn as a free action (2C1c).', { ok: HF.ops.industrializeOptions().some(o => o.free), why: 'No Claim of yours with a robonaut and refinery here.' });
+          if (S.hasModule(G, 'm1')) add('nanofacture-free', '🧬 Nanofacture (Industrialist)', 'A Colocated Industrialist nanofactures a Mobile Factory at your Anchored Bernal as a free action (1A7, 2C1c).', { ok: HF.ops.nanofactureOptions().some(o => o.free), why: 'Needs a promoted Freighter and an Operational robonaut and refinery at an Anchored Bernal (not the Home Bernal).' });
           add('anchor-free', '⚓ Anchor (Industrialist)', 'A Colocated Industrialist anchors a Bernal once per Turn as a free action (2C1c).', { ok: HF.ops.anchorOptions().some(o => o.ok), why: 'No Bernal can anchor now.' });
         }
       }
@@ -377,7 +378,8 @@
         '<li><b>Home Bernal</b> (an Anchored Bernal in a Home Orbit; one only): it is your <b>Bank</b> - your Aquas and Crew are there, not in LEO - and unlocks your <b>faction privilege</b> (locked in a Module 2 game until then; the Secretary-General\'s 2 Aquas come now), pays <b>+1 Aqua</b> at the start of every Turn, takes boosts directly for <b>double cost</b>, and lets you build a second Bernal there for 10 Aquas. Cards next to an Anchored Bernal are safe from flares, and it cannot be glitched.</li>' +
         '<li><b>Colonists</b> (18 cards from a queue, not auctioned): each Anchored Bernal supports 1 (a promoted one 2); <b>exomigration</b> fills the gap by itself - a Human enters your Bank, a Robot goes to your Hand and the next card follows; when the queue runs dry the Robots are <b>emancipated</b> and become Humans. Humans guard stacks like your Crew; a Human is lost to the queue (Murder/Suicide returns it without exomigration), a Robot to your Hand and must be ET produced. <b>Homesteading</b> (an Operation) trades a Black-Side card from your Bank and a Colonist for a Colony dome on your Factory. Professions: miners add a refuel, engineers an extra ET card, prospectors a free prospect or promotion, industrialists a free industrialization or anchoring (once per Turn each, Colocated).</li>' +
         '<li><b>Promotion</b>: a Bernal promotes at a Colony of its dome type Adjacent to it and becomes a <b>Lab</b>, where every Colonist (and, with Module 1, Freighter and GW card) can promote. Each Bernal has an ability on its White-Side (<i>HOME</i>: only as the Home Bernal) and on its Purple-Side (promoted); the Bernal shows whether it works. Anchoring a Lofstrom Loop or GEO Elevator Bernal in a Home Orbit risks an Epic Hazard.</li>' +
-        '<li>Not played: Module 0 (delegates, the Political Assembly, ideologies) and Futures. <b>Still open</b> with Modules 1+2: the GEO Space Elevator, nanofacture, isotope refuel at Dirtsides, Freighter loading at Anchored Bernals, anchoring at Luna with the isostandard.</li></ul>' +
+        '<li><b>With Modules 1 and 2 together</b>: anchoring the GEO Elevator Bernal in GEO builds the <b>GEO Space Elevator</b> (Earth/LEO - GEO; it stays when the Bernal is unanchored, and its owner can let another Home Bernal at GEO boost without doubling); the <b>Nanofacture</b> Operation turns a robonaut, refinery and supports at an Anchored Bernal (not the Home Bernal) into a Mobile Factory, with a promoted Freighter; isotope factory refuels may be taken at your Anchored Bernal that has a Dirtside Factory of your iso-standard; a Factory-loading-only Freighter may also load at an Anchored Bernal outside the Home Orbits; a Bernal may anchor at Luna if a Luna Site is your iso-standard; a Lab promotes Freighters and GW thrusters too.</li>' +
+        '<li>Not played: Module 0 (delegates, the Political Assembly, ideologies) and Futures.</li></ul>' +
         '<h3>Scoring</h3><ul><li>1 VP per Claim disk, Factory cube, Colony dome and Rocket figure on the map (Module 1: Mobile Factories and the big cube count as Factory cubes, with no stock value off a Claim).</li><li>Each Factory: its stock price (8 / 5 / 4); doubled when a Space Elevator connects it.</li>' +
         '<li>Colony on astrobiology +1, submarine +2. Glory chits as shown, heroism 2 VP. Ties: most Aquas.</li>' +
         '<li><b>Module 2</b>: each Bernal Figure in play 1 VP and each Colony dome on a Bernal 2 VP (token VP); <b>dirtside hydration</b>: an Anchored Home Bernal 6, every other Anchored Bernal the Hydration of all the Sites holding its Dirtside Factories (any owner); some Bernals add VP (+2 per Dirtside, +1 per dome). The game lasts 48 (4 cycles) or 60 years (5 cycles).</li></ul>' +

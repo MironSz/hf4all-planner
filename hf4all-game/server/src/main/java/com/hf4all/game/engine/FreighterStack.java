@@ -123,7 +123,14 @@ public final class FreighterStack {
     public static boolean loadingPlace(GameState g, String node) {
         Site s = node == null ? null : g.sites.get(node);
         if (s != null && s.factory) return true;
-        // MODULE 2 HOOK (1B3b): an Anchored Bernal that is not in its Home Orbit is a loading place too.
+        // 1B3b (Modules 1+2): an Anchored Bernal that is not in a Home Orbit is a loading place too - any player's.
+        if (node == null || !StateOps.hasModule(g, "m2")) return false;
+        for (Player p : g.players) {
+            for (String k : BernalStack.KEYS) {
+                Stack b = p.stacks.get(k);
+                if (BernalStack.isAnchored(b) && node.equals(b.node) && !BernalStack.isHomeOrbit(b.node)) return true;
+            }
+        }
         return false;
     }
 

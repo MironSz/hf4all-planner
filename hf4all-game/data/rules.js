@@ -60,7 +60,9 @@ window.HF_RULES = {
     { id: 'neptune', name: 'Neptune', a: '770', b: '765' },    // Neptune Aerostat <-> Despina
     { id: 'pluto', name: 'Pluto', a: '801', b: '793' },        // Pluto <-> Pluto/Charon barycenter
     { id: 'charon', name: 'Charon', a: '798', b: '793' },      // Charon <-> Pluto/Charon barycenter
-    { id: 'haumea', name: 'Haumea', a: '880', b: '876' }       // Haumea <-> Haumea barycenter
+    { id: 'haumea', name: 'Haumea', a: '880', b: '876' },      // Haumea <-> Haumea barycenter
+    // Modules 1 + 2 (1B9e, 2B4i): built by anchoring the GEO Elevator Bernal in GEO, never by the Epic Hazard; the Earth has no Space of its own, LEO stands for it.
+    { id: 'geo', name: 'GEO', a: '90', b: '96', module: 'm1+m2' }
   ],
   // Module 2 (2B, Home Orbits): the Spaces where a Bernal Stack may be anchored / a Colony built (node ids of the board).
   homeOrbits: [
@@ -114,6 +116,7 @@ window.HF_RULES = {
     { id: 'epicHazard', name: 'Epic Hazard', ref: '1A6', module: 'm1', text: 'Build a Space Elevator (1B9): with a Factory at one of its two Spaces and your cube (Factory, Freighter or Mobile Factory) at the other, make a Hazard Roll (or pay FINAO). On a 1 the elevator is not built and the cube is decommissioned.' },
     // Module 2 (Colonization): Anchoring a Bernal (2A5) and the Dirtside Ascent (2A7f).
     { id: 'anchor', name: 'Anchor', ref: '2A5', module: 'm2', text: 'Anchor an Operational Bernal: its supports and radiators are decommissioned and a Colony dome goes on it. In a Home Orbit it becomes your Home Bernal (the Bank), else the Factories Adjacent to it become its Dirtsides.' },
+    { id: 'nanofacture', name: 'Nanofacture', ref: '1A7', module: 'm1+m2', text: 'With a promoted Freighter: decommission an Operational robonaut, refinery and their supports at an Anchored Bernal (not your Home Bernal) to create a Mobile Factory cube there.' },
     { id: 'homestead', name: 'Homesteading', ref: '2A4', module: 'm2', text: 'Return a Black-Side card from your Bank to the bottom of its deck, place a Colony dome on one of your Factories and send a Colonist back to the queue; then exomigrate.' },
     { id: 'dirtsideAscent', name: 'Dirtside Ascent', ref: '2A7f', module: 'm2', text: 'Move any or all cards of a stack on a Dirtside Site up to its Anchored Bernal.' },
     { id: 'promote', name: 'Promotion', ref: '1A5', module: 'm1', text: 'Flip a Freighter or GW thruster on its Black-Side to its Purple-Side at a Colony of the type its dome icon shows (an opponent’s Colony needs their permission, N6).' }

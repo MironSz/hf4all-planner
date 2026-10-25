@@ -407,7 +407,10 @@ public final class Operations {
      * at double the boost cost, needing no Fuel and no Belt Roll. A Bernal card is boosted to LEO, never to the Home Bernal (it forms its own
      * stack, or is built at the Home Bernal for 10 Aquas, 2A7c).
      */
-    public static void boost(GameState g, List<BoostItem> items, String figure, boolean toHome) {
+    public static void boost(GameState g, List<BoostItem> items, String figure, boolean toHome) { boost(g, items, figure, toHome, null); }
+
+    /** {@code use} "permission": the owner of the GEO Elevator Bernal lets a Home Bernal at GEO boost at no doubling while the GEO Space Elevator stands (2B4i). */
+    public static void boost(GameState g, List<BoostItem> items, String figure, boolean toHome, String use) {
         requireOp(g);
         Player p = me(g);
         check(items != null && !items.isEmpty(), "Select Hand cards to boost.");
@@ -417,7 +420,7 @@ public final class Operations {
                 "A Bernal card is boosted to LEO, or constructed at the Home Bernal for " + BernalStack.BUILD_COST + " Aquas (2A7c).");
         Stack dest = toHome ? p.stacks.get(homeKey) : p.stacks.leo;
         // Lofstrom Loop (Home) / GEO Elevator (Home, in GEO) boost to the Home Bernal without doubling (2B4f, 2B4i).
-        boolean noDouble = BernalAbilities.has(g, p, "homeBoost") || BernalAbilities.has(g, p, "geoBoost");
+        boolean noDouble = BernalAbilities.has(g, p, "homeBoost") || BernalAbilities.has(g, p, "geoBoost") || Elevators.geoBoostPermitted(g, p, "permission".equals(use));
         int cost = boostCost(g, items) * (toHome && !noDouble ? BernalStack.HOME_BOOST_FACTOR : 1) * boostFactor(g, p);
         check(p.aquas >= cost, "Boosting costs " + cost + " Aquas; you have " + p.aquas + ".");
         p.aquas -= cost;
@@ -568,6 +571,28 @@ public final class Operations {
                         o.label = "Air-Eater scoop (" + fts + " FTs, Hazard Roll)";
                         out.add(o);
                     }
+                }
+            }
+        }
+        // 1C1 (Modules 1+2): an isotope factory refuel may take place at the player's Anchored Bernal that has a Dirtside Factory of theirs of the iso-standard type.
+        if (StateOps.hasModule(g, "m1") && StateOps.hasModule(g, "m2")) {
+            for (String bk : BernalStack.KEYS) {
+                Stack b = p.stacks.get(bk);
+                if (!BernalStack.isAnchored(b) || BernalStack.isHomeOrbit(b.node)) continue;
+                for (BernalStack.Dirtside d : BernalStack.dirtsidesOf(g, p.idx, bk)) {
+                    Site ds = g.sites.get(d.site());
+                    if (ds == null || ds.claim == null || ds.claim != p.idx || !isotopeSite(p, map().node(d.site()))) continue;
+                    List<String> mods = new ArrayList<>();
+                    for (int m = Colonists.colocated(g, p, d.site(), "miner"); m > 0; m--) mods.add("Miner"); // 2C1a: miners at the Bernal count too
+                    if (Colonists.has(g, p, "doubleIsotope")) mods.add("Alchemist");
+                    RefuelOpt o = new RefuelOpt();
+                    o.kind = "factory";
+                    o.key = bk;
+                    o.node = d.site();
+                    o.grade = "isotope";
+                    setYield(o, ISOTOPE_REFUEL_FTS, mods);
+                    o.label = "Isotope factory refuel at the Dirtside " + map().name(d.site()) + " into the " + STACK_NAME.get(bk) + " (" + Fmt.plural(o.fts, "isotope FT") + refuelsNote(mods) + ")";
+                    out.add(o);
                 }
             }
         }

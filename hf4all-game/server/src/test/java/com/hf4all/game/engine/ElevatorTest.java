@@ -97,8 +97,9 @@ class ElevatorTest {
 
     @Test
     void theBoardsEightElevatorsAreInTheRulesData() {
-        var all = Elevators.all();
+        var all = Elevators.all().stream().filter(e -> e.module() == null).toList(); // the GEO elevator (Modules 1+2) is built by a Bernal, not by an Epic Hazard
         assertEquals(List.of("luna", "mars", "saturn", "uranus", "neptune", "pluto", "charon", "haumea"), all.stream().map(e -> e.id()).toList());
+        assertEquals("m1+m2", Elevators.get("geo").module());
         assertEquals("114", Elevators.get("luna").a());
         assertEquals("116", Elevators.get("luna").b());
         assertEquals(List.of("341", "260"), List.of(Elevators.get("mars").a(), Elevators.get("mars").b()));
@@ -108,7 +109,7 @@ class ElevatorTest {
         assertEquals(List.of("801", "793"), List.of(Elevators.get("pluto").a(), Elevators.get("pluto").b()));
         assertEquals(List.of("798", "793"), List.of(Elevators.get("charon").a(), Elevators.get("charon").b()));
         assertEquals(List.of("880", "876"), List.of(Elevators.get("haumea").a(), Elevators.get("haumea").b()));
-        assertNull(Elevators.get("geo"), "the GEO elevator is Module 2");
+        assertEquals(List.of("90", "96"), List.of(Elevators.get("geo").a(), Elevators.get("geo").b()), "the GEO elevator (Modules 1+2): Earth (LEO) and GEO");
         for (var e : all) {
             assertNotNull(GameData.get().map.node(e.a()), e.id());
             assertNotNull(GameData.get().map.node(e.b()), e.id());

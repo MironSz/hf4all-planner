@@ -851,19 +851,22 @@
               (s.deck === 'bernal' ? D.bernalFigureSelect(p, i) : '') +
               (s.deck === 'radiator' ? ' <select class="b-o" data-i="' + i + '"><option value="heavy">heavy (' + s.mass + 'M, ❄' + s.therms + ')</option><option value="light">light (' + s.light.mass + 'M, ❄' + s.light.therms + ')</option></select>' : '') + '</label>';
           }).join('') + '</div>' +
+          (S.homeKey(p) && (G().elevators || []).includes('geo') && p.stacks[S.homeKey(p)].node === '96' && !S.abilityKeys(p.idx).includes('geoBoost') ? '<label class="chk perm"><input type="checkbox" class="b-geo"> the owner of the <b>GEO Elevator Bernal</b> permits a boost to my Home Bernal at GEO without doubling (2B4i)</label>' : '') +
           (S.homeKey(p) ? '<label class="chk"><input type="checkbox" class="b-home"> Deliver to my <b>Home Bernal</b> instead of LEO: <b>double cost</b>, no Fuel and no Belt Roll (2B3e). Not for a Bernal card.</label>' : '') +
           '<p class="boost-total"></p>',
         buttons: [{ label: 'Cancel' }, { label: 'Boost', kind: 'primary', id: 'boost-go', onClick: (c, w) => {
           const items = D.boostItems(w);
           const fig = D.boostFigure(w);
           const home = !!(sel(w, '.b-home') && sel(w, '.b-home').checked);
-          c(); act(g2 => (home ? O.boost(g2, items, fig, true) : fig ? O.boost(g2, items, fig) : O.boost(g2, items)));
+          const geo = !!(sel(w, '.b-geo') && sel(w, '.b-geo').checked);
+          c(); act(g2 => (home && geo ? O.boost(g2, items, fig, true, 'permission') : home ? O.boost(g2, items, fig, true) : fig ? O.boost(g2, items, fig) : O.boost(g2, items)));
         } }],
         onMount(root) {
           const upd = () => {
             const items = D.boostItems(root);
             const home = !!(sel(root, '.b-home') && sel(root, '.b-home').checked);
-            const cost = items.length ? O.boostCost(G(), items, home) : 0;
+            const geoFree = home && ((sel(root, '.b-geo') && sel(root, '.b-geo').checked) || S.abilityKeys(p.idx).includes('homeBoost') || (S.abilityKeys(p.idx).includes('geoBoost')));
+            const cost = items.length ? O.boostCost(G(), items, home && !geoFree) : 0;
             sel(root, '.boost-total').innerHTML = 'Total cost: <b>' + cost + '</b> Aquas' + (cost > p.aquas ? ' <span class="bad">(not enough)</span>' : '');
             const btn = root.parentElement.querySelector('#boost-go');
             if (btn) btn.disabled = !items.length || cost > p.aquas;
@@ -1094,6 +1097,38 @@
         for (const c of s.cards) if (S.isColonist(c) && (!prof || HF.cards.stats(c).profession === prof)) n++;
       }
       return n;
+    },
+
+    /**
+     * NANOFACTURE (Modules 1+2, 1A7): with a promoted Freighter, an Anchored Bernal that is not your Home Bernal produces its own Mobile Factory:
+     * an Operational robonaut, an Operational refinery and their supports (radiators too) in your stack there are decommissioned and a small cube is placed at the Bernal.
+     */
+    op_nanofacture(free) {
+      const p = me();
+      const opts = O.nanofactureOptions().filter(o => !free || o.free);
+      if (!opts.length) return UI.toast('Nanofacture needs an Operational robonaut and refinery in your stack at an Anchored Bernal that is not your Home Bernal, and a promoted Freighter.', 'bad');
+      const names = (o, list) => list.map(j => '<option value="' + j + '">' + esc(HF.cards.stats(p.stacks[o.key].cards[j]).name) + '</option>').join('');
+      const draw = (root, i) => {
+        const o = opts[i];
+        sel(root, '.nf-pick').innerHTML = '<div class="form-row"><label>Robonaut</label><select class="nf-r">' + names(o, o.robos) + '</select></div>' +
+          '<div class="form-row"><label>Refinery</label><select class="nf-f">' + names(o, o.refs) + '</select></div>' +
+          '<p class="hint small">The cards, their generators and reactors and every radiator of the stack are decommissioned (to your Hand); a Mobile Factory cube appears at ' + esc(MAP.name(o.node)) + '.</p>';
+      };
+      UI.modal({
+        title: '🧬 Nanofacture' + (free ? ' (Industrialist: free action)' : ''), wide: true,
+        body: '<p>' + (free ? 'An Industrialist Colonist at the Bernal does it as a free action.' : 'As your Operation (an Industrialist at the Bernal may do it as a free action instead).') + '</p>' +
+          opts.map((o, i) => '<label class="opt-row"><input type="radio" name="nfo" value="' + i + '" ' + (i === 0 ? 'checked' : '') + '> ' + UI.bernal(o.bernal, S.color(p), 18) + ' ' + S.STACK_NAME[o.bernal] + ' at <b>' + esc(MAP.name(o.node)) + '</b> - your ' + S.STACK_NAME[o.key] + '</label>').join('') +
+          '<div class="nf-pick"></div>' + (!free && opts.some(o => o.free) ? '<label class="chk"><input type="checkbox" class="nf-free"> use an Industrialist\'s free action (the Operation stays unused)</label>' : ''),
+        buttons: [{ label: 'Cancel' }, { label: 'Nanofacture', kind: 'primary', onClick: (c, w) => {
+          const o = opts[+sel(w, 'input[name=nfo]:checked').value];
+          const f = !!free || !!(sel(w, '.nf-free') && sel(w, '.nf-free').checked);
+          c(); act(g2 => O.nanofacture(g2, o.bernal, o.key, +sel(w, '.nf-r').value, +sel(w, '.nf-f').value, f));
+        } }],
+        onMount(root) {
+          draw(root, 0);
+          root.addEventListener('change', e => { if (e.target.name === 'nfo') draw(root, +e.target.value); });
+        }
+      });
     },
 
     /** HOMESTEADING (Module 2, 2A4): a Black-Side card from the Bank goes to the bottom of its deck, a Colony dome on one of your Factories, a Colonist back to the queue. */

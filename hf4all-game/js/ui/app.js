@@ -735,6 +735,7 @@
         case 'promote-free': D.op_promote(true); break;
         case 'industrialize-free': D.op_industrialize(true); break;
         case 'anchor-free': D.op_anchor(true); break;
+        case 'nanofacture-free': D.op_nanofacture(true); break;
         case 'load-glory': App.act(g => A.loadGlory(g)); break;
         case 'build-colony': D.buildColony(); break;
         case 'claim-jump': UI.confirm('Claim jump (Felony)', 'Replace the opponent’s Claim with yours?', 'Jump the claim', () => App.act(g => A.claimJump(g)), 'danger'); break;

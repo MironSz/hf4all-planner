@@ -34,7 +34,7 @@ public final class Rules {
     public record Privilege(String name, String text) {}
     public record Operation(String id, String name, String ref, String text) {}
     /** A Space Elevator of Module 1 (1B9a): its id and the two Spaces it connects. */
-    public record Elevator(String id, String name, String a, String b) {}
+    public record Elevator(String id, String name, String a, String b, String module) {}
 
     /** The Space Elevators of Module 1 (1B9a), in board order. MODULE 2 HOOK: the GEO elevator (2B4i) is not listed. */
     public final List<Elevator> elevators = new ArrayList<>();
@@ -76,7 +76,7 @@ public final class Rules {
         if (r.has("elevators")) {
             for (JsonElement e : r.getAsJsonArray("elevators")) {
                 JsonObject o = e.getAsJsonObject();
-                elevators.add(new Elevator(o.get("id").getAsString(), o.get("name").getAsString(), o.get("a").getAsString(), o.get("b").getAsString()));
+                elevators.add(new Elevator(o.get("id").getAsString(), o.get("name").getAsString(), o.get("a").getAsString(), o.get("b").getAsString(), o.has("module") ? o.get("module").getAsString() : null));
             }
         }
         if (r.has("homeOrbits")) {

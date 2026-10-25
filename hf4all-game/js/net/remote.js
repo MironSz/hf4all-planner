@@ -34,7 +34,9 @@
   });
 
   HF.ops = Object.assign(cmds('ops', ['income', 'startAuction', 'resolveAuction', 'sellHand', 'sellBlack', 'boost', 'refuel',
-    'prospect', 'industrialize', 'etProduce', 'deliver', 'mineRevival', 'promote', 'epicHazard', 'research', 'anchor', 'dirtsideAscent', 'homestead']), {
+    'prospect', 'industrialize', 'etProduce', 'deliver', 'mineRevival', 'promote', 'epicHazard', 'research', 'anchor', 'dirtsideAscent', 'homestead', 'nanofacture']), {
+    /** Modules 1+2 (1A7): where the current player could nanofacture - { bernal, node, key, robos, refs, free }. */
+    nanofactureOptions: () => V().nanofactureOptions || [],
     /** Module 2 (2A4): what a Homesteading could use - { cards: [{ key, idx, name }], sites: [{ site, name }], colonists: [{ uid, key, idx, name }] }. */
     homesteadInfo: () => V().homestead || { cards: [], sites: [], colonists: [] },
     /** Module 2 (2C1b, 2C1c): uids of the Prospectors / Industrialists that still have their free action this Turn. */

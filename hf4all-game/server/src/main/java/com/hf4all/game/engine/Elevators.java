@@ -130,7 +130,7 @@ public final class Elevators {
         if (!StateOps.hasModule(g, "m1")) return out;
         Player p = me(g);
         for (Rules.Elevator e : all()) {
-            if (built(g, e.id())) continue;
+            if (e.module() != null || built(g, e.id())) continue; // the GEO Space Elevator is built by anchoring a Bernal, not by an Epic Hazard (1B9e)
             Opt o = new Opt();
             o.elevator = e.id();
             o.name = e.name();
@@ -302,11 +302,40 @@ public final class Elevators {
         MobileFactory.arrived(g, p, cubeKey);
     }
 
+    /**
+     * 1B9e, 2B4i (Modules 1 + 2): the Space Elevator "GEO" between Earth - the Earth has no Space of its own, LEO stands for it, the stick lies on the icon
+     * between them - and the GEO Home Orbit (node 96), built when the GEO Elevator Bernal is anchored there (after its Epic Hazard, no other requirement).
+     * It is not removed if that Bernal is unanchored (1B9f); it has no Factory ends, so it is never destroyed and gives no stock-price doubling.
+     */
+    public static void buildGeo(GameState g, Player p) {
+        if (built(g, "geo")) return;
+        if (g.elevators == null) g.elevators = new ArrayList<>();
+        g.elevators.add("geo");
+        Dice.log(g, p.name + " anchors the GEO Elevator Bernal in GEO: the GEO Space Elevator is built between Earth (LEO) and GEO (1B9e)!", p.idx, "good");
+    }
+
+    /**
+     * 2B4i: a player with a Home Bernal anchored at GEO may boost to it without doubling the cost while the GEO Space Elevator stands, with the permission of
+     * the owner of the GEO Elevator Bernal card (a card in play or in a Hand of another player); {@code permission} = the mover claims it (N6).
+     */
+    public static boolean geoBoostPermitted(GameState g, Player p, boolean permission) {
+        if (!built(g, "geo") || !permission) return false;
+        String home = BernalStack.homeKey(p);
+        if (home == null || !BernalAbilities.GEO.equals(p.stacks.get(home).node)) return false;
+        for (Player q : g.players) {
+            if (q == p) continue;
+            if (q.hand.contains("M2B178")) return true;
+            for (String k : StateOps.STACKS) if (q.stacks.get(k) != null && q.stacks.get(k).cards.stream().anyMatch(c -> c.crew == null && "M2B178".equals(c.id))) return true;
+        }
+        return false;
+    }
+
     /** 1B9f: at the end of a Turn an elevator with neither end industrialized is destroyed. */
     public static void destroyUnsupported(GameState g) {
         if (g.elevators == null) return;
         for (String id : new ArrayList<>(g.elevators)) {
             Rules.Elevator e = get(id);
+            if (e != null && e.module() != null) continue; // 1B9f: the GEO elevator has no Factory ends - it stays (also when its Bernal is unanchored)
             if (e == null || industrialized(g, e.a()) || industrialized(g, e.b())) continue;
             g.elevators.remove(id);
             Dice.log(g, "The " + e.name() + " Space Elevator is destroyed: neither of its ends is industrialized (1B9f).", null, "bad");

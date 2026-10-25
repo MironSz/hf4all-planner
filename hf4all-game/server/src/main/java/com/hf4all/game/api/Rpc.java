@@ -10,6 +10,7 @@ import com.hf4all.game.engine.Elevators;
 import com.hf4all.game.engine.Events;
 import com.hf4all.game.engine.MobileFactory;
 import com.hf4all.game.engine.Movement;
+import com.hf4all.game.engine.Nanofacture;
 import com.hf4all.game.engine.Negotiation;
 import com.hf4all.game.engine.Operations;
 import com.hf4all.game.engine.Promotion;
@@ -143,7 +144,8 @@ public final class Rpc {
             else Operations.sellBlack(g, a.integer(0, -1));
             return null;
         });
-        cmd("ops.boost", (g, a) -> { Operations.boost(g, boostItems(a.arr(0)), a.str(1), a.bool(2)); return null; });
+        cmd("ops.boost", (g, a) -> { Operations.boost(g, boostItems(a.arr(0)), a.str(1), a.bool(2), a.str(3)); return null; });
+        cmd("ops.nanofacture", (g, a) -> { Nanofacture.nanofacture(g, a.str(0), a.str(1), a.integer(2, -1), a.integer(3, -1), a.bool(4)); return null; });
         cmd("ops.anchor", (g, a) -> { BernalStack.anchor(g, a.str(0), planOpts(a.get(1)).push, a.bool(2), a.bool(3)); return null; });
         cmd("ops.dirtsideAscent", (g, a) -> { BernalStack.ascend(g, a.str(0), a.str(1), a.has(2) ? a.intList(2) : null, a.integer(3, 0), a.integer(4, 0)); return null; });
         cmd("actions.unanchor", (g, a) -> { BernalStack.unanchor(g, a.str(0), a.integer(1, 0), a.has(2) ? a.intList(2) : null); return null; });

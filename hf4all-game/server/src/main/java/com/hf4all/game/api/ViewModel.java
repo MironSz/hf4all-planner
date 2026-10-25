@@ -12,6 +12,7 @@ import com.hf4all.game.engine.Events;
 import com.hf4all.game.engine.FuelTrack;
 import com.hf4all.game.engine.MobileFactory;
 import com.hf4all.game.engine.Movement;
+import com.hf4all.game.engine.Nanofacture;
 import com.hf4all.game.engine.Negotiation;
 import com.hf4all.game.engine.Operations;
 import com.hf4all.game.engine.Promotion;
@@ -105,6 +106,8 @@ public final class ViewModel {
     /** Module 2 (2C): the Colonists in play and the limit, what a Homesteading could use, and the prospectors / industrialists that still have their free action. */
     /** Module 2 (2B4): the ability line of each of the current player's Bernals - the printed text, whether it works now and why not. */
     public List<BernalAbilities.Line> bernalAbilities;
+    /** Modules 1+2 (1A7): where the current player could nanofacture a Mobile Factory now; null unless both modules are in play. */
+    public List<Nanofacture.Opt> nanofactureOptions;
     /** Module 2 (2B4): per player, the keys of the Bernal abilities that work now (privileges granted, academia limit, ...). */
     public List<List<String>> abilityKeys;
     public int[] colonistCount;
@@ -208,6 +211,7 @@ public final class ViewModel {
             v.homeBernal = BernalStack.homeKey(p);
             v.colonistCount = new int[] {Colonists.count(p), Colonists.limit(g, p)};
             v.bernalAbilities = BernalAbilities.lines(g, p);
+            if (StateOps.hasModule(g, "m1")) v.nanofactureOptions = Nanofacture.options(g);
             v.abilityKeys = new ArrayList<>();
             for (Player q : g.players) v.abilityKeys.add(BernalAbilities.activeKeys(g, q));
             v.homestead = Colonists.homesteadInfo(g, p);
@@ -268,6 +272,10 @@ public final class ViewModel {
         if (hasAbility(p, "mineRevival")) op("mineRevival", !mineRevivalOptions.isEmpty(), "Needs an Operational Termite Nest on a Busted Site of Size 2+.", busy);
         // Promotion (1A5) exists only in a Module 1 game.
         if (StateOps.hasModule(g, "m1")) op("epicHazard", !epicOptions.isEmpty(), "Needs a Factory at one end of a Space Elevator's two Spaces and your cube (Factory, Freighter or Mobile Factory) at the other (1A6, 1B9).", busy);
+        if (StateOps.hasModule(g, "m1") && StateOps.hasModule(g, "m2")) {
+            String np = Nanofacture.problem(g, p);
+            op("nanofacture", nanofactureOptions != null && !nanofactureOptions.isEmpty(), np != null ? np : "Needs an Operational robonaut and refinery with their supports in a stack at your Anchored Bernal (not the Home Bernal) (1A7).", busy);
+        }
         if (StateOps.hasModule(g, "m2")) {
             op("anchor", anchorOptions.stream().anyMatch(o -> o.ok), "Needs an Operational Bernal in a Home Orbit, or Adjacent to a Factory that is not a Dirtside already (2A5).", busy);
             op("dirtsideAscent", !ascentOptions.isEmpty(), "Needs a stack of yours on a Dirtside Site of your Anchored Bernal (2A7f).", busy);

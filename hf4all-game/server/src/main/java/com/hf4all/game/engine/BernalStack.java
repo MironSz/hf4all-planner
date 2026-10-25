@@ -193,10 +193,15 @@ public final class BernalStack {
     }
 
     /**
-     * HOOK (2A5a, 2Ba Moon Treaty): a Luna Factory is never a Dirtside, unless both Modules 1 and 2 are played and that Site is the
-     * player's isostandard (1Cb). Not modelled yet: always false.
+     * 2A5a, 2Ba Moon Treaty: a Luna Factory is never a Dirtside, unless both Modules 1 and 2 are played and that Luna Site's spectral type is the
+     * player's iso-standard (1Cb) - read per Site: only Luna Sites of the iso-standard's type are allowed, and then they are Dirtsides (and a Space next
+     * to them an anchorage) for that player's Bernals.
      */
-    static boolean lunaDirtside(GameState g, int pi, String site) { return false; }
+    static boolean lunaDirtside(GameState g, int pi, String site) {
+        if (!StateOps.hasModule(g, "m1") || !StateOps.hasModule(g, "m2")) return false;
+        String iso = g.players.get(pi).isoStd;
+        return iso != null && iso.equals(map().node(site).spec);
+    }
 
     public static List<Dirtside> dirtsidesOf(GameState g, int pi, String key) {
         List<Dirtside> out = new ArrayList<>();
@@ -377,7 +382,10 @@ public final class BernalStack {
             for (Dirtside d : dirtsidesOf(g, p.idx, key)) names.add(map().name(d.site()));
             Dice.log(g, "Dirtsides of the " + figureName(key) + " Bernal: " + String.join(", ", names) + ".", p.idx, null);
         }
-        if (BernalAbilities.buildsGeoElevator(g, p, key)) Dice.log(g, "HOOK: the GEO Elevator Bernal anchored in GEO builds the GEO Space Elevator (1B9e) - part of the shared Modules 1+2 work, not built yet.", p.idx, null);
+        if (BernalAbilities.buildsGeoElevator(g, p, key)) { // 1B9e, 2B4i: anchoring the GEO Elevator Bernal in GEO builds the Earth-GEO Space Elevator (Modules 1+2)
+            if (StateOps.hasModule(g, "m1")) Elevators.buildGeo(g, p);
+            else Dice.log(g, "The GEO Space Elevator needs Module 1 as well: it is not built.", p.idx, null);
+        }
         Colonists.afterAnchor(g, p);
         StateOps.cleanupStacks(g, p);
     }

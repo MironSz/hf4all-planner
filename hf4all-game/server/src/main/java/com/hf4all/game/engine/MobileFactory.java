@@ -181,7 +181,7 @@ public final class MobileFactory {
         return s != null && Boolean.TRUE.equals(s.big) && s.claim != null && s.claim == p.idx && s.factory;
     }
 
-    private static Mobile newEntry(GameState g, Player p, String node) {
+    static Mobile newEntry(GameState g, Player p, String node) {
         Mobile e = Mobile.at(ENTRY + Operations.newUid(g), node);
         p.stacks.set(e.id, e);
         return e;
