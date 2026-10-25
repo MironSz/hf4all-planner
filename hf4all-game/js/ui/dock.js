@@ -385,13 +385,13 @@
           if (HF.cards.entersViaEt(id)) return UI.toast(HF.cards.front(id).name + ' enters the map only via ET production, not by Boost.', 'bad');
           return UI.dialogs.op_boost([src.i]);
         }
-        if (to === 'sell') return UI.confirm('Free Market', '<p>Sell <b>' + name + '</b> for 3 Aquas? This is your Operation for the turn.</p>', 'Sell', () => App.act(g => HF.ops.sellHand(g, src.i)));
-        if (to === 'discard') return UI.confirm('Discard', '<p>Discard <b>' + name + '</b> to the bottom of its deck (free action)?</p>', 'Discard', () => App.act(g => A.discardHand(g, src.i)), 'danger');
+        if (to === 'sell') return UI.confirm('Free Market', '<p class="eb-chip">' + UI.cardThumb({ id, side: HF.cards.frontKey(id) }, {}) + ' Sell <b>' + name + '</b> for 3 Aquas? This is your Operation for the turn.</p>', 'Sell', () => App.act(g => HF.ops.sellHand(g, src.i)));
+        if (to === 'discard') return UI.confirm('Discard', '<p class="eb-chip">' + UI.cardThumb({ id, side: HF.cards.frontKey(id) }, {}) + ' Discard <b>' + name + '</b> to the bottom of its deck (free action)?</p>', 'Discard', () => App.act(g => A.discardHand(g, src.i)), 'danger');
         return;
       }
       if (to === 'hand') {
         const c = p.stacks[src.key].cards[src.i];
-        return UI.confirm('Decommission to Hand', '<p>Take <b>' + esc(HF.cards.stats(c).name) + '</b> out of ' + S.STACK_NAME[src.key] + ' back into your Hand (voluntary decommission)?</p>',
+        return UI.confirm('Decommission to Hand', '<p class="eb-chip">' + UI.cardThumb(c, {}) + ' Take <b>' + esc(HF.cards.stats(c).name) + '</b> out of ' + S.STACK_NAME[src.key] + ' back into your Hand (voluntary decommission)?</p>',
           'Decommission', () => App.act(g => A.voluntaryDecommission(g, src.key, src.i)), 'danger');
       }
       if (src.ft) {

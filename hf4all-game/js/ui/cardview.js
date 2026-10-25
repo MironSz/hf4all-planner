@@ -198,6 +198,10 @@
     return '<div class="mcard side-' + (inst.crew ? 'crew' : s.sideKey) + (o ? ' has-alt' : '') + (opts.selected ? ' selected' : '') + (opts.cls ? ' ' + opts.cls : '') +
       '" style="--deck:' + info.color + '" ' + (opts.attrs || '') + '>' +
       (opts.checkbox ? '<input type="checkbox" class="mc-check" ' + (opts.selected ? 'checked' : '') + '>' : '') +
+      // Never a name without the card: a small picture, shown large on hover (Alt: the other side).
+      '<span class="mc-art" data-tip="' + esc((UI.artSrc(s) ? UI.artTip(s) : '') + '<b>' + esc(s.name) + '</b>') + '">' +
+      (UI.artSrc(s) ? '<img class="front-side" src="' + UI.artSrc(s) + '" alt="" draggable="false" onerror="this.remove()">' : '') +
+      (o && UI.artSrc(o) ? '<img class="alt-side" src="' + UI.artSrc(o) + '" alt="" draggable="false" onerror="this.remove()">' : '') + '</span>' +
       '<span class="mc-mass front-side" data-tip="Mass">' + (s.mass ?? 0) + '</span>' + (o ? '<span class="mc-mass alt-side" data-tip="Mass (other side)">' + (o.mass ?? 0) + '</span>' : '') +
       '<span class="mc-name front-side"' + (UI.artSrc(s) ? ' data-tip="' + esc(UI.artTip(s)) + '"' : '') + '>' + esc(s.name) + '</span>' +
       (o ? '<span class="mc-name alt-side">' + esc(o.name) + '</span>' : '') + t +

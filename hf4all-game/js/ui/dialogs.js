@@ -139,6 +139,7 @@
           return '<label class="thr-row' + (pl.ok ? '' : ' bad') + (state.pick === k ? ' on' : '') + (ready ? '' : ' plan-loading') + '">' +
             '<input type="radio" name="thr" value="' + k + '" ' + (state.pick === k ? 'checked' : '') + (pl.ok && ready ? '' : ' disabled') + '>' +
             '<div class="thr-card">' + UI.thrustSvg(an.st[e.idx].thrust, 46) + '</div>' +
+            '<div class="thr-thumbs">' + [e.idx].concat(Object.values(e.chain || {})).map(j => r.cards[j] ? UI.cardThumb(r.cards[j], { cls: 'eb-mini' }) : '').join('') + '</div>' +
             '<div class="thr-info"><div class="thr-name">' + esc(pl.name) + (pl.chainNames && pl.chainNames.length ? ' <span class="muted">+ ' + esc(pl.chainNames.join(' + ')) + '</span>' : '') +
             (e.simple ? ' <span class="tag" data-tip="Needs no generator or reactor: always available">no supports</span>'
               : ' <button type="button" class="icon-btn eng-del" data-del="' + e.id + '" data-tip="Delete this engine">🗑</button>') + '</div>' +
@@ -220,7 +221,7 @@
       if (!r) return UI.toast('You have no ' + S.STACK_NAME[ck || 'rocket'] + '.', 'bad');
       const an = { st: r.cards.map(HF.cards.stats) };
       const cands = an.st.map((s, i) => ({ s, i })).filter(x => Mv.needsSupports(x.s));
-      const simple = an.st.filter(s => s.thrust && !Mv.needsSupports(s)).map(s => s.name);
+      const simple = an.st.map((s, i) => ({ s, i })).filter(x => x.s.thrust && !Mv.needsSupports(x.s));
       const built = Mv.engines(g, ck).filter(e => !e.simple);
       const solar = HF.zone(MAP.zoneOf(r.node)).solar;
       const state = { pick: cands.length ? cands[0].i : null, chain: {}, plan: null, seq: 0, drag: null };
@@ -276,13 +277,13 @@
         const pl = state.plan;
         let h = '<p class="hint">An engine is a thrust triangle with the supports you choose for it. <b>Add the supports yourself</b>: for each requirement click a highlighted card of the stack, ' +
           'or drag a card onto the requirement. Supports can have requirements of their own. The engine stays with the Rocket, ready in Prepare movement, until one of its cards leaves it.</p>';
-        if (simple.length) h += '<p class="hint">Always available, nothing to build: ' + simple.map(esc).join(', ') + '.</p>';
-        if (built.length) h += '<p class="hint">Built: ' + built.map(e => esc(e.name)).join('; ') + '.</p>';
+        if (simple.length) h += '<div class="hint eb-avail">Always available, nothing to build: ' + simple.map(x => '<span class="eb-chip">' + UI.cardThumb(r.cards[x.i], { cls: 'eb-mini' }) + esc(x.s.name) + '</span>').join('') + '</div>';
+        if (built.length) h += '<div class="hint eb-avail">Built: ' + built.map(e => '<span class="eb-chip">' + [e.idx].concat(Object.values(e.chain || {})).map(j => r.cards[j] ? UI.cardThumb(r.cards[j], { cls: 'eb-mini' }) : '').join('') + esc(e.name) + '</span>').join('') + '</div>';
         if (!cands.length) {
           h += '<p class="warn">No card in your Rocket needs supports.</p>';
         } else {
           h += '<div class="eb-cards">' + cands.map(x => '<label class="opt-row"><input type="radio" name="ebt" value="' + x.i + '"' + (x.i === state.pick ? ' checked' : '') + '> ' +
-            UI.thrustSvg(x.s.thrust, 30) + ' <b>' + esc(x.s.name) + '</b></label>').join('') + '</div>';
+            UI.cardThumb(r.cards[x.i], { cls: 'eb-mini' }) + UI.thrustSvg(x.s.thrust, 30) + ' <b>' + esc(x.s.name) + '</b></label>').join('') + '</div>';
           if (!pl) h += '<p class="muted">Loading…</p>';
           else {
             const cur = current(pl);
@@ -756,7 +757,7 @@
         let why = O.bidBlock(g, g.current, d);
         const offer = solo ? O.researchOffer(d) : null;
         if (offer && !why && me.aquas < offer.cost) why = 'Costs ' + offer.cost + ' Aquas, you have ' + me.aquas;
-        const takes = offer && offer.cards.length > 1 ? '<span class="muted small">+ ' + offer.cards.slice(1).map(id => esc(HF.cards.front(id).name)).join(', ') + '</span>' : '';
+        const takes = offer && offer.cards.length > 1 ? '<span class="muted small eb-avail">+ ' + offer.cards.slice(1).map(id => '<span class="eb-chip">' + UI.cardThumb({ id, side: HF.cards.frontKey(id) }, { cls: 'eb-mini' }) + esc(HF.cards.front(id).name) + '</span>').join('') + '</span>' : '';
         const label = offer ? 'Research · ' + offer.cost + ' Aqua' + (offer.cost === 1 ? '' : 's') : 'Auction this';
         return '<div class="deck-col pick" data-deck="' + d + '">' + UI.cardFull(HF.cards.front(g.decks[d][0]), { footer: '<div class="card-actions">' +
           (why ? '<span class="muted small">' + esc(why) + '</span>' : takes) +
@@ -1168,7 +1169,7 @@
         title: '⌂ Build colony',
         body: '<p>Decommission your Crew, or a Human Colonist of yours standing on your Factory, to place a Colony dome there. A Colonist goes to the bottom of the queue and exomigration follows (2A7b).</p>' +
           '<label class="opt-row"><input type="radio" name="bc" value="" checked> Your <b>Crew</b> (it returns to the Bank)</label>' +
-          cands.map(c => '<label class="opt-row"><input type="radio" name="bc" value="' + c.uid + '"> <b>' + esc(HF.cards.stats(c).name) + '</b> (' + HF.cards.stats(c).profession + ')</label>').join(''),
+          cands.map(c => '<label class="opt-row"><input type="radio" name="bc" value="' + c.uid + '"> ' + UI.cardThumb(c, { cls: 'eb-mini' }) + ' <b>' + esc(HF.cards.stats(c).name) + '</b> (' + HF.cards.stats(c).profession + ')</label>').join(''),
         buttons: [{ label: 'Cancel' }, { label: 'Build colony', kind: 'primary', onClick: (c, w) => {
           const v = sel(w, 'input[name=bc]:checked').value;
           c(); act(g2 => (v === '' ? A.buildColony(g2) : A.buildColony(g2, +v)));
@@ -1280,7 +1281,7 @@
         body: '<p>Strip the Bernal down so it can move to a new anchorage. The dome comes off - onto one of its uncolonized Dirtside Factories of yours, else back to the Reserves. It needs its supports again to fire its thruster or to anchor.</p>' +
           (home ? '<p class="warn">This is your <b>Home Bernal</b>: the Bank, your faction privilege, the profit Aqua and the boost-to-Home option end; your Aquas and Crew return to LEO (2B6d).</p>' : '') +
           (excess > 0 ? '<div class="sec-h">Homeless: discard ' + excess + ' Colonist' + (excess === 1 ? '' : 's') + ' (2B6b)</div><p class="hint small">Humans go to the bottom of the queue without exomigration, Robots to your Hand.</p>' +
-            mine.map((c, i) => '<label class="chk"><input type="checkbox" class="ua-d" value="' + c.uid + '" ' + (i < excess ? 'checked' : '') + '> ' + esc(HF.cards.stats(c).name) + ' (' + HF.cards.stats(c).profession + (HF.cards.stats(c).robot ? ', Robot' : '') + (c.side === 'p' ? ', promoted' : '') + ')</label>').join('') : '') +
+            mine.map((c, i) => '<label class="chk"><input type="checkbox" class="ua-d" value="' + c.uid + '" ' + (i < excess ? 'checked' : '') + '> ' + UI.cardThumb(c, { cls: 'eb-mini' }) + ' ' + esc(HF.cards.stats(c).name) + ' (' + HF.cards.stats(c).profession + (HF.cards.stats(c).robot ? ', Robot' : '') + (c.side === 'p' ? ', promoted' : '') + ')</label>').join('') : '') +
           '<div class="form-row"><label>Free dirt Fuel (tanks)</label><input type="number" class="ua-n" min="0" max="' + max + '" value="0"></div>' +
           '<p class="hint small">The unanchored Bernal may take a dirt Wet Mass chit set to any value (G1c): up to ' + max + ' tanks on the Fuel Strip with its present Dry Mass.</p>',
         buttons: [{ label: 'Cancel' }, { label: 'Unanchor', kind: 'danger', onClick: (c, w) => {
