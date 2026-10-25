@@ -460,6 +460,12 @@ Implemented:
   Player, shuffled decks, glory chits, heroism chits with 3+ players.
 - **Year (D)**: turns clockwise from the 1st Player; sunspot cube advance; events;
   seniority disks; game end after 4 cycles (configurable).
+- **Quick Start (Appendix V1)**, a setup option for 2+ players and 4+ cycles: 0 Aquas; a
+  12-year draft where each Turn is taking the top card of a patent deck into the Hand (no
+  bonus supports, no academia hand limit, Module card limits kept; no events, no other
+  commands - the server refuses them); a bonus round selling Hand cards for 1 Aqua each to
+  the bottom of their decks; then the first Seniority Disk is discarded and year 13 starts
+  with the sunspot cube on the start slot (`engine/QuickStart.java`, `G.quickStart` phase).
 - **Stacks (E)**: LEO / Rocket / 2 Outposts, creation by transfer, empty stacks removed,
   decommission rules (Crew back to LEO, ablating heavy radiators, lost FTs and fuel).
 - **Mass & fuel (F)**: the printed non-linear Fuel Strip, Dry ≤ 23 to move, red-line mass

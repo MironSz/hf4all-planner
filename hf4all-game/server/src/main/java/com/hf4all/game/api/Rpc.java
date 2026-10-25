@@ -14,6 +14,7 @@ import com.hf4all.game.engine.Nanofacture;
 import com.hf4all.game.engine.Negotiation;
 import com.hf4all.game.engine.Operations;
 import com.hf4all.game.engine.Promotion;
+import com.hf4all.game.engine.QuickStart;
 import com.hf4all.game.engine.RuleError;
 import com.hf4all.game.engine.StateOps;
 import com.hf4all.game.model.GameState;
@@ -54,6 +55,9 @@ public final class Rpc {
     public static Object call(GameState g, String name, JsonArray args) {
         Entry e = ALL.get(name);
         RuleError.check(e != null, "Unknown command " + name + ".");
+        // Quick Start (Appendix V1): during the draft and the bonus round nothing else can be done.
+        RuleError.check(e.kind() != Kind.COMMAND || !QuickStart.active(g) || name.startsWith("qs."),
+                "Quick Start: until the draft and the bonus round are over, only " + ("bonus".equals(g.quickStart) ? "selling Hand cards" : "taking a card") + " is possible.");
         return e.fn().call(g, new Args(args));
     }
 
@@ -135,6 +139,10 @@ public final class Rpc {
         cmd("ops.income", (g, a) -> { Operations.income(g); return null; });
         cmd("ops.startAuction", (g, a) -> { Operations.startAuction(g, a.str(0), a.str(1)); return null; });
         cmd("ops.resolveAuction", (g, a) -> { Operations.resolveAuction(g, bids(a.obj(0)), a.integer(1)); return null; });
+        cmd("qs.draft", (g, a) -> { QuickStart.draft(g, a.str(0)); return null; });
+        cmd("qs.pass", (g, a) -> { QuickStart.pass(g); return null; });
+        cmd("qs.sell", (g, a) -> { QuickStart.sell(g, a.integer(0, -1)); return null; });
+        cmd("qs.done", (g, a) -> { QuickStart.done(g); return null; });
         cmd("ops.research", (g, a) -> { Operations.research(g, a.str(0)); return null; });
         query("ops.researchOffer", (g, a) -> Operations.researchOffer(g, a.str(0)));
         cmd("ops.sellHand", (g, a) -> { Operations.sellHand(g, a.integer(0, -1)); return null; });

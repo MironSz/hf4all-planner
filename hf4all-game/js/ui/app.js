@@ -140,7 +140,7 @@
       });
     },
 
-    /** cfg: { seed, cycles, modules?: ['m1'], players: [{ name, crew, face }] } */
+    /** cfg: { seed, cycles, modules?: ['m1'], quickStart?: true, players: [{ name, crew, face }] } */
     async startGame(cfg) {
       App.saveSettings();
       try { App.open(await HF.api.create(cfg)); } catch (e) { UI.toast(e.message, 'bad'); }
@@ -720,6 +720,10 @@
         case 'elevator-transfer': D.elevatorTransfer(); break;
         case 'op': D.op(b.dataset.op); break;
         case 'auction': App.act(g => g.players.length === 1 ? HF.ops.research(g, b.dataset.deck) : HF.ops.startAuction(g, b.dataset.deck)); break;
+        case 'qs-draft': App.act(g => HF.qs.draft(g, b.dataset.deck)); break;
+        case 'qs-pass': App.act(g => HF.qs.pass(g)); break;
+        case 'qs-sell': App.act(g => HF.qs.sell(g, +b.dataset.i)); break;
+        case 'qs-done': App.act(g => HF.qs.done(g)); break;
         case 'end-turn': UI.assist.guardEndTurn(App.G, () => App.act(g => HF.events.endTurn(g))); break;
         case 'hints-off': App.settings.hints = false; App.saveSettings(); App.render(); UI.toast('Hints hidden - Menu turns them back on.', 'info'); break;
         case 'card': D.cardActions(+b.dataset.p, b.dataset.key, +b.dataset.i); break;

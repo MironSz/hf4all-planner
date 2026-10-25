@@ -73,7 +73,8 @@ public final class GameService {
             modules = new ArrayList<>();
             for (JsonElement m : cfg.getAsJsonArray("modules")) modules.add(m.getAsString());
         }
-        return open(StateOps.newGame(seed, cycles, players, modules));
+        boolean quickStart = cfg.has("quickStart") && !cfg.get("quickStart").isJsonNull() && cfg.get("quickStart").getAsBoolean();
+        return open(StateOps.newGame(seed, cycles, players, modules, quickStart));
     }
 
     public JsonObject createDemo() { return open(DemoFactory.build()); }

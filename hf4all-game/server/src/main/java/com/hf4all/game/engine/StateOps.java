@@ -64,6 +64,11 @@ public final class StateOps {
 
     /** A new game; {@code modules} lists the expansion modules in play (null or empty = core only). */
     public static GameState newGame(long seed, int cycles, List<PlayerConfig> players, List<String> modules) {
+        return newGame(seed, cycles, players, modules, false);
+    }
+
+    /** A new game; {@code quickStart} plays the Quick Start variant (Appendix V1). */
+    public static GameState newGame(long seed, int cycles, List<PlayerConfig> players, List<String> modules, boolean quickStart) {
         GameState g = new GameState();
         long s = seed & 0xFFFFFFFFL;
         g.rng = s != 0 ? s : 1;
@@ -117,11 +122,12 @@ public final class StateOps {
         g.current = best;
         for (Rules.Zone z : rules().zones) g.glory.put(z.id(), true);
         if (g.config.heroism) for (Rules.Heroism h : rules().heroism) g.heroism.put(h.id(), null);
+        if (quickStart) QuickStart.setup(g);
         g.turn = Turn.fresh();
         List<String> names = new ArrayList<>();
         for (Player p : g.players) names.add(p.name + " (" + p.faction + ")");
         Dice.log(g, "New game: " + String.join(", ", names) + ". " + g.players.get(best).name + " has the most clout and is 1st Player.", best, "system");
-        Dice.log(g, "Year 1 begins.", null, "system");
+        Dice.log(g, "Year 1 begins." + (quickStart ? " Quick Start: for 12 years each Turn is taking the top card of a patent deck into the Hand." : ""), null, "system");
         return g;
     }
 

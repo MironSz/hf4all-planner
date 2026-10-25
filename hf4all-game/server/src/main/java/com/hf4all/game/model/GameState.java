@@ -55,6 +55,8 @@ public final class GameState {
     public Boolean emancipated;
     /** Module 2 (2B4c): the 1st Player before the Climate Control Bernal overrode it (restored when it stops); null otherwise. */
     public Integer firstBase;
+    /** Quick Start (Appendix V1): the phase in progress, "draft" or "bonus" ({@code QuickStart}); null otherwise and after it. */
+    public String quickStart;
     /** Sunspot event to show once (cleared by the client after display). */
     public EventInfo lastEvent;
     /**
@@ -72,6 +74,8 @@ public final class GameState {
         public boolean heroism;
         /** Expansion modules in play ("m1" = Terawatt); null in a core-only game. */
         public List<String> modules;
+        /** The Quick Start variant (Appendix V1) was chosen at setup; null otherwise. */
+        public Boolean quickStart;
     }
 
     public static final class GameOver {

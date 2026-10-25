@@ -436,6 +436,11 @@ table.score tr.winner { background: rgba(255, 181, 71, .12); }
 .boost-row:has(.b-c:checked) { border-color: var(--accent, #f0a020); box-shadow: 0 0 0 1px var(--accent, #f0a020) inset; }
 .boost-thumb { width: 84px; height: 128px; }
 .boost-info { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; justify-content: center; }
+/* Quick Start (Appendix V1): deck tops to draft, Hand cards to sell */
+.qs-decks { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; margin: 8px 0; }
+.qs-deck { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; border: 1px solid var(--line); border-radius: 8px; text-align: center; }
+.qs-deck .deck-h { font-size: 12px; }
+.qs-deck.off { opacity: .5; }
 .boost-row.off { opacity: .5; cursor: not-allowed; }
 .boost-total { font-size: 15px; }
 .menu-list { display: flex; flex-direction: column; gap: 8px; }

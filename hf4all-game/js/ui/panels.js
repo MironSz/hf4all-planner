@@ -54,6 +54,7 @@
         (S.hasModule(G, 'm2') ? '<span data-tip="Colonists in play / allowed by your Anchored Bernals (1 each, 2 when promoted); exomigration brings the next Human by itself">👥 ' + S.colonistInfo(G, p).count + ' / ' + S.colonistInfo(G, p).limit + '</span>' : '') +
         '<span data-tip="Current victory points">★ ' + sc.total + ' VP</span></div></section>';
       h += UI.assist.html(G);
+      if (G.quickStart) return h + P.quickStart(G) + P.recentLog(G);
 
       // Movement
       const r = p.stacks.rocket;
@@ -127,6 +128,35 @@
         (S.nextPlayer(G) != null ? esc(G.players[S.nextPlayer(G)].name) : 'end of year ' + G.year) + '</button>';
       h += P.recentLog(G);
       return h;
+    },
+
+    /** Quick Start (Appendix V1): the draft Turn - take a deck's top card - or the bonus round - sell Hand cards for 1 Aqua each. */
+    quickStart(G) {
+      const p = G.players[G.current];
+      const front = id => UI.cardThumb({ id, side: HF.cards.frontKey(id) }, { cls: 'boost-thumb' });
+      if (G.quickStart === 'draft') {
+        const decks = HF.cards.decksIn(G);
+        const open = decks.filter(d => !HF.qs.draftBlock(d));
+        return '<section class="step qs"><div class="step-h">⚡ Quick Start draft <small>year ' + G.year + ' of 12</small></div>' +
+          '<div class="step-sub">Take the top card of any patent deck into your Hand: no bonus supports, no academia hand limit. Your Turn then ends. Nothing else happens in the first Solar Cycle.</div>' +
+          '<div class="qs-decks">' + decks.map(d => {
+            const deck = G.decks[d], info = HF.cards.DECK_INFO[d], why = HF.qs.draftBlock(d);
+            return '<div class="qs-deck' + (why ? ' off' : '') + '"><div class="deck-h" style="--deck:' + info.color + '">' + info.name + ' <span class="muted">' + deck.length + '</span></div>' +
+              (deck.length ? front(deck[0]) : '<p class="muted">Empty</p>') +
+              '<button class="btn xs primary' + (why ? ' off' : '') + '" data-act="qs-draft" data-deck="' + d + '"' + (why ? ' data-tip="' + esc(why) + '"' : '') + '>Take</button></div>';
+          }).join('') + '</div>' +
+          (open.length ? '' : '<button class="btn end-turn" data-act="qs-pass">No card can be taken: pass ▸</button>') + '</section>';
+      }
+      const next = S.nextPlayer(G);
+      return '<section class="step qs"><div class="step-h">💰 Quick Start bonus round</div>' +
+        '<div class="step-sub">Sell any of your Hand cards for <b>1 Aqua</b> each; they go to the bottom of their decks. Then end your bonus round.</div>' +
+        (p.hand.length ? '<div class="qs-decks">' + p.hand.map((id, i) => {
+          const why = HF.qs.sellBlock(i);
+          return '<div class="qs-deck' + (why ? ' off' : '') + '">' + front(id) +
+            '<button class="btn xs primary' + (why ? ' off' : '') + '" data-act="qs-sell" data-i="' + i + '"' + (why ? ' data-tip="' + esc(why) + '"' : '') + '>Sell · 1 Aqua</button></div>';
+        }).join('') + '</div>' : '<p class="muted">No Hand cards.</p>') +
+        '<button class="btn end-turn" data-act="qs-done" data-tip="' + esc(next != null ? 'The next player sells' : 'The first Seniority Disk is discarded and the game goes on as normal') + '">Done selling ▸ ' +
+        (next != null ? esc(G.players[next].name) : 'start the game') + '</button></section>';
     },
 
     finished(G) {
@@ -238,7 +268,7 @@
     /* ---------------- Patents ---------------- */
     patents(G) {
       const p = G.players[G.current];
-      const canOp = !G.turn.op && !G.move && !G.pending && !G.gameOver;
+      const canOp = !G.turn.op && !G.move && !G.pending && !G.gameOver && !G.quickStart;
       const solo = G.players.length === 1;
       let h = '<p class="hint">The front of each deck’s top card is always visible. ' + (solo
         ? 'Solitaire: no auctions - researching takes the top card and its bonus supports for 1 Aqua per card, as your Operation for the turn.'

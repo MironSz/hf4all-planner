@@ -57,7 +57,7 @@
 
     setup(root) {
       if (!SU.st) {
-        SU.st = { n: 3, cycles: 4, m1: false, m2: false, seed: Math.floor(Math.random() * 1e9), handover: true, rows: [] };
+        SU.st = { n: 3, cycles: 4, m1: false, m2: false, qs: false, seed: Math.floor(Math.random() * 1e9), handover: true, rows: [] };
         SU.deal();
       }
       SU.draw(root);
@@ -104,10 +104,12 @@
         '<label class="chk"><input type="checkbox" class="m2" ' + (st.m2 ? 'checked' : '') + '> Module 2 – Colonization</label></div>' +
         '<div><label>Length</label><div class="chips">' + (st.m1 || st.m2 ? [[5, 'Modules: 5 cycles (60 years)']] : []).concat([[4, 'Full: 4 cycles (48 years)'], [2, 'Medium: 2 cycles (24y)'], [1, 'Taster: 1 cycle (12y)']]).map(([c, l]) =>
           '<button class="chip' + (st.cycles === c ? ' on' : '') + '" data-c="' + c + '">' + l + '</button>').join('') + '</div></div>' +
+        '<div><label>Variant</label><label class="chk" data-tip="Appendix V1, for 2+ players and games of 4+ cycles: the first 12 years are a draft - each Turn take the top card of a patent deck into your Hand (no bonus supports, no academia hand limit). Then a bonus round: sell any Hand cards for 1 Aqua each. Then the first Seniority Disk is discarded and the game goes on as normal. Everyone starts with 0 Aquas.">' +
+          '<input type="checkbox" class="qs" ' + (SU.qsOk() ? '' : 'disabled ') + (st.qs && SU.qsOk() ? 'checked' : '') + '> Quick Start' + (SU.qsOk() ? '' : ' <span class="muted small">(2+ players, 4+ cycles)</span>') + '</label></div>' +
         '<div><label>Seed</label><input class="seed" type="number" value="' + st.seed + '"></div>' +
         '<div><label class="chk"><input type="checkbox" class="ho" ' + (st.handover ? 'checked' : '') + '> "Pass the device" screen between turns</label></div></div>' +
-        '<div class="setup-help">Each player is dealt a Crew card and secretly picks one of its two factions. Crew lives in LEO, starts with 6 Aquas ' +
-        '(+2 for Secretary-General). The best clout becomes 1st Player: <b>' + esc(HF.cards.crew(st.rows[first.i].crew).sides[st.rows[first.i].face].faction) + '</b>.' +
+        '<div class="setup-help">Each player is dealt a Crew card and secretly picks one of its two factions. Crew lives in LEO, starts with ' + (st.qs && SU.qsOk() ? '0 Aquas (Quick Start).' : '6 Aquas ' +
+        '(+2 for Secretary-General).') + ' The best clout becomes 1st Player: <b>' + esc(HF.cards.crew(st.rows[first.i].crew).sides[st.rows[first.i].face].faction) + '</b>.' +
         (st.n >= 3 ? ' Heroism chits are in play.' : ' Heroism chits are not used with fewer than 3 players.') + '</div>' +
         '<div class="setup-rows">' + rows + '</div>' +
         '<div class="setup-foot"><button class="btn ghost" data-a="back">◂ Back</button><button class="btn" data-a="deal">Deal crews again</button>' +
@@ -128,6 +130,7 @@
         if (t.classList.contains('sr-crew')) { st.rows[+t.dataset.i].crew = t.value; SU.draw(root); }
         if (t.classList.contains('seed')) st.seed = +t.value || 1;
         if (t.classList.contains('ho')) st.handover = t.checked;
+        if (t.classList.contains('qs')) { st.qs = t.checked; SU.draw(root); }
         if (t.classList.contains('m1') || t.classList.contains('m2')) {
           st[t.classList.contains('m1') ? 'm1' : 'm2'] = t.checked;
           if (!st.m1 && !st.m2 && st.cycles === 5) st.cycles = 4; // the 60-year game is a Module 1 / 2 length
@@ -140,13 +143,16 @@
       });
     },
 
+    /** Quick Start (Appendix V1) needs 2+ players and a game long enough for play after its draft cycle. */
+    qsOk() { return SU.st.n >= 2 && SU.st.cycles >= 4; },
+
     start() {
       const st = SU.st;
       const players = st.rows.slice(0, st.n).map(r => ({ name: r.name.trim(), crew: r.crew, face: r.face }));
       const ids = players.map(p => p.crew);
       if (new Set(ids).size !== ids.length) return UI.toast('Each player needs a different Crew card.', 'bad');
       HF.app.settings.handover = st.handover;
-      HF.app.startGame({ players, cycles: st.cycles, seed: st.seed, modules: (st.m1 || st.m2) ? ['m1', 'm2'].filter(m => st[m]) : undefined });
+      HF.app.startGame({ players, cycles: st.cycles, seed: st.seed, modules: (st.m1 || st.m2) ? ['m1', 'm2'].filter(m => st[m]) : undefined, quickStart: st.qs && SU.qsOk() || undefined });
       SU.st = null;
     }
   };

@@ -16,6 +16,7 @@ import com.hf4all.game.engine.Nanofacture;
 import com.hf4all.game.engine.Negotiation;
 import com.hf4all.game.engine.Operations;
 import com.hf4all.game.engine.Promotion;
+import com.hf4all.game.engine.QuickStart;
 import com.hf4all.game.engine.StateOps;
 import com.hf4all.game.model.CardInst;
 import com.hf4all.game.model.GameState;
@@ -119,6 +120,10 @@ public final class ViewModel {
     /** A solitaire game (Appendix V4c): what researching each patent deck takes and costs; null with 2+ players. */
     public Map<String, Operations.ResearchOffer> research;
     public Actions.DirtInfo dirtRefuel;
+    /** Quick Start draft (Appendix V1): patent deck -> why the current player may not take its top card (absent = may); null outside the draft. */
+    public Map<String, String> draftBlocks;
+    /** Quick Start bonus round: per Hand card of the current player, why it cannot be sold (null = it can); null outside the bonus round. */
+    public List<String> sellBlocks;
     public List<Actions.MurderOpt> murderOptions;
     public Map<String, Integer> blackSalePrices = new LinkedHashMap<>();
     /**
@@ -227,6 +232,16 @@ public final class ViewModel {
         if (Operations.solitaire(g)) {
             v.research = new java.util.LinkedHashMap<>();
             for (String d : StateOps.patentDecks(g)) v.research.put(d, Operations.researchOffer(g, d));
+        }
+        if (QuickStart.DRAFT.equals(g.quickStart)) {
+            v.draftBlocks = new LinkedHashMap<>();
+            for (String d : StateOps.patentDecks(g)) {
+                String why = QuickStart.draftBlock(g, g.current, d);
+                if (why != null) v.draftBlocks.put(d, why);
+            }
+        } else if (QuickStart.BONUS.equals(g.quickStart)) {
+            v.sellBlocks = new ArrayList<>();
+            for (int i = 0; i < p.hand.size(); i++) v.sellBlocks.add(QuickStart.sellBlock(g, i));
         }
         v.dirtRefuel = Actions.dirtRefuelInfo(g);
         v.murderOptions = Actions.murderOptions(g);

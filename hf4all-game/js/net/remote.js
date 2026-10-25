@@ -123,6 +123,14 @@
     plan: (G, idx) => (V().thrustOptions || []).find(o => o.idx === idx) || null
   });
 
+  /** The Quick Start variant (Appendix V1): the draft and the bonus round. */
+  HF.qs = Object.assign(cmds('qs', ['draft', 'pass', 'sell', 'done']), {
+    /** Why the current player may not take the top card of `deck` in the draft, or null (view.draftBlocks). */
+    draftBlock: deck => (V().draftBlocks || {})[deck] || null,
+    /** Why the current player's Hand card `i` cannot be sold in the bonus round, or null (view.sellBlocks). */
+    sellBlock: i => (V().sellBlocks || [])[i] || null
+  });
+
   HF.events = Object.assign(cmds('events', ['endTurn', 'resolveBudgetCut', 'resolveGlitch', 'resolvePadExplosion', 'awardHeroism', 'resolveFreighterDecom']), {
     score: (G, pi) => (V().scores || [])[pi] || { claims: 0, factories: 0, colonies: 0, rocket: 0, stock: 0, colonyBonus: 0, glory: 0, heroism: 0, tokens: 0, total: 0 },
     endTurnProblems: () => V().endTurnProblems || []

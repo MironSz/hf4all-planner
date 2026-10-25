@@ -172,8 +172,12 @@ public final class Operations {
      */
     public static String bidBlock(GameState g, int pi, String deck) {
         if (!canBid(g, pi)) return "Academia hand limit (I2a): 4+ Hand cards";
-        if (limitReached(g.players.get(pi), deck)) return "Already owns " + limitText(deck) + " (" + limitRule(deck) + ")";
-        return null;
+        return limitBlock(g.players.get(pi), deck);
+    }
+
+    /** The Module card limit alone (1A4, 2A7c): why {@code p} may not gain another card of {@code deck}, or null. */
+    public static String limitBlock(Player p, String deck) {
+        return limitReached(p, deck) ? "Already owns " + limitText(deck) + " (" + limitRule(deck) + ")" : null;
     }
 
     /** A solitaire game: one player, research without auctions (Appendix V4c). */
@@ -322,16 +326,22 @@ public final class Operations {
         requireOp(g);
         Player p = me(g);
         check(handIdx >= 0 && handIdx < p.hand.size(), "No such card.");
-        CardDb.CardDef def = cards().def(p.hand.get(handIdx));
-        // A Human Colonist never enters a Hand (2C2b); a Robot Colonist sells like a patent card (3 Aquas) and goes to the bottom of the queue.
-        check(def.b != null || def.w != null && !CardDb.COLONIST_DECK.equals(cards().deckOf(def.id)), def.front().name + " cannot be sold on the Free Market.");
-        check(def.b == null || !"ANY".equals(def.b.spec), def.front().name + " has Spectral Type ANY: it cannot be sold on the Free Market (I3b, 1B1a).");
+        String why = freeMarketBlock(cards().def(p.hand.get(handIdx)));
+        check(why == null, why);
         String id = p.hand.remove(handIdx);
         StateOps.returnToDeck(g, id);
         int price = 3 * (Colonists.has(g, p, "marketDouble") ? 2 : 1); // Kaluga Naniteers (2C4): doubled
         p.aquas += price;
         Dice.log(g, p.name + " sells " + cards().def(id).front().name + " on the Free Market for " + price + " Aquas.");
         done(g, "freeMarket");
+    }
+
+    /** Why a Hand card cannot be sold on the Free Market (I3b), or null. */
+    public static String freeMarketBlock(CardDb.CardDef def) {
+        // A Human Colonist never enters a Hand (2C2b); a Robot Colonist sells like a patent card and goes to the bottom of the queue.
+        if (!(def.b != null || def.w != null && !CardDb.COLONIST_DECK.equals(cards().deckOf(def.id)))) return def.front().name + " cannot be sold on the Free Market.";
+        if (def.b != null && "ANY".equals(def.b.spec)) return def.front().name + " has Spectral Type ANY: it cannot be sold on the Free Market (I3b, 1B1a).";
+        return null;
     }
 
     public static Integer blackSalePrice(GameState g, CardInst card) {
