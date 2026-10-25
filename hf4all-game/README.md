@@ -776,6 +776,19 @@ always, Eugenic Pilgrims keep the privilege in Anarchy, Group Mind both Crew sid
 glitch-free stacks (the three promoted Robots), Iceworms (free Epic Hazard, never decommissioned), Martian Assembly (acts as a Freighter for an elevator), Calypso no aerobrake (movement). **Left out:** the air-eater icon is data only (its refuel scoop already reads
 `ab.airEater`); the Lab promotion hook (a promoted Anchored Bernal as promotion colony, abilities part) and 2C3's decommission-of-supports-as-industrialization are not modelled. 2B3a: with a Home Bernal the Aquas are at its Space: `actions.loadFuel` / `transfer` with Aquas
 work only there (`StateOps.ftNode`), refused in LEO; paying is location-free. Scenario `m2-colonists`; tests `ColonistsTest`.
+
+#### Module 2 - Bernal promotion, the Lab and the 10 Bernal abilities (2A3b, 2A3c, 2B3i, 2B4)
+
+**Promotion** (`Promotion.options`): an unpromoted Bernal that is Anchored promotes at a Colony of its dome type on a Site *Adjacent* to it (own Colony first, an opponent's needs permission, N6); it flips to `p`, supports 2 Colonists (exomigration refills) and
+becomes a **Lab** (`Promotion.labAt`): every Colonist - and in a Module 1+2 game every Freighter / GW card, through the same hook - in its stack or at its Space can promote there whatever its dome says. A promoted Home Bernal stays the Bank with all Home attributes; its
+"HOME" ability is on the White-Side and is gone. **Abilities** (`BernalAbilities`, keyed by card id and side; the printed card text rules): White-Side = HOME only (Home Bernal), Purple-Side = promoted and anchored anywhere; `has(g, p, key)` is what the rules ask. Antimatter: the Crew's
+On-Board reactor (`CardInst.onboard`, derived in `sync` from `cleanupStacks`; "X" = exotic, "ANY" = all three); Cancer Hospital: no Budget Cuts / Purple: +1 token VP per Colony dome (Sites and the Bernal's own) and Crew + Human Colonists rad-hard 7 (`CardInst.radMin`); Climate Control: 1st Player
+(`GameState.firstPlayer`, the old one kept in `firstBase`) only while Home at L1 (node 80, the rulebook's reading of the card) / Purple +2 VP per Dirtside; Collimator: Powersat privilege / + a Bonus Pivot with a push; Pharmaceutics: Skunkworks / + the academia limit on all opponents
+(`StateOps.academiaExempt`); Solar Cell Factory: +1 / +2 net thrust when the activated engine uses Solar-Power; Lofstrom Loop: boost to the Home Bernal without doubling, GEO Elevator: the same only in GEO (hook `buildsGeoElevator` for the GEO Space Elevator of the shared part), both promoted: factory-assisted
+liftoffs may enter lander burns and a factory landing may follow a lander burn (the burns are paid as normal Burn Spaces for a move that began with such a liftoff; `MoveState.assisted`); Tourism Cycler: `PlanOpts.beltSkip` forgoes the Belt Rolls in the Earth-zone belts (own ability, or an opponent's permission claimed by the mover) / +2 VP per Dirtside;
+Diplomatic: Module 0, shown muted. Privileges granted by a Bernal are privileges (lost in Anarchy). **Anchoring Lofstrom / GEO in a Home Orbit** is an Epic Hazard (`anchor(..., finao)`): a 1 decommissions the generator and the anchoring fails (Operation spent); FINAO skips the roll - no elevator needed. VP: `Score.bernal`.
+2C3 (a Colonist's on-board reactor supports industrialization and is lost to the queue, no Felony) and the air-eater scoop on Colonists already worked through the generic stack-card code and are covered by tests. Client: Aquas drag-and-drop at the Home Bernal's Space, ability lines and a LAB badge on Bernals,
+the promote dialog explains Bernal and Lab promotions, a belt-skip choice in the movement dialog, an Epic Hazard / FINAO line in the Anchor dialog. Tests `BernalAbilitiesTest` (no demo scenario for this part).
 ### Card data
 
 `data/cards.js` holds the real core-game cards and the Module 1 (Terawatt) cards,

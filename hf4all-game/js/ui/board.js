@@ -438,7 +438,7 @@
             const anch = S.isAnchored(it.st);
             const dss = anch ? HF.ops.dirtsides().filter(d => d.pi === it.pi && d.key === it.k).map(d => MAP.name(d.site)) : [];
             // A Bernal Stack (Module 2, 2B): the Kalpana (finned sphere) or Stanford (torus) Figure in the player's colour, drawn the same with or without the original graphics.
-            f += '<g class="fig bernal ' + it.k + cur + '" transform="translate(' + x.toFixed(1) + ',' + y.toFixed(1) + ') scale(' + (0.95 * B.figScale()).toFixed(3) + ')" data-tip="' + tip + (anch ? esc(' - ANCHORED' + (S.homeKey(p) === it.k ? ' Home Bernal (the Bank)' : '') + (dss.length ? '; Dirtsides: ' + dss.join(', ') : '')) : '') + '" data-node="' + id + '">' +
+            f += '<g class="fig bernal ' + it.k + cur + '" transform="translate(' + x.toFixed(1) + ',' + y.toFixed(1) + ') scale(' + (0.95 * B.figScale()).toFixed(3) + ')" data-tip="' + tip + (anch ? esc(' - ANCHORED' + (S.homeKey(p) === it.k ? ' Home Bernal (the Bank)' : '') + (/LAB/.test(UI.labBadge(it.st)) ? ' - a Lab' : '') + (dss.length ? '; Dirtsides: ' + dss.join(', ') : '')) : '') + '" data-node="' + id + '">' +
               (cur ? '<circle r="46" class="fig-halo" stroke="' + col + '"/>' : '') + UI.bernalInner(it.k, col) + (S.isAnchored(it.st) ? UI.domeInner(S.homeKey(p) === it.k) : '') + badge(26, 24) + (it.st.glitch ? '<circle cx="24" cy="-26" r="9" class="glitch-dot"/>' : '') + '</g>';
             return;
           }

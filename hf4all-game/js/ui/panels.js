@@ -220,7 +220,7 @@
       const p = G.players[G.current];
       const ui = HF.app.ui;
       let h = '<div class="hand-tools"><span>' + esc(p.name) + ' holds <b>' + p.hand.length + '</b> card' + (p.hand.length === 1 ? '' : 's') +
-        (p.hand.length >= 4 && !S.privilegeActive(G, p, 'skunkworks') ? ' <span class="warn" data-tip="Academia hand limit">auction-locked</span>' : '') + '</span>' +
+        (p.hand.length >= 4 && !S.academiaExempt(G, p) ? ' <span class="warn" data-tip="Academia hand limit">auction-locked</span>' : '') + '</span>' +
         '<label class="toggle"' + (p.hand.some(id => HF.cards.def(id).module) ? ' data-tip="Black-Side of a core card, Purple-Side of a Module 1 card"' : '') + '><input type="checkbox" data-act="hand-black" ' + (ui.handBlack ? 'checked' : '') + '> show ' + HF.cards.flipLabel(p.hand) + '</label></div>';
       if (!p.hand.length) return h + '<p class="hint">Your Hand is empty. Win patents in Research Auctions (Patents tab) - decommissioned cards also return here.</p>';
       h += '<div class="card-grid">' + p.hand.map((id, i) => {
@@ -289,7 +289,7 @@
           (p.isoStd ? '<div class="pc-iso" data-tip="' + esc(P.isoTip(p)) + '">' + UI.goldBead() + ' ' + esc(P.isoName(p)) + '</div>' : '') +
           '<div class="pc-stats"><span><i class="aqua"></i> ' + p.aquas + '</span><span>🂠 ' + p.hand.length + '</span>' +
           '<span data-tip="Claims">● ' + c.claims + '</span><span data-tip="Factories">■ ' + c.factories + '</span><span data-tip="Colonies">⌂ ' + c.colonies + '</span></div>' +
-          '<div class="pc-vp">tokens ' + sc.tokens + (sc.mobile ? ' <span data-tip="Mobile Factories not on a Claim (the big cube included) count as Factory cubes for token VP but give no stock VP (1E2)">(incl. ' + sc.mobile + ' Mobile Factor' + (sc.mobile === 1 ? 'y' : 'ies') + ')</span>' : '') + ' · stock ' + sc.stock + (sc.elevator ? ' <span data-tip="Space Elevators double the stock price of the Factories they connect: +' + sc.elevator + ' VP of this stock value">(incl. +' + sc.elevator + ' 🗼)</span>' : '') + ' · colonies +' + sc.colonyBonus + ' · glory ' + sc.glory + ' · heroism ' + sc.heroism + '</div>' +
+          '<div class="pc-vp">tokens ' + sc.tokens + (sc.mobile ? ' <span data-tip="Mobile Factories not on a Claim (the big cube included) count as Factory cubes for token VP but give no stock VP (1E2)">(incl. ' + sc.mobile + ' Mobile Factor' + (sc.mobile === 1 ? 'y' : 'ies') + ')</span>' : '') + ' · stock ' + sc.stock + (sc.elevator ? ' <span data-tip="Space Elevators double the stock price of the Factories they connect: +' + sc.elevator + ' VP of this stock value">(incl. +' + sc.elevator + ' 🗼)</span>' : '') + ' · colonies +' + sc.colonyBonus + (sc.bernal ? ' · Bernals +' + sc.bernal : '') + ' · glory ' + sc.glory + ' · heroism ' + sc.heroism + '</div>' +
           '<div class="pc-stacks">' + ['rocket', 'out1', 'out2', 'freighter', 'kalpana', 'stanford'].filter(k => p.stacks[k]).map(k =>
             '<a data-act="goto" data-fk="' + p.idx + ':' + k + '" data-node="' + p.stacks[k].node + '">' + S.STACK_NAME[k] + ': ' + esc(MAP.name(p.stacks[k].node)) + '</a>').join('') + '</div>' +
           '<div class="btn-row"><button class="btn xs" data-act="mat-player" data-p="' + pi + '">Playmat</button>' +

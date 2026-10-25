@@ -43,6 +43,8 @@
     boostFactor: () => V().boostFactor || 1,
     /** Module 2 (2A5): the current player's Bernal Stacks with whether each can anchor now - { key, node, place, ok, reason, home, decommission, dirtsides: [{ site, name, water, owner }] }. */
     anchorOptions: () => V().anchorOptions || [],
+    /** Module 2 (2B4): the ability line of each of the current player's Bernals - { bernal, card, name, text, side, active, why }. */
+    bernalAbilities: () => V().bernalAbilities || [],
     /** Module 2 (2A7f): stacks on a Dirtside Site that could ascend - { bernal, site, place, stack, cards, fts }. */
     ascentOptions: () => V().ascentOptions || [],
     /** Module 2 (2B): every Dirtside Factory of every Anchored Bernal - { site, pi, key }. */

@@ -98,9 +98,32 @@ public final class Promotion {
             String why = colonyKind(dome, map().node(node));
             if (why != null) return new Where(why, site.claim);
         }
-        // MODULE 2 HOOK (Lab, 1A5b / 2A3): a Promoted and Anchored Bernal is a Lab where Colonist,
-        // Freighter and GW cards promote regardless of their dome type. Return new Where("Lab", owner) here.
         return null;
+    }
+
+    /** 2A3b: a Bernal promotes while Anchored Adjacent to a Colony of its dome type (the Colony of a Site next to it, whoever owns it); own Colonies first. */
+    private static Where bernalWhere(GameState g, String node, CardDb.Dome dome, int me) {
+        Where other = null;
+        for (String id : map().adjacentSites(node)) {
+            Site st = g.sites.get(id);
+            if (st == null || !st.colony || st.claim == null) continue;
+            String why = colonyKind(dome, map().node(id));
+            if (why == null) continue;
+            if (st.claim == me) return new Where(why, me);
+            if (other == null) other = new Where(why, st.claim);
+        }
+        return other;
+    }
+
+    /** 2A3c: a Promoted and Anchored Bernal is a Lab - a valid promotion place for every Colonist, Freighter and GW card in its stack or at its Space. */
+    public static boolean labAt(Player p, String node) {
+        for (String k : BernalStack.KEYS) {
+            Stack s = p.stacks.get(k);
+            if (!BernalStack.isAnchored(s) || !s.node.equals(node)) continue;
+            int bi = BernalStack.indexOfCard(s.cards);
+            if (bi >= 0 && "p".equals(s.cards.get(bi).side)) return true;
+        }
+        return false;
     }
 
     /** Every unpromoted card of the current player that can promote where its stack stands (the Promotion Operation, 1A5). */
@@ -113,9 +136,15 @@ public final class Promotion {
             if (s == null || key.equals("leo")) continue;
             String node = StateOps.stackNode(p, key);
             for (int i = 0; i < s.cards.size(); i++) {
-                CardDb.Dome dome = domeOf(s.cards.get(i));
-                if (dome == null) continue;
-                Where w = where(g, node, dome);
+                CardInst card = s.cards.get(i);
+                Where w = null;
+                if (BernalStack.isKey(key) && BernalStack.isBernalCard(card) && !"p".equals(card.side) && BernalStack.isAnchored(s)) w = bernalWhere(g, node, Cards.stats(card).dome, p.idx);
+                else {
+                    CardDb.Dome dome = domeOf(card);
+                    if (dome == null) continue;
+                    w = where(g, node, dome);
+                    if (w == null && labAt(p, node)) w = new Where("Lab", p.idx); // 2A3c
+                }
                 if (w == null) continue;
                 Opt o = new Opt();
                 o.key = key;
@@ -166,7 +195,9 @@ public final class Promotion {
         dropEnginesOf(s, c.uid);
         if (o.key.equals("rocket")) StateOps.syncRocketDry(p); // the Purple-Side has its own Mass
         CardStats to = Cards.stats(c);
-        Dice.log(g, p.name + " promotes " + from + " to its Purple-Side " + to.name + " (" + to.kind + ") at the " + o.why + " on " + map().name(o.node) + " (1A5).", null, "good");
+        boolean bernal = BernalStack.isBernalCard(c);
+        Dice.log(g, p.name + " promotes " + from + " to its Purple-Side " + to.name + " (" + to.kind + ") at the " + o.why + " on " + map().name(o.node) + (bernal ? " (2A3b: it is a Lab now and supports 2 Colonists)" : " (1A5)") + ".", null, "good");
+        StateOps.cleanupStacks(g, p); // exomigration for a promoted Bernal' 2nd Colonist, ability sync
     }
 
     /** A built engine that uses the card (as thruster or as a chosen support) is dropped: the Purple-Side has other requirements (J1c). */

@@ -86,8 +86,20 @@
 
     player(G, i) { return G.players[i == null ? G.current : i]; },
     color(p) { return HF_RULES.playerColors[p.color]; },
+    /** Where the FTs of stack `key` are: the Aquas (the "leo" stack) live in the Bank - the Home Bernal's Space while one is anchored, not in LEO (2B3a). */
+    ftNode(p, key) { return key === 'leo' ? S.bankNode(p) : S.stackNode(p, key); },
+
+    /** Module 2 (2B4): the keys of the Bernal abilities that work for player pi now (from the server's view). */
+    abilityKeys(pi) { return (((HF.app && HF.app.V) || {}).abilityKeys || [])[pi] || []; },
+
+    /** May the player hold 4+ Hand cards in auctions: Skunkworks, unless an opponent's Pharmaceutics Lab imposes the academia limit on all (2B4g). */
+    academiaExempt(G, p) {
+      return S.privilegeActive(G, p, 'skunkworks') && !G.players.some(q => q !== p && S.abilityKeys(q.idx).includes('academiaLimit'));
+    },
+
     privilegeActive(G, p, key) {
       if (G.anarchy) return key === 'felonious';
+      if (S.hasModule(G, 'm2') && (key === 'powersat' || key === 'skunkworks') && S.abilityKeys(p.idx).includes(key)) return true; // Collimator / Pharmaceutics Bernal
       if (S.hasModule(G, 'm2') && !S.homeKey(p)) return false; // Module 2 (2A7a, 2B3b): locked until a Home Bernal is anchored
       return p.privilege === key;
     },

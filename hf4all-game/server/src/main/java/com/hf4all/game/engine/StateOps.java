@@ -187,6 +187,8 @@ public final class StateOps {
             // Module 2 (2C4): Eugenic Pilgrims keep the faction privilege in Anarchy (the Home Bernal still unlocks it).
             return hasModule(g, "m2") && BernalStack.hasHome(p) && Colonists.has(g, p, "anarchyKeep") && listed(g, p, key);
         }
+        // Module 2 (2B4): a Collimator / Pharmaceutics Bernal gives the Powersat / Skunkworks privilege.
+        if (hasModule(g, "m2") && (key.equals("powersat") && BernalAbilities.has(g, p, "powersat") || key.equals("skunkworks") && BernalAbilities.has(g, p, "skunkworks"))) return true;
         // Module 2 (2A7a, 2B3b): the privilege listed on the Crew is locked until the player has a Home Bernal anchored.
         if (hasModule(g, "m2") && !BernalStack.hasHome(p)) return false;
         return listed(g, p, key);
@@ -331,6 +333,7 @@ public final class StateOps {
         if (hasModule(g, "m2")) {
             BernalStack.checkDirtsides(g); // 2B6f: a Bernal that lost all its Dirtsides is unanchored
             Colonists.refill(g, p);        // 2A6: exomigration when fewer Colonists than the Anchored Bernals allow
+            BernalAbilities.sync(g);       // 2B4: derived effects of the Bernal abilities (Crew reactor, rad-hard, 1st Player)
         }
     }
 
@@ -375,6 +378,11 @@ public final class StateOps {
             }
         }
         return null;
+    }
+
+    /** I2a: may the player hold 4+ Hand cards in auctions: the Skunkworks privilege, unless an opponent's Pharmaceutics Lab imposes the limit on all (2B4g). */
+    public static boolean academiaExempt(GameState g, Player p) {
+        return privilegeActive(g, p, "skunkworks") && !BernalAbilities.hasOpponent(g, p, "academiaLimit");
     }
 
     public static boolean canFelony(GameState g, Player p) { return privilegeActive(g, p, "felonious") || Colonists.has(g, p, "felonyAlways"); }

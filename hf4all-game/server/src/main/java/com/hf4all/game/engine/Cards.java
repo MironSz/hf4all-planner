@@ -86,6 +86,11 @@ public final class Cards {
             c.faction = cs.faction;
             c.mass = cs.mass;
             c.rad = cs.rad;
+            if (inst.radMin != null && c.radOr0() < inst.radMin) c.rad = inst.radMin; // Cancer Lab (2B4b)
+            if (inst.onboard != null) { // Antimatter Factory / Lab (2B4a, 2C3): an On-Board reactor
+                c.prov = new CardDb.Prov();
+                c.prov.reactor = "any".equals(inst.onboard) ? List.of("stationary", "burst", "exotic") : List.of("exotic");
+            }
             c.thrust = cs.thrust;
             c.isru = cs.isru;
             c.human = true;
@@ -99,6 +104,7 @@ public final class Cards {
             return c;
         }
         CardStats s = sideStats(inst.id, inst.side);
+        if (inst.radMin != null && s.radOr0() < inst.radMin) s.rad = inst.radMin; // Cancer Lab: Human Colonists (2B4b)
         if ("radiator".equals(s.deck)) s.orient = inst.isLight() ? "light" : "heavy";
         if ("radiator".equals(s.deck) && inst.isLight() && s.light != null) {
             s.mass = s.light.mass;

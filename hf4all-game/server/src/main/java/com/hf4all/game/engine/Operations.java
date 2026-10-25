@@ -115,7 +115,7 @@ public final class Operations {
     /** The academia hand limit (I2a): may player {@code pi} take part in a research auction at all? */
     public static boolean canBid(GameState g, int pi) {
         Player p = g.players.get(pi);
-        return p.hand.size() < 4 || StateOps.privilegeActive(g, p, "skunkworks");
+        return p.hand.size() < 4 || StateOps.academiaExempt(g, p);
     }
 
     /** May player {@code pi} initiate or bid in a research auction for a card of {@code deck} (I2a, 1A4)? */
@@ -416,7 +416,9 @@ public final class Operations {
         if (toHome) for (BoostItem it : items) check(it.handIdx >= 0 && it.handIdx < p.hand.size() && !"bernal".equals(cards().deckOf(p.hand.get(it.handIdx))),
                 "A Bernal card is boosted to LEO, or constructed at the Home Bernal for " + BernalStack.BUILD_COST + " Aquas (2A7c).");
         Stack dest = toHome ? p.stacks.get(homeKey) : p.stacks.leo;
-        int cost = boostCost(g, items) * (toHome ? BernalStack.HOME_BOOST_FACTOR : 1) * boostFactor(g, p);
+        // Lofstrom Loop (Home) / GEO Elevator (Home, in GEO) boost to the Home Bernal without doubling (2B4f, 2B4i).
+        boolean noDouble = BernalAbilities.has(g, p, "homeBoost") || BernalAbilities.has(g, p, "geoBoost");
+        int cost = boostCost(g, items) * (toHome && !noDouble ? BernalStack.HOME_BOOST_FACTOR : 1) * boostFactor(g, p);
         check(p.aquas >= cost, "Boosting costs " + cost + " Aquas; you have " + p.aquas + ".");
         p.aquas -= cost;
         List<String> names = new ArrayList<>();

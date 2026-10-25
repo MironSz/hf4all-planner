@@ -16,6 +16,10 @@ public final class CardInst {
     public String glory;
     /** Declared non-operational (J). */
     public Boolean nonOp;
+    /** Module 2 (2B4a): the On-Board Nuclear reactor the Antimatter Factory / Lab gives the Crew ("x" or "any"); derived by BernalAbilities.sync, null otherwise. */
+    public String onboard;
+    /** Module 2 (2B4b): the minimum Rad-hardness (the Cancer Lab's 7) of a Crew / Human Colonist; derived, null otherwise. */
+    public Integer radMin;
 
     public CardInst() {}
 

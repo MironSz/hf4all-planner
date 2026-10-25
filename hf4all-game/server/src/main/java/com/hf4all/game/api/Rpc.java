@@ -62,6 +62,7 @@ public final class Rpc {
             JsonObject j = e.getAsJsonObject();
             o.push = Args.truthy(j.get("push"));
             o.chain = Args.intMap(j.get("chain"));
+            o.beltSkip = Args.truthy(j.get("beltSkip"));
         }
         return o;
     }
@@ -143,7 +144,7 @@ public final class Rpc {
             return null;
         });
         cmd("ops.boost", (g, a) -> { Operations.boost(g, boostItems(a.arr(0)), a.str(1), a.bool(2)); return null; });
-        cmd("ops.anchor", (g, a) -> { BernalStack.anchor(g, a.str(0), planOpts(a.get(1)).push, a.bool(2)); return null; });
+        cmd("ops.anchor", (g, a) -> { BernalStack.anchor(g, a.str(0), planOpts(a.get(1)).push, a.bool(2), a.bool(3)); return null; });
         cmd("ops.dirtsideAscent", (g, a) -> { BernalStack.ascend(g, a.str(0), a.str(1), a.has(2) ? a.intList(2) : null, a.integer(3, 0), a.integer(4, 0)); return null; });
         cmd("actions.unanchor", (g, a) -> { BernalStack.unanchor(g, a.str(0), a.integer(1, 0), a.has(2) ? a.intList(2) : null); return null; });
         cmd("ops.homestead", (g, a) -> { Colonists.homestead(g, a.str(0), a.integer(1, -1), a.str(2), a.integer(3, -1)); return null; });

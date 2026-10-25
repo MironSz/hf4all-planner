@@ -54,6 +54,10 @@ public final class MoveState {
      * Rocket moves serialize as before. See {@code Movement.craftKey}.
      */
     public String craft;
+    /** Module 2 (2B4j): a Tourism Cycler forgoes this move's Belt Rolls in the Earth-zone Radiation Belts; null otherwise. */
+    public Boolean beltSkip;
+    /** Module 2 (2B4f, 2B4i): this move began with a factory-assisted liftoff of a player whose Lofstrom / GEO Lab treats lander burns as normal Burn Spaces; null otherwise. */
+    public Boolean assisted;
     /**
      * The net-thrust gain of this move's afterburn (1C2: a GW/TW thruster's "+X"); set only when
      * it differs from the MW afterburn's +1, so Rocket MW moves serialize as before.
@@ -89,6 +93,8 @@ public final class MoveState {
         m.oberth = oberth;
         m.belts = new ArrayList<>(belts);
         m.magSail = magSail;
+        m.beltSkip = beltSkip;
+        m.assisted = assisted;
         m.sail = sail;
         m.weightClass = weightClass;
         m.landed = landed;

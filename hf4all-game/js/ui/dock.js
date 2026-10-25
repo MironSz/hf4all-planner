@@ -176,6 +176,7 @@
           '<div class="ds-row"><b class="wc wc-' + wc.name.toLowerCase() + '">' + wc.name + ' ' + (wc.mod > 0 ? '+' : '') + wc.mod + '</b><span class="ds-fuel"><b>' + FS.fuelSteps(fuel) + '</b> steps ' + (FS.fuelSteps(fuel) ? 'dirt' : '') + '</span></div>' +
           '<div class="thumbs">' + b.cards.map((c, i) => { const st = HF.cards.statusAt(p.idx, k, i); return UI.cardThumb(c, { drag: act, status: st, statusOk: st === 'Operational', attrs: 'data-d="card" data-p="' + p.idx + '" data-key="' + k + '" data-i="' + i + '"' }); }).join('') +
           UI.ftChip(p.idx, k, b.fts, act) + '</div>' +
+          UI.bernalAbilityLine(k) +
           '<div class="ds-btns">' + (moving ? (thisMoving ? '<div class="ds-move">Moving: net <b>' + G.move.net + '</b> · burns <b>' + G.move.burnsUsed + '</b>/' + G.move.burnLimit + '</div>' : '')
             : bmoved ? '<span class="state done">✓ moved</span>'
             : used ? '<span class="muted small" data-tip="Only one Bernal Stack may be used per Turn (2B2d)">other Bernal used</span>'
@@ -194,7 +195,7 @@
           ' <span class="muted">here' + (fl ? ' · <b data-tip="Load-limit: the Mass carried besides the Freighter card, FTs included">Load ' + fl.used + '/' + fl.limit + '</b>' +
             (fl.factoryOnly ? ' · <span data-tip="Cards can be added only at a Factory; taking them out is allowed anywhere">Factory loading only</span>' : '') : '') + '</span></div><div class="thumbs">' +
           s.cards.map((c, i) => { const st = HF.cards.statusAt(p.idx, k, i); return UI.cardThumb(c, { drag: act, status: st, statusOk: st === 'Operational', attrs: 'data-d="card" data-p="' + p.idx + '" data-key="' + k + '" data-i="' + i + '"' }); }).join('') +
-          UI.ftChip(p.idx, k, S.stackFts(p, k), act) + UI.ftChip(p.idx, k, S.stackIsoFts(p, k), act, 'isotope') +
+          UI.ftChip(p.idx, k, k === 'leo' && S.homeKey(p) ? 0 : S.stackFts(p, k), act) + UI.ftChip(p.idx, k, S.stackIsoFts(p, k), act, 'isotope') +
           (s.cards.length || S.stackFts(p, k) || S.stackIsoFts(p, k) ? '' : '<span class="muted small">empty</span>') + '</div></section>';
       }
       // Free Outpost slots as drop targets (new Outpost on this Space)
@@ -211,7 +212,7 @@
       if (free.length && act) h += '<section class="dock-new dnd-zone" data-key="' + free[0] + '" data-new="1" data-tip="Drop cards or FTs here to leave them in a new ' + S.STACK_NAME[free[0]] + ' on this Space"><span>＋</span>New outpost</section>';
       // Hand
       h += '<section class="dock-hand" data-d="hand" data-tip="Hand cards (open information). Click to open the Hand tab.">' +
-        '<div class="dk-h">Hand <span class="muted">' + p.hand.length + (p.hand.length >= 4 && !S.privilegeActive(G, p, 'skunkworks') ? ' · auction-locked' : '') + '</span></div><div class="fan">' +
+        '<div class="dk-h">Hand <span class="muted">' + p.hand.length + (p.hand.length >= 4 && !S.academiaExempt(G, p) ? ' · auction-locked' : '') + '</span></div><div class="fan">' +
         p.hand.slice(0, 8).map((id, i) => {
           const s = HF.cards.front(id);
           const art = UI.artSrc(s);
@@ -236,13 +237,14 @@
       const ds = HF.ops.dirtsides().filter(d => d.pi === p.idx && d.key === k);
       const V = HF.app.V || {};
       const build = ((V.free || {}).buildBernal || {});
-      return '<section class="dock-bernal anch dnd-zone" data-key="' + k + '"><div class="dk-h">' + UI.bernal(k, S.color(p), 20) + ' ' + S.STACK_NAME[k] + ' <b class="good">⚓ Anchored</b> ' +
+      return '<section class="dock-bernal anch dnd-zone" data-key="' + k + '"><div class="dk-h">' + UI.bernal(k, S.color(p), 20) + ' ' + S.STACK_NAME[k] + ' <b class="good">⚓ Anchored</b>' + UI.labBadge(b) + ' ' +
         '<span class="muted">at <a data-d="goto" data-fk="' + p.idx + ':' + k + '" data-node="' + b.node + '">' + esc(MAP.name(b.node)) + '</a> · mass ' + S.cargoMass(p, k) + '</span>' +
         (b.glitch ? ' <span class="glitch">GLITCH</span>' : '') + '</div>' +
         '<div class="small">' + (home ? '<b class="bank-note">Home Bernal = your Bank</b>: Aquas and Crew are stored here, +1 Aqua each Turn, privilege unlocked' :
           'Dirtsides: ' + (ds.length ? ds.map(d => '<a data-d="goto" data-node="' + d.site + '">' + esc(MAP.name(d.site)) + '</a> (💧' + MAP.node(d.site).water + ')').join(', ') : '<span class="bad">none</span>')) + '</div>' +
         '<div class="thumbs">' + b.cards.map((c, i) => { const st = HF.cards.statusAt(p.idx, k, i); return UI.cardThumb(c, { drag: act, status: st, statusOk: st === 'Operational', attrs: 'data-d="card" data-p="' + p.idx + '" data-key="' + k + '" data-i="' + i + '"' }); }).join('') +
-        UI.ftChip(p.idx, k, b.fts, act) + UI.ftChip(p.idx, k, b.isoFts, act, 'isotope') + '</div>' +
+        UI.ftChip(p.idx, k, b.fts, act) + UI.ftChip(p.idx, k, b.isoFts, act, 'isotope') + (home ? UI.ftChip(p.idx, 'leo', p.aquas, act) : '') + '</div>' +
+        UI.bernalAbilityLine(k) +
         '<div class="ds-btns">' + (moving ? '' : '<button class="btn xs" data-d="unanchor" data-key="' + k + '" data-tip="Free action: take the dome off so this Bernal can move again (a Home Bernal loses the Bank and all Home benefits)">Unanchor…</button>' +
           (home && build.ok ? '<button class="btn xs" data-d="build-bernal" data-tip="Move a Bernal card from your Hand into a new Bernal Stack here for 10 Aquas">🛠 Construct Bernal (10)</button>' : '')) + '</div></section>';
     },
@@ -345,11 +347,11 @@
         return k === 'discard';
       }
       if (k === 'discard' || k === 'sell') return false;
-      const from = S.stackNode(p, src.key);
+      const from = src.ft ? S.ftNode(p, src.key) : S.stackNode(p, src.key); // Aquas are in the Bank at the Home Bernal (2B3a)
       if (k === 'hand') return !src.ft && !p.stacks[src.key].cards[src.i].crew;
       if (z.dataset.only === 'ft' && !src.ft) return false;
       if (src.ft && src.grade === 'isotope' && k === 'leo') return false; // gold FTs are not Aquas
-      if (z.dataset.fuel && src.ft && S.isFueled(k) && p.stacks[k] && S.stackNode(p, k) === from) return true;
+      if (z.dataset.fuel && src.ft && S.isFueled(k) && p.stacks[k] && S.ftNode(p, k) === from) return true;
       if (S.isBernal(k) && !p.stacks[k]) { // only a Bernal card creates a Bernal Stack (2B1)
         const c = !src.ft && p.stacks[src.key].cards[src.i];
         if (!c || c.crew || HF.cards.deckOf(c.id) !== 'bernal') return false;
@@ -358,8 +360,8 @@
         const c = !src.ft && p.stacks[src.key].cards[src.i];
         if (!c || c.crew || HF.cards.deckOf(c.id) !== 'freighter') return false;
       }
-      const to = p.stacks[k] ? S.stackNode(p, k) : from;
-      return k !== src.key && to === from && !(k === 'leo' && from !== MAP.LEO);
+      const to = p.stacks[k] ? (src.ft ? S.ftNode(p, k) : S.stackNode(p, k)) : from;
+      return k !== src.key && to === from && !(k === 'leo' && from !== (src.ft ? S.bankNode(p) : MAP.LEO));
     },
 
     /** Highlight drop zones: colocated stacks, empty slots, and the hand targets. */

@@ -1024,3 +1024,8 @@ body.gfx i.iso { background: url("../assets/gfx/isotope-bead.png") center / 118%
 .prof-badge.prof-miner { background: #f2c230; } .prof-badge.prof-prospector { background: #7fd6ff; } .prof-badge.prof-industrialist { background: #ff9b6b; } .prof-badge.prof-engineer { background: #9be08a; }
 .prof-badge.robot { border-style: dashed; } .prof-badge.promoted { box-shadow: 0 0 0 2px #b47cff; }
 .thumb .prof-badge, .pc .prof-badge { top: auto; bottom: 3px; left: 3px; }
+
+/* Module 2: Bernal ability lines and the Lab badge */
+.ab-line { font-size: 11.5px; line-height: 1.35; margin: 3px 0; max-width: 330px; }
+.ab-line.on { color: #9be08a; } .ab-line.off { color: #c9d6ee; opacity: .75; } .ab-line.mod0 { color: #8c96ad; opacity: .6; font-style: italic; }
+.lab-badge { background: #b47cff; color: #111; border-radius: 4px; padding: 0 5px; font-size: 10.5px; letter-spacing: .06em; }

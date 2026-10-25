@@ -154,7 +154,7 @@ public final class Events {
             g.lastEvent = new GameState.EventInfo(v, "Anarchy", "Until the cube leaves season blue all players are Felonious and lose their privileges.");
         } else if (season.equals("yellow")) {
             List<Integer> queue = new ArrayList<>();
-            for (int pi : order) if (!g.players.get(pi).hand.isEmpty()) queue.add(pi);
+            for (int pi : order) if (!g.players.get(pi).hand.isEmpty() && !BernalAbilities.has(g, g.players.get(pi), "budgetImmune")) queue.add(pi); // Cancer Hospital: immune (2B4b)
             Dice.log(g, "Event: Budget Cuts - each player discards a Hand card.", null, "event");
             g.lastEvent = new GameState.EventInfo(v, "Budget Cuts", "Each player discards a Hand card of their choice.");
             if (!queue.isEmpty()) g.pending = Pending.budgetCuts(queue);
@@ -328,7 +328,9 @@ public final class Events {
         int mobile = MobileFactory.tokenCubes(g, p);
         if (mobile > 0) b.mobile = mobile;
         b.tokens = b.claims + b.factories + b.colonies + b.rocket + mobile;
-        b.total = b.tokens + b.stock + b.colonyBonus + b.glory + b.heroism;
+        int abilityVp = BernalAbilities.bonusVp(g, p); // 2B4: +2 VP per Dirtside, +1 per Colony dome
+        if (abilityVp > 0) b.bernal = abilityVp;
+        b.total = b.tokens + b.stock + b.colonyBonus + b.glory + b.heroism + abilityVp;
         return b;
     }
 

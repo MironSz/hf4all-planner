@@ -123,6 +123,22 @@
     return '<g class="bernal-dome' + (home ? ' home' : '') + '"><path d="M-34,2 A34,34 0 0 1 34,2 Z" /><path class="hl" d="M-24,-8 A26,26 0 0 1 -6,-26" fill="none"/></g>';
   };
 
+  /** Module 2 (2B4): the ability line of the Bernal in stack `key` of the current player - the printed text, active or not (and why not). */
+  UI.bernalAbilityLine = function (key) {
+    const l = ((HF.ops && HF.ops.bernalAbilities && HF.ops.bernalAbilities()) || []).find(x => x.bernal === key);
+    if (!l) return '';
+    const mod0 = /Module 0/.test(l.why || '');
+    return '<div class="ab-line ' + (l.active ? 'on' : mod0 ? 'mod0' : 'off') + '" data-tip="' + HF.escape(l.active ? 'Ability active' : 'Inactive: ' + (l.why || '')) + '">' +
+      (l.active ? '✔' : '○') + ' <b>' + HF.escape(l.name) + '</b>: ' + HF.escape(l.text || '') + (l.active ? '' : ' <span class="muted">(' + HF.escape(l.why || '') + ')</span>') + '</div>';
+  };
+
+  /** Module 2 (2A3c): the Lab badge of a Promoted Anchored Bernal (a valid promotion place for Colonist, Freighter and GW cards). */
+  UI.labBadge = function (st) {
+    if (!st || st.anchored == null) return '';
+    const b = st.cards.find(c => !c.crew && HF.cards.deckOf(c.id) === 'bernal');
+    return b && b.side === 'p' ? ' <b class="lab-badge" data-tip="Promoted and Anchored: a Lab - Colonist (and, with Module 1, Freighter and GW) cards promote here wherever their dome points (2A3c)">LAB</b>' : '';
+  };
+
   /** The dome as a small inline <svg>. */
   UI.domeSvg = function (home) {
     return '<svg class="bernal-svg" viewBox="-38 -38 76 44" height="16" width="28" aria-hidden="true">' + UI.domeInner(home) + '</svg>';

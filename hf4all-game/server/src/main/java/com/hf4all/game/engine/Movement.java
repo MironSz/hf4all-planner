@@ -150,6 +150,8 @@ public final class Movement {
     public static final class PlanOpts {
         public boolean push;
         public Map<String, Integer> chain;
+        /** Module 2 (2B4j): a Tourism Cycler owner designates this Spacecraft to forgo Belt Rolls in the Earth-zone Radiation Belts (the owner's permission if it is not the mover's own). */
+        public boolean beltSkip;
     }
 
     /* Where the game and the planner apply a movement rule differently (planner.rules.MoveRules):
@@ -280,6 +282,10 @@ public final class Movement {
             else { solarMod = sm; res.parts.add(new Part("Solar power (" + rules().zone(zone).name() + " zone)", sm)); }
         }
         int extra = 0;
+        if (solar) { // Solar Cell Factory (2B4h): +1 / +2 net thrust for Spacecraft that use Solar-Power
+            int sc = BernalAbilities.solarThrust(g, p);
+            if (sc > 0) { res.parts.add(new Part("Solar Cell Factory Bernal", sc)); extra += sc; }
+        }
         if (pushed) {
             res.parts.add(new Part("Beamed power push (Powersat)", 1));
             extra += 1;
@@ -302,7 +308,7 @@ public final class Movement {
         res.gradeOk = FuelTrack.gradeOk(t.g, tank.grade) || res.fuelCons == 0;
         res.burnLimit = MoveRules.burnLimit(res.net);
         res.coastOnly = res.net < 1;
-        res.pivots = t.pivots != null ? t.pivots : 0;
+        res.pivots = (t.pivots != null ? t.pivots : 0) + (pushed && BernalAbilities.has(g, p, "powersatPivot") ? 1 : 0); // Collimator Lab (2B4d): a push also gives a Bonus Pivot
         // The activated thruster as the planner's engine model.
         try {
             Fraction perBurn = Fractions.of(res.fuelCons);
@@ -508,6 +514,10 @@ public final class Movement {
         MoveState m = new MoveState();
         if (!ck.equals(ROCKET)) m.craft = ck; // stays null for the Rocket
         if (BernalStack.isKey(ck)) g.turn.bernal = ck; // 2B2d: this Bernal Stack is the Turn's one
+        if (opts != null && opts.beltSkip) {
+            check(BernalAbilities.has(g, p, "beltSkip") || BernalAbilities.hasOpponent(g, p, "beltSkip"), "No Tourism Cycler Home Bernal can designate this Spacecraft (2B4j).");
+            m.beltSkip = true;
+        }
         m.thrusterUid = pl.uid;
         for (int j : pl.chain) m.chainUids.add(r.cards.get(j).uid);
         m.name = pl.name;
@@ -882,7 +892,7 @@ public final class Movement {
             if (fr ? frBasis != null : MoveRules.poweredLanding(m.net, X.size)) {
                 o.flags.add(fr ? (isMobile(m) ? "Mobile Factory liftoff (" : "Freighter liftoff (") + frBasis + ")" : "Powered liftoff (thrust " + m.net + " > size " + X.size + ")");
             } else if ((site != null && site.factory) || self) {
-                if (B.land > 0) {
+                if (B.land > 0 && !BernalAbilities.has(g, p, "landerNormal")) { // Lofstrom / GEO Lab (2B4f, 2B4i): lander burns are normal Burn Spaces for factory-assisted liftoffs
                     // High Gravity Limit, except the ACETYLENE ROCKETPLANE: from an Atmospheric Site,
                     // factory-assist may enter one lander burn for water FTs at the Site (H6c).
                     if (!X.atmo) return o.no("factory-assist cannot enter a lander burn (H6c); an acetylene rocketplane needs an Atmospheric Site");
@@ -917,7 +927,7 @@ public final class Movement {
 
         // Entering the Space.
         if (B.t.equals("burn")) {
-            if (!MoveRules.bonusPaysBurn(B.planner)) {
+            if (!MoveRules.bonusPaysBurn(B.planner) && !(Boolean.TRUE.equals(o.factoryLiftoff) && BernalAbilities.has(g, p, "landerNormal") || Boolean.TRUE.equals(m.assisted))) {
                 if (!MoveRules.landerBurnThrustOk(B.planner, m.net, LANDER_BURN_THRUST_GATE)) return o.no("lander burn needs thrust " + B.treq);
                 // No fixed thrust requirement here: the planner's thrustRequired on lander burns
                 // (Size + 1 of the Site below) would also forbid descending to an aerobrake path
@@ -945,7 +955,7 @@ public final class Movement {
             String frBasis = fr ? freighterPowered(m, B.size, frCard) : null;
             if (fr ? frBasis != null : MoveRules.poweredLanding(m.net, B.size)) o.flags.add(fr ? (isMobile(m) ? "Mobile Factory landing (" : "Freighter landing (") + frBasis + ")" : "Powered landing");
             else if (aero) { o.aerobrake = true; o.flags.add("Aerobrake landing"); }
-            else if (site != null && site.factory && X.land == 0 && alive) {
+            else if (site != null && site.factory && (X.land == 0 || BernalAbilities.has(g, p, "landerNormal")) && alive) {
                 o.factoryLanding = true;
                 o.hazardRoll = !(site.colony || StateOps.hasPowersat(g, p));
                 factoryUse(g, p, o, B.id, site, crewAboard(g, p, m));
@@ -970,7 +980,8 @@ public final class Movement {
             }
             if (Boolean.TRUE.equals(o.aeroBurn) && hasSails(g, m)) o.flags.add("Sails burn up!");
         }
-        if (B.t.equals("radhaz")) o.flags.add("Radiation Belt: Belt Roll (1d6 - " + Math.max(0, m.net) + (sea == Season.RED ? " + " + MoveRules.RED_SEASON_BELT_PENALTY + " red" : "") + ")");
+        if (B.t.equals("radhaz") && Boolean.TRUE.equals(m.beltSkip) && "earth".equals(B.z)) o.flags.add("Radiation Belt: no Belt Roll (Tourism Cycler)");
+        else if (B.t.equals("radhaz")) o.flags.add("Radiation Belt: Belt Roll (1d6 - " + Math.max(0, m.net) + (sea == Season.RED ? " + " + MoveRules.RED_SEASON_BELT_PENALTY + " red" : "") + ")");
         boolean flyby = B.t.equals("flyby") || B.t.equals("venus");
         if (flyby && alive) o.flags.add("Flyby: +" + B.fly + " Bonus Burn" + (B.fly > 1 ? "s" : ""));
         if (B.oberth && alive && !m.oberth) o.flags.add("Solar Oberth: +" + MoveRules.oberthBonus(m.base, m.afterburn ? afterburnGain(m) : 0) + " Bonus Burns");
@@ -979,6 +990,7 @@ public final class Movement {
         if (B.land > 0) o.cantStop = true;
 
         MoveState next = m.copy();
+        if (Boolean.TRUE.equals(o.factoryLiftoff) && BernalAbilities.has(g, p, "landerNormal")) next.assisted = true;
         next.bonus = a.bonus;
         next.bonusPivots = a.bonusPivots;
         next.burnsUsed = a.burnsUsed;
@@ -1208,7 +1220,7 @@ public final class Movement {
             if (Actions.hazardRoll(g, p.idx, ck, choices.finao, opt.hazard.equals("aero") ? "aerobrake" : "crash hazard").lost()) { abort(g); return; }
         }
         // Radiation belt (H10).
-        if (B.t.equals("radhaz")) {
+        if (B.t.equals("radhaz") && !(Boolean.TRUE.equals(m.beltSkip) && "earth".equals(B.z))) {
             int roll = Dice.d6(g, "Belt Roll", p.idx);
             // H10: a negative net thrust is not subtracted.
             int sev = MoveRules.beltSeverity(roll, Math.max(0, m.net), plannerSeason(StateOps.season(g)));

@@ -111,7 +111,9 @@
       const V = HF.app.V || {};
       const others = g.players.filter(q => q.idx !== p.idx && (V.powersat || [])[q.idx]);
       const keyOf = e => e.id || ('card' + e.idx);
-      const state = { pick: null, ab: {}, push: false };
+      const state = { pick: null, ab: {}, push: false, belt: S.abilityKeys(p.idx).includes('beltSkip') };
+      const beltOwn = S.abilityKeys(p.idx).includes('beltSkip');
+      const beltOther = g.players.filter(q => q.idx !== p.idx && S.abilityKeys(q.idx).includes('beltSkip'));
       // A negotiated push changes the numbers: those previews are asked from the server.
       const pushed = {};
       const planOf = e => {
@@ -160,7 +162,10 @@
           '<div class="eng-new"><button type="button" class="btn sm" data-build data-tip="Engine builder: a thrust triangle with the supports you choose">🔧 Construct new engine</button>' +
           (unbuilt.length ? '<span class="hint">Not built yet: ' + unbuilt.map(x => esc(x.s.name)).join(', ') + '</span>' : '') + '</div>' +
           (others.length ? '<label class="chk perm"><input type="checkbox" data-push ' + (state.push ? 'checked' : '') + '><span>' + others.map(q => UI.dot(q) + '<b>' + esc(q.name) + '</b>').join(' / ') +
-            ' <b>gives permission</b>: a negotiated push from ' + (others.length > 1 ? 'a' : 'their') + ' Powersat</span></label>' : '');
+            ' <b>gives permission</b>: a negotiated push from ' + (others.length > 1 ? 'a' : 'their') + ' Powersat</span></label>' : '') +
+          // Module 2 (2B4j): a Tourism Cycler Home Bernal designates Spacecraft to forgo the Belt Rolls of the Earth-zone Radiation Belts.
+          (beltOwn ? '<label class="chk"><input type="checkbox" data-belt ' + (state.belt ? 'checked' : '') + '><span>🛰 <b>Tourism Cycler</b>: forgo the Belt Rolls in the Radiation Belts near Earth</span></label>'
+            : beltOther.length ? '<label class="chk perm"><input type="checkbox" data-belt ' + (state.belt ? 'checked' : '') + '><span>' + beltOther.map(q => UI.dot(q) + '<b>' + esc(q.name) + '</b>').join(' / ') + ' <b>designates this Spacecraft</b> (Tourism Cycler): no Belt Rolls near Earth</span></label>' : '');
       };
       UI.modal({
         title: 'Prepare movement' + (ck ? ' · ' + S.STACK_NAME[ck] : ''), wide: true, body: '',
@@ -170,7 +175,7 @@
             if (!e) return UI.toast('Choose an engine that can fire.', 'bad');
             const ab = !!state.ab[state.pick];
             c();
-            act(g2 => (e.simple ? Mv.start(g2, e.idx, ab, { push: state.push }, ck) : Mv.startEngine(g2, e.id, ab, { push: state.push }, ck)), () => UI.board.centerOnPlayer());
+            act(g2 => (e.simple ? Mv.start(g2, e.idx, ab, { push: state.push, beltSkip: state.belt }, ck) : Mv.startEngine(g2, e.id, ab, { push: state.push, beltSkip: state.belt }, ck)), () => UI.board.centerOnPlayer());
           }
         }],
         onMount(r0, close) {
@@ -189,6 +194,7 @@
             if (t.name === 'thr') state.pick = t.value;
             if (t.dataset.ab != null) state.ab[t.dataset.ab] = t.checked;
             if (t.hasAttribute('data-push')) state.push = t.checked;
+            if (t.hasAttribute('data-belt')) state.belt = t.checked;
             const e0 = engines.find(x => keyOf(x) === state.pick);
             if (e0 && !(planOf(e0) && planOf(e0).ok)) state.pick = null;
             draw();
@@ -576,7 +582,7 @@
       // Sources are (stack, colour): blue FTs / Aquas, and gold isotope FTs (Module 1).
       const srcs = [];
       for (const k of S.STACKS) {
-        if (k === tk || !p.stacks[k] || S.stackNode(p, k) !== r.node) continue;
+        if (k === tk || !p.stacks[k] || S.ftNode(p, k) !== r.node) continue; // the Aquas are at the Home Bernal's Space, not in LEO (2B3a)
         if (S.stackFts(p, k) > 0) srcs.push({ k, g: 'water', n: S.stackFts(p, k) });
         if (S.stackIsoFts(p, k) > 0) srcs.push({ k, g: 'isotope', n: S.stackIsoFts(p, k) });
       }
@@ -1051,7 +1057,7 @@
       };
       UI.modal({
         title: '🟣 Promotion' + (free ? ' (Prospector: free action)' : ''), wide: true,
-        body: '<p>As your Operation, flip a Freighter or GW thruster from its Black-Side to its Purple-Side. It must be in one of your stacks on a Site with a <b>Colony</b> of the type its dome icon shows: ' +
+        body: '<p>As your Operation, flip a Freighter, GW thruster or Colonist - or an <b>Anchored Bernal</b> - to its Purple-Side. A card must be in one of your stacks on a Site with a <b>Colony</b> of the type its dome icon shows; a Bernal must be Anchored <b>Adjacent</b> to such a Colony (it then becomes a <b>Lab</b> and supports 2 Colonists). A <b>Lab</b> - a promoted Anchored Bernal - is a promotion place for every Colonist (and Freighter / GW) card in its stack or at its Space: ' +
           'a Site of that spectral type, a Push, Submarine, Astrobiology or Atmospheric Site. The Colony is yours, or an opponent’s with their permission.</p>' +
           opts.map((o, i) => {
             const owner = o.owner != null ? g.players[o.owner] : null;
@@ -1155,6 +1161,7 @@
         let h = '<label class="opt-row' + (o.ok ? '' : ' off') + '"><input type="radio" name="anc" value="' + i + '" ' + (i === first ? 'checked' : '') + (o.ok ? '' : ' disabled') + '> ' +
           UI.bernal(o.key, S.color(p), 22) + ' <b>' + esc(name) + '</b> <span class="muted">(' + S.STACK_NAME[o.key] + ')</span> at <b>' + esc(o.place) + '</b>';
         if (!o.ok) return h + '<div class="why">✖ ' + esc(o.reason) + '</div></label>';
+        if (o.epicHazard) h += '<div class="small warn">⚠ Epic Hazard (2B4): anchoring this Bernal in a Home Orbit rolls a die - on a 1 its generator is decommissioned and the anchoring fails (the Operation is spent). <label class="chk"><input type="checkbox" class="anc-finao" data-i="' + i + '"> pay FINAO (' + A.finaoCost(g, p) + ' Aquas) to skip the roll</label></div>';
         h += '<div class="small">' + (o.home ? '<b class="good">Home Orbit: it becomes your Home Bernal</b> - your Bank (Aquas and Crew move there), your faction privilege unlocks, +1 Aqua profit at the start of every Turn, boost straight to it for double cost, and the Dirtside count is 6 hydration (2B3, 2B5).'
           : '<b>Dirtsides:</b> ' + o.dirtsides.map(d => esc(d.name) + ' (hydration ' + d.water + ', ' + (d.owner == null ? 'no owner' : d.owner === p.idx ? 'yours' : esc(g.players[d.owner].name) + '’s') + ')').join(', ') +
             ' - every Factory Adjacent to it becomes a Dirtside (not Luna’s; a Factory already Dirtside stays with the first Bernal).') + '</div>' +
@@ -1174,7 +1181,8 @@
           if (!x) return UI.toast('No Bernal can anchor now.', 'bad');
           const o = opts[+x.value];
           const push = !!(sel(w, '[data-push]') && sel(w, '[data-push]').checked);
-          c(); act(g2 => O.anchor(g2, o.key, { push }, !!free));
+          const finao = !!(sel(w, '.anc-finao[data-i="' + x.value + '"]') && sel(w, '.anc-finao[data-i="' + x.value + '"]').checked);
+          c(); act(g2 => (finao ? O.anchor(g2, o.key, { push }, !!free, true) : O.anchor(g2, o.key, { push }, !!free)));
         } }]
       });
     },

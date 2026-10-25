@@ -222,15 +222,15 @@
       if (S.isAnchored(s)) { // an Anchored Bernal (2A5): a dome instead of a Fuel Strip
         const home = S.homeKey(p) === k;
         const ds = HF.ops.dirtsides().filter(d => d.pi === p.idx && d.key === k);
-        return '<div class="pm-bfuel-cap"><b class="good">⚓ Anchored</b> ' + UI.domeSvg(home) + ' ' +
+        return '<div class="pm-bfuel-cap"><b class="good">⚓ Anchored</b>' + UI.labBadge(s) + ' ' + UI.domeSvg(home) + ' ' +
           (home ? '<b class="bank-note">Home Bernal: your Bank</b> - ' + p.aquas + ' Aquas, your Crew, +1 Aqua per Turn' :
             'Dirtsides: ' + (ds.length ? ds.map(d => '<a data-pm="goto" data-node="' + d.site + '">' + esc(MAP.name(d.site)) + '</a> (💧' + MAP.node(d.site).water + ')').join(', ') : 'none')) +
           (dnd ? ' <button class="btn xs" data-pm="unanchor" data-key="' + k + '" data-tip="Free action: take the dome off">Unanchor…</button>' : '') + '</div>' +
-          (home ? PM.beads(p, 'leo', p.aquas, false) : '');
+          (home ? PM.beads(p, 'leo', p.aquas, dnd) : '') + (p.idx === G.current ? UI.bernalAbilityLine(k) : '');
       }
       const fuel = s.fuel || FS.create(Math.max(1, S.cargoMass(p, k)));
       const moving = G.move && p.idx === G.current && G.move.craft === k;
-      return '<div class="pm-bfuel ds-gauge' + (dnd ? ' dnd-zone' : '') + '" data-key="' + k + '" data-fuel="1" data-only="ft">' + UI.fuelStrip(fuel, { color: S.color(p), pending: moving ? G.move.spent : 0 }) + '</div>' +
+      return (p.idx === G.current ? UI.bernalAbilityLine(k) : '') + '<div class="pm-bfuel ds-gauge' + (dnd ? ' dnd-zone' : '') + '" data-key="' + k + '" data-fuel="1" data-only="ft">' + UI.fuelStrip(fuel, { color: S.color(p), pending: moving ? G.move.spent : 0 }) + '</div>' +
         '<div class="pm-bfuel-cap">' + UI.fuelSummary(fuel) + (dnd ? ' · <span class="muted">drop FT beads on the strip: dirt Fuel</span>' : '') + '</div>';
     },
 
@@ -288,7 +288,7 @@
         return '<div class="pc hand has-alt' + (dnd ? ' dnd-hand' : '') + '"' + (dnd ? ' draggable="true"' : '') + ' data-pm="hand" data-p="' + p.idx + '" data-hi="' + i + '" style="--deck:' + info.color + '">' +
           PM.faces(s, art) + '</div>';
       }).join('') || '<div class="pm-empty">Empty Hand - win patents in Research Auctions</div>';
-      const locked = p.hand.length >= 4 && !S.privilegeActive(G, p, 'skunkworks');
+      const locked = p.hand.length >= 4 && !S.academiaExempt(G, p);
       return '<section class="pm-slot hand' + (dnd ? ' dnd-zone' : '') + '" data-key="hand" style="--flex:' + g.flex + ';--ov:' + (p.hand.length > 5 ? 0.86 : 0.8) + '">' +
         '<div class="slot-main">' + PM.slotBg('hand', false) + '<div class="slot-body" style="width:' + g.body + ';padding-top:' + g.pad + '">' + body + '</div></div>' +
         '<div class="pm-foot"><span>' + p.hand.length + ' card' + (p.hand.length === 1 ? '' : 's') + (locked ? ' · <span class="warn" data-tip="Academia hand limit">auction-locked</span>' : '') + '</span>' +

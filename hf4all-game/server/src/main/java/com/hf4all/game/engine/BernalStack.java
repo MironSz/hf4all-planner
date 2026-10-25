@@ -304,7 +304,7 @@ public final class BernalStack {
      * HOOK (2B4, abilities part): the Lofstrom Loop and GEO Elevator Bernals need an Epic Hazard Operation (1A6c) to anchor in a Home
      * Orbit, risking the Bernal's support. Not modelled yet: no Bernal needs one.
      */
-    static boolean anchoringHazard(GameState g, Player p, String key) { return false; }
+    static boolean anchoringHazard(GameState g, Player p, String key) { return BernalAbilities.anchoringNeedsEpicHazard(g, p, key); }
 
     /**
      * The Anchoring Operation (2A5): the Operational Bernal in stack {@code key} (it stays where it is) decommissions its support chains and
@@ -314,12 +314,22 @@ public final class BernalStack {
     public static void anchor(GameState g, String key, boolean push) { anchor(g, key, push, false); }
 
     /** {@code free}: an Industrialist Colonist Colocated with the Bernal anchors it as its free action (2C1c); the Operation stays unused. */
-    public static void anchor(GameState g, String key, boolean push, boolean free) {
+    public static void anchor(GameState g, String key, boolean push, boolean free) { anchor(g, key, push, free, false); }
+
+    /**
+     * {@code finao}: pay FINAO instead of the Epic Hazard Roll that anchoring the Lofstrom Loop / GEO Elevator Bernal in a Home Orbit needs (2B4f, 2B4i).
+     * On a 1 the generator that supports the Bernal is decommissioned and the anchoring fails (the Operation is spent).
+     */
+    public static void anchor(GameState g, String key, boolean push, boolean free, boolean finao) {
         if (free) Actions.requireFree(g); else Operations.requireOp(g);
         Player p = g.players.get(g.current);
         check(isKey(key) && p.stacks.get(key) != null, "Pick one of your Bernal Stacks.");
         AnchorOpt o = anchorOpt(g, p, key, push);
         check(o.ok, "Cannot anchor: " + o.reason);
+        if (finao) {
+            check(o.epicHazard, "FINAO only avoids the Epic Hazard Roll of anchoring a Lofstrom Loop or GEO Elevator Bernal in a Home Orbit.");
+            check(p.aquas >= Actions.finaoCost(g, p), "FINAO costs " + Actions.finaoCost(g, p) + " Aquas.");
+        }
         Stack s = p.stacks.get(key);
         if (free) Colonists.useFree(g, p, s.node, "industrialist", "anchoring");
         else Operations.done(g, "anchor");
@@ -334,6 +344,26 @@ public final class BernalStack {
             }
             o = again;
         }
+        if (o.epicHazard) { // 2B4f / 2B4i: the Epic Hazard Operation (1A6c) risks the Bernal's support
+            boolean failed;
+            if (finao) {
+                int cost = Actions.finaoCost(g, p);
+                p.aquas -= cost;
+                failed = false;
+                Dice.log(g, p.name + " pays " + cost + " Aquas for FINAO (Epic Hazard of anchoring).", p.idx, null);
+            } else failed = Dice.d6(g, "Epic Hazard Roll (anchoring the " + figureName(key) + " Bernal)", p.idx) == 1;
+            if (failed) {
+                int gi = -1;
+                for (int i : o.idxs) {
+                    CardStats cs = Cards.stats(s.cards.get(i));
+                    if (cs.prov != null && cs.prov.gen != null && !cs.prov.gen.isEmpty()) { gi = i; break; }
+                }
+                Dice.log(g, "Epic Hazard failed! The anchoring of the " + figureName(key) + " Bernal fails" + (gi >= 0 ? " and its generator " + Cards.stats(s.cards.get(gi)).name + " is decommissioned (2B4)." : "."), p.idx, "bad");
+                if (gi >= 0) Actions.decommission(g, p.idx, key, gi, Actions.Decom.of(true, false, "epic hazard"));
+                StateOps.cleanupStacks(g, p);
+                return;
+            }
+        }
         for (int i = o.idxs.size() - 1; i >= 0; i--) Actions.decommission(g, p.idx, key, o.idxs.get(i), Actions.Decom.of(false, false, "anchoring"));
         s = p.stacks.get(key);
         s.anchored = Operations.newUid(g);
@@ -347,6 +377,7 @@ public final class BernalStack {
             for (Dirtside d : dirtsidesOf(g, p.idx, key)) names.add(map().name(d.site()));
             Dice.log(g, "Dirtsides of the " + figureName(key) + " Bernal: " + String.join(", ", names) + ".", p.idx, null);
         }
+        if (BernalAbilities.buildsGeoElevator(g, p, key)) Dice.log(g, "HOOK: the GEO Elevator Bernal anchored in GEO builds the GEO Space Elevator (1B9e) - part of the shared Modules 1+2 work, not built yet.", p.idx, null);
         Colonists.afterAnchor(g, p);
         StateOps.cleanupStacks(g, p);
     }

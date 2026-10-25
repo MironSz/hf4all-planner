@@ -53,6 +53,8 @@ public final class GameState {
     public List<String> colonists;
     /** Module 2 (2A6b): true once the Colonist queue ran out and the Robots were emancipated: they are Humans for all purposes and never enter a Hand. Null until then (always in a core game). */
     public Boolean emancipated;
+    /** Module 2 (2B4c): the 1st Player before the Climate Control Bernal overrode it (restored when it stops); null otherwise. */
+    public Integer firstBase;
     /** Sunspot event to show once (cleared by the client after display). */
     public EventInfo lastEvent;
     /**

@@ -16,6 +16,8 @@ public final class Score {
     public Integer mobile;
     /** Module 1 (1B9d): the stock VP gained because Space Elevators double the stock price of connected Factories (already in {@code stock}); null when none. */
     public Integer elevator;
+    /** Module 2 (2B4): VP from Bernal abilities (+2 per Dirtside of a promoted Climate Control / Tourism Bernal, +1 per Colony dome of the Cancer Lab); null when none. */
+    public Integer bernal;
     public int tokens;
     public int total;
 }

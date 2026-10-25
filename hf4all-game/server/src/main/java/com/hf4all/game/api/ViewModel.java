@@ -3,6 +3,7 @@ package com.hf4all.game.api;
 import com.hf4all.game.data.GameData;
 import com.hf4all.game.data.GameMap;
 import com.hf4all.game.engine.Actions;
+import com.hf4all.game.engine.BernalAbilities;
 import com.hf4all.game.engine.BernalStack;
 import com.hf4all.game.engine.Colonists;
 import com.hf4all.game.engine.Cards;
@@ -102,6 +103,10 @@ public final class ViewModel {
     /** Module 2 (2B3): the key of the current player's Home Bernal, or null. */
     public String homeBernal;
     /** Module 2 (2C): the Colonists in play and the limit, what a Homesteading could use, and the prospectors / industrialists that still have their free action. */
+    /** Module 2 (2B4): the ability line of each of the current player's Bernals - the printed text, whether it works now and why not. */
+    public List<BernalAbilities.Line> bernalAbilities;
+    /** Module 2 (2B4): per player, the keys of the Bernal abilities that work now (privileges granted, academia limit, ...). */
+    public List<List<String>> abilityKeys;
     public int[] colonistCount;
     public Colonists.HomesteadInfo homestead;
     public List<Integer> colonistFreeUnused;
@@ -202,6 +207,9 @@ public final class ViewModel {
             v.dirtsides = BernalStack.dirtsides(g);
             v.homeBernal = BernalStack.homeKey(p);
             v.colonistCount = new int[] {Colonists.count(p), Colonists.limit(g, p)};
+            v.bernalAbilities = BernalAbilities.lines(g, p);
+            v.abilityKeys = new ArrayList<>();
+            for (Player q : g.players) v.abilityKeys.add(BernalAbilities.activeKeys(g, q));
             v.homestead = Colonists.homesteadInfo(g, p);
             v.boostFactor = Operations.boostFactor(g, p);
             v.colonistFreeUnused = new ArrayList<>();
