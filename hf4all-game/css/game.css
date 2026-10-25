@@ -983,3 +983,12 @@ body.gfx i.iso { background: url("../assets/gfx/isotope-bead.png") center / 118%
 .eb-card[draggable="true"] { cursor: grab; }
 .eb-tag { font-size: 10px; text-align: center; line-height: 1.1; color: var(--muted, #9aa3ad); }
 .eb-card.eligible .eb-tag { color: var(--good); font-weight: 700; }
+
+/* Module 2 cards: profession / Human / Robot badges, the muted Module 0 chip, the Bernal HOME label */
+.badge.prof { background: rgba(63, 167, 196, .25); }
+.badge.human { background: rgba(255, 190, 80, .22); }
+.badge.robot { background: rgba(160, 120, 200, .25); }
+.badge.ideo { background: rgba(255, 255, 255, .06); color: var(--muted, #9aa3ad); opacity: .75; }
+.card-text .home { color: #ffcf6b; letter-spacing: .04em; }
+.side-w .card-text .home { color: #a8620a; }
+.colonist-queue { margin: 2px 0 8px; }

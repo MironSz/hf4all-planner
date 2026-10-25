@@ -46,6 +46,11 @@ public final class GameState {
     public List<TradeLock> tradeLocks;
     /** Module 1 (1B9): the ids ({@code Rules.elevators}) of the Space Elevators built so far; null until the first (always in a core game). */
     public List<String> elevators;
+    /**
+     * Module 2 (2A2b): the Colonist queue - the ids of the Colonist cards in order, top first; shuffled at the start, not auctioned.
+     * Null unless Module 2 is in play (so a core or Module 1 game never carries it). Inspiration moves its top card to the bottom.
+     */
+    public List<String> colonists;
     /** Sunspot event to show once (cleared by the client after display). */
     public EventInfo lastEvent;
     /**

@@ -66,6 +66,10 @@ public final class Cards {
         c.dome = s.dome;
         c.freighter = s.freighter;
         c.future = s.future;
+        c.profession = s.profession;
+        c.human = s.human;
+        c.robot = s.robot;
+        c.ideology = s.ideology;
         c.module = d.module;
         c.deck = db().deckOf(id);
         c.cardId = id;

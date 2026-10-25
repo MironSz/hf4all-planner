@@ -57,6 +57,22 @@
     return '<div class="card-dome" data-tip="Promotion: this card can be promoted to its Purple-Side with a colony of this kind">⌂ Promotes at: ' + esc(what) + '</div>';
   };
 
+  /** Module 2 Colonists and Bernals: the Human (triangle) / Robot (cogwheel) icon, the profession and the muted Module 0 Ideology chip. */
+  UI.colonistBadges = function (s) {
+    const out = [];
+    if (s.profession) out.push('<span class="badge prof" data-tip="' + esc(HF.cap(s.profession)) + ' Colonist">' + esc(HF.cap(s.profession)) + '</span>');
+    if (s.robot) out.push('<span class="badge robot" data-tip="Robot Colonist: it can enter a Hand, be sold on the Free Market and ET produced">⚙ Robot</span>');
+    else if (s.human && s.deck === 'colonist') out.push('<span class="badge human" data-tip="Human Colonist: never in a Hand">▲ Human</span>');
+    else if (s.human && s.deck === 'bernal') out.push('<span class="badge human" data-tip="Humans on board">▲ Human</span>');
+    if (s.ideology) out.push('<span class="badge ideo" data-tip="Module 0 Ideology (' + esc(s.ideology) + '): not used in this game">◼ Module 0</span>');
+    return out.join('');
+  };
+
+  /** An ability text; a Bernal's "HOME:" label (it works while the Bernal is the player's Home Bernal) is highlighted. */
+  UI.abilityText = function (t) {
+    return esc(t).replace(/^HOME:/, '<b class="home" data-tip="Home Bernal ability: works while this Bernal is your Home Bernal">HOME:</b>');
+  };
+
   UI.provBadge = function (s) {
     const out = [];
     for (const g of (s.prov && s.prov.gen) || []) out.push('<span class="badge prov gen" data-tip="Provides: ' + GEN[g][1] + '">' + GEN[g][0] + '</span>');
@@ -154,11 +170,11 @@
       '<div class="card-name">' + esc(s.name) + '</div>' +
       (isCrew ? '<div class="crew-sub">' + esc(s.engine || '') + ' · clout ' + esc(s.clout) + '</div>' : '') +
       '<div class="card-body">' +
-      '<div class="card-left">' + UI.reqBadges(s.req) + UI.isruBadge(s.isru) + UI.modBadge(s.mod) + UI.freighterBadges(s.freighter) + light + '</div>' +
+      '<div class="card-left">' + UI.colonistBadges(s) + UI.reqBadges(s.req) + UI.isruBadge(s.isru) + UI.modBadge(s.mod) + UI.freighterBadges(s.freighter) + light + '</div>' +
       '<div class="card-right">' + UI.thrustSvg(s.thrust, 58) + (isCrew ? '<div class="humans" data-tip="Humans on board">▲</div>' : '') + '</div>' +
       '</div>' +
       UI.domeLine(s.dome) +
-      (s.text ? '<div class="card-text">' + esc(s.text) + '</div>' : '') +
+      (s.text ? '<div class="card-text">' + UI.abilityText(s.text) + '</div>' : '') +
       (s.future ? '<div class="card-future" data-tip="Futures (1D) are optional quests; this game does not play them">Future (not used): ' + esc(s.future) + '</div>' : '') +
       (isCrew && s.privilege ? '<div class="card-text priv"><b>' + esc(HF_RULES.privileges[s.privilege].name) + ':</b> ' + esc(HF_RULES.privileges[s.privilege].text) + '</div>' : '') +
       '</div>';
@@ -193,7 +209,11 @@
   /** Modal with both sides of a patent card (White and Black; Black and Purple for a Module 1 card). */
   UI.showCard = function (id) {
     const w = HF.cards.front(id), b = HF.cards.back(id);
-    const hint = HF.cards.def(id).module ?
+    const mod = HF.cards.def(id).module;
+    const hint = mod === 'm2' ?
+      '<p class="hint">' + (HF.cards.deckOf(id) === 'bernal' ? 'A Bernal has a White-Side and a Purple-Side. It is researched like a patent and boosted to LEO; a player may own two Bernals.'
+        : 'A Colonist has a ' + (HF.cards.def(id).w ? 'White-Side' : 'Black-Side (a Robot)') + ' and a Purple-Side. Colonists come from the Colonist queue, not from an auction; only Robots can be in a Hand.') + ' Futures are not played in this game.</p>' :
+    mod ?
       '<p class="hint">A Module 1 card has a Black-Side and a Purple-Side (no White-Side). Freighter and GW/TW cards are researched like patents but enter the map only via ET production; ' +
         'a player may own one Freighter and one GW/TW card. Futures are not played in this game.</p>' :
       '<p class="hint">White-Side is built on Earth and boosted to LEO; Black-Side is ET-produced at a Factory of spectral type <b>' + b.spec + '</b>.</p>';

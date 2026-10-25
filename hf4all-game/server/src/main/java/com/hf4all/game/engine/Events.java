@@ -109,6 +109,7 @@ public final class Events {
                 List<String> deck = g.decks.get(d);
                 if (deck != null && !deck.isEmpty()) deck.add(deck.remove(0));
             }
+            if (g.colonists != null && !g.colonists.isEmpty()) g.colonists.add(g.colonists.remove(0)); // Module 2: the Colonist queue too
             Dice.log(g, "Event: Inspiration - the top card of every patent deck goes to the bottom.", null, "event");
             g.lastEvent = new GameState.EventInfo(v, "Inspiration", "The top card of each patent deck was put on the bottom.");
         } else if (v == 3) {
@@ -243,7 +244,7 @@ public final class Events {
         Player p = g.players.get(pd.queue.get(0));
         check(handIdx >= 0 && handIdx < p.hand.size(), "Choose a Hand card.");
         String id = p.hand.remove(handIdx);
-        g.decks.get(GameData.get().cards.deckOf(id)).add(id);
+        StateOps.returnToDeck(g, id);
         Dice.log(g, p.name + " loses " + GameData.get().cards.def(id).front().name + " to budget cuts.", p.idx, null);
         pd.queue.remove(0);
         if (pd.queue.isEmpty()) g.pending = null;

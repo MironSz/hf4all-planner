@@ -75,10 +75,11 @@ public final class Negotiation {
                 RuleError.fail(GameData.get().cards.def(a.hand.get(i)).front().name + " was traded from " + o + "'s Hand and cannot be traded again before " + o + "'s next Turn (N2a).");
             }
         }
-        // 1A4: a player owns at most one Freighter card and one GW/TW card.
-        for (String deck : List.of("freighter", "gw")) {
+        // 1A4: a player owns at most one Freighter card and one GW/TW card; 2A7c: at most two Bernal cards.
+        for (String deck : List.of("freighter", "gw", "bernal")) {
             long given = idxs.stream().filter(i -> deck.equals(GameData.get().cards.deckOf(a.hand.get(i)))).count();
-            check(given == 0 || (given == 1 && !Operations.ownsFrom(b, deck)), b.name + " may own only one " + Operations.limitName(deck) + " card (1A4).");
+            check(given == 0 || Operations.ownedCount(b, deck) + given <= Operations.limitMax(deck),
+                    b.name + " may own only " + (Operations.limitMax(deck) == 1 ? "one " + Operations.limitName(deck) + " card (1A4)" : Operations.limitMax(deck) + " " + Operations.limitName(deck) + " cards (2A7c)") + ".");
         }
         List<String> ids = new ArrayList<>();
         for (int i : idxs) ids.add(0, a.hand.remove(i));

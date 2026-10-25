@@ -708,6 +708,15 @@ price of a Factory at an end counts double in the scoring (`Score.elevator`); an
 doubled stock price of elevator-connected Factories (`Score.elevator`, already inside `stock`); the Futures give nothing. The game ends when the last Seniority Disk goes
 (D2b): after 4 or 5 Sunspot Cycles in a Module 1 game exactly as in core (`Module1ScoringTest`).
 
+### Module 2 - Colonization: the cards
+
+(In progress: the cards and the card rules; Bernal Stacks, Colonists in play and Dirtsides follow.) `data/cards.js` has the deck `bernal` (10 Bernals: White-Side
+`w` + Purple-Side `p`, front = White, researched like patents, boosted like any card) and the list `colonist` (18 Colonists: Humans `w` + `p`, Robots
+`b` + `p`, front = White for a Human and Black for a Robot; fields `profession`, `human` / `robot`, `ideology`, `isru` on Colonists in the header of the file).
+The Colonists are **not** a patent deck: `G.colonists` (null unless Module 2) is a shuffled queue, made after all patent decks, not auctioned and moved by
+Inspiration (top card to the bottom). A player owns at most **two Bernal cards** (Hand and stacks: no research auction for a third, deals that break it are refused);
+a Robot Colonist in a Hand counts for the academia limit and sells on the Free Market for 3 Aquas (it goes to the bottom of the queue); a Human never enters a Hand.
+Art: `tools/extract_cards.py` writes the 56 faces (`assets/cards/M2B170-w.jpg` ...). Tests: `Module2CardsTest`.
 ### Card data
 
 `data/cards.js` holds the real core-game cards and the Module 1 (Terawatt) cards,

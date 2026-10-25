@@ -42,6 +42,18 @@ public final class StateOps {
     }
 
     /** The patent decks of this game: the six core decks, then those of its modules (Module 1: gw, freighter). */
+    /**
+     * A card leaves the Hand for good (sold, discarded, Budget Cuts): a patent card goes to the bottom of its deck, a Colonist
+     * to the bottom of the Colonist queue (2C2b).
+     */
+    public static void returnToDeck(GameState g, String id) {
+        String deck = data().cards.deckOf(id);
+        if (CardDb.COLONIST_DECK.equals(deck)) {
+            if (g.colonists == null) g.colonists = new ArrayList<>();
+            g.colonists.add(id);
+        } else g.decks.get(deck).add(id);
+    }
+
     public static List<String> patentDecks(GameState g) {
         return CardDb.decksFor(g.config == null ? null : g.config.modules);
     }
@@ -71,6 +83,13 @@ public final class StateOps {
             List<String> ids = new ArrayList<>();
             for (CardDb.CardDef c : data().cards.deck(d)) ids.add(c.id);
             g.decks.put(d, Dice.shuffle(g, ids));
+        }
+        // Module 2 (2A2b): the Colonists are not a patent deck but a shuffled queue, made after every patent deck so that the
+        // decks of a core / Module 1 game fall as before.
+        if (hasModule(g, "m2")) {
+            List<String> ids = new ArrayList<>();
+            for (CardDb.CardDef c : data().cards.deck(CardDb.COLONIST_DECK)) ids.add(c.id);
+            g.colonists = Dice.shuffle(g, ids);
         }
         for (int i = 0; i < players.size(); i++) {
             PlayerConfig pc = players.get(i);

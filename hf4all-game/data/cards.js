@@ -3,6 +3,8 @@
  * faces in the official Vassal module (released with permission from ION/SMG), and
  * the 14 Module 1 (Terawatt) cards: decks "gw" (7 GW/TW thrusters) and "freighter"
  * (7 Freighters), listed after the six core decks.
+ * the 28 Module 2 (Colonization) cards: deck "bernal" (10 Bernals, patent cards researched like the others) and
+ * the list "colonist" (18 Colonists: NOT a patent deck, they come from a shuffled queue, 2A2b).
  * Ids are the printed card numbers (CT044F / CT044R -> "CT044"; Module 1: "M1W156").
  *
  * The object below is strict JSON so tools/extract_cards.py can read it.
@@ -25,6 +27,18 @@
  *           factory-assist)
  *   vassal  the card's entry name in the Vassal module (used to find its images)
  *
+ * Module 2 cards (`"module": "m2"`, `images` as above). Bernals and HUMAN Colonists have a White-Side `w` and a Purple-Side `p`;
+ * ROBOT Colonists have a Black-Side `b` and a Purple-Side `p` (their front is `b`). A side of such a card adds to the fields above:
+ *   kind        the title bar: "Bernal", "Miner Colonist", "Prospector Colonist", "Industrialist Colonist", "Engineer Colonist"
+ *   profession  Colonists: "miner" | "prospector" | "industrialist" | "engineer"
+ *   human / robot  Colonists (and Bernals: human): the Human (triangle) or Robot (cogwheel) icon
+ *   ideology    Colonists: the coloured cube of the title bar, for Module 0 ("pale-green cube", "lilac cube"...); display only
+ *   isru        also on Colonists (title bar, top left), with k "raygun+buggy" etc.; prov also holds the title-bar reactor / generator
+ *   dome        the unpromoted side's promotion colony; besides spectral and push: "submarine", "astrobiology", "atmospheric"
+ *   thrust      Bernals 3 > 3 dirt, pushable (the grey drop); a Colonist's triangle; thrust.pivots = Bonus Pivots (ballerina icon)
+ *   ab          Colonists: noAerobrake (can't enter aerobrake hazards), airEater (the pac-man icon); display for now
+ *   text        a Bernal White-Side ability starts with "HOME:" (it works while the Bernal is the player's Home Bernal)
+ *   future      the Futures text (not played); display only
  * Module 1 cards (`"module": "m1"`, decks "gw" and "freighter") have no White-Side: side
  * `b` is the Black-Side and `p` the Purple-Side. Hand and auction show the front side
  * (`w` if the card has one, else `b`). `images` ({b, p}) names the card face files inside
@@ -333,6 +347,94 @@ window.HF_CARDS = {
  {"id": "M1F169", "vassal": "HIIPER Beam Rider", "module": "m1", "images": {"b": "Card-337.jpg", "p": "Card-338.jpg"},
   "b": {"name": "HIIPER Beam Rider", "kind": "Freighter", "mass": 4, "rad": 4, "spec": "V", "dome": {"k": "push"}, "prov": {"gen": ["electric"]}, "freighter": {"load": 4, "pivots": 1}},
   "p": {"name": "Magnetic Mirror Beam Rider", "kind": "Freighter Fleet", "mass": 3, "rad": 6, "prov": {"gen": ["electric"]}, "freighter": {"load": 5, "pivots": 3}, "ab": {"landBelow": 6}, "text": "Can liftoff/land on Sites that are less than size 6 without factory-assist.", "future": "STAR WISP FUTURE: Req = Promoted Freighter (End game) at either neutrino sunlens (6VP) or EM sunlens = 11VP."}}
+],
+"bernal": [
+ {"id": "M2B170", "vassal": "L4 Antimatter Factory", "module": "m2", "images": {"w": "Card-339.jpg", "p": "Card-340.jpg"},
+  "w": {"name": "L4 Antimatter Factory", "kind": "Bernal", "mass": 10, "rad": 9, "req": {"gen": ["electric"], "therms": 2}, "thrust": {"t": 3, "f": 3, "g": "dirt", "push": true}, "human": true, "dome": {"k": "spectral", "spec": "M"}, "text": "HOME: Your Crew has an On-Board Nuclear X reactor."},
+  "p": {"name": "Antimatter Lab", "kind": "Bernal", "mass": 10, "rad": 10, "req": {"gen": ["electric"], "therms": 2}, "thrust": {"t": 3, "f": 3, "g": "dirt", "push": true}, "human": true, "text": "Your Crew has an On-Board Nuclear \"ANY\" reactor."}},
+ {"id": "M2B171", "vassal": "L5s Cancer Hospital", "module": "m2", "images": {"w": "Card-341.jpg", "p": "Card-342.jpg"},
+  "w": {"name": "L5s Cancer Hospital", "kind": "Bernal", "mass": 10, "rad": 6, "req": {"gen": ["electric"]}, "thrust": {"t": 3, "f": 3, "g": "dirt", "push": true}, "human": true, "dome": {"k": "submarine"}, "text": "HOME: You are immune to to budget cuts."},
+  "p": {"name": "Cancer Lab", "kind": "Bernal", "mass": 12, "rad": 7, "req": {"gen": ["electric"]}, "thrust": {"t": 3, "f": 3, "g": "dirt", "push": true}, "human": true, "text": "Gain +1 Token VP for each Colony Dome. Your Crew and Human Colonists have a rad-hard of at least 7."}},
+ {"id": "M2B172", "vassal": "L1 Climate Control Bernal", "module": "m2", "images": {"w": "Card-343.jpg", "p": "Card-344.jpg"},
+  "w": {"name": "L1 Climate Control Bernal", "kind": "Bernal", "mass": 10, "rad": 8, "req": {"gen": ["electric"]}, "thrust": {"t": 3, "f": 3, "g": "dirt", "push": true}, "human": true, "dome": {"k": "atmospheric"}, "text": "HOME: You are always the 1st player, superseding all other claimants."},
+  "p": {"name": "Climate Control Lab", "kind": "Bernal", "mass": 12, "rad": 8, "req": {"gen": ["electric"]}, "thrust": {"t": 3, "f": 3, "g": "dirt", "push": true}, "human": true, "text": "+2 VP per Dirtside for this Bernal."}},
+ {"id": "M2B173", "vassal": "L2 Collimator Bernal", "module": "m2", "images": {"w": "Card-345.jpg", "p": "Card-346.jpg"},
+  "w": {"name": "L2 Collimator Bernal", "kind": "Bernal", "mass": 10, "rad": 8, "req": {"gen": ["electric"]}, "thrust": {"t": 3, "f": 3, "g": "dirt", "push": true}, "human": true, "dome": {"k": "push"}, "text": "HOME: Gain the Powersat faction privilege."},
+  "p": {"name": "Collimator Lab", "kind": "Bernal", "mass": 10, "rad": 9, "req": {"gen": ["electric"]}, "thrust": {"t": 3, "f": 3, "g": "dirt", "push": true}, "human": true, "text": "Gain the Powersat faction privilege. Powersat push includes a Bonus Pivot."}},
+ {"id": "M2B174", "vassal": "SSO Diplomatic", "module": "m2", "images": {"w": "Card-347.jpg", "p": "Card-348.jpg"},
+  "w": {"name": "SSO Diplomatic", "kind": "Bernal", "mass": 10, "rad": 6, "req": {"gen": ["electric"]}, "thrust": {"t": 3, "f": 3, "g": "dirt", "push": true}, "human": true, "dome": {"k": "astrobiology"}, "text": "HOME: (Module 0) Your delegates in the Ideology of your Faction color are +1 VP each."},
+  "p": {"name": "Diplomatic Lab", "kind": "Bernal", "mass": 10, "rad": 7, "req": {"gen": ["electric"]}, "thrust": {"t": 3, "f": 3, "g": "dirt", "push": true}, "human": true, "text": "(Module 0) Your delegates in the assembly are +1 VP each."}},
+ {"id": "M2B175", "vassal": "L3 Lofstrom Loop Microgravity", "module": "m2", "images": {"w": "Card-349.jpg", "p": "Card-350.jpg"},
+  "w": {"name": "L3 Lofstrom Loop Microgravity", "kind": "Bernal", "mass": 10, "rad": 8, "req": {"gen": ["electric"]}, "thrust": {"t": 3, "f": 3, "g": "dirt", "push": true}, "human": true, "dome": {"k": "submarine"}, "text": "HOME: Boost direct to Home Bernal without doubling boost costs."},
+  "p": {"name": "Lofstrom Loop Microgravity Lab", "kind": "Bernal", "mass": 10, "rad": 9, "req": {"gen": ["electric"]}, "thrust": {"t": 3, "f": 3, "g": "dirt", "push": true}, "human": true, "text": "Your factory-assisted landings/liftoffs anywhere treat lander burns as normal Burn Spaces."}},
+ {"id": "M2B176", "vassal": "L4s Pharmaceutics Bernal", "module": "m2", "images": {"w": "Card-351.jpg", "p": "Card-352.jpg"},
+  "w": {"name": "L4s Pharmaceutics Bernal", "kind": "Bernal", "mass": 10, "rad": 6, "req": {"gen": ["electric"]}, "thrust": {"t": 3, "f": 3, "g": "dirt", "push": true}, "human": true, "dome": {"k": "astrobiology"}, "text": "HOME: Gain the Skunkworks faction privilege."},
+  "p": {"name": "Pharmaceutics Lab", "kind": "Bernal", "mass": 10, "rad": 7, "req": {"gen": ["electric"]}, "thrust": {"t": 3, "f": 3, "g": "dirt", "push": true}, "human": true, "text": "Gain the Skunkworks faction privilege & impose academia hand limit on all opponents."}},
+ {"id": "M2B177", "vassal": "L5 Solar Cell Factory", "module": "m2", "images": {"w": "Card-353.jpg", "p": "Card-354.jpg"},
+  "w": {"name": "L5 Solar Cell Factory", "kind": "Bernal", "mass": 10, "rad": 6, "req": {"gen": ["electric"]}, "thrust": {"t": 3, "f": 3, "g": "dirt", "push": true}, "human": true, "dome": {"k": "push"}, "text": "HOME: +1 to the Net Thrust of your Spacecraft that use Solar-Power."},
+  "p": {"name": "Solar Cell Lab", "kind": "Bernal", "mass": 10, "rad": 8, "req": {"gen": ["electric"]}, "thrust": {"t": 3, "f": 3, "g": "dirt", "push": true}, "human": true, "text": "+2 to the Net Thrust of your Spacecraft that use Solar-Power."}},
+ {"id": "M2B178", "vassal": "GEO Elevator Bernal", "module": "m2", "images": {"w": "Card-355.jpg", "p": "Card-356.jpg"},
+  "w": {"name": "GEO Elevator Bernal", "kind": "Bernal", "mass": 10, "rad": 6, "req": {"gen": ["electric"]}, "thrust": {"t": 3, "f": 3, "g": "dirt", "push": true}, "human": true, "dome": {"k": "atmospheric"}, "text": "HOME: Boost direct to Home Bernal in GEO without doubling boost costs."},
+  "p": {"name": "Space Elevator Lab", "kind": "Bernal", "mass": 10, "rad": 7, "req": {"gen": ["electric"]}, "thrust": {"t": 3, "f": 3, "g": "dirt", "push": true}, "human": true, "text": "Your factory-assisted landings/liftoffs anywhere treat lander burns as normal Burn Spaces."}},
+ {"id": "M2B179", "vassal": "Tourism Cycler", "module": "m2", "images": {"w": "Card-357.jpg", "p": "Card-358.jpg"},
+  "w": {"name": "Tourism Cycler", "kind": "Bernal", "mass": 10, "rad": 7, "req": {"gen": ["electric"]}, "thrust": {"t": 3, "f": 3, "g": "dirt", "push": true}, "human": true, "dome": {"k": "atmospheric"}, "text": "HOME: Can designate any Spacecraft to forgo Belt Rolls in the Radiation Belts near Earth."},
+  "p": {"name": "Tourism Hotel", "kind": "Bernal", "mass": 10, "rad": 7, "req": {"gen": ["electric"]}, "thrust": {"t": 3, "f": 3, "g": "dirt", "push": true}, "human": true, "text": "+2 VP per Dirtside for this Bernal."}}
+],
+"colonist": [
+ {"id": "M2C180", "vassal": "Calypso 2 Seed Sail", "module": "m2", "images": {"w": "Card-359.jpg", "p": "Card-360.jpg"},
+  "w": {"name": "Calypso 2 Seed Sail", "mass": 1, "rad": 3, "isru": {"r": 4, "k": "raygun+missile"}, "solar": true, "thrust": {"t": 0, "f": 0, "g": "water", "push": true, "pivots": 1}, "dome": {"k": "astrobiology"}, "text": "Can't enter aerobrake hazards", "kind": "Prospector Colonist", "profession": "prospector", "human": true, "ideology": "pale-green cube", "ab": {"noAerobrake": true}},
+  "p": {"name": "Wet-Nano Seed Sail", "mass": 1, "rad": 5, "isru": {"r": 1, "k": "raygun+missile"}, "solar": true, "thrust": {"t": 1, "f": 0, "g": "water", "push": true, "pivots": 1}, "text": "-2 to Colocated size rolls on Synodic Comets. Can't enter aerobrake hazards", "future": "NEW VENUS FUTURE: Req = Decom. oper. 7+ net thrust thruster on Indust. Synodic Comet (yours). 12 VP + (Endgame) remove all tokens on Venus & comet.", "kind": "Prospector Colonist", "profession": "prospector", "human": true, "ideology": "pale-green cube", "ab": {"noAerobrake": true}}},
+ {"id": "M2C181", "vassal": "Siren Cybernautics Inc.", "module": "m2", "images": {"w": "Card-361.jpg", "p": "Card-362.jpg"},
+  "w": {"name": "Siren Cybernautics Inc.", "mass": 3, "rad": 5, "dome": {"k": "submarine"}, "kind": "Engineer Colonist", "profession": "engineer", "human": true, "ideology": "pale-green cube"},
+  "p": {"name": "Josephson Implants", "mass": 3, "rad": 6, "text": "FINAO costs are halved (drop fractions).", "future": "SUPREME CULT FUTURE: Req = Active Law in authority. Effects (Module 0) = May lobby w/o removing the delegate used. All Seniority Disks migrate to authority. (Endgame): 10 VP.", "kind": "Engineer Colonist", "profession": "engineer", "human": true, "ideology": "pale-green cube"}},
+ {"id": "M2C182", "vassal": "Heavy Water Survivalists", "module": "m2", "images": {"w": "Card-363.jpg", "p": "Card-364.jpg"},
+  "w": {"name": "Heavy Water Survivalists", "mass": 2, "rad": 5, "isru": {"r": 4, "k": "raygun"}, "dome": {"k": "submarine"}, "kind": "Engineer Colonist", "profession": "engineer", "human": true, "ideology": "magenta cube"},
+  "p": {"name": "New Attica Secessionists", "mass": 2, "rad": 6, "isru": {"r": 2, "k": "raygun"}, "text": "Boost costs are doubled for all your opponents.", "future": "SECESSION FUTURE: Req = 2 Promoted Human Colonists at a promoted Anchored Bernal. Effects = Casus belli for War, 7 VP.", "kind": "Engineer Colonist", "profession": "engineer", "human": true, "ideology": "magenta cube"}},
+ {"id": "M2C183", "vassal": "Malcolm", "module": "m2", "images": {"w": "Card-365.jpg", "p": "Card-366.jpg"},
+  "w": {"name": "Malcolm", "mass": 1, "rad": 3, "dome": {"k": "spectral", "spec": "H"}, "kind": "Industrialist Colonist", "profession": "industrialist", "human": true, "ideology": "magenta cube"},
+  "p": {"name": "Renaissance Man", "mass": 1, "rad": 4, "text": "If initiating a research auction, can search through one patent deck and choose the card to be auctioned.", "future": "ARTIFICIAL CONSCIOUSNESS FUTURE: Req = 2 promoted Colonists at an Astrobiology Dirtside. Effects = May free market any number of cards, 10 VP.", "kind": "Industrialist Colonist", "profession": "industrialist", "human": true, "ideology": "magenta cube"}},
+ {"id": "M2C184", "vassal": "Microgravity Pantrophists", "module": "m2", "images": {"w": "Card-367.jpg", "p": "Card-368.jpg"},
+  "w": {"name": "Microgravity Pantrophists", "mass": 3, "rad": 5, "dome": {"k": "spectral", "spec": "H"}, "kind": "Engineer Colonist", "profession": "engineer", "human": true, "ideology": "grey cube"},
+  "p": {"name": "Blue Goo Sybonts", "mass": 3, "rad": 6, "text": "Can produce ET products of Spectral Type C at any Factory.", "future": "SETI FUTURE: Req = Industrialize 2 jovian trojans, 1 each in the greek & trojan camps. Effects = As a free action perform 1 inspiration + 1 homestead, 10 VP.", "kind": "Engineer Colonist", "profession": "engineer", "human": true, "ideology": "grey cube"}},
+ {"id": "M2C185", "vassal": "Botany Bay Convicts", "module": "m2", "images": {"w": "Card-369.jpg", "p": "Card-370.jpg"},
+  "w": {"name": "Botany Bay Convicts", "mass": 2, "rad": 4, "isru": {"r": 4, "k": "buggy"}, "dome": {"k": "spectral", "spec": "H"}, "kind": "Miner Colonist", "profession": "miner", "human": true, "ideology": "lilac cube"},
+  "p": {"name": "Soldier Caste", "mass": 2, "rad": 9, "isru": {"r": 2, "k": "raygun+buggy"}, "prov": {"reactor": ["burst"]}, "text": "All your Humans can commit Felonies, even if defending Humans are present.", "future": "SECESSION FUTURE: Req = 2 Promoted Human Colonists at an Anchored Bernal with Dirtside 5+. Effects = Casus belli for War, 10 VP.", "kind": "Miner Colonist", "profession": "miner", "human": true, "ideology": "lilac cube"}},
+ {"id": "M2C186", "vassal": "Vatican Observers", "module": "m2", "images": {"w": "Card-371.jpg", "p": "Card-372.jpg"},
+  "w": {"name": "Vatican Observers", "mass": 1, "rad": 4, "dome": {"k": "astrobiology"}, "kind": "Industrialist Colonist", "profession": "industrialist", "human": true, "ideology": "black cube"},
+  "p": {"name": "Eugenic Pilgrims", "mass": 1, "rad": 5, "text": "Faction privilege not lost in Anarchy. -1 to Coloc. size rolls on Synodic Comets.", "future": "FOOTFALL FUTURE: Req = Decom. oper. 7+ net thrust thruster on Indust. Synodic Comet (yours). Effects=10 VP + Casus belli. (Endgame) All tokens on the comet eliminated.", "kind": "Industrialist Colonist", "profession": "industrialist", "human": true, "ideology": "black cube"}},
+ {"id": "M2C187", "vassal": "Juiced Cosmonauts", "module": "m2", "images": {"w": "Card-373.jpg", "p": "Card-374.jpg"},
+  "w": {"name": "Juiced Cosmonauts", "mass": 1, "rad": 4, "isru": {"r": 3, "k": "missile"}, "thrust": {"t": 10, "f": 4, "g": "water", "ab": 1}, "dome": {"k": "spectral", "spec": "H"}, "kind": "Prospector Colonist", "profession": "prospector", "human": true, "ideology": "lilac cube"},
+  "p": {"name": "Rental Body Guild", "mass": 1, "rad": 6, "isru": {"r": 2, "k": "missile"}, "prov": {"reactor": ["stationary"]}, "thrust": {"t": 12, "f": 4, "g": "water", "ab": 1}, "text": "-1 to Colocated size rolls.", "future": "ET LIFE FUTURE: Req = Have 2 or more Astrobiological Colonies. Effect (Endgame): +2 VP per Astrobiological Colony.", "kind": "Prospector Colonist", "profession": "prospector", "human": true, "ideology": "lilac cube", "ab": {"airEater": true}}},
+ {"id": "M2C188", "vassal": "Rock Rats Miners' Union", "module": "m2", "images": {"w": "Card-375.jpg", "p": "Card-376.jpg"},
+  "w": {"name": "Rock Rats Miners' Union", "mass": 3, "rad": 5, "isru": {"r": 3, "k": "raygun"}, "prov": {"reactor": ["burst"]}, "dome": {"k": "spectral", "spec": "H"}, "kind": "Miner Colonist", "profession": "miner", "human": true, "ideology": "pale-green cube"},
+  "p": {"name": "Alchemist Aviatrices", "mass": 3, "rad": 6, "isru": {"r": 0, "k": "raygun"}, "prov": {"reactor": ["burst"]}, "text": "During Factory Refuel, double the amount of isotope fuel.", "future": "AEROSTAT FUTURE: Req = Promoted Bernal with Aerostat Dirtside. Effects = Can homestead as a free action, 14 VP.", "kind": "Miner Colonist", "profession": "miner", "human": true, "ideology": "pale-green cube"}},
+ {"id": "M2C189", "vassal": "Biomechs", "module": "m2", "images": {"w": "Card-377.jpg", "p": "Card-378.jpg"},
+  "w": {"name": "Biomechs", "mass": 2, "rad": 4, "isru": {"r": 3, "k": "buggy"}, "dome": {"k": "spectral", "spec": "H"}, "kind": "Miner Colonist", "profession": "miner", "human": true, "ideology": "yellow cube"},
+  "p": {"name": "Group Mind Immortalists", "mass": 2, "rad": 5, "isru": {"r": 2, "k": "buggy"}, "text": "May perform the faction privileges on both sides of your Crew card.", "future": "PAN SAPIENS FUTURE: Req = Have 3 Factories connected to Space Elevators. Effect = Casus belli for War. (Endgame) +2 VP for each glory chit owned.", "kind": "Miner Colonist", "profession": "miner", "human": true, "ideology": "yellow cube"}},
+ {"id": "M2C190", "vassal": "Lloyd's Salvage Co.", "module": "m2", "images": {"w": "Card-379.jpg", "p": "Card-380.jpg"},
+  "w": {"name": "Lloyd's Salvage Co.", "mass": 1, "rad": 5, "dome": {"k": "astrobiology"}, "kind": "Industrialist Colonist", "profession": "industrialist", "human": true, "ideology": "grey cube"},
+  "p": {"name": "Svalbard Caretakers", "mass": 1, "rad": 6, "text": "-1 on all size rolls when prospecting Synodic Sites.", "future": "DYSON BUBBLE FUTURE: Req = Both Sites of Mercury industrialized by any player. Effects = 5 VP per Factory owned on Mercury.", "kind": "Industrialist Colonist", "profession": "industrialist", "human": true, "ideology": "grey cube"}},
+ {"id": "M2C191", "vassal": "House of Saud", "module": "m2", "images": {"w": "Card-381.jpg", "p": "Card-382.jpg"},
+  "w": {"name": "House of Saud", "mass": 2, "rad": 3, "isru": {"r": 3, "k": "buggy"}, "dome": {"k": "spectral", "spec": "H"}, "kind": "Miner Colonist", "profession": "miner", "human": true, "ideology": "lilac cube"},
+  "p": {"name": "Iceworms", "mass": 2, "rad": 4, "isru": {"r": 1, "k": "buggy"}, "text": "Performs epic hazard operation as a free action, & is not Decommissioned if it fails.", "future": "SUBMARINER FUTURE: Req = Build 3 Submarines. Effect = Doubles your dirtside hydration; not cumulative with other modifiers.", "kind": "Miner Colonist", "profession": "miner", "human": true, "ideology": "lilac cube"}},
+ {"id": "M2C192", "vassal": "Boyle Engineering Collective", "module": "m2", "images": {"w": "Card-383.jpg", "p": "Card-384.jpg"},
+  "w": {"name": "Boyle Engineering Collective", "mass": 3, "rad": 5, "isru": {"r": 3, "k": "buggy"}, "dome": {"k": "atmospheric"}, "kind": "Prospector Colonist", "profession": "prospector", "human": true, "ideology": "yellow cube"},
+  "p": {"name": "Martian Assembly", "mass": 3, "rad": 6, "isru": {"r": 2, "k": "buggy"}, "text": "Acts as a Freighter when building a Space Elevator.", "future": "BEANSTALK FUTURE: Req = Have 3+ Space Elevators built by any player. Effect (Endgame) = +3 VP for each Factory connected to a Space Elevator.", "kind": "Prospector Colonist", "profession": "prospector", "human": true, "ideology": "yellow cube"}},
+ {"id": "M2C193", "vassal": "Transorbital Railworkers", "module": "m2", "images": {"w": "Card-385.jpg", "p": "Card-386.jpg"},
+  "w": {"name": "Transorbital Railworkers", "mass": 2, "rad": 4, "dome": {"k": "spectral", "spec": "H"}, "kind": "Engineer Colonist", "profession": "engineer", "human": true, "ideology": "black cube"},
+  "p": {"name": "Kaluga Naniteers", "mass": 2, "rad": 5, "text": "Your Aqua from a Free Market is doubled.", "future": "TNO FUTURE: Req = Industrialize 2 Sites in the Neptune Zone. Effects = Can homestead as a free action, 12 VP.", "kind": "Engineer Colonist", "profession": "engineer", "human": true, "ideology": "black cube"}},
+ {"id": "M2C194", "vassal": "Babbage Halbonauts", "module": "m2", "images": {"b": "Card-387.jpg", "p": "Card-388.jpg"},
+  "b": {"name": "Babbage Halbonauts", "mass": 2, "rad": 5, "spec": "H", "isru": {"r": 4, "k": "buggy"}, "dome": {"k": "spectral", "spec": "D"}, "kind": "Engineer Colonist", "profession": "engineer", "robot": true},
+  "p": {"name": "Utility Fog Halbonaut", "mass": 2, "rad": 5, "isru": {"r": 2, "k": "buggy"}, "text": "All of your stacks are Glitch-free.", "future": "UPLIFT FUTURE: Req = Robots not Emancipated, Human at a promoted Bernal & spend 20 Aqua. Effects = Every Robot becomes Emancipated, Casus belli for War, 12 VP.", "kind": "Engineer Colonist", "profession": "engineer", "robot": true}},
+ {"id": "M2C195", "vassal": "Security System", "module": "m2", "images": {"b": "Card-389.jpg", "p": "Card-390.jpg"},
+  "b": {"name": "Security System", "mass": 1, "rad": 4, "spec": "D", "dome": {"k": "spectral", "spec": "D"}, "kind": "Industrialist Colonist", "profession": "industrialist", "robot": true},
+  "p": {"name": "Frankenstein Navigator", "mass": 1, "rad": 5, "prov": {"reactor": ["exotic"]}, "text": "FINAO costs are halved (drop fractions).", "future": "UPLIFT FUTURE: Req = Robots not Emancipated, Human at a promoted Bernal & spend 20 Aqua. Effects = Every Robot becomes Emancipated, Casus belli for War, 12 VP.", "kind": "Industrialist Colonist", "profession": "industrialist", "robot": true, "ab": {"airEater": true}}},
+ {"id": "M2C196", "vassal": "Smart Pets", "module": "m2", "images": {"b": "Card-391.jpg", "p": "Card-392.jpg"},
+  "b": {"name": "Smart Pets", "mass": 0, "rad": 3, "spec": "D", "isru": {"r": 3, "k": "buggy"}, "dome": {"k": "spectral", "spec": "D"}, "kind": "Miner Colonist", "profession": "miner", "robot": true},
+  "p": {"name": "Creeper Neogen", "mass": 0, "rad": 6, "isru": {"r": 2, "k": "buggy"}, "text": "All of your stacks are Glitch-free.", "future": "UPLIFT FUTURE: Req = Robots not Emancipated, Human at a promoted Bernal & spend 20 Aqua. Effects = Every Robot becomes Emancipated, Casus belli for War, 12 VP.", "kind": "Miner Colonist", "profession": "miner", "robot": true}},
+ {"id": "M2C197", "vassal": "Programmable Matter", "module": "m2", "images": {"b": "Card-393.jpg", "p": "Card-394.jpg"},
+  "b": {"name": "Programmable Matter", "mass": 1, "rad": 4, "spec": "D", "isru": {"r": 3, "k": "missile"}, "prov": {"reactor": ["stationary"]}, "thrust": {"t": 2, "f": 4, "g": "water", "push": true, "ab": 1}, "dome": {"k": "spectral", "spec": "D"}, "kind": "Prospector Colonist", "profession": "prospector", "robot": true},
+  "p": {"name": "Neumann Matter", "mass": 1, "rad": 5, "isru": {"r": 1, "k": "missile"}, "prov": {"reactor": ["stationary"]}, "thrust": {"t": 4, "f": 4, "g": "water", "push": true, "ab": 1}, "text": "All of your stacks are Glitch-free.", "future": "UPLIFT FUTURE: Req = Robots not Emancipated, Human at a promoted Bernal & spend 20 Aqua. Effects = Every Robot becomes Emancipated, Casus belli for War, 12 VP.", "kind": "Prospector Colonist", "profession": "prospector", "robot": true}}
 ]
 },
 "crews": [

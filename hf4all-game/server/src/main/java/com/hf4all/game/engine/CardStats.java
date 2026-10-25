@@ -38,6 +38,10 @@ public final class CardStats {
     public CardDb.Dome dome;
     public CardDb.Freighter freighter;
     public String future;
+    /** Module 2 Colonists (see CardDb.CardSide). */
+    public String profession;
+    public Boolean robot;
+    public String ideology;
     // Crew only
     public Boolean human;
     public String faction;

@@ -21,7 +21,10 @@ public final class CardDb {
     public static final List<String> DECKS = List.of("thruster", "robonaut", "refinery", "generator", "reactor", "radiator");
 
     /** The patent decks an expansion module adds, by module id (1A2: Module 1 = GW/TW thrusters and Freighters). */
-    public static final Map<String, List<String>> MODULE_DECKS = Map.of("m1", List.of("gw", "freighter"));
+    public static final Map<String, List<String>> MODULE_DECKS = Map.of("m1", List.of("gw", "freighter"), "m2", List.of("bernal"));
+
+    /** The deck id of the Module 2 Colonists: not a patent deck (2A2b) - they come from the shuffled colonist queue {@code G.colonists}. */
+    public static final String COLONIST_DECK = "colonist";
 
     /** The patent decks in play with these modules (null = core only): the core decks, then each module's decks. */
     public static List<String> decksFor(List<String> modules) {
@@ -39,12 +42,13 @@ public final class CardDb {
     /**
      * One patent card: its sides are complete descriptions. A core card has a White-Side
      * {@code w} and a Black-Side {@code b}; a Module 1 card has a Black-Side {@code b} and a
-     * Purple-Side {@code p} and no White-Side.
+     * Purple-Side {@code p} and no White-Side; a Module 2 Bernal or Human Colonist has {@code w} and {@code p},
+     * a Robot Colonist {@code b} and {@code p}.
      */
     public static final class CardDef {
         public String id;
         public String vassal;
-        /** The expansion module the card belongs to ("m1"); null for a core card. */
+        /** The expansion module the card belongs to ("m1", "m2"); null for a core card. */
         public String module;
         /** Module cards: the card face files inside the Vassal module, by side ("b", "p"). */
         public Map<String, String> images;
@@ -100,6 +104,13 @@ public final class CardDb {
         public Freighter freighter;
         /** Module 1: the Futures text (Futures are not played; display only). */
         public String future;
+        /** Module 2 Colonists: "miner" | "prospector" | "industrialist" | "engineer" (the title bar). */
+        public String profession;
+        /** Module 2: the Human (triangle) / Robot (cogwheel) icon; a Bernal is Human too. */
+        public Boolean human;
+        public Boolean robot;
+        /** Module 2 Colonists: the colour of the Ideology cube (Module 0; display only). */
+        public String ideology;
     }
 
     /** A promotion colony dome: {@code k} = "spectral" (with {@code spec}) | "push" | ... */

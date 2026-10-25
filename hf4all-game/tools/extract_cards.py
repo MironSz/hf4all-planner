@@ -12,7 +12,8 @@ nothing inside it is executed.
 
 Output: assets/cards/<id>-w.jpg, <id>-b.jpg for every core patent card in
 data/cards.js, <id>-b.jpg and <id>-p.jpg (Black- and Purple-Side) for every Module 1
-card (found through its `images` field), and crew-<crewId>-<face>.jpg for the Crew
+card and Module 2 Robot Colonist, <id>-w.jpg and <id>-p.jpg for every Bernal and Human Colonist
+(found through the `images` field), and crew-<crewId>-<face>.jpg for the Crew
 cards; assets/gfx/ gets
 the other game graphics the UI uses (playmat, Fuel Strip, Dry/Wet chits, map
 pieces, beads, dice, glory and heroism chits, faction logos - see GFX below).

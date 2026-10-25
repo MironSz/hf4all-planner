@@ -205,7 +205,9 @@
       const solo = G.players.length === 1;
       let h = '<p class="hint">The front of each deck’s top card is always visible. ' + (solo
         ? 'Solitaire: no auctions - researching takes the top card and its bonus supports for 1 Aqua per card, as your Operation for the turn.'
-        : 'Auctioning it is your Operation for the turn.') + '</p><div class="card-grid">';
+        : 'Auctioning it is your Operation for the turn.') + '</p>' +
+        // Module 2: the Colonists are no patent deck - a shuffled queue, not auctioned.
+        (G.colonists ? '<p class="hint colonist-queue" data-tip="The Colonists are not auctioned: they come from this shuffled queue. Inspiration moves its top card to the bottom.">Colonist queue: <b>' + G.colonists.length + '</b> card' + (G.colonists.length === 1 ? '' : 's') + '</p>' : '') + '<div class="card-grid">';
       for (const d of HF.cards.decksIn(G)) {
         const deck = G.decks[d];
         const info = HF.cards.DECK_INFO[d];

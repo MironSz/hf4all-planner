@@ -121,30 +121,46 @@ public final class Operations {
         return bidBlock(g, pi, deck) == null;
     }
 
-    /** Module 1 card limit group of a patent deck (1A4): "Freighter" or "GW/TW"; null for a deck without a limit. */
+    /** Card limit group of a patent deck: "Freighter" or "GW/TW" (Module 1, 1A4), "Bernal" (Module 2, 2A7c); null for a deck without a limit. */
     public static String limitName(String deck) {
         if (deck == null) return null;
         return switch (deck) {
             case "freighter" -> "Freighter";
             case "gw" -> "GW/TW";
+            case "bernal" -> "Bernal";
             default -> null;
         };
     }
 
+    /** How many cards of a limited deck a player may own: one Freighter and one GW/TW card (1A4), two Bernals (2A7c). */
+    public static int limitMax(String deck) { return "bernal".equals(deck) ? 2 : 1; }
+
+    /** "a Freighter card" / "2 Bernal cards": what the limit of {@code deck} allows, for messages. */
+    public static String limitText(String deck) {
+        return limitMax(deck) == 1 ? "a " + limitName(deck) + " card" : limitMax(deck) + " " + limitName(deck) + " cards";
+    }
+
+    /** The rule the limit of {@code deck} comes from, for messages. */
+    private static String limitRule(String deck) { return "bernal".equals(deck) ? "2A7c" : "1A4"; }
+
     /** Does player {@code p} own a card of {@code deck}, in the Hand or in any of their stacks (1A4)? */
-    public static boolean ownsFrom(Player p, String deck) {
-        for (String id : p.hand) if (deck.equals(cards().deckOf(id))) return true;
+    public static boolean ownsFrom(Player p, String deck) { return ownedCount(p, deck) > 0; }
+
+    /** How many cards of {@code deck} player {@code p} owns, in the Hand and in all their stacks. */
+    public static int ownedCount(Player p, String deck) {
+        int n = 0;
+        for (String id : p.hand) if (deck.equals(cards().deckOf(id))) n++;
         for (String key : StateOps.STACKS) {
             Stack s = p.stacks.get(key);
             if (s == null) continue;
-            for (CardInst c : s.cards) if (c.crew == null && deck.equals(cards().deckOf(c.id))) return true;
+            for (CardInst c : s.cards) if (c.crew == null && deck.equals(cards().deckOf(c.id))) n++;
         }
-        return false;
+        return n;
     }
 
     /** The 1A4 card limit: owning a Freighter (GW/TW) card bars a player from auctions for another one. */
     private static boolean limitReached(Player p, String deck) {
-        return limitName(deck) != null && ownsFrom(p, deck);
+        return limitName(deck) != null && ownedCount(p, deck) >= limitMax(deck);
     }
 
     /**
@@ -154,7 +170,7 @@ public final class Operations {
      */
     public static String bidBlock(GameState g, int pi, String deck) {
         if (!canBid(g, pi)) return "Academia hand limit (I2a): 4+ Hand cards";
-        if (limitReached(g.players.get(pi), deck)) return "Already owns a " + limitName(deck) + " card (1A4)";
+        if (limitReached(g.players.get(pi), deck)) return "Already owns " + limitText(deck) + " (" + limitRule(deck) + ")";
         return null;
     }
 
@@ -205,7 +221,7 @@ public final class Operations {
         Player p = me(g);
         check(canBid(g, p.idx), "Academia hand limit: you hold 4+ cards (I2a). Discard first.");
         check(g.decks.get(deck) != null && !g.decks.get(deck).isEmpty(), "That deck is empty.");
-        check(!limitReached(p, deck), "You already own a " + limitName(deck) + " card (in your Hand or a stack): you may not research another (1A4).");
+        check(!limitReached(p, deck), "You already own " + limitText(deck) + " (in your Hand or a stack): you may not research another (" + limitRule(deck) + ").");
         ResearchOffer o = researchOffer(g, deck);
         check(p.aquas >= o.cost, "This research costs " + o.cost + " Aqua" + (o.cost == 1 ? "" : "s") + " (one per card taken); you have " + p.aquas + ".");
         p.aquas -= o.cost;
@@ -228,7 +244,7 @@ public final class Operations {
         Player p = me(g);
         check(canBid(g, p.idx), "Academia hand limit: you hold 4+ cards (I2a). Discard first.");
         check(g.decks.get(deck) != null && !g.decks.get(deck).isEmpty(), "That deck is empty.");
-        check(!limitReached(p, deck), "You already own a " + limitName(deck) + " card (in your Hand or a stack): you may not start a research auction for another (1A4).");
+        check(!limitReached(p, deck), "You already own " + limitText(deck) + " (in your Hand or a stack): you may not start a research auction for another (" + limitRule(deck) + ").");
         String card = g.decks.get(deck).get(0);
         g.pending = Pending.auction(deck, card, p.idx);
         g.turn.op = "auction";
@@ -248,7 +264,7 @@ public final class Operations {
             if (v == null || v.isNaN()) continue;
             check(pi >= 0 && pi < g.players.size(), "No such player.");
             check(canBid(g, pi), g.players.get(pi).name + " exceeds the academia hand limit and cannot bid.");
-            check(!limitReached(g.players.get(pi), pd.deck), g.players.get(pi).name + " already owns a " + limitName(pd.deck) + " card and cannot take part in this research auction (1A4).");
+            check(!limitReached(g.players.get(pi), pd.deck), g.players.get(pi).name + " already owns " + limitText(pd.deck) + " and cannot take part in this research auction (" + limitRule(pd.deck) + ").");
             check(v >= 0 && v <= g.players.get(pi).aquas, g.players.get(pi).name + " cannot bid " + Fmt.js(v) + " Aquas.");
             valid.put(pi, (int) Math.floor(v));
         }
@@ -294,9 +310,12 @@ public final class Operations {
         requireOp(g);
         Player p = me(g);
         check(handIdx >= 0 && handIdx < p.hand.size(), "No such card.");
-        check(!"ANY".equals(Cards.sideStats(p.hand.get(handIdx), "b").spec), cards().def(p.hand.get(handIdx)).front().name + " has Spectral Type ANY: it cannot be sold on the Free Market (I3b, 1B1a).");
+        CardDb.CardDef def = cards().def(p.hand.get(handIdx));
+        // A Human Colonist never enters a Hand (2C2b); a Robot Colonist sells like a patent card (3 Aquas) and goes to the bottom of the queue.
+        check(def.b != null || def.w != null && !CardDb.COLONIST_DECK.equals(cards().deckOf(def.id)), def.front().name + " cannot be sold on the Free Market.");
+        check(def.b == null || !"ANY".equals(def.b.spec), def.front().name + " has Spectral Type ANY: it cannot be sold on the Free Market (I3b, 1B1a).");
         String id = p.hand.remove(handIdx);
-        g.decks.get(cards().deckOf(id)).add(id);
+        StateOps.returnToDeck(g, id);
         p.aquas += 3;
         Dice.log(g, p.name + " sells " + cards().def(id).front().name + " on the Free Market for 3 Aquas.");
         done(g, "freeMarket");
@@ -340,7 +359,8 @@ public final class Operations {
 
     /** Freighter and GW/TW cards are researched like patents but enter the map only via ET production (1A2a). */
     public static boolean entersViaEt(String cardId) {
-        return limitName(cards().deckOf(cardId)) != null;
+        String deck = cards().deckOf(cardId);
+        return "gw".equals(deck) || "freighter".equals(deck); // a Bernal is boosted like any patent card
     }
 
     public static int boostCost(GameState g, List<BoostItem> items) {
@@ -1013,6 +1033,7 @@ public final class Operations {
             String spec = map().node(id).spec;
             List<EtCard> list = new ArrayList<>();
             for (int i = 0; i < p.hand.size(); i++) {
+                if (cards().def(p.hand.get(i)).b == null) continue; // a Bernal has no Black-Side: it is boosted, not ET produced
                 CardStats b = Cards.sideStats(p.hand.get(i), "b");
                 if (spec.equals(b.spec) || "ANY".equals(b.spec)) list.add(new EtCard(p.hand.get(i), i));
             }

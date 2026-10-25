@@ -5,7 +5,7 @@
  * The Crew is { id: 'crew', crew: '<crew card id>', face: 0|1, glory: zoneId|null }.
  *
  * A core card has a White-Side (w) and a Black-Side (b); a Module 1 card has a Black-Side
- * and a Purple-Side (p) and no White-Side. Its "front" - the side a Hand card shows and an
+ * and a Purple-Side (p) and no White-Side (a Module 2 Bernal or Human Colonist: w and p; a Robot Colonist: b and p). Its "front" - the side a Hand card shows and an
  * auction offers - is the White-Side, or the Black-Side of a module card; the other side of
  * the front is White <-> Black for a core card and Black <-> Purple for a module card.
  */
@@ -22,7 +22,9 @@
 
   const DECKS = ['thruster', 'robonaut', 'refinery', 'generator', 'reactor', 'radiator'];
   /** Patent decks each expansion module adds (G.config.modules). */
-  const MODULE_DECKS = { m1: ['gw', 'freighter'] };
+  const MODULE_DECKS = { m1: ['gw', 'freighter'], m2: ['bernal'] };
+  /** The Module 2 Colonists are no patent deck: they come from the Colonist queue (G.colonists). */
+  const COLONIST = 'colonist';
   const DECK_INFO = {
     thruster: { name: 'Thrusters', short: 'THR', color: '#d9534f' },
     robonaut: { name: 'Robonauts', short: 'ROB', color: '#5b8def' },
@@ -32,6 +34,8 @@
     radiator: { name: 'Radiators', short: 'RAD', color: '#8a9bb0' },
     gw: { name: 'GW/TW Thrusters', short: 'GW', color: '#d9559c' },
     freighter: { name: 'Freighters', short: 'FRT', color: '#6fae4f' },
+    bernal: { name: 'Bernals', short: 'BRN', color: '#8f7ad8' },
+    colonist: { name: 'Colonists', short: 'COL', color: '#3fa7c4' },
     crew: { name: 'Crew', short: 'CREW', color: '#ff8a3d' }
   };
 
@@ -42,9 +46,9 @@
   }
 
   const C = {
-    DECKS, MODULE_DECKS, DECK_INFO, provides,
+    DECKS, MODULE_DECKS, COLONIST, DECK_INFO, provides,
     /** Every patent deck, module decks included (the card library browses them all). */
-    ALL_DECKS: DECKS.concat(Object.values(MODULE_DECKS).flat()),
+    ALL_DECKS: DECKS.concat(Object.values(MODULE_DECKS).flat(), [COLONIST]),
     def(id) { return DEF[id]; },
     deckOf(id) { return DECK_OF[id]; },
     crew(id) { return CREW[id]; },
@@ -74,7 +78,7 @@
     /** The other side of a card's side `key`: w <-> b, and b <-> p for a module card. */
     otherKey(id, key) {
       key = C.sideKey(id, key);
-      if (DEF[id].module) return key === 'p' ? 'b' : 'p';
+      if (DEF[id].module) return key === 'p' ? C.frontKey(id) : 'p'; // module cards: front <-> Purple-Side
       return key === 'b' ? 'w' : 'b';
     },
 
