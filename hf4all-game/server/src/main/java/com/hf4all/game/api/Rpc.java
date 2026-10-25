@@ -59,7 +59,9 @@ public final class Rpc {
         // Quick Start (Appendix V1): during the draft and the bonus round nothing else can be done.
         RuleError.check(e.kind() != Kind.COMMAND || !QuickStart.active(g) || name.startsWith("qs."),
                 "Quick Start: until the draft and the bonus round are over, only " + ("bonus".equals(g.quickStart) ? "selling Hand cards" : "taking a card") + " is possible.");
-        return e.fn().call(g, new Args(args));
+        Object r = e.fn().call(g, new Args(args));
+        if (e.kind() == Kind.COMMAND) Politics.promote(g); // Module 0: a queued Representation / Martial Law decision becomes pending once nothing else is
+        return r;
     }
 
     static Movement.PlanOpts planOpts(JsonElement e) {
@@ -228,6 +230,10 @@ public final class Rpc {
 
         /* ---------------- Module 0: politics (O) ---------------- */
         cmd("politics.resolveTally", (g, a) -> { Politics.resolveTally(g, a.str(0)); return null; });
+        cmd("ops.fundraise", (g, a) -> { Politics.fundraise(g, a.str(0), a.str(1), a.str(2)); return null; });
+        cmd("politics.resolveRepresentation", (g, a) -> { Politics.resolveRepresentation(g, a.bool(0), a.str(1)); return null; });
+        cmd("politics.resolveMartial", (g, a) -> { Politics.resolveMartial(g, a.str(0)); return null; });
+        cmd("politics.discardDelegate", (g, a) -> { Politics.discardDelegate(g, a.str(0)); return null; });
         query("politics.cubesInUse", (g, a) -> Politics.cubesInUse(g, a.integer(0, -1)));
         // Primitives for tests (the Operations that use them come with Fundraise, Representation and the Laws): (player, ideology), (player, from, to), ().
         internal("politics.addDelegate", (g, a) -> { Politics.addDelegate(g, a.integer(0, -1), a.str(1)); return null; });

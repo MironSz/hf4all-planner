@@ -1058,7 +1058,12 @@ body.gfx i.iso { background: url("../assets/gfx/isotope-bead.png") center / 118%
 .asm-die { font: 700 30px var(--font); }
 .asm-law { font: 600 16px var(--font); }
 .asm-leg { font: 700 28px var(--font); }
-.asm-cube { filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .55)); }
+.asm-cube { filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .7)); }
+.asm-badge { font: 700 26px var(--font); fill: #fff; paint-order: stroke; stroke: #0b1020; stroke-width: 6px; }
+.fr-opts { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+.fr-opts .chip.off { opacity: .45; }
+.fr-sec { margin: 10px 0 4px; font-weight: 600; }
+.fr-sel { background: var(--bg2); color: var(--text); border: 1px solid var(--line2); border-radius: 6px; padding: 4px 6px; }
 .asm-star { filter: drop-shadow(0 0 8px rgba(255, 215, 90, .9)); }
 .asm-choice { fill: rgba(255, 215, 90, .22); stroke: #ffd75a; stroke-width: 8; cursor: pointer; }
 .asm-choice:hover { fill: rgba(255, 215, 90, .5); }

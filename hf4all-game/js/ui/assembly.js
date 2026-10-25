@@ -77,14 +77,16 @@
           svg += '<g class="asm-legacy"><circle cx="' + r.pos.legacy[0] + '" cy="' + r.pos.legacy[1] + '" r="26" fill="#0b1020" stroke="#f5c542" stroke-width="4"/>' +
             '<text x="' + r.pos.legacy[0] + '" y="' + (r.pos.legacy[1] + 9) + '" text-anchor="middle" class="asm-leg" fill="#f5c542">' + leg + '</text></g>';
         }
-        // delegate cubes: rows of 5, centred on the anchor, tinted by player colour
-        const cubes = cubesOf(G, id);
-        const [ax, ay] = r.pos.delegates;
-        const per = 5, gap = 36;
-        cubes.forEach((pi, k) => {
-          const row = Math.floor(k / per), inRow = Math.min(per, cubes.length - row * per), col = k % per;
-          const x = ax + (col - (inRow - 1) / 2) * gap, y = ay + row * 34;
-          svg += '<g class="asm-cube" transform="translate(' + x + ',' + y + ') scale(1.15)"><title>' + esc(G.players[pi].name) + '</title>' + UI.smallCubeInner(S.color(G.players[pi])) + '</g>';
+        // delegate cubes: one big cube per player with delegates there (a count badge from 2), rows of 3 growing up or down from the anchor
+        const groups = G.players.map((p, pi) => ({ pi, n: a.delegates[id][pi] })).filter(x => x.n > 0);
+        const [ax, ay, dir] = r.pos.delegates;
+        const per = 3, gap = 66, rowGap = 62, sc = 1.85;
+        groups.forEach((gr, k) => {
+          const row = Math.floor(k / per), inRow = Math.min(per, groups.length - row * per), col = k % per;
+          const x = ax + (col - (inRow - 1) / 2) * gap, y = ay + (dir || 1) * row * rowGap;
+          svg += '<g class="asm-cube" transform="translate(' + x + ',' + y + ')"><title>' + esc(G.players[gr.pi].name + ': ' + gr.n + ' delegate' + (gr.n === 1 ? '' : 's')) + '</title>' +
+            '<g transform="scale(' + sc + ')">' + UI.smallCubeInner(S.color(G.players[gr.pi])) + '</g>' +
+            (gr.n > 1 ? '<text class="asm-badge" x="26" y="-14" text-anchor="middle">' + gr.n + '</text>' : '') + '</g>';
         });
         if (isLaw) svg += '<g class="asm-star"><title>Active Law: ' + esc(r.law.name) + '</title>' + star(r.pos.star[0], r.pos.star[1], 52) + '</g>';
         if (choices.includes(id)) {
@@ -134,7 +136,9 @@
       const r = rule(G.assembly.law);
       return '<section class="step asm-tab"><div class="step-h">' + UI.gfx.icon('star-gold.png', '★', 'asm-ico') + ' Political Assembly</div>' +
         '<div class="step-sub">' + Asm.lawLine(G) + '<div class="small muted">' + esc(r.law.text) + '</div></div>' +
-        Asm.board(G) + Asm.players(G) + '<details class="asm-det"><summary>All Laws and final scoring</summary>' + Asm.table(G) + '</details></section>';
+        Asm.board(G) + Asm.players(G) +
+        (G.current != null && !G.pending && !G.move && !G.gameOver ? '<div class="btn-row"><button class="btn sm" data-act="discard-delegate" data-tip="Free action: discard one of your own delegates (frees a cube); a vote tally follows.">Discard delegate…</button></div>' : '') +
+        '<details class="asm-det"><summary>All Laws and final scoring</summary>' + Asm.table(G) + '</details></section>';
     },
 
     /** A dialog with the assembly (from the Active Law line). */
@@ -142,6 +146,132 @@
       const G = HF.app.G;
       if (!G.assembly) return;
       UI.modal({ title: 'Political Assembly', wide: true, body: Asm.lawLine(G) + Asm.board(G) + Asm.players(G) + Asm.table(G) });
+    },
+
+    /** Your own delegates as [{ id, name, n }] (the current player's, or player pi's). */
+    mine(G, pi) {
+      return RULES().map(r => ({ id: r.id, name: r.name, n: G.assembly.delegates[r.id][pi] })).filter(x => x.n > 0);
+    },
+
+    /** Cube counter text for a player: "x / 7". */
+    cubes(G, pi) {
+      const pol = (HF.app.V || {}).politics || {};
+      return ((pol.cubesInUse || [])[pi] || 0) + ' / ' + (pol.limit || 7);
+    },
+
+    /** The Fundraise Operation: income preview, optional election, optional move; all choices are made here, then one command. */
+    fundraise() {
+      const G = HF.app.G;
+      const pi = G.current, p = G.players[pi];
+      const pol = HF.politics.view() || {};
+      const st = { elect: null, from: null, to: null };
+      const full = (pol.cubesInUse || [])[pi] >= (pol.limit || 7);
+      // (the markup is built by render() below)
+      const render = () => {
+        const present = {};
+        RULES().forEach(r => { present[r.id] = G.assembly.delegates[r.id][pi] + (st.elect === r.id ? 1 : 0); });
+        const froms = RULES().filter(r => present[r.id] > 0);
+        const tos = st.from ? rule(st.from).adj : [];
+        const income = pol.fundraiseIncome == null ? 1 : pol.fundraiseIncome;
+        const electable = pol.electable || [];
+        return '<p>' + UI.pname(p) + ' takes <b>+' + income + ' Aqua' + (income === 1 ? '' : 's') + '</b>' +
+          (G.assembly.law === 'honor' && !G.anarchy ? ' <span class="muted small">(Paleoconservative Directive: one per glory chit you hold)</span>' : '') + '.</p>' +
+          '<div class="fr-sec">1. Elect a delegate <span class="muted small">(optional; into your faction Ideology or one where you have a delegate; cubes ' + Asm.cubes(G, pi) + ')</span></div>' +
+          (full ? '<p class="warn small">All your cubes are in use: discard a delegate or a Factory cube first to elect.</p>' : '') +
+          '<div class="fr-opts"><button class="chip' + (st.elect == null ? ' on' : '') + '" data-elect="">No election</button>' +
+          electable.map(id => '<button class="chip' + (st.elect === id ? ' on' : '') + (full ? ' off' : '') + '" data-elect="' + id + '">' + UI.smallCube(S.color(p), 14) + ' ' + esc(rule(id).name) + '</button>').join('') + '</div>' +
+          '<div class="fr-sec">2. Move one delegate <span class="muted small">(optional; to an adjacent Ideology)</span></div>' +
+          '<div class="fr-opts"><button class="chip' + (st.from == null ? ' on' : '') + '" data-from="">No move</button>' +
+          froms.map(r => '<button class="chip' + (st.from === r.id ? ' on' : '') + '" data-from="' + r.id + '">from ' + esc(r.name) + '</button>').join('') + '</div>' +
+          (st.from ? '<div class="fr-opts">' + tos.map(id => '<button class="chip' + (st.to === id ? ' on' : '') + '" data-to="' + id + '">to ' + esc(rule(id).name) + '</button>').join('') + '</div>' : '') +
+          '<p class="muted small">Then one vote tally' + (G.assembly.law === 'authority' && !G.anarchy ? '; Martial Law is in force: you may then discard an opponent delegate' : '') + '.</p>';
+      };
+      UI.modal({
+        title: '🏛 Fundraise', wide: true,
+        body: Asm.board(G, { width: 520 }) + '<div class="fr-body"></div>',
+        buttons: [{ label: 'Fundraise ▸', kind: 'primary', onClick(close) {
+          if (st.from && !st.to) return UI.toast('Choose where the delegate moves, or choose "No move".', 'bad');
+          close();
+          HF.app.act(g => HF.ops.fundraise(g, st.elect, st.from, st.from ? st.to : null));
+        } }, { label: 'Cancel', onClick(close) { close(); } }],
+        onMount(root) {
+          const el = root.querySelector('.fr-body');
+          const draw = () => { el.innerHTML = render(); };
+          draw();
+          el.addEventListener('click', e => {
+            const b = e.target.closest('button');
+            if (!b || b.classList.contains('off')) return;
+            if (b.dataset.elect != null) { st.elect = b.dataset.elect || null; if (st.from && !(G.assembly.delegates[st.from][pi] + (st.elect === st.from ? 1 : 0))) { st.from = null; st.to = null; } }
+            else if (b.dataset.from != null) { st.from = b.dataset.from || null; st.to = null; }
+            else if (b.dataset.to) st.to = b.dataset.to;
+            draw();
+          });
+        }
+      });
+    },
+
+    /** Free action: discard one of your own delegates (the next vote tally may move the Active Law). */
+    discardDialog() {
+      const G = HF.app.G, pi = G.current;
+      const mine = Asm.mine(G, pi);
+      UI.modal({
+        title: '🏛 Discard a delegate',
+        body: '<p>Discard one of your delegates (a free action). It leaves the assembly and frees a cube; a vote tally follows.</p><div class="btn-col">' +
+          (mine.length ? mine.map(x => '<button class="btn" data-id="' + x.id + '">' + UI.smallCube(S.color(G.players[pi]), 16) + ' ' + esc(x.name) + ' <span class="muted small">(' + x.n + ')</span></button>').join('') : '<p class="muted">You have no delegates.</p>') + '</div>',
+        onMount(root, close) {
+          root.addEventListener('click', e => {
+            const b = e.target.closest('button[data-id]');
+            if (b) { close(); HF.app.act(g => HF.politics.discardDelegate(g, b.dataset.id)); }
+          });
+        }
+      });
+    },
+
+    /** Representation: place a cube as a delegate into the Ideology of the Crew or Colonist used, or decline (discarding a cube first if none is free). */
+    representation() {
+      const G = HF.app.G, pd = G.pending;
+      const pi = pd.queue[0], p = G.players[pi], id = pd.stacks[0], r = rule(id);
+      const pol = HF.politics.view() || {};
+      const full = (pol.cubesInUse || [])[pi] >= (pol.limit || 7);
+      const sites = Object.keys(G.sites).filter(k => { const s = G.sites[k]; return s.claim === pi && s.factory && !s.colony && !s.big; });
+      const mine = Asm.mine(G, pi);
+      UI.modal({
+        title: 'Representation: ' + esc(p.name), dismissable: false, wide: true,
+        body: '<p>' + UI.pname(p) + ' may place one cube as a <b>delegate into ' + esc(r.name) + '</b> (the Ideology of the Crew or Colonist used) - ' + esc(r.law.name) + '. Cubes: ' + Asm.cubes(G, pi) + '.</p>' +
+          Asm.board(G, { width: 520, choices: [id] }) +
+          (full ? '<p class="warn">All your cubes are in use. To place the delegate, first discard one:</p><div class="btn-col">' +
+            mine.map(x => '<button class="btn" data-place="1" data-discard="delegate:' + x.id + '">Discard a delegate in ' + esc(x.name) + ' and place</button>').join('') +
+            sites.map(k => '<button class="btn" data-place="1" data-discard="factory:' + k + '">Discard the Factory cube on ' + esc(HF.map.name(k)) + ' and place</button>').join('') + '</div>'
+            : '<div class="btn-col"><button class="btn primary" data-place="1">Place a delegate into ' + esc(r.name) + '</button></div>') +
+          '<div class="btn-col"><button class="btn ghost" data-place="">No delegate</button></div>',
+        onMount(root, close) {
+          root.addEventListener('click', e => {
+            const b = e.target.closest('button[data-place]');
+            if (b) { close(); HF.app.act(g => HF.politics.resolveRepresentation(g, !!b.dataset.place, b.dataset.discard || null)); }
+          });
+        }
+      });
+    },
+
+    /** Martial Law: discard one opponent delegate, or decline. pending.stacks = "ideology:player". */
+    martial() {
+      const G = HF.app.G, pd = G.pending;
+      const p = G.players[pd.queue[0]];
+      UI.modal({
+        title: 'Martial Law: ' + esc(p.name), dismissable: false, wide: true,
+        body: '<p>' + UI.pname(p) + ': Martial Law is in force. You may discard one opponent delegate.</p>' + Asm.board(G, { width: 520 }) + '<div class="btn-col">' +
+          pd.stacks.map(ref => {
+            const [id, q] = ref.split(':');
+            const o = G.players[+q];
+            return '<button class="btn" data-ref="' + ref + '">' + UI.smallCube(S.color(o), 16) + ' Discard ' + esc(o.name) + '’s delegate in ' + esc(rule(id).name) + '</button>';
+          }).join('') + '<button class="btn ghost" data-ref="">Do not discard</button></div>',
+        onMount(root, close) {
+          root.addEventListener('click', e => {
+            const b = e.target.closest('button[data-ref]');
+            if (b) { close(); HF.app.act(g => HF.politics.resolveMartial(g, b.dataset.ref || null)); }
+          });
+        }
+      });
     },
 
     /**

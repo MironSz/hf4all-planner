@@ -34,7 +34,7 @@
   });
 
   HF.ops = Object.assign(cmds('ops', ['income', 'startAuction', 'resolveAuction', 'sellHand', 'sellBlack', 'boost', 'refuel',
-    'prospect', 'industrialize', 'etProduce', 'deliver', 'mineRevival', 'promote', 'epicHazard', 'research', 'anchor', 'dirtsideAscent', 'homestead', 'nanofacture']), {
+    'prospect', 'industrialize', 'etProduce', 'deliver', 'mineRevival', 'promote', 'epicHazard', 'research', 'fundraise', 'anchor', 'dirtsideAscent', 'homestead', 'nanofacture']), {
     /** Modules 1+2 (1A7): where the current player could nanofacture - { bernal, node, key, robos, refs, free }. */
     nanofactureOptions: () => V().nanofactureOptions || [],
     /** Module 2 (2A4): what a Homesteading could use - { cards: [{ key, idx, name }], sites: [{ site, name }], colonists: [{ uid, key, idx, name }] }. */
@@ -132,7 +132,10 @@
   });
 
   /** Module 0 - Politics (O): the vote tally choice; the Assembly itself is read from G.assembly and view.politics. */
-  HF.politics = cmds('politics', ['resolveTally']);
+  HF.politics = Object.assign(cmds('politics', ['resolveTally', 'resolveRepresentation', 'resolveMartial', 'discardDelegate']), {
+    /** view.politics for the current player: { cubesInUse[], limit, activeLaws[], fundraiseIncome, electable[] } (null without Module 0). */
+    view: () => V().politics || null
+  });
 
   HF.events = Object.assign(cmds('events', ['endTurn', 'resolveBudgetCut', 'resolveGlitch', 'resolvePadExplosion', 'awardHeroism', 'resolveFreighterDecom']), {
     score: (G, pi) => (V().scores || [])[pi] || { claims: 0, factories: 0, colonies: 0, rocket: 0, stock: 0, colonyBonus: 0, glory: 0, heroism: 0, tokens: 0, total: 0 },

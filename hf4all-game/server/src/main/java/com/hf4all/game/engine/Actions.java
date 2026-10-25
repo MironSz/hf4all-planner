@@ -647,7 +647,9 @@ public final class Actions {
             decommission(g, p.idx, h.key(), h.idx(), Decom.of(false, false, "settlers"));
             site.colony = true;
             Dice.log(g, p.name + " founds a Colony on " + map().name(node) + " with a Colonist (2A7b)!", null, "good");
+            String repCube = Cards.stats(h.card()).ideology;
             StateOps.cleanupStacks(g, p);
+            Politics.offerRepresentation(g, p, Politics.colonistIdeology(repCube));
             return;
         }
         StateOps.CrewLoc loc = StateOps.crewLocation(g, p);
@@ -660,6 +662,7 @@ public final class Actions {
         site.colony = true;
         Dice.log(g, p.name + " founds a Colony on " + map().name(loc.node()) + "!", null, "good");
         StateOps.cleanupStacks(g, g.players.get(loc.pi()));
+        Politics.offerRepresentation(g, p, Politics.factionIdeology(p)); // the Crew's player colour (O2c)
     }
 
     public static void claimJump(GameState g) {
@@ -773,7 +776,11 @@ public final class Actions {
     /** G6a: discard your Factory cube from a Site; the Claim stays and can be industrialized again. */
     public static void discardFactory(GameState g, String siteId) {
         requireFree(g);
-        Player p = me(g);
+        discardFactoryCube(g, me(g), siteId);
+    }
+
+    /** G6a: the Factory cube of {@code p} on a Site returns to the Reserve (never a colonized Factory or the big cube); no free-action check. */
+    static void discardFactoryCube(GameState g, Player p, String siteId) {
         Site site = g.sites.get(siteId);
         check(site != null && site.factory && site.claim != null && site.claim == p.idx, "You have no Factory there.");
         check(!site.colony, "A colonized Factory is permanent (G6b).");

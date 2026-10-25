@@ -167,6 +167,7 @@ public final class Colonists {
             CardInst c = CardInst.patent(id, robot ? "b" : "w", Operations.newUid(g));
             StateOps.bankStack(p).cards.add(c);
             Dice.log(g, "Exomigration: " + Cards.stats(c).name + " (" + Cards.stats(c).profession + ") joins " + p.name + " in " + (BernalStack.hasHome(p) ? "the Home Bernal" : "LEO") + " (2A6).", p.idx, "good");
+            Politics.offerRepresentation(g, p, Politics.colonistIdeology(Cards.stats(c).ideology)); // Module 0 (O2c)
             return true;
         }
         return false;

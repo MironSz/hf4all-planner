@@ -149,12 +149,22 @@ class ModuleCombinationsTest {
         for (Combo c : COMBOS) {
             GameState g = game(c);
             int first = g.current;
-            // The Operations every combination has: Income, then the Turn passes.
+            // Income, or with Module 0 its replacement Fundraise, then the Turn passes.
             int aquas = g.players.get(first).aquas;
-            rpc(g, "ops.income", "[]");
+            String op = c.m0() ? "fundraise" : "income";
+            if (c.m0()) {
+                assertTrue(refused(g, "ops.income", "[]").contains("Fundraise"), c.name() + ": no Income in Module 0");
+                rpc(g, "ops.fundraise", "[null, null, null]");
+                if (g.pending != null) rpc(g, "politics.resolveTally", "[\"" + g.pending.stacks.get(0) + "\"]");
+            } else {
+                assertTrue(refused(g, "ops.fundraise", "[null, null, null]").contains("Module 0"), c.name() + ": no Fundraise without Module 0");
+                rpc(g, "ops.income", "[]");
+            }
             assertEquals(aquas + 1, g.players.get(first).aquas, c.name());
-            assertEquals("income", g.turn.op);
-            assertThrows(RuleError.class, () -> rpc(g, "ops.income", "[]"), c.name() + ": one Operation per Turn");
+            assertEquals(op, g.turn.op);
+            assertEquals(c.m0(), ViewModel.of(g).ops.containsKey("fundraise"), c.name());
+            assertEquals(!c.m0(), ViewModel.of(g).ops.containsKey("income"), c.name());
+            assertThrows(RuleError.class, () -> rpc(g, c.m0() ? "ops.fundraise" : "ops.income", c.m0() ? "[null, null, null]" : "[]"), c.name() + ": one Operation per Turn");
             rpc(g, "events.endTurn", "[]");
             assertNotEquals(first, g.current, c.name());
             // The second player researches in a module deck where there is one (a research auction is a pending decision).

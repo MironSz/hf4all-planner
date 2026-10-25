@@ -43,6 +43,14 @@
 
     tabs: tabsOf,
 
+    /** Module 0 (I7f, O2a): what the cubes of a player are used for. */
+    cubeTip(G, p) {
+      const S0 = HF.state;
+      const f = S0.counts(G, p.idx).factories;
+      const d = Object.values(G.assembly.delegates).reduce((s, a) => s + a[p.idx], 0);
+      return 'Cubes in use out of 7: Factory cubes (' + f + ' on Claims, plus Mobile Factories), delegates (' + d + ')' + (p.idx === G.firstPlayer ? ' and the Sunspot Cube you hold as 1st Player' : '') + '. No free cube: discard a delegate or a Factory first.';
+    },
+
     /* ---------------- Turn ---------------- */
     turn(G) {
       if (G.gameOver) return P.finished(G);
@@ -58,6 +66,7 @@
         '<div class="th-stats"><span data-tip="Aquas (water in LEO = money)"><i class="aqua"></i> ' + p.aquas + '</span>' +
         (p.isoStd ? '<span class="iso-std" data-tip="' + esc(P.isoTip(p)) + '">' + UI.goldBead() + ' ' + esc(P.isoName(p)) + '</span>' : '') +
         '<span data-tip="Hand cards (academia limit: auctions need fewer than 4)">🂠 ' + p.hand.length + '</span>' +
+        (G.assembly ? '<span data-tip="' + esc(P.cubeTip(G, p)) + '">' + UI.smallCube(S.color(p), 14) + ' ' + (((HF.politics.view() || {}).cubesInUse || [])[p.idx] || 0) + ' / 7</span>' : '') +
         (S.hasModule(G, 'm2') ? '<span data-tip="Colonists in play / allowed by your Anchored Bernals (1 each, 2 when promoted); exomigration brings the next Human by itself">👥 ' + S.colonistInfo(G, p).count + ' / ' + S.colonistInfo(G, p).limit + '</span>' : '') +
         '<span data-tip="Current victory points">★ ' + sc.total + ' VP</span></div></section>';
       h += UI.assembly.lawLine(G);
@@ -118,7 +127,7 @@
         (G.turn.op ? '<span class="state done">✓ ' + esc(HF_RULES.operations.find(o => o.id === G.turn.op).name) + '</span>' : '') + '</div>';
       if (!G.turn.op) {
         const av = P.opAvailability(G);
-        h += '<div class="op-grid">' + HF_RULES.operations.filter(o => !(o.card || o.module) || ((HF.app.V && HF.app.V.ops) || {})[o.id]).map(o => {
+        h += '<div class="op-grid">' + HF_RULES.operations.filter(o => (!(o.card || o.module) && (o.id !== 'income' || ((HF.app.V && HF.app.V.ops) || {}).income)) || ((HF.app.V && HF.app.V.ops) || {})[o.id]).map(o => {
           const a = av[o.id];
           return '<button class="op-btn' + (a.ok ? '' : ' off') + '" data-act="op" data-op="' + o.id + '" data-tip="' + esc('<b>' + o.name + '</b><br>' + o.text + (a.ok ? '' : '<br><i>' + a.why + '</i>')) + '">' +
             '<span class="op-ic">' + P.opIcon(o.id) + '</span><span>' + o.name + '</span></button>';
@@ -176,7 +185,7 @@
     },
 
     opIcon(id) {
-      return { income: '💧', auction: '🔨', freeMarket: '💱', boost: '🚀', refuel: '⛽', prospect: '⛏',
+      return { income: '💧', fundraise: '🏛', auction: '🔨', freeMarket: '💱', boost: '🚀', refuel: '⛽', prospect: '⛏',
         industrialize: '🏭', etProduction: '⚙', delivery: '📦', mineRevival: '🐜', promote: '🟣', epicHazard: '🗼', anchor: '⚓', dirtsideAscent: '⬆', homestead: '🏠', nanofacture: '🧬' }[id];
     },
 
@@ -199,6 +208,7 @@
       add('dirt-refuel', 'Dirt refuel', 'On a Site with a Factory or an Operational ISRU card, refuel an activated dirt thruster.', av('dirtRefuel'));
       if (free.mooncable) add('mooncable', 'Mooncable', HF_RULES.privileges.mooncable.text, free.mooncable);
       add('load-glory', '★ Take glory', 'A Human landing on a never-visited Site may take that zone\'s glory chit.', av('loadGlory'));
+      if (G.assembly) add('discard-delegate', '🏛 Discard delegate', 'Discard one of your delegates from the assembly (frees a cube); a vote tally follows.', { ok: Object.values(G.assembly.delegates).some(a => a[p.idx] > 0), why: 'You have no delegates.' });
       add('build-colony', '⌂ Build colony', 'Decommission your Crew at your Factory to place a Colony dome.', av('buildColony'));
       if (free.claimJump) {
         add('claim-jump', '☠ Claim jump', 'Felony: replace an opponent\'s Claim where your Crew stands (no Factory, no defending Human).', free.claimJump);

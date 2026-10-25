@@ -193,19 +193,25 @@ public final class Politics {
     /** The tally for another chooser (the final 1st Player, O6a) and optionally counting legacy disks. */
     public static void tally(GameState g, int chooser, boolean withLegacy) {
         if (g.assembly == null) return;
+        if (!tallyCore(g, chooser, withLegacy)) afterTally(g);
+    }
+
+    /** The tally itself; true when it left a {@code politicsTally} decision pending (the tally is then not complete yet). */
+    private static boolean tallyCore(GameState g, int chooser, boolean withLegacy) {
         List<String> top = leaders(g, withLegacy);
         String cur = g.assembly.law;
         int max = votes(g, top.get(0), withLegacy);
-        if (max == 0) return;
+        if (max == 0) return false;
         boolean curTop = top.contains(cur);
         if (top.size() == 1) {
             if (!curTop) moveLaw(g, top.get(0), chooser);
-            return;
+            return false;
         }
         check(g.pending == null, "Another decision is pending: resolve it before the vote tally.");
         g.pending = Pending.politicsTally(chooser, top);
         Dice.log(g, g.players.get(chooser).name + " must move the Active Law: " + names(top) + " are tied for the most delegates"
                 + (curTop ? " (it may stay)" : "") + " (vote tally).", chooser, null);
+        return true;
     }
 
     /** The player resolves a tied vote tally by naming the Ideology that gets the Active Law. */
@@ -218,6 +224,158 @@ public final class Politics {
         if (ideology.equals(g.assembly.law)) {
             Dice.log(g, g.players.get(chooser).name + " keeps the Active Law in " + rules().ideology(ideology).name() + ".", chooser, null);
         } else moveLaw(g, ideology, chooser);
+        afterTally(g);
+    }
+
+    /* ---------------------------------------------------------------------------------------------- queued decisions */
+
+    /** Offer a decision: pending now, or queued behind the current pending (promoted by {@link #promote}). */
+    private static void offer(GameState g, Pending pd) {
+        if (g.pending == null) { g.pending = pd; return; }
+        if (g.assembly.queue == null) g.assembly.queue = new ArrayList<>();
+        g.assembly.queue.add(pd);
+    }
+
+    /** After every command: the next queued Module 0 decision becomes pending once nothing else is. */
+    public static void promote(GameState g) {
+        if (g.assembly == null || g.assembly.queue == null || g.pending != null) return;
+        g.pending = g.assembly.queue.remove(0);
+        if (g.assembly.queue.isEmpty()) g.assembly.queue = null;
+    }
+
+    /** A vote tally is complete (O3a): Martial Law of the Fundraise that caused it is offered now if it is in force (O5d). */
+    private static void afterTally(GameState g) {
+        Integer m = g.assembly.martial;
+        if (m == null) return;
+        g.assembly.martial = null;
+        if (!lawActive(g, "authority")) return;
+        List<String> opts = new ArrayList<>();
+        for (String id : ids()) for (Player q : g.players) if (q.idx != m && count(g, id, q.idx) > 0) opts.add(id + ":" + q.idx);
+        if (opts.isEmpty()) return;
+        Dice.log(g, g.players.get(m).name + " may discard an opponent delegate (Martial Law).", m, null);
+        offer(g, Pending.politicsMartial(m, opts));
+    }
+
+    /** Martial Law: discard the opponent delegate named "ideology:player", or decline with null (O5d). */
+    public static void resolveMartial(GameState g, String ref) {
+        Pending pd = g.pending;
+        check(pd != null && "politicsMartial".equals(pd.type), "No Martial Law choice pending.");
+        int pi = pd.queue.get(0);
+        if (ref == null || ref.isBlank()) {
+            g.pending = null;
+            Dice.log(g, g.players.get(pi).name + " does not use Martial Law.", pi, null);
+            return;
+        }
+        check(pd.stacks.contains(ref), "Choose an opponent delegate.");
+        String id = ref.substring(0, ref.indexOf(':'));
+        int victim = Integer.parseInt(ref.substring(ref.indexOf(':') + 1));
+        g.pending = null;
+        removeDelegate(g, victim, id);
+        Dice.log(g, g.players.get(pi).name + " discards a delegate of " + g.players.get(victim).name + " in " + rules().ideology(id).name() + " (Martial Law).", pi, null);
+        tally(g, pi, false);
+    }
+
+    /* ---------------------------------------------------------------------------------------------- Fundraise (O2b) */
+
+    /** The Aquas a Fundraise by this player gives now: 1, or the glory chits they hold anywhere while the Paleoconservative Directive is in force (O5b). */
+    public static int fundraiseIncome(GameState g, int pi) {
+        if (!lawActive(g, "honor")) return 1;
+        Player p = g.players.get(pi);
+        int n = p.glories.size();
+        StateOps.CrewLoc loc = StateOps.crewLocation(g, p);
+        if (loc != null && g.players.get(loc.pi()).stacks.get(loc.key()).cards.get(loc.idx()).glory != null) n++;
+        return n;
+    }
+
+    /** The Ideologies a Fundraise may elect a delegate into: the faction Ideology and those with a delegate of the player (O2b). */
+    public static List<String> electable(GameState g, int pi) {
+        List<String> out = new ArrayList<>();
+        String own = factionIdeology(g.players.get(pi));
+        for (String id : ids()) if (id.equals(own) || count(g, id, pi) > 0) out.add(id);
+        return out;
+    }
+
+    /**
+     * Fundraise (O2b), the Operation that replaces Income in Module 0: receive the income, optionally elect a delegate from the Reserve into
+     * {@code elect}, optionally move one delegate from {@code moveFrom} to the adjacent {@code moveTo} (it may be the one just elected); then one vote
+     * tally, then Martial Law if in force. Nulls skip the optional steps.
+     */
+    public static void fundraise(GameState g, String elect, String moveFrom, String moveTo) {
+        Operations.requireOp(g);
+        check(g.assembly != null, "Fundraise belongs to Module 0 (Politics); there Income is replaced by it.");
+        Player p = g.players.get(g.current);
+        if (elect != null && elect.isBlank()) elect = null;
+        if (moveFrom != null && moveFrom.isBlank()) moveFrom = null;
+        if (elect != null) {
+            check(electable(g, p.idx).contains(elect), "A delegate is elected into your faction Ideology or one where you already have a delegate.");
+            check(cubesFree(g, p.idx) > 0, "All 7 of your cubes are in use: discard a Factory cube or a delegate first.");
+        }
+        if (moveFrom != null) {
+            check(moveTo != null && isIdeology(moveFrom) && isIdeology(moveTo), "Choose where the delegate moves.");
+            check(adjacent(moveFrom, moveTo), "A delegate moves to an adjacent Ideology only.");
+            check(count(g, moveFrom, p.idx) + (moveFrom.equals(elect) ? 1 : 0) > 0, "You have no delegate in " + rules().ideology(moveFrom).name() + ".");
+        }
+        int income = fundraiseIncome(g, p.idx);
+        boolean directive = lawActive(g, "honor");
+        Operations.done(g, "fundraise");
+        p.aquas += income;
+        Dice.log(g, p.name + " fundraises: +" + income + " Aqua" + (income == 1 ? "" : "s") + (directive ? " (Paleoconservative Directive: one per glory chit)" : "") + ".");
+        if (elect != null) {
+            addDelegate(g, p.idx, elect);
+            Dice.log(g, p.name + " elects a delegate into " + rules().ideology(elect).name() + ".", p.idx, null);
+        }
+        if (moveFrom != null) {
+            moveDelegate(g, p.idx, moveFrom, moveTo);
+            Dice.log(g, p.name + " moves a delegate from " + rules().ideology(moveFrom).name() + " to " + rules().ideology(moveTo).name() + ".", p.idx, null);
+        }
+        g.assembly.martial = p.idx;
+        tally(g);
+    }
+
+    /* ---------------------------------------------------------------------------------------------- cubes and Representation */
+
+    /** Discard one of your own delegates (a free action); a vote tally follows. */
+    public static void discardDelegate(GameState g, String ideology) {
+        Actions.requireFree(g);
+        check(g.assembly != null, "Module 0 (Politics) is not in play.");
+        Player p = g.players.get(g.current);
+        removeDelegate(g, p.idx, ideology);
+        Dice.log(g, p.name + " discards a delegate in " + rules().ideology(ideology).name() + ".", p.idx, null);
+        tally(g);
+    }
+
+    /** Representation (O2c): after a Colony is built or a Human exomigrates, the player may place a cube as a delegate into {@code ideology} (null: nothing). */
+    public static void offerRepresentation(GameState g, Player p, String ideology) {
+        if (g.assembly == null || ideology == null) return;
+        offer(g, Pending.politicsRepresent(p.idx, ideology));
+    }
+
+    /**
+     * Resolve Representation: {@code place} puts a cube into the Ideology (then a vote tally), else declines. Without a free cube a
+     * {@code discard} of one's own cube comes first: "delegate:IDEOLOGY" or "factory:SITE".
+     */
+    public static void resolveRepresentation(GameState g, boolean place, String discard) {
+        Pending pd = g.pending;
+        check(pd != null && "politicsRepresent".equals(pd.type), "No Representation choice pending.");
+        int pi = pd.queue.get(0);
+        Player p = g.players.get(pi);
+        String id = pd.stacks.get(0);
+        if (!place) {
+            g.pending = null;
+            Dice.log(g, p.name + " places no delegate into " + rules().ideology(id).name() + ".", pi, null);
+            return;
+        }
+        if (cubesFree(g, pi) <= 0) {
+            check(discard != null && !discard.isBlank(), "All 7 of your cubes are in use: discard a Factory cube or a delegate to make room, or decline.");
+            if (discard.startsWith("delegate:")) removeDelegate(g, pi, discard.substring(9));
+            else if (discard.startsWith("factory:")) Actions.discardFactoryCube(g, p, discard.substring(8));
+            else check(false, "Discard a delegate or a Factory cube.");
+            Dice.log(g, p.name + " discards a cube to make room.", pi, null);
+        }
+        g.pending = null;
+        addDelegate(g, pi, id);
+        Dice.log(g, p.name + " places a delegate into " + rules().ideology(id).name() + " (Representation).", pi, null);
+        tally(g, pi, false);
     }
 
     private static void moveLaw(GameState g, String ideology, int pi) {

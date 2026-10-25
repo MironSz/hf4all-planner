@@ -37,7 +37,7 @@ public final class Nanofacture {
     public static String problem(GameState g, Player p) {
         if (!StateOps.hasModule(g, "m1") || !StateOps.hasModule(g, "m2")) return "Nanofacture needs both Module 1 and Module 2 (1A7).";
         if (MobileFactory.promotedCard(p) == null) return "Nanofacture needs a promoted Freighter (1A7).";
-        if (StateOps.smallCubesInUse(g, p.idx) >= 7) return "All 7 Factory cubes are in use (I7f).";
+        if (Politics.cubesInUse(g, p.idx) >= Politics.CUBES) return Politics.active(g) ? "All 7 cubes (Factories, delegates, Sunspot Cube) are in use (I7f)." : "All 7 Factory cubes are in use (I7f).";
         return null;
     }
 

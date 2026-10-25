@@ -104,6 +104,7 @@ public final class Operations {
     /* I1 */
     public static void income(GameState g) {
         requireOp(g);
+        check(g.assembly == null, "Module 0 replaces Income with the Fundraise Operation.");
         Player p = me(g);
         p.aquas += 1;
         Dice.log(g, p.name + " takes Income: +1 Aqua.");
@@ -1065,8 +1066,9 @@ public final class Operations {
         boolean noRobo = robo == null || robo < 0;
         check(opt != null && opt.refs.contains(ref) && (noRobo ? opt.arcology.contains(ref) : opt.robos.contains(robo)),
                 "Pick an Operational robonaut and refinery" + (opt != null && !opt.arcology.isEmpty() ? " (or an ARCOLOGY refinery alone)" : "") + ".");
-        int factories = StateOps.smallCubesInUse(g, p.idx); // Module 1: Mobile Factories off a Claim and carried cubes are Factory cubes too
-        check(factories < 7, "All 7 Factory cubes are in use (I7f): discard one first (G6a, not a colonized Factory).");
+        int cubes = Politics.cubesInUse(g, p.idx); // Factory cubes (Module 1: Mobile Factories and carried cubes too); with Module 0 also delegates and the Sunspot Cube
+        check(cubes < Politics.CUBES, Politics.active(g) ? "All 7 cubes (Factories, delegates, Sunspot Cube) are in use (I7f): discard a delegate or a Factory first (G6a, not a colonized Factory)."
+                : "All 7 Factory cubes are in use (I7f): discard one first (G6a, not a colonized Factory).");
         if (free) {
             if (colocatedAbility(g, p, opt.node, "jellybots") != null) Dice.log(g, p.name + "'s Solid Flame jellybots industrialize as a free action (JELLYBOTS).");
             else Colonists.useFree(g, p, opt.node, "industrialist", "an industrialization");

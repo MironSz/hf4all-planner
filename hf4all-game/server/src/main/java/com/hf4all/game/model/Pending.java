@@ -69,6 +69,27 @@ public final class Pending {
         return p;
     }
 
+    /**
+     * Representation (Module 0, O2c): player {@code pi} may place one cube as a delegate into {@code ideology} (the Ideology of the Crew or
+     * Colonist used); {@code stacks} = [ideology].
+     */
+    public static Pending politicsRepresent(int pi, String ideology) {
+        Pending p = new Pending();
+        p.type = "politicsRepresent";
+        p.queue = new java.util.ArrayList<>(List.of(pi));
+        p.stacks = new java.util.ArrayList<>(List.of(ideology));
+        return p;
+    }
+
+    /** Martial Law (Module 0, O5d): player {@code pi} may discard one opponent's delegate; {@code stacks} = "ideology:player" options. */
+    public static Pending politicsMartial(int pi, List<String> options) {
+        Pending p = new Pending();
+        p.type = "politicsMartial";
+        p.queue = new java.util.ArrayList<>(List.of(pi));
+        p.stacks = options;
+        return p;
+    }
+
     public static Pending budgetCuts(List<Integer> queue) {
         Pending p = new Pending();
         p.type = "budgetCuts";

@@ -746,6 +746,7 @@
     },
 
     op_income() { act(g => O.income(g)); },
+    op_fundraise() { UI.assembly.fundraise(); },
 
     op_auction() {
       const g = G();

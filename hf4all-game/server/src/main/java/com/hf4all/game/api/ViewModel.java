@@ -50,7 +50,7 @@ public final class ViewModel {
     /** Module 0 (O): cubes in use per player out of {@code limit} (Factory cubes, delegates, the 1st Player's Sunspot Cube) and the Laws in force now; null unless Module 0 is in play. */
     public PoliticsView politics;
 
-    public record PoliticsView(List<Integer> cubesInUse, int limit, List<String> activeLaws) {}
+    public record PoliticsView(List<Integer> cubesInUse, int limit, List<String> activeLaws, int fundraiseIncome, List<String> electable) {}
     public Map<String, Avail> ops = new LinkedHashMap<>();
     public Map<String, Avail> free = new LinkedHashMap<>();
     public List<String> endTurnProblems;
@@ -172,7 +172,7 @@ public final class ViewModel {
         if (Politics.active(g)) {
             List<Integer> cubes = new ArrayList<>();
             for (int i = 0; i < g.players.size(); i++) cubes.add(Politics.cubesInUse(g, i));
-            v.politics = new PoliticsView(cubes, Politics.CUBES, Politics.activeLaws(g));
+            v.politics = new PoliticsView(cubes, Politics.CUBES, Politics.activeLaws(g), Politics.fundraiseIncome(g, g.current), Politics.electable(g, g.current));
         }
         v.endTurnProblems = Events.endTurnProblems(g);
         v.nextPlayer = StateOps.nextPlayer(g);
@@ -282,7 +282,8 @@ public final class ViewModel {
     private void opAvailability(GameState g, Player p) {
         String busy = g.move != null ? "Not during movement." : (g.pending != null ? "Resolve the pending decision." : null);
         if (busy == null && g.turn.op != null) busy = "You already performed an Operation this turn (D1b).";
-        op("income", true, null, busy);
+        if (Politics.active(g)) op("fundraise", true, null, busy);
+        else op("income", true, null, busy);
         op("auction", Operations.canBid(g, p.idx), "Academia hand limit: discard down to 3 cards first.", busy);
         op("freeMarket", !p.hand.isEmpty() || !blackSalePrices.isEmpty(), "Nothing to sell (Hand empty, no Black-Side card in LEO).", busy);
         boolean boostable = p.hand.stream().anyMatch(id -> !Operations.entersViaEt(id));

@@ -18,4 +18,14 @@ public final class Assembly {
      * vote and never move. Always zero until the legacy is implemented.
      */
     public Map<String, Integer> legacy = new LinkedHashMap<>();
+    /**
+     * The player who finished a Fundraise and may use Martial Law right after the vote tally completes (O5d); null otherwise.
+     * Cleared when that tally is completed, whether or not the Law was in force.
+     */
+    public Integer martial;
+    /**
+     * Decisions (Representation, Martial Law) waiting for {@code GameState.pending} to be free; promoted by {@code Politics.promote}
+     * after every command. Null when none.
+     */
+    public java.util.List<Pending> queue;
 }
