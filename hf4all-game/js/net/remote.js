@@ -131,6 +131,9 @@
     sellBlock: i => (V().sellBlocks || [])[i] || null
   });
 
+  /** Module 0 - Politics (O): the vote tally choice; the Assembly itself is read from G.assembly and view.politics. */
+  HF.politics = cmds('politics', ['resolveTally']);
+
   HF.events = Object.assign(cmds('events', ['endTurn', 'resolveBudgetCut', 'resolveGlitch', 'resolvePadExplosion', 'awardHeroism', 'resolveFreighterDecom']), {
     score: (G, pi) => (V().scores || [])[pi] || { claims: 0, factories: 0, colonies: 0, rocket: 0, stock: 0, colonyBonus: 0, glory: 0, heroism: 0, tokens: 0, total: 0 },
     endTurnProblems: () => V().endTurnProblems || []

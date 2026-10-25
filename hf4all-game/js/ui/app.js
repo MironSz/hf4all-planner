@@ -279,6 +279,7 @@
       if (G.pending.type === 'glitchEvent') UI.dialogs.glitchChoice();
       if (G.pending.type === 'padExplosion') UI.dialogs.padChoice();
       if (G.pending.type === 'freighterDecom') UI.dialogs.freighterDecom();
+      if (G.pending.type === 'politicsTally') UI.assembly.tallyChoice();
     },
 
     async undo() {
@@ -545,7 +546,7 @@
       ['M', 'Move the Rocket (thrust triangle picker)'], ['E', 'End turn'], ['Enter', 'End movement (while moving)'],
       ['Backspace', 'Step back (while moving)'], ['Esc', 'Cancel a move before the first step'], ['Ctrl+Z / Z', 'Undo'],
       ['Alt (hold)', 'Show the other side of every card'],
-      ['1 - 7', 'Side-panel tabs: Turn, Mat (= the playmat), Hand, Patents, Players, Log, Help'], ['D', 'Show / hide the ship dock (also while moving)'],
+      ['1 - 8', 'Side-panel tabs: Turn, Mat (= the playmat), Hand, Patents, Players, Assembly (Module 0 only), Log, Help'], ['D', 'Show / hide the ship dock (also while moving)'],
       ['P', 'Playmat (Fuel Strip, stacks, Hand; read-only while moving) - Esc closes it'], ['← ↑ → ↓', 'Pan the map (with Shift: farther)'], ['F', 'Fit the whole map'], ['C', 'Center on the current player'], ['+ / -', 'Zoom'], ['N', 'Negotiation (Deal)'], ['?', 'Help tab']
     ],
 
@@ -559,7 +560,7 @@
       if (e.ctrlKey || e.metaKey || e.altKey || UI.hasModal()) return;
       if (k === 'Escape' && UI.playmat.isOpen) { UI.playmat.close(); App.render(); return; }
       const G = App.G;
-      const tabs = ['turn', 'mat', 'hand', 'patents', 'players', 'log', 'help'];
+      const tabs = UI.panels.tabs(G).map(t => t[0]);
       if (G.move) {
         if (k === 'Enter') {
           e.preventDefault();
@@ -590,7 +591,7 @@
       else if (k === '+' || k === '=') UI.board.zoomBy(1.4);
       else if (k === '-') UI.board.zoomBy(1 / 1.4);
       else if (k === '?') { App.ui.tab = 'help'; App.render(); }
-      else if (k >= '1' && k <= '7') {
+      else if (k >= '1' && k <= '8' && tabs[+k - 1]) {
         const tab = tabs[+k - 1];
         if (tab === 'mat') UI.playmat.toggle();
         else { App.ui.tab = tab; App.render(); }
@@ -706,6 +707,7 @@
           if (b.dataset.tab === 'mat') UI.playmat.open(); // the Mat button is the playmat
           else { ui.tab = b.dataset.tab; App.render(); }
           break;
+        case 'assembly': UI.assembly.open(); break;
         case 'mat-player': UI.playmat.open(+b.dataset.p); break;
         case 'playmat': UI.playmat.open(b.dataset.p != null ? +b.dataset.p : null); break;
         case 'goto': UI.board.focus(b.dataset.node, b.dataset.fk); ui.selectedNode = b.dataset.node; App.renderInspector(App.G); UI.board.drawHover(); break;

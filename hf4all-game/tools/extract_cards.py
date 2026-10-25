@@ -55,6 +55,7 @@ def gfx_files():
     files += ['logo-%s.png' % n for n in LOGOS]
     out = {f: f for f in files}
     out['HF4-Sol Sunspot Cycle (core).jpg'] = 'sunspot-cycle.jpg'
+    out['HF4-Sol Political Assembly.jpg'] = 'assembly.jpg'   # Module 0 placard
     return out
 
 

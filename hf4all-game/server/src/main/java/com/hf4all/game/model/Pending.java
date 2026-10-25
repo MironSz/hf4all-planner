@@ -9,7 +9,9 @@ import java.util.List;
  * a Glitch event tie ({@code type: "glitchEvent"}: queue of players who choose
  * among their tied stacks; {@code stacks} = the choices of the first one, K2b) or
  * a pad explosion tie ({@code type: "padExplosion"}: {@code cards} = "stack:index"
- * of the first player's heaviest LEO cards, K2c).
+ * of the first player's heaviest LEO cards, K2c) or a Module 0 vote tally tie
+ * ({@code type: "politicsTally"}: {@code queue} = [the player who moves the Active Law], {@code stacks} = the Ideology ids it may
+ * move into, O3a).
  */
 public final class Pending {
     public String type;
@@ -56,6 +58,14 @@ public final class Pending {
         p.type = "freighterDecom";
         p.queue = queue;
         p.stacks = stacks;
+        return p;
+    }
+
+    public static Pending politicsTally(int chooser, List<String> ideologies) {
+        Pending p = new Pending();
+        p.type = "politicsTally";
+        p.queue = new java.util.ArrayList<>(List.of(chooser));
+        p.stacks = ideologies;
         return p;
     }
 

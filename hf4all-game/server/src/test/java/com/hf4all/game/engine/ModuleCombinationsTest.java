@@ -25,13 +25,23 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class ModuleCombinationsTest {
 
-    private record Combo(String name, List<String> modules, boolean m1, boolean m2) {}
+    private record Combo(String name, List<String> modules, boolean m0, boolean m1, boolean m2) {}
 
-    private static final List<Combo> COMBOS = List.of(
-            new Combo("core", null, false, false),
-            new Combo("m1", List.of("m1"), true, false),
-            new Combo("m2", List.of("m2"), false, true),
-            new Combo("m1+m2", List.of("m1", "m2"), true, true));
+    /** All eight combinations of Module 0, 1 and 2. */
+    private static final List<Combo> COMBOS = combos();
+
+    private static List<Combo> combos() {
+        List<Combo> out = new java.util.ArrayList<>();
+        for (int mask = 0; mask < 8; mask++) {
+            boolean m0 = (mask & 1) != 0, m1 = (mask & 2) != 0, m2 = (mask & 4) != 0;
+            List<String> mods = new java.util.ArrayList<>();
+            if (m0) mods.add("m0");
+            if (m1) mods.add("m1");
+            if (m2) mods.add("m2");
+            out.add(new Combo(mods.isEmpty() ? "core" : String.join("+", mods), mods.isEmpty() ? null : mods, m0, m1, m2));
+        }
+        return out;
+    }
 
     @BeforeAll
     static void data() { TestSupport.data(); }
@@ -62,6 +72,30 @@ class ModuleCombinationsTest {
             assertEquals(!c.m2(), StateOps.privilegeActive(g, p, p.privilege), c.name() + ": the faction privilege is locked only in a Module 2 game");
             assertEquals(c.m1() ? List.of("gw", "freighter") : List.of(), StateOps.patentDecks(g).stream().filter(d -> d.equals("gw") || d.equals("freighter")).toList(), c.name());
             assertEquals(c.m2(), StateOps.patentDecks(g).contains("bernal"), c.name());
+        }
+    }
+
+    @Test
+    void theAssemblyExistsOnlyWithModule0() {
+        for (Combo c : COMBOS) {
+            GameState g = game(c);
+            assertEquals(c.m0(), g.assembly != null, c.name() + ": the Political Assembly only with Module 0");
+            assertEquals(c.m0(), ViewModel.of(g).politics != null, c.name());
+            assertEquals(c.m0(), StateOps.hasModule(g, "m0"), c.name());
+            assertTrue(Politics.cubesInUse(g, 0) >= 0);
+            if (!c.m0()) {
+                assertEquals(0, Politics.cubesInUse(g, g.firstPlayer), c.name() + ": the Sunspot Cube is no Factory cube in a game without Module 0");
+                assertTrue(refused(g, "politics.resolveTally", "[\"unity\"]").length() > 0, c.name());
+            } else {
+                assertEquals(1 + 1, Politics.cubesInUse(g, g.firstPlayer), c.name() + ": the 1st Player's delegate and Sunspot Cube");
+            }
+            // The module list keeps its fixed order whatever the request order.
+            if (c.modules() != null) {
+                List<String> rev = new java.util.ArrayList<>(c.modules());
+                java.util.Collections.reverse(rev);
+                GameState g2 = StateOps.newGame(11, 4, List.of(new StateOps.PlayerConfig("A", "CW", 0), new StateOps.PlayerConfig("B", "CY", 0)), rev);
+                assertEquals(c.modules(), g2.config.modules, c.name());
+            }
         }
     }
 

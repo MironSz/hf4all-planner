@@ -15,6 +15,7 @@ import com.hf4all.game.engine.Movement;
 import com.hf4all.game.engine.Nanofacture;
 import com.hf4all.game.engine.Negotiation;
 import com.hf4all.game.engine.Operations;
+import com.hf4all.game.engine.Politics;
 import com.hf4all.game.engine.Promotion;
 import com.hf4all.game.engine.QuickStart;
 import com.hf4all.game.engine.StateOps;
@@ -46,6 +47,10 @@ public final class ViewModel {
     /** Per player: stack key -> card statuses. */
     public List<Map<String, StackView>> stacks = new ArrayList<>();
     public List<Boolean> powersat = new ArrayList<>();
+    /** Module 0 (O): cubes in use per player out of {@code limit} (Factory cubes, delegates, the 1st Player's Sunspot Cube) and the Laws in force now; null unless Module 0 is in play. */
+    public PoliticsView politics;
+
+    public record PoliticsView(List<Integer> cubesInUse, int limit, List<String> activeLaws) {}
     public Map<String, Avail> ops = new LinkedHashMap<>();
     public Map<String, Avail> free = new LinkedHashMap<>();
     public List<String> endTurnProblems;
@@ -163,6 +168,11 @@ public final class ViewModel {
                 if (why != null) blocks.put(d, why);
             }
             v.bidBlocks.add(blocks);
+        }
+        if (Politics.active(g)) {
+            List<Integer> cubes = new ArrayList<>();
+            for (int i = 0; i < g.players.size(); i++) cubes.add(Politics.cubesInUse(g, i));
+            v.politics = new PoliticsView(cubes, Politics.CUBES, Politics.activeLaws(g));
         }
         v.endTurnProblems = Events.endTurnProblems(g);
         v.nextPlayer = StateOps.nextPlayer(g);

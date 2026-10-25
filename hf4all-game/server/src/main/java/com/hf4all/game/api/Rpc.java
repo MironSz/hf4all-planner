@@ -13,6 +13,7 @@ import com.hf4all.game.engine.Movement;
 import com.hf4all.game.engine.Nanofacture;
 import com.hf4all.game.engine.Negotiation;
 import com.hf4all.game.engine.Operations;
+import com.hf4all.game.engine.Politics;
 import com.hf4all.game.engine.Promotion;
 import com.hf4all.game.engine.QuickStart;
 import com.hf4all.game.engine.RuleError;
@@ -224,6 +225,15 @@ public final class Rpc {
         cmd("events.awardHeroism", (g, a) -> { Events.awardHeroism(g, a.str(0), a.integer(1, -1)); return null; });
         query("events.endTurnProblems", (g, a) -> Events.endTurnProblems(g));
         query("events.score", (g, a) -> Events.score(g, a.integer(0, -1)));
+
+        /* ---------------- Module 0: politics (O) ---------------- */
+        cmd("politics.resolveTally", (g, a) -> { Politics.resolveTally(g, a.str(0)); return null; });
+        query("politics.cubesInUse", (g, a) -> Politics.cubesInUse(g, a.integer(0, -1)));
+        // Primitives for tests (the Operations that use them come with Fundraise, Representation and the Laws): (player, ideology), (player, from, to), ().
+        internal("politics.addDelegate", (g, a) -> { Politics.addDelegate(g, a.integer(0, -1), a.str(1)); return null; });
+        internal("politics.removeDelegate", (g, a) -> { Politics.removeDelegate(g, a.integer(0, -1), a.str(1)); return null; });
+        internal("politics.moveDelegate", (g, a) -> { Politics.moveDelegate(g, a.integer(0, -1), a.str(1), a.str(2)); return null; });
+        internal("politics.tally", (g, a) -> { Politics.tally(g); return null; });
 
         /* ---------------- negotiation (N) ---------------- */
         cmd("negotiation.giveAquas", (g, a) -> { Negotiation.giveAquas(g, a.integer(0, -1), a.integer(1, -1), a.number(2) == null ? 0 : a.number(2)); return null; });

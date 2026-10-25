@@ -75,6 +75,35 @@ window.HF_RULES = {
     { id: 'sunEarthL1', name: 'Sun-Earth L1', node: '80' },
     { id: 'sunEarthL2', name: 'Sun-Earth L2', node: '7' }
   ],
+  // Module 0 (O): the seven Ideologies of the Sol Political Assembly placard. `color` = the player colour whose faction ideology it is
+  // (B6b; null for centrist), `cube` = the cube colour of a Colonist card of that Ideology (2A6c), `die` = its Purge Roll number (K2e),
+  // `adj` = the Ideologies it neighbours (the six form a ring in this order; centrist touches all six; a delegate moves one step, O2b).
+  // `pos` = placard picture coordinates (assembly.jpg, 1240 x 876): where the delegate cubes cluster, where the gold star sits,
+  // where the seniority disks of the 12-year legacy go (O6, the circular spot).
+  ideologies: [
+    { id: 'freedom', name: 'Freedom', color: 'red', cube: 'magenta', die: 1, adj: ['honor', 'individuality', 'centrist'],
+      law: { name: 'Free Trade Act', text: 'A Free Market operation may sell two cards for 5 Aquas in total.' },
+      scoring: '+1 VP per Factory cube', pos: { delegates: [660, 268], star: [545, 170], legacy: [655, 115] } },
+    { id: 'honor', name: 'Honor', color: 'white', cube: 'black', die: 2, adj: ['unity', 'freedom', 'centrist'],
+      law: { name: 'Paleoconservative Directive', text: 'In a Fundraise, the Aquas gained equal the number of glory chits you hold anywhere.' },
+      scoring: '+1 VP per glory chit', pos: { delegates: [787, 368], star: [850, 200], legacy: [940, 285] } },
+    { id: 'unity', name: 'Unity', color: 'yellow', cube: 'yellow', die: 3, adj: ['authority', 'honor', 'centrist'],
+      law: { name: 'UN General Assembly', text: 'Every other Ideology with 2+ delegates also has its Law activated, but no player may lobby any Law.' },
+      scoring: '+1 VP per Ideology with your delegate', pos: { delegates: [787, 512], star: [850, 680], legacy: [940, 590] } },
+    { id: 'authority', name: 'Authority', color: 'purple', cube: 'lilac', die: 4, adj: ['equality', 'unity', 'centrist'],
+      law: { name: 'Martial Law', text: 'Once per Turn, right after the vote tally of a Fundraise, you may discard an opponent’s delegate. No change of 1st Player at the end of a cycle.' },
+      scoring: '+1 VP per Claim disk', pos: { delegates: [660, 618], star: [540, 725], legacy: [655, 755] } },
+    { id: 'equality', name: 'Equality', color: 'green', cube: 'pale-green', die: 5, adj: ['individuality', 'authority', 'centrist'],
+      law: { name: 'Research Grants', text: 'Initiating a research auction, you instead pay 1 Aqua and take the top card of a patent deck, without bonus supports or the academia hand limit.' },
+      scoring: '+1 VP per Colony dome (also on Bernals)', pos: { delegates: [533, 512], star: [470, 680], legacy: [375, 590] } },
+    { id: 'individuality', name: 'Individuality', color: 'gray', cube: 'grey', die: 6, adj: ['freedom', 'equality', 'centrist'],
+      law: { name: 'Freedom To Roam Treaty', text: 'You may treat an opponent’s Factory or Bernal as your own for On-Site Operations, factory-assist, Promotions and Space Elevators, without their permission.' },
+      scoring: '+1 VP per token on Sites with Hazardous lander burns', pos: { delegates: [533, 368], star: [472, 200], legacy: [375, 285] } },
+    { id: 'centrist', name: 'Centrist', color: null, cube: null, die: null, adj: ['freedom', 'honor', 'unity', 'authority', 'equality', 'individuality'],
+      law: { name: 'Mishap Insurance', text: 'During a pad explosion, a Faction with a delegate here gains Aquas equal to the Mass of its decommissioned card. May be lobbied only during that event.' },
+      scoring: 'no change', pos: { delegates: [660, 558], star: [660, 335], legacy: null } }
+  ],
+
   spectralTypes: {
     C: 'Carbon', S: 'Stone', M: 'Metal', V: 'Vestoid', D: 'Dark', H: 'Helium-3'
   },

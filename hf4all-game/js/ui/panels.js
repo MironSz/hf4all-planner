@@ -10,11 +10,13 @@
   const FS = HF.FS;
 
   const TABS = [
-    ['turn', 'Turn', '▶'], ['mat', 'Mat', '🛰'], ['hand', 'Hand', '🂠'], ['patents', 'Patents', '🔬'], ['players', 'Players', '👥'], ['log', 'Log', '📜'], ['help', 'Help', '❔']
+    ['turn', 'Turn', '▶'], ['mat', 'Mat', '🛰'], ['hand', 'Hand', '🂠'], ['patents', 'Patents', '🔬'], ['players', 'Players', '👥'], ['assembly', 'Assembly', '🏛'], ['log', 'Log', '📜'], ['help', 'Help', '❔']
   ];
+  /** The tabs of this game: the Assembly tab only with Module 0. */
+  const tabsOf = G => TABS.filter(t => t[0] !== 'assembly' || S.hasModule(G, 'm0'));
 
   /** Expansion modules a game can use, by id (G.config.modules). */
-  const MODULE_NAMES = { m1: 'Module 1 – Terawatt', m2: 'Module 2 – Colonization' };
+  const MODULE_NAMES = { m0: 'Module 0 – Politics', m1: 'Module 1 – Terawatt', m2: 'Module 2 – Colonization' };
 
   const P = {
     render(G) {
@@ -22,19 +24,24 @@
       if (!root) return;
       const ui = HF.app.ui;
       const cur = G.players[G.current];
-      const tabs = '<nav class="tabs">' + TABS.map(([k, l, ic], i) => {
+      const tabs = '<nav class="tabs">' + tabsOf(G).map(([k, l, ic], i) => {
         let badge = '';
         if (k === 'hand') badge = '<span class="tab-badge">' + cur.hand.length + '</span>';
         const title = k === 'mat' ? 'Your playmat (' + (i + 1) + ' / P)' : l + ' (' + (i + 1) + ')';
         return '<button class="tab' + (ui.tab === k ? ' on' : '') + '" data-act="tab" data-tab="' + k + '" title="' + title + '"><span class="tab-ic">' + ic + '</span>' + l + badge + '</button>';
       }).join('') + '</nav>';
       let body = '';
-      if (ui.tab === 'mat' || typeof P[ui.tab] !== 'function') ui.tab = 'turn';
+      if (ui.tab === 'mat' || typeof P[ui.tab] !== 'function' || !tabsOf(G).some(t => t[0] === ui.tab)) ui.tab = 'turn';
       try {
         body = P[ui.tab](G);
       } catch (ex) { console.error(ex); body = '<p class="err">Render error: ' + esc(ex.message) + '</p>'; }
       root.innerHTML = tabs + '<div class="tab-body">' + body + '</div>';
     },
+
+    /** Module 0: the Political Assembly (placard, delegates, Active Law). */
+    assembly(G) { return UI.assembly.tab(G); },
+
+    tabs: tabsOf,
 
     /* ---------------- Turn ---------------- */
     turn(G) {
@@ -53,6 +60,7 @@
         '<span data-tip="Hand cards (academia limit: auctions need fewer than 4)">🂠 ' + p.hand.length + '</span>' +
         (S.hasModule(G, 'm2') ? '<span data-tip="Colonists in play / allowed by your Anchored Bernals (1 each, 2 when promoted); exomigration brings the next Human by itself">👥 ' + S.colonistInfo(G, p).count + ' / ' + S.colonistInfo(G, p).limit + '</span>' : '') +
         '<span data-tip="Current victory points">★ ' + sc.total + ' VP</span></div></section>';
+      h += UI.assembly.lawLine(G);
       h += UI.assist.html(G);
       if (G.quickStart) return h + P.quickStart(G) + P.recentLog(G);
 

@@ -1043,3 +1043,31 @@ body.gfx i.iso { background: url("../assets/gfx/isotope-bead.png") center / 118%
 .ab-line { font-size: 11.5px; line-height: 1.35; margin: 3px 0; max-width: 330px; }
 .ab-line.on { color: #9be08a; } .ab-line.off { color: #c9d6ee; opacity: .75; } .ab-line.mod0 { color: #8c96ad; opacity: .6; font-style: italic; }
 .lab-badge { background: #b47cff; color: #111; border-radius: 4px; padding: 0 5px; font-size: 10.5px; letter-spacing: .06em; }
+
+/* ---------- Module 0: Political Assembly ---------- */
+.th-law { margin-top: 5px; font-size: 12.5px; color: #ffe29a; cursor: pointer; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.th-law:hover { color: #fff1c4; }
+.th-law.dead b { text-decoration: line-through; opacity: .7; }
+.asm-ico { width: 16px; height: 16px; vertical-align: -3px; }
+.asm-board { position: relative; width: 100%; margin: 8px auto; }
+.asm-board img { display: block; width: 100%; height: auto; border-radius: 8px; user-select: none; }
+.asm-board svg { width: 100%; height: auto; display: block; }
+.asm-board.pic svg { position: absolute; inset: 0; height: 100%; }
+.asm-board:not(.pic) svg { background: #0b1020; border-radius: 8px; }
+.asm-name { font: 700 27px var(--font); letter-spacing: 1px; }
+.asm-die { font: 700 30px var(--font); }
+.asm-law { font: 600 16px var(--font); }
+.asm-leg { font: 700 28px var(--font); }
+.asm-cube { filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .55)); }
+.asm-star { filter: drop-shadow(0 0 8px rgba(255, 215, 90, .9)); }
+.asm-choice { fill: rgba(255, 215, 90, .22); stroke: #ffd75a; stroke-width: 8; cursor: pointer; }
+.asm-choice:hover { fill: rgba(255, 215, 90, .5); }
+.asm-players { display: flex; flex-direction: column; gap: 3px; font-size: 13px; margin: 6px 0; }
+.asm-pl { display: flex; align-items: center; gap: 6px; }
+.asm-det { margin-top: 8px; }
+.asm-det summary { cursor: pointer; color: var(--accent2); font-size: 13px; }
+.asm-table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 6px; }
+.asm-table th, .asm-table td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.asm-table tr.inforce td:first-child { box-shadow: inset 3px 0 0 #ffd75a; }
+.asm-table tr.star td:first-child { box-shadow: inset 3px 0 0 #8b97ae; }
+.asm-table svg { vertical-align: -3px; }

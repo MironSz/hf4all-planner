@@ -57,6 +57,8 @@ public final class GameState {
     public Integer firstBase;
     /** Quick Start (Appendix V1): the phase in progress, "draft" or "bonus" ({@code QuickStart}); null otherwise and after it. */
     public String quickStart;
+    /** Module 0 (O): the Political Assembly (Active Law, delegates, legacy disks); null unless Module 0 is in play. */
+    public Assembly assembly;
     /** Sunspot event to show once (cleared by the client after display). */
     public EventInfo lastEvent;
     /**
@@ -72,7 +74,7 @@ public final class GameState {
     public static final class Config {
         public int cycles;
         public boolean heroism;
-        /** Expansion modules in play ("m1" = Terawatt); null in a core-only game. */
+        /** Expansion modules in play ("m0" = Politics, "m1" = Terawatt, "m2" = Colonization); null in a core-only game. */
         public List<String> modules;
         /** The Quick Start variant (Appendix V1) was chosen at setup; null otherwise. */
         public Boolean quickStart;

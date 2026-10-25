@@ -45,6 +45,16 @@ public final class Rules {
     /** The Module 2 Home Orbits, in board order. */
     public final List<HomeOrbit> homeOrbits = new ArrayList<>();
 
+    /**
+     * An Ideology of Module 0 (O): {@code color} = the player colour whose faction ideology it is (null for centrist), {@code cube} = the
+     * cube colour of a Colonist card of that Ideology, {@code die} = its Purge Roll number (null for centrist), {@code adj} = the neighbours
+     * (the six outer ones form a ring in list order; centrist touches all six), {@code lawName}/{@code lawText} its Law, {@code scoring} its O7 line.
+     */
+    public record Ideology(String id, String name, String color, String cube, Integer die, List<String> adj, String lawName, String lawText, String scoring) {}
+
+    /** The seven Ideologies of Module 0 in placard order: the ring clockwise from the top, then centrist. */
+    public final List<Ideology> ideologies = new ArrayList<>();
+
     public Rules(Path rulesJs) {
         JsonObject r = Json.readJsData(rulesJs).getAsJsonObject();
         leo = r.get("LEO").getAsString();
@@ -85,6 +95,18 @@ public final class Rules {
                 homeOrbits.add(new HomeOrbit(o.get("id").getAsString(), o.get("name").getAsString(), o.get("node").getAsString()));
             }
         }
+        if (r.has("ideologies")) {
+            for (JsonElement e : r.getAsJsonArray("ideologies")) {
+                JsonObject o = e.getAsJsonObject();
+                JsonObject law = o.getAsJsonObject("law");
+                List<String> adj = new ArrayList<>();
+                for (JsonElement a : o.getAsJsonArray("adj")) adj.add(a.getAsString());
+                ideologies.add(new Ideology(o.get("id").getAsString(), o.get("name").getAsString(),
+                        o.get("color").isJsonNull() ? null : o.get("color").getAsString(), o.get("cube").isJsonNull() ? null : o.get("cube").getAsString(),
+                        o.get("die").isJsonNull() ? null : o.get("die").getAsInt(), List.copyOf(adj),
+                        law.get("name").getAsString(), law.get("text").getAsString(), o.get("scoring").getAsString()));
+            }
+        }
         for (JsonElement e : r.getAsJsonArray("operations")) {
             JsonObject o = e.getAsJsonObject();
             operations.add(new Operation(o.get("id").getAsString(), o.get("name").getAsString(), o.get("ref").getAsString(), o.get("text").getAsString()));
@@ -102,6 +124,11 @@ public final class Rules {
     }
 
     public String seasonAt(int cyclePos) { return cycle.get(cyclePos).season(); }
+
+    public Ideology ideology(String id) {
+        for (Ideology i : ideologies) if (i.id().equals(id)) return i;
+        return null;
+    }
 
     public Heroism heroism(String id) {
         for (Heroism h : heroism) if (h.id().equals(id)) return h;

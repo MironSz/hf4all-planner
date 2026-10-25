@@ -33,8 +33,8 @@ public final class StateOps {
     /** A player at setup: name (blank = faction), Crew card and its face. */
     public record PlayerConfig(String name, String crew, int face) {}
 
-    /** Module ids a game may use, in any combination: Module 1 (Terawatt), Module 2 (Colonization). */
-    public static final List<String> MODULES = List.of("m1", "m2");
+    /** Module ids a game may use, in any combination: Module 0 (Politics), Module 1 (Terawatt), Module 2 (Colonization). */
+    public static final List<String> MODULES = List.of("m0", "m1", "m2");
 
     /** Is expansion module {@code id} ("m1") in play in this game? */
     public static boolean hasModule(GameState g, String id) {
@@ -122,6 +122,7 @@ public final class StateOps {
         g.current = best;
         for (Rules.Zone z : rules().zones) g.glory.put(z.id(), true);
         if (g.config.heroism) for (Rules.Heroism h : rules().heroism) g.heroism.put(h.id(), null);
+        if (hasModule(g, "m0")) Politics.setup(g);
         if (quickStart) QuickStart.setup(g);
         g.turn = Turn.fresh();
         List<String> names = new ArrayList<>();
