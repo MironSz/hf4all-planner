@@ -51,6 +51,8 @@ public final class GameState {
      * Null unless Module 2 is in play (so a core or Module 1 game never carries it). Inspiration moves its top card to the bottom.
      */
     public List<String> colonists;
+    /** Module 2 (2A6b): true once the Colonist queue ran out and the Robots were emancipated: they are Humans for all purposes and never enter a Hand. Null until then (always in a core game). */
+    public Boolean emancipated;
     /** Sunspot event to show once (cleared by the client after display). */
     public EventInfo lastEvent;
     /**

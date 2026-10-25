@@ -128,6 +128,18 @@
     return '<svg class="bernal-svg" viewBox="-38 -38 76 44" height="16" width="28" aria-hidden="true">' + UI.domeInner(home) + '</svg>';
   };
 
+  /** Module 2 (2C1): the profession badge of a Colonist card - M / P / I / E, a cogwheel for a Robot, a star when promoted; '' for any other card. */
+  UI.colonistBadge = function (inst) {
+    if (!inst || inst.crew || HF.cards.deckOf(inst.id) !== 'colonist') return '';
+    const s = HF.cards.stats(inst);
+    const L = { miner: 'M', prospector: 'P', industrialist: 'I', engineer: 'E' }[s.profession] || '?';
+    const tip = { miner: 'Miner: one extra refuel per Colocated miner in a site refuel (2C1a)', prospector: 'Prospector: one prospect or promotion per Turn as a free action (2C1b)',
+      industrialist: 'Industrialist: one industrialization or anchoring per Turn as a free action (2C1c)', engineer: 'Engineer: one extra ET-produced card of the same type (2C1d)' }[s.profession] || '';
+    const robot = !!s.robot;
+    return '<i class="prof-badge prof-' + s.profession + (robot ? ' robot' : '') + (inst.side === 'p' ? ' promoted' : '') + '" data-tip="' + HF.escape((robot ? 'Robot ' : 'Human ') + s.profession + ' Colonist. ' + tip) + '">' +
+      L + (robot ? '⚙' : '') + (inst.side === 'p' ? '★' : '') + '</i>';
+  };
+
   /** A Bernal Figure as a small inline <svg> of the given pixel height. */
   UI.bernal = function (key, col, px) {
     return '<svg class="bernal-svg" viewBox="-34 -34 68 68" height="' + (px || 28) + '" width="' + (px || 28) + '" aria-hidden="true">' + UI.bernalInner(key, col) + '</svg>';

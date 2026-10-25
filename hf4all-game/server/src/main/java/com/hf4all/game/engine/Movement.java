@@ -574,6 +574,14 @@ public final class Movement {
         return false;
     }
 
+    /** Does the moving craft carry a Colonist that cannot enter aerobrake Hazards (Calypso 2 Seed Sail, 2C4)? */
+    static boolean noAerobrake(GameState g, MoveState m) {
+        Stack r = craftStack(me(g), m);
+        if (r == null) return false;
+        for (CardInst c : r.cards) if (c.crew == null && Cards.stats(c).ab("noAerobrake")) return true;
+        return false;
+    }
+
     /** Name of an Operational card that lets the moving craft enter aerobrakes safely, or null. */
     public static String aeroSafe(GameState g) { return aeroSafe(g, g.move); }
 
@@ -952,6 +960,7 @@ public final class Movement {
         }
 
         if (B.haz != null && !(Boolean.TRUE.equals(o.factoryLiftoff) && m.path.size() == 1)) {
+            if (B.haz.equals("aero") && noAerobrake(g, m)) return o.no("a Colonist aboard can't enter aerobrake hazards (2C4)");
             String safe = B.haz.equals("aero") ? aeroSafe(g, m) : null;
             if (MoveRules.sailBurnsUp(true, B.haz.equals("aero"), true)) o.aeroBurn = true;
             if (safe != null) o.flags.add("Aerobrake entered safely (" + safe + ")");

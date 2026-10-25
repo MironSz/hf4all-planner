@@ -46,10 +46,12 @@
         '<div class="th-name">' + UI.gfx.logoHtml(p, 28) + ' <b>' + esc(p.name) + '</b> <span class="muted">' + esc(p.faction) + '</span></div>' +
         '<div class="th-priv' + (G.anarchy || S.privilegeLock(G, p) ? ' struck locked' : '') + '" data-tip="' + esc(priv.text + (S.privilegeLock(G, p) ? ' - ' + S.privilegeLock(G, p) : '')) + '">✦ ' + esc(priv.name) + '</div>' +
         (S.privilegeLock(G, p) && !G.anarchy ? '<div class="lock-note">🔒 ' + esc(S.privilegeLock(G, p)) + '</div>' : '') +
+        (G.emancipated ? '<div class="lock-note" data-tip="The Colonist queue ran out: every Robot is a Human for all purposes and never enters a Hand (2A6b)">⚙ Robots emancipated</div>' : '') +
         (G.anarchy ? '<div class="th-priv anarchy" data-tip="Anarchy: privileges replaced by Felonious until season blue ends">☠ Anarchy: Felonious</div>' : '') +
         '<div class="th-stats"><span data-tip="Aquas (water in LEO = money)"><i class="aqua"></i> ' + p.aquas + '</span>' +
         (p.isoStd ? '<span class="iso-std" data-tip="' + esc(P.isoTip(p)) + '">' + UI.goldBead() + ' ' + esc(P.isoName(p)) + '</span>' : '') +
         '<span data-tip="Hand cards (academia limit: auctions need fewer than 4)">🂠 ' + p.hand.length + '</span>' +
+        (S.hasModule(G, 'm2') ? '<span data-tip="Colonists in play / allowed by your Anchored Bernals (1 each, 2 when promoted); exomigration brings the next Human by itself">👥 ' + S.colonistInfo(G, p).count + ' / ' + S.colonistInfo(G, p).limit + '</span>' : '') +
         '<span data-tip="Current victory points">★ ' + sc.total + ' VP</span></div></section>';
       h += UI.assist.html(G);
 
@@ -137,7 +139,7 @@
 
     opIcon(id) {
       return { income: '💧', auction: '🔨', freeMarket: '💱', boost: '🚀', refuel: '⛽', prospect: '⛏',
-        industrialize: '🏭', etProduction: '⚙', delivery: '📦', mineRevival: '🐜', promote: '🟣', epicHazard: '🗼', anchor: '⚓', dirtsideAscent: '⬆' }[id];
+        industrialize: '🏭', etProduction: '⚙', delivery: '📦', mineRevival: '🐜', promote: '🟣', epicHazard: '🗼', anchor: '⚓', dirtsideAscent: '⬆', homestead: '🏠' }[id];
     },
 
     /** The nine Operations with the reason when one is not possible - decided by the server (view.ops). */
@@ -169,6 +171,19 @@
         if (free['unanchor:' + bk]) add('unanchor', '⚓ Unanchor: ' + S.STACK_NAME[bk], 'Take the dome off so this Bernal can move to a new anchorage (needs its supports again); optional free dirt Fuel. A Home Bernal loses the Bank and all Home benefits.', free['unanchor:' + bk], ' data-key="' + bk + '"');
       }
       if (free.buildBernal && S.hasModule(G, 'm2')) add('build-bernal', '🛠 Construct Bernal', 'With a Home Bernal: move a Bernal card from your Hand into a new Bernal Stack there for 10 Aquas (2A7c).', free.buildBernal);
+      // Module 2 (2C1): the once-per-Turn free actions of Prospector and Industrialist Colonists.
+      if (S.hasModule(G, 'm2')) {
+        const prof = new Set();
+        for (const uid of HF.ops.colonistFreeUnused()) for (const k of S.STACKS) for (const c of ((p.stacks[k] || {}).cards || [])) if (c.uid === uid) prof.add(HF.cards.stats(c).profession);
+        if (prof.has('prospector')) {
+          add('prospect-free', '⛏ Prospect (Prospector)', 'A Colocated Prospector prospects (or promotes) once per Turn as a free action, with its own ISRU platform or a Colocated card (2C1b).', { ok: HF.ops.prospectOptions().length > 0, why: 'No ISRU card with a Site to prospect.' });
+          add('promote-free', '🟣 Promote (Prospector)', 'A Colocated Prospector promotes a card as a free action (2C1b).', { ok: HF.ops.promoteOptions().length > 0, why: 'Nothing can promote here.' });
+        }
+        if (prof.has('industrialist')) {
+          add('industrialize-free', '🏭 Industrialize (Industrialist)', 'A Colocated Industrialist industrializes once per Turn as a free action (2C1c).', { ok: HF.ops.industrializeOptions().some(o => o.free), why: 'No Claim of yours with a robonaut and refinery here.' });
+          add('anchor-free', '⚓ Anchor (Industrialist)', 'A Colocated Industrialist anchors a Bernal once per Turn as a free action (2C1c).', { ok: HF.ops.anchorOptions().some(o => o.ok), why: 'No Bernal can anchor now.' });
+        }
+      }
       if (free.jellybots) add('jellybots', '🏭 Industrialize (Jellybots)', 'JELLYBOTS (Solid Flame): industrializing on the Space of your Operational Solid Flame is a free action.', free.jellybots);
       for (const k of S.STACKS) {
         if (free['glitchRepair:' + k]) add('glitch-repair', 'Repair glitch: ' + S.STACK_NAME[k], 'A Human on the same Space removes the Glitch.', free['glitchRepair:' + k], ' data-key="' + k + '"');

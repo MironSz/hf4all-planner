@@ -98,6 +98,20 @@
       return G.anarchy ? 'Anarchy: privileges are lost' : 'Locked until you anchor a Home Bernal in a Home Orbit (2B3b)';
     },
 
+    /** Module 2 (2C): is this stack card a Colonist (Human or Robot)? */
+    isColonist: c => !!(c && !c.crew && HF.cards.deckOf(c.id) === 'colonist'),
+
+    /** Module 2 (2Ca): the Colonists in play (cards in the player's stacks) and how many their Anchored Bernals allow (1 each, 2 when promoted). */
+    colonistInfo(G, p) {
+      let count = 0, limit = 0;
+      for (const k of STACKS) { const s = p.stacks[k]; if (s) for (const c of s.cards) if (S.isColonist(c)) count++; }
+      for (const k of BERNALS) {
+        const s = p.stacks[k];
+        if (s && s.anchored != null) { const b = s.cards.find(c => !c.crew && HF.cards.deckOf(c.id) === 'bernal'); limit += b && b.side === 'p' ? 2 : 1; }
+      }
+      return { count, limit };
+    },
+
     /** Module 2 (2A5): is this Bernal Stack Anchored (a dome stands on its figure)? */
     isAnchored: st => !!(st && st.anchored != null),
 

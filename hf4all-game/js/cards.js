@@ -67,7 +67,7 @@
     isModuleDeck(deck) { return Object.values(MODULE_DECKS).some(l => l.includes(deck)); },
 
     /** Freighter and GW/TW cards enter the map only via ET production, never by Boost (1A2a). */
-    entersViaEt(id) { return DECK_OF[id] === 'gw' || DECK_OF[id] === 'freighter'; },
+    entersViaEt(id) { return DECK_OF[id] === 'gw' || DECK_OF[id] === 'freighter' || DECK_OF[id] === 'colonist'; }, // a Robot Colonist too (2C2)
 
     /** Key of the front side of a card: 'w', or 'b' for a card without a White-Side (module cards). */
     frontKey(id) { return DEF[id].w ? 'w' : 'b'; },

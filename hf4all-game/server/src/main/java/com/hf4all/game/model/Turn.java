@@ -23,6 +23,8 @@ public final class Turn {
      * per player may activate and use its Fuel Strip in a Turn; null until one does (always in a core game).
      */
     public String bernal;
+    /** Module 2 (2C1b, 2C1c): uids of the Prospector / Industrialist Colonists that already used their once-per-Turn free action this Turn; null until one does. */
+    public List<Integer> colonistFree;
     public boolean mooncable;
     public boolean crewDirt;
     public boolean felony;

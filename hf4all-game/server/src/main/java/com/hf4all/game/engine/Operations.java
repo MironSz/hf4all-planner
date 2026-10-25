@@ -240,13 +240,23 @@ public final class Operations {
         g.turn.opDetail = new Turn.OpDetail(p.idx, o.cost);
     }
 
-    public static void startAuction(GameState g, String deck) {
+    public static void startAuction(GameState g, String deck) { startAuction(g, deck, null); }
+
+    /** {@code pick}: the card to auction chosen from the whole deck (Renaissance Man, 2C4); null = the top card. */
+    public static void startAuction(GameState g, String deck, String pick) {
         requireOp(g);
         check(!solitaire(g), "A solitaire game has no research auctions: research takes the top card for one Aqua per card.");
         Player p = me(g);
         check(canBid(g, p.idx), "Academia hand limit: you hold 4+ cards (I2a). Discard first.");
         check(g.decks.get(deck) != null && !g.decks.get(deck).isEmpty(), "That deck is empty.");
         check(!limitReached(p, deck), "You already own " + limitText(deck) + " (in your Hand or a stack): you may not start a research auction for another (" + limitRule(deck) + ").");
+        if (pick != null && !pick.isEmpty()) {
+            check(Colonists.has(g, p, "researchSearch"), "Only Renaissance Man can search a deck for the card to auction (2C4).");
+            check(g.decks.get(deck).contains(pick), "That card is not in the deck.");
+            g.decks.get(deck).remove(pick);
+            g.decks.get(deck).add(0, pick);
+            Dice.log(g, p.name + " searches the " + limitName(deck) + " deck (Renaissance Man) and picks " + cards().def(pick).front().name + ".", p.idx, null);
+        }
         String card = g.decks.get(deck).get(0);
         g.pending = Pending.auction(deck, card, p.idx);
         g.turn.op = "auction";
@@ -318,8 +328,9 @@ public final class Operations {
         check(def.b == null || !"ANY".equals(def.b.spec), def.front().name + " has Spectral Type ANY: it cannot be sold on the Free Market (I3b, 1B1a).");
         String id = p.hand.remove(handIdx);
         StateOps.returnToDeck(g, id);
-        p.aquas += 3;
-        Dice.log(g, p.name + " sells " + cards().def(id).front().name + " on the Free Market for 3 Aquas.");
+        int price = 3 * (Colonists.has(g, p, "marketDouble") ? 2 : 1); // Kaluga Naniteers (2C4): doubled
+        p.aquas += price;
+        Dice.log(g, p.name + " sells " + cards().def(id).front().name + " on the Free Market for " + price + " Aquas.");
         done(g, "freeMarket");
     }
 
@@ -344,6 +355,7 @@ public final class Operations {
         check(price != null, "Only Black-Side cards (not type ANY) in LEO can be sold at stock price.");
         s.cards.remove(idx);
         p.hand.add(c.id);
+        if (Colonists.has(g, p, "marketDouble")) price *= 2;
         p.aquas += price;
         StateOps.syncFuelDry(p, key);
         Dice.log(g, p.name + " sells the Black-Side " + Cards.stats(c).name + " for " + price + " Aquas (stock price).", null, "good");
@@ -362,8 +374,11 @@ public final class Operations {
     /** Freighter and GW/TW cards are researched like patents but enter the map only via ET production (1A2a). */
     public static boolean entersViaEt(String cardId) {
         String deck = cards().deckOf(cardId);
-        return "gw".equals(deck) || "freighter".equals(deck); // a Bernal is boosted like any patent card
+        return "gw".equals(deck) || "freighter".equals(deck) || CardDb.COLONIST_DECK.equals(deck); // a Bernal is boosted like any patent card; a Robot Colonist enters via ET production (2C2)
     }
+
+    /** 2C4 (New Attica Secessionists): boost costs are doubled for all the opponents of a player who has that Colonist in play. */
+    public static int boostFactor(GameState g, Player p) { return Colonists.hasOpponent(g, p, "boostDouble") ? 2 : 1; }
 
     public static int boostCost(GameState g, List<BoostItem> items) {
         Player p = me(g);
@@ -371,7 +386,7 @@ public final class Operations {
         for (BoostItem it : items) {
             check(it.handIdx >= 0 && it.handIdx < p.hand.size(), "No such Hand card.");
             String id = p.hand.get(it.handIdx);
-            check(!entersViaEt(id), cards().def(id).front().name + " is a " + limitName(cards().deckOf(id)) + " card: it enters the map only via ET production, never by Boost (1A2a).");
+            check(!entersViaEt(id), cards().def(id).front().name + " is a " + (limitName(cards().deckOf(id)) == null ? "Colonist" : limitName(cards().deckOf(id))) + " card: it enters the map only via ET production, never by Boost (1A2a).");
             CardStats s = Cards.sideStats(id, "w");
             sum += "radiator".equals(s.deck) && "light".equals(it.orient) ? s.light.mass : s.massOr0();
         }
@@ -401,7 +416,7 @@ public final class Operations {
         if (toHome) for (BoostItem it : items) check(it.handIdx >= 0 && it.handIdx < p.hand.size() && !"bernal".equals(cards().deckOf(p.hand.get(it.handIdx))),
                 "A Bernal card is boosted to LEO, or constructed at the Home Bernal for " + BernalStack.BUILD_COST + " Aquas (2A7c).");
         Stack dest = toHome ? p.stacks.get(homeKey) : p.stacks.leo;
-        int cost = boostCost(g, items) * (toHome ? BernalStack.HOME_BOOST_FACTOR : 1);
+        int cost = boostCost(g, items) * (toHome ? BernalStack.HOME_BOOST_FACTOR : 1) * boostFactor(g, p);
         check(p.aquas >= cost, "Boosting costs " + cost + " Aquas; you have " + p.aquas + ".");
         p.aquas -= cost;
         List<String> names = new ArrayList<>();
@@ -497,6 +512,7 @@ public final class Operations {
                     List<String> mods = new ArrayList<>();
                     if (dharma) mods.add("Dharma");
                     if (scav != null) mods.add("Scavenging");
+                    for (int m = Colonists.colocated(g, p, node, "miner"); m > 0; m--) mods.add("Miner"); // 2C1a
                     RefuelOpt o = new RefuelOpt();
                     o.kind = "isru";
                     o.key = key;
@@ -509,9 +525,13 @@ public final class Operations {
                 Site site = g.sites.get(node);
                 if (site != null && site.factory && site.claim != null) {
                     // SCAVENGING counts as one more refuel of a Factory's too.
-                    List<String> mods = scav != null ? List.of("Scavenging") : List.of();
+                    List<String> base = new ArrayList<>();
+                    if (scav != null) base.add("Scavenging");
+                    for (int m = Colonists.colocated(g, p, node, "miner"); m > 0; m--) base.add("Miner"); // 2C1a: one extra refuel per Colocated miner
                     for (boolean iso : new boolean[]{false, true}) {
                         if (iso && !isotopeSite(p, N)) continue;
+                        List<String> mods = new ArrayList<>(base);
+                        if (iso && Colonists.has(g, p, "doubleIsotope")) mods.add("Alchemist"); // 2C4: double isotope refuel = one more refuel
                         RefuelOpt o = new RefuelOpt();
                         o.kind = "factory";
                         o.key = key;
@@ -559,7 +579,10 @@ public final class Operations {
                 RefuelOpt o = new RefuelOpt();
                 o.kind = "factory";
                 o.node = id;
-                o.fts = iso ? ISOTOPE_REFUEL_FTS : FACTORY_REFUEL_FTS;
+                List<String> mods = new ArrayList<>();
+                for (int m = Colonists.colocated(g, p, id, "miner"); m > 0; m--) mods.add("Miner");
+                if (iso && Colonists.has(g, p, "doubleIsotope")) mods.add("Alchemist");
+                setYield(o, iso ? ISOTOPE_REFUEL_FTS : FACTORY_REFUEL_FTS, mods);
                 if (iso) o.grade = "isotope";
                 String what = o.fts + (iso ? " isotope FT" : " water FTs");
                 o.label = (iso ? "Isotope factory refuel (" : "Factory refuel (") + what + ") into a new Outpost";
@@ -693,7 +716,7 @@ public final class Operations {
                 mod += o.get("mod").getAsInt();
             }
         }
-        return mod;
+        return mod + Colonists.sizeRollMod(g, p, node, siteId); // 2C4: promoted Colonists
     }
 
     public static final class ProspectOpt {
@@ -767,7 +790,12 @@ public final class Operations {
      * re-rolled); by default the failed Site with the best odds.
      */
     public static void prospect(GameState g, int optIndex, List<String> siteIds, boolean lunaPermission, List<String> vacate, List<String> rerollFirst) {
-        requireOp(g);
+        prospect(g, optIndex, siteIds, lunaPermission, vacate, rerollFirst, false);
+    }
+
+    /** {@code free}: a Prospector Colonist Colocated with the stack prospects as its once-per-Turn free action (2C1b): the Operation stays unused. */
+    public static void prospect(GameState g, int optIndex, List<String> siteIds, boolean lunaPermission, List<String> vacate, List<String> rerollFirst, boolean free) {
+        if (free) Actions.requireFree(g); else requireOp(g);
         Player p = me(g);
         List<ProspectOpt> opts = prospectOptions(g);
         check(optIndex >= 0 && optIndex < opts.size(), "That prospect is not possible.");
@@ -786,7 +814,8 @@ public final class Operations {
                 lunaFelony = true;
             }
         }
-        done(g, "prospect");
+        if (free) Colonists.useFree(g, p, opt.node, "prospector", "a prospect");
+        else done(g, "prospect");
         if (lunaFelony) {
             g.turn.felony = true;
             Dice.log(g, "Felony: " + p.name + " prospects Luna without the 1st Player's permission.", null, "bad");
@@ -965,7 +994,7 @@ public final class Operations {
                 o.refs = refs;
                 o.arcology = arcology;
                 o.an = an;
-                if (colocatedAbility(g, p, node, "jellybots") != null) o.free = true;
+                if (colocatedAbility(g, p, node, "jellybots") != null || Colonists.freeUnused(g, p, node, "industrialist") != null) o.free = true; // jellybots, or a Colocated Industrialist (2C1c)
                 out.add(o);
             }
         }
@@ -1001,8 +1030,10 @@ public final class Operations {
                 "Pick an Operational robonaut and refinery" + (opt != null && !opt.arcology.isEmpty() ? " (or an ARCOLOGY refinery alone)" : "") + ".");
         int factories = StateOps.smallCubesInUse(g, p.idx); // Module 1: Mobile Factories off a Claim and carried cubes are Factory cubes too
         check(factories < 7, "All 7 Factory cubes are in use (I7f): discard one first (G6a, not a colonized Factory).");
-        if (free) Dice.log(g, p.name + "'s Solid Flame jellybots industrialize as a free action (JELLYBOTS).");
-        else done(g, "industrialize");
+        if (free) {
+            if (colocatedAbility(g, p, opt.node, "jellybots") != null) Dice.log(g, p.name + "'s Solid Flame jellybots industrialize as a free action (JELLYBOTS).");
+            else Colonists.useFree(g, p, opt.node, "industrialist", "an industrialization");
+        } else done(g, "industrialize");
         Stack s = p.stacks.get(opt.key);
         java.util.Set<Integer> uids = new java.util.HashSet<>();
         List<Integer> used = new ArrayList<>();
@@ -1069,7 +1100,7 @@ public final class Operations {
             for (int i = 0; i < p.hand.size(); i++) {
                 if (cards().def(p.hand.get(i)).b == null) continue; // a Bernal has no Black-Side: it is boosted, not ET produced
                 CardStats b = Cards.sideStats(p.hand.get(i), "b");
-                if (spec.equals(b.spec) || "ANY".equals(b.spec)) list.add(new EtCard(p.hand.get(i), i));
+                if (spec.equals(b.spec) || "ANY".equals(b.spec) || ("C".equals(b.spec) && Colonists.has(g, p, "cTypeEt"))) list.add(new EtCard(p.hand.get(i), i)); // Blue Goo (2C4): C-type anywhere
             }
             EtOpt o = new EtOpt();
             o.node = id;
@@ -1086,7 +1117,15 @@ public final class Operations {
     }
 
     /** use: "permission" | "hijack" when producing at an opponent's Factory. */
-    public static void etProduce(GameState g, String node, int handIdx, String target, String orient, String use) {
+    public static void etProduce(GameState g, String node, int handIdx, String target, String orient, String use) { etProduce(g, node, handIdx, target, orient, use, null); }
+
+    /**
+     * {@link #etProduce(GameState, String, int, String, String, String)} with Engineers (2C1d): each engineer Colonist present at the Factory
+     * (or at the Bernal it is a Dirtside of) makes one extra card of the Factory's spectral type from the Hand in the same Operation
+     * ({@code extra}: their Hand indices, at most one per engineer). A Robot Colonist produced here lives against the limit (2C2):
+     * it needs an Anchored Bernal and another Colonist is discarded when the limit is exceeded.
+     */
+    public static void etProduce(GameState g, String node, int handIdx, String target, String orient, String use, List<Integer> extra) {
         requireOp(g);
         Player p = me(g);
         EtOpt opt = null;
@@ -1095,6 +1134,16 @@ public final class Operations {
         check(opt.cards.stream().anyMatch(x -> x.i == handIdx), "That card does not match the Factory's spectral type (I8a).");
         if (opt.owner != null) useOpponentFactory(g, p, opt.owner, opt.node, opt.hijack, use, "ET production");
         String id = p.hand.get(handIdx);
+        List<String> extraIds = new ArrayList<>();
+        if (extra != null && !extra.isEmpty()) {
+            check(extra.size() <= Colonists.colocated(g, p, node, "engineer"), "Each extra card needs an Engineer Colonist present at the Factory or its Bernal (2C1d).");
+            for (int ei : new java.util.LinkedHashSet<>(extra)) {
+                check(ei != handIdx && opt.cards.stream().anyMatch(x -> x.i == ei), "An extra card must match the Factory's spectral type (2C1d).");
+                extraIds.add(p.hand.get(ei));
+            }
+        }
+        boolean colonist = Colonists.isColonist(CardInst.patent(id, "b", 0));
+        if (colonist) check(Colonists.limit(g, p) >= 1, "A Robot Colonist needs an Anchored Bernal to live in (2C2).");
         boolean viaBernal = false;
         if (FreighterStack.KEY.equals(target) && p.stacks.freighter == null) {
             // 1Ba / I8: a produced Freighter card may start a new Freighter Stack at the Factory.
@@ -1145,6 +1194,18 @@ public final class Operations {
         p.stacks.get(target).cards.add(inst);
         StateOps.syncFuelDry(p, target);
         Dice.log(g, p.name + " ET-produces " + Cards.stats(inst).name + " (Black-Side) on " + map().name(node) + ".", null, "good");
+        for (String xid : extraIds) { // 2C1d: one extra card per engineer
+            int hi = p.hand.indexOf(xid);
+            if (hi < 0) continue;
+            p.hand.remove(hi);
+            CardInst x = CardInst.patent(xid, "b", newUid(g));
+            if ("radiator".equals(cards().deckOf(xid))) x.orient = "heavy";
+            p.stacks.get(target).cards.add(x);
+            Dice.log(g, "An Engineer makes an extra " + Cards.stats(x).name + " (Black-Side) (2C1d).", p.idx, "good");
+            colonist |= Colonists.isColonist(x);
+        }
+        StateOps.syncFuelDry(p, target);
+        if (colonist) Colonists.downsize(g, p, inst.uid, List.of()); // 2C2: a Robot Colonist lives against the limit
         Isotope.sync(g, p); // a GW thruster in space sets the iso-standard (1C-b)
         done(g, "etProduction");
     }

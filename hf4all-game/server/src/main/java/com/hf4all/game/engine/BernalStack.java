@@ -311,14 +311,18 @@ public final class BernalStack {
      * radiators, gets a Colony dome and becomes Anchored: its Adjacent Factories become Dirtsides (2Ba), in a Home Orbit it becomes the
      * Home Bernal (2B3) and the Bank. A Glitch Trigger (2A5d); triggers exomigration (2A5f, {@link Colonists#afterAnchor}).
      */
-    public static void anchor(GameState g, String key, boolean push) {
-        Operations.requireOp(g);
+    public static void anchor(GameState g, String key, boolean push) { anchor(g, key, push, false); }
+
+    /** {@code free}: an Industrialist Colonist Colocated with the Bernal anchors it as its free action (2C1c); the Operation stays unused. */
+    public static void anchor(GameState g, String key, boolean push, boolean free) {
+        if (free) Actions.requireFree(g); else Operations.requireOp(g);
         Player p = g.players.get(g.current);
         check(isKey(key) && p.stacks.get(key) != null, "Pick one of your Bernal Stacks.");
         AnchorOpt o = anchorOpt(g, p, key, push);
         check(o.ok, "Cannot anchor: " + o.reason);
         Stack s = p.stacks.get(key);
-        Operations.done(g, "anchor");
+        if (free) Colonists.useFree(g, p, s.node, "industrialist", "anchoring");
+        else Operations.done(g, "anchor");
         if (s.glitch) { // 2A5d: a Glitch Trigger
             Actions.glitchRoll(g, p.idx, key, "anchoring");
             s = p.stacks.get(key);
@@ -375,17 +379,20 @@ public final class BernalStack {
      * unanchored Home Bernal loses all Home benefits, the Bank returns to LEO (2B6d). The Colonist over the limit is discarded by
      * {@link Colonists#afterUnanchor} (hook).
      */
-    public static void unanchor(GameState g, String key, int dirtTanks) {
+    public static void unanchor(GameState g, String key, int dirtTanks) { unanchor(g, key, dirtTanks, null); }
+
+    /** {@code discard}: the uids of the Colonists to discard when the new limit is lower (2B6b, the player's choice); the cheapest others go if not enough. */
+    public static void unanchor(GameState g, String key, int dirtTanks, List<Integer> discard) {
         Actions.requireFree(g);
         Player p = g.players.get(g.current);
         check(isKey(key) && p.stacks.get(key) != null, "Pick one of your Bernal Stacks.");
         check(isAnchored(p.stacks.get(key)), "That Bernal is not Anchored.");
         check(dirtTanks >= 0, "Choose 0 or more dirt tanks.");
         check(dirtTanks <= maxDirtTanks(p, key), "The Fuel Strip takes at most " + maxDirtTanks(p, key) + " dirt tanks (Wet Mass 32).");
-        unanchorNow(g, p, key, dirtTanks, "");
+        unanchorNow(g, p, key, dirtTanks, "", discard);
     }
 
-    private static void unanchorNow(GameState g, Player p, String key, int dirtTanks, String why) {
+    private static void unanchorNow(GameState g, Player p, String key, int dirtTanks, String why, List<Integer> discard) {
         Stack s = p.stacks.get(key);
         boolean home = isHomeOrbit(s.node);
         List<Dirtside> ds = dirtsidesOf(g, p.idx, key);
@@ -411,7 +418,7 @@ public final class BernalStack {
         }
         Dice.log(g, p.name + " unanchors the " + figureName(key) + " Bernal at " + map().name(s.node) + why + ": " + dome + (dirtTanks > 0 ? "; " + Fmt.plural(dirtTanks, "tank") + " of dirt Fuel (G1c)" : "") +
                 (home ? "; the Home benefits end and the Bank returns to LEO (2B6d)" : "") + ".", p.idx, null);
-        Colonists.afterUnanchor(g, p, key);
+        Colonists.afterUnanchor(g, p, key, discard);
     }
 
     /**
@@ -423,7 +430,7 @@ public final class BernalStack {
             for (String k : KEYS) {
                 Stack s = p.stacks.get(k);
                 if (!isAnchored(s) || isHomeOrbit(s.node) || !dirtsidesOf(g, p.idx, k).isEmpty()) continue;
-                unanchorNow(g, p, k, 0, " (it lost all its Dirtsides, 2B6f)");
+                unanchorNow(g, p, k, 0, " (it lost all its Dirtsides, 2B6f)", null);
             }
         }
     }

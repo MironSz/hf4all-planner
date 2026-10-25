@@ -171,6 +171,7 @@ public final class Events {
     public static List<String> glitchCandidates(GameState g, int pi) {
         Player p = g.players.get(pi);
         List<String> best = new ArrayList<>();
+        if (Colonists.has(g, p, "glitchFree")) return best; // 2C4: all your stacks are Glitch-free
         int most = -1;
         for (String k : List.of("rocket", "out1", "out2", FreighterStack.KEY, BernalStack.KALPANA, BernalStack.STANFORD)) { // the Freighter Stack is a stack like the others (1B)
             Stack s = p.stacks.get(k);

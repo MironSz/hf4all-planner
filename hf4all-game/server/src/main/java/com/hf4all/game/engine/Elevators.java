@@ -114,6 +114,13 @@ public final class Elevators {
         }
         if (p.stacks.freighter != null && end.equals(p.stacks.freighter.node)) out.add(unit(FreighterStack.KEY, end, "Freighter (big cube)"));
         if (p.stacks.mobile != null) for (Mobile m : p.stacks.mobile) if (end.equals(m.node)) out.add(unit(m.id, end, "Mobile Factory"));
+        if (StateOps.hasModule(g, "m2")) {
+            for (Colonists.Held h : Colonists.inPlay(p)) {
+                if (!end.equals(StateOps.stackNode(p, h.key()))) continue;
+                if (Colonists.hasKey(h.card(), "elevatorFreighter")) out.add(unit("colonist:" + h.card().uid, end, "Martian Assembly (acts as a Freighter)")); // 2C4
+                if (Colonists.hasKey(h.card(), "epicFree")) out.add(unit("iceworms:" + h.card().uid, end, "Iceworms (free action, never decommissioned)")); // 2C4
+            }
+        }
         return out;
     }
 
@@ -150,7 +157,8 @@ public final class Elevators {
      * (one of {@link #options}: {@code "factory:<site>"}, {@code "freighter"} or {@code "mf:<id>"}). FINAO avoids the roll.
      */
     public static void epicHazard(GameState g, String elevatorId, String unitKey, boolean finao) {
-        Operations.requireOp(g);
+        boolean free = unitKey != null && unitKey.startsWith("iceworms:"); // Iceworms (2C4): a free action
+        if (free) Actions.requireFree(g); else Operations.requireOp(g);
         check(StateOps.hasModule(g, "m1"), "Epic Hazard is a Module 1 Operation (1A6).");
         Player p = me(g);
         Rules.Elevator e = get(elevatorId);
@@ -162,7 +170,7 @@ public final class Elevators {
         for (Unit u : opt.units) if (u.key.equals(unitKey)) unit = u;
         check(unit != null, "That cube cannot build the " + e.name() + " Space Elevator: it must stand at one end while the other end is industrialized (1B9).");
         if (finao) check(p.aquas >= Actions.finaoCost(g, p), "FINAO costs " + Actions.finaoCost(g, p) + " Aquas.");
-        Operations.done(g, "epicHazard");
+        if (!free) Operations.done(g, "epicHazard");
         String where = map().name(e.a()) + " - " + map().name(e.b());
         Dice.log(g, p.name + " attempts the Epic Hazard to build the " + e.name() + " Space Elevator (" + where + ") with a " + unit.label.toLowerCase(java.util.Locale.ROOT) + " at " + map().name(unit.node) + " (1A6).");
         boolean failed = false;
@@ -175,7 +183,7 @@ public final class Elevators {
         }
         if (failed) {
             Dice.log(g, "Epic Hazard failed! The " + e.name() + " Space Elevator is not built and " + p.name + "'s " + unit.label.toLowerCase(java.util.Locale.ROOT) + " is decommissioned (1A6a).", p.idx, "bad");
-            loseUnit(g, p, unit);
+            if (!free) loseUnit(g, p, unit); // Iceworms are not decommissioned when the Epic Hazard fails (2C4)
             return;
         }
         if (g.elevators == null) g.elevators = new ArrayList<>();
@@ -208,6 +216,9 @@ public final class Elevators {
             Dice.log(g, p.name + "'s Factory cube on " + map().name(u.node) + " is discarded: the " + spec + " stock price is now " + StateOps.stockPrice(g, spec) + ".", p.idx, "bad");
             if (g.booms == null) g.booms = new ArrayList<>();
             g.booms.add(new GameState.Boom(p.idx, u.key, u.node, "Factory cube", "epic hazard"));
+        } else if (u.key.startsWith("colonist:")) {
+            Colonists.Held h = Colonists.find(p, Integer.parseInt(u.key.substring(9)));
+            if (h != null) { Actions.decommission(g, p.idx, h.key(), h.idx(), Actions.Decom.of(true, false, "epic hazard")); StateOps.cleanupStacks(g, p); }
         } else if (u.key.equals(FreighterStack.KEY)) {
             Stack fs = p.stacks.freighter;
             int i = FreighterStack.indexOfCard(fs.cards);

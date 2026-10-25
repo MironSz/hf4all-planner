@@ -929,7 +929,7 @@
       });
     },
 
-    op_prospect() {
+    op_prospect(free) {
       const g = G();
       const opts = O.prospectOptions(g);
       const odds = (i, id) => {
@@ -953,7 +953,7 @@
       const mine = Object.keys(g.sites).filter(id => g.sites[id].claim === g.current);
       const spare = mine.filter(id => !g.sites[id].factory);
       UI.modal({
-        title: '⛏ Prospect', wide: true,
+        title: '⛏ Prospect' + (free ? ' (Prospector: free action)' : ''), wide: true,
         body: '<p>Choose the ISRU card and the Site(s). Roll ≤ Size to Claim (Size 6+ automatic); a failure Busts the Site. Raygun platforms may prospect Adjacent Sites too.</p>' +
           '<div class="pr-opts">' + opts.map((o, i) => '<label class="opt-row"><input type="radio" name="pro" value="' + i + '" ' + (i === 0 ? 'checked' : '') + '> <b>' + esc(o.name) + '</b> (' + o.kind + ', ISRU ' + o.isru + ') in ' + S.STACK_NAME[o.key] + ' at ' + esc(MAP.name(o.node)) + '</label>').join('') + '</div>' +
           '<div class="sec-h">Sites</div><div class="pr-sites"></div>' +
@@ -965,7 +965,7 @@
           const luna = !!(sel(w, '.pr-luna') && sel(w, '.pr-luna').checked);
           const vacate = sel(w, '.pr-vacate') && sel(w, '.pr-vacate').value ? [sel(w, '.pr-vacate').value] : null;
           const reroll = sel(w, '.pr-reroll') && sel(w, '.pr-reroll').value ? [sel(w, '.pr-reroll').value] : null;
-          c(); act(g2 => O.prospect(g2, i, sites, luna, vacate, reroll));
+          c(); act(g2 => O.prospect(g2, i, sites, luna, vacate, reroll, !!free));
         } }],
         onMount(root) {
           draw(root, 0);
@@ -1039,23 +1039,24 @@
      * type its dome icon shows. The server lists the (card, Site) pairs; an opponent's Colony needs
      * their permission (N6), an orange tick box that starts unticked.
      */
-    op_promote() {
+    op_promote(free) {
       const g = G();
+      const us = id => HF.cards.def(id).w ? 'w' : 'b'; // the unpromoted side: a Human Colonist's is its White-Side
       const opts = O.promoteOptions();
       const draw = (root, i) => {
         const o = opts[i];
-        const b = HF.cards.sideStats(o.card, 'b'), pu = HF.cards.sideStats(o.card, 'p');
+        const b = HF.cards.sideStats(o.card, us(o.card)), pu = HF.cards.sideStats(o.card, 'p');
         sel(root, '.pr-prev').innerHTML = '<div class="card-pair">' + UI.cardFull(b, { noAlt: true }) + '<div class="pr-arrow">▸</div>' + UI.cardFull(pu, { noAlt: true }) + '</div>' +
           '<p class="hint">The Purple-Side is permanent: it cannot be sold on the Free Market nor given to another player. Decommissioned, the card returns to the Hand as a normal patent card.</p>';
       };
       UI.modal({
-        title: '🟣 Promotion', wide: true,
+        title: '🟣 Promotion' + (free ? ' (Prospector: free action)' : ''), wide: true,
         body: '<p>As your Operation, flip a Freighter or GW thruster from its Black-Side to its Purple-Side. It must be in one of your stacks on a Site with a <b>Colony</b> of the type its dome icon shows: ' +
           'a Site of that spectral type, a Push, Submarine, Astrobiology or Atmospheric Site. The Colony is yours, or an opponent’s with their permission.</p>' +
           opts.map((o, i) => {
             const owner = o.owner != null ? g.players[o.owner] : null;
             return '<label class="opt-row"><input type="radio" name="pro" value="' + i + '" ' + (i === 0 ? 'checked' : '') + '> ' +
-              '<b>' + esc(HF.cards.sideStats(o.card, 'b').name) + '</b> ▸ ' + esc(HF.cards.sideStats(o.card, 'p').name) +
+              '<b>' + esc(HF.cards.sideStats(o.card, us(o.card)).name) + '</b> ▸ ' + esc(HF.cards.sideStats(o.card, 'p').name) +
               ' — ' + S.STACK_NAME[o.key] + ' at ' + esc(MAP.name(o.node)) + ' — <b>' + esc(o.why) + '</b> · ' +
               (owner ? UI.dot(owner) + esc(owner.name) + '’s Colony' : 'your Colony') + '</label>' + (owner ? D.permBox(o, 'pr', i, 'N6', ' to use their Colony for the promotion') : '');
           }).join('') +
@@ -1065,7 +1066,7 @@
           const o = opts[i];
           const use = D.permUse(w, 'pr', i);
           if (o.owner != null && !use) return UI.toast('Tick “' + g.players[o.owner].name + ' gives permission”.', 'bad');
-          c(); act(g2 => O.promote(g2, i, use));
+          c(); act(g2 => O.promote(g2, i, use, !!free));
         } }],
         onMount(root) {
           draw(root, 0);
@@ -1074,7 +1075,63 @@
       });
     },
 
-    /* ================= Module 2: Anchoring, Dirtsides, the Home Bernal ================= */
+    /* ================= Module 2: Anchoring, Dirtsides, the Home Bernal, Colonists ================= */
+
+    /** Colonists of the player (of a profession) Colocated with a Space - or with an Anchored Bernal that the Site there is a Dirtside of (2C1). */
+    colocatedColonists(p, node, prof) {
+      const nodes = new Set([node]);
+      for (const d of O.dirtsides()) if (d.pi === p.idx && d.site === node && p.stacks[d.key]) nodes.add(p.stacks[d.key].node);
+      let n = 0;
+      for (const k of S.STACKS) {
+        const s = p.stacks[k];
+        if (!s || !nodes.has(S.stackNode(p, k))) continue;
+        for (const c of s.cards) if (S.isColonist(c) && (!prof || HF.cards.stats(c).profession === prof)) n++;
+      }
+      return n;
+    },
+
+    /** HOMESTEADING (Module 2, 2A4): a Black-Side card from the Bank goes to the bottom of its deck, a Colony dome on one of your Factories, a Colonist back to the queue. */
+    op_homestead() {
+      const h = O.homesteadInfo();
+      if (!h.cards.length || !h.sites.length || !h.colonists.length) return UI.toast('Homesteading needs a Black-Side card in your Bank, a Factory without a Colony and a Colonist to give up.', 'bad');
+      UI.modal({
+        title: '🏠 Homesteading',
+        body: '<p>As your Operation: return a <b>Black-Side card from your Bank</b> (LEO, or the Home Bernal) to the bottom of its deck, place a <b>Colony dome</b> on one of your Factories, and send one of your <b>Colonists</b> back to the bottom of the queue (not a Felony; a Robot only once emancipated). Exomigration then brings the next Human.</p>' +
+          '<div class="form-row"><label>Card</label><select class="hs-c">' + h.cards.map((c, i) => '<option value="' + i + '">' + esc(c.name) + ' (' + S.STACK_NAME[c.key] + ')</option>').join('') + '</select></div>' +
+          '<div class="form-row"><label>Factory</label><select class="hs-s">' + h.sites.map(s => '<option value="' + s.site + '">' + esc(s.name) + '</option>').join('') + '</select></div>' +
+          '<div class="form-row"><label>Colonist</label><select class="hs-k">' + h.colonists.map(k => '<option value="' + k.uid + '">' + esc(k.name) + ' (' + S.STACK_NAME[k.key] + ')</option>').join('') + '</select></div>',
+        buttons: [{ label: 'Cancel' }, { label: 'Homestead', kind: 'primary', onClick: (c, w) => {
+          const card = h.cards[+sel(w, '.hs-c').value], site = sel(w, '.hs-s').value, uid = +sel(w, '.hs-k').value;
+          c(); act(g2 => O.homestead(g2, card.key, card.idx, site, uid));
+        } }]
+      });
+    },
+
+    /** BUILD COLONY (G3, 2A7b): decommission your Crew, or a Human Colonist, on your Factory to place a Colony dome there. */
+    buildColony() {
+      const g = G();
+      const p = me();
+      const cands = [];
+      for (const k of S.STACKS) {
+        const s = p.stacks[k];
+        if (!s) continue;
+        const site = g.sites[S.stackNode(p, k)];
+        if (!site || !site.factory || site.claim !== p.idx || site.colony) continue;
+        for (const c of s.cards) if (S.isColonist(c) && (HF.cards.stats(c).human || g.emancipated)) cands.push(c);
+      }
+      if (!cands.length) return UI.confirm('Build colony', 'Your Crew settles at your Factory and returns to LEO as a card (it becomes the colonists). Continue?', 'Build colony', () => act(g2 => A.buildColony(g2)));
+      UI.modal({
+        title: '⌂ Build colony',
+        body: '<p>Decommission your Crew, or a Human Colonist of yours standing on your Factory, to place a Colony dome there. A Colonist goes to the bottom of the queue and exomigration follows (2A7b).</p>' +
+          '<label class="opt-row"><input type="radio" name="bc" value="" checked> Your <b>Crew</b> (it returns to the Bank)</label>' +
+          cands.map(c => '<label class="opt-row"><input type="radio" name="bc" value="' + c.uid + '"> <b>' + esc(HF.cards.stats(c).name) + '</b> (' + HF.cards.stats(c).profession + ')</label>').join(''),
+        buttons: [{ label: 'Cancel' }, { label: 'Build colony', kind: 'primary', onClick: (c, w) => {
+          const v = sel(w, 'input[name=bc]:checked').value;
+          c(); act(g2 => (v === '' ? A.buildColony(g2) : A.buildColony(g2, +v)));
+        } }]
+      });
+    },
+
 
     /** The Bernal card of a Bernal Stack (for names in the dialogs). */
     bernalCard(p, key) { return p.stacks[key].cards.find(c => !c.crew && HF.cards.deckOf(c.id) === 'bernal'); },
@@ -1084,7 +1141,7 @@
      * dome goes on it. In a Home Orbit it is the Home Bernal (Bank, faction privilege, profits, boost-to-Home, the Crew moves in); next to
      * Factories those Factories become its Dirtsides (hydration shown). Anchoring is a Glitch Trigger and brings a Colonist (later part).
      */
-    op_anchor() {
+    op_anchor(free) {
       const g = G();
       const p = me();
       const opts = O.anchorOptions();
@@ -1106,7 +1163,7 @@
       };
       if (first < 0 && !opts.length) return UI.toast('You have no Bernal Stack.', 'bad');
       UI.modal({
-        title: '⚓ Anchor a Bernal', wide: true,
+        title: '⚓ Anchor a Bernal' + (free ? ' (Industrialist: free action)' : ''), wide: true,
         body: '<p>As your Operation, anchor an <b>Operational Bernal</b> where it floats: a <b>Home Orbit</b>, or a Space <b>Adjacent to a Factory</b> (anyone’s) that is no Dirtside yet - not a Site, lander burn or Hazard, nor the Space of another Anchored Bernal, never Luna. ' +
           'Its generators, reactors and radiators are decommissioned and a Colony dome goes on the figure; it can then no longer move (until you unanchor it, a free action). Solar-Powered supports do not work in the Jupiter zone or beyond unless a Powersat pushes.</p>' +
           opts.map(row).join('') +
@@ -1117,7 +1174,7 @@
           if (!x) return UI.toast('No Bernal can anchor now.', 'bad');
           const o = opts[+x.value];
           const push = !!(sel(w, '[data-push]') && sel(w, '[data-push]').checked);
-          c(); act(g2 => O.anchor(g2, o.key, { push }));
+          c(); act(g2 => O.anchor(g2, o.key, { push }, !!free));
         } }]
       });
     },
@@ -1164,15 +1221,27 @@
       if (!st || !S.isAnchored(st)) return UI.toast('That Bernal is not Anchored.', 'bad');
       const home = S.homeKey(p) === key;
       const max = Math.max(0, FS.MAX_MASS - Math.max(1, S.cargoMass(p, key)));
+      // Module 2 (2Ca): the Colonists over the new limit have to go - the player's choice, the cheapest ones are preselected (unpromoted Robots first).
+      const info = S.colonistInfo(G(), p);
+      const bc = st.cards.find(c => !c.crew && HF.cards.deckOf(c.id) === 'bernal');
+      const excess = Math.max(0, info.count - (info.limit - (bc && bc.side === 'p' ? 2 : 1)));
+      const worth = c => (c.side === 'p' ? 2 : 0) + (HF.cards.stats(c).human ? 1 : 0);
+      const mine = [];
+      for (const k of S.STACKS) for (const c of ((p.stacks[k] || {}).cards || [])) if (S.isColonist(c)) mine.push(c);
+      mine.sort((a, b) => worth(a) - worth(b));
       UI.modal({
         title: 'Unanchor the ' + S.STACK_NAME[key],
         body: '<p>Strip the Bernal down so it can move to a new anchorage. The dome comes off - onto one of its uncolonized Dirtside Factories of yours, else back to the Reserves. It needs its supports again to fire its thruster or to anchor.</p>' +
           (home ? '<p class="warn">This is your <b>Home Bernal</b>: the Bank, your faction privilege, the profit Aqua and the boost-to-Home option end; your Aquas and Crew return to LEO (2B6d).</p>' : '') +
+          (excess > 0 ? '<div class="sec-h">Homeless: discard ' + excess + ' Colonist' + (excess === 1 ? '' : 's') + ' (2B6b)</div><p class="hint small">Humans go to the bottom of the queue without exomigration, Robots to your Hand.</p>' +
+            mine.map((c, i) => '<label class="chk"><input type="checkbox" class="ua-d" value="' + c.uid + '" ' + (i < excess ? 'checked' : '') + '> ' + esc(HF.cards.stats(c).name) + ' (' + HF.cards.stats(c).profession + (HF.cards.stats(c).robot ? ', Robot' : '') + (c.side === 'p' ? ', promoted' : '') + ')</label>').join('') : '') +
           '<div class="form-row"><label>Free dirt Fuel (tanks)</label><input type="number" class="ua-n" min="0" max="' + max + '" value="0"></div>' +
           '<p class="hint small">The unanchored Bernal may take a dirt Wet Mass chit set to any value (G1c): up to ' + max + ' tanks on the Fuel Strip with its present Dry Mass.</p>',
         buttons: [{ label: 'Cancel' }, { label: 'Unanchor', kind: 'danger', onClick: (c, w) => {
           const n = Math.max(0, Math.min(max, +sel(w, '.ua-n').value || 0));
-          c(); act(g2 => A.unanchor(g2, key, n));
+          const dis = UI.$$('.ua-d:checked', w).map(x => +x.value);
+          if (excess > 0 && dis.length !== excess) return UI.toast('Pick exactly ' + excess + ' Colonist' + (excess === 1 ? '' : 's') + ' to discard.', 'bad');
+          c(); act(g2 => (excess > 0 ? A.unanchor(g2, key, n, dis) : A.unanchor(g2, key, n)));
         } }]
       });
     },
@@ -1311,7 +1380,7 @@
           opts.map((o, i) => '<label class="opt-row"><input type="radio" name="eto" value="' + i + '" ' + (i === 0 ? 'checked' : '') + '> ' +
             (o.owner != null ? UI.dot(g.players[o.owner]) + '<span><b>' + esc(g.players[o.owner].name) + '’s</b> ' : '<span>Your ') + 'Factory on ' + esc(MAP.name(o.node)) + ' (type ' + o.spec + ')</span>' +
             '</label>' + D.permBox(o, 'et', i, 'N6')).join('') +
-          '<div class="et-cards"></div>',
+          '<div class="et-cards"></div><div class="et-extra"></div>',
         buttons: [{ label: 'Cancel' }, { label: 'Produce', kind: 'primary', onClick: (c, w) => {
           const k = +sel(w, 'input[name=eto]:checked').value;
           const o = opts[k];
@@ -1319,7 +1388,8 @@
           const t = sel(w, '.et-t').value, or = sel(w, '.et-orow').hidden ? null : sel(w, '.et-o').value; // the orientation only matters for a radiator
           const use = D.permUse(w, 'et', k);
           if (D.permMissing(o, use)) return;
-          c(); act(g2 => O.etProduce(g2, o.node, hi, t, or, use));
+          const extra = UI.$$('.et-x:checked', w).map(x => +x.value);
+          c(); act(g2 => (extra.length ? O.etProduce(g2, o.node, hi, t, or, use, extra) : O.etProduce(g2, o.node, hi, t, or, use)));
         } }],
         onMount(root) {
           // The target list follows the chosen card: a Freighter card can start a Freighter Stack (1Ba).
@@ -1329,6 +1399,11 @@
             const cid = x ? (opts[k].cards.find(y => y.i === +x.value) || {}).cid : null;
             sel(root, '.et-tsel').innerHTML = D.targetSelect(p, opts[k].node, 'et-t', cid, true);
             sel(root, '.et-orow').hidden = !(cid && HF.cards.deckOf(cid) === 'radiator'); // Radiator orientation only for a radiator
+            // Module 2 (2C1d): one extra card of the Factory's type per Engineer Colonist present at the Factory or its Bernal.
+            const eng = S.hasModule(G(), 'm2') ? D.colocatedColonists(p, opts[k].node, 'engineer') : 0;
+            const others = opts[k].cards.filter(y => !x || y.i !== +x.value);
+            sel(root, '.et-extra').innerHTML = eng && others.length ? '<div class="sec-h">Engineers: up to ' + eng + ' extra card' + (eng === 1 ? '' : 's') + ' of the same type (2C1d)</div>' +
+              others.map(y => '<label class="chk"><input type="checkbox" class="et-x" value="' + y.i + '"> ' + esc(HF.cards.sideStats(y.cid, 'b').name) + '</label>').join('') : '';
           };
           draw(root, 0);
           fill();

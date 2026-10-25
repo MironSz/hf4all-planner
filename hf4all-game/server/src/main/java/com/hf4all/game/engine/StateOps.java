@@ -130,6 +130,7 @@ public final class StateOps {
         g.current = pi;
         g.turn = Turn.fresh();
         g.turnNo++;
+        if (hasModule(g, "m2")) Colonists.refill(g, g.players.get(pi));
         if (g.tradeLocks != null) g.tradeLocks.removeIf(l -> l.owner == pi);
         Player bp = g.players.get(pi);
         if (hasModule(g, "m2") && BernalStack.hasHome(bp)) { // 2B3d: profits of the Home Bernal
@@ -181,10 +182,21 @@ public final class StateOps {
     }
 
     public static boolean privilegeActive(GameState g, Player p, String key) {
-        if (g.anarchy) return key.equals("felonious");
+        if (g.anarchy) {
+            if (key.equals("felonious")) return true;
+            // Module 2 (2C4): Eugenic Pilgrims keep the faction privilege in Anarchy (the Home Bernal still unlocks it).
+            return hasModule(g, "m2") && BernalStack.hasHome(p) && Colonists.has(g, p, "anarchyKeep") && listed(g, p, key);
+        }
         // Module 2 (2A7a, 2B3b): the privilege listed on the Crew is locked until the player has a Home Bernal anchored.
         if (hasModule(g, "m2") && !BernalStack.hasHome(p)) return false;
-        return key.equals(p.privilege);
+        return listed(g, p, key);
+    }
+
+    /** Is {@code key} a faction privilege the player may use: the one on their Crew card, or (Group Mind Immortalists, 2C4) the other side's too? */
+    private static boolean listed(GameState g, Player p, String key) {
+        if (key.equals(p.privilege)) return true;
+        if (p.crew == null || p.privilege == null) return false;
+        return Colonists.has(g, p, "bothPrivileges") && data().cards.crew(p.crew).sides.stream().anyMatch(s -> key.equals(s.privilege));
     }
 
     /**
@@ -195,6 +207,12 @@ public final class StateOps {
         String h = BernalStack.homeNode(p);
         return h != null ? h : map().leo;
     }
+
+    /**
+     * Where the FTs of stack {@code key} are: for the "leo" stack they are the player's Aquas, which live in the Bank (2B3a) - at the Home Bernal's Space
+     * while one is anchored, and then are NOT available in LEO - else the stack's own Space.
+     */
+    public static String ftNode(Player p, String key) { return key.equals("leo") ? bankNode(p) : stackNode(p, key); }
 
     /** The stack the player's Crew returns to when decommissioned (E7c): the Home Bernal Stack while one is anchored, else the LEO stack (2B3a). */
     public static Stack bankStack(Player p) {
@@ -310,7 +328,10 @@ public final class StateOps {
         FreighterStack.dissolve(g, p); // 1B2: no Freighter card, no Freighter Stack
         BernalStack.dissolve(g, p);    // 2B1: no Bernal card, no Bernal Stack
         MobileFactory.afterCleanup(g, p); // 1B7a: a decommissioned promoted Freighter
-        if (hasModule(g, "m2")) BernalStack.checkDirtsides(g); // 2B6f: a Bernal that lost all its Dirtsides is unanchored
+        if (hasModule(g, "m2")) {
+            BernalStack.checkDirtsides(g); // 2B6f: a Bernal that lost all its Dirtsides is unanchored
+            Colonists.refill(g, p);        // 2A6: exomigration when fewer Colonists than the Anchored Bernals allow
+        }
     }
 
     /** The player controlling a Crew card (a Crew in an opponent's stack stays its owner's, N3d). */
@@ -328,7 +349,10 @@ public final class StateOps {
             if (BernalStack.anchoredAt(p, nodeId)) set.add(pi); // an Anchored Bernal is a Human colony (2B)
             for (String k : STACKS) {
                 if (p.stacks.get(k) == null || !nodeId.equals(stackNode(p, k))) continue;
-                for (CardInst c : p.stacks.get(k).cards) if (c.crew != null) set.add(crewOwner(g, c, pi));
+                for (CardInst c : p.stacks.get(k).cards) {
+                    if (c.crew != null) set.add(crewOwner(g, c, pi));
+                    else if (Colonists.isHuman(g, c)) set.add(pi); // a Human Colonist is a Human like the Crew (2C2)
+                }
             }
         }
         Site site = g.sites.get(nodeId);
@@ -353,7 +377,7 @@ public final class StateOps {
         return null;
     }
 
-    public static boolean canFelony(GameState g, Player p) { return privilegeActive(g, p, "felonious"); }
+    public static boolean canFelony(GameState g, Player p) { return privilegeActive(g, p, "felonious") || Colonists.has(g, p, "felonyAlways"); }
 
     /** Result of a check, with the reason when it fails. */
     public static final class Check {

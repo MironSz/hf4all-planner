@@ -140,6 +140,8 @@ public final class Negotiation {
         check(fts >= 0 && fts <= StateOps.stackFts(a, key), "Not enough " + (key.equals("leo") ? "Aquas" : "FTs") + ".");
         check(isoFts >= 0 && isoFts <= StateOps.stackIsoFts(a, key), "Not enough isotope FTs.");
         check(isoFts == 0 || !"leo".equals(toKey), "Isotope FTs cannot be kept in LEO: its FTs are Aquas, which are water (F4, G1).");
+        boolean aquasA = fts > 0 && key.equals("leo") && BernalStack.hasHome(a), aquasB = fts > 0 && "leo".equals(toKey) && BernalStack.hasHome(b);
+        if (aquasA) { check(idxs.isEmpty(), "Aquas move on their own: they are in the Bank at the Home Bernal (2B3a)."); node = StateOps.bankNode(a); }
         if (!StateOps.STACKS.contains(toKey) || b.stacks.get(toKey) == null) {
             check(!"leo".equals(toKey) && StateOps.STACKS.contains(toKey), "Pick a stack of " + b.name + ".");
             check(!FreighterStack.KEY.equals(toKey), b.name + " has no Freighter Stack here: it is created only by moving their own Freighter card into it (1B2).");
@@ -147,7 +149,7 @@ public final class Negotiation {
             b.stacks.set(toKey, Stack.at(node));
             Dice.log(g, b.name + " creates a new " + STACK_NAME.get(toKey) + " at " + map().name(node) + " to receive the cargo (N3).", to, null);
         }
-        check(node.equals(StateOps.stackNode(b, toKey)), "The receiving stack must be on the same Space (" + map().name(node) + ").");
+        check(node.equals(aquasB ? StateOps.bankNode(b) : StateOps.stackNode(b, toKey)), "The receiving stack must be on the same Space (" + map().name(node) + ").");
         Stack dst = b.stacks.get(toKey);
         if (toKey.equals(FreighterStack.KEY) || key.equals(FreighterStack.KEY)) {
             List<CardInst> intent = new ArrayList<>();

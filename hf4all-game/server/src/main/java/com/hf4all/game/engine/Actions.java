@@ -77,6 +77,8 @@ public final class Actions {
             }
             StateOps.bankStack(owner).cards.add(card); // E7c: LEO, or the Home Bernal (2B3a)
             if (!key.equals("leo") || owner != p) Dice.log(g, owner.name + "'s Crew is returned to " + (BernalStack.hasHome(owner) ? "the Home Bernal (the Bank)" : "LEO") + ".", owner.idx, null);
+        } else if (Colonists.isColonist(card) && StateOps.hasModule(g, "m2")) {
+            Colonists.lost(g, p, card, opts.why); // 2C2b
         } else if (FreighterStack.isFreighterCard(card) && Promotion.isPromoted(card) && StateOps.hasModule(g, "m1")) {
             // 1B7a: a promoted Freighter is kept aside until its owner decides what the big cube does (MobileFactory.afterCleanup).
             MobileFactory.freighterDecommissioned(g, p, card);
@@ -125,7 +127,7 @@ public final class Actions {
         return v;
     }
 
-    public static int finaoCost(GameState g, Player p) { return StateOps.privilegeActive(g, p, "openSourceFinao") ? 3 : 4; }
+    public static int finaoCost(GameState g, Player p) { return Colonists.finao(g, p, StateOps.privilegeActive(g, p, "openSourceFinao") ? 3 : 4); }
 
     public record Hazard(boolean finao, Integer roll, boolean lost) {}
 
@@ -199,6 +201,12 @@ public final class Actions {
         Stack src = p.stacks.get(from);
         check(src != null, "No " + STACK_NAME.get(from) + " stack.");
         String node = StateOps.stackNode(p, from);
+        // 2B3a: with a Home Bernal the Aquas are in the Bank there, not in LEO - an Aquas transfer happens at the Home Bernal's Space.
+        boolean aquasHome = fts != 0 && (from.equals("leo") || to.equals("leo")) && BernalStack.hasHome(p);
+        if (aquasHome) {
+            check(cardIdxs == null || cardIdxs.isEmpty(), "Aquas move on their own: your Aquas are in the Bank at the Home Bernal, the cards of the LEO stack are in LEO (2B3a).");
+            node = StateOps.ftNode(p, from);
+        }
         if (elevator != null) node = Elevators.crossing(g, p, elevator, node, by); // the destination is at the far end (1B9c)
         if (p.stacks.get(to) == null) {
             check(!to.equals("leo"), "LEO always exists.");
@@ -216,7 +224,8 @@ public final class Actions {
             Dice.log(g, p.name + " creates a new " + STACK_NAME.get(to) + (to.equals(FreighterStack.KEY) || BernalStack.isKey(to) ? " Stack" : "") + " at " + map().name(node) + "."); 
         }
         Stack dst = p.stacks.get(to);
-        check(node.equals(StateOps.stackNode(p, to)), "Stacks must be Colocated for cargo transfer.");
+        check(node.equals(aquasHome ? StateOps.ftNode(p, to) : StateOps.stackNode(p, to)),
+                aquasHome ? "Your Aquas are in the Bank at the Home Bernal (2B3a): they are not available in LEO - the stacks must be Colocated there." : "Stacks must be Colocated for cargo transfer.");
         List<Integer> idxs = new ArrayList<>(cardIdxs == null ? List.of() : cardIdxs);
         idxs.sort((a, b) -> b - a);
         check(!idxs.isEmpty() || fts != 0 || isoFts != 0, "Nothing selected to transfer.");
@@ -283,7 +292,8 @@ public final class Actions {
         check(r != null, "You have no " + STACK_NAME.get(tk) + ".");
         check(n > 0, "Choose how many FTs to load.");
         if (from.equals(tk)) { ftToFuel(g, n, gr, tk); return; }
-        check(p.stacks.get(from) != null && r.node.equals(StateOps.stackNode(p, from)), "That stack is not Colocated with your " + STACK_NAME.get(tk) + ".");
+        check(p.stacks.get(from) != null && r.node.equals(StateOps.ftNode(p, from)),
+                from.equals("leo") && BernalStack.hasHome(p) ? "Your Aquas are in the Bank at the Home Bernal (2B3a): they are not available in LEO." : "That stack is not Colocated with your " + STACK_NAME.get(tk) + ".");
         boolean iso = gr.equals("isotope");
         check((iso ? StateOps.stackIsoFts(p, from) : StateOps.stackFts(p, from)) >= n, iso ? "Not enough isotope FTs." : "Not enough FTs.");
         if (r.fuel == null) r.fuel = FuelTrack.create(Math.max(1, StateOps.cargoMass(p, tk)));
@@ -392,6 +402,7 @@ public final class Actions {
         CardInst c = StateOps.cardAt(p, key, idx);
         check(c != null, "No such card.");
         check(c.crew == null, "A Crew can only be voluntarily decommissioned by Murder/Suicide (a Felony).");
+        check(!Colonists.isHuman(g, c), "Decommissioning a Human Colonist is a Felony: use Murder/Suicide (2C2b).");
         decommission(g, p.idx, key, idx, Decom.of(false, false, "voluntary"));
         StateOps.cleanupStacks(g, p);
     }
@@ -615,9 +626,30 @@ public final class Actions {
 
     /* ---------------- G3-G7 ---------------- */
 
-    public static void buildColony(GameState g) {
+    public static void buildColony(GameState g) { buildColony(g, null); }
+
+    /**
+     * G3 / 2A7b: build a Colony at your Factory by decommissioning your Crew there, or (Module 2) a Human Colonist of yours on it ({@code colonistUid}):
+     * it goes to the bottom of the Colonist queue and exomigration follows if that leaves you under the limit.
+     */
+    public static void buildColony(GameState g, Integer colonistUid) {
         requireFree(g);
         Player p = me(g);
+        if (colonistUid != null) {
+            Colonists.Held h = Colonists.find(p, colonistUid);
+            check(h != null && Colonists.isHuman(g, h.card()), "Pick one of your Human Colonists.");
+            String node = StateOps.stackNode(p, h.key());
+            check(map().isSite(node), "Your Colonist must be on a Site.");
+            Site site = g.sites.get(node);
+            check(site != null && site.factory && site.claim != null && site.claim == p.idx, "You need your own Factory here.");
+            check(!site.colony, "This Factory already has a Colony.");
+            check(!"Kreutz Sungrazer".equals(map().node(node).name) || StateOps.canFelony(g, p), "Colonising the kreutz sungrazer is a Felony.");
+            decommission(g, p.idx, h.key(), h.idx(), Decom.of(false, false, "settlers"));
+            site.colony = true;
+            Dice.log(g, p.name + " founds a Colony on " + map().name(node) + " with a Colonist (2A7b)!", null, "good");
+            StateOps.cleanupStacks(g, p);
+            return;
+        }
         StateOps.CrewLoc loc = StateOps.crewLocation(g, p);
         check(loc != null && map().isSite(loc.node()), "Your Crew must be on a Site.");
         Site site = g.sites.get(loc.node());
@@ -697,8 +729,8 @@ public final class Actions {
                 String node = StateOps.stackNode(q, k);
                 for (int i = 0; i < s.cards.size(); i++) {
                     CardInst c = s.cards.get(i);
-                    if (c.crew == null) continue;
-                    int victim = StateOps.crewOwner(g, c, q.idx);
+                    if (c.crew == null && !Colonists.isHuman(g, c)) continue; // the Crew, or a Human Colonist (2C2b)
+                    int victim = c.crew != null ? StateOps.crewOwner(g, c, q.idx) : q.idx;
                     if (victim != p.idx && q.idx != p.idx) continue;
                     Set<Integer> humans = StateOps.humansAt(g, node);
                     Site site = g.sites.get(node);
@@ -733,7 +765,7 @@ public final class Actions {
         Player victim = g.players.get(o.victim);
         g.turn.murder = true;
         g.turn.felony = true;
-        Dice.log(g, o.kind + " (Felony): " + p.name + " decommissions " + (victim == p ? "their own" : victim.name + "'s") + " Crew at " + map().name(o.node) + ".", null, "bad");
+        Dice.log(g, o.kind + " (Felony): " + p.name + " decommissions " + (victim == p ? "their own" : victim.name + "'s") + (g.players.get(pi).stacks.get(key).cards.get(idx).crew != null ? " Crew" : " Colonist " + Cards.stats(g.players.get(pi).stacks.get(key).cards.get(idx)).name) + " at " + map().name(o.node) + ".", null, "bad");
         decommission(g, pi, key, idx, Decom.of(false, false, o.kind.toLowerCase(java.util.Locale.ROOT)));
         StateOps.cleanupStacks(g, g.players.get(pi));
     }

@@ -95,7 +95,8 @@
         '<div class="muted">' + esc(p.faction) + '</div><div class="pm-priv' + (S.privilegeLock(G, p) ? ' locked' : '') + '" data-tip="' + esc(priv.text + (S.privilegeLock(G, p) ? ' - ' + S.privilegeLock(G, p) : '')) + '">✦ ' + esc(priv.name) + '</div>' +
         (S.privilegeLock(G, p) && !G.anarchy ? '<div class="lock-note">🔒 locked until a Home Bernal (2B3b)</div>' : '') + '</div>' +
         '<div class="pm-score"><span data-tip="Aquas in LEO"><i class="aqua"></i> ' + p.aquas + '</span><span data-tip="Victory points">' + UI.gfx.icon('star-gold.png', '★', 'vp-ico') + ' ' + sc.total + '</span>' +
-        '<span data-tip="Hand cards">🂠 ' + p.hand.length + '</span></div></div>';
+        '<span data-tip="Hand cards">🂠 ' + p.hand.length + '</span>' +
+        (S.hasModule(G, 'm2') ? '<span data-tip="Colonists in play / allowed by your Anchored Bernals">👥 ' + S.colonistInfo(G, p).count + ' / ' + S.colonistInfo(G, p).limit + '</span>' : '') + '</div></div>';
       if (mine && (r || (G.move && frLike(G.move.craft))) && G.move) {
         const m = G.move;
         h += '<div class="pm-sec"><div class="pm-sec-h">Movement' + (m.craft === 'freighter' ? ' · Freighter Stack' : frLike(m.craft) ? ' · Mobile Factory' : S.isBernal(m.craft) ? ' · ' + S.STACK_NAME[m.craft] : '') + '</div><div class="small">' + esc(m.name) + ' · net thrust <b>' + m.net + '</b> · burns <b>' + m.burnsUsed + '</b> / ' + m.burnLimit +
@@ -186,7 +187,7 @@
       const gl = inst.glory ? UI.gfx.glory(inst.glory) : null;
       return '<div class="pc' + (dnd ? ' dnd-card' : '') + (s.orient === 'heavy' ? ' rot' : '') + ' has-alt"' + (dnd ? ' draggable="true"' : '') +
         ' data-pm="card" data-p="' + p.idx + '" data-key="' + key + '" data-i="' + i + '" style="--deck:' + info.color + '">' +
-        PM.faces(s, art) +
+        PM.faces(s, art) + UI.colonistBadge(inst) +
         '<i class="pc-dot ' + (status === 'Operational' ? 'ok' : 'bad') + '" data-tip="' + esc(status) + '"></i>' +
         (inst.glory ? (gl ? '<img class="pc-glory" src="' + gl + '" alt="" data-tip="Carries the ' + esc(HF.zone(inst.glory).name) + ' glory chit">' : '<i class="pc-glory txt">★</i>') : '') +
         '</div>';

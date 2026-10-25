@@ -445,7 +445,40 @@ public final class Scenarios {
                     var s = BernalStack.anchorOpt(g, a, BernalStack.STANFORD, false);
                     need(s.ok && !s.home && s.dirtsides.size() == 1, "the Stanford can anchor next to Phobos: " + s.reason);
                     BernalStack.anchor(g, BernalStack.KALPANA, false);
-                    need(BernalStack.hasHome(a) && a.stacks.kalpana.cards.size() == 1, "a Home Bernal with its supports gone");
+                    need(BernalStack.hasHome(a) && a.stacks.kalpana.cards.stream().noneMatch(c -> c.crew == null && !Colonists.isColonist(c) && !BernalStack.isBernalCard(c)), "a Home Bernal with its supports gone");
+                });
+
+        add("m2-colonists", "Operations", "Module 2: Colonists - exomigration, Homesteading, professions (2A4, 2A6, 2C)",
+                "A Module 2 game. Amelia's Kalpana is her anchored Home Bernal at the Cycler: it allows 1 Colonist, and exomigration has just brought Malcolm (an Industrialist Human) into the Bank there. " +
+                "She has a Factory without a Colony on Nereus, a Black-Side card in her Bank and a Robot Colonist in her Hand (Robots in a Hand do not count). Operation ▸ Homesteading: the Black-Side card goes to the bottom of its deck, a Colony dome goes on Nereus and Malcolm returns to the queue - then exomigration brings the next Human (a Robot drawn on the way goes into the Hand). " +
+                "Free actions ▸ Unanchor discards Colonists down to the new limit; Murder/Suicide on a Human Colonist is a Felony. The colonist queue is arranged so you can see a Robot being drawn into the Hand.",
+                () -> {
+                    GameState g = DemoFactory.build();
+                    module2(g);
+                    Player a = pl(g, AMELIA);
+                    Stack k = Stack.at(LEO_BURN);
+                    k.cards.add(CardInst.patent("M2B170", "w", Operations.newUid(g)));
+                    k.anchored = Operations.newUid(g);
+                    a.stacks.kalpana = k;
+                    for (int i = a.stacks.leo.cards.size() - 1; i >= 0; i--) if (a.stacks.leo.cards.get(i).crew != null) k.cards.add(a.stacks.leo.cards.remove(i));
+                    StateOps.site(g, NEREUS).factory = true;
+                    StateOps.site(g, NEREUS).claim = AMELIA;
+                    a.stacks.leo.cards.add(CardInst.patent("CG105", "b", Operations.newUid(g)));
+                    a.hand.add("M2C194");
+                    g.colonists.removeAll(List.of("M2C183", "M2C196", "M2C181"));
+                    g.colonists.addAll(0, List.of("M2C183", "M2C196", "M2C181"));
+                    Colonists.refill(g, a);
+                    return g;
+                },
+                g -> {
+                    Player a = pl(g, AMELIA);
+                    need(Colonists.count(a) == 1 && Colonists.limit(g, a) == 1, "one Colonist for one Anchored Bernal");
+                    need(a.stacks.kalpana.cards.stream().anyMatch(c -> "M2C183".equals(c.id)), "Malcolm lives in the Home Bernal");
+                    var h = Colonists.homesteadInfo(g, a);
+                    need(!h.cards.isEmpty() && h.sites.stream().anyMatch(s -> s.site().equals(NEREUS)) && !h.colonists.isEmpty(), "Homesteading is possible");
+                    Colonists.homestead(g, h.cards.get(0).key(), h.cards.get(0).idx(), NEREUS, h.colonists.get(0).uid());
+                    need(StateOps.site(g, NEREUS).colony && Colonists.count(a) == 1, "a Colony dome, and a new Colonist by exomigration");
+                    need(a.hand.contains("M2C196"), "the Robot drawn on the way went to the Hand");
                 });
 
         add("m1-freighter-move", "Movement", "Module 1: moving the Freighter Stack (1B4)",

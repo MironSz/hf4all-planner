@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.hf4all.game.engine.Actions;
 import com.hf4all.game.engine.BernalStack;
+import com.hf4all.game.engine.Colonists;
 import com.hf4all.game.engine.Elevators;
 import com.hf4all.game.engine.Events;
 import com.hf4all.game.engine.MobileFactory;
@@ -118,7 +119,7 @@ public final class Rpc {
         cmd("actions.mooncable", (g, a) -> { Actions.mooncable(g); return null; });
         cmd("actions.swapRocket", (g, a) -> { Actions.swapRocket(g, a.str(0)); return null; });
         cmd("actions.swapStacks", (g, a) -> { Actions.swapStacks(g, a.str(0), a.str(1)); return null; });
-        cmd("actions.buildColony", (g, a) -> { Actions.buildColony(g); return null; });
+        cmd("actions.buildColony", (g, a) -> { Actions.buildColony(g, a.has(0) ? a.integer(0, 0) : null); return null; });
         cmd("actions.claimJump", (g, a) -> { Actions.claimJump(g); return null; });
         cmd("actions.loadGlory", (g, a) -> { Actions.loadGlory(g); return null; });
         cmd("actions.glitchRepair", (g, a) -> { Actions.glitchRepair(g, a.str(0)); return null; });
@@ -130,7 +131,7 @@ public final class Rpc {
 
         /* ---------------- operations (I) ---------------- */
         cmd("ops.income", (g, a) -> { Operations.income(g); return null; });
-        cmd("ops.startAuction", (g, a) -> { Operations.startAuction(g, a.str(0)); return null; });
+        cmd("ops.startAuction", (g, a) -> { Operations.startAuction(g, a.str(0), a.str(1)); return null; });
         cmd("ops.resolveAuction", (g, a) -> { Operations.resolveAuction(g, bids(a.obj(0)), a.integer(1)); return null; });
         cmd("ops.research", (g, a) -> { Operations.research(g, a.str(0)); return null; });
         query("ops.researchOffer", (g, a) -> Operations.researchOffer(g, a.str(0)));
@@ -142,17 +143,18 @@ public final class Rpc {
             return null;
         });
         cmd("ops.boost", (g, a) -> { Operations.boost(g, boostItems(a.arr(0)), a.str(1), a.bool(2)); return null; });
-        cmd("ops.anchor", (g, a) -> { BernalStack.anchor(g, a.str(0), planOpts(a.get(1)).push); return null; });
+        cmd("ops.anchor", (g, a) -> { BernalStack.anchor(g, a.str(0), planOpts(a.get(1)).push, a.bool(2)); return null; });
         cmd("ops.dirtsideAscent", (g, a) -> { BernalStack.ascend(g, a.str(0), a.str(1), a.has(2) ? a.intList(2) : null, a.integer(3, 0), a.integer(4, 0)); return null; });
-        cmd("actions.unanchor", (g, a) -> { BernalStack.unanchor(g, a.str(0), a.integer(1, 0)); return null; });
+        cmd("actions.unanchor", (g, a) -> { BernalStack.unanchor(g, a.str(0), a.integer(1, 0), a.has(2) ? a.intList(2) : null); return null; });
+        cmd("ops.homestead", (g, a) -> { Colonists.homestead(g, a.str(0), a.integer(1, -1), a.str(2), a.integer(3, -1)); return null; });
         cmd("actions.buildBernal", (g, a) -> { BernalStack.buildBernal(g, a.integer(0, -1), a.str(1)); return null; });
         cmd("ops.refuel", (g, a) -> { Operations.refuel(g, a.integer(0, -1), a.str(1), a.bool(2), a.str(3)); return null; });
-        cmd("ops.prospect", (g, a) -> { Operations.prospect(g, a.integer(0, -1), a.strList(1), a.bool(2), a.strList(3), a.strList(4)); return null; });
+        cmd("ops.prospect", (g, a) -> { Operations.prospect(g, a.integer(0, -1), a.strList(1), a.bool(2), a.strList(3), a.strList(4), a.bool(5)); return null; });
         cmd("ops.industrialize", (g, a) -> { Operations.industrialize(g, a.integer(0, -1), a.integer(1), a.integer(2, -1)); return null; });
-        cmd("ops.etProduce", (g, a) -> { Operations.etProduce(g, a.str(0), a.integer(1, -1), a.str(2), a.str(3), a.str(4)); return null; });
+        cmd("ops.etProduce", (g, a) -> { Operations.etProduce(g, a.str(0), a.integer(1, -1), a.str(2), a.str(3), a.str(4), a.has(5) ? a.intList(5) : null); return null; });
         cmd("ops.deliver", (g, a) -> { Operations.deliver(g, a.integer(0, -1)); return null; });
         cmd("ops.mineRevival", (g, a) -> { Operations.mineRevival(g, a.integer(0, -1), a.strList(1)); return null; });
-        cmd("ops.promote", (g, a) -> { Promotion.promote(g, a.integer(0, -1), a.str(1)); return null; });
+        cmd("ops.promote", (g, a) -> { Promotion.promote(g, a.integer(0, -1), a.str(1), a.bool(2)); return null; });
         query("ops.canBid", (g, a) -> a.has(1) ? Operations.canBid(g, a.integer(0, -1), a.str(1)) : Operations.canBid(g, a.integer(0, -1)));
         query("ops.boostCost", (g, a) -> Operations.boostCost(g, boostItems(a.arr(0))));
         query("ops.refuelOptions", (g, a) -> Operations.refuelOptions(g));

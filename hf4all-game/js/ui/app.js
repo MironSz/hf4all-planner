@@ -228,7 +228,11 @@
         return false;
       }
       App.setBusy(false);
+      const logBefore = App.G ? App.G.log.length : 0, emBefore = !!(App.G && App.G.emancipated);
       App.apply(res);
+      // Module 2: exomigration and emancipation are automatic - say so.
+      for (const e of App.G.log.slice(logBefore)) if (/^Exomigration:|^EMANCIPATION/.test(e.text)) UI.toast(HF.noRefs(e.text), e.kind === 'event' ? 'bad' : 'good');
+      if (!emBefore && App.G.emancipated) UI.toast('The Robots are emancipated: from now on they are Humans for all purposes.', 'info');
       const turnChanged = App.turnKey() !== App.lastTurnKey;
       App.lastTurnKey = App.turnKey();
       if (turnChanged) { App.ui.selectedNode = null; App.ui.tab = 'turn'; UI.playmat.pi = null; }
@@ -727,8 +731,12 @@
         case 'dirt-refuel': D.dirtRefuel(); break;
         case 'mooncable': App.act(g => A.mooncable(g)); break;
         case 'jellybots': D.op_industrialize(true); break;
+        case 'prospect-free': D.op_prospect(true); break;
+        case 'promote-free': D.op_promote(true); break;
+        case 'industrialize-free': D.op_industrialize(true); break;
+        case 'anchor-free': D.op_anchor(true); break;
         case 'load-glory': App.act(g => A.loadGlory(g)); break;
-        case 'build-colony': UI.confirm('Build colony', 'Your Crew settles at your Factory and returns to LEO as a card (it becomes the colonists). Continue?', 'Build colony', () => App.act(g => A.buildColony(g))); break;
+        case 'build-colony': D.buildColony(); break;
         case 'claim-jump': UI.confirm('Claim jump (Felony)', 'Replace the opponent’s Claim with yours?', 'Jump the claim', () => App.act(g => A.claimJump(g)), 'danger'); break;
         case 'murder': D.murder(); break;
         case 'negotiate': {

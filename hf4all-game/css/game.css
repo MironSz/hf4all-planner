@@ -1018,3 +1018,9 @@ body.gfx i.iso { background: url("../assets/gfx/isotope-bead.png") center / 118%
 .lock-note { color: var(--warn, #ffb547); font-size: 11.5px; }
 .dock-bernal.anch { border-color: #7fc7ff !important; }
 .bank-note { font-size: 11.5px; color: #ffd34d; }
+
+/* Module 2: Colonists - profession badges on cards, the Colonists line */
+.prof-badge { position: absolute; z-index: 3; left: 3px; top: 3px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px; border: 2px solid #111; background: #e9e5d9; color: #111; font: 700 10px/11px var(--mono, monospace); font-style: normal; text-align: center; cursor: help; }
+.prof-badge.prof-miner { background: #f2c230; } .prof-badge.prof-prospector { background: #7fd6ff; } .prof-badge.prof-industrialist { background: #ff9b6b; } .prof-badge.prof-engineer { background: #9be08a; }
+.prof-badge.robot { border-style: dashed; } .prof-badge.promoted { box-shadow: 0 0 0 2px #b47cff; }
+.thumb .prof-badge, .pc .prof-badge { top: auto; bottom: 3px; left: 3px; }

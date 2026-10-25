@@ -114,6 +114,7 @@ window.HF_RULES = {
     { id: 'epicHazard', name: 'Epic Hazard', ref: '1A6', module: 'm1', text: 'Build a Space Elevator (1B9): with a Factory at one of its two Spaces and your cube (Factory, Freighter or Mobile Factory) at the other, make a Hazard Roll (or pay FINAO). On a 1 the elevator is not built and the cube is decommissioned.' },
     // Module 2 (Colonization): Anchoring a Bernal (2A5) and the Dirtside Ascent (2A7f).
     { id: 'anchor', name: 'Anchor', ref: '2A5', module: 'm2', text: 'Anchor an Operational Bernal: its supports and radiators are decommissioned and a Colony dome goes on it. In a Home Orbit it becomes your Home Bernal (the Bank), else the Factories Adjacent to it become its Dirtsides.' },
+    { id: 'homestead', name: 'Homesteading', ref: '2A4', module: 'm2', text: 'Return a Black-Side card from your Bank to the bottom of its deck, place a Colony dome on one of your Factories and send a Colonist back to the queue; then exomigrate.' },
     { id: 'dirtsideAscent', name: 'Dirtside Ascent', ref: '2A7f', module: 'm2', text: 'Move any or all cards of a stack on a Dirtside Site up to its Anchored Bernal.' },
     { id: 'promote', name: 'Promotion', ref: '1A5', module: 'm1', text: 'Flip a Freighter or GW thruster on its Black-Side to its Purple-Side at a Colony of the type its dome icon shows (an opponent’s Colony needs their permission, N6).' }
   ]

@@ -4,6 +4,7 @@ import com.hf4all.game.data.GameData;
 import com.hf4all.game.data.GameMap;
 import com.hf4all.game.engine.Actions;
 import com.hf4all.game.engine.BernalStack;
+import com.hf4all.game.engine.Colonists;
 import com.hf4all.game.engine.Cards;
 import com.hf4all.game.engine.Elevators;
 import com.hf4all.game.engine.Events;
@@ -100,6 +101,12 @@ public final class ViewModel {
     public List<BernalStack.Dirtside> dirtsides;
     /** Module 2 (2B3): the key of the current player's Home Bernal, or null. */
     public String homeBernal;
+    /** Module 2 (2C): the Colonists in play and the limit, what a Homesteading could use, and the prospectors / industrialists that still have their free action. */
+    public int[] colonistCount;
+    public Colonists.HomesteadInfo homestead;
+    public List<Integer> colonistFreeUnused;
+    /** 2C4: the factor an opponent's New Attica Secessionists put on this player's boost cost (1 or 2). */
+    public Integer boostFactor;
     public List<Operations.DeliveryOpt> deliveryOptions;
     /** A solitaire game (Appendix V4c): what researching each patent deck takes and costs; null with 2+ players. */
     public Map<String, Operations.ResearchOffer> research;
@@ -194,6 +201,15 @@ public final class ViewModel {
             v.ascentOptions = BernalStack.ascentOptions(g, p);
             v.dirtsides = BernalStack.dirtsides(g);
             v.homeBernal = BernalStack.homeKey(p);
+            v.colonistCount = new int[] {Colonists.count(p), Colonists.limit(g, p)};
+            v.homestead = Colonists.homesteadInfo(g, p);
+            v.boostFactor = Operations.boostFactor(g, p);
+            v.colonistFreeUnused = new ArrayList<>();
+            for (Colonists.Held h : Colonists.inPlay(p)) {
+                String pro = Cards.stats(h.card()).profession;
+                if (("prospector".equals(pro) || "industrialist".equals(pro)) && Colonists.freeUnused(g, p, StateOps.stackNode(p, h.key()), pro) != null
+                        && (g.turn.colonistFree == null || !g.turn.colonistFree.contains(h.card().uid))) v.colonistFreeUnused.add(h.card().uid);
+            }
         }
         v.deliveryOptions = Operations.deliveryOptions(g);
         if (Operations.solitaire(g)) {
@@ -247,8 +263,9 @@ public final class ViewModel {
         if (StateOps.hasModule(g, "m2")) {
             op("anchor", anchorOptions.stream().anyMatch(o -> o.ok), "Needs an Operational Bernal in a Home Orbit, or Adjacent to a Factory that is not a Dirtside already (2A5).", busy);
             op("dirtsideAscent", !ascentOptions.isEmpty(), "Needs a stack of yours on a Dirtside Site of your Anchored Bernal (2A7f).", busy);
+            op("homestead", !homestead.cards.isEmpty() && !homestead.sites.isEmpty() && !homestead.colonists.isEmpty(), "Needs a Black-Side card in your Bank, one of your Factories without a Colony and a Colonist to give up (2A4).", busy);
         }
-        if (StateOps.hasModule(g, "m1")) op("promote", !promoteOptions.isEmpty(), "Needs a Freighter or GW thruster on its Black-Side at a matching promotion Colony (1A5).", busy);
+        if (StateOps.hasModule(g, "m1") || StateOps.hasModule(g, "m2")) op("promote", !promoteOptions.isEmpty(), "Needs a Freighter or GW thruster on its Black-Side at a matching promotion Colony (1A5).", busy);
     }
 
     private static boolean hasAbility(Player p, String key) {

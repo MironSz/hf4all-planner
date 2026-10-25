@@ -99,7 +99,8 @@ class BernalAnchorTest {
         BernalStack.anchor(g, "kalpana", false);
         assertEquals("anchor", g.turn.op);
         assertTrue(BernalStack.isAnchored(p.stacks.kalpana));
-        assertEquals(1, p.stacks.kalpana.cards.stream().filter(c -> c.crew == null).count(), "only the Bernal card stays (besides the Crew)");
+        assertEquals(1, p.stacks.kalpana.cards.stream().filter(BernalStack::isBernalCard).count(), "the Bernal card stays");
+        assertEquals(0, p.stacks.kalpana.cards.stream().filter(c -> c.crew == null && !Colonists.isColonist(c) && !BernalStack.isBernalCard(c)).count(), "its supports are gone");
         assertEquals(hand + 2, p.hand.size(), "the supports are decommissioned to the Hand");
         assertNull(p.stacks.kalpana.fuel, "no Fuel Strip while anchored");
         assertEquals("kalpana", BernalStack.homeKey(p));

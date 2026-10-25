@@ -758,6 +758,24 @@ key), ET production (`target` = the Bernal key or `new:<key>` for a new Outpost 
 free): the dome goes onto an own uncolonized Dirtside Factory (`Site.colony`) else the Reserves, optional free dirt Fuel up to Wet Mass 32, a Home Bernal's Crew returns to LEO. Client: dome on the figure, Dirtside rings,
 Anchor / Ascent / Unanchor / Construct dialogs, the Bank noted in the dock and the playmat, the privilege shown as locked with the reason, a Home Bernal checkbox in the Boost dialog.
 Scenario `m2-anchor`; tests `BernalAnchorTest`.
+
+#### Module 2 - Colonists (2A4, 2A6, 2A7b, 2B6b, 2C)
+
+`Colonists` (engine): the **limit** is 1 per Anchored Bernal, 2 for a promoted one (Purple-Side Bernal card); Colonists in play are the Colonist cards in the player's stacks (a Robot on the map counts, one
+in a Hand does not). **Exomigration** is automatic: `Colonists.refill` runs from `StateOps.cleanupStacks` and at the start of a Turn and tops the player up from `G.colonists`: a Human goes into the Bank stack
+(`StateOps.bankStack`: Home Bernal Stack, else LEO), a Robot into the Hand and the next card follows. When the queue is empty the **emancipation** happens once (`GameState.emancipated`): all Robots in all Hands are
+discarded, one random one is the Colonist, the rest return to the queue, and Robots are Humans from then on (`Colonists.isHuman`; never in Hands). Losses (`Actions.decommission` -> `Colonists.lost`): a Human goes to the bottom of the queue
+(exomigration refills), a Robot to the Hand; **Murder/Suicide** on a Human Colonist (`Actions.murderOptions` lists them) returns it to the Bank unpromoted, no exomigration; voluntary decommission of a Human is refused.
+Humans guard stacks like the Crew (`StateOps.humansAt`: glitch events, Felony defenders). `actions.unanchor(key, tanks, discardUids)` discards down to the new limit (the player's choice, else unpromoted Robots first);
+`actions.buildColony(uid)` builds a Colony with a Human Colonist on your Factory (2A7b); Operation `ops.homestead(bankKey, idx, site, colonistUid)` (2A4). A Robot is ET produced like any Black-Side card (it needs a limit of 1+ and discards
+another Colonist when over it); Robots cannot be boosted.
+Professions (2C1): miners add one refuel each (additive refuel count, also at a Dirtside's Bernal), engineers one extra ET card each (`etProduce(..., extra)`), prospectors one prospect (`ops.prospect(..., free)`) or promotion (`ops.promote(..., free)`) and
+industrialists one industrialization (the existing free flag of `industrializeOptions`) or anchoring (`ops.anchor(key, {push}, free)`) per Turn as a free action (`Turn.colonistFree`). Colonists promote through the Promotion Operation at a colony of their dome type.
+Promoted abilities (2C4, by card id in `Colonists.ABILITIES`): FINAO halved (Josephson Implants, Frankenstein Navigator), boost costs doubled for opponents (New Attica), Renaissance Man deck search (`startAuction(deck, pick)`), Blue Goo C-type ET anywhere, Soldier Caste Felonies
+always, Eugenic Pilgrims keep the privilege in Anarchy, Group Mind both Crew sides' privileges, Kaluga free-market Aquas doubled, Alchemist +1 isotope refuel, size-roll modifiers (Rental Body Guild, Wet-Nano Seed Sail, Eugenic Pilgrims, Svalbard Caretakers),
+glitch-free stacks (the three promoted Robots), Iceworms (free Epic Hazard, never decommissioned), Martian Assembly (acts as a Freighter for an elevator), Calypso no aerobrake (movement). **Left out:** the air-eater icon is data only (its refuel scoop already reads
+`ab.airEater`); the Lab promotion hook (a promoted Anchored Bernal as promotion colony, abilities part) and 2C3's decommission-of-supports-as-industrialization are not modelled. 2B3a: with a Home Bernal the Aquas are at its Space: `actions.loadFuel` / `transfer` with Aquas
+work only there (`StateOps.ftNode`), refused in LEO; paying is location-free. Scenario `m2-colonists`; tests `ColonistsTest`.
 ### Card data
 
 `data/cards.js` holds the real core-game cards and the Module 1 (Terawatt) cards,

@@ -34,7 +34,13 @@
   });
 
   HF.ops = Object.assign(cmds('ops', ['income', 'startAuction', 'resolveAuction', 'sellHand', 'sellBlack', 'boost', 'refuel',
-    'prospect', 'industrialize', 'etProduce', 'deliver', 'mineRevival', 'promote', 'epicHazard', 'research', 'anchor', 'dirtsideAscent']), {
+    'prospect', 'industrialize', 'etProduce', 'deliver', 'mineRevival', 'promote', 'epicHazard', 'research', 'anchor', 'dirtsideAscent', 'homestead']), {
+    /** Module 2 (2A4): what a Homesteading could use - { cards: [{ key, idx, name }], sites: [{ site, name }], colonists: [{ uid, key, idx, name }] }. */
+    homesteadInfo: () => V().homestead || { cards: [], sites: [], colonists: [] },
+    /** Module 2 (2C1b, 2C1c): uids of the Prospectors / Industrialists that still have their free action this Turn. */
+    colonistFreeUnused: () => V().colonistFreeUnused || [],
+    /** Module 2 (2C4): the factor New Attica Secessionists put on this player's boost cost (1 or 2). */
+    boostFactor: () => V().boostFactor || 1,
     /** Module 2 (2A5): the current player's Bernal Stacks with whether each can anchor now - { key, node, place, ok, reason, home, decommission, dirtsides: [{ site, name, water, owner }] }. */
     anchorOptions: () => V().anchorOptions || [],
     /** Module 2 (2A7f): stacks on a Dirtside Site that could ascend - { bernal, site, place, stack, cards, fts }. */
@@ -67,7 +73,7 @@
       return null;
     },
     /** Boost cost is the printed Mass (light radiators: light Mass) - card data, no rule. */
-    boostCost: (G, items, home) => (home ? 2 : 1) * HF.sum(items, it => { // a boost to the Home Bernal costs double (2B3e)
+    boostCost: (G, items, home) => (home ? 2 : 1) * (V().boostFactor || 1) * HF.sum(items, it => { // a boost to the Home Bernal costs double (2B3e)
       const s = HF.cards.sideStats(G.players[G.current].hand[it.handIdx], 'w');
       return s.deck === 'radiator' && it.orient === 'light' ? s.light.mass : s.mass;
     }),

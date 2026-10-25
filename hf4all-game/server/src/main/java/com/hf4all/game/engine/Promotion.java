@@ -65,9 +65,11 @@ public final class Promotion {
 
     /** The dome of an unpromoted card that has one to promote with (a Black-Side Module 1 card), or null. */
     public static CardDb.Dome domeOf(CardInst c) {
+        if (c != null && Colonists.isColonist(c) && !"p".equals(c.side)) return Cards.stats(c).dome; // Module 2: a Colonist promotes at the colony of its dome (2A3)
         if (c == null || c.crew != null || !"b".equals(c.side)) return null;
         CardStats s = Cards.stats(c);
-        return "m1".equals(s.module) ? s.dome : null;
+        if ("m1".equals(s.module)) return s.dome;
+        return null;
     }
 
     /** The kind of Colony a Site is for a dome ("H Spectral Colony", "Push Colony"...), or null when it does not match (1A5a). */
@@ -104,7 +106,7 @@ public final class Promotion {
     /** Every unpromoted card of the current player that can promote where its stack stands (the Promotion Operation, 1A5). */
     public static List<Opt> options(GameState g) {
         List<Opt> out = new ArrayList<>();
-        if (!StateOps.hasModule(g, "m1")) return out;
+        if (!StateOps.hasModule(g, "m1") && !StateOps.hasModule(g, "m2")) return out;
         Player p = me(g);
         for (String key : StateOps.STACKS) {
             Stack s = p.stacks.get(key);
@@ -132,9 +134,12 @@ public final class Promotion {
      * Promote option {@code optIndex} of {@link #options}: the card turns to its Purple-Side for good
      * and the Operation is spent. {@code use} = "permission" when the Colony is an opponent's (N6).
      */
-    public static void promote(GameState g, int optIndex, String use) {
-        Operations.requireOp(g);
-        check(StateOps.hasModule(g, "m1"), "Promotion is a Module 1 Operation (1A5).");
+    public static void promote(GameState g, int optIndex, String use) { promote(g, optIndex, use, false); }
+
+    /** {@code free}: a Prospector Colonist Colocated with the card promotes it as its free action (2C1b); the Operation stays unused. */
+    public static void promote(GameState g, int optIndex, String use, boolean free) {
+        if (free) Actions.requireFree(g); else Operations.requireOp(g);
+        check(StateOps.hasModule(g, "m1") || StateOps.hasModule(g, "m2"), "Promotion is a Module 1 / 2 Operation (1A5).");
         Player p = me(g);
         List<Opt> opts = options(g);
         check(optIndex >= 0 && optIndex < opts.size(),
@@ -154,7 +159,8 @@ public final class Promotion {
             c.side = "b";
             check(load <= limit, "Load limit exceeded: promoted, the Cargo would weigh " + load + " Mass, the Freighter carries " + limit + " (1B3a).");
         }
-        Operations.done(g, "promote");
+        if (free) Colonists.useFree(g, p, o.node, "prospector", "a promotion");
+        else Operations.done(g, "promote");
         String from = Cards.stats(c).name;
         c.side = "p";
         dropEnginesOf(s, c.uid);
