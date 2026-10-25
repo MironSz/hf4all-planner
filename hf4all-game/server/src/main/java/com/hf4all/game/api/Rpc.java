@@ -233,6 +233,7 @@ public final class Rpc {
         cmd("ops.fundraise", (g, a) -> { Politics.fundraise(g, a.str(0), a.str(1), a.str(2)); return null; });
         cmd("politics.resolveRepresentation", (g, a) -> { Politics.resolveRepresentation(g, a.bool(0), a.str(1)); return null; });
         cmd("politics.resolveMartial", (g, a) -> { Politics.resolveMartial(g, a.str(0)); return null; });
+        cmd("politics.resolveInsurance", (g, a) -> { Politics.resolveInsurance(g, a.bool(0)); return null; });
         cmd("politics.lobby", (g, a) -> { Politics.lobby(g, a.str(0)); return null; });
         cmd("politics.discardDelegate", (g, a) -> { Politics.discardDelegate(g, a.str(0)); return null; });
         query("politics.cubesInUse", (g, a) -> Politics.cubesInUse(g, a.integer(0, -1)));

@@ -300,10 +300,11 @@ public final class ViewModel {
         op("freeMarket", !p.hand.isEmpty() || !blackSalePrices.isEmpty(), "Nothing to sell (Hand empty, no Black-Side card in LEO).", busy);
         boolean boostable = p.hand.stream().anyMatch(id -> !Operations.entersViaEt(id));
         op("boost", boostable, p.hand.isEmpty() ? "No cards in Hand." : "Freighter and GW/TW cards enter the map only via ET production (1A2a).", busy);
-        op("refuel", !refuelOptions.isEmpty(), "Needs an Operational ISRU card on a Site with enough Hydration, a Factory (yours, or an opponent’s with permission or a hijack), or an Air-Eater on an Aerobrake.", busy);
+        boolean treaty = Politics.treaty(g, p.idx);
+        op("refuel", !refuelOptions.isEmpty(), "Needs an Operational ISRU card on a Site with enough Hydration, a Factory (yours, or an opponent’s " + (treaty ? "under the Freedom To Roam Treaty" : "with permission or a hijack") + "), or an Air-Eater on an Aerobrake.", busy);
         op("prospect", !prospectOptions.isEmpty(), "Needs an Operational ISRU card on (or a raygun next to) an unclaimed Site with Hydration ≥ ISRU.", busy);
         op("industrialize", !industrializeOptions.isEmpty(), "Needs an Operational robonaut + refinery on your unindustrialized Claim.", busy);
-        op("etProduction", etOptions.stream().anyMatch(o -> !o.cards.isEmpty()), "Needs a Factory (yours, or an opponent’s with permission or a hijack) and a Hand card of its spectral type.", busy);
+        op("etProduction", etOptions.stream().anyMatch(o -> !o.cards.isEmpty()), "Needs a Factory (yours, or an opponent’s " + (treaty ? "under the Freedom To Roam Treaty" : "with permission or a hijack") + ") and a Hand card of its spectral type.", busy);
         op("delivery", deliveryOptions.stream().anyMatch(o -> o.affordable),
                 StateOps.hasModule(g, "m1") ? Operations.DELIVERY_NOT_USED : "Needs a Black-Side card and enough FTs in a stack at a Factory.", busy);
         // A card Operation is offered only while the player has that card in play.

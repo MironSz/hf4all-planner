@@ -1113,6 +1113,7 @@ public final class Movement {
 
     private static String factoryUseFlag(GameState g, MoveOption o) {
         if (o.factoryOwner == null) return "";
+        if (Politics.treaty(g, g.current)) return " at " + g.players.get(o.factoryOwner).name + "'s Factory (Freedom To Roam Treaty)";
         return " at " + g.players.get(o.factoryOwner).name + "'s Factory: needs permission" + (o.hijack.ok ? " or a Factory Hijack" : "");
     }
 

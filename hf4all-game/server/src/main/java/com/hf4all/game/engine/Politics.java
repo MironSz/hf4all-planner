@@ -265,7 +265,11 @@ public final class Politics {
             if (!curTop) moveLaw(g, top.get(0), chooser);
             return false;
         }
-        check(g.pending == null, "Another decision is pending: resolve it before the vote tally.");
+        if (g.pending != null) { // another decision is open (an event's choice, Representation...): the tally waits in the queue and runs afresh later
+            if (g.assembly.queue == null) g.assembly.queue = new ArrayList<>();
+            g.assembly.queue.add(Pending.politicsRetally(chooser, withLegacy));
+            return true;
+        }
         g.pending = Pending.politicsTally(chooser, top);
         Dice.log(g, g.players.get(chooser).name + " must move the Active Law: " + names(top) + " are tied for the most delegates"
                 + (curTop ? " (it may stay)" : "") + " (vote tally).", chooser, null);
@@ -296,9 +300,24 @@ public final class Politics {
 
     /** After every command: the next queued Module 0 decision becomes pending once nothing else is. */
     public static void promote(GameState g) {
-        if (g.assembly == null || g.assembly.queue == null || g.pending != null) return;
-        g.pending = g.assembly.queue.remove(0);
-        if (g.assembly.queue.isEmpty()) g.assembly.queue = null;
+        while (g.assembly != null && g.assembly.queue != null && g.pending == null) {
+            Pending head = g.assembly.queue.remove(0);
+            if (g.assembly.queue.isEmpty()) g.assembly.queue = null;
+            if ("politicsRetally".equals(head.type)) tally(g, head.queue.get(0), head.cards != null); // a tally that had to wait: run it on the delegates as they are now
+            else g.pending = head;
+        }
+    }
+
+    /**
+     * Set a decision that must be answered before any queued Module 0 decision (an event's choice, K2b/K2c/K2d): a Module 0 decision that is
+     * pending already goes back to the front of the queue, so nothing is overwritten.
+     */
+    public static void setPendingFirst(GameState g, Pending pd) {
+        if (g.assembly != null && g.pending != null && g.pending.type.startsWith("politics")) {
+            if (g.assembly.queue == null) g.assembly.queue = new ArrayList<>();
+            g.assembly.queue.add(0, g.pending);
+        }
+        g.pending = pd;
     }
 
     /** A vote tally is complete (O3a): Martial Law of the Fundraise that caused it is offered now if it is in force (O5d). */
@@ -440,6 +459,115 @@ public final class Politics {
         Rules.Ideology i = rules().ideology(ideology);
         g.assembly.law = ideology;
         Dice.log(g, g.players.get(pi).name + " moves the Active Law (gold star) into " + i.name() + ": " + i.lawName() + " is active.", pi, null);
+    }
+
+    /* ---------------------------------------------------------------------------------------------- Anarchy Purge Roll (K2e) */
+
+    /**
+     * The Purge Roll of the Anarchy event: roll 1d6, discard one delegate of every player in the Ideology with that number (centrist has none),
+     * then a vote tally. An event is not a player's own decision, so the 1st Player is the one who chooses a tied tally. Returns the text for the event display.
+     */
+    public static String purge(GameState g) {
+        int die = Dice.d6(g, "Purge Roll (Anarchy)", null);
+        Rules.Ideology target = null;
+        for (Rules.Ideology i : rules().ideologies) if (i.die() != null && i.die() == die) target = i;
+        List<String> lost = new ArrayList<>();
+        for (Player p : g.players) {
+            if (count(g, target.id(), p.idx) > 0) {
+                removeDelegate(g, p.idx, target.id());
+                lost.add(p.name);
+            }
+        }
+        String text = "Purge Roll " + die + ": " + target.name() + (lost.isEmpty() ? " has no delegates." : " - a delegate of " + String.join(", ", lost) + " is discarded.");
+        Dice.log(g, "Purge: " + text, null, "event");
+        tally(g, g.firstPlayer, false);
+        return text;
+    }
+
+    /* ---------------------------------------------------------------------------------------------- Mishap Insurance (O5g) */
+
+    /** The pad explosion takes the card {@code ref} ("stack:index") of player {@code pi}: noted, not yet decommissioned (Module 0 games). */
+    public static void planPadLoss(GameState g, int pi, String ref) {
+        Player p = g.players.get(pi);
+        String key = ref.substring(0, ref.indexOf(':'));
+        var c = p.stacks.get(key).cards.get(Integer.parseInt(ref.substring(ref.indexOf(':') + 1)));
+        if (g.assembly.pad == null) g.assembly.pad = new ArrayList<>();
+        g.assembly.pad.add(new Assembly.PadLoss(pi, ref, Cards.stats(c).name, Cards.massOf(c)));
+    }
+
+    private static Assembly.PadLoss padLoss(GameState g, int pi) {
+        if (g.assembly.pad != null) for (Assembly.PadLoss l : g.assembly.pad) if (l.pi == pi) return l;
+        return null;
+    }
+
+    /** Is the player insured now: Mishap Insurance in force for them with a delegate in centrist, or lobbied for this event (O5g)? */
+    private static boolean insured(GameState g, Assembly.PadLoss l) {
+        return Boolean.TRUE.equals(l.insured) || (count(g, CENTRIST, l.pi) > 0 && lawInForce(g, l.pi, CENTRIST));
+    }
+
+    /**
+     * All choices of the pad explosion are made (K2c): before the cards are decommissioned every player who loses one, has a delegate in centrist,
+     * is not insured already and can pay may lobby Mishap Insurance - out of their Turn, in player order from the 1st Player, each deciding with the lost card
+     * known (O5g, O4a). Nobody eligible (or the UN General Assembly, which bans lobbying): the event is finished at once.
+     */
+    public static void padInsurance(GameState g) {
+        if (g.assembly == null || g.assembly.pad == null) return;
+        List<Integer> eligible = new ArrayList<>();
+        if (!lawActive(g, "unity")) {
+            for (int pi : StateOps.order(g)) {
+                Assembly.PadLoss l = padLoss(g, pi);
+                if (l != null && count(g, CENTRIST, pi) > 0 && !insured(g, l) && g.players.get(pi).aquas >= 1) eligible.add(pi);
+            }
+        }
+        if (eligible.isEmpty()) { padFinish(g); return; }
+        Dice.log(g, "Mishap Insurance may be lobbied before the cards are lost (pay 1 Aqua and discard a delegate in centrist): " + names(eligible, g) + " decide.", null, "event");
+        setPendingFirst(g, Pending.politicsInsure(eligible)); // the event's decision comes before any queued Representation / Martial Law
+    }
+
+    private static String names(List<Integer> pis, GameState g) {
+        List<String> n = new ArrayList<>();
+        for (int pi : pis) n.add(g.players.get(pi).name);
+        return String.join(", ", n);
+    }
+
+    /** The player at the head of the insurance queue lobbies Mishap Insurance (1 Aqua, a centrist delegate) or declines. */
+    public static void resolveInsurance(GameState g, boolean accept) {
+        Pending pd = g.pending;
+        check(pd != null && "politicsInsure".equals(pd.type), "No insurance choice pending.");
+        int pi = pd.queue.get(0);
+        Player p = g.players.get(pi);
+        Assembly.PadLoss l = padLoss(g, pi);
+        if (accept) {
+            check(p.aquas >= 1, "Lobbying costs 1 Aqua.");
+            check(count(g, CENTRIST, pi) > 0, "You have no delegate in centrist.");
+            p.aquas -= 1;
+            removeDelegate(g, pi, CENTRIST);
+            l.insured = true;
+            g.assembly.retally = true;
+            Dice.log(g, p.name + " lobbies Mishap Insurance: pays 1 Aqua and discards a delegate in centrist; " + l.card + " is insured.", pi, null);
+        } else Dice.log(g, p.name + " does not lobby Mishap Insurance.", pi, null);
+        pd.queue.remove(0);
+        if (pd.queue.isEmpty()) { g.pending = null; padFinish(g); }
+    }
+
+    /** The pad explosion takes its cards, the insured players receive the Mass of theirs in Aquas, and a tally follows a lobbied delegate. */
+    private static void padFinish(GameState g) {
+        List<Assembly.PadLoss> losses = g.assembly.pad;
+        g.assembly.pad = null;
+        boolean retally = Boolean.TRUE.equals(g.assembly.retally);
+        g.assembly.retally = null;
+        if (losses == null) return;
+        for (Assembly.PadLoss l : losses) {
+            boolean ins = Boolean.TRUE.equals(l.insured) || (count(g, CENTRIST, l.pi) > 0 && lawInForce(g, l.pi, CENTRIST));
+            String name = Events.padDecommission(g, l.pi, l.ref);
+            Player p = g.players.get(l.pi);
+            Dice.log(g, p.name + " loses " + name + " to the pad explosion (K2c).", p.idx, null);
+            if (ins) {
+                p.aquas += l.mass;
+                Dice.log(g, p.name + " is paid " + l.mass + " Aqua" + (l.mass == 1 ? "" : "s") + " by Mishap Insurance for " + name + ".", p.idx, "good");
+            }
+        }
+        if (retally) tally(g, g.firstPlayer, false);
     }
 
     private static String names(List<String> ids) {

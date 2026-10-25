@@ -28,4 +28,22 @@ public final class Assembly {
      * after every command. Null when none.
      */
     public java.util.List<Pending> queue;
+    /**
+     * Module 0 (O5g): the cards a pad explosion / space debris event takes, planned but not yet decommissioned while the players may lobby Mishap
+     * Insurance; null outside that event.
+     */
+    public java.util.List<PadLoss> pad;
+    /** A vote tally is due after the pad explosion event (a lobbied centrist delegate was discarded); null otherwise. */
+    public Boolean retally;
+
+    /** One card lost to the pad explosion: the player, "stack:index", its name and Mass, and whether they lobbied the insurance. */
+    public static final class PadLoss {
+        public int pi;
+        public String ref;
+        public String card;
+        public int mass;
+        public Boolean insured;
+        public PadLoss() {}
+        public PadLoss(int pi, String ref, String card, int mass) { this.pi = pi; this.ref = ref; this.card = card; this.mass = mass; }
+    }
 }

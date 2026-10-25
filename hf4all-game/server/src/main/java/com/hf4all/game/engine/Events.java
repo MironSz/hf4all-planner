@@ -131,13 +131,17 @@ public final class Events {
                     : String.join(", ", hits) + (hits.isEmpty() || tied.isEmpty() ? "" : "; ") + choose) + ".", null, "event");
             g.lastEvent = new GameState.EventInfo(v, "Glitch", hits.isEmpty() && tied.isEmpty() ? "No stack was eligible."
                     : (hits.isEmpty() ? "" : "Glitched: " + String.join(", ", hits)) + (tied.isEmpty() ? "" : (hits.isEmpty() ? "" : ". ") + choose + "."));
-            if (!choosers.isEmpty()) g.pending = Pending.glitchEvent(choosers, glitchCandidates(g, choosers.get(0)));
+            if (!choosers.isEmpty()) Politics.setPendingFirst(g, Pending.glitchEvent(choosers, glitchCandidates(g, choosers.get(0))));
         } else if (v == 4) {
             List<String> hits = new ArrayList<>();
             List<Integer> choosers = new ArrayList<>();
+            boolean m0 = g.assembly != null; // Module 0: the cards are only planned until Mishap Insurance may be lobbied (O5g)
             for (int pi : order) {
                 List<String> best = padCandidates(g, pi);
-                if (best.size() == 1) hits.add(g.players.get(pi).name + ": " + padDecommission(g, pi, best.get(0)));
+                if (best.size() == 1) {
+                    if (m0) { Politics.planPadLoss(g, pi, best.get(0)); hits.add(g.players.get(pi).name + ": " + g.assembly.pad.get(g.assembly.pad.size() - 1).card); }
+                    else hits.add(g.players.get(pi).name + ": " + padDecommission(g, pi, best.get(0)));
+                }
                 else if (best.size() > 1) choosers.add(pi);
             }
             List<String> tied = new ArrayList<>();
@@ -147,17 +151,19 @@ public final class Events {
                     : String.join(", ", hits) + (hits.isEmpty() || tied.isEmpty() ? "" : "; ") + choose) + ".", null, "event");
             g.lastEvent = new GameState.EventInfo(v, "Pad Explosion", hits.isEmpty() && tied.isEmpty() ? "Nothing vulnerable in LEO."
                     : (hits.isEmpty() ? "" : "Lost: " + String.join(", ", hits)) + (tied.isEmpty() ? "" : (hits.isEmpty() ? "" : ". ") + choose + "."));
-            if (!choosers.isEmpty()) g.pending = Pending.padExplosion(choosers, padCandidates(g, choosers.get(0)));
+            if (!choosers.isEmpty()) Politics.setPendingFirst(g, Pending.padExplosion(choosers, padCandidates(g, choosers.get(0))));
+            else if (m0) Politics.padInsurance(g);
         } else if (season.equals("blue")) {
             g.anarchy = true;
-            Dice.log(g, "Event: Anarchy - until season blue ends, every faction privilege is replaced by Felonious.", null, "event");
+            Dice.log(g, "Event: Anarchy - until season blue ends, every faction privilege is replaced by Felonious" + (g.assembly != null ? " and no Law is in force (Lawlessness)" : "") + ".", null, "event");
             g.lastEvent = new GameState.EventInfo(v, "Anarchy", "Until the cube leaves season blue all players are Felonious and lose their privileges.");
+            if (g.assembly != null) g.lastEvent.text += " Lawlessness: no Law is in force. " + Politics.purge(g);
         } else if (season.equals("yellow")) {
             List<Integer> queue = new ArrayList<>();
             for (int pi : order) if (!g.players.get(pi).hand.isEmpty() && !BernalAbilities.has(g, g.players.get(pi), "budgetImmune")) queue.add(pi); // Cancer Hospital: immune (2B4b)
             Dice.log(g, "Event: Budget Cuts - each player discards a Hand card.", null, "event");
             g.lastEvent = new GameState.EventInfo(v, "Budget Cuts", "Each player discards a Hand card of their choice.");
-            if (!queue.isEmpty()) g.pending = Pending.budgetCuts(queue);
+            if (!queue.isEmpty()) Politics.setPendingFirst(g, Pending.budgetCuts(queue));
         } else {
             solarFlare(g, v);
         }
@@ -217,7 +223,7 @@ public final class Events {
         return best;
     }
 
-    private static String padDecommission(GameState g, int pi, String ref) {
+    static String padDecommission(GameState g, int pi, String ref) {
         Player p = g.players.get(pi);
         String key = ref.substring(0, ref.indexOf(':'));
         int idx = Integer.parseInt(ref.substring(ref.indexOf(':') + 1));
@@ -233,11 +239,18 @@ public final class Events {
         check(pd != null && "padExplosion".equals(pd.type), "No pad explosion choice pending.");
         Player p = g.players.get(pd.queue.get(0));
         check(pd.cards != null && pd.cards.contains(ref), "Choose one of the tied cards.");
-        String name = padDecommission(g, p.idx, ref);
-        Dice.log(g, p.name + " loses " + name + " to the pad explosion (K2c).", p.idx, null);
+        if (g.assembly != null) { // Module 0: planned now, decommissioned after the insurance lobbying
+            Politics.planPadLoss(g, p.idx, ref);
+            Dice.log(g, p.name + " chooses to lose " + g.assembly.pad.get(g.assembly.pad.size() - 1).card + " to the pad explosion (K2c).", p.idx, null);
+        } else {
+            String name = padDecommission(g, p.idx, ref);
+            Dice.log(g, p.name + " loses " + name + " to the pad explosion (K2c).", p.idx, null);
+        }
         pd.queue.remove(0);
-        if (pd.queue.isEmpty()) g.pending = null;
-        else pd.cards = padCandidates(g, pd.queue.get(0));
+        if (pd.queue.isEmpty()) {
+            g.pending = null;
+            if (g.assembly != null) Politics.padInsurance(g);
+        } else pd.cards = padCandidates(g, pd.queue.get(0));
     }
 
     public static void resolveBudgetCut(GameState g, int handIdx) {

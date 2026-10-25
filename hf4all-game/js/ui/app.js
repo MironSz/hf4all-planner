@@ -282,6 +282,7 @@
       if (G.pending.type === 'politicsTally') UI.assembly.tallyChoice();
       if (G.pending.type === 'politicsRepresent') UI.assembly.representation();
       if (G.pending.type === 'politicsMartial') UI.assembly.martial();
+      if (G.pending.type === 'politicsInsure') UI.assembly.insurance();
     },
 
     async undo() {

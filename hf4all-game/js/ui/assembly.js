@@ -290,6 +290,36 @@
       });
     },
 
+    /**
+     * Mishap Insurance (pad explosion): out of turn, the player at the head of pending.queue may lobby it - pay 1 Aqua and discard a centrist delegate - to be paid the
+     * Mass of the card they are about to lose (known: it is in G.assembly.pad). Everybody who loses a card is listed so the table sees what is at stake.
+     */
+    insurance() {
+      const G = HF.app.G, pd = G.pending;
+      const pi = pd.queue[0], p = G.players[pi];
+      const loss = (G.assembly.pad || []).find(l => l.pi === pi);
+      const thumb = () => {
+        if (!loss) return '';
+        const [k, i] = loss.ref.split(':');
+        const c = G.players[pi].stacks[k] && G.players[pi].stacks[k].cards[+i];
+        return c ? UI.cardThumb({ id: c.id, side: c.side }, { cls: 'boost-thumb' }) : '';
+      };
+      const others = (G.assembly.pad || []).filter(l => l.pi !== pi).map(l => UI.dot(G.players[l.pi]) + ' ' + esc(G.players[l.pi].name) + ' loses ' + esc(l.card) + ' (Mass ' + l.mass + ')').join('<br>');
+      UI.modal({
+        title: '💥 Pad explosion: ' + esc(p.name) + ' decides', dismissable: false, wide: true,
+        body: '<p>' + UI.pname(p) + ' is about to lose <b>' + esc(loss ? loss.card : 'a card') + '</b> (Mass ' + (loss ? loss.mass : '?') + ') to the pad explosion. ' +
+          'Lobby <b>Mishap Insurance</b>: pay 1 Aqua and discard a delegate in centrist (you have ' + p.aquas + ' Aquas) and you are paid <b>' + (loss ? loss.mass : '?') + ' Aqua' + (loss && loss.mass === 1 ? '' : 's') + '</b>.</p>' +
+          '<div class="ins-card">' + thumb() + '</div>' + (others ? '<p class="muted small">Also losing a card:<br>' + others + '</p>' : '') +
+          '<div class="btn-col"><button class="btn primary" data-ins="1">Lobby Mishap Insurance · 1 Aqua + a centrist delegate</button><button class="btn ghost" data-ins="">No insurance</button></div>',
+        onMount(root, close) {
+          root.addEventListener('click', e => {
+            const b = e.target.closest('button[data-ins]');
+            if (b) { close(); HF.app.act(g => HF.politics.resolveInsurance(g, !!b.dataset.ins)); }
+          });
+        }
+      });
+    },
+
     /** Martial Law: discard one opponent delegate, or decline. pending.stacks = "ideology:player". */
     martial() {
       const G = HF.app.G, pd = G.pending;

@@ -90,6 +90,26 @@ public final class Pending {
         return p;
     }
 
+    /**
+     * Mishap Insurance (Module 0, O5g): {@code queue} = the players who may lobby it, in player order from the 1st Player, each deciding in turn;
+     * the card at stake is their entry in {@code Assembly.pad}.
+     */
+    public static Pending politicsInsure(List<Integer> queue) {
+        Pending p = new Pending();
+        p.type = "politicsInsure";
+        p.queue = queue;
+        return p;
+    }
+
+    /** Marker in the Module 0 decision queue: a vote tally that was due while another decision was pending runs again when its turn comes. */
+    public static Pending politicsRetally(int chooser, boolean legacy) {
+        Pending p = new Pending();
+        p.type = "politicsRetally";
+        p.queue = new java.util.ArrayList<>(List.of(chooser));
+        p.cards = legacy ? new java.util.ArrayList<>(List.of("legacy")) : null;
+        return p;
+    }
+
     public static Pending budgetCuts(List<Integer> queue) {
         Pending p = new Pending();
         p.type = "budgetCuts";
