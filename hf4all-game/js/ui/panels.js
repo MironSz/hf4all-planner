@@ -208,6 +208,10 @@
       add('dirt-refuel', 'Dirt refuel', 'On a Site with a Factory or an Operational ISRU card, refuel an activated dirt thruster.', av('dirtRefuel'));
       if (free.mooncable) add('mooncable', 'Mooncable', HF_RULES.privileges.mooncable.text, free.mooncable);
       add('load-glory', '★ Take glory', 'A Human landing on a never-visited Site may take that zone\'s glory chit.', av('loadGlory'));
+      if (G.assembly) {
+        const pv = HF.politics.view() || {};
+        add('lobby', '🏛 Lobby', 'Pay 1 Aqua and discard one of your delegates in an Ideology whose Law is not in force: that Law is in force for you for the rest of your Turn (once per Turn).', { ok: !pv.lobbyBlock, why: pv.lobbyBlock });
+      }
       if (G.assembly) add('discard-delegate', '🏛 Discard delegate', 'Discard one of your delegates from the assembly (frees a cube); a vote tally follows.', { ok: Object.values(G.assembly.delegates).some(a => a[p.idx] > 0), why: 'You have no delegates.' });
       add('build-colony', '⌂ Build colony', 'Decommission your Crew at your Factory to place a Colony dome.', av('buildColony'));
       if (free.claimJump) {
@@ -298,11 +302,14 @@
         const info = HF.cards.DECK_INFO[d];
         h += '<div class="deck-col"><div class="deck-h" style="--deck:' + info.color + '">' + info.name + ' <span class="muted">' + deck.length + ' left</span></div>';
         if (deck.length) {
+          const grants = !!((HF.politics.view() || {}).grants); // Module 0, Research Grants (O5e): 1 Aqua for the top card, no auction, no academia limit
           let why = O.bidBlock(G, p.idx, d);
-          const offer = solo ? O.researchOffer(d) : null;
+          if (grants && why && /^Academia/.test(why)) why = null;
+          if (grants && !why && p.aquas < 1) why = 'A research grant costs 1 Aqua';
+          const offer = solo && !grants ? O.researchOffer(d) : null;
           if (offer && !why && p.aquas < offer.cost) why = 'Costs ' + offer.cost + ' Aquas, you have ' + p.aquas;
           const can = canOp && !why;
-          const label = offer ? 'Research · ' + offer.cost + ' Aqua' + (offer.cost === 1 ? '' : 's') : 'Auction';
+          const label = grants ? 'Research grant · 1 Aqua' : offer ? 'Research · ' + offer.cost + ' Aqua' + (offer.cost === 1 ? '' : 's') : 'Auction';
           const takes = offer && offer.cards.length > 1 ? 'Takes ' + offer.cards.map(id => HF.cards.front(id).name).join(', ') + '. ' : '';
           h += UI.cardFull(HF.cards.front(deck[0]), { footer: '<div class="card-actions"><button class="btn xs" data-act="card-detail" data-id="' + deck[0] + '">Both sides</button>' +
             '<button class="btn xs primary' + (can ? '' : ' off') + '" data-act="auction" data-deck="' + d + '"' +

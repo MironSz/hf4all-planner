@@ -148,7 +148,7 @@ public final class Rpc {
         cmd("qs.done", (g, a) -> { QuickStart.done(g); return null; });
         cmd("ops.research", (g, a) -> { Operations.research(g, a.str(0)); return null; });
         query("ops.researchOffer", (g, a) -> Operations.researchOffer(g, a.str(0)));
-        cmd("ops.sellHand", (g, a) -> { Operations.sellHand(g, a.integer(0, -1)); return null; });
+        cmd("ops.sellHand", (g, a) -> { Operations.sellHand(g, a.integer(0, -1), a.integer(1, -1)); return null; });
         cmd("ops.sellBlack", (g, a) -> {
             // (leoIdx) as recorded by the browser, or (stack key, index) for any stack in the Bank.
             if (a.get(0).isJsonPrimitive() && a.get(0).getAsJsonPrimitive().isString()) Operations.sellBlack(g, a.str(0), a.integer(1, -1));
@@ -233,6 +233,7 @@ public final class Rpc {
         cmd("ops.fundraise", (g, a) -> { Politics.fundraise(g, a.str(0), a.str(1), a.str(2)); return null; });
         cmd("politics.resolveRepresentation", (g, a) -> { Politics.resolveRepresentation(g, a.bool(0), a.str(1)); return null; });
         cmd("politics.resolveMartial", (g, a) -> { Politics.resolveMartial(g, a.str(0)); return null; });
+        cmd("politics.lobby", (g, a) -> { Politics.lobby(g, a.str(0)); return null; });
         cmd("politics.discardDelegate", (g, a) -> { Politics.discardDelegate(g, a.str(0)); return null; });
         query("politics.cubesInUse", (g, a) -> Politics.cubesInUse(g, a.integer(0, -1)));
         // Primitives for tests (the Operations that use them come with Fundraise, Representation and the Laws): (player, ideology), (player, from, to), ().

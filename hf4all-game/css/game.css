@@ -1076,3 +1076,5 @@ body.gfx i.iso { background: url("../assets/gfx/isotope-bead.png") center / 118%
 .asm-table tr.inforce td:first-child { box-shadow: inset 3px 0 0 #ffd75a; }
 .asm-table tr.star td:first-child { box-shadow: inset 3px 0 0 #8b97ae; }
 .asm-table svg { vertical-align: -3px; }
+.th-law.extra { cursor: default; font-size: 12px; color: #ffd98a; margin-top: 2px; }
+.perm-box.treaty { padding: 2px 0; }

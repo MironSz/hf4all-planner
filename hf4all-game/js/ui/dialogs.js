@@ -482,14 +482,20 @@
       const ownerIdx = o.owner != null ? o.owner : o.factoryOwner;
       if (ownerIdx == null) return '';
       const owner = G().players[ownerIdx];
+      // Module 0, Freedom To Roam Treaty: the opponent's Factory counts as your own - no permission to ask for.
+      if (D.treaty()) return '<div class="perm-box treaty" data-i="' + i + '"><span class="muted small">' + UI.dot(owner) + 'Freedom To Roam Treaty: ' + esc(owner.name) + '’s Factory counts as yours, no permission needed.</span></div>';
       return '<div class="perm-box" data-i="' + i + '">' +
         '<label class="chk perm"><input type="checkbox" class="' + cls + '-perm" data-i="' + i + '"><span>' + UI.dot(owner) + '<b>' + esc(owner.name) + ' gives permission</b>' + (note || '') + '</span></label>' +
         (o.hijack ? '<label class="chk' + (o.hijack.ok ? '' : ' off') + '"><input type="checkbox" class="' + cls + '-hijack" data-i="' + i + '"' + (o.hijack.ok ? '' : ' disabled') + '> ☠ Factory Hijack instead (Felony, no permission)' +
           (o.hijack.ok ? '' : ' <span class="muted">- ' + esc(o.hijack.reason) + '</span>') + '</label>' : '') + '</div>';
     },
 
+    /** Module 0: is the Freedom To Roam Treaty in force for the current player (view.politics.treaty)? */
+    treaty() { const v = HF.politics.view(); return !!(v && v.treaty); },
+
     /** 'permission' / 'hijack' as ticked in a permBox, or null. */
     permUse(w, cls, i) {
+      if (D.treaty()) return 'permission';
       const on = k => { const x = w.querySelector('.' + cls + '-' + k + '[data-i="' + i + '"]'); return !!(x && x.checked); };
       return on('perm') ? 'permission' : on('hijack') ? 'hijack' : null;
     },
@@ -755,19 +761,22 @@
       // Solitaire: no auctions - the top card and its bonus supports for 1 Aqua per card (Marketeer: 3+ cards one less).
       const solo = g.players.length === 1, me = g.players[g.current];
       const row = decks => '<div class="card-grid deck-row">' + decks.filter(d => (g.decks[d] || []).length).map(d => {
+        const grants = !!((HF.politics.view() || {}).grants); // Module 0, Research Grants (O5e)
         let why = O.bidBlock(g, g.current, d);
-        const offer = solo ? O.researchOffer(d) : null;
+        if (grants && why && /^Academia/.test(why)) why = null;
+        if (grants && !why && me.aquas < 1) why = 'A research grant costs 1 Aqua';
+        const offer = solo && !grants ? O.researchOffer(d) : null;
         if (offer && !why && me.aquas < offer.cost) why = 'Costs ' + offer.cost + ' Aquas, you have ' + me.aquas;
         const takes = offer && offer.cards.length > 1 ? '<span class="muted small eb-avail">+ ' + offer.cards.slice(1).map(id => '<span class="eb-chip">' + UI.cardThumb({ id, side: HF.cards.frontKey(id) }, { cls: 'eb-mini' }) + esc(HF.cards.front(id).name) + '</span>').join('') + '</span>' : '';
-        const label = offer ? 'Research · ' + offer.cost + ' Aqua' + (offer.cost === 1 ? '' : 's') : 'Auction this';
+        const label = grants ? 'Research grant · 1 Aqua' : offer ? 'Research · ' + offer.cost + ' Aqua' + (offer.cost === 1 ? '' : 's') : 'Auction this';
         return '<div class="deck-col pick" data-deck="' + d + '">' + UI.cardFull(HF.cards.front(g.decks[d][0]), { footer: '<div class="card-actions">' +
           (why ? '<span class="muted small">' + esc(why) + '</span>' : takes) +
           '<button class="btn xs primary" data-deck="' + d + '"' + (why ? ' disabled' : '') + '>' + label + '</button></div>' }) + '</div>';
       }).join('') + '</div>';
       const moduleDecks = HF.cards.decksIn(g).filter(d => HF.cards.isModuleDeck(d));
       UI.modal({
-        title: solo ? 'Research: choose a deck' : 'Research auction: choose a deck', wide: true,
-        body: (solo ? '<p class="hint">Solitaire: no auctions. Take the top card of a deck together with its bonus supports, for 1 Aqua per card taken' +
+        title: (HF.politics.view() || {}).grants ? 'Research grant: choose a deck' : solo ? 'Research: choose a deck' : 'Research auction: choose a deck', wide: true,
+        body: ((HF.politics.view() || {}).grants ? '<p class="hint"><b>Research Grants</b> are in force: no auction. Pay 1 Aqua and take the top card of a deck - no bonus supports, no academia hand limit.</p>' : '') + (solo && !(HF.politics.view() || {}).grants ? '<p class="hint">Solitaire: no auctions. Take the top card of a deck together with its bonus supports, for 1 Aqua per card taken' +
             (HF.state.privilegeActive(g, me, 'marketeer') ? ' (Marketeer: 3 or more cards cost 1 Aqua less)' : '') + '.</p>' : '') +
           row(['thruster', 'robonaut', 'refinery']) + row(['generator', 'reactor', 'radiator']) + (moduleDecks.length ? row(moduleDecks) : ''),
         onMount(root, close) {
@@ -815,7 +824,10 @@
     op_freeMarket() {
       const g = G();
       const p = me();
-      const hand = p.hand.map((id, i) => '<div class="fm-item">' + UI.cardFull(HF.cards.front(id), { footer: '<div class="card-actions"><button class="btn xs primary" data-hand="' + i + '">Sell for 3</button></div>' }) + '</div>').join('');
+      const pol = HF.politics.view() || {};
+      const trade = !!pol.freeTrade; // Module 0: the Free Trade Act (O5a) - two cards for 5 Aquas in total
+      const hand = p.hand.map((id, i) => '<div class="fm-item">' + UI.cardFull(HF.cards.front(id), { footer: '<div class="card-actions"><button class="btn xs primary" data-hand="' + i + '">Sell for 3</button>' +
+        (trade ? '<label class="chk"><input type="checkbox" class="fm-two" value="' + i + '"> with another</label>' : '') + '</div>' }) + '</div>').join('');
       const black = [];
       S.ownStackKeysAt(p, HF_RULES.LEO).forEach(k => p.stacks[k].cards.forEach((c, i) => {
         const price = O.blackSalePrice(g, c);
@@ -825,13 +837,26 @@
         title: '💱 Free market', wide: true,
         body: (black.length ? '<h3>Black-Side cards in your Bank - your stacks in LEO (stock price)</h3><div class="card-grid">' + black.map(x =>
           UI.cardFull(HF.cards.stats(x.c), { footer: '<div class="card-actions"><span class="muted small">' + S.STACK_NAME[x.k] + '</span> <button class="btn xs primary" data-k="' + x.k + '" data-leo="' + x.i + '">Sell for ' + x.price + '</button></div>' })).join('') + '</div>' : '') +
+          (trade ? '<p class="hint"><b>Free Trade Act</b> is in force: tick two Hand cards and sell them together for <b>5 Aquas</b>. <button class="btn xs primary fm-sell2" disabled>Sell the two ticked cards for 5</button></p>' : '') +
           '<h3>Hand cards (3 Aquas, card goes to the bottom of its deck)</h3><div class="card-grid">' + (hand || '<p class="muted">Hand is empty.</p>') + '</div>',
         onMount(root, close) {
           root.addEventListener('click', e => {
             const b = e.target.closest('button');
             if (!b) return;
+            if (b.classList.contains('fm-sell2')) {
+              const t = [...root.querySelectorAll('.fm-two:checked')].map(x => +x.value);
+              if (t.length === 2) { close(); act(g2 => O.sellHand(g2, t[0], t[1])); }
+              return;
+            }
             if (b.dataset.hand != null) { close(); act(g2 => O.sellHand(g2, +b.dataset.hand)); }
             if (b.dataset.leo != null) { close(); act(g2 => O.sellBlack(g2, b.dataset.k, +b.dataset.leo)); }
+          });
+          root.addEventListener('change', e => {
+            if (!e.target.classList.contains('fm-two')) return;
+            const t = root.querySelectorAll('.fm-two:checked');
+            if (t.length > 2) e.target.checked = false;
+            const btn = root.querySelector('.fm-sell2');
+            if (btn) btn.disabled = root.querySelectorAll('.fm-two:checked').length !== 2;
           });
         }
       });

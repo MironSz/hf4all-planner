@@ -785,6 +785,7 @@ public final class Actions {
         check(site != null && site.factory && site.claim != null && site.claim == p.idx, "You have no Factory there.");
         check(!site.colony, "A colonized Factory is permanent (G6b).");
         check(!Boolean.TRUE.equals(site.big), "That Factory is your big cube (the Freighter Stack's figure): move it away or swap it (1B6c, 1B8).");
+        check(BernalStack.dirtsides(g).stream().noneMatch(d -> d.site().equals(siteId)), "A Dirtside Factory can never be discarded (I7f, 2B).");
         site.factory = false;
         Dice.log(g, p.name + " discards the Factory cube on " + map().name(siteId) + " (G6a).");
     }

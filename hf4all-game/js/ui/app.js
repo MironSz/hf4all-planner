@@ -711,6 +711,7 @@
           break;
         case 'assembly': UI.assembly.open(); break;
         case 'discard-delegate': UI.assembly.discardDialog(); break;
+        case 'lobby': UI.assembly.lobby(); break;
         case 'mat-player': UI.playmat.open(+b.dataset.p); break;
         case 'playmat': UI.playmat.open(b.dataset.p != null ? +b.dataset.p : null); break;
         case 'goto': UI.board.focus(b.dataset.node, b.dataset.fk); ui.selectedNode = b.dataset.node; App.renderInspector(App.G); UI.board.drawHover(); break;

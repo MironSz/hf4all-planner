@@ -65,6 +65,10 @@ public final class Operations {
     /** Using an opponent's Factory for an On-Site Operation: permission (N6) or a Factory Hijack (Felony, N6a). */
     private static void useOpponentFactory(GameState g, Player p, int ownerIdx, String node, StateOps.Check hijack, String use, String what) {
         Player owner = g.players.get(ownerIdx);
+        if (Politics.treaty(g, p.idx)) { // Freedom To Roam Treaty (O5f): the opponent's Factory counts as the player's own, no permission
+            Dice.log(g, p.name + " uses " + owner.name + "'s Factory on " + map().name(node) + " for " + what + " (Freedom To Roam Treaty).");
+            return;
+        }
         check("permission".equals(use) || "hijack".equals(use), Fmt.cap(what) + " at " + owner.name + "'s Factory needs their permission (N6) or a Factory Hijack (Felony).");
         if ("hijack".equals(use)) {
             check(hijack.ok, "Factory Hijack impossible: " + hijack.reason + ".");
@@ -222,10 +226,37 @@ public final class Operations {
     }
 
     /** The research Operation of a solitaire game (Appendix V4c): buy the top card of {@code deck} and its bonus supports. */
+    /**
+     * Research Grants (O5e, equality) in force for the current player: initiating a research auction becomes paying 1 Aqua for the top card of the
+     * deck, without bonus supports (I2g) and ignoring the academia hand limit (I2a); the Module card limits still apply. In a solitaire game the
+     * same replaces the research of I2/V4c (1 Aqua in total, one card).
+     */
+    public static boolean researchGrants(GameState g) { return Politics.lawInForce(g, g.current, "equality"); }
+
+    private static void grant(GameState g, String deck, String pick) {
+        Player p = me(g);
+        check(g.decks.get(deck) != null && !g.decks.get(deck).isEmpty(), "That deck is empty.");
+        check(!limitReached(p, deck), "You already own " + limitText(deck) + " (in your Hand or a stack): you may not take another (" + limitRule(deck) + ").");
+        check(p.aquas >= 1, "A research grant costs 1 Aqua.");
+        if (pick != null && !pick.isEmpty()) {
+            check(Colonists.has(g, p, "researchSearch"), "Only Renaissance Man can search a deck for the card to take (2C4).");
+            check(g.decks.get(deck).contains(pick), "That card is not in the deck.");
+            g.decks.get(deck).remove(pick);
+            g.decks.get(deck).add(0, pick);
+        }
+        p.aquas -= 1;
+        String id = g.decks.get(deck).remove(0);
+        p.hand.add(id);
+        Dice.log(g, p.name + " takes " + cards().def(id).front().name + " for 1 Aqua (Research Grants, no auction, no bonus supports).", p.idx, "good");
+        g.turn.op = "auction";
+        g.turn.opDetail = new Turn.OpDetail(p.idx, 1);
+    }
+
     public static void research(GameState g, String deck) {
         requireOp(g);
         check(solitaire(g), "Research without an auction is the solitaire rule.");
         Player p = me(g);
+        if (researchGrants(g)) { grant(g, deck, null); return; }
         check(canBid(g, p.idx), "Academia hand limit: you hold 4+ cards (I2a). Discard first.");
         check(g.decks.get(deck) != null && !g.decks.get(deck).isEmpty(), "That deck is empty.");
         check(!limitReached(p, deck), "You already own " + limitText(deck) + " (in your Hand or a stack): you may not research another (" + limitRule(deck) + ").");
@@ -252,6 +283,7 @@ public final class Operations {
         requireOp(g);
         check(!solitaire(g), "A solitaire game has no research auctions: research takes the top card for one Aqua per card.");
         Player p = me(g);
+        if (researchGrants(g)) { grant(g, deck, pick); return; }
         check(canBid(g, p.idx), "Academia hand limit: you hold 4+ cards (I2a). Discard first.");
         check(g.decks.get(deck) != null && !g.decks.get(deck).isEmpty(), "That deck is empty.");
         check(!limitReached(p, deck), "You already own " + limitText(deck) + " (in your Hand or a stack): you may not start a research auction for another (" + limitRule(deck) + ").");
@@ -323,9 +355,33 @@ public final class Operations {
     }
 
     /* I3 Free market */
-    public static void sellHand(GameState g, int handIdx) {
+    public static void sellHand(GameState g, int handIdx) { sellHand(g, handIdx, -1); }
+
+    /**
+     * I3: sell one Hand card for 3 Aquas; with the Free Trade Act in force (O5a) {@code second} (a different Hand card index, or -1) makes it
+     * two cards for 5 Aquas in total.
+     */
+    public static void sellHand(GameState g, int handIdx, int second) {
         requireOp(g);
         Player p = me(g);
+        if (second >= 0) {
+            check(Politics.lawInForce(g, p.idx, "freedom"), "Selling two cards is the Free Trade Act (O5a): it is not in force for you.");
+            check(handIdx >= 0 && handIdx < p.hand.size() && second < p.hand.size() && second != handIdx, "Pick two different Hand cards.");
+            for (int i : new int[] {handIdx, second}) {
+                String why = freeMarketBlock(cards().def(p.hand.get(i)));
+                check(why == null, why);
+            }
+            String a = p.hand.get(handIdx), b = p.hand.get(second);
+            p.hand.remove(Math.max(handIdx, second));
+            p.hand.remove(Math.min(handIdx, second));
+            StateOps.returnToDeck(g, a);
+            StateOps.returnToDeck(g, b);
+            int total = 5 * (Colonists.has(g, p, "marketDouble") ? 2 : 1);
+            p.aquas += total;
+            Dice.log(g, p.name + " sells " + cards().def(a).front().name + " and " + cards().def(b).front().name + " on the Free Market for " + total + " Aquas (Free Trade Act).");
+            done(g, "freeMarket");
+            return;
+        }
         check(handIdx >= 0 && handIdx < p.hand.size(), "No such card.");
         String why = freeMarketBlock(cards().def(p.hand.get(handIdx)));
         check(why == null, why);

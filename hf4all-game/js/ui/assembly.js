@@ -121,13 +121,24 @@
       }).join('') + '</tbody></table>';
     },
 
+    /** The Laws in force for the current player (view.politics.lawHow): the star's, the UN General Assembly's extras and a lobbied one. */
+    inForceLine(G) {
+      const pol = (HF.app.V || {}).politics;
+      if (!pol) return '';
+      const how = pol.lawHow || {};
+      const ids = Object.keys(how).filter(id => !(how[id] === 'star' && id === G.assembly.law));
+      if (!ids.length) return '';
+      const tag = { unity: 'UN General Assembly', lobbied: 'lobbied', star: 'Active Law' };
+      return '<div class="th-law extra">' + ids.map(id => '<span data-tip="' + esc(rule(id).law.text) + '">+ <b>' + esc(rule(id).law.name) + '</b> <span class="muted">(' + tag[how[id]] + ')</span></span>').join(' ') + '</div>';
+    },
+
     /** One-line summary of the Active Law for headers: star, Law name and Ideology (clickable: opens the assembly). */
     lawLine(G) {
       if (!G.assembly) return '';
       const r = rule(G.assembly.law);
       return '<div class="th-law' + (G.anarchy ? ' dead' : '') + '" data-act="assembly" role="button" data-tip="' + esc('<b>' + r.law.name + '</b> (' + r.name + ')<br>' + r.law.text +
         (G.anarchy ? '<br><i>Anarchy: the Laws are not in force.</i>' : '') + '<br>Click to open the assembly.') + '">' +
-        UI.gfx.icon('star-gold.png', '★', 'asm-ico') + ' Active Law: <b>' + esc(r.law.name) + '</b> <span class="muted">(' + esc(r.name) + ')</span>' + (G.anarchy ? ' <span class="muted">· not in force</span>' : '') + '</div>';
+        UI.gfx.icon('star-gold.png', '★', 'asm-ico') + ' Active Law: <b>' + esc(r.law.name) + '</b> <span class="muted">(' + esc(r.name) + ')</span>' + (G.anarchy ? ' <span class="muted">· not in force</span>' : '') + '</div>' + Asm.inForceLine(G);
     },
 
     /** The Assembly tab of the side panel. */
@@ -205,6 +216,32 @@
             else if (b.dataset.from != null) { st.from = b.dataset.from || null; st.to = null; }
             else if (b.dataset.to) st.to = b.dataset.to;
             draw();
+          });
+        }
+      });
+    },
+
+    /** Lobby (a free action, once per Turn): the Ideologies whose Law you can put in force now, at 1 Aqua and one of your delegates there. */
+    lobby() {
+      const G = HF.app.G, pi = G.current, p = G.players[pi];
+      const pol = HF.politics.view() || {};
+      const ok = pol.lobbyable || [];
+      UI.modal({
+        title: '🏛 Lobby', wide: true,
+        body: '<p>Pay <b>1 Aqua</b> and discard one of your delegates in an Ideology whose Law is not in force: that Law is in force for you for the rest of your Turn. Once per Turn; a vote tally follows the discard. You have ' + p.aquas + ' Aquas.</p>' +
+          (pol.lobbyBlock ? '<p class="warn">' + esc(pol.lobbyBlock) + '</p>' : '') +
+          Asm.board(G, { width: 520, choices: ok }) +
+          '<div class="btn-col">' + RULES().map(r => {
+            const n = G.assembly.delegates[r.id][pi];
+            const can = ok.includes(r.id);
+            const why = r.id === 'centrist' ? 'only during a pad explosion' : !n ? 'no delegate of yours there' : (pol.activeLaws || []).includes(r.id) ? 'in force already' : pol.lobbyBlock || '';
+            return '<button class="btn' + (can ? ' primary' : ' off') + '" data-ideology="' + r.id + '"' + (can ? '' : ' disabled') + '>' + esc(r.name) + ' · <b>' + esc(r.law.name) + '</b> <span class="small">' + esc(r.law.text) + '</span>' +
+              (can ? '' : ' <span class="muted small">(' + esc(why) + ')</span>') + '</button>';
+          }).join('') + '</div>',
+        onMount(root, close) {
+          root.addEventListener('click', e => {
+            const b = e.target.closest('[data-ideology]');
+            if (b && !b.disabled) { close(); HF.app.act(g => HF.politics.lobby(g, b.dataset.ideology)); }
           });
         }
       });

@@ -50,7 +50,13 @@ public final class ViewModel {
     /** Module 0 (O): cubes in use per player out of {@code limit} (Factory cubes, delegates, the 1st Player's Sunspot Cube) and the Laws in force now; null unless Module 0 is in play. */
     public PoliticsView politics;
 
-    public record PoliticsView(List<Integer> cubesInUse, int limit, List<String> activeLaws, int fundraiseIncome, List<String> electable) {}
+    /**
+     * {@code activeLaws} = the Laws in force for the current player and {@code lawHow} how each is ("star", "unity", "lobbied"); {@code lobbyBlock} = why they
+     * cannot lobby now (null = they can) and {@code lobbyable} the Ideologies they could lobby; {@code treaty} = Freedom To Roam in force (opponent
+     * Factories and Bernals need no permission); {@code grants} = Research Grants in force; {@code freeTrade} = Free Trade Act in force.
+     */
+    public record PoliticsView(List<Integer> cubesInUse, int limit, List<String> activeLaws, int fundraiseIncome, List<String> electable,
+                               Map<String, String> lawHow, String lobbyBlock, List<String> lobbyable, boolean treaty, boolean grants, boolean freeTrade) {}
     public Map<String, Avail> ops = new LinkedHashMap<>();
     public Map<String, Avail> free = new LinkedHashMap<>();
     public List<String> endTurnProblems;
@@ -172,7 +178,13 @@ public final class ViewModel {
         if (Politics.active(g)) {
             List<Integer> cubes = new ArrayList<>();
             for (int i = 0; i < g.players.size(); i++) cubes.add(Politics.cubesInUse(g, i));
-            v.politics = new PoliticsView(cubes, Politics.CUBES, Politics.activeLaws(g), Politics.fundraiseIncome(g, g.current), Politics.electable(g, g.current));
+            Map<String, String> how = new LinkedHashMap<>();
+            for (String id : Politics.activeLaws(g)) how.put(id, Politics.lawHow(g, g.current, id));
+            List<String> lobbyable = new ArrayList<>();
+            for (String id : Politics.ids()) if (Politics.lobbyBlock(g, g.current, id) == null) lobbyable.add(id);
+            v.politics = new PoliticsView(cubes, Politics.CUBES, Politics.activeLaws(g), Politics.fundraiseIncome(g, g.current), Politics.electable(g, g.current),
+                    how, lobbyable.isEmpty() ? Politics.lobbyBlockAny(g, g.current) != null ? Politics.lobbyBlockAny(g, g.current) : "You have no delegate in an Ideology whose Law is not in force." : null, lobbyable,
+                    Politics.treaty(g, g.current), Operations.researchGrants(g), Politics.lawInForce(g, g.current, "freedom"));
         }
         v.endTurnProblems = Events.endTurnProblems(g);
         v.nextPlayer = StateOps.nextPlayer(g);

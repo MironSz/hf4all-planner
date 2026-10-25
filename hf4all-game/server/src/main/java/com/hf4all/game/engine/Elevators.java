@@ -263,7 +263,7 @@ public final class Elevators {
             i.a = e.a();
             i.b = e.b();
             i.holders = holders(g, e);
-            i.mine = i.holders.contains(p.idx);
+            i.mine = i.holders.contains(p.idx) || Politics.treaty(g, p.idx); // Freedom To Roam Treaty: no permission needed
             out.add(i);
         }
         return out;
@@ -279,7 +279,9 @@ public final class Elevators {
         String to = from == null ? null : otherEnd(e, from);
         check(to != null, "The stack is not at an end of the " + e.name() + " Space Elevator.");
         List<Integer> holders = holders(g, e);
-        if (!holders.contains(p.idx)) {
+        if (!holders.contains(p.idx) && Politics.treaty(g, p.idx)) {
+            Dice.log(g, p.name + " uses the " + e.name() + " Space Elevator (Freedom To Roam Treaty).");
+        } else if (!holders.contains(p.idx)) {
             check(by != null && by != p.idx && holders.contains(by),
                     "Using the " + e.name() + " Space Elevator needs a Factory at one of its ends or the permission of a player who has one (1B9c).");
             Dice.log(g, g.players.get(by).name + " permits " + p.name + " to use the " + e.name() + " Space Elevator (1B9c).");

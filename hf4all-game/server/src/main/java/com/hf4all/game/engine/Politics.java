@@ -150,19 +150,77 @@ public final class Politics {
     public static String law(GameState g) { return g.assembly == null ? null : g.assembly.law; }
 
     /**
-     * Is the Law of {@code ideology} in force now (O3b)? The Active Law sits there and there is no Anarchy (K2e: during Anarchy the Laws
-     * are not active; they can still be lobbied, O4b). MODULE 0 HOOKS: UN General Assembly (every other Ideology with 2+ delegates) and
-     * lobbying extend this later.
+     * Is the Law of the Active Law's Ideology in force (O3b)? The star sits there and there is no Anarchy (K2e Lawlessness: the star still moves,
+     * its Law is inactive). Per player and with the UN General Assembly and lobbying, use {@link #lawInForce}.
      */
     public static boolean lawActive(GameState g, String ideology) {
         return g.assembly != null && !g.anarchy && ideology.equals(g.assembly.law);
     }
 
-    /** The Ideology ids whose Laws are in force now (just the Active Law until the UN General Assembly and lobbying exist). */
-    public static List<String> activeLaws(GameState g) {
+    /**
+     * How the Law of {@code ideology} is in force for player {@code pi} now, or null when it is not: "star" (the Active Law, not in Anarchy),
+     * "unity" (the UN General Assembly is the Active Law and this other Ideology has 2+ delegates, O5c), "lobbied" (the player lobbied it this
+     * Turn, only on their own Turn; works in Anarchy, O4).
+     */
+    public static String lawHow(GameState g, int pi, String ideology) {
+        if (g.assembly == null) return null;
+        if (lawActive(g, ideology)) return "star";
+        if (lawActive(g, "unity") && !"unity".equals(ideology) && count(g, ideology) >= 2) return "unity";
+        if (pi == g.current && ideology.equals(g.turn.lobbied)) return "lobbied";
+        return null;
+    }
+
+    public static boolean lawInForce(GameState g, int pi, String ideology) { return lawHow(g, pi, ideology) != null; }
+
+    /** The Ideology ids whose Laws are in force for the player, in placard order. */
+    public static List<String> lawsInForce(GameState g, int pi) {
         List<String> out = new ArrayList<>();
-        if (g.assembly != null && !g.anarchy) out.add(g.assembly.law);
+        if (g.assembly != null) for (String id : ids()) if (lawInForce(g, pi, id)) out.add(id);
         return out;
+    }
+
+    /** The Ideology ids whose Laws are in force for the current player now. */
+    public static List<String> activeLaws(GameState g) { return lawsInForce(g, g.current); }
+
+    /** Freedom To Roam Treaty (O5f) in force for the player: an opponent's Factory or Bernal counts as their own for permissions. */
+    public static boolean treaty(GameState g, int pi) { return lawInForce(g, pi, "individuality"); }
+
+    /** Why the player cannot lobby now (O4), or null. A reason that depends on the Ideology is checked by {@link #lobbyBlock}. */
+    public static String lobbyBlockAny(GameState g, int pi) {
+        if (g.assembly == null) return "Module 0 (Politics) is not in play.";
+        if (g.turn.lobbied != null) return "You already lobbied this Turn (once per Turn).";
+        if (lawActive(g, "unity")) return "The UN General Assembly is the Active Law: no player may lobby any Law.";
+        if (g.players.get(pi).aquas < 1) return "Lobbying costs 1 Aqua.";
+        return null;
+    }
+
+    /** Why the player cannot lobby the Law of {@code ideology} now, or null. */
+    public static String lobbyBlock(GameState g, int pi, String ideology) {
+        String any = lobbyBlockAny(g, pi);
+        if (any != null) return any;
+        if (CENTRIST.equals(ideology)) return "Mishap Insurance can be lobbied only during a pad explosion.";
+        if (count(g, ideology, pi) == 0) return "You have no delegate in " + rules().ideology(ideology).name() + ".";
+        if (lawInForce(g, pi, ideology)) return "That Law is in force already.";
+        return null;
+    }
+
+    /**
+     * Lobby (O4), a free action once per Turn: pay 1 Aqua and discard one of your delegates in an Ideology whose Law is not in force for you; that
+     * Law is in force for you for the rest of your Turn. A vote tally follows the discard.
+     */
+    public static void lobby(GameState g, String ideology) {
+        Actions.requireFree(g);
+        check(g.assembly != null, "Module 0 (Politics) is not in play.");
+        check(isIdeology(ideology), "No such Ideology.");
+        Player p = g.players.get(g.current);
+        String why = lobbyBlock(g, p.idx, ideology);
+        check(why == null, why);
+        p.aquas -= 1;
+        removeDelegate(g, p.idx, ideology);
+        g.turn.lobbied = ideology;
+        Rules.Ideology r = rules().ideology(ideology);
+        Dice.log(g, p.name + " lobbies: pays 1 Aqua and discards a delegate in " + r.name() + "; " + r.lawName() + " is in force for them this Turn.", p.idx, null);
+        tally(g);
     }
 
     /** The Ideologies with the most votes (placard order); legacy disks add to the count in the final vote only (O6a). */
@@ -248,7 +306,7 @@ public final class Politics {
         Integer m = g.assembly.martial;
         if (m == null) return;
         g.assembly.martial = null;
-        if (!lawActive(g, "authority")) return;
+        if (!lawInForce(g, m, "authority")) return;
         List<String> opts = new ArrayList<>();
         for (String id : ids()) for (Player q : g.players) if (q.idx != m && count(g, id, q.idx) > 0) opts.add(id + ":" + q.idx);
         if (opts.isEmpty()) return;
@@ -279,7 +337,7 @@ public final class Politics {
 
     /** The Aquas a Fundraise by this player gives now: 1, or the glory chits they hold anywhere while the Paleoconservative Directive is in force (O5b). */
     public static int fundraiseIncome(GameState g, int pi) {
-        if (!lawActive(g, "honor")) return 1;
+        if (!lawInForce(g, pi, "honor")) return 1;
         Player p = g.players.get(pi);
         int n = p.glories.size();
         StateOps.CrewLoc loc = StateOps.crewLocation(g, p);
@@ -316,7 +374,7 @@ public final class Politics {
             check(count(g, moveFrom, p.idx) + (moveFrom.equals(elect) ? 1 : 0) > 0, "You have no delegate in " + rules().ideology(moveFrom).name() + ".");
         }
         int income = fundraiseIncome(g, p.idx);
-        boolean directive = lawActive(g, "honor");
+        boolean directive = lawInForce(g, p.idx, "honor");
         Operations.done(g, "fundraise");
         p.aquas += income;
         Dice.log(g, p.name + " fundraises: +" + income + " Aqua" + (income == 1 ? "" : "s") + (directive ? " (Paleoconservative Directive: one per glory chit)" : "") + ".");

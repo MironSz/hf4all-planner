@@ -1167,7 +1167,9 @@ public final class Movement {
         check(opt != null, "That Space is not connected to your position.");
         check(opt.legal, "Illegal move: " + opt.reason + ".");
         Player owner = opt.factoryOwner != null ? g.players.get(opt.factoryOwner) : null;
-        if (owner != null) {
+        boolean treaty = owner != null && Politics.treaty(g, p.idx); // Freedom To Roam Treaty (O5f): no permission needed
+        if (treaty) choices.hijack = false;
+        if (owner != null && !treaty) {
             check(choices.permission || choices.hijack, "Factory-assist at " + owner.name + "'s Factory needs their permission (N5) or a Factory Hijack (Felony).");
             check(!choices.hijack || opt.hijack.ok, "Factory Hijack impossible: " + opt.hijack.reason + ".");
         }
@@ -1198,6 +1200,8 @@ public final class Movement {
         if (owner != null && choices.hijack) {
             g.turn.felony = true;
             Dice.log(g, "Factory Hijack (Felony): " + p.name + " uses " + owner.name + "'s Factory on " + map().name(factorySite) + " without permission.", null, "bad");
+        } else if (treaty) {
+            Dice.log(g, p.name + " uses " + owner.name + "'s Factory on " + map().name(factorySite) + " for factory-assist (Freedom To Roam Treaty).");
         } else if (owner != null) {
             Dice.log(g, owner.name + " permits " + p.name + " to use their Factory on " + map().name(factorySite) + " for factory-assist (N5).");
         }

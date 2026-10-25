@@ -144,6 +144,9 @@ public final class Promotion {
                     if (dome == null) continue;
                     w = where(g, node, dome);
                     if (w == null && labAt(p, node)) w = new Where("Lab", p.idx); // 2A3c
+                    if (w == null && Politics.treaty(g, p.idx)) { // Freedom To Roam Treaty: an opponent's Lab counts as the player's own
+                        for (Player q : g.players) if (q.idx != p.idx && labAt(q, node)) { w = new Where("Lab", q.idx); break; }
+                    }
                 }
                 if (w == null) continue;
                 Opt o = new Opt();
@@ -176,8 +179,11 @@ public final class Promotion {
         Opt o = opts.get(optIndex);
         if (o.owner != null) {
             Player owner = g.players.get(o.owner);
-            check("permission".equals(use), "Promoting at " + owner.name + "'s Colony needs their permission (N6).");
-            Dice.log(g, owner.name + " permits " + p.name + " to use their Colony on " + map().name(o.node) + " for promotion (N6).");
+            if (Politics.treaty(g, p.idx)) Dice.log(g, p.name + " promotes at " + owner.name + "'s Colony on " + map().name(o.node) + " (Freedom To Roam Treaty).");
+            else {
+                check("permission".equals(use), "Promoting at " + owner.name + "'s Colony needs their permission (N6).");
+                Dice.log(g, owner.name + " permits " + p.name + " to use their Colony on " + map().name(o.node) + " for promotion (N6).");
+            }
         }
         Stack s = p.stacks.get(o.key);
         CardInst c = s.cards.get(o.idx);

@@ -25,6 +25,8 @@ public final class Turn {
     public String bernal;
     /** Module 2 (2C1b, 2C1c): uids of the Prospector / Industrialist Colonists that already used their once-per-Turn free action this Turn; null until one does. */
     public List<Integer> colonistFree;
+    /** Module 0 (O4): the Ideology whose Law the player lobbied this Turn (it is in force for them until the Turn ends); null until they lobby. */
+    public String lobbied;
     public boolean mooncable;
     public boolean crewDirt;
     public boolean felony;
