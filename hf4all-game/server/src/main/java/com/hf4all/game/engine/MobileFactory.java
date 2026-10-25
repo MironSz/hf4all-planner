@@ -191,8 +191,20 @@ public final class MobileFactory {
 
     /* ------------------------------------------------------------- Factory establish / abandon (1B6c) */
 
-    /** MODULE 2 HOOK (1B6c): a Dirtside Factory of a Bernal cannot be abandoned if that leaves the Bernal without a Dirtside. */
-    static String abandonBlock(GameState g, Player p, String node) { return null; }
+    /**
+     * 1B6c (Modules 1+2): a Dirtside Factory cannot be abandoned if that would leave an Anchored Bernal (anyone's) with no Dirtside at all - the Bernal would
+     * be unanchored. Null when the Factory may be abandoned.
+     */
+    static String abandonBlock(GameState g, Player p, String node) {
+        if (!StateOps.hasModule(g, "m1") || !StateOps.hasModule(g, "m2")) return null;
+        for (BernalStack.Dirtside d : BernalStack.dirtsides(g)) {
+            if (!d.site().equals(node)) continue;
+            if (BernalStack.dirtsidesOf(g, d.pi(), d.key()).size() <= 1) {
+                return "this Factory is the only Dirtside of " + g.players.get(d.pi()).name + "'s " + StateOps.STACK_NAME.get(d.key()) + ": abandoning it would unanchor the Bernal (1B6c)";
+            }
+        }
+        return null;
+    }
 
     private static void abandonFactory(GameState g, Player p, String node, boolean bigCube) {
         Site s = g.sites.get(node);

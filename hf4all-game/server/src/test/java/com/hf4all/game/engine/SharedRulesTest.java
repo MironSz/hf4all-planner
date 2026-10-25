@@ -295,6 +295,54 @@ class SharedRulesTest {
         assertFalse(BernalStack.anchorOpt(only2, cur(only2), "kalpana", false).ok);
     }
 
+    /* ------------------------------------------------------------------ 1B6c: a Dirtside Factory cannot be abandoned */
+
+    private GameState abandonGame(List<String> modules) {
+        GameState g = game(modules);
+        Player p = cur(g);
+        factory(g, PHOBOS, p.idx); // a Factory of the player: the cube standing on its own Claim is a Mobile Factory once the Freighter is promoted
+        Stack f = Stack.at("18");
+        f.cards.add(card(g, "M1F167", "p"));
+        p.stacks.out1 = f;
+        if (modules.contains("m2")) anch(g, p, "kalpana", BERNAL, "w", NEAR_PHOBOS); // Phobos is its only Dirtside
+        return g;
+    }
+
+    @Test
+    void aMobileFactoryCannotLiftOffASoleDirtsideFactoryButMayWhenAnotherDirtsideRemains() {
+        GameState g = abandonGame(List.of("m1", "m2"));
+        Player p = cur(g);
+        assertEquals(List.of(PHOBOS), BernalStack.dirtsidesOf(g, p.idx, "kalpana").stream().map(BernalStack.Dirtside::site).toList());
+        String why = MobileFactory.abandonBlock(g, p, PHOBOS);
+        assertNotNull(why);
+        assertTrue(why.contains("only Dirtside"), why);
+        Movement.startMobile(g, "mfc:" + PHOBOS, null);
+        var opts = Movement.options(g);
+        assertTrue(opts.stream().noneMatch(o -> o.legal), "no move off the Claim is offered: " + opts.stream().map(o -> o.to + ":" + o.reason).toList());
+        assertTrue(opts.stream().anyMatch(o -> o.reason != null && o.reason.contains("Dirtside")), "the reason is stated");
+        Movement.cancel(g);
+        // Another Dirtside of the same Bernal: this one may be abandoned.
+        String other = null;
+        for (String s : GameData.get().map.adjacentSites(NEAR_PHOBOS)) if (!s.equals(PHOBOS)) other = s;
+        if (other != null) {
+            factory(g, other, 1 - g.current);
+            assertEquals(2, BernalStack.dirtsidesOf(g, p.idx, "kalpana").size());
+            assertNull(MobileFactory.abandonBlock(g, p, PHOBOS));
+        } else {
+            p.stacks.kalpana.anchored = null; // a Bernal that is not anchored has no Dirtsides
+            assertNull(MobileFactory.abandonBlock(g, p, PHOBOS));
+        }
+    }
+
+    @Test
+    void theLiftoffRestrictionDoesNotExistWithoutBothModules() {
+        GameState g = abandonGame(List.of("m1"));
+        Player p = cur(g);
+        assertNull(MobileFactory.abandonBlock(g, p, PHOBOS));
+        Movement.startMobile(g, "mfc:" + PHOBOS, null);
+        assertTrue(Movement.options(g).stream().anyMatch(o -> o.legal), "m1 only: the cube can lift off");
+    }
+
     /* ------------------------------------------------------------------ the Lab for Freighters and GW thrusters, the elevator units */
 
     @Test
