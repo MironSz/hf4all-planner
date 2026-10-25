@@ -47,7 +47,8 @@ def gfx_files():
              'firstplayer.png', 'star-gold.png', 'disk-busted.svg', 'icon-playmat.png']
     for c in COLOURS:
         files += ['Dry_%s.png' % c, 'rocket-%s.png' % c, 'outpost1_%s.png' % c, 'outpost2_%s.png' % c,
-                  'claim-%s.png' % c, 'factory-%s.png' % c, 'colony-%s.png' % c]
+                  'claim-%s.png' % c, 'factory-%s.png' % c, 'colony-%s.png' % c,
+                  'bernal1-%s.png' % c, 'bernal2-%s.png' % c, 'freighter-%s.png' % c]
     files += ['die%d.png' % v for v in range(1, 7)]
     files += ['Glory-%s.png' % z for z in ZONES] + ['Glory-%dVP.png' % v for v in range(2, 7)]
     files += ['heroism%d.png' % v for v in range(1, 5)]

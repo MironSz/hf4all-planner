@@ -15,7 +15,8 @@
     Taikonauts: 'CNSA', ROSCOSMOS: 'ROSCOSMOS', 'ESA Space Unionists': 'ESA', 'Anonymous P2P': 'P2P',
     'Shimizu Corp Entrepreneurs': 'Shimizu', 'NASRDA Astronauts': 'NASRDA', SpaceX: 'SpaceX', 'Norse Astronauts': 'NORSE'
   };
-  const PIECE = { rocket: 'rocket-', claim: 'claim-', factory: 'factory-', colony: 'colony-', outpost1: 'outpost1_', outpost2: 'outpost2_', out1: 'outpost1_', out2: 'outpost2_', dry: 'Dry_' };
+  const PIECE = { rocket: 'rocket-', claim: 'claim-', factory: 'factory-', colony: 'colony-', outpost1: 'outpost1_', outpost2: 'outpost2_', out1: 'outpost1_', out2: 'outpost2_', dry: 'Dry_',
+    kalpana: 'bernal1-', stanford: 'bernal2-', freighter: 'freighter-' };
 
   const Gfx = {
     ok: false,
@@ -39,6 +40,13 @@
 
     /** rocket | outpost1 (out1) | outpost2 (out2) | claim | factory | colony | dry, in the player's colour. */
     piece(kind, p) { return PIECE[kind] ? Gfx.src(PIECE[kind] + Gfx.vcol(p) + '.png') : null; },
+
+    /** A piece in the player colour given as its hex value (the drawn figures take a colour, not a player); null when unknown. */
+    pieceByHex(kind, hex) {
+      const pc = (window.HF_RULES && HF_RULES.playerColors) || {};
+      const name = Object.keys(pc).find(k => pc[k] === hex);
+      return name ? Gfx.piece(kind, { color: name }) : null;
+    },
 
     /** Wet Mass chit by fuel grade (blue water, black dirt, gold isotope). */
     wet(grade) { return Gfx.src({ dirt: 'Wet_black.png', isotope: 'Wet_gold.png' }[grade] || 'Wet_blue.png'); },
@@ -71,6 +79,8 @@
    * cubes) as an isometric drawing in the player's colour, centred on the origin, 52 x 56 units.
    */
   UI.bigCubeInner = function (col) {
+    const src = Gfx.pieceByHex('freighter', col);
+    if (src) return '<image class="big-cube" href="' + src + '" x="-27" y="-29" width="54" height="62"/>';
     const top = '0,-26 26,-13 0,0 -26,-13', left = '-26,-13 0,0 0,30 -26,17', right = '0,0 26,-13 26,17 0,30';
     return '<g class="big-cube" stroke="#111" stroke-width="3" stroke-linejoin="round">' +
       '<polygon points="' + left + '" fill="' + col + '"/><polygon points="' + right + '" fill="' + col + '"/><polygon points="' + top + '" fill="' + col + '"/>' +
@@ -85,6 +95,8 @@
 
   /** A small cube (a Factory cube / Mobile Factory, Module 1) of the given colour, as markup for use inside an <svg> (about 36 units high). */
   UI.smallCubeInner = function (col) {
+    const src = Gfx.pieceByHex('factory', col);
+    if (src) return '<image class="small-cube" href="' + src + '" x="-16" y="-16" width="32" height="36"/>';
     const top = '0,-15 15,-7.5 0,0 -15,-7.5', left = '-15,-7.5 0,0 0,17 -15,9.5', right = '0,0 15,-7.5 15,9.5 0,17';
     return '<g class="small-cube" stroke="#111" stroke-width="2.5" stroke-linejoin="round">' +
       '<polygon points="' + left + '" fill="' + col + '"/><polygon points="' + right + '" fill="' + col + '"/><polygon points="' + top + '" fill="' + col + '"/>' +
@@ -98,10 +110,15 @@
   };
 
   /**
-   * The Bernal Figures (Module 2, 2B): Kalpana is a sphere with fins, Stanford a torus, both in the player's colour; markup for use inside an
+   * The Bernal Figures (Module 2, 2B) in the player's colour - the original figure images, or (without them) Kalpana drawn as a finned sphere and Stanford as a torus; markup for use inside an
    * <svg>, centred on the origin, about 60 x 60 units. `key` is the stack key ('kalpana' / 'stanford').
    */
   UI.bernalInner = function (key, col) {
+    const src = Gfx.pieceByHex(key === 'stanford' ? 'stanford' : 'kalpana', col);
+    if (src) {
+      return key === 'stanford' ? '<image class="bernal stanford" href="' + src + '" x="-26" y="-33" width="52" height="66"/>'
+        : '<image class="bernal kalpana" href="' + src + '" x="-11" y="-34" width="22" height="69"/>';
+    }
     if (key === 'stanford') {
       return '<g class="bernal stanford" stroke="#111" stroke-width="3" stroke-linejoin="round">' +
         '<ellipse cx="0" cy="0" rx="30" ry="30" fill="' + col + '"/>' +
@@ -119,7 +136,13 @@
   };
 
   /** The Colony dome on an Anchored Bernal (Module 2, 2A5): a translucent half sphere on top of the figure; a Home Bernal's is gold-rimmed. */
-  UI.domeInner = function (home) {
+  UI.domeInner = function (home, col) {
+    const src = col && Gfx.pieceByHex('colony', col);
+    if (src) {
+      // the player's Colony dome at the figure's upper left (the badge and the glitch dot take the other corners); a Home Bernal's carries a gold star
+      return '<g class="bernal-dome gfx' + (home ? ' home' : '') + '"><image href="' + src + '" x="-38" y="-36" width="28" height="23"/>' +
+        (home && Gfx.src('star-gold.png') ? '<image href="' + Gfx.src('star-gold.png') + '" x="-31" y="-33" width="14" height="14"/>' : '') + '</g>';
+    }
     return '<g class="bernal-dome' + (home ? ' home' : '') + '"><path d="M-34,2 A34,34 0 0 1 34,2 Z" /><path class="hl" d="M-24,-8 A26,26 0 0 1 -6,-26" fill="none"/></g>';
   };
 
@@ -140,8 +163,9 @@
   };
 
   /** The dome as a small inline <svg>. */
-  UI.domeSvg = function (home) {
-    return '<svg class="bernal-svg" viewBox="-38 -38 76 44" height="16" width="28" aria-hidden="true">' + UI.domeInner(home) + '</svg>';
+  UI.domeSvg = function (home, col) {
+    const img = !!(col && Gfx.pieceByHex('colony', col));
+    return '<svg class="bernal-svg" viewBox="' + (img ? '-38 -36 28 23' : '-38 -38 76 44') + '" height="16" width="' + (img ? 20 : 28) + '" aria-hidden="true">' + UI.domeInner(home, col) + '</svg>';
   };
 
   /** Module 2 (2C1): the profession badge of a Colonist card - M / P / I / E, a cogwheel for a Robot, a star when promoted; '' for any other card. */

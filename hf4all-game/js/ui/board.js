@@ -429,7 +429,7 @@
           const ini = esc((p.name.trim()[0] || '?').toUpperCase());
           const badge = (bx, by) => '<circle cx="' + bx + '" cy="' + by + '" r="11" fill="' + col + '" stroke="#111" stroke-width="3"/><text x="' + bx + '" y="' + (by + 6) + '" class="fig-ini sm">' + ini + '</text>';
           if (it.k === 'freighter') {
-            // The big cube (1B2): larger than the Factory cubes, in the player's colour, drawn the same with or without the original graphics.
+            // The big cube (1B2) in the player's colour: the original piece image, or a drawn cube without the original graphics.
             f += '<g class="fig freighter' + cur + '" transform="translate(' + x.toFixed(1) + ',' + (y - 2).toFixed(1) + ') scale(' + (1.05 * B.figScale()).toFixed(3) + ')" data-tip="' + tip + '" data-node="' + id + '">' +
               (cur ? '<circle r="46" class="fig-halo" stroke="' + col + '"/>' : '') + UI.bigCubeInner(col) + badge(0, 12) + (it.st.glitch ? '<circle cx="20" cy="-26" r="9" class="glitch-dot"/>' : '') + '</g>';
             return;
@@ -437,9 +437,9 @@
           if (S.isBernal(it.k)) {
             const anch = S.isAnchored(it.st);
             const dss = anch ? HF.ops.dirtsides().filter(d => d.pi === it.pi && d.key === it.k).map(d => MAP.name(d.site)) : [];
-            // A Bernal Stack (Module 2, 2B): the Kalpana (finned sphere) or Stanford (torus) Figure in the player's colour, drawn the same with or without the original graphics.
+            // A Bernal Stack (Module 2, 2B): the Kalpana or Stanford Figure in the player's colour - the original figure image, or a drawn one without the original graphics.
             f += '<g class="fig bernal ' + it.k + cur + '" transform="translate(' + x.toFixed(1) + ',' + y.toFixed(1) + ') scale(' + (0.95 * B.figScale()).toFixed(3) + ')" data-tip="' + tip + (anch ? esc(' - ANCHORED' + (S.homeKey(p) === it.k ? ' Home Bernal (the Bank)' : '') + (/LAB/.test(UI.labBadge(it.st)) ? ' - a Lab' : '') + (dss.length ? '; Dirtsides: ' + dss.join(', ') : '')) : '') + '" data-node="' + id + '">' +
-              (cur ? '<circle r="46" class="fig-halo" stroke="' + col + '"/>' : '') + UI.bernalInner(it.k, col) + (S.isAnchored(it.st) ? UI.domeInner(S.homeKey(p) === it.k) : '') + badge(26, 24) + (it.st.glitch ? '<circle cx="24" cy="-26" r="9" class="glitch-dot"/>' : '') + '</g>';
+              (cur ? '<circle r="46" class="fig-halo" stroke="' + col + '"/>' : '') + UI.bernalInner(it.k, col) + (S.isAnchored(it.st) ? UI.domeInner(S.homeKey(p) === it.k, col) : '') + badge(26, 24) + (it.st.glitch ? '<circle cx="24" cy="-26" r="9" class="glitch-dot"/>' : '') + '</g>';
             return;
           }
           if (GX.on()) {

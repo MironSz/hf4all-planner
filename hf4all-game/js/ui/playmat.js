@@ -222,7 +222,7 @@
       if (S.isAnchored(s)) { // an Anchored Bernal (2A5): a dome instead of a Fuel Strip
         const home = S.homeKey(p) === k;
         const ds = HF.ops.dirtsides().filter(d => d.pi === p.idx && d.key === k);
-        return '<div class="pm-bfuel-cap"><b class="good">⚓ Anchored</b>' + UI.labBadge(s) + ' ' + UI.domeSvg(home) + ' ' +
+        return '<div class="pm-bfuel-cap"><b class="good">⚓ Anchored</b>' + UI.labBadge(s) + ' ' + UI.domeSvg(home, S.color(p)) + ' ' +
           (home ? '<b class="bank-note">Home Bernal: your Bank</b> - ' + p.aquas + ' Aquas, your Crew, +1 Aqua per Turn' :
             'Dirtsides: ' + (ds.length ? ds.map(d => '<a data-pm="goto" data-node="' + d.site + '">' + esc(MAP.name(d.site)) + '</a> (💧' + MAP.node(d.site).water + ')').join(', ') : 'none')) +
           (dnd ? ' <button class="btn xs" data-pm="unanchor" data-key="' + k + '" data-tip="Free action: take the dome off">Unanchor…</button>' : '') + '</div>' +
