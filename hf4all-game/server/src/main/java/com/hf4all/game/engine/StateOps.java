@@ -69,6 +69,18 @@ public final class StateOps {
 
     /** A new game; {@code quickStart} plays the Quick Start variant (Appendix V1). */
     public static GameState newGame(long seed, int cycles, List<PlayerConfig> players, List<String> modules, boolean quickStart) {
+        return newGame(seed, cycles, players, modules, quickStart, false);
+    }
+
+    /** The cycles of a game with Futures (1D, 1E1): 7 Solar Cycles = 84 years. */
+    public static final int FUTURES_CYCLES = 7;
+
+    /** A new game; {@code futures} plays the Futures of Module 1 (1D) - only with Modules 0, 1 and 2 together, and then 7 cycles. */
+    public static GameState newGame(long seed, int cycles, List<PlayerConfig> players, List<String> modules, boolean quickStart, boolean futures) {
+        if (futures) {
+            RuleError.check(modules != null && modules.containsAll(List.of("m0", "m1", "m2")), "Futures need Modules 0, 1 and 2 together (1Da).");
+            cycles = FUTURES_CYCLES;
+        }
         GameState g = new GameState();
         long s = seed & 0xFFFFFFFFL;
         g.rng = s != 0 ? s : 1;
@@ -80,6 +92,7 @@ public final class StateOps {
             for (String m : modules) RuleError.check(MODULES.contains(m), "Unknown module " + m + ".");
             g.config.modules = new ArrayList<>(MODULES.stream().filter(modules::contains).toList()); // any combination, in a fixed order
         }
+        if (futures) g.config.futures = true;
         g.year = 1;
         g.cyclePos = 0;
         g.seniority = g.config.cycles;

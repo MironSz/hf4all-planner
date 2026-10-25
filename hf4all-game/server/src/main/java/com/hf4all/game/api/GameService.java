@@ -74,7 +74,8 @@ public final class GameService {
             for (JsonElement m : cfg.getAsJsonArray("modules")) modules.add(m.getAsString());
         }
         boolean quickStart = cfg.has("quickStart") && !cfg.get("quickStart").isJsonNull() && cfg.get("quickStart").getAsBoolean();
-        return open(StateOps.newGame(seed, cycles, players, modules, quickStart));
+        boolean futures = cfg.has("futures") && !cfg.get("futures").isJsonNull() && cfg.get("futures").getAsBoolean();
+        return open(StateOps.newGame(seed, cycles, players, modules, quickStart, futures));
     }
 
     public JsonObject createDemo() { return open(DemoFactory.build()); }

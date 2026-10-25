@@ -753,7 +753,18 @@ equality Colony domes incl. Bernals, individuality tokens on Sites with hazardou
   the player's Rocket, big cube, Mobile Factories and Bernal Figures standing on the Site (Outposts are cardboard). Factory cubes for freedom include Mobile Factories. There is no War in the game.
 - *Fundraise vs. a first tally.* At the start nothing is tallied (O1); the first tally after a change usually asks the active player to choose between tied Ideologies.
 
-**Not in:** Futures (the Purple-Side star texts of all modules).
+**Not in:** see **Futures** below.
+
+### Futures (Module 1, 1D) - in progress
+
+An option at setup (`futures: true`, offered only with Modules 0, 1 and 2 together; the game is 7 Solar Cycles). `G.config.futures`, `Player.stars` and the score fields `futures` / `stars` are null without it.
+Engine: `engine/Futures.java` - one `Def` per Purple-Side Future card (32; id, name, kind, VP rule, Endgame / Casus Belli / Ad Astra flags, ongoing-effect keys, a requirement checker); `evaluate` lists the
+requirement lines (met / not met / not available yet) and what the attempt spends; `attempt` is the **Epic Hazard for a Future** (`ops.epicFuture(stack, index, humanStack, humanIndex, finao)`, the Operation
+`epicHazard`): the card must be Operational with a Human of yours (Crew or Human Colonist) at its Space, every requirement must hold, a Hazard Roll (or FINAO) follows and a 1 decommissions that Human
+(the Future card only if it is that Colonist); success gives an orange star. Once per player per named Future, and only one player may complete a Beanstalk. An Endgame star is re-checked when it is scored.
+**Part 1** has every requirement that is a state check; the Ad Astra Futures (Enzmann, Lithiated Ammonia, with the exits) and Star Wisp (the sunlens points are not on the map) report "not available yet",
+and the ongoing effects, Casus Belli and Manifest Destiny are still to come. Differences between the printed cards and the rulebook list are noted in `Futures.java`. Client: `js/ui/futures.js`
+(Futures section in the Turn tab, the Epic Hazard dialog), orange stars in the header, Players tab and final scores. Tests: `FuturesTest`.
 
 ### Module 2 - what is and is not in
 

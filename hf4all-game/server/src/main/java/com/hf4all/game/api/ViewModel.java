@@ -10,6 +10,7 @@ import com.hf4all.game.engine.Cards;
 import com.hf4all.game.engine.Elevators;
 import com.hf4all.game.engine.Events;
 import com.hf4all.game.engine.FuelTrack;
+import com.hf4all.game.engine.Futures;
 import com.hf4all.game.engine.MobileFactory;
 import com.hf4all.game.engine.Movement;
 import com.hf4all.game.engine.Nanofacture;
@@ -62,6 +63,8 @@ public final class ViewModel {
     public record BatonOpt(int pi, String why, boolean swap) {}
     public Map<String, Avail> ops = new LinkedHashMap<>();
     public Map<String, Avail> free = new LinkedHashMap<>();
+    /** Futures (1D): the Purple-Side Future cards of the current player with their requirement lines; null without Futures. */
+    public List<Futures.View> futures;
     public List<String> endTurnProblems;
     public Integer nextPlayer;
     public List<Integer> order;
@@ -239,6 +242,7 @@ public final class ViewModel {
         v.etOptions = Operations.etOptions(g);
         if (StateOps.hasModule(g, "m1")) {
             v.epicOptions = Elevators.options(g);
+            v.futures = Futures.views(g);
             v.elevators = Elevators.built(g, p);
         }
         if (StateOps.hasModule(g, "m2")) {
@@ -321,7 +325,8 @@ public final class ViewModel {
         // A card Operation is offered only while the player has that card in play.
         if (hasAbility(p, "mineRevival")) op("mineRevival", !mineRevivalOptions.isEmpty(), "Needs an Operational Termite Nest on a Busted Site of Size 2+.", busy);
         // Promotion (1A5) exists only in a Module 1 game.
-        if (StateOps.hasModule(g, "m1")) op("epicHazard", !epicOptions.isEmpty(), "Needs a Factory at one end of a Space Elevator's two Spaces and your cube (Factory, Freighter or Mobile Factory) at the other (1A6, 1B9).", busy);
+        boolean future = futures != null && futures.stream().anyMatch(f -> f.ok && !f.done);
+        if (StateOps.hasModule(g, "m1")) op("epicHazard", !epicOptions.isEmpty() || future, "Needs a Factory at one end of a Space Elevator's two Spaces and your cube (Factory, Freighter or Mobile Factory) at the other (1A6, 1B9).", busy);
         if (StateOps.hasModule(g, "m1") && StateOps.hasModule(g, "m2")) {
             String np = Nanofacture.problem(g, p);
             op("nanofacture", nanofactureOptions != null && !nanofactureOptions.isEmpty(), np != null ? np : "Needs an Operational robonaut and refinery with their supports in a stack at your Anchored Bernal (not the Home Bernal) (1A7).", busy);

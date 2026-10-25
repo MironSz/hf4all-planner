@@ -43,6 +43,13 @@
 
     tabs: tabsOf,
 
+    /** Futures: the orange stars of a player (the original star piece), with the Future names in the tooltip. */
+    starsHtml(G, p) {
+      const n = (p.stars || []).length;
+      const names = (p.stars || []).map(s => s.future).join(', ');
+      return '<span class="fut-stars" data-tip="' + esc(n ? 'Orange stars (Futures): ' + names : 'No orange stars yet (Futures)') + '">' + UI.gfx.icon('star-orange.png', '★', 'gico star-ico') + ' ' + n + '</span>';
+    },
+
     /** Module 0 (I7f, O2a): what the cubes of a player are used for. */
     cubeTip(G, p) {
       const S0 = HF.state;
@@ -66,10 +73,12 @@
         '<div class="th-stats"><span data-tip="Aquas (water in LEO = money)"><i class="aqua"></i> ' + p.aquas + '</span>' +
         (p.isoStd ? '<span class="iso-std" data-tip="' + esc(P.isoTip(p)) + '">' + UI.goldBead() + ' ' + esc(P.isoName(p)) + '</span>' : '') +
         '<span data-tip="Hand cards (academia limit: auctions need fewer than 4)">🂠 ' + p.hand.length + '</span>' +
+        (G.config.futures ? P.starsHtml(G, p) : '') +
         (G.assembly ? '<span data-tip="' + esc(P.cubeTip(G, p)) + '">' + UI.smallCube(S.color(p), 14) + ' ' + (((HF.politics.view() || {}).cubesInUse || [])[p.idx] || 0) + ' / 7</span>' : '') +
         (S.hasModule(G, 'm2') ? '<span data-tip="Colonists in play / allowed by your Anchored Bernals (1 each, 2 when promoted); exomigration brings the next Human by itself">👥 ' + S.colonistInfo(G, p).count + ' / ' + S.colonistInfo(G, p).limit + '</span>' : '') +
         '<span data-tip="Current victory points">★ ' + sc.total + ' VP</span></div></section>';
       h += UI.assembly.lawLine(G);
+      if (G.config.futures && !G.quickStart) h += UI.futures.section(G);
       h += UI.assist.html(G);
       if (G.quickStart) return h + P.quickStart(G) + P.recentLog(G);
 
@@ -345,6 +354,7 @@
           (p.isoStd ? '<div class="pc-iso" data-tip="' + esc(P.isoTip(p)) + '">' + UI.goldBead() + ' ' + esc(P.isoName(p)) + '</div>' : '') +
           '<div class="pc-stats"><span><i class="aqua"></i> ' + p.aquas + '</span><span>🂠 ' + p.hand.length + '</span>' +
           '<span data-tip="Claims">● ' + c.claims + '</span><span data-tip="Factories">■ ' + c.factories + '</span><span data-tip="Colonies">⌂ ' + c.colonies + '</span></div>' +
+          (G.config.futures ? '<div class="pc-stars">' + P.starsHtml(G, p) + (sc.stars || []).map(s => '<span class="muted small" data-tip="' + esc(s.active ? 'Scores ' + s.vp + ' VP now' : 'Cancelled: its Endgame requirements no longer hold') + '">' + esc(s.future) + ' ' + (s.active ? '+' + s.vp : '✗') + '</span>').join(' ') + '</div>' : '') +
           '<div class="pc-vp">tokens ' + sc.tokens + (sc.bernalTokens ? ' <span data-tip="Bernal Figures (1 VP each, M2a) and Colony domes on Bernals (2 VP each, M2b)">(incl. ' + sc.bernalTokens + ' Bernal)</span>' : '') + (sc.mobile ? ' <span data-tip="Mobile Factories not on a Claim (the big cube included) count as Factory cubes for token VP but give no stock VP (1E2)">(incl. ' + sc.mobile + ' Mobile Factor' + (sc.mobile === 1 ? 'y' : 'ies') + ')</span>' : '') + ' · stock ' + sc.stock + (sc.elevator ? ' <span data-tip="Space Elevators double the stock price of the Factories they connect: +' + sc.elevator + ' VP of this stock value">(incl. +' + sc.elevator + ' 🗼)</span>' : '') + ' · colonies +' + sc.colonyBonus + (sc.hydration ? ' · <span data-tip="Dirtside hydration (2B5): an Anchored Home Bernal 6, any other Anchored Bernal the Hydration of the Sites holding its Dirtside Factories">dirtside 💧 +' + sc.hydration + '</span>' : '') + (sc.bernal ? ' · <span data-tip="VP from Bernal abilities (+2 per Dirtside of a promoted Climate Control / Tourism Bernal, +1 per Colony dome of the Cancer Lab)">Bernals +' + sc.bernal + '</span>' : '') + ' · glory ' + sc.glory + ' · heroism ' + sc.heroism + (G.assembly ? P.politicsScore(G, sc) : '') + '</div>' +
           '<div class="pc-stacks">' + ['rocket', 'out1', 'out2', 'freighter', 'kalpana', 'stanford'].filter(k => p.stacks[k]).map(k =>
             '<a data-act="goto" data-fk="' + p.idx + ':' + k + '" data-node="' + p.stacks[k].node + '">' + S.STACK_NAME[k] + ': ' + esc(MAP.name(p.stacks[k].node)) + '</a>').join('') + '</div>' +
@@ -381,6 +391,7 @@
       const parts = [['tokens', 'Claims, Factories, Colonies, Rocket (Module 2: Bernal Figures 1 each, Colony domes on Bernals 2 each)', '#8fb3ff'], ['stock', 'Factory stock value', '#ffb547'], ['colonyBonus', 'Colony bonus', '#42d17a'],
         ['hydration', 'Dirtside hydration (Module 2): Home Bernal 6, other Anchored Bernals the Hydration of their Dirtside Sites', '#5ad1c8'], ['bernal', 'Bernal abilities (Module 2)', '#b47cff'],
         ['glory', 'Glory', '#ffd34d'], ['heroism', 'Heroism', '#ff8ad8']];
+      if (G.config.futures) parts.push(['futures', 'Orange stars of the Futures (Endgame stars only while their requirements hold)', '#ff7a1a']);
       if (G.assembly) parts.push(['politics', 'Politics VP of the Active Law (Module 0) - a projection until the final vote; none in Anarchy', '#ff9f6b']);
       const scores = G.players.map((p, pi) => ({ pi, s: HF.events.score(G, pi) })).sort((a, b) => b.s.total - a.s.total || G.players[b.pi].aquas - G.players[a.pi].aquas);
       const max = Math.max(10, ...scores.map(x => x.s.total));
@@ -441,7 +452,7 @@
         '<li><b>Promotion</b> (an Operation): at a Colony of the type on its dome icon a Freighter or GW card flips to its Purple-Side - permanent, never sold or traded (a GW card becomes a TW thruster).</li>' +
         '<li><b>Mobile Factories</b>: once your Freighter is promoted every cube of yours moves like it, once per Turn each; a cube is a Factory only on top of your own Claim disk (leaving abandons it, landing on a free own Claim establishes one; a Colony makes it permanent). The big cube may swap places with a small cube while the Freighter carries nothing. If the promoted Freighter is decommissioned the big cube may replace one small cube; the others off a Claim are discarded.</li>' +
         '<li><b>Space Elevators</b>: the <b>Epic Hazard</b> Operation (Hazard Roll or FINAO) builds one between two marked Spaces - a Factory at one end, your cube at the other. It Claims unclaimed ends, lets Factory owners cargo-transfer across it as a free action and doubles the stock price of the Factories it connects; it is destroyed when neither end is industrialized at the end of a Turn.</li>' +
-        '<li>Not played: Futures (the Purple-Side star texts).</li></ul>' +
+        '<li><b>Futures</b> (optional, needs Modules 0, 1 and 2; the game is 7 cycles): the Purple-Side text of a promoted Colonist, Freighter or GW thruster is a quest. When its requirements are met (the Turn tab lists them) an <b>Epic Hazard</b> with a Human of yours at its Space (a Hazard Roll, or FINAO) earns an <b>orange star</b>: a 1 kills that Human. Stars score their VP at the end; an <b>Endgame</b> star is lost if its requirements no longer hold then. Some Futures (Ad Astra exits, the sunlens points, Casus Belli) and the ongoing effects follow in later versions.</li></ul>' +
         '<h3>Module 2 - Colonization (optional, chosen at setup; any combination with Module 1)</h3><ul>' +
         '<li><b>Bernals</b> (10 patent cards, researched and <b>boosted</b> like any card; a player owns at most 2): a Bernal forms a <b>Bernal Stack</b> with its own Figure (Kalpana, a finned sphere, or Stanford, a torus) in LEO, with a Fuel Strip: a <b>dirt rocket</b> - water you load becomes dirt - that moves like a Rocket, but only <b>one Bernal Stack per Turn</b>, and a Bernal that did not move forfeits its Fuel at the end of the Turn. The supports you boost with it join its stack.</li>' +
         '<li><b>Anchoring</b> (an Operation): an Operational Bernal in a <b>Home Orbit</b> (the starred Spaces near Earth) or next to a Factory (anyone\'s, never Luna\'s) gets a Colony dome; its supports and radiators are decommissioned and it can no longer move until you <b>unanchor</b> it (a free action). Every Factory next to an Anchored Bernal is its <b>Dirtside</b> (first come); a Bernal that loses all its Dirtsides is unanchored. The <b>Dirtside Ascent</b> Operation lifts a stack from a Dirtside up to its Bernal; factory refuel and ET products may appear at the Bernal.</li>' +

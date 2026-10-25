@@ -8,6 +8,7 @@ import com.hf4all.game.engine.BernalStack;
 import com.hf4all.game.engine.Colonists;
 import com.hf4all.game.engine.Elevators;
 import com.hf4all.game.engine.Events;
+import com.hf4all.game.engine.Futures;
 import com.hf4all.game.engine.MobileFactory;
 import com.hf4all.game.engine.Movement;
 import com.hf4all.game.engine.Nanofacture;
@@ -214,6 +215,8 @@ public final class Rpc {
         // Epic Hazard (1A6) builds a Space Elevator (1B9): (elevator id, unit key, finao). Crossing one is a free action (1B9c):
         // (from, to, card indices, FTs, isotope FTs, elevator id, the permitting Factory owner or null) and (elevator id, Mobile Factory key, permitting owner).
         cmd("ops.epicHazard", (g, a) -> { Elevators.epicHazard(g, a.str(0), a.str(1), a.bool(2)); return null; });
+        // The Epic Hazard for a Future (1D): (stack key, card index of the Future card, the Human's stack key, its index, finao).
+        cmd("ops.epicFuture", (g, a) -> { Futures.attempt(g, a.str(0), a.integer(1, -1), a.str(2), a.integer(3, -1), a.bool(4)); return null; });
         query("ops.epicOptions", (g, a) -> Elevators.options(g));
         cmd("actions.elevatorTransfer", (g, a) -> { Actions.transfer(g, a.str(0), a.str(1), a.intList(2), a.integer(3, 0), a.integer(4, 0), a.str(5), a.integer(6)); return null; });
         cmd("actions.elevatorCube", (g, a) -> { Elevators.moveCube(g, a.str(0), a.str(1), a.integer(2)); return null; });

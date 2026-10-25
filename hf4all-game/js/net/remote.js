@@ -34,7 +34,7 @@
   });
 
   HF.ops = Object.assign(cmds('ops', ['income', 'startAuction', 'resolveAuction', 'sellHand', 'sellBlack', 'boost', 'refuel',
-    'prospect', 'industrialize', 'etProduce', 'deliver', 'mineRevival', 'promote', 'epicHazard', 'research', 'fundraise', 'anchor', 'dirtsideAscent', 'homestead', 'nanofacture']), {
+    'prospect', 'industrialize', 'etProduce', 'deliver', 'mineRevival', 'promote', 'epicHazard', 'research', 'fundraise', 'epicFuture', 'anchor', 'dirtsideAscent', 'homestead', 'nanofacture']), {
     /** Modules 1+2 (1A7): where the current player could nanofacture - { bernal, node, key, robos, refs, free }. */
     nanofactureOptions: () => V().nanofactureOptions || [],
     /** Module 2 (2A4): what a Homesteading could use - { cards: [{ key, idx, name }], sites: [{ site, name }], colonists: [{ uid, key, idx, name }] }. */
@@ -130,6 +130,9 @@
     /** Why the current player's Hand card `i` cannot be sold in the bonus round, or null (view.sellBlocks). */
     sellBlock: i => (V().sellBlocks || [])[i] || null
   });
+
+  /** Futures (Module 1, 1D): the Purple-Side Future cards of the current player with their requirement lines (view.futures); null without Futures. */
+  HF.futures = { view: () => V().futures || null };
 
   /** Module 0 - Politics (O): the vote tally choice; the Assembly itself is read from G.assembly and view.politics. */
   HF.politics = Object.assign(cmds('politics', ['resolveTally', 'resolveRepresentation', 'resolveMartial', 'discardDelegate', 'lobby', 'resolveInsurance', 'resolveLegacy', 'resolveBaton', 'resolveCubeSwap']), {

@@ -28,6 +28,18 @@ public final class Score {
     public Integer politics;
     /** Module 0: the Ideology whose Law {@link #politics} was counted by (the Active Law), null when Anarchy skips it or without Module 0. */
     public String politicsLaw;
+    /** Futures (M2b): the VP of the orange stars that count now; null without Futures. */
+    public Integer futures;
+    /** Futures: the stars the player has, with the VP each scores now (0 for an Endgame star that is cancelled); null without Futures. */
+    public java.util.List<StarScore> stars;
     public int tokens;
+
+    public static final class StarScore {
+        public String future;
+        public String card;
+        public int vp;
+        public boolean endgame;
+        public boolean active;
+    }
     public int total;
 }

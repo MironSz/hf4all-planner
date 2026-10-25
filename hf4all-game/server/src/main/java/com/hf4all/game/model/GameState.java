@@ -78,6 +78,8 @@ public final class GameState {
         public List<String> modules;
         /** The Quick Start variant (Appendix V1) was chosen at setup; null otherwise. */
         public Boolean quickStart;
+        /** Futures (Module 1, 1D) are played: needs Modules 0, 1 and 2; the game lasts 7 Solar Cycles. Null otherwise. */
+        public Boolean futures;
     }
 
     public static final class GameOver {

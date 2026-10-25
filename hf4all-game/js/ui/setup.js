@@ -57,7 +57,7 @@
 
     setup(root) {
       if (!SU.st) {
-        SU.st = { n: 3, cycles: 4, m0: false, m1: false, m2: false, qs: false, seed: Math.floor(Math.random() * 1e9), handover: true, rows: [] };
+        SU.st = { n: 3, cycles: 4, m0: false, m1: false, m2: false, fut: false, qs: false, seed: Math.floor(Math.random() * 1e9), handover: true, rows: [] };
         SU.deal();
       }
       SU.draw(root);
@@ -103,7 +103,8 @@
         '<div><label>Modules</label><label class="chk"><input type="checkbox" class="m0" ' + (st.m0 ? 'checked' : '') + '> Module 0 – Politics</label>' +
         '<label class="chk"><input type="checkbox" class="m1" ' + (st.m1 ? 'checked' : '') + '> Module 1 – Terawatt</label>' +
         '<label class="chk"><input type="checkbox" class="m2" ' + (st.m2 ? 'checked' : '') + '> Module 2 – Colonization</label></div>' +
-        '<div><label>Length</label><div class="chips">' + (st.m0 || st.m1 || st.m2 ? [[5, 'Modules: 5 cycles (60 years)']] : []).concat([[4, 'Full: 4 cycles (48 years)'], [2, 'Medium: 2 cycles (24y)'], [1, 'Taster: 1 cycle (12y)']]).map(([c, l]) =>
+        (SU.futuresOk() ? '<div><label>Futures</label><label class="chk" data-tip="Module 1 (1D): the Purple-Side quests of promoted Colonists, Freighters and GW thrusters earn orange stars worth VP through an Epic Hazard. Needs Modules 0, 1 and 2, and lengthens the game to 7 Solar Cycles (84 years)."><input type="checkbox" class="fut" ' + (st.fut ? 'checked' : '') + '> Futures – 7 cycles (84 years)</label></div>' : '') +
+        '<div><label>Length</label><div class="chips">' + (SU.futuresOn() ? [[7, 'Futures: 7 cycles (84 years)']] : (st.m0 || st.m1 || st.m2 ? [[5, 'Modules: 5 cycles (60 years)']] : []).concat([[4, 'Full: 4 cycles (48 years)'], [2, 'Medium: 2 cycles (24y)'], [1, 'Taster: 1 cycle (12y)']])).map(([c, l]) =>
           '<button class="chip' + (st.cycles === c ? ' on' : '') + '" data-c="' + c + '">' + l + '</button>').join('') + '</div></div>' +
         '<div><label>Variant</label><label class="chk" data-tip="Appendix V1, for 2+ players and games of 4+ cycles: the first 12 years are a draft - each Turn take the top card of a patent deck into your Hand (no bonus supports, no academia hand limit). Then a bonus round: sell any Hand cards for 1 Aqua each. Then the first Seniority Disk is discarded and the game goes on as normal. Everyone starts with 0 Aquas.">' +
           '<input type="checkbox" class="qs" ' + (SU.qsOk() ? '' : 'disabled ') + (st.qs && SU.qsOk() ? 'checked' : '') + '> Quick Start' + (SU.qsOk() ? '' : ' <span class="muted small">(2+ players, 4+ cycles)</span>') + '</label></div>' +
@@ -132,9 +133,11 @@
         if (t.classList.contains('seed')) st.seed = +t.value || 1;
         if (t.classList.contains('ho')) st.handover = t.checked;
         if (t.classList.contains('qs')) { st.qs = t.checked; SU.draw(root); }
+        if (t.classList.contains('fut')) { st.fut = t.checked; st.cycles = t.checked ? 7 : 4; SU.draw(root); }
         if (t.classList.contains('m0') || t.classList.contains('m1') || t.classList.contains('m2')) {
           st[['m0', 'm1', 'm2'].find(m => t.classList.contains(m))] = t.checked;
           if (!st.m0 && !st.m1 && !st.m2 && st.cycles === 5) st.cycles = 4; // the 60-year game is a module length
+          if (!SU.futuresOk() && st.fut) { st.fut = false; st.cycles = 4; }   // Futures need all three modules
           SU.draw(root);
         }
       });
@@ -143,6 +146,10 @@
         if (t.classList.contains('sr-name')) { st.rows[+t.dataset.i].name = t.value; st.rows[+t.dataset.i].customName = !!t.value; }
       });
     },
+
+    /** Futures (1D) are offered only with Modules 0, 1 and 2 together; with them the game has 7 cycles. */
+    futuresOk() { return SU.st.m0 && SU.st.m1 && SU.st.m2; },
+    futuresOn() { return SU.futuresOk() && SU.st.fut; },
 
     /** Quick Start (Appendix V1) needs 2+ players and a game long enough for play after its draft cycle. */
     qsOk() { return SU.st.n >= 2 && SU.st.cycles >= 4; },
@@ -153,7 +160,7 @@
       const ids = players.map(p => p.crew);
       if (new Set(ids).size !== ids.length) return UI.toast('Each player needs a different Crew card.', 'bad');
       HF.app.settings.handover = st.handover;
-      HF.app.startGame({ players, cycles: st.cycles, seed: st.seed, modules: (st.m0 || st.m1 || st.m2) ? ['m0', 'm1', 'm2'].filter(m => st[m]) : undefined, quickStart: st.qs && SU.qsOk() || undefined });
+      HF.app.startGame({ players, cycles: st.cycles, seed: st.seed, modules: (st.m0 || st.m1 || st.m2) ? ['m0', 'm1', 'm2'].filter(m => st[m]) : undefined, quickStart: st.qs && SU.qsOk() || undefined, futures: SU.futuresOn() || undefined });
       SU.st = null;
     }
   };

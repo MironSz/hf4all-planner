@@ -714,6 +714,7 @@
           else { ui.tab = b.dataset.tab; App.render(); }
           break;
         case 'assembly': UI.assembly.open(); break;
+        case 'future': UI.futures.attempt(b.dataset.key, +b.dataset.idx); break;
         case 'discard-delegate': UI.assembly.discardDialog(); break;
         case 'lobby': UI.assembly.lobby(); break;
         case 'mat-player': UI.playmat.open(+b.dataset.p); break;

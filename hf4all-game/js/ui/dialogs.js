@@ -1350,6 +1350,8 @@
       const cost = HF.actions.finaoCost(g, p);
       const rows = [];
       opts.forEach(o => o.units.forEach(u => rows.push({ o, u })));
+      const futs = HF.futures.view();
+      if (futs && futs.some(f => f.ok && !f.done) && !rows.length) return UI.futures.open();
       UI.modal({
         title: '🗼 Epic Hazard: build a Space Elevator', wide: true,
         body: '<p>A Space Elevator links two Spaces marked with the elevator icon. One of them must be industrialized (a Factory, anyone\'s) and the unit performing the Epic Hazard - your Factory cube, ' +
@@ -1358,12 +1360,12 @@
           rows.map((r, i) => '<label class="opt-row"><input type="radio" name="eh" value="' + i + '" ' + (i === 0 ? 'checked' : '') + '> <b>' + esc(r.o.name) + '</b> Space Elevator (' +
             esc(MAP.name(r.o.a)) + ' ↔ ' + esc(MAP.name(r.o.b)) + ') — your ' + esc(r.u.label.toLowerCase()) + ' at <b>' + esc(MAP.name(r.u.node)) + '</b></label>').join('') +
           '<label class="chk"><input type="checkbox" class="eh-finao"> <span>Pay FINAO (' + cost + ' Aquas) instead of rolling' + (p.aquas < cost ? ' <span class="bad">(you have ' + p.aquas + ')</span>' : '') + '</span></label>',
-        buttons: [{ label: 'Cancel' }, { label: 'Epic Hazard', kind: 'primary', onClick: (c, w) => {
+        buttons: [{ label: 'Cancel' }].concat(futs && futs.length ? [{ label: 'Futures…', onClick: c => { c(); UI.futures.open(); } }] : []).concat([{ label: 'Epic Hazard', kind: 'primary', onClick: (c, w) => {
           const r = rows[+sel(w, 'input[name=eh]:checked').value];
           const finao = sel(w, '.eh-finao').checked;
           if (finao && p.aquas < cost) return UI.toast('FINAO costs ' + cost + ' Aquas.', 'bad');
           c(); act(g2 => O.epicHazard(g2, r.o.elevator, r.u.key, finao));
-        } }]
+        } }])
       });
     },
 
@@ -1679,12 +1681,12 @@
         const s = go.scores[pi];
         const p = g.players[pi];
         return '<tr' + (rank === 0 ? ' class="winner"' : '') + '><td>' + (rank + 1) + '</td><td>' + UI.pname(p) + '</td><td>' + s.claims + '</td><td>' + s.factories + (s.mobile ? ' <span class="muted" data-tip="Mobile Factories off a Claim, the big cube included: token VP, no stock VP (1E2)">+' + s.mobile + ' mobile</span>' : '') + '</td><td>' + s.colonies + '</td><td>' + s.rocket +
-          '</td><td>' + s.stock + '</td><td>' + s.colonyBonus + '</td>' + (m2 ? '<td>' + (s.hydration || 0) + '</td><td>' + (s.bernal || 0) + '</td>' : '') + '<td>' + s.glory + '</td><td>' + s.heroism + '</td>' + (g.assembly ? '<td>' + (s.politics || 0) + (s.delegates ? ' <span class="muted small" data-tip="Delegates in the Assembly (1 token VP each, in the token columns)">(' + s.delegates + ' del.)</span>' : '') + '</td>' : '') + '<td><b>' + s.total + '</b></td><td>' + s.aquas + '</td></tr>';
+          '</td><td>' + s.stock + '</td><td>' + s.colonyBonus + '</td>' + (m2 ? '<td>' + (s.hydration || 0) + '</td><td>' + (s.bernal || 0) + '</td>' : '') + '<td>' + s.glory + '</td><td>' + s.heroism + '</td>' + (g.config.futures ? '<td>' + (s.futures || 0) + ((s.stars || []).length ? ' <span class="muted small">(' + s.stars.map(x => (x.active ? '' : '✗ ') + x.future).join(', ') + ')</span>' : '') + '</td>' : '') + (g.assembly ? '<td>' + (s.politics || 0) + (s.delegates ? ' <span class="muted small" data-tip="Delegates in the Assembly (1 token VP each, in the token columns)">(' + s.delegates + ' del.)</span>' : '') + '</td>' : '') + '<td><b>' + s.total + '</b></td><td>' + s.aquas + '</td></tr>';
       }).join('');
       UI.modal({
         title: '🏆 Game over', wide: true,
         body: '<h3>' + esc(g.players[go.ranking[0]].name) + ' wins!</h3>' + (g.assembly ? '<p class="muted small">Final vote: the Active Law is <b>' + esc(HF_RULES.ideologies.find(i => i.id === g.assembly.law).law.name) + '</b> (' + esc(HF_RULES.ideologies.find(i => i.id === g.assembly.law).name) + ')' + (g.anarchy ? ', but Anarchy is on: no Law in force' : '') + '.</p>' : '') + '<table class="score"><tr><th>#</th><th>Player</th><th>Claims</th><th>Factories</th><th>Colonies</th><th>Rocket</th>' +
-          '<th>Stock</th><th>Colony bonus</th>' + (m2 ? '<th data-tip="2B5: Home Bernal 6, other Anchored Bernals the Hydration of their Dirtside Sites">Dirtside 💧</th><th data-tip="Bernal abilities">Bernal VP</th>' : '') + '<th>Glory</th><th>Heroism</th>' + (g.assembly ? '<th data-tip="Politics VP by the final Active Law (none in Anarchy); delegates are in the token columns">Politics</th>' : '') + '<th>Total</th><th>Aquas (tiebreak)</th></tr>' + rows + '</table>',
+          '<th>Stock</th><th>Colony bonus</th>' + (m2 ? '<th data-tip="2B5: Home Bernal 6, other Anchored Bernals the Hydration of their Dirtside Sites">Dirtside 💧</th><th data-tip="Bernal abilities">Bernal VP</th>' : '') + '<th>Glory</th><th>Heroism</th>' + (g.config.futures ? '<th data-tip="Orange stars of the Futures (Endgame stars only while their requirements hold)">Futures</th>' : '') + (g.assembly ? '<th data-tip="Politics VP by the final Active Law (none in Anarchy); delegates are in the token columns">Politics</th>' : '') + '<th>Total</th><th>Aquas (tiebreak)</th></tr>' + rows + '</table>',
         buttons: [{ label: 'Look at the board' }, { label: 'New game', kind: 'primary', onClick: c => { c(); HF.app.showSetup(); } }]
       });
     }

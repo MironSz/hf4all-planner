@@ -38,6 +38,21 @@ public final class Player {
     /** Module 2 (2B3b): true once the player has anchored a Home Bernal (the Secretary-General's 2 Aquas are paid only the first time). Null otherwise. */
     public Boolean homeSeen;
 
+    /**
+     * Futures (Module 1, 1D): the orange stars the player has earned, null without Futures and until the first. Permanent, except that an Endgame star is
+     * returned to the supply at scoring when its requirements no longer hold ({@code Futures.starVp}).
+     */
+    public List<Star> stars;
+
+    /** An orange star: the Future's name ("uplift"), the card id and uid it was earned with, its printed VP and whether it is an Endgame star. */
+    public static final class Star {
+        public String future;
+        public String card;
+        public Integer uid;
+        public int vp;
+        public Boolean endgame;
+    }
+
     public static final class Glory {
         public String zone;
         public int vp;

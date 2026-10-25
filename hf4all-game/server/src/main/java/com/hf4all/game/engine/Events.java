@@ -374,7 +374,22 @@ public final class Events {
             b.politics = politics;
             b.politicsLaw = g.anarchy ? null : g.assembly.law;
         }
-        b.total = b.tokens + b.stock + b.colonyBonus + b.glory + b.heroism + abilityVp + hydration + politics;
+        int futures = 0;
+        if (Futures.enabled(g) && p.stars != null) { // M2b: the orange stars (1D2a); an Endgame star whose requirements no longer hold is returned (1D2b)
+            b.stars = new ArrayList<>();
+            for (Player.Star star : p.stars) {
+                Score.StarScore ss = new Score.StarScore();
+                ss.future = star.future;
+                ss.card = star.card;
+                ss.endgame = Boolean.TRUE.equals(star.endgame);
+                ss.active = Futures.starActive(g, p, star);
+                ss.vp = Futures.starVp(g, p, star);
+                futures += ss.vp;
+                b.stars.add(ss);
+            }
+        }
+        if (Futures.enabled(g)) b.futures = futures;
+        b.total = b.tokens + b.stock + b.colonyBonus + b.glory + b.heroism + abilityVp + hydration + politics + futures;
         return b;
     }
 

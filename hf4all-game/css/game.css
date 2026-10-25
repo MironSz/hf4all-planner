@@ -1077,6 +1077,16 @@ body.gfx i.iso { background: url("../assets/gfx/isotope-bead.png") center / 118%
 .asm-table tr.star td:first-child { box-shadow: inset 3px 0 0 #8b97ae; }
 .asm-table svg { vertical-align: -3px; }
 .badge.ideo.on { background: #2a2214; border-color: #ffb547; color: #ffd98a; }
+.fut-stars { display: inline-flex; align-items: center; gap: 3px; }
+.gico.star-ico { width: 16px; height: 16px; }
+.fut-sec .fut-card { display: flex; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.fut-sec .fut-info { flex: 1; font-size: 12.5px; }
+.fut-req { list-style: none; padding: 0; margin: 4px 0; }
+.fut-req li.ok::before { content: '✔ '; color: var(--good); }
+.fut-req li.no::before { content: '✗ '; color: var(--bad); }
+.fut-req li.later::before { content: '⏳ '; color: var(--warn); }
+.fut-req li.later { color: var(--muted); }
+.pc-stars { margin: 3px 0; font-size: 12.5px; }
 .ins-card { display: flex; justify-content: center; margin: 6px 0; }
 .th-law.extra { cursor: default; font-size: 12px; color: #ffd98a; margin-top: 2px; }
 .perm-box.treaty { padding: 2px 0; }
