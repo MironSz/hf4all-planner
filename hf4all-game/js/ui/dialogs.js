@@ -1609,16 +1609,17 @@
     gameOver() {
       const g = G();
       const go = g.gameOver;
+      const m2 = S.hasModule(g, 'm2'); // Module 2: the dirtside hydration and the Bernal VP columns (2D2); the Bernal Figures and domes are in the token columns
       const rows = go.ranking.map((pi, rank) => {
         const s = go.scores[pi];
         const p = g.players[pi];
         return '<tr' + (rank === 0 ? ' class="winner"' : '') + '><td>' + (rank + 1) + '</td><td>' + UI.pname(p) + '</td><td>' + s.claims + '</td><td>' + s.factories + (s.mobile ? ' <span class="muted" data-tip="Mobile Factories off a Claim, the big cube included: token VP, no stock VP (1E2)">+' + s.mobile + ' mobile</span>' : '') + '</td><td>' + s.colonies + '</td><td>' + s.rocket +
-          '</td><td>' + s.stock + '</td><td>' + s.colonyBonus + '</td><td>' + s.glory + '</td><td>' + s.heroism + '</td><td><b>' + s.total + '</b></td><td>' + s.aquas + '</td></tr>';
+          '</td><td>' + s.stock + '</td><td>' + s.colonyBonus + '</td>' + (m2 ? '<td>' + (s.hydration || 0) + '</td><td>' + (s.bernal || 0) + '</td>' : '') + '<td>' + s.glory + '</td><td>' + s.heroism + '</td><td><b>' + s.total + '</b></td><td>' + s.aquas + '</td></tr>';
       }).join('');
       UI.modal({
         title: '🏆 Game over', wide: true,
         body: '<h3>' + esc(g.players[go.ranking[0]].name) + ' wins!</h3><table class="score"><tr><th>#</th><th>Player</th><th>Claims</th><th>Factories</th><th>Colonies</th><th>Rocket</th>' +
-          '<th>Stock</th><th>Colony bonus</th><th>Glory</th><th>Heroism</th><th>Total</th><th>Aquas (tiebreak)</th></tr>' + rows + '</table>',
+          '<th>Stock</th><th>Colony bonus</th>' + (m2 ? '<th data-tip="2B5: Home Bernal 6, other Anchored Bernals the Hydration of their Dirtside Sites">Dirtside 💧</th><th data-tip="Bernal abilities">Bernal VP</th>' : '') + '<th>Glory</th><th>Heroism</th><th>Total</th><th>Aquas (tiebreak)</th></tr>' + rows + '</table>',
         buttons: [{ label: 'Look at the board' }, { label: 'New game', kind: 'primary', onClick: c => { c(); HF.app.showSetup(); } }]
       });
     }

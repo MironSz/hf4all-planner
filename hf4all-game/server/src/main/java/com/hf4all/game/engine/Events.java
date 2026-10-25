@@ -330,7 +330,23 @@ public final class Events {
         b.tokens = b.claims + b.factories + b.colonies + b.rocket + mobile;
         int abilityVp = BernalAbilities.bonusVp(g, p); // 2B4: +2 VP per Dirtside, +1 per Colony dome
         if (abilityVp > 0) b.bernal = abilityVp;
-        b.total = b.tokens + b.stock + b.colonyBonus + b.glory + b.heroism + abilityVp;
+        int hydration = 0;
+        if (StateOps.hasModule(g, "m2")) { // 2D2: each Bernal Figure 1 token VP (M2a), each Colony dome on a Bernal 2 (M2b), the dirtside hydration (2B5)
+            int bt = 0;
+            for (String bk : BernalStack.KEYS) {
+                Stack bs = p.stacks.get(bk);
+                if (bs == null) continue;
+                bt += 1;
+                if (BernalStack.isAnchored(bs)) {
+                    bt += 2;
+                    if (BernalStack.isHomeOrbit(bs.node)) hydration += 6; // an Anchored Home Bernal: 6, never modified (2B5a)
+                    else for (BernalStack.Dirtside d : BernalStack.dirtsidesOf(g, pi, bk)) hydration += map().node(d.site()).water; // foreign Factories count too (2Ba)
+                }
+            }
+            if (bt > 0) { b.bernalTokens = bt; b.tokens += bt; }
+            if (hydration > 0) b.hydration = hydration;
+        }
+        b.total = b.tokens + b.stock + b.colonyBonus + b.glory + b.heroism + abilityVp + hydration;
         return b;
     }
 

@@ -18,6 +18,10 @@ public final class Score {
     public Integer elevator;
     /** Module 2 (2B4): VP from Bernal abilities (+2 per Dirtside of a promoted Climate Control / Tourism Bernal, +1 per Colony dome of the Cancer Lab); null when none. */
     public Integer bernal;
+    /** Module 2 (M2a, M2b): the token VP of the Bernals (already in {@code tokens}) - 1 per Bernal Figure in play, 2 per Colony dome on a Bernal; null when none. */
+    public Integer bernalTokens;
+    /** Module 2 (2B5, M2b): the dirtside hydration VP - an Anchored Home Bernal 6, any other Anchored Bernal the Hydration of all the Sites holding its Dirtside Factories; null when none. */
+    public Integer hydration;
     public int tokens;
     public int total;
 }

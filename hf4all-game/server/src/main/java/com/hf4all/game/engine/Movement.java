@@ -1188,6 +1188,7 @@ public final class Movement {
         m.landed = nm.landed;
         m.oberth = nm.oberth;
         m.belts = nm.belts;
+        m.assisted = nm.assisted;
         m.routes.add(new MoveState.RouteRef(opt.route.from, opt.route.to, opt.route.via));
         Stack r = p.stacks.get(ck);
         r.node = to;

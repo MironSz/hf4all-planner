@@ -582,9 +582,9 @@ nullable and stays null in a core game, so core games, saved files and the golde
 **Not implemented / hooks left**
 - **Futures** (1D): the Purple-Side `future` texts are display only - no stars, no Epic Hazard for a Future, no endgame Future checks; the 84-year game
   length of 1E1 is therefore not offered.
-- **Module 2** (Bernals, Labs, the GEO elevator, nanofacture), each with a marked hook: `Promotion.where` (the Lab, 1A5b), `FreighterStack.loadingPlace`
-  (a Bernal as a loading place, 1B3b), `MobileFactory.abandonBlock` (a Dirtside Factory cannot be abandoned, 1B6c), the GEO elevator beside
-  `data/rules.js` `elevators` (1B9e), Nanofacture (1A7), and `Operations.refuelCount` (isotope refuel at a Dirtside Factory).
+- **Module 2** is implemented apart from Module 0 and Futures - see **Module 2 - what is and is not in** below; the Modules 1+2 hooks still open are the GEO Space Elevator
+  (`BernalAbilities.buildsGeoElevator`, `data/rules.js` `elevators`, 1B9e), Nanofacture (1A7), isotope refuel at a Dirtside Factory (`Operations.refuelCount`), Freighter loading at an
+  Anchored Bernal (`FreighterStack.loadingPlace`, 1B3b), `MobileFactory.abandonBlock` (a Dirtside Factory cannot be abandoned, 1B6c) and anchoring at Luna with the isostandard (`BernalStack.lunaDirtside`).
 - Smaller interpretations: carried Mobile Factories are not rad-checked (lost with their carrier); an elevator never Claim-Jumps a foreign Claim (the
   Claim Jump free action stays separate); Module 0 is not played.
 **Module 1 cards** (`"module": "m1"`, decks `gw` and `freighter`, 7 cards each, ids `M1W156`-`M1W162` and
@@ -708,6 +708,20 @@ price of a Factory at an end counts double in the scoring (`Score.elevator`); an
 doubled stock price of elevator-connected Factories (`Score.elevator`, already inside `stock`); the Futures give nothing. The game ends when the last Seniority Disk goes
 (D2b): after 4 or 5 Sunspot Cycles in a Module 1 game exactly as in core (`Module1ScoringTest`).
 
+### Module 2 - what is and is not in
+
+**Implemented** (server `BernalStack`, `BernalAbilities`, `Colonists`, `Promotion`, `Events.score`; client in the dock, playmat, board and dialogs): the Bernal deck and the Colonist queue (2A2), Bernal
+Stacks, Figures, boost, Fuel Strip and movement (2B1, 2B2), Home Orbits, Anchoring, Dirtsides and Unanchoring (2A5, 2B, 2B6), the Home Bernal as the Bank with its privilege unlock, profit and double-cost
+boost (2B3), Dirtside Ascent, refuel / ET production / dirt refuel at Dirtsides (2A7), Bernals building Bernals (2A7c), Colonists: limit, exomigration, emancipation, Homesteading, Murder/Suicide, ET
+production of Robots, the four professions and the 18 promoted abilities that hook into the rules (2A4, 2A6, 2C), Bernal promotion and the Lab (2A3), the ten Bernal abilities (2B4) and Module 2
+scoring (2D2: Bernal Figures 1 VP, domes on Bernals 2 VP, dirtside hydration, Bernal VP; D2b's 48 / 60 years). Scripted games: `Module2IntegrationTest` (through `Rpc.call`) and `Module2ScoringTest`.
+
+**Not implemented:** Module 0 (delegates, the Political Assembly, ideologies; the Diplomatic Bernal's ability and the Colonists' ideology are display only) and Futures (the Purple-Side star texts);
+the Colonists' air-eater and no-aerobrake icons beyond the rules code that reads them; interpretations are recorded in the section texts below (e.g. the Bank keeps `Player.aquas` and the `leo` stack in LEO,
+Climate Control's 1st Player swaps `GameState.firstPlayer` at once, belt-skip is chosen when a move is prepared).
+
+**Modules 1+2 hooks still open:** the GEO Space Elevator (anchoring the GEO Elevator Bernal in GEO only logs the hook), Nanofacture, isotope refuel at a Dirtside Factory (1C1), Freighter loading at Anchored Bernals
+(`FreighterStack.loadingPlace`), a Dirtside Factory that cannot be abandoned (`MobileFactory.abandonBlock`), and anchoring at Luna when a Luna Site is the isostandard (`BernalStack.lunaDirtside`).
 ### Module 2 - Colonization: the cards
 
 (In progress: the cards and the card rules; Bernal Stacks, Colonists in play and Dirtsides follow.) `data/cards.js` has the deck `bernal` (10 Bernals: White-Side

@@ -390,24 +390,66 @@ class BernalAbilitiesTest {
     void theLofstromAndGeoLabsTreatLanderBurnsAsNormalBurnSpaces() {
         GameState g = game(List.of("m2"));
         Player p = cur(g);
-        String site = "35"; // Venus Aerostat: an Atmospheric Site under lander burns
+        String site = "35"; // Venus Aerostat: an Atmospheric Site under lander burns 1484, 1483, 1482 (the ascent ends at Low Venus Orbit 1481)
         factory(g, site, p.idx);
         Stack r = Stack.at(site);
         r.cards.add(card(g, MOTH, "w"));
         p.stacks.rocket = r;
         StateOps.syncRocketDry(p);
-        FuelTrack.addFuel(r.fuel, 6, "water");
+        FuelTrack.addFuel(r.fuel, 10, "water");
+        // Without the ability factory-assist cannot enter a lander burn at all (H6c).
         assertFalse(BernalAbilities.has(g, p, "landerNormal"));
         Movement.start(g, 0, false, null);
-        var plain = Movement.options(g).stream().filter(o -> o.to.equals("1484")).findFirst();
-        String reasonPlain = plain.map(o -> o.legal ? "" : o.reason).orElse("none");
+        var plain = Movement.options(g).stream().filter(o -> o.to.equals("1484")).findFirst().orElseThrow();
+        assertFalse(plain.legal);
+        assertTrue(plain.reason.contains("rocketplane"), "an Atmospheric Site: only the acetylene rocketplane may enter one lander burn: " + plain.reason);
         Movement.cancel(g);
-        anch(g, p, "kalpana", LOFSTROM, "p", CYCLER);
+        // A promoted Lofstrom Loop (or GEO Elevator) Lab: the factory-assisted liftoff goes up through the lander burns as normal Burn Spaces.
+        Stack lab = anch(g, p, "kalpana", LOFSTROM, "p", CYCLER);
         assertTrue(BernalAbilities.has(g, p, "landerNormal"));
         Movement.start(g, 0, false, null);
-        var lab = Movement.options(g).stream().filter(o -> o.to.equals("1484")).findFirst().orElseThrow();
-        assertFalse(lab.reason != null && lab.reason.contains("factory-assist cannot enter a lander burn"), "the liftoff restriction is lifted: " + lab.reason);
-        assertTrue(reasonPlain.isEmpty() || !reasonPlain.equals(lab.reason) || lab.legal);
+        int net = g.move.net;
+        var first = Movement.options(g).stream().filter(o -> o.to.equals("1484")).findFirst().orElseThrow();
+        assertTrue(first.legal, "the liftoff may enter the lander burn: " + first.reason);
+        assertTrue(first.flags.stream().anyMatch(f -> f.contains("Factory-assisted liftoff")), first.flags.toString());
+        assertTrue(first.flags.stream().noneMatch(f -> f.contains("Lander burn (no bonus burns")), "paid as a normal Burn Space: " + first.flags);
+        assertTrue(Boolean.TRUE.equals(first.cantStop), "but it cannot be halted in");
+        Movement.step(g, "1484", new Movement.StepChoices());
+        assertTrue(Boolean.TRUE.equals(g.move.assisted));
+        String at = "1484";
+        for (String next : List.of("1483", "1482", "1481")) {
+            var o = Movement.options(g).stream().filter(x -> x.to.equals(next)).findFirst();
+            if (o.isEmpty() || !o.get().legal) break;
+            Movement.step(g, next, new Movement.StepChoices());
+            at = next;
+        }
+        assertTrue(at.equals("1482") || at.equals("1481"), "went on through the lander burns: " + at);
+        assertEquals(Math.min(net, g.move.burnsUsed), g.move.burnsUsed, "each lander burn used one normal burn of the net thrust " + net);
+        assertTrue(g.move.burnsUsed >= 3, "three burns up: " + g.move.burnsUsed);
+        assertEquals("1481", at, "the ascent ends in Low Venus Orbit, the first Space that can be stopped in");
+        assertTrue(Movement.canEnd(g).ok);
+        Movement.end(g);
+        assertEquals("1481", p.stacks.rocket.node);
+    }
+    @Test
+    void aFactoryAssistedLandingMayFollowALanderBurnWithTheLofstromOrGeoLab() {
+        GameState g = game(List.of("m2"));
+        Player p = cur(g);
+        factory(g, "35", p.idx);
+        Stack r = Stack.at("1481"); // Low Venus Orbit, above the lander burns
+        r.cards.add(card(g, MOTH, "w"));
+        p.stacks.rocket = r;
+        StateOps.syncRocketDry(p);
+        FuelTrack.addFuel(r.fuel, 10, "water");
+        anch(g, p, "kalpana", GEOELEV, "p", CYCLER);
+        assertTrue(BernalAbilities.has(g, p, "landerNormal"));
+        Movement.start(g, 0, false, null);
+        for (String next : List.of("1482", "1483", "1484")) Movement.step(g, next, new Movement.StepChoices());
+        var land = Movement.options(g).stream().filter(o -> o.to.equals("35")).findFirst().orElseThrow();
+        assertTrue(land.legal, "a landing at the Factory after the lander burns: " + land.reason);
+        assertTrue(Boolean.TRUE.equals(land.factoryLanding), land.flags.toString());
+        Movement.step(g, "35", new Movement.StepChoices());
+        assertEquals("35", p.stacks.rocket == null ? "35" : p.stacks.rocket.node);
     }
 
     @Test
