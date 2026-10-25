@@ -92,6 +92,14 @@ public final class ViewModel {
     public List<Elevators.Opt> epicOptions;
     /** Module 1 (1B9c): the built Space Elevators, who owns a Factory at an end and whether the current player may cross one unasked; null in a core game. */
     public List<Elevators.Info> elevators;
+    /** Module 2 (2A5): the current player's Bernal Stacks that could anchor, or why not; null in a core / Module 1 game. */
+    public List<BernalStack.AnchorOpt> anchorOptions;
+    /** Module 2 (2A7f): stacks on a Dirtside Site that could ascend to their Bernal. */
+    public List<BernalStack.AscentOpt> ascentOptions;
+    /** Module 2 (2B): every Dirtside Factory of every Anchored Bernal (the map highlights them). */
+    public List<BernalStack.Dirtside> dirtsides;
+    /** Module 2 (2B3): the key of the current player's Home Bernal, or null. */
+    public String homeBernal;
     public List<Operations.DeliveryOpt> deliveryOptions;
     /** A solitaire game (Appendix V4c): what researching each patent deck takes and costs; null with 2+ players. */
     public Map<String, Operations.ResearchOffer> research;
@@ -180,6 +188,13 @@ public final class ViewModel {
             v.epicOptions = Elevators.options(g);
             v.elevators = Elevators.built(g, p);
         }
+        if (StateOps.hasModule(g, "m2")) {
+            v.anchorOptions = new ArrayList<>();
+            for (String bk : BernalStack.KEYS) if (p.stacks.get(bk) != null) v.anchorOptions.add(BernalStack.anchorOpt(g, p, bk, false));
+            v.ascentOptions = BernalStack.ascentOptions(g, p);
+            v.dirtsides = BernalStack.dirtsides(g);
+            v.homeBernal = BernalStack.homeKey(p);
+        }
         v.deliveryOptions = Operations.deliveryOptions(g);
         if (Operations.solitaire(g)) {
             v.research = new java.util.LinkedHashMap<>();
@@ -188,7 +203,8 @@ public final class ViewModel {
         v.dirtRefuel = Actions.dirtRefuelInfo(g);
         v.murderOptions = Actions.murderOptions(g);
         // I3b: Black-Side cards in any of the player's stacks in the Bank (LEO), keyed "stack:index".
-        for (String k : StateOps.ownStackKeysAt(p, map.leo)) {
+        for (String k : StateOps.STACKS) {
+            if (p.stacks.get(k) == null || !StateOps.atBank(p, StateOps.stackNode(p, k))) continue;
             List<CardInst> cards = p.stacks.get(k).cards;
             for (int i = 0; i < cards.size(); i++) {
                 Integer price = Operations.blackSalePrice(g, cards.get(i));
@@ -228,6 +244,10 @@ public final class ViewModel {
         if (hasAbility(p, "mineRevival")) op("mineRevival", !mineRevivalOptions.isEmpty(), "Needs an Operational Termite Nest on a Busted Site of Size 2+.", busy);
         // Promotion (1A5) exists only in a Module 1 game.
         if (StateOps.hasModule(g, "m1")) op("epicHazard", !epicOptions.isEmpty(), "Needs a Factory at one end of a Space Elevator's two Spaces and your cube (Factory, Freighter or Mobile Factory) at the other (1A6, 1B9).", busy);
+        if (StateOps.hasModule(g, "m2")) {
+            op("anchor", anchorOptions.stream().anyMatch(o -> o.ok), "Needs an Operational Bernal in a Home Orbit, or Adjacent to a Factory that is not a Dirtside already (2A5).", busy);
+            op("dirtsideAscent", !ascentOptions.isEmpty(), "Needs a stack of yours on a Dirtside Site of your Anchored Bernal (2A7f).", busy);
+        }
         if (StateOps.hasModule(g, "m1")) op("promote", !promoteOptions.isEmpty(), "Needs a Freighter or GW thruster on its Black-Side at a matching promotion Colony (1A5).", busy);
     }
 
@@ -267,6 +287,15 @@ public final class ViewModel {
         for (String k : StateOps.STACKS) {
             Stack s = p.stacks.get(k);
             if (s != null && s.glitch) free.put("glitchRepair:" + k, new Avail(true, null));
+        }
+        if (StateOps.hasModule(g, "m2")) {
+            for (String bk : BernalStack.KEYS) {
+                Stack bs = p.stacks.get(bk);
+                if (BernalStack.isAnchored(bs)) free.put("unanchor:" + bk, new Avail(true, null));
+            }
+            boolean hasB = p.hand.stream().anyMatch(id -> "bernal".equals(GameData.get().cards.deckOf(id)));
+            String why = !BernalStack.hasHome(p) ? "Needs an Anchored Home Bernal (2A7c)." : !hasB ? "No Bernal card in your Hand." : p.aquas < BernalStack.BUILD_COST ? "Costs " + BernalStack.BUILD_COST + " Aquas." : BernalStack.freeFigures(p).isEmpty() ? "Both Bernal Figures are on the map." : null;
+            free.put("buildBernal", new Avail(why == null, why));
         }
         if (hasAbility(p, "jellybots")) {
             boolean jb = g.move == null && g.pending == null && industrializeOptions.stream().anyMatch(o -> Boolean.TRUE.equals(o.free));

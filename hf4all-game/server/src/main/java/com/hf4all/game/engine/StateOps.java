@@ -106,7 +106,7 @@ public final class StateOps {
             p.faction = side.faction;
             p.privilege = side.privilege;
             p.clout = side.clout;
-            p.aquas = 6 + ("secretaryGeneral".equals(side.privilege) ? 2 : 0);
+            p.aquas = 6 + ("secretaryGeneral".equals(side.privilege) && !hasModule(g, "m2") ? 2 : 0); // Module 2: paid when the Home Bernal is first anchored (2B3b)
             p.stacks.leo.cards.add(CardInst.crew(pc.crew(), pc.face(), i + 1));
             g.players.add(p);
         }
@@ -131,6 +131,11 @@ public final class StateOps {
         g.turn = Turn.fresh();
         g.turnNo++;
         if (g.tradeLocks != null) g.tradeLocks.removeIf(l -> l.owner == pi);
+        Player bp = g.players.get(pi);
+        if (hasModule(g, "m2") && BernalStack.hasHome(bp)) { // 2B3d: profits of the Home Bernal
+            bp.aquas += 1;
+            Dice.log(g, bp.name + " collects 1 Aqua in profits from the Home Bernal (2B3d).", pi, null);
+        }
     }
 
     /** The stack key of the Rocket, the default Spacecraft that moves (1A3). */
@@ -176,7 +181,30 @@ public final class StateOps {
     }
 
     public static boolean privilegeActive(GameState g, Player p, String key) {
-        return g.anarchy ? key.equals("felonious") : key.equals(p.privilege);
+        if (g.anarchy) return key.equals("felonious");
+        // Module 2 (2A7a, 2B3b): the privilege listed on the Crew is locked until the player has a Home Bernal anchored.
+        if (hasModule(g, "m2") && !BernalStack.hasHome(p)) return false;
+        return key.equals(p.privilege);
+    }
+
+    /**
+     * The Space of the player's Bank (2B3a): their Home Bernal's Space while one is anchored, else LEO. The Aquas and the Crew live in
+     * the Bank; the "leo" stack itself stays in LEO (boosting to LEO still puts cards there).
+     */
+    public static String bankNode(Player p) {
+        String h = BernalStack.homeNode(p);
+        return h != null ? h : map().leo;
+    }
+
+    /** The stack the player's Crew returns to when decommissioned (E7c): the Home Bernal Stack while one is anchored, else the LEO stack (2B3a). */
+    public static Stack bankStack(Player p) {
+        String h = BernalStack.homeKey(p);
+        return h != null ? p.stacks.get(h) : p.stacks.leo;
+    }
+
+    /** Can an action or Operation that works "in LEO" be done at {@code node}: LEO itself, or (LEO bypassed, 2B3g) the Home Bernal's Space. */
+    public static boolean atBank(Player p, String node) {
+        return node != null && (node.equals(map().leo) || node.equals(BernalStack.homeNode(p)));
     }
 
     public static String stackNode(Player p, String key) {
@@ -239,7 +267,8 @@ public final class StateOps {
     /** {@link #syncRocketDry} for the Spacecraft on stack {@code key} (the moving craft, 1A3). */
     public static void syncDry(Player p, String key) {
         Stack r = p.stacks.get(key);
-        if (r == null || key.equals(FreighterStack.KEY) || MobileFactory.isEntryKey(key)) return; // a Freighter Stack and a Mobile Factory have no Fuel Strip (1B3)
+        if (r == null || key.equals(FreighterStack.KEY) || MobileFactory.isEntryKey(key)) return;
+        if (BernalStack.isAnchored(r)) { r.fuel = null; return; } // an Anchored Bernal has no Fuel Strip (2A5) // a Freighter Stack and a Mobile Factory have no Fuel Strip (1B3)
         int dry = Math.max(1, cargoMass(p, key));
         if (r.fuel == null) r.fuel = FuelTrack.create(dry);
         else if (dry != r.fuel.dry) FuelTrack.setDry(r.fuel, dry, "red");
@@ -281,6 +310,7 @@ public final class StateOps {
         FreighterStack.dissolve(g, p); // 1B2: no Freighter card, no Freighter Stack
         BernalStack.dissolve(g, p);    // 2B1: no Bernal card, no Bernal Stack
         MobileFactory.afterCleanup(g, p); // 1B7a: a decommissioned promoted Freighter
+        if (hasModule(g, "m2")) BernalStack.checkDirtsides(g); // 2B6f: a Bernal that lost all its Dirtsides is unanchored
     }
 
     /** The player controlling a Crew card (a Crew in an opponent's stack stays its owner's, N3d). */
@@ -295,6 +325,7 @@ public final class StateOps {
         for (int pi = 0; pi < g.players.size(); pi++) {
             Player p = g.players.get(pi);
             if (nodeId.equals(map().leo)) set.add(pi);
+            if (BernalStack.anchoredAt(p, nodeId)) set.add(pi); // an Anchored Bernal is a Human colony (2B)
             for (String k : STACKS) {
                 if (p.stacks.get(k) == null || !nodeId.equals(stackNode(p, k))) continue;
                 for (CardInst c : p.stacks.get(k).cards) if (c.crew != null) set.add(crewOwner(g, c, pi));

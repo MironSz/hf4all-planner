@@ -118,6 +118,16 @@
       '<ellipse cx="0" cy="0" rx="24" ry="6" fill="none" stroke="#111" stroke-width="2.5"/></g>';
   };
 
+  /** The Colony dome on an Anchored Bernal (Module 2, 2A5): a translucent half sphere on top of the figure; a Home Bernal's is gold-rimmed. */
+  UI.domeInner = function (home) {
+    return '<g class="bernal-dome' + (home ? ' home' : '') + '"><path d="M-34,2 A34,34 0 0 1 34,2 Z" /><path class="hl" d="M-24,-8 A26,26 0 0 1 -6,-26" fill="none"/></g>';
+  };
+
+  /** The dome as a small inline <svg>. */
+  UI.domeSvg = function (home) {
+    return '<svg class="bernal-svg" viewBox="-38 -38 76 44" height="16" width="28" aria-hidden="true">' + UI.domeInner(home) + '</svg>';
+  };
+
   /** A Bernal Figure as a small inline <svg> of the given pixel height. */
   UI.bernal = function (key, col, px) {
     return '<svg class="bernal-svg" viewBox="-34 -34 68 68" height="' + (px || 28) + '" width="' + (px || 28) + '" aria-hidden="true">' + UI.bernalInner(key, col) + '</svg>';

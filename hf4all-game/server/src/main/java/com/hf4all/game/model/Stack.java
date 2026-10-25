@@ -24,6 +24,11 @@ public class Stack {
     public Integer cubes;
     public Fuel fuel;
     public boolean glitch;
+    /**
+     * Module 2 (2A5): set on a Bernal Stack that is Anchored - a Colony dome stands on its figure. The value is the anchoring sequence
+     * number (from {@code GameState.uid}), which orders who got a Factory as a Dirtside first (2Ba). Null when not anchored, always in a core game.
+     */
+    public Integer anchored;
     /** Engines built for this stack as a Rocket (null when none); they travel with the stack. */
     public List<Engine> engines;
 

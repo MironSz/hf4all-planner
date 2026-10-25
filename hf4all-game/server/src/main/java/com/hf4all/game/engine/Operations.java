@@ -91,7 +91,9 @@ public final class Operations {
             target = k;
             Dice.log(g, p.name + " creates " + STACK_NAME.get(k) + " at " + map().name(node) + ".");
         }
-        check(StateOps.STACKS.contains(target) && p.stacks.get(target) != null && node.equals(StateOps.stackNode(p, target)), "Target stack is not here.");
+        // 2A7d: a factory refuel at a Dirtside may put all the FTs into the Bernal Stack it serves.
+        boolean toBernal = BernalStack.isKey(target) && BernalStack.isDirtsideOf(g, p.idx, target, node);
+        check(StateOps.STACKS.contains(target) && p.stacks.get(target) != null && (toBernal || node.equals(StateOps.stackNode(p, target))), "Target stack is not here.");
         if (target.equals(FreighterStack.KEY)) FreighterStack.checkLoad(p.stacks.freighter, List.of(), isotope ? 0 : n, isotope ? n : 0); // 1B3a
         if (isotope) StateOps.addIsoFts(p, target, n);
         else StateOps.addFts(p, target, n);
@@ -334,7 +336,7 @@ public final class Operations {
         requireOp(g);
         Player p = me(g);
         Stack s = StateOps.STACKS.contains(key) ? p.stacks.get(key) : null;
-        check(s != null && map().leo.equals(StateOps.stackNode(p, key)), "Only cards in your Bank (your stacks in LEO) can be sold (I3b).");
+        check(s != null && StateOps.atBank(p, StateOps.stackNode(p, key)), "Only cards in your Bank (your stacks in LEO) can be sold (I3b).");
         check(idx >= 0 && idx < s.cards.size(), "No such card.");
         CardInst c = s.cards.get(idx);
         check(!Promotion.isPromoted(c), "A promoted (Purple-Side) card cannot be sold on the Free Market (1A5d).");
@@ -383,11 +385,23 @@ public final class Operations {
      * "kalpana"/"stanford", default the first free one); the generators, reactors and radiators boosted in the same batch join it as its
      * supports. With both Figures already on the map the Bernal card goes to the LEO stack as Cargo.
      */
-    public static void boost(GameState g, List<BoostItem> items, String figure) {
+    public static void boost(GameState g, List<BoostItem> items, String figure) { boost(g, items, figure, false); }
+
+    /**
+     * {@link #boost(GameState, List, String)}; with {@code toHome} (2B3e) the cards go straight to the player's Home Bernal Stack instead of LEO
+     * at double the boost cost, needing no Fuel and no Belt Roll. A Bernal card is boosted to LEO, never to the Home Bernal (it forms its own
+     * stack, or is built at the Home Bernal for 10 Aquas, 2A7c).
+     */
+    public static void boost(GameState g, List<BoostItem> items, String figure, boolean toHome) {
         requireOp(g);
         Player p = me(g);
         check(items != null && !items.isEmpty(), "Select Hand cards to boost.");
-        int cost = boostCost(g, items);
+        String homeKey = toHome ? BernalStack.homeKey(p) : null;
+        check(!toHome || homeKey != null, "You have no Home Bernal to boost to (2B3e).");
+        if (toHome) for (BoostItem it : items) check(it.handIdx >= 0 && it.handIdx < p.hand.size() && !"bernal".equals(cards().deckOf(p.hand.get(it.handIdx))),
+                "A Bernal card is boosted to LEO, or constructed at the Home Bernal for " + BernalStack.BUILD_COST + " Aquas (2A7c).");
+        Stack dest = toHome ? p.stacks.get(homeKey) : p.stacks.leo;
+        int cost = boostCost(g, items) * (toHome ? BernalStack.HOME_BOOST_FACTOR : 1);
         check(p.aquas >= cost, "Boosting costs " + cost + " Aquas; you have " + p.aquas + ".");
         p.aquas -= cost;
         List<String> names = new ArrayList<>();
@@ -408,11 +422,12 @@ public final class Operations {
             String deck = cards().deckOf(id);
             if ("radiator".equals(deck)) inst.orient = "light".equals(it.orient) ? "light" : "heavy";
             boolean joins = bs != null && ("bernal".equals(deck) || "generator".equals(deck) || "reactor".equals(deck) || "radiator".equals(deck));
-            (joins ? bs : p.stacks.leo).cards.add(inst);
+            (joins ? bs : dest).cards.add(inst);
             names.add(cards().def(id).front().name);
         }
         if (bs != null) StateOps.syncFuelDry(p, fig);
-        Dice.log(g, p.name + " boosts " + String.join(", ", names) + " to LEO for " + cost + " Aquas.");
+        if (toHome) StateOps.syncFuelDry(p, homeKey);
+        Dice.log(g, p.name + " boosts " + String.join(", ", names) + (toHome ? " to the Home Bernal" : " to LEO") + " for " + cost + " Aquas" + (toHome ? " (double cost, 2B3e)" : "") + ".");
         for (Player o : g.players) {
             if (StateOps.privilegeActive(g, o, "launchFees")) {
                 o.aquas += 1;
@@ -1080,18 +1095,30 @@ public final class Operations {
         check(opt.cards.stream().anyMatch(x -> x.i == handIdx), "That card does not match the Factory's spectral type (I8a).");
         if (opt.owner != null) useOpponentFactory(g, p, opt.owner, opt.node, opt.hijack, use, "ET production");
         String id = p.hand.get(handIdx);
+        boolean viaBernal = false;
         if (FreighterStack.KEY.equals(target) && p.stacks.freighter == null) {
             // 1Ba / I8: a produced Freighter card may start a new Freighter Stack at the Factory.
             check("freighter".equals(cards().deckOf(id)), "Only your Freighter card can start a Freighter Stack (1B2).");
             p.stacks.freighter = Stack.at(node);
             Dice.log(g, p.name + " creates a new Freighter Stack at " + map().name(node) + ".");
+        } else if (target != null && target.startsWith("new:")) {
+            // 2A7e: an ET production at a Dirtside Factory may put the product in a new Outpost at the Bernal Stack.
+            String bk = target.substring(4);
+            check(BernalStack.isKey(bk) && BernalStack.isDirtsideOf(g, p.idx, bk, node), "That Factory is not a Dirtside of your Bernal.");
+            String k = freeOutpostKey(p);
+            check(k != null, "Both Outposts are in use: pick an existing stack.");
+            p.stacks.set(k, Stack.at(p.stacks.get(bk).node));
+            target = k;
+            viaBernal = true;
         } else if (target == null || target.isEmpty() || target.equals("new")) {
             String k = freeOutpostKey(p);
             check(k != null, "Both Outposts are in use: pick an existing stack at the Factory.");
             p.stacks.set(k, Stack.at(node));
             target = k;
         }
-        check(StateOps.STACKS.contains(target) && p.stacks.get(target) != null && node.equals(StateOps.stackNode(p, target)), "Target stack is not at the Factory.");
+        // 2A7e: or into the Bernal Stack itself.
+        if (target != null && BernalStack.isKey(target) && BernalStack.isDirtsideOf(g, p.idx, target, node)) viaBernal = true;
+        check(StateOps.STACKS.contains(target) && p.stacks.get(target) != null && (viaBernal || node.equals(StateOps.stackNode(p, target))), "Target stack is not at the Factory.");
         p.hand.remove(handIdx);
         CardInst inst = CardInst.patent(id, "b", newUid(g));
         if ("radiator".equals(cards().deckOf(id))) inst.orient = "light".equals(orient) ? "light" : "heavy";

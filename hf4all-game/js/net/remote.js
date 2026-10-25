@@ -24,7 +24,7 @@
 
   HF.actions = Object.assign(cmds('actions', ['transfer', 'loadFuel', 'ftToFuel', 'fuelToFt', 'jettisonFuel', 'jettisonFts',
     'voluntaryDecommission', 'radiatorToLight', 'phileasFogg', 'dirtRefuel', 'mooncable', 'swapRocket', 'swapStacks', 'buildColony', 'claimJump',
-    'loadGlory', 'glitchRepair', 'murder', 'discardHand', 'discardFactory', 'discardClaim',
+    'loadGlory', 'glitchRepair', 'murder', 'discardHand', 'discardFactory', 'discardClaim', 'unanchor', 'buildBernal',
     'swapBigCube', 'loadCube', 'unloadCube', 'elevatorTransfer', 'elevatorCube']), {  // Module 1: the big cube swap (1B8), Mobile Factories as Cargo (1B6a), Space Elevators (1B9c)
     /** Module 1 (1B9c): the built Space Elevators - { id, name, a, b, holders, mine } - from the server's view. */
     elevators: () => V().elevators || [],
@@ -34,7 +34,13 @@
   });
 
   HF.ops = Object.assign(cmds('ops', ['income', 'startAuction', 'resolveAuction', 'sellHand', 'sellBlack', 'boost', 'refuel',
-    'prospect', 'industrialize', 'etProduce', 'deliver', 'mineRevival', 'promote', 'epicHazard', 'research']), {
+    'prospect', 'industrialize', 'etProduce', 'deliver', 'mineRevival', 'promote', 'epicHazard', 'research', 'anchor', 'dirtsideAscent']), {
+    /** Module 2 (2A5): the current player's Bernal Stacks with whether each can anchor now - { key, node, place, ok, reason, home, decommission, dirtsides: [{ site, name, water, owner }] }. */
+    anchorOptions: () => V().anchorOptions || [],
+    /** Module 2 (2A7f): stacks on a Dirtside Site that could ascend - { bernal, site, place, stack, cards, fts }. */
+    ascentOptions: () => V().ascentOptions || [],
+    /** Module 2 (2B): every Dirtside Factory of every Anchored Bernal - { site, pi, key }. */
+    dirtsides: () => V().dirtsides || [],
     /** Solitaire research: what researching `deck` takes ({ deck, cards, cost }), or null with 2+ players. */
     researchOffer: deck => (V().research || {})[deck] || null,
     /** Module 1 (1A6, 1B9): the Space Elevators the current player could build now - { elevator, name, a, b, units: [{ key, node, label }] }. */
@@ -61,7 +67,7 @@
       return null;
     },
     /** Boost cost is the printed Mass (light radiators: light Mass) - card data, no rule. */
-    boostCost: (G, items) => HF.sum(items, it => {
+    boostCost: (G, items, home) => (home ? 2 : 1) * HF.sum(items, it => { // a boost to the Home Bernal costs double (2B3e)
       const s = HF.cards.sideStats(G.players[G.current].hand[it.handIdx], 'w');
       return s.deck === 'radiator' && it.orient === 'light' ? s.light.mass : s.mass;
     }),

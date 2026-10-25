@@ -174,7 +174,7 @@ public final class Events {
         int most = -1;
         for (String k : List.of("rocket", "out1", "out2", FreighterStack.KEY, BernalStack.KALPANA, BernalStack.STANFORD)) { // the Freighter Stack is a stack like the others (1B)
             Stack s = p.stacks.get(k);
-            if (s == null || s.glitch || !StateOps.humansAt(g, StateOps.stackNode(p, k)).isEmpty()) continue;
+            if (s == null || s.glitch || !StateOps.humansAt(g, StateOps.stackNode(p, k)).isEmpty() || BernalStack.isAnchored(s)) continue; // an Anchored Bernal is Human: immune to glitches (2B3f)
             if (s.cards.size() > most) { most = s.cards.size(); best.clear(); }
             if (s.cards.size() == most) best.add(k);
         }
@@ -263,6 +263,7 @@ public final class Events {
                 GameMap.Node N = map().node(node);
                 // K2d shielding: Van Allen (LEO and the cycler Space), Bunker (Sites), magnetic field (planetary belts).
                 if (node.equals(map().leo) || node.equals(rules().cycler) || N.t.equals("site") || map().isPlanetBelt(node)) continue;
+                if (BernalStack.anchoredAt(p, node)) continue; // 2B3f: cards Colocated with an Anchored Bernal are immune to solar flares
                 int eff = sev + rules().zone(N.z).flare();
                 // An Ability works only while its card is Operational (J2e): a sail in the Neptune zone is not immune.
                 Cards.Analysis an = Cards.analyze(s.cards, N.z);

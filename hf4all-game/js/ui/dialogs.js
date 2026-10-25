@@ -844,16 +844,20 @@
               '<span class="mc-mass">' + s.mass + '</span> <b>' + esc(s.name) + '</b> <span class="muted">' + HF.cards.DECK_INFO[s.deck].name + (noEt ? ' · ET production only' : '') + '</span>' +
               (s.deck === 'bernal' ? D.bernalFigureSelect(p, i) : '') +
               (s.deck === 'radiator' ? ' <select class="b-o" data-i="' + i + '"><option value="heavy">heavy (' + s.mass + 'M, ❄' + s.therms + ')</option><option value="light">light (' + s.light.mass + 'M, ❄' + s.light.therms + ')</option></select>' : '') + '</label>';
-          }).join('') + '</div><p class="boost-total"></p>',
+          }).join('') + '</div>' +
+          (S.homeKey(p) ? '<label class="chk"><input type="checkbox" class="b-home"> Deliver to my <b>Home Bernal</b> instead of LEO: <b>double cost</b>, no Fuel and no Belt Roll (2B3e). Not for a Bernal card.</label>' : '') +
+          '<p class="boost-total"></p>',
         buttons: [{ label: 'Cancel' }, { label: 'Boost', kind: 'primary', id: 'boost-go', onClick: (c, w) => {
           const items = D.boostItems(w);
           const fig = D.boostFigure(w);
-          c(); act(g2 => (fig ? O.boost(g2, items, fig) : O.boost(g2, items)));
+          const home = !!(sel(w, '.b-home') && sel(w, '.b-home').checked);
+          c(); act(g2 => (home ? O.boost(g2, items, fig, true) : fig ? O.boost(g2, items, fig) : O.boost(g2, items)));
         } }],
         onMount(root) {
           const upd = () => {
             const items = D.boostItems(root);
-            const cost = items.length ? O.boostCost(G(), items) : 0;
+            const home = !!(sel(root, '.b-home') && sel(root, '.b-home').checked);
+            const cost = items.length ? O.boostCost(G(), items, home) : 0;
             sel(root, '.boost-total').innerHTML = 'Total cost: <b>' + cost + '</b> Aquas' + (cost > p.aquas ? ' <span class="bad">(not enough)</span>' : '');
             const btn = root.parentElement.querySelector('#boost-go');
             if (btn) btn.disabled = !items.length || cost > p.aquas;
@@ -889,11 +893,17 @@
      * card (ET production): a Freighter card may start a new Freighter Stack at the Factory (Module 1, 1Ba / I8),
      * offered first.
      */
-    targetSelect(p, node, cls, cid) {
+    targetSelect(p, node, cls, cid, et) {
       const own = S.ownStackKeysAt(p, node);
       const opts = own.map(k => '<option value="' + k + '">' + (k === 'freighter' ? 'Freighter Stack' : S.STACK_NAME[k]) + '</option>');
       if (cid && !p.stacks.freighter && HF.cards.deckOf(cid) === 'freighter') opts.unshift('<option value="freighter">new Freighter Stack here (big cube, Load-limit from the card)</option>');
       if (!p.stacks.out1 || !p.stacks.out2) opts.push('<option value="new">new Outpost here</option>');
+      // Module 2 (2A7d, 2A7e): at a Dirtside Factory the FTs / the product may appear at the Bernal Stack (or, for a product, in a new Outpost there).
+      for (const d of O.dirtsides()) {
+        if (d.pi !== p.idx || d.site !== node || !p.stacks[d.key]) continue;
+        opts.push('<option value="' + d.key + '">' + S.STACK_NAME[d.key] + ' (Dirtside: at the Bernal)</option>');
+        if (et && (!p.stacks.out1 || !p.stacks.out2)) opts.push('<option value="new:' + d.key + '">new Outpost at the ' + S.STACK_NAME[d.key] + '</option>');
+      }
       return '<select class="' + cls + '">' + opts.join('') + '</select>';
     },
 
@@ -1064,6 +1074,128 @@
       });
     },
 
+    /* ================= Module 2: Anchoring, Dirtsides, the Home Bernal ================= */
+
+    /** The Bernal card of a Bernal Stack (for names in the dialogs). */
+    bernalCard(p, key) { return p.stacks[key].cards.find(c => !c.crew && HF.cards.deckOf(c.id) === 'bernal'); },
+
+    /**
+     * ANCHOR (Module 2, 2A5): an Operational Bernal becomes a Colony: its support chains and radiators are decommissioned (to the Hand), a
+     * dome goes on it. In a Home Orbit it is the Home Bernal (Bank, faction privilege, profits, boost-to-Home, the Crew moves in); next to
+     * Factories those Factories become its Dirtsides (hydration shown). Anchoring is a Glitch Trigger and brings a Colonist (later part).
+     */
+    op_anchor() {
+      const g = G();
+      const p = me();
+      const opts = O.anchorOptions();
+      const V = HF.app.V || {};
+      const own = (V.powersat || [])[p.idx];
+      const others = g.players.filter(q => q.idx !== p.idx && (V.powersat || [])[q.idx]);
+      const first = opts.findIndex(o => o.ok);
+      const row = (o, i) => {
+        const card = D.bernalCard(p, o.key);
+        const name = card ? HF.cards.stats(card).name : S.STACK_NAME[o.key];
+        let h = '<label class="opt-row' + (o.ok ? '' : ' off') + '"><input type="radio" name="anc" value="' + i + '" ' + (i === first ? 'checked' : '') + (o.ok ? '' : ' disabled') + '> ' +
+          UI.bernal(o.key, S.color(p), 22) + ' <b>' + esc(name) + '</b> <span class="muted">(' + S.STACK_NAME[o.key] + ')</span> at <b>' + esc(o.place) + '</b>';
+        if (!o.ok) return h + '<div class="why">✖ ' + esc(o.reason) + '</div></label>';
+        h += '<div class="small">' + (o.home ? '<b class="good">Home Orbit: it becomes your Home Bernal</b> - your Bank (Aquas and Crew move there), your faction privilege unlocks, +1 Aqua profit at the start of every Turn, boost straight to it for double cost, and the Dirtside count is 6 hydration (2B3, 2B5).'
+          : '<b>Dirtsides:</b> ' + o.dirtsides.map(d => esc(d.name) + ' (hydration ' + d.water + ', ' + (d.owner == null ? 'no owner' : d.owner === p.idx ? 'yours' : esc(g.players[d.owner].name) + '’s') + ')').join(', ') +
+            ' - every Factory Adjacent to it becomes a Dirtside (not Luna’s; a Factory already Dirtside stays with the first Bernal).') + '</div>' +
+          '<div class="small">Decommissioned: ' + (o.decommission.length ? o.decommission.map(esc).join(', ') : 'nothing (no supports)') + ' - back to your Hand.</div></label>';
+        return h;
+      };
+      if (first < 0 && !opts.length) return UI.toast('You have no Bernal Stack.', 'bad');
+      UI.modal({
+        title: '⚓ Anchor a Bernal', wide: true,
+        body: '<p>As your Operation, anchor an <b>Operational Bernal</b> where it floats: a <b>Home Orbit</b>, or a Space <b>Adjacent to a Factory</b> (anyone’s) that is no Dirtside yet - not a Site, lander burn or Hazard, nor the Space of another Anchored Bernal, never Luna. ' +
+          'Its generators, reactors and radiators are decommissioned and a Colony dome goes on the figure; it can then no longer move (until you unanchor it, a free action). Solar-Powered supports do not work in the Jupiter zone or beyond unless a Powersat pushes.</p>' +
+          opts.map(row).join('') +
+          (own ? '<p class="muted small">Your Powersat pushes the anchoring automatically.</p>'
+            : (others.length ? '<label class="chk perm"><input type="checkbox" data-push> ' + others.map(q => UI.dot(q) + '<b>' + esc(q.name) + '</b>').join(' / ') + ' <b>gives permission</b>: a negotiated Powersat push (beamed power for Solar-Powered supports)</label>' : '')),
+        buttons: [{ label: 'Cancel' }, { label: 'Anchor', kind: 'primary', onClick: (c, w) => {
+          const x = sel(w, 'input[name=anc]:checked');
+          if (!x) return UI.toast('No Bernal can anchor now.', 'bad');
+          const o = opts[+x.value];
+          const push = !!(sel(w, '[data-push]') && sel(w, '[data-push]').checked);
+          c(); act(g2 => O.anchor(g2, o.key, { push }));
+        } }]
+      });
+    },
+
+    /** DIRTSIDE ASCENT (Module 2, 2A7f): move any or all cards (and FTs) of one of your stacks on a Dirtside up to its Anchored Bernal. */
+    op_dirtsideAscent() {
+      const g = G();
+      const p = me();
+      const opts = O.ascentOptions();
+      if (!opts.length) return UI.toast('No stack of yours stands on a Dirtside of an Anchored Bernal.', 'bad');
+      const draw = (root, i) => {
+        const o = opts[i], s = p.stacks[o.stack];
+        sel(root, '.da-body').innerHTML = '<div class="eb-grid">' + s.cards.map((c, j) => '<label class="pickable"><input type="checkbox" class="da-c" value="' + j + '" checked>' + UI.cardThumb(c, {}) + '</label>').join('') + '</div>' +
+          (s.fts ? '<div class="form-row"><label>FTs</label><input type="number" class="da-f" min="0" max="' + s.fts + '" value="' + s.fts + '"></div>' : '') +
+          (s.isoFts ? '<div class="form-row"><label>Isotope FTs</label><input type="number" class="da-i" min="0" max="' + s.isoFts + '" value="' + s.isoFts + '"></div>' : '');
+      };
+      UI.modal({
+        title: '⬆ Dirtside Ascent', wide: true,
+        body: '<p>As your Operation, move cards of a stack on a <b>Dirtside</b> up to its Anchored Bernal: the Dirtside’s railguns lift them (factory-assist), so no Fuel is needed. Untick the cards that stay.</p>' +
+          opts.map((o, i) => '<label class="opt-row"><input type="radio" name="dao" value="' + i + '" ' + (i === 0 ? 'checked' : '') + '> ' + S.STACK_NAME[o.stack] + ' at <b>' + esc(o.place) + '</b> ▸ ' + UI.bernal(o.bernal, S.color(p), 18) + ' ' + S.STACK_NAME[o.bernal] + '</label>').join('') +
+          '<div class="da-body"></div>',
+        buttons: [{ label: 'Cancel' }, { label: 'Ascend', kind: 'primary', onClick: (c, w) => {
+          const o = opts[+sel(w, 'input[name=dao]:checked').value];
+          const all = UI.$$('.da-c', w), picked = all.filter(x => x.checked).map(x => +x.value);
+          const f = sel(w, '.da-f') ? +sel(w, '.da-f').value || 0 : 0, iso = sel(w, '.da-i') ? +sel(w, '.da-i').value || 0 : 0;
+          if (!picked.length && !f && !iso) return UI.toast('Nothing selected.', 'bad');
+          c(); act(g2 => O.dirtsideAscent(g2, o.stack, o.bernal, picked.length === all.length ? null : picked, f, iso));
+        } }],
+        onMount(root) {
+          draw(root, 0);
+          root.addEventListener('change', e => { if (e.target.name === 'dao') draw(root, +e.target.value); });
+        }
+      });
+    },
+
+    /**
+     * UNANCHOR (Module 2, 2B6, free action): take the dome off (onto one of your uncolonized Dirtside Factories, else back to the Reserves);
+     * the Bernal needs supports again to move or re-anchor, and may take free dirt Fuel up to the strip's maximum (G1c). A Home Bernal that
+     * unanchors loses all Home benefits - the Bank (Aquas, Crew) returns to LEO.
+     */
+    unanchor(key) {
+      const p = me();
+      const st = p.stacks[key];
+      if (!st || !S.isAnchored(st)) return UI.toast('That Bernal is not Anchored.', 'bad');
+      const home = S.homeKey(p) === key;
+      const max = Math.max(0, FS.MAX_MASS - Math.max(1, S.cargoMass(p, key)));
+      UI.modal({
+        title: 'Unanchor the ' + S.STACK_NAME[key],
+        body: '<p>Strip the Bernal down so it can move to a new anchorage. The dome comes off - onto one of its uncolonized Dirtside Factories of yours, else back to the Reserves. It needs its supports again to fire its thruster or to anchor.</p>' +
+          (home ? '<p class="warn">This is your <b>Home Bernal</b>: the Bank, your faction privilege, the profit Aqua and the boost-to-Home option end; your Aquas and Crew return to LEO (2B6d).</p>' : '') +
+          '<div class="form-row"><label>Free dirt Fuel (tanks)</label><input type="number" class="ua-n" min="0" max="' + max + '" value="0"></div>' +
+          '<p class="hint small">The unanchored Bernal may take a dirt Wet Mass chit set to any value (G1c): up to ' + max + ' tanks on the Fuel Strip with its present Dry Mass.</p>',
+        buttons: [{ label: 'Cancel' }, { label: 'Unanchor', kind: 'danger', onClick: (c, w) => {
+          const n = Math.max(0, Math.min(max, +sel(w, '.ua-n').value || 0));
+          c(); act(g2 => A.unanchor(g2, key, n));
+        } }]
+      });
+    },
+
+    /** BERNALS BUILDING BERNALS (Module 2, 2A7c / 2B1c): with a Home Bernal, a Bernal card of the Hand goes into a new Bernal Stack there for 10 Aquas. */
+    buildBernal() {
+      const p = me();
+      const hand = p.hand.map((id, i) => ({ id, i })).filter(x => HF.cards.deckOf(x.id) === 'bernal');
+      const free = S.BERNALS.filter(k => !p.stacks[k]);
+      if (!hand.length) return UI.toast('No Bernal card in your Hand.', 'bad');
+      if (!free.length) return UI.toast('Both Bernal Figures are on the map.', 'bad');
+      UI.modal({
+        title: '🛠 Construct a Bernal at the Home Bernal',
+        body: '<p>With a Home Bernal anchored, move a Bernal card from your Hand into a <b>new Bernal Stack at the Home Bernal</b> for <b>10 Aquas</b> (a free action; you have ' + p.aquas + ').</p>' +
+          hand.map((x, j) => '<label class="opt-row"><input type="radio" name="bb" value="' + x.i + '" ' + (j === 0 ? 'checked' : '') + '> <b>' + esc(HF.cards.front(x.id).name) + '</b></label>').join('') +
+          '<div class="form-row"><label>Figure</label><select class="bb-f">' + free.map(k => '<option value="' + k + '">' + (k === 'kalpana' ? 'Kalpana (sphere)' : 'Stanford (torus)') + '</option>').join('') + '</select></div>',
+        buttons: [{ label: 'Cancel' }, { label: 'Construct (10 Aquas)', kind: 'primary', disabled: p.aquas < 10, onClick: (c, w) => {
+          const i = +sel(w, 'input[name=bb]:checked').value, f = sel(w, '.bb-f').value;
+          c(); act(g2 => A.buildBernal(g2, i, f));
+        } }]
+      });
+    },
+
     /**
      * EPIC HAZARD (Module 1, 1A6) building a Space Elevator (1B9): with a Factory at one end of an elevator's two Spaces and your cube
      * (Factory, Freighter big cube or Mobile Factory) at the other, make a Hazard Roll - a 1 fails, the elevator is not built and the cube
@@ -1195,7 +1327,7 @@
             const k = +sel(root, 'input[name=eto]:checked').value;
             const x = sel(root, 'input[name=etc]:checked');
             const cid = x ? (opts[k].cards.find(y => y.i === +x.value) || {}).cid : null;
-            sel(root, '.et-tsel').innerHTML = D.targetSelect(p, opts[k].node, 'et-t', cid);
+            sel(root, '.et-tsel').innerHTML = D.targetSelect(p, opts[k].node, 'et-t', cid, true);
             sel(root, '.et-orow').hidden = !(cid && HF.cards.deckOf(cid) === 'radiator'); // Radiator orientation only for a radiator
           };
           draw(root, 0);

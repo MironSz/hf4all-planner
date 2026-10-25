@@ -1006,3 +1006,15 @@ body.gfx i.iso { background: url("../assets/gfx/isotope-bead.png") center / 118%
 .pm-bfuel { width: 100%; border-radius: 6px; overflow: hidden; }
 .pm-bfuel .fs-orig { border-radius: 6px; }
 .pm-bfuel-cap { font-size: 11px; color: #c9d6ee; }
+
+/* Module 2: Anchored Bernals (dome), Dirtsides (ring + dashed line), locked privilege, the Bank */
+.bernal-dome path:first-child { fill: rgba(150, 215, 255, .38); stroke: #cfefff; stroke-width: 3; }
+.bernal-dome.home path:first-child { stroke: #ffd34d; stroke-width: 4; }
+.bernal-dome .hl { stroke: #fff; stroke-width: 3; stroke-linecap: round; opacity: .8; }
+.dirtside { pointer-events: stroke; }
+.ds-ring { fill: none; stroke-width: 6; stroke-dasharray: 14 9; opacity: .9; }
+.ds-line { stroke-width: 4; stroke-dasharray: 3 12; stroke-linecap: round; opacity: .7; }
+.th-priv.locked, .pm-priv.locked { opacity: .55; text-decoration: line-through; }
+.lock-note { color: var(--warn, #ffb547); font-size: 11.5px; }
+.dock-bernal.anch { border-color: #7fc7ff !important; }
+.bank-note { font-size: 11.5px; color: #ffd34d; }

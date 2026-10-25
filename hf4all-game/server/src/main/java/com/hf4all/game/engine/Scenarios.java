@@ -417,6 +417,37 @@ public final class Scenarios {
                     need(option(g, LEO_BURN).legal, "a Burn to the Cycler Space");
                 });
 
+        add("m2-anchor", "Operations", "Module 2: Anchoring, the Home Bernal and Dirtsides (2A5, 2B, 2B3, 2B6)",
+                "A Module 2 game. Amelia's Kalpana Bernal sits at the Cycler (a Home Orbit) with its generator and radiator: Operation ▸ Anchor makes it her Home Bernal - the supports are decommissioned, a dome goes on it, her Aquas and Crew move to the Bank there, her faction privilege unlocks, +1 Aqua profit every Turn, and she may boost to the Home Bernal for double cost. " +
+                "Her Stanford Bernal waits at the Lagrange Space next to Phobos, where Bo has a Factory: anchoring there makes it a Dirtside of her Stanford (a foreign Factory still counts). Once anchored, Free actions ▸ Unanchor strips a Bernal again (a Home Bernal returns the Bank to LEO). " +
+                "A third Bernal card is in her Hand: with a Home Bernal she can build it there for 10 Aquas. Dirtside Ascent (Operation) moves a stack from a Dirtside up to its Bernal.",
+                () -> {
+                    GameState g = DemoFactory.build();
+                    module2(g);
+                    Player a = pl(g, AMELIA);
+                    for (String[] spec : new String[][] {{BernalStack.KALPANA, "M2B170", LEO_BURN}, {BernalStack.STANFORD, "M2B171", "152"}}) {
+                        Stack s = Stack.at(spec[2]);
+                        s.cards.add(CardInst.patent(spec[1], "w", Operations.newUid(g)));
+                        s.cards.add(CardInst.patent("CG105", "b", Operations.newUid(g)));
+                        s.cards.add(CardInst.patent("CD092", "w", Operations.newUid(g)));
+                        a.stacks.set(spec[0], s);
+                        StateOps.syncFuelDry(a, spec[0]);
+                    }
+                    a.hand.add("M2B172");
+                    a.aquas = Math.max(a.aquas, 20);
+                    return g;
+                },
+                g -> {
+                    Player a = pl(g, AMELIA);
+                    need(StateOps.site(g, PHOBOS).factory && pl(g, AMELIA).stacks.stanford != null, "a Factory at Phobos and the Stanford Bernal");
+                    var k = BernalStack.anchorOpt(g, a, BernalStack.KALPANA, false);
+                    need(k.ok && k.home, "the Kalpana can anchor at the Cycler: " + k.reason);
+                    var s = BernalStack.anchorOpt(g, a, BernalStack.STANFORD, false);
+                    need(s.ok && !s.home && s.dirtsides.size() == 1, "the Stanford can anchor next to Phobos: " + s.reason);
+                    BernalStack.anchor(g, BernalStack.KALPANA, false);
+                    need(BernalStack.hasHome(a) && a.stacks.kalpana.cards.size() == 1, "a Home Bernal with its supports gone");
+                });
+
         add("m1-freighter-move", "Movement", "Module 1: moving the Freighter Stack (1B4)",
                 "A Module 1 game. Amelia's Freighter Stack (a Z-Pinch freighter: 1 Bonus Pivot, no Fuel) floats at the Lagrange Space by Ceres; her Rocket is still in LEO. " +
                 "Move Freighter (turn panel or dock): net thrust 1 = one Burn, then it coasts - the Burn Space next door leads to a Hohmann, where the Bonus Pivot turns for free. " +

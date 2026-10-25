@@ -87,7 +87,7 @@
       const node = r ? r.node : MAP.LEO;
       const head = '<div class="dock-head"><button class="icon-btn dock-toggle" data-d="toggle" data-tip="' + (collapsed ? 'Show' : 'Hide') + ' the ship dock (D)">' + (collapsed ? '▴' : '▾') + '</button>' +
         UI.gfx.logoHtml(p, 20) + '<b>' + esc(p.name) + '</b><span class="muted">' + esc(p.faction) + '</span>' +
-        '<span class="dock-pill"><i class="aqua"></i> ' + p.aquas + '</span><span class="dock-pill" data-tip="Victory points">★ ' + HF.events.score(G, p.idx).total + '</span>' +
+        '<span class="dock-pill" data-tip="' + (S.homeKey(p) ? 'Your Aquas are stored in the Home Bernal (the Bank, 2B3a)' : 'Aquas') + '"><i class="aqua"></i> ' + p.aquas + (S.homeKey(p) ? ' <span class="bank-note">Bank: Home Bernal</span>' : '') + '</span><span class="dock-pill" data-tip="Victory points">★ ' + HF.events.score(G, p.idx).total + '</span>' +
         (r ? '<span class="dock-loc">Rocket at <a data-d="goto" data-fk="' + p.idx + ':rocket" data-node="' + r.node + '">' + esc(MAP.name(r.node)) + '</a></span>' : '<span class="dock-loc muted">no Rocket yet</span>') + '</div>';
       if (collapsed) { el.innerHTML = head; return; }
 
@@ -160,6 +160,7 @@
       for (const k of S.BERNALS) {
         const b = p.stacks[k];
         if (!b) continue;
+        if (S.isAnchored(b)) { h += Dock.anchoredSection(G, p, k, act, moving); continue; }
         const fuel = b.fuel || FS.create(Math.max(1, S.cargoMass(p, k)));
         const wc = FS.weightClass(fuel.wet);
         const sv = HF.cards.stackViewAt(p.idx, k);
@@ -223,6 +224,28 @@
       el.innerHTML = h;
     },
 
+    /**
+     * An Anchored Bernal (Module 2, 2A5): a colony with a dome - no Fuel Strip, no move. Shows whether it is the Home Bernal (the Bank) or
+     * its Dirtside Factories, its cards (drop zone: cargo may be moved into it), and the Unanchor / Construct actions.
+     */
+    anchoredSection(G, p, k, act, moving) {
+      const b = p.stacks[k];
+      const home = S.homeKey(p) === k;
+      const sv = HF.cards.stackViewAt(p.idx, k);
+      const ds = HF.ops.dirtsides().filter(d => d.pi === p.idx && d.key === k);
+      const V = HF.app.V || {};
+      const build = ((V.free || {}).buildBernal || {});
+      return '<section class="dock-bernal anch dnd-zone" data-key="' + k + '"><div class="dk-h">' + UI.bernal(k, S.color(p), 20) + ' ' + S.STACK_NAME[k] + ' <b class="good">⚓ Anchored</b> ' +
+        '<span class="muted">at <a data-d="goto" data-fk="' + p.idx + ':' + k + '" data-node="' + b.node + '">' + esc(MAP.name(b.node)) + '</a> · mass ' + S.cargoMass(p, k) + '</span>' +
+        (b.glitch ? ' <span class="glitch">GLITCH</span>' : '') + '</div>' +
+        '<div class="small">' + (home ? '<b class="bank-note">Home Bernal = your Bank</b>: Aquas and Crew are stored here, +1 Aqua each Turn, privilege unlocked' :
+          'Dirtsides: ' + (ds.length ? ds.map(d => '<a data-d="goto" data-node="' + d.site + '">' + esc(MAP.name(d.site)) + '</a> (💧' + MAP.node(d.site).water + ')').join(', ') : '<span class="bad">none</span>')) + '</div>' +
+        '<div class="thumbs">' + b.cards.map((c, i) => { const st = HF.cards.statusAt(p.idx, k, i); return UI.cardThumb(c, { drag: act, status: st, statusOk: st === 'Operational', attrs: 'data-d="card" data-p="' + p.idx + '" data-key="' + k + '" data-i="' + i + '"' }); }).join('') +
+        UI.ftChip(p.idx, k, b.fts, act) + UI.ftChip(p.idx, k, b.isoFts, act, 'isotope') + '</div>' +
+        '<div class="ds-btns">' + (moving ? '' : '<button class="btn xs" data-d="unanchor" data-key="' + k + '" data-tip="Free action: take the dome off so this Bernal can move again (a Home Bernal loses the Bank and all Home benefits)">Unanchor…</button>' +
+          (home && build.ok ? '<button class="btn xs" data-d="build-bernal" data-tip="Move a Bernal card from your Hand into a new Bernal Stack here for 10 Aquas">🛠 Construct Bernal (10)</button>' : '')) + '</div></section>';
+    },
+
     /** Operational thrust triangles, strongest first (max 3). */
     /** The current player's engines (built ones and supportless cards). */
     engines(G, craft) { return HF.movement.engines(G, craft); },
@@ -245,6 +268,8 @@
       if (d === 'move') UI.dialogs.movePrep();
       if (d === 'move-freighter') UI.dialogs.moveFreighter();
       if (d === 'move-bernal') UI.dialogs.movePrep(b.dataset.key);
+      if (d === 'unanchor') UI.dialogs.unanchor(b.dataset.key);
+      if (d === 'build-bernal') UI.dialogs.buildBernal();
       if (d === 'load-bernal') UI.dialogs.loadFuel(b.dataset.key);
       if (d === 'engines-bernal') UI.dialogs.engineBuilder(false, b.dataset.key);
       if (d === 'move-cube') UI.dialogs.moveFreighter(b.dataset.key);

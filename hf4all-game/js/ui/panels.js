@@ -44,7 +44,8 @@
       const priv = HF_RULES.privileges[p.privilege];
       let h = '<section class="turn-head" style="--pc:' + S.color(p) + '">' +
         '<div class="th-name">' + UI.gfx.logoHtml(p, 28) + ' <b>' + esc(p.name) + '</b> <span class="muted">' + esc(p.faction) + '</span></div>' +
-        '<div class="th-priv' + (G.anarchy ? ' struck' : '') + '" data-tip="' + esc(priv.text) + '">✦ ' + esc(priv.name) + '</div>' +
+        '<div class="th-priv' + (G.anarchy || S.privilegeLock(G, p) ? ' struck locked' : '') + '" data-tip="' + esc(priv.text + (S.privilegeLock(G, p) ? ' - ' + S.privilegeLock(G, p) : '')) + '">✦ ' + esc(priv.name) + '</div>' +
+        (S.privilegeLock(G, p) && !G.anarchy ? '<div class="lock-note">🔒 ' + esc(S.privilegeLock(G, p)) + '</div>' : '') +
         (G.anarchy ? '<div class="th-priv anarchy" data-tip="Anarchy: privileges replaced by Felonious until season blue ends">☠ Anarchy: Felonious</div>' : '') +
         '<div class="th-stats"><span data-tip="Aquas (water in LEO = money)"><i class="aqua"></i> ' + p.aquas + '</span>' +
         (p.isoStd ? '<span class="iso-std" data-tip="' + esc(P.isoTip(p)) + '">' + UI.goldBead() + ' ' + esc(P.isoName(p)) + '</span>' : '') +
@@ -136,7 +137,7 @@
 
     opIcon(id) {
       return { income: '💧', auction: '🔨', freeMarket: '💱', boost: '🚀', refuel: '⛽', prospect: '⛏',
-        industrialize: '🏭', etProduction: '⚙', delivery: '📦', mineRevival: '🐜', promote: '🟣', epicHazard: '🗼' }[id];
+        industrialize: '🏭', etProduction: '⚙', delivery: '📦', mineRevival: '🐜', promote: '🟣', epicHazard: '🗼', anchor: '⚓', dirtsideAscent: '⬆' }[id];
     },
 
     /** The nine Operations with the reason when one is not possible - decided by the server (view.ops). */
@@ -163,6 +164,11 @@
         add('claim-jump', '☠ Claim jump', 'Felony: replace an opponent\'s Claim where your Crew stands (no Factory, no defending Human).', free.claimJump);
         add('murder', '☠ Murder/Suicide', 'Felony, once per Turn: decommission your Crew (it returns to your LEO stack; a glory chit it carries scores its low side), or an opponent\'s Crew riding in your stack.', av('murder'));
       }
+      // Module 2 (2B6, 2A7c): unanchoring, and constructing a Bernal at the Home Bernal for 10 Aquas.
+      for (const bk of S.BERNALS) {
+        if (free['unanchor:' + bk]) add('unanchor', '⚓ Unanchor: ' + S.STACK_NAME[bk], 'Take the dome off so this Bernal can move to a new anchorage (needs its supports again); optional free dirt Fuel. A Home Bernal loses the Bank and all Home benefits.', free['unanchor:' + bk], ' data-key="' + bk + '"');
+      }
+      if (free.buildBernal && S.hasModule(G, 'm2')) add('build-bernal', '🛠 Construct Bernal', 'With a Home Bernal: move a Bernal card from your Hand into a new Bernal Stack there for 10 Aquas (2A7c).', free.buildBernal);
       if (free.jellybots) add('jellybots', '🏭 Industrialize (Jellybots)', 'JELLYBOTS (Solid Flame): industrializing on the Space of your Operational Solid Flame is a free action.', free.jellybots);
       for (const k of S.STACKS) {
         if (free['glitchRepair:' + k]) add('glitch-repair', 'Repair glitch: ' + S.STACK_NAME[k], 'A Human on the same Space removes the Glitch.', free['glitchRepair:' + k], ' data-key="' + k + '"');

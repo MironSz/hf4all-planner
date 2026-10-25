@@ -35,6 +35,8 @@ public final class Player {
     public CardInst heldFreighter;
     /** With {@link #heldFreighter}: the Space of the Freighter Stack it was decommissioned from, or null when it was not in one. */
     public String heldAt;
+    /** Module 2 (2B3b): true once the player has anchored a Home Bernal (the Secretary-General's 2 Aquas are paid only the first time). Null otherwise. */
+    public Boolean homeSeen;
 
     public static final class Glory {
         public String zone;

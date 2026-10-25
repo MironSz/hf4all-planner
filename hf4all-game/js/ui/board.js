@@ -435,9 +435,11 @@
             return;
           }
           if (S.isBernal(it.k)) {
+            const anch = S.isAnchored(it.st);
+            const dss = anch ? HF.ops.dirtsides().filter(d => d.pi === it.pi && d.key === it.k).map(d => MAP.name(d.site)) : [];
             // A Bernal Stack (Module 2, 2B): the Kalpana (finned sphere) or Stanford (torus) Figure in the player's colour, drawn the same with or without the original graphics.
-            f += '<g class="fig bernal ' + it.k + cur + '" transform="translate(' + x.toFixed(1) + ',' + y.toFixed(1) + ') scale(' + (0.95 * B.figScale()).toFixed(3) + ')" data-tip="' + tip + '" data-node="' + id + '">' +
-              (cur ? '<circle r="46" class="fig-halo" stroke="' + col + '"/>' : '') + UI.bernalInner(it.k, col) + badge(26, 24) + (it.st.glitch ? '<circle cx="24" cy="-26" r="9" class="glitch-dot"/>' : '') + '</g>';
+            f += '<g class="fig bernal ' + it.k + cur + '" transform="translate(' + x.toFixed(1) + ',' + y.toFixed(1) + ') scale(' + (0.95 * B.figScale()).toFixed(3) + ')" data-tip="' + tip + (anch ? esc(' - ANCHORED' + (S.homeKey(p) === it.k ? ' Home Bernal (the Bank)' : '') + (dss.length ? '; Dirtsides: ' + dss.join(', ') : '')) : '') + '" data-node="' + id + '">' +
+              (cur ? '<circle r="46" class="fig-halo" stroke="' + col + '"/>' : '') + UI.bernalInner(it.k, col) + (S.isAnchored(it.st) ? UI.domeInner(S.homeKey(p) === it.k) : '') + badge(26, 24) + (it.st.glitch ? '<circle cx="24" cy="-26" r="9" class="glitch-dot"/>' : '') + '</g>';
             return;
           }
           if (GX.on()) {
@@ -471,6 +473,15 @@
         el += '<g class="elevator" data-tip="' + esc(e.name + ' Space Elevator (' + MAP.name(e.a) + ' ↔ ' + MAP.name(e.b) + '): a Factory at an end may cargo-transfer between the Spaces; connected Factories count their stock price double') + '">' +
           '<line class="elev-bg" x1="' + a.px.toFixed(1) + '" y1="' + a.py.toFixed(1) + '" x2="' + b.px.toFixed(1) + '" y2="' + b.py.toFixed(1) + '"/>' +
           '<line class="elev-stick" x1="' + a.px.toFixed(1) + '" y1="' + a.py.toFixed(1) + '" x2="' + b.px.toFixed(1) + '" y2="' + b.py.toFixed(1) + '"/></g>';
+      }
+      // Module 2 (2B): the Dirtside Factories of the Anchored Bernals - a ring on the Site and a dashed line to its Bernal.
+      for (const d of HF.ops.dirtsides()) {
+        const bs = G.players[d.pi] && G.players[d.pi].stacks[d.key];
+        if (!bs) continue;
+        const a = MAP.node(d.site), b = MAP.node(bs.node);
+        el += '<g class="dirtside" data-tip="' + esc('Dirtside of ' + G.players[d.pi].name + '’s ' + S.STACK_NAME[d.key] + ': the Factory on ' + MAP.name(d.site) + ' (hydration ' + a.water + ')') + '">' +
+          '<line x1="' + a.px.toFixed(1) + '" y1="' + a.py.toFixed(1) + '" x2="' + b.px.toFixed(1) + '" y2="' + b.py.toFixed(1) + '" class="ds-line" stroke="' + colorOf(d.pi) + '"/>' +
+          '<circle cx="' + a.px.toFixed(1) + '" cy="' + a.py.toFixed(1) + '" r="66" class="ds-ring" stroke="' + colorOf(d.pi) + '"/></g>';
       }
       const V0 = HF.app.V || {};
       if (!G.move && !G.pending && !G.gameOver && !G.turn.op && ((V0.ops || {}).epicHazard || {}).ok) {

@@ -313,6 +313,7 @@ public final class Movement {
             res.fail(e.getMessage());
         }
         if (StateOps.hasMoved(g, ck)) res.fail("your " + craftName(ck) + " already moved this turn (H1b)");
+        if (BernalStack.isKey(ck) && BernalStack.isAnchored(p.stacks.get(ck))) res.fail("an Anchored Bernal cannot move: unanchor it first (2B6)");
         if (BernalStack.isKey(ck) && g.turn.bernal != null && !g.turn.bernal.equals(ck)) res.fail("only one Bernal Stack may be used per Turn (2B2d)");
         CardInst movedCard = StateOps.alreadyMovedCard(g, r.cards);
         if (movedCard != null) res.fail(Cards.stats(movedCard).name + " already moved this turn in another Spacecraft (H1b)");

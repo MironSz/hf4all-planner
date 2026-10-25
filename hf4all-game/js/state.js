@@ -86,7 +86,32 @@
 
     player(G, i) { return G.players[i == null ? G.current : i]; },
     color(p) { return HF_RULES.playerColors[p.color]; },
-    privilegeActive(G, p, key) { return G.anarchy ? key === 'felonious' : p.privilege === key; },
+    privilegeActive(G, p, key) {
+      if (G.anarchy) return key === 'felonious';
+      if (S.hasModule(G, 'm2') && !S.homeKey(p)) return false; // Module 2 (2A7a, 2B3b): locked until a Home Bernal is anchored
+      return p.privilege === key;
+    },
+
+    /** Module 2 (2B3b): why the player's faction privilege is locked (a Module 2 game without an Anchored Home Bernal), or null. */
+    privilegeLock(G, p) {
+      if (!S.hasModule(G, 'm2') || S.homeKey(p)) return null;
+      return G.anarchy ? 'Anarchy: privileges are lost' : 'Locked until you anchor a Home Bernal in a Home Orbit (2B3b)';
+    },
+
+    /** Module 2 (2A5): is this Bernal Stack Anchored (a dome stands on its figure)? */
+    isAnchored: st => !!(st && st.anchored != null),
+
+    /** Module 2 (2B3): the key of the player's Home Bernal (an Anchored Bernal in a Home Orbit), or null. */
+    homeKey(p) {
+      for (const k of BERNALS) {
+        const st = p.stacks[k];
+        if (st && st.anchored != null && (HF_RULES.homeOrbits || []).some(h => h.node === st.node)) return k;
+      }
+      return null;
+    },
+
+    /** The Space of the player's Bank: the Home Bernal's, else LEO (2B3a). */
+    bankNode(p) { const k = S.homeKey(p); return k ? p.stacks[k].node : HF.map.LEO; },
 
     stackNode(p, key) {
       if (key === 'leo') return HF.map.LEO;

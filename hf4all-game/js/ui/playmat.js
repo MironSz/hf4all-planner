@@ -92,7 +92,8 @@
       const r = p.stacks.rocket;
       let h = '<aside class="pm-info"><div class="pm-who">' + UI.gfx.logoHtml(p, 56) + '<div><div class="pm-name">' + esc(p.name) +
         (p.idx === G.firstPlayer ? ' ' + UI.gfx.icon('firstplayer.png', '<span class="first">1st</span>', 'first-ico') : '') + '</div>' +
-        '<div class="muted">' + esc(p.faction) + '</div><div class="pm-priv" data-tip="' + esc(priv.text) + '">✦ ' + esc(priv.name) + '</div></div>' +
+        '<div class="muted">' + esc(p.faction) + '</div><div class="pm-priv' + (S.privilegeLock(G, p) ? ' locked' : '') + '" data-tip="' + esc(priv.text + (S.privilegeLock(G, p) ? ' - ' + S.privilegeLock(G, p) : '')) + '">✦ ' + esc(priv.name) + '</div>' +
+        (S.privilegeLock(G, p) && !G.anarchy ? '<div class="lock-note">🔒 locked until a Home Bernal (2B3b)</div>' : '') + '</div>' +
         '<div class="pm-score"><span data-tip="Aquas in LEO"><i class="aqua"></i> ' + p.aquas + '</span><span data-tip="Victory points">' + UI.gfx.icon('star-gold.png', '★', 'vp-ico') + ' ' + sc.total + '</span>' +
         '<span data-tip="Hand cards">🂠 ' + p.hand.length + '</span></div></div>';
       if (mine && (r || (G.move && frLike(G.move.craft))) && G.move) {
@@ -109,6 +110,12 @@
       for (const bk of S.BERNALS) {
         const b = p.stacks[bk];
         if (!mine || !b || G.move) continue;
+        if (S.isAnchored(b)) {
+          h += '<div class="pm-sec"><div class="pm-sec-h">' + UI.bernal(bk, S.color(p), 18) + ' ' + S.STACK_NAME[bk] + ' <b class="good">⚓ Anchored</b></div><div class="pm-btns">' +
+            (dnd ? '<button class="btn xs" data-pm="unanchor" data-key="' + bk + '">Unanchor…</button>' : '') +
+            (S.homeKey(p) === bk && dnd && ((HF.app.V || {}).free || {}).buildBernal && HF.app.V.free.buildBernal.ok ? '<button class="btn xs" data-pm="build-bernal" data-tip="A Bernal card from your Hand, 10 Aquas">🛠 Construct Bernal (10)</button>' : '') + '</div></div>';
+          continue;
+        }
         const th = UI.dock.thrusters(G, bk);
         const bmoved = (G.turn.movedCraft || []).includes(bk), other = G.turn.bernal && G.turn.bernal !== bk;
         h += '<div class="pm-sec"><div class="pm-sec-h">' + UI.bernal(bk, S.color(p), 18) + ' ' + S.STACK_NAME[bk] +
@@ -211,6 +218,15 @@
 
     /** A Bernal Stack's own Fuel Strip in its slot (Module 2, 2B2): a dirt Fuel gauge; drop FT beads on it to load them. */
     bernalFuel(G, p, k, s, dnd) {
+      if (S.isAnchored(s)) { // an Anchored Bernal (2A5): a dome instead of a Fuel Strip
+        const home = S.homeKey(p) === k;
+        const ds = HF.ops.dirtsides().filter(d => d.pi === p.idx && d.key === k);
+        return '<div class="pm-bfuel-cap"><b class="good">⚓ Anchored</b> ' + UI.domeSvg(home) + ' ' +
+          (home ? '<b class="bank-note">Home Bernal: your Bank</b> - ' + p.aquas + ' Aquas, your Crew, +1 Aqua per Turn' :
+            'Dirtsides: ' + (ds.length ? ds.map(d => '<a data-pm="goto" data-node="' + d.site + '">' + esc(MAP.name(d.site)) + '</a> (💧' + MAP.node(d.site).water + ')').join(', ') : 'none')) +
+          (dnd ? ' <button class="btn xs" data-pm="unanchor" data-key="' + k + '" data-tip="Free action: take the dome off">Unanchor…</button>' : '') + '</div>' +
+          (home ? PM.beads(p, 'leo', p.aquas, false) : '');
+      }
       const fuel = s.fuel || FS.create(Math.max(1, S.cargoMass(p, k)));
       const moving = G.move && p.idx === G.current && G.move.craft === k;
       return '<div class="pm-bfuel ds-gauge' + (dnd ? ' dnd-zone' : '') + '" data-key="' + k + '" data-fuel="1" data-only="ft">' + UI.fuelStrip(fuel, { color: S.color(p), pending: moving ? G.move.spent : 0 }) + '</div>' +
@@ -241,11 +257,11 @@
           if (UI.gfx.on() && sd) {
             const a = sd.aquas, gl = sd.glories;
             extra = '<div class="pm-aquas" style="left:' + pct(a[0] / sd.w) + ';top:' + pct(a[1] / sd.ih) + ';width:' + pct((a[2] - a[0]) / sd.w) + ';height:' + pct((a[3] - a[1]) / sd.ih) + '">' +
-              PM.beads(p, 'leo', p.aquas, dnd) + '</div>' +
+              PM.beads(p, 'leo', S.homeKey(p) ? 0 : p.aquas, dnd) + (S.homeKey(p) ? '<span class="bank-note">Aquas: Bank at the Home Bernal</span>' : '') + '</div>' +
               '<div class="pm-glories" style="left:' + pct(gl[0] / sd.w) + ';top:' + pct(gl[1] / sd.ih) + ';width:' + pct((gl[2] - gl[0]) / sd.w) + ';height:' + pct((gl[3] - gl[1]) / sd.ih) + '">' +
               p.glories.map(x => '<img src="' + UI.gfx.gloryVp(x.vp) + '" alt="" data-tip="' + esc(HF.zone(x.zone).name + ' glory in LEO: ' + x.vp + ' VP') + '">').join('') + '</div>';
           } else {
-            foot += PM.beads(p, 'leo', p.aquas, dnd) + (p.glories.length ? '<span class="small">' + p.glories.map(x => '★ ' + HF.zone(x.zone).name + ' ' + x.vp).join(' · ') + '</span>' : '');
+            foot += (S.homeKey(p) ? '<span class="bank-note">Aquas: Bank at the Home Bernal</span>' : PM.beads(p, 'leo', p.aquas, dnd)) + (p.glories.length ? '<span class="small">' + p.glories.map(x => '★ ' + HF.zone(x.zone).name + ' ' + x.vp).join(' · ') + '</span>' : '');
           }
         }
       } else {
@@ -295,6 +311,8 @@
       if (a === 'goto') { PM.close(); UI.board.focus(t.dataset.node, t.dataset.fk); App.ui.selectedNode = t.dataset.node; return App.render(); }
       if (a === 'move') { PM.close(); return D.movePrep(); }
       if (a === 'move-bernal') { PM.close(); return D.movePrep(t.dataset.key); }
+      if (a === 'unanchor') return D.unanchor(t.dataset.key);
+      if (a === 'build-bernal') return D.buildBernal();
       if (a === 'bengines') return D.engineBuilder(false, t.dataset.key);
       if (a === 'bfuel') {
         const f = { load: D.loadFuel, ft2fuel: D.ftToFuel, jettison: D.jettisonFuel }[t.dataset.f];

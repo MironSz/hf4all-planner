@@ -708,6 +708,8 @@
         case 'move-prep': D.movePrep(); break;
         case 'move-freighter': D.moveFreighter(); break;
         case 'move-bernal': D.movePrep(b.dataset.key); break;
+        case 'unanchor': D.unanchor(b.dataset.key); break;
+        case 'build-bernal': D.buildBernal(); break;
         case 'move-cube': D.moveFreighter(b.dataset.key); break;
         case 'swap-big-cube': D.swapBigCube(); break;
         case 'cube-cargo': D.cubeCargo(); break;

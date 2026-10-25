@@ -75,8 +75,8 @@ public final class Actions {
                 Dice.log(g, "Tragedy: " + owner.name + "'s Crew dies carrying the " + GameData().rules.zone(card.glory).name() + " glory (1 VP).", owner.idx, null);
                 card.glory = null;
             }
-            owner.stacks.leo.cards.add(card);
-            if (!key.equals("leo") || owner != p) Dice.log(g, owner.name + "'s Crew is returned to LEO.", owner.idx, null);
+            StateOps.bankStack(owner).cards.add(card); // E7c: LEO, or the Home Bernal (2B3a)
+            if (!key.equals("leo") || owner != p) Dice.log(g, owner.name + "'s Crew is returned to " + (BernalStack.hasHome(owner) ? "the Home Bernal (the Bank)" : "LEO") + ".", owner.idx, null);
         } else if (FreighterStack.isFreighterCard(card) && Promotion.isPromoted(card) && StateOps.hasModule(g, "m1")) {
             // 1B7a: a promoted Freighter is kept aside until its owner decides what the big cube does (MobileFactory.afterCleanup).
             MobileFactory.freighterDecommissioned(g, p, card);
@@ -158,7 +158,7 @@ public final class Actions {
     public static void checkParade(GameState g, Player p) {
         for (String k : StateOps.STACKS) {
             Stack s = p.stacks.get(k);
-            if (s == null || !map().leo.equals(StateOps.stackNode(p, k))) continue;
+            if (s == null || !StateOps.atBank(p, StateOps.stackNode(p, k))) continue;
             for (CardInst c : s.cards) {
                 if (c.crew != null && c.glory != null) {
                     int vp = GameData().rules.zone(c.glory).gloryVp();
@@ -484,7 +484,9 @@ public final class Actions {
         Player p = me(g);
         Stack r = p.stacks.rocket;
         if (r == null) return DirtInfo.no("No Rocket.");
-        if (!map().isSite(r.node)) return DirtInfo.no("Rocket is not on a Site.");
+        // 2A7d: a dirt-thruster Spacecraft Colocated with an Anchored Bernal may dirt refuel from one of its Dirtside Factories.
+        boolean atBernal = !map().isSite(r.node) && StateOps.hasModule(g, "m2") && BernalStack.hasDirtsideAt(g, p, r.node);
+        if (!map().isSite(r.node) && !atBernal) return DirtInfo.no("Rocket is not on a Site.");
         Cards.Analysis an = Cards.analyze(r.cards, map().zoneOf(r.node));
         int dirtIdx = -1;
         for (int i = 0; i < an.st.size(); i++) {
@@ -493,7 +495,7 @@ public final class Actions {
         }
         if (dirtIdx < 0) return DirtInfo.no("Needs an Operational dirt thruster.");
         Site site = g.sites.get(r.node);
-        String source = site != null && site.factory ? "Factory" : null;
+        String source = site != null && site.factory ? "Factory" : atBernal ? "Dirtside Factory" : null;
         if (source == null) {
             outer:
             for (String k : StateOps.ownStackKeysAt(p, r.node)) {
@@ -709,7 +711,7 @@ public final class Actions {
                     o.victim = victim;
                     o.kind = others ? "Murder" : "Suicide";
                     o.ok = true;
-                    if (node.equals(map().leo)) { o.ok = false; o.reason = "the Crew is already in LEO"; }
+                    if (StateOps.atBank(q, node)) { o.ok = false; o.reason = "the Crew is already in " + (node.equals(map().leo) ? "LEO" : "the Bank"); }
                     else if (victim != p.idx && !humans.contains(p.idx)) { o.ok = false; o.reason = "your own Human must be on the Space"; }
                     out.add(o);
                 }

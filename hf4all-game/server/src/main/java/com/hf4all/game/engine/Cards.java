@@ -136,7 +136,13 @@ public final class Cards {
      * {@code pushed}: the stack is a Spacecraft pushed by a Powersat, which keeps its
      * Solar-Powered cards Operational in the Neptune zone (J3a, H3c).
      */
-    public static Analysis analyze(List<CardInst> cards, String zone, boolean pushed) {
+    public static Analysis analyze(List<CardInst> cards, String zone, boolean pushed) { return analyze(cards, zone, pushed, false); }
+
+    /**
+     * {@code anchoring}: the analysis for the anchoring operation (2A5c): Solar-Powered cards do not work in the Jupiter zone or beyond
+     * unless the stack is pushed by a Powersat (beamed laser power), instead of only in the Neptune zone.
+     */
+    public static Analysis analyze(List<CardInst> cards, String zone, boolean pushed, boolean anchoring) {
         int n = cards.size();
         List<CardStats> st = new ArrayList<>(n);
         for (CardInst c : cards) st.add(stats(c));
@@ -146,6 +152,7 @@ public final class Cards {
         for (int i = 0; i < n; i++) reasons.add(new ArrayList<>());
         Rules.Zone z = GameData.get().rules.zone(zone);
         boolean neptune = z != null && z.solar() == null;
+        if (anchoring && !pushed && GameData.get().rules.zoneIndex(zone) >= GameData.get().rules.zoneIndex("jupiter")) neptune = true;
         for (int i = 0; i < n; i++) {
             if (Boolean.TRUE.equals(cards.get(i).nonOp)) { alive[i] = false; reasons.get(i).add("declared non-operational"); }
             if (st.get(i).isSolar() && neptune && !pushed) { alive[i] = false; reasons.get(i).add("no solar power in the Neptune zone"); }

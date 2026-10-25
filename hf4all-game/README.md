@@ -735,6 +735,29 @@ at the end of its owner's Turn the Fuel Strip of every Bernal Stack that did not
 dissolves (the card becomes Cargo). The **Home Orbits** (GEO, Cycler, SSO, L3, L4, L5, Sun-Earth L1, L2) are in `data/rules.js` (`homeOrbits`, `Rules.homeOrbits`) and
 marked with stars on the map in a Module 2 game; anchoring on them follows with the Dirtsides. Client: Bernal figures on the board, a dock section and playmat slots with
 their Fuel Strips, "Move Bernal", a Figure chooser in the Boost dialog. Scenario `m2-bernal`; tests `BernalStackTest`.
+
+#### Module 2 - Anchoring, Dirtsides, the Home Bernal and Unanchoring (2A5, 2A7, 2B, 2B1c, 2B3, 2B6)
+
+`Stack.anchored` (null = not anchored; the value is the anchoring sequence number) marks a Bernal Stack with a Colony dome. **Anchoring** is a new Operation
+(`ops.anchor(key, {push})`, `BernalStack.anchor`): the Bernal must be Operational (Solar-Powered supports do not work in the Jupiter zone or beyond without a Powersat
+push - `Cards.analyze(..., anchoring=true)`), its support chain and radiators are decommissioned to the Hand, the Fuel Strip goes away and the Bernal can no longer move.
+The Space must be a Home Orbit or Adjacent to a Factory (anyone's, not Luna's) that is not a Dirtside yet; not a Site, lander burn, Hazard or the Space of another Anchored
+Bernal; a second Home Bernal is refused. It is a Glitch Trigger and calls the **hook** `Colonists.afterAnchor` (exomigration, next part; `afterUnanchor` is the discard hook).
+Interpretation: "another Bernal in the same Space" means another *Anchored* Bernal. The Epic Hazard that the Lofstrom Loop / GEO Elevator Bernals need is a hook (`BernalStack.anchoringHazard`),
+as is the isostandard exception for Luna (`lunaDirtside`).
+
+**Dirtsides** are derived, never stored: `BernalStack.dirtsides(g)` = every Factory Adjacent to an Anchored (non-Home) Bernal, the first Bernal to anchor keeping a shared one; a Bernal that
+loses its last one is unanchored at the next `cleanupStacks` (2B6f), a Home Bernal never. **Home Bernal** (`BernalStack.homeKey`): the player's Bank. Interpretation: the Aquas stay
+`Player.aquas` and the `leo` stack stays in LEO (a plain boost still lands there); the Bank is `StateOps.bankNode/bankStack/atBank` - the Crew moves into the Home Bernal Stack when it is
+first anchored and a decommissioned Crew returns there; Free Market sales of Black-Side cards (also from the Home Bernal Stack) and the ticker-tape parade work in LEO *or* at the Home Bernal; Aquas cargo
+transfers still use LEO. In a Module 2 game `StateOps.privilegeActive` is false until a Home Bernal is anchored (core / Module 1 unchanged; Anarchy still gives Felonious), the Secretary-General's
+2 Aquas are paid the first time (`Player.homeSeen`) instead of at the start, +1 Aqua at the start of every Turn (`beginTurn`), `ops.boost(items, figure, toHome)` delivers to the Home Bernal Stack at
+double cost (`HOME_BOOST_FACTOR`; never a Bernal card), flares do not hit cards Colocated with an Anchored Bernal, Anchored Bernals are immune to glitches. `actions.buildBernal(handIdx, figure)` builds a
+second Bernal at the Home Bernal for 10 Aquas. **Dirtside Ascent** (`ops.dirtsideAscent(from, bernal, cardIdxs, fts, isoFts)`) moves a stack on a Dirtside to its Bernal; factory refuel (`target` = the Bernal
+key), ET production (`target` = the Bernal key or `new:<key>` for a new Outpost there) and dirt refuel (a Rocket at the Bernal's Space) may use a Dirtside (2A7d/e). **Unanchoring** (`actions.unanchor(key, dirtTanks)`,
+free): the dome goes onto an own uncolonized Dirtside Factory (`Site.colony`) else the Reserves, optional free dirt Fuel up to Wet Mass 32, a Home Bernal's Crew returns to LEO. Client: dome on the figure, Dirtside rings,
+Anchor / Ascent / Unanchor / Construct dialogs, the Bank noted in the dock and the playmat, the privilege shown as locked with the reason, a Home Bernal checkbox in the Boost dialog.
+Scenario `m2-anchor`; tests `BernalAnchorTest`.
 ### Card data
 
 `data/cards.js` holds the real core-game cards and the Module 1 (Terawatt) cards,
