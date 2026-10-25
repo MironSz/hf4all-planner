@@ -845,9 +845,12 @@
             const s = HF.cards.front(id);
             // Freighter and GW/TW cards enter the map only via ET production (1A2a); the server refuses a Boost.
             const noEt = HF.cards.entersViaEt(id);
-            return '<label class="boost-row' + (noEt ? ' off' : '') + '"' + (noEt ? ' data-tip="Freighter and GW/TW cards enter the map only via ET production"' : '') +
-              '><input type="checkbox" class="b-c" value="' + i + '"' + (noEt ? ' disabled' : (pre && pre.includes(i) ? ' checked' : '')) + '> ' +
-              '<span class="mc-mass">' + s.mass + '</span> <b>' + esc(s.name) + '</b> <span class="muted">' + HF.cards.DECK_INFO[s.deck].name + (noEt ? ' · ET production only' : '') + '</span>' +
+            // A tile with the card's art (hover enlarges it, as in the stacks) above its tick box, name and options.
+            return '<label class="boost-row' + (noEt ? ' off' : '') + '"' + (noEt ? ' data-tip="Freighter and GW/TW cards enter the map only via ET production"' : '') + '>' +
+              UI.cardThumb({ id, side: HF.cards.frontKey(id) }, { cls: 'boost-thumb' }) +
+              '<span class="boost-info"><input type="checkbox" class="b-c" value="' + i + '"' + (noEt ? ' disabled' : (pre && pre.includes(i) ? ' checked' : '')) + '> ' +
+              '<span class="mc-mass">' + s.mass + '</span> <b>' + esc(s.name) + '</b></span>' +
+              '<span class="muted small">' + HF.cards.DECK_INFO[s.deck].name + (noEt ? ' · ET production only' : '') + '</span>' +
               (s.deck === 'bernal' ? D.bernalFigureSelect(p, i) : '') +
               (s.deck === 'radiator' ? ' <select class="b-o" data-i="' + i + '"><option value="heavy">heavy (' + s.mass + 'M, ❄' + s.therms + ')</option><option value="light">light (' + s.light.mass + 'M, ❄' + s.light.therms + ')</option></select>' : '') + '</label>';
           }).join('') + '</div>' +
