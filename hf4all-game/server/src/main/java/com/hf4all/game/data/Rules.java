@@ -39,6 +39,12 @@ public final class Rules {
     /** The Space Elevators of Module 1 (1B9a), in board order. MODULE 2 HOOK: the GEO elevator (2B4i) is not listed. */
     public final List<Elevator> elevators = new ArrayList<>();
 
+    /** A Home Orbit of Module 2 (2B): an Earth-area Space where a Bernal Stack is anchored (data only so far). */
+    public record HomeOrbit(String id, String name, String node) {}
+
+    /** The Module 2 Home Orbits, in board order. */
+    public final List<HomeOrbit> homeOrbits = new ArrayList<>();
+
     public Rules(Path rulesJs) {
         JsonObject r = Json.readJsData(rulesJs).getAsJsonObject();
         leo = r.get("LEO").getAsString();
@@ -71,6 +77,12 @@ public final class Rules {
             for (JsonElement e : r.getAsJsonArray("elevators")) {
                 JsonObject o = e.getAsJsonObject();
                 elevators.add(new Elevator(o.get("id").getAsString(), o.get("name").getAsString(), o.get("a").getAsString(), o.get("b").getAsString()));
+            }
+        }
+        if (r.has("homeOrbits")) {
+            for (JsonElement e : r.getAsJsonArray("homeOrbits")) {
+                JsonObject o = e.getAsJsonObject();
+                homeOrbits.add(new HomeOrbit(o.get("id").getAsString(), o.get("name").getAsString(), o.get("node").getAsString()));
             }
         }
         for (JsonElement e : r.getAsJsonArray("operations")) {

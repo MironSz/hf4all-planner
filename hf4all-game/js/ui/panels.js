@@ -74,6 +74,21 @@
             : fp && !fp.ok ? '<span class="state na" data-tip="' + esc(fp.reason) + '">cannot move</span>'
             : '<button class="btn primary sm" data-act="move-freighter" data-tip="Move the Freighter Stack: one Burn, two when pushed by a Powersat; no Fuel">Move Freighter ▸</button>') + '</div>';
       }
+      // Module 2 (2B2): each Bernal Stack moves like a Rocket on its own Fuel Strip, but only ONE Bernal Stack per Turn (2B2d).
+      for (const bk of S.BERNALS) {
+        const b = p.stacks[bk];
+        if (!b) continue;
+        const bmoved = (G.turn.movedCraft || []).includes(bk);
+        const other = G.turn.bernal && G.turn.bernal !== bk;
+        const bv = HF.movement.bernals()[bk];
+        const can = bv && bv.engines.some(e => e.plan.ok);
+        h += '<div class="step-sub fr-row">' + UI.bernal(bk, S.color(p), 18) + ' ' + S.STACK_NAME[bk] + ' at <a data-act="goto" data-fk="' + p.idx + ':' + bk + '" data-node="' + b.node + '">' + esc(MAP.name(b.node)) + '</a> · ' + UI.fuelSummary(b.fuel) + ' ' +
+          (G.move ? (G.move.craft === bk ? '<span class="state live">moving…</span>' : '')
+            : bmoved ? '<span class="state done">✓ moved</span>'
+            : other ? '<span class="state na" data-tip="Only one Bernal Stack may be used per Turn (2B2d)">other Bernal used</span>'
+            : !can ? '<span class="state na" data-tip="No engine of this Bernal can fire: it needs its generator and Fuel">cannot move</span>'
+            : '<button class="btn primary sm" data-act="move-bernal" data-key="' + bk + '" data-tip="Move this Bernal Stack like a Rocket (one Bernal Stack per Turn)">Move Bernal ▸</button>') + '</div>';
+      }
       // Module 1 (1B6): once the Freighter is promoted every small cube is a Mobile Factory that moves like it, once per Turn, in any order.
       const cubes = HF.movement.mobileCubes();
       if (cubes.length) {
@@ -254,7 +269,7 @@
           '<div class="pc-stats"><span><i class="aqua"></i> ' + p.aquas + '</span><span>🂠 ' + p.hand.length + '</span>' +
           '<span data-tip="Claims">● ' + c.claims + '</span><span data-tip="Factories">■ ' + c.factories + '</span><span data-tip="Colonies">⌂ ' + c.colonies + '</span></div>' +
           '<div class="pc-vp">tokens ' + sc.tokens + (sc.mobile ? ' <span data-tip="Mobile Factories not on a Claim (the big cube included) count as Factory cubes for token VP but give no stock VP (1E2)">(incl. ' + sc.mobile + ' Mobile Factor' + (sc.mobile === 1 ? 'y' : 'ies') + ')</span>' : '') + ' · stock ' + sc.stock + (sc.elevator ? ' <span data-tip="Space Elevators double the stock price of the Factories they connect: +' + sc.elevator + ' VP of this stock value">(incl. +' + sc.elevator + ' 🗼)</span>' : '') + ' · colonies +' + sc.colonyBonus + ' · glory ' + sc.glory + ' · heroism ' + sc.heroism + '</div>' +
-          '<div class="pc-stacks">' + ['rocket', 'out1', 'out2', 'freighter'].filter(k => p.stacks[k]).map(k =>
+          '<div class="pc-stacks">' + ['rocket', 'out1', 'out2', 'freighter', 'kalpana', 'stanford'].filter(k => p.stacks[k]).map(k =>
             '<a data-act="goto" data-fk="' + p.idx + ':' + k + '" data-node="' + p.stacks[k].node + '">' + S.STACK_NAME[k] + ': ' + esc(MAP.name(p.stacks[k].node)) + '</a>').join('') + '</div>' +
           '<div class="btn-row"><button class="btn xs" data-act="mat-player" data-p="' + pi + '">Playmat</button>' +
           (pi !== G.current ? '<button class="btn xs" data-act="negotiate" data-p="' + pi + '" data-tip="' + esc('Deal between ' + G.players[G.current].name + ' and ' + p.name) + '">🤝 Deal…</button>' : '') + '</div></section>';

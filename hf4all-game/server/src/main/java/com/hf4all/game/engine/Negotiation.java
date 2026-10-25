@@ -112,7 +112,7 @@ public final class Negotiation {
         List<Target> out = new ArrayList<>();
         for (String k : StateOps.STACKS) {
             if (b.stacks.get(k) != null && node != null && node.equals(StateOps.stackNode(b, k))) out.add(new Target(k, STACK_NAME.get(k), true));
-            else if (b.stacks.get(k) == null && !k.equals("leo") && !k.equals(FreighterStack.KEY)) out.add(new Target(k, "new " + STACK_NAME.get(k) + " here", false));
+            else if (b.stacks.get(k) == null && !k.equals("leo") && !k.equals(FreighterStack.KEY) && !BernalStack.isKey(k)) out.add(new Target(k, "new " + STACK_NAME.get(k) + " here", false));
         }
         return out;
     }
@@ -143,6 +143,7 @@ public final class Negotiation {
         if (!StateOps.STACKS.contains(toKey) || b.stacks.get(toKey) == null) {
             check(!"leo".equals(toKey) && StateOps.STACKS.contains(toKey), "Pick a stack of " + b.name + ".");
             check(!FreighterStack.KEY.equals(toKey), b.name + " has no Freighter Stack here: it is created only by moving their own Freighter card into it (1B2).");
+            check(!BernalStack.isKey(toKey), b.name + " has no " + STACK_NAME.get(toKey) + " here: a Bernal Stack is created only by moving the owner's own Bernal card into it (2B1).");
             b.stacks.set(toKey, Stack.at(node));
             Dice.log(g, b.name + " creates a new " + STACK_NAME.get(toKey) + " at " + map().name(node) + " to receive the cargo (N3).", to, null);
         }
@@ -205,6 +206,7 @@ public final class Negotiation {
         requireDeal(g, from, to);
         Player a = g.players.get(from), b = g.players.get(to);
         check(StateOps.STACKS.contains(key) && !key.equals("leo") && a.stacks.get(key) != null, "Pick a Rocket or Outpost of " + a.name + ".");
+        check(!BernalStack.isKey(key), "A Bernal Stack cannot be handed over whole (2B1).");
         check(!key.equals(FreighterStack.KEY), "A Freighter Stack cannot be handed over whole: give its Cargo and cards one by one (1B2, N3).");
         check(List.of("rocket", "out1", "out2").contains(toKey) && b.stacks.get(toKey) == null,
                 b.name + " has no free " + (STACK_NAME.containsKey(toKey) ? STACK_NAME.get(toKey) : "slot") + " (stack limits, E3 / N3b).");

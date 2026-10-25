@@ -393,7 +393,7 @@
       hud.className = 'hud';
       hud.style.setProperty('--pc', S.color(p));
       hud.innerHTML =
-        '<div class="hud-top"><div class="hud-title">' + UI.dot(p) + (cube ? ' Moving a Mobile Factory <b>' + esc(m.name) + '</b>' : fr ? ' Moving the Freighter Stack <b>' + esc(m.name) + '</b>' : ' Moving with <b>' + esc(m.name) + '</b>') + (m.afterburn ? ' <span class="tag">afterburn' + (m.afterburnGain ? ' +' + m.afterburnGain : '') + '</span>' : '') + (alive ? '' : ' <span class="tag bad">coasting</span>') +
+        '<div class="hud-top"><div class="hud-title">' + UI.dot(p) + (cube ? ' Moving a Mobile Factory <b>' + esc(m.name) + '</b>' : S.isBernal(m.craft) ? ' Moving the ' + S.STACK_NAME[m.craft] + ' with <b>' + esc(m.name) + '</b>' : fr ? ' Moving the Freighter Stack <b>' + esc(m.name) + '</b>' : ' Moving with <b>' + esc(m.name) + '</b>') + (m.afterburn ? ' <span class="tag">afterburn' + (m.afterburnGain ? ' +' + m.afterburnGain : '') + '</span>' : '') + (alive ? '' : ' <span class="tag bad">coasting</span>') +
         ' · at <b>' + esc(MAP.name(m.node)) + '</b> <span class="muted small">step ' + (m.path.length - 1) + '</span></div>' +
         '<div class="hud-btns">' +
         '<button class="btn sm" data-h="undo" ' + (App.canUndo ? '' : 'disabled') + ' data-tip="Step back (Backspace)">↶ Step back</button>' +
@@ -707,6 +707,7 @@
         case 'goto': UI.board.focus(b.dataset.node, b.dataset.fk); ui.selectedNode = b.dataset.node; App.renderInspector(App.G); UI.board.drawHover(); break;
         case 'move-prep': D.movePrep(); break;
         case 'move-freighter': D.moveFreighter(); break;
+        case 'move-bernal': D.movePrep(b.dataset.key); break;
         case 'move-cube': D.moveFreighter(b.dataset.key); break;
         case 'swap-big-cube': D.swapBigCube(); break;
         case 'cube-cargo': D.cubeCargo(); break;

@@ -156,9 +156,36 @@
           r.cards.map((c, i) => { const st = HF.cards.statusAt(p.idx, 'rocket', i); return UI.cardThumb(c, { drag: act, status: st, statusOk: st === 'Operational', attrs: 'data-d="card" data-p="' + p.idx + '" data-key="rocket" data-i="' + i + '"' }); }).join('') +
           UI.ftChip(p.idx, 'rocket', r.fts, act) + UI.ftChip(p.idx, 'rocket', r.isoFts, act, 'isotope') + '</div></section>';
       }
+      // Module 2 (2B2): each Bernal Stack is a Rocket of its own, with its own Fuel Strip (dirt Fuel), its engines and one move per Turn - only one Bernal per Turn.
+      for (const k of S.BERNALS) {
+        const b = p.stacks[k];
+        if (!b) continue;
+        const fuel = b.fuel || FS.create(Math.max(1, S.cargoMass(p, k)));
+        const wc = FS.weightClass(fuel.wet);
+        const sv = HF.cards.stackViewAt(p.idx, k);
+        const thr = Dock.thrusters(G, k);
+        const thisMoving = moving && G.move.craft === k;
+        const used = G.turn.bernal && G.turn.bernal !== k;      // 2B2d: the other Bernal Stack is this Turn's
+        const bmoved = (G.turn.movedCraft || []).includes(k);
+        h += '<section class="dock-bernal dnd-zone" data-key="' + k + '"' + (act ? ' data-fuel="1"' : '') + '><div class="dk-h">' + UI.bernal(k, S.color(p), 20) + ' ' + S.STACK_NAME[k] +
+          ' <span class="muted">at <a data-d="goto" data-fk="' + p.idx + ':' + k + '" data-node="' + b.node + '">' + esc(MAP.name(b.node)) + '</a> · mass ' + S.cargoMass(p, k) + ' · ❄' + sv.therms + '</span>' +
+          (b.glitch ? ' <span class="glitch">GLITCH</span>' : '') + '</div>' +
+          '<div class="ds-gauge" data-tip="' + (act ? 'Bernal Fuel Strip (dirt Fuel only): drop FTs or Aquas here to load them' : 'Fuel Strip') + '">' + UI.fuelStrip(fuel, { color: S.color(p), pending: thisMoving ? G.move.spent : 0 }) + '</div>' +
+          '<div class="ds-row"><b class="wc wc-' + wc.name.toLowerCase() + '">' + wc.name + ' ' + (wc.mod > 0 ? '+' : '') + wc.mod + '</b><span class="ds-fuel"><b>' + FS.fuelSteps(fuel) + '</b> steps ' + (FS.fuelSteps(fuel) ? 'dirt' : '') + '</span></div>' +
+          '<div class="thumbs">' + b.cards.map((c, i) => { const st = HF.cards.statusAt(p.idx, k, i); return UI.cardThumb(c, { drag: act, status: st, statusOk: st === 'Operational', attrs: 'data-d="card" data-p="' + p.idx + '" data-key="' + k + '" data-i="' + i + '"' }); }).join('') +
+          UI.ftChip(p.idx, k, b.fts, act) + '</div>' +
+          '<div class="ds-btns">' + (moving ? (thisMoving ? '<div class="ds-move">Moving: net <b>' + G.move.net + '</b> · burns <b>' + G.move.burnsUsed + '</b>/' + G.move.burnLimit + '</div>' : '')
+            : bmoved ? '<span class="state done">✓ moved</span>'
+            : used ? '<span class="muted small" data-tip="Only one Bernal Stack may be used per Turn (2B2d)">other Bernal used</span>'
+            : (thr.length ? thr.map(o => '<button class="thr-chip" data-d="move-bernal" data-key="' + k + '" data-tip="' + esc('<b>' + esc(o.engineName || o.name) + '</b><br>net thrust ' + o.net + ' (= burn limit) · ' + HF.fmtNum(o.fuelCons) + ' fuel steps per burn') + '"><span class="tc-n">' + esc(o.name) + '</span><b>' + o.net + '</b><span class="tc-b">' + (o.fuelCons > 0 ? Math.floor(o.fuelAvail / o.fuelCons) + '×' : '∞') + '</span></button>').join('') +
+                '<button class="btn primary xs" data-d="move-bernal" data-key="' + k + '" data-tip="Move this Bernal Stack (only one Bernal Stack per Turn)">Move Bernal ▸</button>'
+                : '<span class="muted small">no engine can fire</span>')) +
+          (moving ? '' : '<button class="btn xs" data-d="load-bernal" data-key="' + k + '" data-tip="Load FTs / Aquas as dirt fuel; Fuel not used this Turn is forfeited at its end (2B2d)">Load fuel</button>' +
+            '<button class="btn xs" data-d="engines-bernal" data-key="' + k + '" data-tip="Engine builder for this Bernal">🔧</button>') + '</div></section>';
+      }
       // Other own stacks on the same Space (where cargo can move to/from)
       for (const k of S.ownStackKeysAt(p, node)) {
-        if (k === 'rocket') continue;
+        if (k === 'rocket' || S.isBernal(k)) continue;
         const s = p.stacks[k];
         const fl = k === 'freighter' ? S.freighterLoad(p) : null; // Module 1: Load used / limit, no Fuel Strip (1B3)
         h += '<section class="dock-stack dnd-zone" data-key="' + k + '"><div class="dk-h">' + (fl ? UI.bigCube(S.color(p), 18) + ' Freighter Stack' : S.STACK_NAME[k]) +
@@ -172,6 +199,13 @@
       const free = ['out1', 'out2'].filter(k => !p.stacks[k]);
       // Module 1: a free Freighter slot is a drop target for the Freighter card, when one of your stacks here holds it (1Ba)
       if (act && S.hasModule(G, 'm1') && !p.stacks.freighter && S.freighterCardAt(p, node)) h += '<section class="dock-new dnd-zone" data-key="freighter" data-new="1" data-tip="Drop your Freighter card here to create a Freighter Stack on this Space (1Ba): the big cube, no Fuel Strip, Load-limit from the card"><span>' + UI.bigCube(S.color(p), 26) + '</span>New Freighter Stack</section>';
+      // Module 2 (2B1): a free Bernal Figure is a drop target for a Bernal card of a stack here: it makes a Bernal Stack on this Space
+      if (act && S.hasModule(G, 'm2')) {
+        const fb = S.BERNALS.find(k => !p.stacks[k]);
+        if (fb && S.ownStackKeysAt(p, node).some(sk => p.stacks[sk].cards.some(c => !c.crew && HF.cards.deckOf(c.id) === 'bernal'))) {
+          h += '<section class="dock-new dnd-zone" data-key="' + fb + '" data-new="1" data-tip="Drop your Bernal card here to create a ' + S.STACK_NAME[fb] + ' Stack on this Space (2B1): a Rocket of its own with a dirt Fuel Strip"><span>' + UI.bernal(fb, S.color(p), 28) + '</span>New Bernal Stack</section>';
+        }
+      }
       if (free.length && act) h += '<section class="dock-new dnd-zone" data-key="' + free[0] + '" data-new="1" data-tip="Drop cards or FTs here to leave them in a new ' + S.STACK_NAME[free[0]] + ' on this Space"><span>＋</span>New outpost</section>';
       // Hand
       h += '<section class="dock-hand" data-d="hand" data-tip="Hand cards (open information). Click to open the Hand tab.">' +
@@ -191,11 +225,11 @@
 
     /** Operational thrust triangles, strongest first (max 3). */
     /** The current player's engines (built ones and supportless cards). */
-    engines(G) { return HF.movement.engines(G); },
+    engines(G, craft) { return HF.movement.engines(G, craft); },
 
     /** Engines that can fire now, strongest first (max 3), as their activation previews. */
-    thrusters(G) {
-      return Dock.engines(G).filter(e => e.plan.ok).map(e => Object.assign({}, e.plan, { engineName: e.name, engineId: e.id }))
+    thrusters(G, craft) {
+      return Dock.engines(G, craft).filter(e => e.plan.ok).map(e => Object.assign({}, e.plan, { engineName: e.name, engineId: e.id }))
         .sort((a, b) => b.net - a.net).slice(0, 3);
     },
 
@@ -210,6 +244,9 @@
       if (d === 'goto') UI.board.focus(b.dataset.node, b.dataset.fk);
       if (d === 'move') UI.dialogs.movePrep();
       if (d === 'move-freighter') UI.dialogs.moveFreighter();
+      if (d === 'move-bernal') UI.dialogs.movePrep(b.dataset.key);
+      if (d === 'load-bernal') UI.dialogs.loadFuel(b.dataset.key);
+      if (d === 'engines-bernal') UI.dialogs.engineBuilder(false, b.dataset.key);
       if (d === 'move-cube') UI.dialogs.moveFreighter(b.dataset.key);
       if (d === 'swap-big-cube') UI.dialogs.swapBigCube();
       if (d === 'load') UI.dialogs.loadFuel();
@@ -286,7 +323,11 @@
       if (k === 'hand') return !src.ft && !p.stacks[src.key].cards[src.i].crew;
       if (z.dataset.only === 'ft' && !src.ft) return false;
       if (src.ft && src.grade === 'isotope' && k === 'leo') return false; // gold FTs are not Aquas
-      if (z.dataset.fuel && src.ft && p.stacks.rocket && S.stackNode(p, 'rocket') === from) return true;
+      if (z.dataset.fuel && src.ft && S.isFueled(k) && p.stacks[k] && S.stackNode(p, k) === from) return true;
+      if (S.isBernal(k) && !p.stacks[k]) { // only a Bernal card creates a Bernal Stack (2B1)
+        const c = !src.ft && p.stacks[src.key].cards[src.i];
+        if (!c || c.crew || HF.cards.deckOf(c.id) !== 'bernal') return false;
+      }
       if (k === 'freighter' && !p.stacks.freighter) { // only the Freighter card creates a Freighter Stack (1B2)
         const c = !src.ft && p.stacks[src.key].cards[src.i];
         if (!c || c.crew || HF.cards.deckOf(c.id) !== 'freighter') return false;
@@ -329,12 +370,13 @@
         const gold = src.grade === 'isotope';
         const max = gold ? S.stackIsoFts(p, src.key) : S.stackFts(p, src.key);
         const what = gold ? 'isotope FTs' : (src.key === 'leo' ? 'Aquas' : 'FTs');
-        if (asFuel && to === 'rocket') {
-          const mixes = r => r.fuel && FS.fuelSteps(r.fuel) > 0 && r.fuel.grade && r.fuel.grade !== src.grade && (gold || r.fuel.grade === 'isotope');
-          const rk = p.stacks.rocket;
-          return UI.askNumber('Load fuel', '<p>Load ' + what + ' from ' + S.STACK_NAME[src.key] + ' as Wet Mass Fuel' + (gold ? ' (gold, isotope grade)' : '') + '.</p>' +
+        if (asFuel && S.isFueled(to)) {
+          const bern = S.isBernal(to); // a Bernal is a dirt rocket (Module 2): everything loaded becomes dirt Fuel
+          const mixes = r => !bern && r.fuel && FS.fuelSteps(r.fuel) > 0 && r.fuel.grade && r.fuel.grade !== src.grade && (gold || r.fuel.grade === 'isotope');
+          const rk = p.stacks[to];
+          return UI.askNumber('Load fuel', '<p>Load ' + what + ' from ' + S.STACK_NAME[src.key] + ' into ' + S.STACK_NAME[to] + ' as Wet Mass Fuel' + (bern ? ' (dirt Fuel)' : gold ? ' (gold, isotope grade)' : '') + '.</p>' +
             (mixes(rk) ? '<p class="warn">Your Fuel is ' + HF.cards.gradeName(rk.fuel.grade).toLowerCase() + ' grade: mixing makes all of it the lower grade.</p>' : ''), 1, max, Math.min(max, 3), 'Load',
-            n => App.act(g => (src.key === 'rocket' ? A.ftToFuel(g, n, src.grade) : A.loadFuel(g, src.key, n, src.grade))));
+            n => App.act(g => (src.key === to ? A.ftToFuel(g, n, src.grade, bern ? to : null) : A.loadFuel(g, src.key, n, src.grade, bern ? to : null))));
         }
         if (to === src.key) return;
         return UI.askNumber('Move FTs', '<p>Move ' + what + ' from ' + S.STACK_NAME[src.key] + ' to ' + S.STACK_NAME[to] + ' as cargo.</p>', 1, max, max, 'Move',

@@ -99,12 +99,14 @@
      * Prepare movement (H2): only the player's engines - the ones built in the
      * engine builder and the thrust triangles that need no supports.
      */
-    movePrep() {
+    movePrep(craft) {
       const g = G();
       const p = me();
-      const r = p.stacks.rocket;
-      if (!r) return UI.toast('You have no Rocket.', 'bad');
-      const engines = Mv.engines(g);
+      // Module 2 (2B2): the same dialog moves a Bernal Stack ('kalpana' / 'stanford'), a Rocket with its own Fuel Strip; null = the Rocket.
+      const ck = craft && craft !== 'rocket' ? craft : null;
+      const r = p.stacks[ck || 'rocket'];
+      if (!r) return UI.toast('You have no ' + S.STACK_NAME[ck || 'rocket'] + '.', 'bad');
+      const engines = Mv.engines(g, ck);
       const an = { st: r.cards.map(HF.cards.stats) };
       const V = HF.app.V || {};
       const others = g.players.filter(q => q.idx !== p.idx && (V.powersat || [])[q.idx]);
@@ -122,7 +124,7 @@
         const need = engines.filter(e => !planOf(e));
         Promise.all(need.map(e => {
           const k = keyOf(e) + (state.ab[keyOf(e)] ? '+ab' : '');
-          return HF.app.query('movement.plan', [e.idx, !!state.ab[keyOf(e)], { push: true, chain: e.chain || null }]).then(pl => { pushed[k] = pl; });
+          return HF.app.query('movement.plan', [e.idx, !!state.ab[keyOf(e)], { push: true, chain: e.chain || null }, ck]).then(pl => { pushed[k] = pl; });
         })).then(() => { if (root && root.isConnected) draw(); }).catch(err => UI.toast(err.message, 'bad'));
       };
       const unbuilt = an.st.map((s, i) => ({ s, i })).filter(x => Mv.needsSupports(x.s) && !engines.some(e => e.idx === x.i));
@@ -161,26 +163,26 @@
             ' <b>gives permission</b>: a negotiated push from ' + (others.length > 1 ? 'a' : 'their') + ' Powersat</span></label>' : '');
       };
       UI.modal({
-        title: 'Prepare movement', wide: true, body: '',
+        title: 'Prepare movement' + (ck ? ' · ' + S.STACK_NAME[ck] : ''), wide: true, body: '',
         buttons: [{ label: 'Cancel' }, {
           label: 'Start movement ▸', kind: 'primary', onClick: (c) => {
             const e = engines.find(x => keyOf(x) === state.pick);
             if (!e) return UI.toast('Choose an engine that can fire.', 'bad');
             const ab = !!state.ab[state.pick];
             c();
-            act(g2 => (e.simple ? Mv.start(g2, e.idx, ab, { push: state.push }) : Mv.startEngine(g2, e.id, ab, { push: state.push })), () => UI.board.centerOnPlayer());
+            act(g2 => (e.simple ? Mv.start(g2, e.idx, ab, { push: state.push }, ck) : Mv.startEngine(g2, e.id, ab, { push: state.push }, ck)), () => UI.board.centerOnPlayer());
           }
         }],
         onMount(r0, close) {
           root = r0;
           draw();
           root.addEventListener('click', e => {
-            if (e.target.closest('[data-build]')) { e.preventDefault(); close(); return D.engineBuilder(true); }
+            if (e.target.closest('[data-build]')) { e.preventDefault(); close(); return D.engineBuilder(true, ck); }
             const b = e.target.closest('[data-del]');
             if (!b) return;
             e.preventDefault();
             close();
-            act(g2 => Mv.deleteEngine(g2, b.dataset.del), () => D.movePrep());
+            act(g2 => Mv.deleteEngine(g2, b.dataset.del, ck), () => D.movePrep(ck));
           });
           root.addEventListener('change', e => {
             const t = e.target;
@@ -204,15 +206,16 @@
      * can be saved only when every requirement is filled; the saved engine stays with the Rocket until one of its cards leaves it.
      * `back`: return to Prepare movement.
      */
-    engineBuilder(back) {
+    engineBuilder(back, craft) {
       const g = G();
       const p = me();
-      const r = p.stacks.rocket;
-      if (!r) return UI.toast('You have no Rocket.', 'bad');
+      const ck = craft && craft !== 'rocket' ? craft : null; // a Bernal Stack (Module 2), or the Rocket
+      const r = p.stacks[ck || 'rocket'];
+      if (!r) return UI.toast('You have no ' + S.STACK_NAME[ck || 'rocket'] + '.', 'bad');
       const an = { st: r.cards.map(HF.cards.stats) };
       const cands = an.st.map((s, i) => ({ s, i })).filter(x => Mv.needsSupports(x.s));
       const simple = an.st.filter(s => s.thrust && !Mv.needsSupports(s)).map(s => s.name);
-      const built = Mv.engines(g).filter(e => !e.simple);
+      const built = Mv.engines(g, ck).filter(e => !e.simple);
       const solar = HF.zone(MAP.zoneOf(r.node)).solar;
       const state = { pick: cands.length ? cands[0].i : null, chain: {}, plan: null, seq: 0, drag: null };
       let root = null;
@@ -245,7 +248,7 @@
       const fetch = () => {
         if (state.pick == null) return draw();
         const seq = ++state.seq;
-        HF.app.query('movement.plan', [state.pick, false, { chain: state.chain }]).then(pl => {
+        HF.app.query('movement.plan', [state.pick, false, { chain: state.chain }, ck]).then(pl => {
           if (seq !== state.seq) return;
           state.plan = pl;
           if (root && root.isConnected) draw();
@@ -312,13 +315,13 @@
       };
       UI.modal({
         title: '🔧 Engine builder', wide: true, body: '',
-        buttons: [{ label: back ? '◂ Back' : 'Close', onClick: c => { c(); if (back) D.movePrep(); } }, {
+        buttons: [{ label: back ? '◂ Back' : 'Close', onClick: c => { c(); if (back) D.movePrep(ck); } }, {
           label: 'Save engine', kind: 'primary eb-save', onClick: (c) => {
             if (!complete(state.plan)) return UI.toast('Choose a support for every requirement.', 'bad');
             if (dup(state.plan)) return UI.toast('That engine is already built.', 'bad');
             const i = state.pick, chain = Object.assign({}, state.chain);
             c();
-            act(g2 => Mv.saveEngine(g2, i, chain), () => (back ? D.movePrep() : D.engineBuilder(false)));
+            act(g2 => Mv.saveEngine(g2, i, chain, ck), () => (back ? D.movePrep(ck) : D.engineBuilder(false, ck)));
           }
         }],
         onMount(r0) {
@@ -564,39 +567,42 @@
       });
     },
 
-    loadFuel() {
+    loadFuel(craft) {
       const p = me();
-      const r = p.stacks.rocket;
+      const ck = craft && craft !== 'rocket' ? craft : null; // a Bernal Stack (Module 2): all its Fuel is dirt
+      const tk = ck || 'rocket';
+      const r = p.stacks[tk];
+      if (!r) return UI.toast('You have no ' + S.STACK_NAME[tk] + '.', 'bad');
       // Sources are (stack, colour): blue FTs / Aquas, and gold isotope FTs (Module 1).
       const srcs = [];
       for (const k of S.STACKS) {
-        if (k === 'rocket' || !p.stacks[k] || S.stackNode(p, k) !== r.node) continue;
+        if (k === tk || !p.stacks[k] || S.stackNode(p, k) !== r.node) continue;
         if (S.stackFts(p, k) > 0) srcs.push({ k, g: 'water', n: S.stackFts(p, k) });
         if (S.stackIsoFts(p, k) > 0) srcs.push({ k, g: 'isotope', n: S.stackIsoFts(p, k) });
       }
-      if (r.fts) srcs.push({ k: 'rocket', g: 'water', n: r.fts });
-      if (r.isoFts) srcs.push({ k: 'rocket', g: 'isotope', n: r.isoFts });
-      if (!srcs.length) return UI.toast('No FTs or Aquas are Colocated with your Rocket.', 'bad');
+      if (r.fts) srcs.push({ k: tk, g: 'water', n: r.fts });
+      if (r.isoFts) srcs.push({ k: tk, g: 'isotope', n: r.isoFts });
+      if (!srcs.length) return UI.toast('No FTs or Aquas are Colocated with your ' + S.STACK_NAME[tk] + '.', 'bad');
       const room = FS.MAX_MASS - FS.stepToPos(r.fuel ? r.fuel.wet : FS.massToStep(r.fuel ? r.fuel.dry : 1)).mass;
-      const label = x => (x.k === 'rocket' ? 'Rocket cargo' : S.STACK_NAME[x.k]) + ' (' + x.n + (x.g === 'isotope' ? ' isotope FT, gold' : (x.k === 'leo' ? ' Aquas' : ' FT')) + ')';
+      const label = x => (x.k === tk ? S.STACK_NAME[tk] + ' cargo' : S.STACK_NAME[x.k]) + ' (' + x.n + (x.g === 'isotope' ? ' isotope FT, gold' : (x.k === 'leo' ? ' Aquas' : ' FT')) + ')';
       UI.modal({
-        title: 'Load fuel',
+        title: 'Load fuel' + (ck ? ' · ' + S.STACK_NAME[ck] : ''),
         body: '<div class="form-row"><label>From</label><select class="lf-src">' + srcs.map((x, i) => '<option value="' + i + '">' + esc(label(x)) + '</option>').join('') + '</select></div>' +
           '<div class="form-row"><label>Tanks</label><input type="number" class="lf-n" min="1" value="1"></div><p class="hint">Each tank moves the Wet Mass chit one step right along the red line; room left on the strip: ' + room + ' tanks. ' +
-          'Gold (isotope) FTs give isotope Fuel, the only grade a GW/TW thruster burns; Fuel of two grades mixes down to the lower one.</p>' +
+          (ck ? 'A Bernal is a dirt rocket: every FT you load becomes dirt Fuel. A Bernal that does not move this Turn forfeits its Fuel at the end of the Turn (2B2d).' : 'Gold (isotope) FTs give isotope Fuel, the only grade a GW/TW thruster burns; Fuel of two grades mixes down to the lower one.') + '</p>' +
           '<div class="lf-preview"></div>',
         buttons: [{ label: 'Cancel' }, { label: 'Load', kind: 'primary', onClick: (c, w) => {
           const x = srcs[+sel(w, '.lf-src').value], n = +sel(w, '.lf-n').value;
-          c(); act(g2 => (x.k === 'rocket' ? A.ftToFuel(g2, n, x.g) : A.loadFuel(g2, x.k, n, x.g)));
+          c(); act(g2 => (x.k === tk ? A.ftToFuel(g2, n, x.g, ck) : A.loadFuel(g2, x.k, n, x.g, ck)));
         } }],
         onMount(root) {
           const upd = () => {
             const n = +sel(root, '.lf-n').value || 0;
             const x = srcs[+sel(root, '.lf-src').value];
-            const f = Object.assign({}, r.fuel || FS.create(Math.max(1, S.cargoMass(p, 'rocket'))));
+            const f = Object.assign({}, r.fuel || FS.create(Math.max(1, S.cargoMass(p, tk))));
             try {
-              FS.addFuel(f, n, x.g);
-              sel(root, '.lf-preview').innerHTML = D.mixNote(r.fuel, x.g) + UI.fuelStrip(f, { color: S.color(p) }) + '<p>' + UI.fuelSummary(f) + '</p>';
+              FS.addFuel(f, n, ck ? 'dirt' : x.g);
+              sel(root, '.lf-preview').innerHTML = (ck ? '' : D.mixNote(r.fuel, x.g)) + UI.fuelStrip(f, { color: S.color(p) }) + '<p>' + UI.fuelSummary(f) + '</p>';
             } catch (e) { sel(root, '.lf-preview').innerHTML = '<p class="bad">' + esc(e.message) + '</p>'; }
           };
           sel(root, '.lf-n').addEventListener('input', upd);
@@ -606,32 +612,37 @@
       });
     },
 
-    ftToFuel() {
-      const r = me().stacks.rocket;
-      if (!r.fts && !r.isoFts) return UI.toast('Your Rocket carries no FT beads.', 'bad');
+    ftToFuel(craft) {
+      const ck = craft && craft !== 'rocket' ? craft : null;
+      const r = me().stacks[ck || 'rocket'];
+      if (!r) return UI.toast('You have no ' + S.STACK_NAME[ck || 'rocket'] + '.', 'bad');
+      if (!r.fts && !r.isoFts) return UI.toast('Your ' + S.STACK_NAME[ck || 'rocket'] + ' carries no FT beads.', 'bad');
       D.askFts('FT → Fuel', '<p>Turn FT beads carried as cargo into Wet Mass Fuel. Dry Mass drops, Wet Mass stays. Gold FTs give isotope Fuel; mixed grades mix down.</p>' +
         (r.fuel && FS.fuelSteps(r.fuel) ? '<p class="muted small">Your Fuel is ' + HF.cards.gradeName(r.fuel.grade).toLowerCase() + ' grade.</p>' : ''),
-        { water: r.fts || 0, isotope: r.isoFts || 0 }, 'Convert', (g, n) => act(g2 => A.ftToFuel(g2, n, g)));
+        { water: r.fts || 0, isotope: r.isoFts || 0 }, 'Convert', (g, n) => act(g2 => A.ftToFuel(g2, n, g, ck)));
     },
 
-    fuelToFt() {
-      const r = me().stacks.rocket;
-      if (!r.fuel) return UI.toast('No fuel.', 'bad');
+    fuelToFt(craft) {
+      const ck = craft && craft !== 'rocket' ? craft : null;
+      const r = me().stacks[ck || 'rocket'];
+      if (!r || !r.fuel) return UI.toast('No fuel.', 'bad');
       let max = 0;
       while (r.fuel.wet >= FS.massToStep(r.fuel.dry + max + 1) && r.fuel.dry + max + 1 <= FS.MAX_MASS) max++;
       if (!max) return UI.toast('Not enough fuel for a whole FT.', 'bad');
       const gold = r.fuel.grade === 'isotope';
-      UI.askNumber('Fuel → FT', '<p>Turn fuel into ' + (gold ? 'gold (isotope) ' : '') + 'FT beads carried as cargo (not possible with dirt fuel).</p>', 1, max, max, 'Convert', n => act(g2 => A.fuelToFt(g2, n)));
+      UI.askNumber('Fuel → FT', '<p>Turn fuel into ' + (gold ? 'gold (isotope) ' : '') + 'FT beads carried as cargo (not possible with dirt fuel).</p>', 1, max, max, 'Convert', n => act(g2 => A.fuelToFt(g2, n, ck)));
     },
 
-    jettisonFuel() {
-      const r = me().stacks.rocket;
+    jettisonFuel(craft) {
+      const ck = craft && craft !== 'rocket' ? craft : null;
+      const r = me().stacks[ck || 'rocket'];
+      if (!r) return UI.toast('You have no ' + S.STACK_NAME[ck || 'rocket'] + '.', 'bad');
       const steps = FS.fuelSteps(r.fuel);
       if (!steps) return UI.toast('No fuel to jettison.', 'bad');
       UI.modal({
         title: 'Jettison fuel', body: '<p>Dump fuel steps to space, e.g. to reach a lighter weight class before moving.</p>' +
           '<div class="num-row"><input type="range" min="1" max="' + steps + '" value="1" class="num-range"><input type="number" min="1" max="' + steps + '" value="1" class="num-input"></div><div class="jf-prev"></div>',
-        buttons: [{ label: 'Cancel' }, { label: 'Jettison', kind: 'danger', onClick: (c, w) => { const n = +sel(w, '.num-input').value; c(); act(g2 => A.jettisonFuel(g2, n)); } }],
+        buttons: [{ label: 'Cancel' }, { label: 'Jettison', kind: 'danger', onClick: (c, w) => { const n = +sel(w, '.num-input').value; c(); act(g2 => A.jettisonFuel(g2, n, ck)); } }],
         onMount(root) {
           const rng = sel(root, '.num-range'), num = sel(root, '.num-input');
           const upd = () => {
@@ -831,11 +842,13 @@
             return '<label class="boost-row' + (noEt ? ' off' : '') + '"' + (noEt ? ' data-tip="Freighter and GW/TW cards enter the map only via ET production"' : '') +
               '><input type="checkbox" class="b-c" value="' + i + '"' + (noEt ? ' disabled' : (pre && pre.includes(i) ? ' checked' : '')) + '> ' +
               '<span class="mc-mass">' + s.mass + '</span> <b>' + esc(s.name) + '</b> <span class="muted">' + HF.cards.DECK_INFO[s.deck].name + (noEt ? ' · ET production only' : '') + '</span>' +
+              (s.deck === 'bernal' ? D.bernalFigureSelect(p, i) : '') +
               (s.deck === 'radiator' ? ' <select class="b-o" data-i="' + i + '"><option value="heavy">heavy (' + s.mass + 'M, ❄' + s.therms + ')</option><option value="light">light (' + s.light.mass + 'M, ❄' + s.light.therms + ')</option></select>' : '') + '</label>';
           }).join('') + '</div><p class="boost-total"></p>',
         buttons: [{ label: 'Cancel' }, { label: 'Boost', kind: 'primary', id: 'boost-go', onClick: (c, w) => {
           const items = D.boostItems(w);
-          c(); act(g2 => O.boost(g2, items));
+          const fig = D.boostFigure(w);
+          c(); act(g2 => (fig ? O.boost(g2, items, fig) : O.boost(g2, items)));
         } }],
         onMount(root) {
           const upd = () => {
@@ -849,6 +862,20 @@
           upd();
         }
       });
+    },
+    /**
+     * Module 2 (2B1): which Bernal Figure a boosted Bernal card takes - a Kalpana (finned sphere) or a Stanford (torus) not yet on the map;
+     * the generators, reactors and radiators boosted in the same batch join its new Stack. With both Figures out it travels as Cargo.
+     */
+    bernalFigureSelect(p, i) {
+      const free = S.BERNALS.filter(k => !p.stacks[k]);
+      if (!free.length) return ' <span class="muted small" data-tip="Both Bernal Figures are on the map (2B1b)">no free Figure: Cargo</span>';
+      return ' <select class="b-fig" data-i="' + i + '" data-tip="The Bernal Figure of the new Bernal Stack in LEO">' +
+        free.map(k => '<option value="' + k + '">' + (k === 'kalpana' ? 'Kalpana (sphere)' : 'Stanford (torus)') + '</option>').join('') + '</select>';
+    },
+    boostFigure(root) {
+      const row = UI.$$('.b-c:checked', root).map(x => root.querySelector('.b-fig[data-i="' + x.value + '"]')).find(Boolean);
+      return row ? row.value : null;
     },
     boostItems(root) {
       return UI.$$('.b-c:checked', root).map(x => {

@@ -88,9 +88,11 @@
     mobileCubes: () => V().mobileCubes || [],
     /** Module 1 (1B8): the small cubes the big cube could swap with now (cube keys). */
     swapTargets: () => V().swapTargets || [],
-    thrustOptions: () => V().thrustOptions || [],
-    /** The current player's engines - built ones and supportless thrust triangles - with previews. */
-    engines: () => V().engines || [],
+    thrustOptions: (G, craft) => craft && craft !== 'rocket' ? (((V().bernals || {})[craft] || {}).thrustOptions || []) : (V().thrustOptions || []),
+    /** The current player's engines - built ones and supportless thrust triangles - with previews; craft = a Bernal Stack key (Module 2), default the Rocket. */
+    engines: (G, craft) => craft && craft !== 'rocket' ? (((V().bernals || {})[craft] || {}).engines || []) : (V().engines || []),
+    /** Module 2 (2B2): the current player's Bernal Stacks as { thrustOptions, engines, jettisonToLighterClass } by key (empty without one). */
+    bernals: () => V().bernals || {},
     /** A thrust triangle that needs a generator or reactor: it moves only as a built engine. */
     needsSupports: (s) => !!(s && s.thrust && s.req && (((s.req.gen || []).length) || ((s.req.reactor || []).length))),
     options: () => V().moveOptions || [],
@@ -120,7 +122,7 @@
       const out = [];
       for (const k of S.STACKS) {
         if (b.stacks[k] && S.stackNode(b, k) === node) out.push({ key: k, label: S.STACK_NAME[k], exists: true });
-        else if (!b.stacks[k] && k !== 'leo' && k !== 'freighter') out.push({ key: k, label: 'new ' + S.STACK_NAME[k] + ' here', exists: false });
+        else if (!b.stacks[k] && k !== 'leo' && k !== 'freighter' && k !== 'kalpana' && k !== 'stanford') out.push({ key: k, label: 'new ' + S.STACK_NAME[k] + ' here', exists: false });
       }
       return out;
     },

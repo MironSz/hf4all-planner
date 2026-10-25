@@ -717,6 +717,24 @@ The Colonists are **not** a patent deck: `G.colonists` (null unless Module 2) is
 Inspiration (top card to the bottom). A player owns at most **two Bernal cards** (Hand and stacks: no research auction for a third, deals that break it are refused);
 a Robot Colonist in a Hand counts for the academia limit and sells on the Free Market for 3 Aquas (it goes to the bottom of the queue); a Human never enters a Hand.
 Art: `tools/extract_cards.py` writes the 56 faces (`assets/cards/M2B170-w.jpg` ...). Tests: `Module2CardsTest`.
+
+#### Module 2 - Bernal Stacks, Home Orbits and Bernal movement (2B, 2B1, 2B2)
+
+A **Bernal Stack** is a Spacecraft stack with its own Figure - **Kalpana** (a finned sphere) or **Stanford** (a torus), mechanically identical - in the keys
+`kalpana` / `stanford` (`Player.Stacks`, `StateOps.STACKS`; null in a core / Module 1 game). It must hold its Bernal card (`BernalStack`); one without is
+dissolved like a Freighter Stack (Figure back to the Reserves, Cargo becomes an Outpost or is decommissioned). It is created by **Boost** (`ops.boost(items, figure)`:
+the Bernal arrives in LEO as a new Bernal Stack with the chosen or first free Figure; generators, reactors and radiators boosted in the same batch join it as its
+supports; with both Figures out the card is plain Cargo) or by moving a Bernal card into a free Bernal slot (`actions.transfer`). A Bernal card may also be carried
+as Cargo in any stack (no limit) and is immune to Pad Explosions. A Bernal Stack cannot be handed over whole in a deal.
+
+A Bernal Stack **moves like a Rocket** (`Movement.CRAFT`, craft key = the stack key): its 3 > 3 dirt thrust triangle with the supports in the stack, on its **own Fuel Strip**
+(`Stack.fuel`; the fuel and free-action code is keyed: `actions.loadFuel(from, n, grade, to)`, `ftToFuel(n, grade, key)`, `jettisonFuel(steps, key)`, `StateOps.isFueled`,
+`syncFuelDry`). A Bernal is a dirt rocket: every FT loaded into it becomes dirt Fuel. Only **one** Bernal Stack may be used per Turn (`Turn.bernal`, 2B2d); the Rocket and
+the Freighter are unaffected, and a Rocket move is bit-identical to before (golden traces). *Interpretation (2B2d / G2b):* a Bernal that does not move keeps no Fuel -
+at the end of its owner's Turn the Fuel Strip of every Bernal Stack that did not move that Turn is emptied (`BernalStack.forfeitUnused`), and Fuel is lost when the stack
+dissolves (the card becomes Cargo). The **Home Orbits** (GEO, Cycler, SSO, L3, L4, L5, Sun-Earth L1, L2) are in `data/rules.js` (`homeOrbits`, `Rules.homeOrbits`) and
+marked with stars on the map in a Module 2 game; anchoring on them follows with the Dirtsides. Client: Bernal figures on the board, a dock section and playmat slots with
+their Fuel Strips, "Move Bernal", a Figure chooser in the Boost dialog. Scenario `m2-bernal`; tests `BernalStackTest`.
 ### Card data
 
 `data/cards.js` holds the real core-game cards and the Module 1 (Terawatt) cards,

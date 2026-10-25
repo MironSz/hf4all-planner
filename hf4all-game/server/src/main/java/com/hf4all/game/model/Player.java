@@ -54,6 +54,12 @@ public final class Player {
         public Stack out2;
         public Stack freighter;
         /**
+         * Module 2 (2B): the two Bernal Stacks, one per Bernal Figure (Kalpana = finned sphere, Stanford = torus; mechanically
+         * identical). Each must hold its Bernal card and has a Fuel Strip like the Rocket. Null in a core game and when not in play.
+         */
+        public Stack kalpana;
+        public Stack stanford;
+        /**
          * Module 1 (1B6): the Mobile Factory cubes that are not the Factory of a Claim (in space, or next to a Claim
          * disk), as stacks with no cards under the keys {@code "mf:<uid>"}. Null when there are none (a core game).
          */
@@ -71,6 +77,8 @@ public final class Player {
                 case "out1" -> out1;
                 case "out2" -> out2;
                 case "freighter" -> freighter;
+                case "kalpana" -> kalpana;
+                case "stanford" -> stanford;
                 default -> throw new IllegalArgumentException("No stack " + key);
             };
         }
@@ -96,6 +104,8 @@ public final class Player {
                 case "out1" -> out1 = s;
                 case "out2" -> out2 = s;
                 case "freighter" -> freighter = s;
+                case "kalpana" -> kalpana = s;
+                case "stanford" -> stanford = s;
                 default -> throw new IllegalArgumentException("No stack " + key);
             }
         }

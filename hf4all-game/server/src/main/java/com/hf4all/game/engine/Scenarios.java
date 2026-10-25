@@ -384,6 +384,39 @@ public final class Scenarios {
                     need(Elevators.built(g, "mars"), "built with the loaded die");
                 });
 
+        add("m2-bernal", "Movement", "Module 2: Bernal Stacks - boosting a Bernal, its Fuel and its move (2B, 2B1, 2B2)",
+                "A Module 2 game. Amelia's Kalpana Bernal Stack waits in LEO with its supports and 6 steps of dirt Fuel: Move Bernal (turn panel or dock) with its 3 ▸ 3 thrust triangle, one Burn takes it to the Cycler Space. " +
+                "Her Stanford Bernal is also in LEO with Fuel, but only ONE Bernal Stack may be used per Turn (2B2d) - and a Bernal that did not move forfeits its Fuel at the end of the Turn. " +
+                "Another Bernal card is in her Hand: Boost it (the dialog asks which Figure) and it arrives in LEO as a new Bernal Stack when a Figure is free; otherwise it travels as Cargo. The Home Orbits are marked with stars on the map.",
+                () -> {
+                    GameState g = DemoFactory.build();
+                    module2(g);
+                    Player a = pl(g, AMELIA);
+                    for (String[] spec : new String[][] {{BernalStack.KALPANA, "M2B170"}, {BernalStack.STANFORD, "M2B171"}}) {
+                        Stack s = Stack.at(LEO);
+                        // card() makes each id exist once; the two stacks share the same support cards on purpose (no ET limit here)
+                        s.cards.add(CardInst.patent(spec[1], "w", Operations.newUid(g)));
+                        s.cards.add(CardInst.patent("CG105", "b", Operations.newUid(g)));
+                        s.cards.add(CardInst.patent("CD092", "w", Operations.newUid(g)));
+                        a.stacks.set(spec[0], s);
+                        StateOps.syncFuelDry(a, spec[0]);
+                        FuelTrack.addFuel(s.fuel, 6, "dirt");
+                        s.fuel.grade = "dirt";
+                        Movement.saveEngine(g, 0, java.util.Map.of("0:gen", 1), spec[0]); // the Bernal fires with its generator (a built engine, J1c)
+                    }
+                    a.hand.add("M2B172");
+                    a.aquas = Math.max(a.aquas, 20);
+                    return g;
+                },
+                g -> {
+                    Player a = pl(g, AMELIA);
+                    need(a.stacks.kalpana != null && a.stacks.stanford != null, "two Bernal Stacks");
+                    Movement.Plan pl = Movement.plan(g, 0, false, null, BernalStack.KALPANA);
+                    need(pl.ok, "the Kalpana can be activated: " + pl.reason);
+                    Movement.start(g, 0, false, null, BernalStack.KALPANA);
+                    need(option(g, LEO_BURN).legal, "a Burn to the Cycler Space");
+                });
+
         add("m1-freighter-move", "Movement", "Module 1: moving the Freighter Stack (1B4)",
                 "A Module 1 game. Amelia's Freighter Stack (a Z-Pinch freighter: 1 Bonus Pivot, no Fuel) floats at the Lagrange Space by Ceres; her Rocket is still in LEO. " +
                 "Move Freighter (turn panel or dock): net thrust 1 = one Burn, then it coasts - the Burn Space next door leads to a Hohmann, where the Bonus Pivot turns for free. " +
@@ -647,6 +680,20 @@ public final class Scenarios {
             for (var c : GameData.get().cards.deck(d)) ids.add(c.id);
             g.decks.put(d, Dice.shuffle(g, ids));
         }
+    }
+
+    /** Turn the demo game into a Module 2 game: the module in play, its Bernal deck and the Colonist queue. */
+    private static void module2(GameState g) {
+        g.config.modules = new ArrayList<>(List.of("m2"));
+        for (String d : StateOps.patentDecks(g)) {
+            if (g.decks.containsKey(d)) continue;
+            List<String> ids = new ArrayList<>();
+            for (var c : GameData.get().cards.deck(d)) ids.add(c.id);
+            g.decks.put(d, Dice.shuffle(g, ids));
+        }
+        List<String> col = new ArrayList<>();
+        for (var c : GameData.get().cards.deck(com.hf4all.game.data.CardDb.COLONIST_DECK)) col.add(c.id);
+        g.colonists = Dice.shuffle(g, col);
     }
 
     private static Player pl(GameState g, int i) { return g.players.get(i); }

@@ -56,7 +56,7 @@ public final class Movement {
     /** Stack key of the Rocket, the default moving Spacecraft. */
     static final String ROCKET = StateOps.ROCKET;
     /** Stack keys of the Spacecraft that can move, each once per Turn (1A3, H1b): the Rocket and the Freighter Stack (1B4). */
-    static final List<String> CRAFT = List.of(ROCKET, FreighterStack.KEY);
+    static final List<String> CRAFT = List.of(ROCKET, FreighterStack.KEY, BernalStack.KALPANA, BernalStack.STANFORD);
 
     /** Is the move {@code m} (null = the Rocket's) a Freighter Stack's? */
     static boolean isFreighter(MoveState m) { return m != null && FreighterStack.KEY.equals(m.craft); }
@@ -313,6 +313,7 @@ public final class Movement {
             res.fail(e.getMessage());
         }
         if (StateOps.hasMoved(g, ck)) res.fail("your " + craftName(ck) + " already moved this turn (H1b)");
+        if (BernalStack.isKey(ck) && g.turn.bernal != null && !g.turn.bernal.equals(ck)) res.fail("only one Bernal Stack may be used per Turn (2B2d)");
         CardInst movedCard = StateOps.alreadyMovedCard(g, r.cards);
         if (movedCard != null) res.fail(Cards.stats(movedCard).name + " already moved this turn in another Spacecraft (H1b)");
         return res;
@@ -505,6 +506,7 @@ public final class Movement {
         if (pl.thermsNeeded != 0) Actions.useCooling(g, p, ck, pl.thermsNeeded, afterburn ? 1 : 0, pl.pushed);
         MoveState m = new MoveState();
         if (!ck.equals(ROCKET)) m.craft = ck; // stays null for the Rocket
+        if (BernalStack.isKey(ck)) g.turn.bernal = ck; // 2B2d: this Bernal Stack is the Turn's one
         m.thrusterUid = pl.uid;
         for (int j : pl.chain) m.chainUids.add(r.cards.get(j).uid);
         m.name = pl.name;

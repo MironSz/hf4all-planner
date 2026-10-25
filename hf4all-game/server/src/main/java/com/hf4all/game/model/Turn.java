@@ -18,6 +18,11 @@ public final class Turn {
      * kept only in a Module 1 game, where cargo can change Spacecraft, and null until one moves.
      */
     public List<Integer> movedCards;
+    /**
+     * Module 2 (2B2d): the key of the Bernal Stack ("kalpana" / "stanford") that was activated this Turn - only one Bernal Stack
+     * per player may activate and use its Fuel Strip in a Turn; null until one does (always in a core game).
+     */
+    public String bernal;
     public boolean mooncable;
     public boolean crewDirt;
     public boolean felony;

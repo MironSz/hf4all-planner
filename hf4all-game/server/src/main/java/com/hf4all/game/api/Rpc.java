@@ -103,10 +103,10 @@ public final class Rpc {
     static {
         /* ---------------- free actions (G) ---------------- */
         cmd("actions.transfer", (g, a) -> { Actions.transfer(g, a.str(0), a.str(1), a.intList(2), a.integer(3, 0), a.integer(4, 0)); return null; });
-        cmd("actions.loadFuel", (g, a) -> { Actions.loadFuel(g, a.str(0), a.integer(1, 0), a.str(2)); return null; });
-        cmd("actions.ftToFuel", (g, a) -> { Actions.ftToFuel(g, a.integer(0, 0), a.str(1)); return null; });
-        cmd("actions.fuelToFt", (g, a) -> { Actions.fuelToFt(g, a.integer(0, 0)); return null; });
-        cmd("actions.jettisonFuel", (g, a) -> { Actions.jettisonFuel(g, a.integer(0, 0)); return null; });
+        cmd("actions.loadFuel", (g, a) -> { Actions.loadFuel(g, a.str(0), a.integer(1, 0), a.str(2), a.str(3)); return null; });
+        cmd("actions.ftToFuel", (g, a) -> { Actions.ftToFuel(g, a.integer(0, 0), a.str(1), a.str(2)); return null; });
+        cmd("actions.fuelToFt", (g, a) -> { Actions.fuelToFt(g, a.integer(0, 0), a.str(1)); return null; });
+        cmd("actions.jettisonFuel", (g, a) -> { Actions.jettisonFuel(g, a.integer(0, 0), a.str(1)); return null; });
         cmd("actions.jettisonFts", (g, a) -> { Actions.jettisonFts(g, a.str(0), a.integer(1, 0), a.str(2)); return null; });
         cmd("actions.voluntaryDecommission", (g, a) -> { Actions.voluntaryDecommission(g, a.str(0), a.integer(1, -1)); return null; });
         cmd("actions.radiatorToLight", (g, a) -> { Actions.radiatorToLight(g, a.str(0), a.integer(1, -1), a.bool(2)); return null; });
@@ -140,7 +140,7 @@ public final class Rpc {
             else Operations.sellBlack(g, a.integer(0, -1));
             return null;
         });
-        cmd("ops.boost", (g, a) -> { Operations.boost(g, boostItems(a.arr(0))); return null; });
+        cmd("ops.boost", (g, a) -> { Operations.boost(g, boostItems(a.arr(0)), a.str(1)); return null; });
         cmd("ops.refuel", (g, a) -> { Operations.refuel(g, a.integer(0, -1), a.str(1), a.bool(2), a.str(3)); return null; });
         cmd("ops.prospect", (g, a) -> { Operations.prospect(g, a.integer(0, -1), a.strList(1), a.bool(2), a.strList(3), a.strList(4)); return null; });
         cmd("ops.industrialize", (g, a) -> { Operations.industrialize(g, a.integer(0, -1), a.integer(1), a.integer(2, -1)); return null; });

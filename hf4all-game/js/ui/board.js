@@ -344,6 +344,17 @@
           c += '<circle class="hero-tip" cx="' + h.pos[0] + '" cy="' + h.pos[1] + '" r="58" data-tip="' + esc('Heroism: ' + h.name + ' (2 VP, awarded by vote)') + '"/>';
         }
       }
+      // Module 2 (2B): the Home Orbits - the Spaces where a Bernal Stack is anchored - get a star and a tooltip.
+      if (S.hasModule(G, 'm2')) {
+        for (const h of (HF_RULES.homeOrbits || [])) {
+          const n = MAP.node(h.node);
+          if (!n) continue;
+          const sx = n.px + 26 * B.figScale(), sy = n.py - 26 * B.figScale();
+          c += '<g class="home-orbit" data-tip="' + esc('Home Orbit: ' + h.name + ' - a Bernal Stack can be anchored here (Module 2)') + '">' +
+            '<circle cx="' + sx.toFixed(1) + '" cy="' + sy.toFixed(1) + '" r="' + (15 * B.figScale()).toFixed(1) + '" class="ho-bg"/>' +
+            '<polygon class="ho-star" transform="translate(' + sx.toFixed(1) + ',' + sy.toFixed(1) + ') scale(' + (0.62 * B.figScale()).toFixed(3) + ')" points="0,-18 5.3,-7.3 17.1,-5.6 8.5,2.8 10.6,14.6 0,9 -10.6,14.6 -8.5,2.8 -17.1,-5.6 -5.3,-7.3"/></g>';
+        }
+      }
       B.layers.chits.innerHTML = c;
 
       // Everything standing on a Space (a Claim with its Factory / Colony, a Busted marker, Rockets,
@@ -357,7 +368,7 @@
         if (site.busted) put(id, { k: 'busted', site });
       }
       G.players.forEach((p, pi) => {
-        for (const k of ['rocket', 'out1', 'out2', 'freighter']) {
+        for (const k of ['rocket', 'out1', 'out2', 'freighter', 'kalpana', 'stanford']) {
           const st = p.stacks[k];
           if (st) put(st.node, { pi, k, st });
         }
@@ -421,6 +432,12 @@
             // The big cube (1B2): larger than the Factory cubes, in the player's colour, drawn the same with or without the original graphics.
             f += '<g class="fig freighter' + cur + '" transform="translate(' + x.toFixed(1) + ',' + (y - 2).toFixed(1) + ') scale(' + (1.05 * B.figScale()).toFixed(3) + ')" data-tip="' + tip + '" data-node="' + id + '">' +
               (cur ? '<circle r="46" class="fig-halo" stroke="' + col + '"/>' : '') + UI.bigCubeInner(col) + badge(0, 12) + (it.st.glitch ? '<circle cx="20" cy="-26" r="9" class="glitch-dot"/>' : '') + '</g>';
+            return;
+          }
+          if (S.isBernal(it.k)) {
+            // A Bernal Stack (Module 2, 2B): the Kalpana (finned sphere) or Stanford (torus) Figure in the player's colour, drawn the same with or without the original graphics.
+            f += '<g class="fig bernal ' + it.k + cur + '" transform="translate(' + x.toFixed(1) + ',' + y.toFixed(1) + ') scale(' + (0.95 * B.figScale()).toFixed(3) + ')" data-tip="' + tip + '" data-node="' + id + '">' +
+              (cur ? '<circle r="46" class="fig-halo" stroke="' + col + '"/>' : '') + UI.bernalInner(it.k, col) + badge(26, 24) + (it.st.glitch ? '<circle cx="24" cy="-26" r="9" class="glitch-dot"/>' : '') + '</g>';
             return;
           }
           if (GX.on()) {

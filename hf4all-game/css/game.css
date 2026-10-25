@@ -992,3 +992,17 @@ body.gfx i.iso { background: url("../assets/gfx/isotope-bead.png") center / 118%
 .card-text .home { color: #ffcf6b; letter-spacing: .04em; }
 .side-w .card-text .home { color: #a8620a; }
 .colonist-queue { margin: 2px 0 8px; }
+/* Module 2: Home Orbits (stars on the map), Bernal Stacks (figures, dock section, playmat slots) */
+.home-orbit { cursor: help; }
+.home-orbit .ho-bg { fill: rgba(10, 15, 28, .72); stroke: #ffd34d; stroke-width: 2; }
+.home-orbit .ho-star { fill: #ffd34d; stroke: #111; stroke-width: 2.5; stroke-linejoin: round; }
+.fig.bernal { cursor: pointer; }
+.bernal-svg { vertical-align: -6px; }
+.dock-bernal { min-width: 280px; }
+.dock-bernal .ds-gauge { width: 300px; }
+.dock-bernal .ds-btns { flex-wrap: wrap; }
+.dock-bernal .dk-h .bernal-svg { margin-right: 3px; }
+.pm-slot .pm-piece.bernal { display: inline-flex; align-items: center; height: 30px; }
+.pm-bfuel { width: 100%; border-radius: 6px; overflow: hidden; }
+.pm-bfuel .fs-orig { border-radius: 6px; }
+.pm-bfuel-cap { font-size: 11px; color: #c9d6ee; }

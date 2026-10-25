@@ -62,6 +62,17 @@ window.HF_RULES = {
     { id: 'charon', name: 'Charon', a: '798', b: '793' },      // Charon <-> Pluto/Charon barycenter
     { id: 'haumea', name: 'Haumea', a: '880', b: '876' }       // Haumea <-> Haumea barycenter
   ],
+  // Module 2 (2B, Home Orbits): the Spaces where a Bernal Stack may be anchored / a Colony built (node ids of the board).
+  homeOrbits: [
+    { id: 'geo', name: 'GEO', node: '96' },
+    { id: 'cycler', name: 'Cycler', node: '91' },
+    { id: 'sso', name: 'SSO', node: '953' },
+    { id: 'l3', name: 'Earth-Sun L3', node: '957' },
+    { id: 'l4', name: 'Earth-Sun L4', node: '102' },
+    { id: 'l5', name: 'Earth-Sun L5', node: '117' },
+    { id: 'sunEarthL1', name: 'Sun-Earth L1', node: '80' },
+    { id: 'sunEarthL2', name: 'Sun-Earth L2', node: '7' }
+  ],
   spectralTypes: {
     C: 'Carbon', S: 'Stone', M: 'Metal', V: 'Vestoid', D: 'Dark', H: 'Helium-3'
   },

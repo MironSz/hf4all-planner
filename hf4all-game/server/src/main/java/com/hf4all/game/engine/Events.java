@@ -40,6 +40,7 @@ public final class Events {
         check(probs.isEmpty(), probs.isEmpty() ? null : probs.get(0));
         Player p = g.players.get(g.current);
         StateOps.cleanupStacks(g, p);
+        BernalStack.forfeitUnused(g, p); // 2B2d: Fuel of a Bernal that did not move this Turn
         Elevators.destroyUnsupported(g); // 1B9f: at the end of a Turn
         Dice.log(g, p.name + " ends the turn.", null, "system");
         Integer next = StateOps.nextPlayer(g);
@@ -171,7 +172,7 @@ public final class Events {
         Player p = g.players.get(pi);
         List<String> best = new ArrayList<>();
         int most = -1;
-        for (String k : List.of("rocket", "out1", "out2", FreighterStack.KEY)) { // the Freighter Stack is a stack like the others (1B)
+        for (String k : List.of("rocket", "out1", "out2", FreighterStack.KEY, BernalStack.KALPANA, BernalStack.STANFORD)) { // the Freighter Stack is a stack like the others (1B)
             Stack s = p.stacks.get(k);
             if (s == null || s.glitch || !StateOps.humansAt(g, StateOps.stackNode(p, k)).isEmpty()) continue;
             if (s.cards.size() > most) { most = s.cards.size(); best.clear(); }
@@ -206,7 +207,7 @@ public final class Events {
             if (s == null || !map().leo.equals(StateOps.stackNode(p, k))) continue;
             for (int i = 0; i < s.cards.size(); i++) {
                 CardInst c = s.cards.get(i);
-                if (c.crew != null || "b".equals(c.side) || Promotion.isPromoted(c)) continue; // White-Side cards only (not Black, nor a promoted Purple-Side one, 1A5d)
+                if (c.crew != null || "b".equals(c.side) || Promotion.isPromoted(c) || BernalStack.isBernalCard(c)) continue; // Bernal cards are immune (2B2, Module 2); White-Side cards only (not Black, nor a promoted Purple-Side one, 1A5d)
                 int m = Cards.massOf(c);
                 if (m > most) { most = m; best.clear(); }
                 if (m == most) best.add(k + ":" + i);

@@ -97,5 +97,31 @@
     return '<svg class="small-cube-svg" viewBox="-18 -18 36 38" height="' + (px || 20) + '" width="' + Math.round((px || 20) * 36 / 38) + '" aria-hidden="true">' + UI.smallCubeInner(col) + '</svg>';
   };
 
+  /**
+   * The Bernal Figures (Module 2, 2B): Kalpana is a sphere with fins, Stanford a torus, both in the player's colour; markup for use inside an
+   * <svg>, centred on the origin, about 60 x 60 units. `key` is the stack key ('kalpana' / 'stanford').
+   */
+  UI.bernalInner = function (key, col) {
+    if (key === 'stanford') {
+      return '<g class="bernal stanford" stroke="#111" stroke-width="3" stroke-linejoin="round">' +
+        '<ellipse cx="0" cy="0" rx="30" ry="30" fill="' + col + '"/>' +
+        '<ellipse cx="0" cy="0" rx="14" ry="14" fill="#0b1020"/>' +
+        '<path d="M-30,0 A30,30 0 0 1 30,0 L14,0 A14,14 0 0 0 -14,0 Z" fill="#fff" opacity=".28" stroke="none"/>' +
+        '<path d="M-30,0 A30,30 0 0 0 30,0 L14,0 A14,14 0 0 1 -14,0 Z" fill="#000" opacity=".28" stroke="none"/>' +
+        '<line x1="-14" y1="0" x2="14" y2="0" stroke="' + col + '" stroke-width="4"/><line x1="0" y1="-14" x2="0" y2="14" stroke="' + col + '" stroke-width="4"/></g>';
+    }
+    return '<g class="bernal kalpana" stroke="#111" stroke-width="3" stroke-linejoin="round">' +
+      '<polygon points="-6,-22 6,-22 14,-32 -14,-32" fill="' + col + '"/><polygon points="-22,-6 -32,-14 -32,14 -22,6" fill="' + col + '"/>' +
+      '<polygon points="22,-6 32,-14 32,14 22,6" fill="' + col + '"/><polygon points="-6,22 6,22 14,32 -14,32" fill="' + col + '"/>' +
+      '<circle cx="0" cy="0" r="24" fill="' + col + '"/>' +
+      '<circle cx="0" cy="0" r="24" fill="#000" opacity=".22" stroke="none"/><circle cx="-6" cy="-7" r="15" fill="#fff" opacity=".28" stroke="none"/>' +
+      '<ellipse cx="0" cy="0" rx="24" ry="6" fill="none" stroke="#111" stroke-width="2.5"/></g>';
+  };
+
+  /** A Bernal Figure as a small inline <svg> of the given pixel height. */
+  UI.bernal = function (key, col, px) {
+    return '<svg class="bernal-svg" viewBox="-34 -34 68 68" height="' + (px || 28) + '" width="' + (px || 28) + '" aria-hidden="true">' + UI.bernalInner(key, col) + '</svg>';
+  };
+
   UI.gfx = Gfx;
 })(window.HF = window.HF || {});

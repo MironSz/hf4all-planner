@@ -2,7 +2,8 @@
  * Game state creation and shared state queries.
  *
  * The whole game is one plain JSON object `G` (saved/undone by snapshot):
- *   G.players[i].stacks = { leo, rocket, out1, out2, freighter, mobile }
+ *   G.players[i].stacks = { leo, rocket, out1, out2, freighter, kalpana, stanford, mobile }
+ *     kalpana / stanford : { node, cards, fts, fuel, glitch }  Module 2 Bernal Stacks (2B): null in a core game; hold a Bernal card, have a Fuel Strip (dirt)
  *     mobile  : [{ id: 'mf:<uid>', node, ... }]  Module 1 Mobile Factories (1B6) off a Claim (null when none); a Factory cube on its Claim is
  *               G.sites[id].factory (and sites[id].big when it is the big cube). A stack may carry `cubes` (Mobile Factories as Cargo).
  *     leo    : { cards, glitch }                      (FTs in LEO are the player's Aquas)
@@ -15,11 +16,18 @@
 (function (HF) {
   'use strict';
 
-  const STACKS = ['leo', 'rocket', 'out1', 'out2', 'freighter'];
-  const STACK_NAME = { leo: 'LEO', rocket: 'Rocket', out1: 'Outpost 1', out2: 'Outpost 2', freighter: 'Freighter' };
+  const STACKS = ['leo', 'rocket', 'out1', 'out2', 'freighter', 'kalpana', 'stanford'];
+  const STACK_NAME = { leo: 'LEO', rocket: 'Rocket', out1: 'Outpost 1', out2: 'Outpost 2', freighter: 'Freighter', kalpana: 'Kalpana Bernal', stanford: 'Stanford Bernal' };
+  /** Module 2 (2B): the two Bernal Figures; a Bernal Stack has a Fuel Strip like the Rocket (dirt Fuel only). */
+  const BERNALS = ['kalpana', 'stanford'];
 
   const S = {
-    STACKS, STACK_NAME,
+    STACKS, STACK_NAME, BERNALS,
+
+    /** Is key a Bernal Stack (Module 2)? */
+    isBernal: key => BERNALS.includes(key),
+    /** Has the stack key a Fuel Strip: the Rocket or a Bernal Stack. */
+    isFueled: key => key === 'rocket' || BERNALS.includes(key),
 
     newGame(cfg) {
       const G = {
@@ -46,7 +54,7 @@
           crew: pc.crew, face: pc.face, faction: side.faction, privilege: side.privilege, clout: side.clout,
           aquas: 6 + (side.privilege === 'secretaryGeneral' ? 2 : 0),
           hand: [],
-          stacks: { leo: { cards: [{ id: 'crew', crew: pc.crew, face: pc.face, glory: null, uid: i + 1 }], glitch: false }, rocket: null, out1: null, out2: null, freighter: null },
+          stacks: { leo: { cards: [{ id: 'crew', crew: pc.crew, face: pc.face, glory: null, uid: i + 1 }], glitch: false }, rocket: null, out1: null, out2: null, freighter: null, kalpana: null, stanford: null },
           glories: [], heroism: []
         });
       });

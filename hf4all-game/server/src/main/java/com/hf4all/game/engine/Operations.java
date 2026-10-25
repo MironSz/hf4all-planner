@@ -95,7 +95,7 @@ public final class Operations {
         if (target.equals(FreighterStack.KEY)) FreighterStack.checkLoad(p.stacks.freighter, List.of(), isotope ? 0 : n, isotope ? n : 0); // 1B3a
         if (isotope) StateOps.addIsoFts(p, target, n);
         else StateOps.addFts(p, target, n);
-        if (target.equals("rocket")) StateOps.syncRocketDry(p);
+        StateOps.syncFuelDry(p, target);
         return target;
     }
 
@@ -343,7 +343,7 @@ public final class Operations {
         s.cards.remove(idx);
         p.hand.add(c.id);
         p.aquas += price;
-        if (key.equals("rocket")) StateOps.syncRocketDry(p);
+        StateOps.syncFuelDry(p, key);
         Dice.log(g, p.name + " sells the Black-Side " + Cards.stats(c).name + " for " + price + " Aquas (stock price).", null, "good");
         done(g, "freeMarket");
         StateOps.cleanupStacks(g, p);
@@ -376,7 +376,14 @@ public final class Operations {
         return sum;
     }
 
-    public static void boost(GameState g, List<BoostItem> items) {
+    public static void boost(GameState g, List<BoostItem> items) { boost(g, items, null); }
+
+    /**
+     * Boost (I4). A boosted Bernal card (Module 2, 2B1) arrives in LEO as a new Bernal Stack on a free Bernal Figure ({@code figure}
+     * "kalpana"/"stanford", default the first free one); the generators, reactors and radiators boosted in the same batch join it as its
+     * supports. With both Figures already on the map the Bernal card goes to the LEO stack as Cargo.
+     */
+    public static void boost(GameState g, List<BoostItem> items, String figure) {
         requireOp(g);
         Player p = me(g);
         check(items != null && !items.isEmpty(), "Select Hand cards to boost.");
@@ -386,13 +393,25 @@ public final class Operations {
         List<String> names = new ArrayList<>();
         List<BoostItem> sorted = new ArrayList<>(items);
         sorted.sort((a, b) -> b.handIdx - a.handIdx);
+        boolean hasBernal = false;
+        for (BoostItem it : sorted) if ("bernal".equals(cards().deckOf(p.hand.get(it.handIdx)))) hasBernal = true;
+        String fig = hasBernal ? BernalStack.pickFigure(p, figure) : null;
+        Stack bs = null;
+        if (fig != null) {
+            bs = Stack.at(map().leo);
+            p.stacks.set(fig, bs);
+            Dice.log(g, p.name + " creates a " + BernalStack.figureName(fig) + " Bernal Stack in LEO (2B1).");
+        }
         for (BoostItem it : sorted) {
             String id = p.hand.remove(it.handIdx);
             CardInst inst = CardInst.patent(id, "w", newUid(g));
-            if ("radiator".equals(cards().deckOf(id))) inst.orient = "light".equals(it.orient) ? "light" : "heavy";
-            p.stacks.leo.cards.add(inst);
+            String deck = cards().deckOf(id);
+            if ("radiator".equals(deck)) inst.orient = "light".equals(it.orient) ? "light" : "heavy";
+            boolean joins = bs != null && ("bernal".equals(deck) || "generator".equals(deck) || "reactor".equals(deck) || "radiator".equals(deck));
+            (joins ? bs : p.stacks.leo).cards.add(inst);
             names.add(cards().def(id).front().name);
         }
+        if (bs != null) StateOps.syncFuelDry(p, fig);
         Dice.log(g, p.name + " boosts " + String.join(", ", names) + " to LEO for " + cost + " Aquas.");
         for (Player o : g.players) {
             if (StateOps.privilegeActive(g, o, "launchFees")) {
@@ -1097,7 +1116,7 @@ public final class Operations {
             }
         }
         p.stacks.get(target).cards.add(inst);
-        if (target.equals("rocket")) StateOps.syncRocketDry(p);
+        StateOps.syncFuelDry(p, target);
         Dice.log(g, p.name + " ET-produces " + Cards.stats(inst).name + " (Black-Side) on " + map().name(node) + ".", null, "good");
         Isotope.sync(g, p); // a GW thruster in space sets the iso-standard (1C-b)
         done(g, "etProduction");
@@ -1170,7 +1189,7 @@ public final class Operations {
         s.fts -= opt.cost;
         CardInst card = s.cards.remove(i);
         p.stacks.leo.cards.add(card);
-        if (opt.key.equals("rocket")) StateOps.syncRocketDry(p);
+        StateOps.syncFuelDry(p, opt.key);
         Dice.log(g, p.name + " delivers " + Cards.stats(card).name + " to LEO for " + opt.cost + " FTs.", null, "good");
         StateOps.cleanupStacks(g, p);
     }

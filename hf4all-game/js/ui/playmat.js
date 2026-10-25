@@ -20,6 +20,8 @@
   const esc = HF.escape;
   const PM_DATA = () => window.HF_PLAYMAT;
   const pct = v => (v * 100).toFixed(3) + '%';
+  /** The Freighter Stack or a Mobile Factory (Module 1) is the Spacecraft moving: no Fuel Strip. */
+  const frLike = c => c === 'freighter' || /^mf:/.test(c || '');
 
   const PM = {
     isOpen: false,
@@ -66,7 +68,7 @@
           mine ? 'Resolve the pending decision first.' : 'Viewing ' + esc(p.name) + '’s mat (open information) - only the active player can act.') + '</div>' +
         '<button class="btn sm" data-pm="close" data-tip="Back to the map (P / Esc)">✕ Map</button></div>' +
         '<div class="pm-top">' + PM.strip(G, p, dnd) + PM.info(G, p, mine, dnd) + '</div>' +
-        '<div class="pm-slots">' + (S.hasModule(G, 'm1') ? ['leo', 'rocket', 'freighter', 'out1', 'out2'] : ['leo', 'rocket', 'out1', 'out2']).map(k => PM.slot(G, p, k, dnd)).join('') + PM.handSlot(G, p, dnd) + '</div>';
+        '<div class="pm-slots">' + ['leo', 'rocket'].concat(S.hasModule(G, 'm1') ? ['freighter'] : [], S.hasModule(G, 'm2') ? S.BERNALS : [], ['out1', 'out2']).map(k => PM.slot(G, p, k, dnd)).join('') + PM.handSlot(G, p, dnd) + '</div>';
       if (keep) el.querySelector('.pm-preview').innerHTML = keep;
     },
 
@@ -74,8 +76,7 @@
     strip(G, p, dnd) {
       const r = p.stacks.rocket;
       const fuel = r ? (r.fuel || FS.create(Math.max(1, S.cargoMass(p, 'rocket')))) : null;
-      const frLike = c => c === 'freighter' || /^mf:/.test(c || ''); // the Freighter Stack or a Mobile Factory (Module 1): no Fuel Strip
-      const moving = G.move && p.idx === G.current && !frLike(G.move.craft);
+      const moving = G.move && p.idx === G.current && !frLike(G.move.craft) && !S.isBernal(G.move.craft);
       const best = p.idx === G.current && r && !G.gameOver ? UI.dock.bestThrust(G) : null;
       const net = moving ? G.move.net : best ? best.net : null;
       const cap = r ? UI.fuelSummary(fuel) + (net != null ? ' · net thrust <b>' + net + '</b>' + (best && !moving ? ' (' + esc(best.name) + ')' : '') : '') : 'No Rocket - the chits wait in Chit Storage.';
@@ -96,13 +97,26 @@
         '<span data-tip="Hand cards">🂠 ' + p.hand.length + '</span></div></div>';
       if (mine && (r || (G.move && frLike(G.move.craft))) && G.move) {
         const m = G.move;
-        h += '<div class="pm-sec"><div class="pm-sec-h">Movement' + (m.craft === 'freighter' ? ' · Freighter Stack' : frLike(m.craft) ? ' · Mobile Factory' : '') + '</div><div class="small">' + esc(m.name) + ' · net thrust <b>' + m.net + '</b> · burns <b>' + m.burnsUsed + '</b> / ' + m.burnLimit +
+        h += '<div class="pm-sec"><div class="pm-sec-h">Movement' + (m.craft === 'freighter' ? ' · Freighter Stack' : frLike(m.craft) ? ' · Mobile Factory' : S.isBernal(m.craft) ? ' · ' + S.STACK_NAME[m.craft] : '') + '</div><div class="small">' + esc(m.name) + ' · net thrust <b>' + m.net + '</b> · burns <b>' + m.burnsUsed + '</b> / ' + m.burnLimit +
           (m.bonus ? ' · bonus burns <b>' + m.bonus + '</b>' : '') + (frLike(m.craft) ? ' · no Fuel' : ' · fuel to burn <b>' + HF.fmtNum(m.spent) + '</b> step' + (m.spent === 1 ? '' : 's')) + '</div></div>';
       }
       if (mine && p.stacks.freighter && !G.move && !(G.turn.movedCraft || []).includes('freighter')) {
         const fp = HF.movement.freighterPlan(G);
         h += '<div class="pm-sec"><div class="pm-sec-h">Freighter Stack <button class="btn xs" data-pm="move-freighter" data-tip="Move the Freighter Stack: net thrust 1, 2 pushed by a Powersat; no Fuel"' + (fp && !fp.ok ? ' disabled' : '') + '>Move Freighter ▸</button></div>' +
           (fp ? '<div class="small">net thrust <b>' + fp.net + '</b>' + (fp.pivots ? ' · ' + fp.pivots + ' Bonus Pivot' + (fp.pivots === 1 ? '' : 's') : '') + (fp.ok ? '' : ' · <span class="bad">' + esc(fp.reason) + '</span>') + '</div>' : '') + '</div>';
+      }
+      // Module 2 (2B2): each Bernal Stack - its own Fuel Strip sits in its slot; Move Bernal and the fuel actions are here.
+      for (const bk of S.BERNALS) {
+        const b = p.stacks[bk];
+        if (!mine || !b || G.move) continue;
+        const th = UI.dock.thrusters(G, bk);
+        const bmoved = (G.turn.movedCraft || []).includes(bk), other = G.turn.bernal && G.turn.bernal !== bk;
+        h += '<div class="pm-sec"><div class="pm-sec-h">' + UI.bernal(bk, S.color(p), 18) + ' ' + S.STACK_NAME[bk] +
+          (bmoved ? ' <span class="state done">✓ moved</span>' : other ? ' <span class="muted small" data-tip="Only one Bernal Stack may be used per Turn (2B2d)">other Bernal used</span>' : '') + '</div>' +
+          (!bmoved && !other ? (th.length ? '<div class="ds-thr">' + th.map(o => '<button class="thr-chip" data-pm="move-bernal" data-key="' + bk + '" data-tip="' + esc('Move with ' + (o.engineName || o.name)) + '"><span class="tc-n">' + esc(o.name) + '</span><b>' + o.net + '</b><span class="tc-b">' + (o.fuelCons > 0 ? Math.floor(o.fuelAvail / o.fuelCons) + '×' : '∞') + '</span></button>').join('') + '</div>' :
+            '<span class="muted small">no Operational thrust triangle</span>') : '') +
+          '<div class="pm-btns">' + (dnd ? [['load', 'Load fuel…'], ['ft2fuel', 'FT → Fuel…'], ['jettison', 'Jettison…']].map(([f, l]) => '<button class="btn xs" data-pm="bfuel" data-key="' + bk + '" data-f="' + f + '">' + l + '</button>').join('') : '') +
+          (dnd ? '<button class="btn xs" data-pm="bengines" data-key="' + bk + '" data-tip="Engine builder for this Bernal">🔧 Build…</button>' : '') + '</div></div>';
       }
       if (mine && r && !G.turn.moved && !G.move) {
         const th = UI.dock.thrusters(G);
@@ -195,6 +209,14 @@
         '<span class="pm-bn">' + n + '</span></div>';
     },
 
+    /** A Bernal Stack's own Fuel Strip in its slot (Module 2, 2B2): a dirt Fuel gauge; drop FT beads on it to load them. */
+    bernalFuel(G, p, k, s, dnd) {
+      const fuel = s.fuel || FS.create(Math.max(1, S.cargoMass(p, k)));
+      const moving = G.move && p.idx === G.current && G.move.craft === k;
+      return '<div class="pm-bfuel ds-gauge' + (dnd ? ' dnd-zone' : '') + '" data-key="' + k + '" data-fuel="1" data-only="ft">' + UI.fuelStrip(fuel, { color: S.color(p), pending: moving ? G.move.spent : 0 }) + '</div>' +
+        '<div class="pm-bfuel-cap">' + UI.fuelSummary(fuel) + (dnd ? ' · <span class="muted">drop FT beads on the strip: dirt Fuel</span>' : '') + '</div>';
+    },
+
     slot(G, p, k, dnd) {
       const s = p.stacks[k];
       const g = PM.slotGeom(k);
@@ -203,16 +225,16 @@
       if (s) {
         const sv = HF.cards.stackViewAt(p.idx, k);
         body = s.cards.map((c, i) => PM.cardHtml(G, p, c, k, i, dnd)).join('');
-        const piece = k === 'leo' || k === 'freighter' ? null : UI.gfx.piece(k === 'rocket' ? 'rocket' : k, p);
+        const piece = k === 'leo' || k === 'freighter' || S.isBernal(k) ? null : UI.gfx.piece(k === 'rocket' ? 'rocket' : k, p);
         // The Freighter Stack (Module 1, 1B): the big cube, the Load used / limit (1B3a) and the Mass (at least 1) - no Fuel Strip.
         const fl = k === 'freighter' ? S.freighterLoad(p) : null;
-        foot = (piece ? '<img class="pm-piece ' + k + '" src="' + piece + '" alt="">' : '') + (k === 'freighter' ? '<span class="pm-piece freighter">' + UI.bigCube(S.color(p), 30) + '</span>' : '') +
+        foot = (piece ? '<img class="pm-piece ' + k + '" src="' + piece + '" alt="">' : '') + (k === 'freighter' ? '<span class="pm-piece freighter">' + UI.bigCube(S.color(p), 30) + '</span>' : '') + (S.isBernal(k) ? '<span class="pm-piece bernal">' + UI.bernal(k, S.color(p), 30) + '</span>' : '') +
           '<span>' + (k === 'leo' ? 'Low Earth Orbit' : 'at <a data-pm="goto" data-node="' + node + '">' + esc(MAP.name(node)) + '</a>') + '</span>' +
           (fl ? '<span class="pm-load' + (fl.used >= fl.limit ? ' full' : '') + '" data-tip="' + esc('Load-limit: the Mass of the cards and FTs carried, not counting the Freighter card itself. ' +
               (fl.factoryOnly ? 'Factory loading only: cards can be added only at a Factory; taking them out is allowed anywhere.' : 'This Freighter can be loaded anywhere.')) + '">Load <b>' + fl.used + '/' + fl.limit + '</b>' + (fl.factoryOnly ? ' · Factory loading only' : '') + '</span>' +
             '<span class="muted small" data-tip="A Freighter Stack tracks no Fuel; minimum Mass 1 (1Bb)">mass ' + S.stackMass(p, k) + ' · ❄' + sv.therms + '</span>'
             : '<span class="muted small">mass ' + S.cargoMass(p, k) + ' · ❄' + sv.therms + '</span>') + (s.glitch ? '<span class="glitch">GLITCH</span>' : '') +
-          (k !== 'leo' ? PM.beads(p, k, s.fts || 0, dnd) + PM.beads(p, k, s.isoFts || 0, dnd, 'isotope') : '');
+          (k !== 'leo' ? PM.beads(p, k, s.fts || 0, dnd) + PM.beads(p, k, s.isoFts || 0, dnd, 'isotope') : '') + (S.isBernal(k) ? PM.bernalFuel(G, p, k, s, dnd) : '');
         if (k === 'leo') {
           const D = PM_DATA();
           const sd = D && D.slots.leo;
@@ -227,7 +249,7 @@
           }
         }
       } else {
-        body = '<div class="pm-empty">' + (dnd ? (k === 'freighter' ? 'No Freighter Stack - drag your Freighter card here from a stack on the same Space to create it (1Ba)' : 'Not in play - drag cards here to create it') : 'Not in play') + '</div>';
+        body = '<div class="pm-empty">' + (dnd ? (k === 'freighter' ? 'No Freighter Stack - drag your Freighter card here from a stack on the same Space to create it (1Ba)' : S.isBernal(k) ? 'No ' + S.STACK_NAME[k] + ' Stack - drag a Bernal card here from a stack on the same Space to create it (2B1)' : 'Not in play - drag cards here to create it') : 'Not in play') + '</div>';
         foot = '<span class="muted small">no ' + (k === 'freighter' ? 'Freighter Stack' : S.STACK_NAME[k]) + '</span>';
       }
       const n = s ? s.cards.length : 0;
@@ -272,6 +294,12 @@
       if (a === 'player') { PM.pi = +t.dataset.p; return App.render(); }
       if (a === 'goto') { PM.close(); UI.board.focus(t.dataset.node, t.dataset.fk); App.ui.selectedNode = t.dataset.node; return App.render(); }
       if (a === 'move') { PM.close(); return D.movePrep(); }
+      if (a === 'move-bernal') { PM.close(); return D.movePrep(t.dataset.key); }
+      if (a === 'bengines') return D.engineBuilder(false, t.dataset.key);
+      if (a === 'bfuel') {
+        const f = { load: D.loadFuel, ft2fuel: D.ftToFuel, jettison: D.jettisonFuel }[t.dataset.f];
+        return f && f.call(D, t.dataset.key);
+      }
       if (a === 'move-freighter') { PM.close(); return D.moveFreighter(); }
       if (a === 'engines') return D.engineBuilder(false);
       if (a === 'fuel') {

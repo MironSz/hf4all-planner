@@ -56,6 +56,13 @@
         const fp = HF.movement.freighterPlan(G);
         if (fp && fp.ok) add('📦', 'Move your Freighter Stack: net thrust ' + fp.net + ', no Fuel' + (fp.pivots ? ', ' + fp.pivots + ' Bonus Pivot' + (fp.pivots === 1 ? '' : 's') : '') + '.', 'move-freighter', '', 'info');
       }
+      // Module 2 (2B2): a Bernal Stack is a Rocket of its own; one Bernal Stack per Turn, and unused Bernal Fuel is forfeited at the end of the Turn (2B2d).
+      if (!G.turn.bernal) {
+        for (const bk of S.BERNALS) {
+          const bv = p.stacks[bk] && HF.movement.bernals()[bk];
+          if (bv && bv.engines.some(e => e.plan.ok)) add('🛰', 'Move your ' + S.STACK_NAME[bk] + ' (a Rocket of its own; only one Bernal Stack per Turn).', 'move-bernal', ' data-key="' + bk + '"', 'info');
+        }
+      }
       // Module 1: the Mobile Factories (1B6) - every small cube moves like the promoted Freighter, once per Turn each.
       const cubes = HF.movement.mobileCubes().filter(c => c.ok);
       if (cubes.length) {

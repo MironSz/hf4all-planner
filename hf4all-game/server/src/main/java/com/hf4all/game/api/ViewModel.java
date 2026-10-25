@@ -3,6 +3,7 @@ package com.hf4all.game.api;
 import com.hf4all.game.data.GameData;
 import com.hf4all.game.data.GameMap;
 import com.hf4all.game.engine.Actions;
+import com.hf4all.game.engine.BernalStack;
 import com.hf4all.game.engine.Cards;
 import com.hf4all.game.engine.Elevators;
 import com.hf4all.game.engine.Events;
@@ -59,6 +60,13 @@ public final class ViewModel {
      * they have a Freighter Stack and are not moving; null otherwise. Not ok once it has moved this Turn.
      */
     public Movement.Plan freighterPlan;
+    /**
+     * Module 2 (2B2): the current player's Bernal Stacks (key "kalpana" / "stanford") while they are not moving: thrust options,
+     * engines and the jettison hint, like the Rocket's. Null without a Bernal Stack.
+     */
+    public Map<String, BernalView> bernals;
+
+    public record BernalView(List<Movement.Plan> thrustOptions, List<Movement.EngineView> engines, Integer jettisonToLighterClass) {}
     /**
      * Module 1 (1B6): the current player's small cubes that are Mobile Factories (Factory cubes on their Claims, cubes off a
      * Claim) with whether each can move now; null in a core game and until the Freighter is promoted.
@@ -146,6 +154,12 @@ public final class ViewModel {
                 v.thrustOptions = Movement.thrustOptions(g, null);
                 v.engines = Movement.engines(g);
                 v.jettisonToLighterClass = FuelTrack.jettisonToLighterClass(p.stacks.rocket.fuel);
+            }
+            for (String bk : BernalStack.KEYS) {
+                Stack bs = p.stacks.get(bk);
+                if (bs == null) continue;
+                if (v.bernals == null) v.bernals = new LinkedHashMap<>();
+                v.bernals.put(bk, new BernalView(Movement.thrustOptions(g, null, bk), Movement.engines(g, bk), FuelTrack.jettisonToLighterClass(bs.fuel)));
             }
             if (p.stacks.freighter != null) v.freighterPlan = Movement.freighterPlan(g, null);
         }

@@ -23,8 +23,8 @@ public final class StateOps {
     private StateOps() {}
 
     /** The playmat's stacks; "freighter" is the Module 1 Freighter Stack (1B), null unless the player has one. */
-    public static final List<String> STACKS = List.of("leo", "rocket", "out1", "out2", FreighterStack.KEY);
-    public static final Map<String, String> STACK_NAME = Map.of("leo", "LEO", "rocket", "Rocket", "out1", "Outpost 1", "out2", "Outpost 2", FreighterStack.KEY, "Freighter");
+    public static final List<String> STACKS = List.of("leo", "rocket", "out1", "out2", FreighterStack.KEY, BernalStack.KALPANA, BernalStack.STANFORD);
+    public static final Map<String, String> STACK_NAME = Map.of("leo", "LEO", "rocket", "Rocket", "out1", "Outpost 1", "out2", "Outpost 2", FreighterStack.KEY, "Freighter", BernalStack.KALPANA, "Kalpana Bernal", BernalStack.STANFORD, "Stanford Bernal");
 
     static GameData data() { return GameData.get(); }
     static GameMap map() { return GameData.get().map; }
@@ -227,6 +227,12 @@ public final class StateOps {
         return m + (key.equals("leo") ? 0 : s.allFts());
     }
 
+    /** Does the stack {@code key} have a Fuel Strip: the Rocket and (Module 2, 2B2) a Bernal Stack? */
+    public static boolean isFueled(String key) { return ROCKET.equals(key) || BernalStack.isKey(key); }
+
+    /** {@link #syncDry} when the stack has a Fuel Strip, else nothing (cargo changed in stack {@code key}). */
+    public static void syncFuelDry(Player p, String key) { if (isFueled(key)) syncDry(p, key); }
+
     /** Recompute the Rocket's Dry Mass chit after cargo changed (F2b). */
     public static void syncRocketDry(Player p) { syncDry(p, ROCKET); }
 
@@ -273,6 +279,7 @@ public final class StateOps {
             }
         }
         FreighterStack.dissolve(g, p); // 1B2: no Freighter card, no Freighter Stack
+        BernalStack.dissolve(g, p);    // 2B1: no Bernal card, no Bernal Stack
         MobileFactory.afterCleanup(g, p); // 1B7a: a decommissioned promoted Freighter
     }
 

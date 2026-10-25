@@ -209,7 +209,7 @@ class Module2CardsTest {
         assertTrue(v.etOptions.stream().allMatch(o -> o.cards.isEmpty()), "a Bernal has no Black-Side to ET produce");
         Operations.boost(g, List.of(new Operations.BoostItem(0, null)));
         assertTrue(p.hand.isEmpty());
-        assertEquals(BERNAL, p.stacks.leo.cards.get(p.stacks.leo.cards.size() - 1).id);
+        assertEquals(BERNAL, p.stacks.kalpana.cards.get(0).id, "a boosted Bernal forms a Bernal Stack in LEO (2B1)");
         assertEquals(2, p.aquas);
     }
 

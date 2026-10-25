@@ -382,7 +382,7 @@ public final class MobileFactory {
         if (c.onClaim) abandonFactory(g, p, c.node, false);
         else p.stacks.set(c.key, null);
         dst.setCubes(dst.cubesOr0() + 1);
-        if (stackKey.equals("rocket")) StateOps.syncRocketDry(p);
+        StateOps.syncFuelDry(p, stackKey);
         Dice.log(g, p.name + " loads a Mobile Factory as Cargo into the " + StateOps.STACK_NAME.get(stackKey) + " at " + siteName(dst.node) + " (G1, 1B6a).");
         StateOps.cleanupStacks(g, p);
     }
@@ -411,7 +411,7 @@ public final class MobileFactory {
             p.stacks.set(e.id, null);
             if (carrierMoved) StateOps.markMoved(g, CLAIM + e.node);
         }
-        if (stackKey.equals("rocket")) StateOps.syncRocketDry(p);
+        StateOps.syncFuelDry(p, stackKey);
         StateOps.cleanupStacks(g, p);
     }
 
