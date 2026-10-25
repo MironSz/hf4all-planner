@@ -64,7 +64,12 @@
     if (s.robot) out.push('<span class="badge robot" data-tip="Robot Colonist: it can enter a Hand, be sold on the Free Market and ET produced">⚙ Robot</span>');
     else if (s.human && s.deck === 'colonist') out.push('<span class="badge human" data-tip="Human Colonist: never in a Hand">▲ Human</span>');
     else if (s.human && s.deck === 'bernal') out.push('<span class="badge human" data-tip="Humans on board">▲ Human</span>');
-    if (s.ideology) out.push('<span class="badge ideo" data-tip="Module 0 Ideology (' + esc(s.ideology) + '): not used in this game">◼ Module 0</span>');
+    if (s.ideology) {
+      const r = (window.HF_RULES && HF_RULES.ideologies || []).find(i => s.ideology === i.cube + ' cube');
+      if (r && HF.app && HF.app.G && HF.state.hasModule(HF.app.G, 'm0')) {
+        out.push('<span class="badge ideo on" data-tip="' + esc('Module 0 Ideology: ' + r.name + '. Exomigrating this Colonist, or building a Colony with it, lets its player place a delegate into ' + r.name + ' (Representation).') + '">◼ ' + esc(r.name) + '</span>');
+      } else out.push('<span class="badge ideo" data-tip="Module 0 Ideology (' + esc(s.ideology) + '): not used in this game">◼ Module 0</span>');
+    }
     return out.join('');
   };
 

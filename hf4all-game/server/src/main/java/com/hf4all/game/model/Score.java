@@ -22,6 +22,12 @@ public final class Score {
     public Integer bernalTokens;
     /** Module 2 (2B5, M2b): the dirtside hydration VP - an Anchored Home Bernal 6, any other Anchored Bernal the Hydration of all the Sites holding its Dirtside Factories; null when none. */
     public Integer hydration;
+    /** Module 0 (M2a, O2a): the delegates in the Assembly, 1 token VP each (already in {@code tokens}); null without Module 0. */
+    public Integer delegates;
+    /** Module 0 (M2c, O7): the politics VP by the Active Law (skipped in Anarchy) - at game end by the final Law, during the game a projection by the current one (already in {@code total}); null without Module 0. */
+    public Integer politics;
+    /** Module 0: the Ideology whose Law {@link #politics} was counted by (the Active Law), null when Anarchy skips it or without Module 0. */
+    public String politicsLaw;
     public int tokens;
     public int total;
 }

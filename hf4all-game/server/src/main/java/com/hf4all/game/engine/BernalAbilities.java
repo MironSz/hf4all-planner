@@ -25,7 +25,7 @@ import java.util.Map;
  *   <li>{@code landerNormal} (both promoted Lofstrom / GEO): lander burns are normal Burn Spaces for factory-assisted landings and liftoffs;</li>
  *   <li>{@code solarThrust1} / {@code solarThrust2} (Solar Cell Factory): +1 / +2 net thrust for Spacecraft using Solar-Power;</li>
  *   <li>{@code beltSkip} (Tourism Cycler, Home): designate Spacecraft to forgo Belt Rolls in the Earth-zone Radiation Belts;</li>
- *   <li>{@code module0} (Diplomatic): Module 0 delegates, not played.</li>
+ *   <li>{@code module0} (Diplomatic): +1 VP per delegate (HOME: in the Ideology of the player colour; Purple-Side: in the whole Assembly), only with Module 0 ({@link #bonusVp}).</li>
  * </ul>
  */
 public final class BernalAbilities {
@@ -75,7 +75,7 @@ public final class BernalAbilities {
         if (white && !home) return "HOME: it works only as your Home Bernal (anchored in a Home Orbit)";
         if (key.equals("alwaysFirst") && !L1.equals(s.node)) return "only at the L1 Home Orbit";
         if (key.equals("geoBoost") && !GEO.equals(s.node)) return "only in GEO";
-        if (key.equals("module0")) return "Module 0 is not played";
+        if (key.equals("module0") && g.assembly == null) return "Module 0 is not played";
         return null;
     }
 
@@ -184,6 +184,10 @@ public final class BernalAbilities {
             int bi = BernalStack.indexOfCard(s.cards);
             if (bi < 0) continue;
             CardInst c = s.cards.get(bi);
+            if (g.assembly != null && listed(c).contains("module0") && inactiveReason(g, p, bk, c, "module0") == null) {
+                // Diplomatic (Module 0, M2d): HOME - delegates in the Ideology of your player colour; Purple-Side - all your delegates in the Assembly
+                vp += "p".equals(c.side) ? Politics.delegates(g, p.idx) : Politics.count(g, Politics.factionIdeology(p), p.idx);
+            }
             if (listed(c).contains("dirtsideVp") && inactiveReason(g, p, bk, c, "dirtsideVp") == null) vp += 2 * BernalStack.dirtsidesOf(g, p.idx, bk).size();
             if (listed(c).contains("domeVp") && inactiveReason(g, p, bk, c, "domeVp") == null) {
                 for (String id : StateOps.siteIds(g)) {

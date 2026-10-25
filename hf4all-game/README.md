@@ -1,6 +1,6 @@
 # High Frontier 4 All - hot-seat browser table
 
-A playable browser version of the **High Frontier 4 All core game** (no modules) for
+A playable browser version of the **High Frontier 4 All core game** (with the optional Modules 0, 1 and 2) for
 several players sharing one screen: every player takes their turn at the same browser
 window, one after another.
 
@@ -61,7 +61,7 @@ the note says so. The server builds them (`server/.../engine/Scenarios.java`) an
 
 | Group | Scenarios |
 |---|---|
-| Operations | income; research auction with a tie (equal Aquas, the initiator picks); free market (Hand card / Black-Side card in LEO); boost with a radiator orientation (Launch Fees); site refuel - ISRU or an opponent's Factory with permission; Air-Eater refuel with FINAO or the Hazard Roll; raygun prospect of several Sites with the Nanites re-roll; prospecting Luna with the 1st Player's permission; industrialize choosing a robonaut and a refinery; ET production at your own or an opponent's Factory; delivery; Mine Revival (Termite Nest, a card Operation); industrializing as a free action (Solid Flame JELLYBOTS) |
+| Operations | income (Module 0: Fundraise instead); research auction with a tie (equal Aquas, the initiator picks); free market (Hand card / Black-Side card in LEO); boost with a radiator orientation (Launch Fees); site refuel - ISRU or an opponent's Factory with permission; Air-Eater refuel with FINAO or the Hazard Roll; raygun prospect of several Sites with the Nanites re-roll; prospecting Luna with the 1st Player's permission; industrialize choosing a robonaut and a refinery; ET production at your own or an opponent's Factory; delivery; Mine Revival (Termite Nest, a card Operation); industrializing as a free action (Solid Flame JELLYBOTS) |
 | Movement | the engine builder with a support choice; aerobrake Hazard with FINAO or a loaded roll of 1 (the Rocket explodes); a radiation belt roll that fries weak cards; liftoff with an opponent's Factory (permission + Hazard Roll); a factory-assisted liftoff from a high-gravity Site (Psyche: Hazard Roll, the crash Hazard next to it ignored); an acetylene rocketplane liftoff from the Venus Aerostat-Xity to Low Venus Orbit (the rulebook example); a negotiated Powersat push |
 | Module 1 - Terawatt (`m1-*`) | `m1-promote` Promotion at your own or an opponent's Colony (1A5); `m1-gw` a GW thruster with isotope refuel, loading gold Fuel and a GW afterburn (1C); `m1-freighter` ET production into a new Freighter Stack and the Load Limit (1B); `m1-freighter-move` moving the Freighter Stack (1 Burn, a push for 2, a Bonus Pivot, landing at a Size 1 Site, 1B4); `m1-mobile` a promoted Freighter turns the cubes into Spacecraft - lift a Factory cube off its Claim, land a cube on a free own Claim, the big cube swap, the 1B7a decision after the Freighter's loss (1B6-1B8); `m1-elevator` the Epic Hazard building the Mars Space Elevator (FINAO or a loaded die), then crossing it as a free action (1A6, 1B9) |
 | Free actions | fuel and cargo (load, FT ↔ fuel, jettison, light radiator, swap); take a glory chit; build a colony; claim jump and Murder/Suicide (Bo, Felonious); glitch repair (Clara); dirt refuel; Mooncable; heroism vote; discarding your Factory / Claim |
@@ -293,7 +293,7 @@ hf4all-game/
 | Request | Does |
 |---|---|
 | `GET /api/games` | the saved games, most recent first |
-| `POST /api/games` `{players:[{name,crew,face}], cycles, seed, modules?}` | new game; `modules` lists the expansion modules in play (`["m1"]` = Module 1 Terawatt; omitted = core game, `G.config.modules` stays null) |
+| `POST /api/games` `{players:[{name,crew,face}], cycles, seed, modules?}` | new game; `modules` lists the expansion modules in play (any of `["m0","m1","m2"]` = Module 0 Politics, Module 1 Terawatt, Module 2 Colonization; omitted = core game, `G.config.modules` stays null) |
 | `POST /api/games/demo` `{scenario?}` | a new copy of the demo position, or of a demo scenario (the reply adds `scenario`: id, group, title, text) |
 | `GET /api/scenarios` | the demo scenarios: id, group, title, what to do |
 | `POST /api/games/import` `{state}` | a saved game file becomes a new game |
@@ -502,7 +502,7 @@ Implemented:
   Solar-Powered cards in the Neptune zone only when pushed by a Powersat (-6),
   radiation belts (+2 in red), Mag Sail belt bonus, flyby glitch trigger, synodic comets,
   fractional fuel rounded up at the end of the move.
-- **Operations (I)**: income, research auction (academia limit, initiator rules, ties,
+- **Operations (I)**: income (Module 0: Fundraise instead), research auction (academia limit, initiator rules, ties,
   Marketeer, bonus supports), free market (hand card 3 / Black-Side card at stock price
   from any of your stacks in the Bank, e.g. a Rocket in LEO),
   boost (radiator orientation, Launch Fees), ISRU / factory (also into a new Outpost at a
@@ -588,9 +588,9 @@ nullable and stays null in a core game, so core games, saved files and the golde
 **Not implemented / hooks left**
 - **Futures** (1D): the Purple-Side `future` texts are display only - no stars, no Epic Hazard for a Future, no endgame Future checks; the 84-year game
   length of 1E1 is therefore not offered.
-- **Module 2** is implemented apart from Module 0 and Futures - see **Module 2 - what is and is not in** below; the Modules 1+2 shared rules are in as well. One hook is left: `MobileFactory.abandonBlock` (a Dirtside Factory of an Anchored Bernal cannot be abandoned by a Mobile Factory lifting off if that leaves the Bernal without a Dirtside, 1B6c).
+- **Module 2** is implemented apart from Futures - see **Module 2 - what is and is not in** below; the Modules 1+2 shared rules are in as well (the 1B6c `MobileFactory.abandonBlock` rule - a Dirtside Factory of an Anchored Bernal cannot be abandoned by a Mobile Factory lifting off if that leaves the Bernal without a Dirtside - is in). **Module 0** has its own section below.
 - Smaller interpretations: carried Mobile Factories are not rad-checked (lost with their carrier); an elevator never Claim-Jumps a foreign Claim (the
-  Claim Jump free action stays separate); Module 0 is not played.
+  Claim Jump free action stays separate).
 **Module 1 cards** (`"module": "m1"`, decks `gw` and `freighter`, 7 cards each, ids `M1W156`-`M1W162` and
 `M1F163`-`M1F169`) have no White-Side: a Black-Side `b` and a Purple-Side `p`. Their *front* side - what
 a Hand card shows and an auction offers - is the Black-Side (`CardDef.front()` on the server,
@@ -712,6 +712,49 @@ price of a Factory at an end counts double in the scoring (`Score.elevator`); an
 doubled stock price of elevator-connected Factories (`Score.elevator`, already inside `stock`); the Futures give nothing. The game ends when the last Seniority Disk goes
 (D2b): after 4 or 5 Sunspot Cycles in a Module 1 game exactly as in core (`Module1ScoringTest`).
 
+### Module 0 - Politics
+
+Opt-in at setup (`modules: ["m0"]`, any combination with Modules 1 and 2; the 60-year game is offered with any module). `G.assembly` (class `Assembly`) is null without Module 0, so
+core, Module 1 and Module 2 games, saves and golden traces are unchanged; every other Module 0 field (`Turn.lobbied`, `Score.delegates` / `politics`) is nullable too. Engine: `engine/Politics.java`;
+data: `HF_RULES.ideologies` (the seven Ideologies of the placard `assets/gfx/assembly.jpg`: die, player colour, Colonist cube, adjacency, Law, scoring, picture positions); client: `js/ui/assembly.js`
+(the Assembly tab, dialogs). Tests: `PoliticsTest`, `FundraiseTest`, `LawsTest`, `AnarchyInsuranceTest`, `LegacyTest`, `Module0IntegrationTest`; `ModuleCombinationsTest` runs all 8 module combinations.
+
+**State.** `assembly.law` (the Ideology with the gold star), `assembly.delegates` (per Ideology the delegate count of every player), `assembly.legacy` (Seniority Disks per Ideology), plus transient
+decision data (`queue`, `martial`, `pad`, `retally`, `yearEnd`). Setup (O1): the star in centrist, one delegate of each player in the Ideology of their player colour (faction ideology, B6b).
+
+**What is in.** The vote tally after every change of delegates (O3a: a tie of the most delegates is the active player's choice, the star may stay; a tie is a pending decision `politicsTally`); the
+**Fundraise** Operation that replaces Income (`ops.fundraise(elect, moveFrom, moveTo)`: income - one per glory chit under the Paleoconservative Directive - an optional election, an optional adjacent
+move, then one tally); **Representation** (O2c: building a Colony or exomigrating a Human offers a delegate in the Ideology of the Crew / Colonist, `politicsRepresent`); the **7-cube limit** (I7f:
+Factory cubes + delegates + the 1st Player's Sunspot Cube, `Politics.cubesInUse`, enforced for industrializing, Nanofacture and deals; a Factory or delegate can be discarded to make room, never
+a colonized, Dirtside or big-cube Factory); **Lobby** (O4: 1 Aqua and one of your delegates, once per Turn, never under the UN General Assembly, allowed in Anarchy, centrist only in a pad explosion);
+the **Laws in force per player** (`Politics.lawInForce`: the star's, the UN extras with 2+ delegates, a lobbied one; none from the star in Anarchy - Lawlessness) and their effects: Free Trade Act
+(`ops.sellHand(a, b)`), Paleoconservative Directive, UN General Assembly, **Martial Law** (after the tally of your Fundraise, once, `politicsMartial`), Research Grants (the auction becomes
+1 Aqua for the top card), Freedom To Roam (no permission for opponents' Factories in refuel, ET production, factory-assist, Promotion, Space Elevators), Mishap Insurance; the **Anarchy Purge Roll**
+(K2e; one extra die, only with Module 0); **Mishap Insurance in the pad explosion** (the cards are planned first, then every faction with a centrist delegate and no insurance in force may lobby it
+out of turn, in player order from the 1st Player, knowing which card is at stake - `politicsInsure`; insured players are paid the Mass of the lost card); the **12-Year Legacy** (every Seniority Disk
+is placed by the 1st Player into an Ideology's circular spot), the **final vote** (the last disk; delegates + legacy, the game ends once the tally is complete) and the **Term Limits Baton Pass**
+(another player becomes 1st Player unless Martial Law is in force; Cube Swap: a new 1st Player without a free cube discards one - a player who could not discard any cannot be chosen); **scoring**
+(M2a, M2c, O7: each delegate 1 token VP; the final Active Law's politics VP unless Anarchy - freedom Factory cubes, honor glory chits, unity Ideologies with your delegate, authority Claim disks,
+equality Colony domes incl. Bernals, individuality tokens on Sites with hazardous lander burns; the Players tab shows the current Law's VP as a labelled projection); the **SSO Diplomatic Bernal**
+(+1 VP per delegate in your faction Ideology, Purple-Side in the whole Assembly).
+
+**Interpretations and decisions.**
+- *Decision queue.* Representation and Martial Law decisions wait in `assembly.queue` while another decision is pending and are promoted after every command (`Politics.promote`); an event's own
+  choice (Glitch, Budget Cuts, tied pad cards, insurance) goes first (`setPendingFirst`) and a Module 0 decision it displaces is not lost. A tally that is due while something is pending is queued
+  as a re-tally and runs on the delegates as they are then.
+- *Tally chooser.* The active player; for events (Anarchy Purge, a lobbied insurance delegate) and the final vote the 1st Player; for a Representation or a Martial Law discard the player acting.
+- *Out-of-turn lobbying* (insurance) does not use the once-per-Turn lobby of the Turn; the UN General Assembly (star in unity, no Anarchy) forbids it. The 1st Player decides first.
+- *Baton pass.* Martial Law means the star's Law or the UN extra one (a lobbied Law is a Turn effect and does not count at the year end). With a Climate Control Bernal (2B4c) the pass changes
+  the Sunspot Cube's base holder (`firstBase`); the Bernal's owner stays 1st Player and no Cube Swap is made. A Cube Swap with a single valid cube is applied by itself, with several it is a
+  decision; a discarded delegate is tallied before the year goes on. The year end waits (`assembly.yearEnd`, `Events.continueYear`) for these decisions; the order of Anarchy end, disk removal,
+  new year and event roll is the core one. Quick Start's discarded disk is neither placed nor passes the baton.
+- *Research Grants* also replace the solitaire research (1 Aqua in total, one card). *Free Trade* sells two Hand cards for 5 Aquas (Kaluga doubles it).
+- *Politics scoring.* Hazardous lander burn Sites are Sites with a route to a lander burn Space that carries a hazard; the tokens counted there are the Claim disk, Factory cube, Colony dome and
+  the player's Rocket, big cube, Mobile Factories and Bernal Figures standing on the Site (Outposts are cardboard). Factory cubes for freedom include Mobile Factories. There is no War in the game.
+- *Fundraise vs. a first tally.* At the start nothing is tallied (O1); the first tally after a change usually asks the active player to choose between tied Ideologies.
+
+**Not in:** Futures (the Purple-Side star texts of all modules).
+
 ### Module 2 - what is and is not in
 
 **Implemented** (server `BernalStack`, `BernalAbilities`, `Colonists`, `Promotion`, `Events.score`; client in the dock, playmat, board and dialogs): the Bernal deck and the Colonist queue (2A2), Bernal
@@ -720,13 +763,12 @@ boost (2B3), Dirtside Ascent, refuel / ET production / dirt refuel at Dirtsides 
 production of Robots, the four professions and the 18 promoted abilities that hook into the rules (2A4, 2A6, 2C), Bernal promotion and the Lab (2A3), the ten Bernal abilities (2B4) and Module 2
 scoring (2D2: Bernal Figures 1 VP, domes on Bernals 2 VP, dirtside hydration, Bernal VP; D2b's 48 / 60 years). Scripted games: `Module2IntegrationTest` (through `Rpc.call`) and `Module2ScoringTest`.
 
-**Not implemented:** Module 0 (delegates, the Political Assembly, ideologies; the Diplomatic Bernal's ability and the Colonists' ideology are display only) and Futures (the Purple-Side star texts);
-the Colonists' air-eater and no-aerobrake icons beyond the rules code that reads them; interpretations are recorded in the section texts below (e.g. the Bank keeps `Player.aquas` and the `leo` stack in LEO,
+**Not implemented:** Futures (the Purple-Side star texts); interpretations are recorded in the section texts below (e.g. the Bank keeps `Player.aquas` and the `leo` stack in LEO,
 Climate Control's 1st Player swaps `GameState.firstPlayer` at once, belt-skip is chosen when a move is prepared).
 
 **Modules 1+2 shared rules** (active only when both modules are in play; `Nanofacture`, `Elevators.buildGeo`, `BernalStack.lunaDirtside`, `FreighterStack.loadingPlace`, refuel options): the **GEO Space Elevator** (1B9e, 2B4i) - anchoring the GEO Elevator Bernal in GEO (node 96) builds the elevator `geo` between `90` (LEO, which stands for the Earth: it has no Space of its own, the stick lies on the icon between them) and `96` after the Bernal's Epic Hazard; it is flagged `module: 'm1+m2'` in `data/rules.js` so no Epic Hazard option lists it, it has no Factory ends so 1B9f never destroys it and it stays when its Bernal is unanchored; a player whose Home Bernal is at GEO may boost to it without doubling with the permission of another player who holds the GEO Elevator Bernal card (`Elevators.geoBoostPermitted`, `boost(..., "permission")`); there is no cargo-transfer owner at its ends. **Nanofacture** (1A7): `ops.nanofacture(bernal, stack, robo, ref, free)`, a promoted Freighter, an Anchored Bernal that is not a Home Bernal, an Operational robonaut and refinery of the player's stack there; they, their chains and every radiator of the stack are decommissioned and a Mobile Factory cube appears at the Bernal; an Industrialist may do it as a free action. **Isotope refuel at a Dirtside** (1C1): an isotope factory refuel option at the player's Anchored Bernal for each Dirtside Factory of theirs whose type is their iso-standard, the FTs go into the Bernal Stack, miners add refuels. **Freighter loading** (1B3b): any player's Anchored Bernal outside a Home Orbit is a loading place. **Luna** (2A5a): with both modules a Luna Site whose spectral type is the player's iso-standard may be a Dirtside, and a Bernal may anchor next to it (per Site; the other Luna Site stays barred). The **Lab** promotes Freighters and GW thrusters too, and the Colonists' Martian Assembly / Iceworms are elevator units. Tests: `SharedRulesTest`, `ModuleCombinationsTest` (core, m1, m2, m1+m2 through `Rpc.call`).
 
-**Still open:** Futures and Module 0, and the `MobileFactory.abandonBlock` hook (1B6c); interpretations are listed in the section texts.
+**Still open:** Futures; interpretations are listed in the section texts. (Module 0 - delegates, the Political Assembly, the Diplomatic Bernal's ability and the Colonists' ideology - is implemented, see **Module 0 - Politics**.)
 
 (In progress: the cards and the card rules; Bernal Stacks, Colonists in play and Dirtsides follow.) `data/cards.js` has the deck `bernal` (10 Bernals: White-Side
 `w` + Purple-Side `p`, front = White, researched like patents, boosted like any card) and the list `colonist` (18 Colonists: Humans `w` + `p`, Robots
@@ -791,8 +833,7 @@ Professions (2C1): miners add one refuel each (additive refuel count, also at a 
 industrialists one industrialization (the existing free flag of `industrializeOptions`) or anchoring (`ops.anchor(key, {push}, free)`) per Turn as a free action (`Turn.colonistFree`). Colonists promote through the Promotion Operation at a colony of their dome type.
 Promoted abilities (2C4, by card id in `Colonists.ABILITIES`): FINAO halved (Josephson Implants, Frankenstein Navigator), boost costs doubled for opponents (New Attica), Renaissance Man deck search (`startAuction(deck, pick)`), Blue Goo C-type ET anywhere, Soldier Caste Felonies
 always, Eugenic Pilgrims keep the privilege in Anarchy, Group Mind both Crew sides' privileges, Kaluga free-market Aquas doubled, Alchemist +1 isotope refuel, size-roll modifiers (Rental Body Guild, Wet-Nano Seed Sail, Eugenic Pilgrims, Svalbard Caretakers),
-glitch-free stacks (the three promoted Robots), Iceworms (free Epic Hazard, never decommissioned), Martian Assembly (acts as a Freighter for an elevator), Calypso no aerobrake (movement). **Left out:** the air-eater icon is data only (its refuel scoop already reads
-`ab.airEater`); the Lab promotion hook (a promoted Anchored Bernal as promotion colony, abilities part) and 2C3's decommission-of-supports-as-industrialization are not modelled. 2B3a: with a Home Bernal the Aquas are at its Space: `actions.loadFuel` / `transfer` with Aquas
+glitch-free stacks (the three promoted Robots), Iceworms (free Epic Hazard, never decommissioned), Martian Assembly (acts as a Freighter for an elevator), Calypso no aerobrake (movement). **Left out:** 2C3's decommission-of-supports-as-industrialization is not modelled (the air-eater icon is read by the refuel rules, `ab.airEater`; the Lab promotion is in `Promotion.labAt`). 2B3a: with a Home Bernal the Aquas are at its Space: `actions.loadFuel` / `transfer` with Aquas
 work only there (`StateOps.ftNode`), refused in LEO; paying is location-free. Scenario `m2-colonists`; tests `ColonistsTest`.
 
 #### Module 2 - Bernal promotion, the Lab and the 10 Bernal abilities (2A3b, 2A3c, 2B3i, 2B4)
@@ -804,7 +845,7 @@ On-Board reactor (`CardInst.onboard`, derived in `sync` from `cleanupStacks`; "X
 (`GameState.firstPlayer`, the old one kept in `firstBase`) only while Home at L1 (node 80, the rulebook's reading of the card) / Purple +2 VP per Dirtside; Collimator: Powersat privilege / + a Bonus Pivot with a push; Pharmaceutics: Skunkworks / + the academia limit on all opponents
 (`StateOps.academiaExempt`); Solar Cell Factory: +1 / +2 net thrust when the activated engine uses Solar-Power; Lofstrom Loop: boost to the Home Bernal without doubling, GEO Elevator: the same only in GEO (hook `buildsGeoElevator` for the GEO Space Elevator of the shared part), both promoted: factory-assisted
 liftoffs may enter lander burns and a factory landing may follow a lander burn (the burns are paid as normal Burn Spaces for a move that began with such a liftoff; `MoveState.assisted`); Tourism Cycler: `PlanOpts.beltSkip` forgoes the Belt Rolls in the Earth-zone belts (own ability, or an opponent's permission claimed by the mover) / +2 VP per Dirtside;
-Diplomatic: Module 0, shown muted. Privileges granted by a Bernal are privileges (lost in Anarchy). **Anchoring Lofstrom / GEO in a Home Orbit** is an Epic Hazard (`anchor(..., finao)`): a 1 decommissions the generator and the anchoring fails (Operation spent); FINAO skips the roll - no elevator needed. VP: `Score.bernal`.
+Diplomatic: Module 0 (+1 VP per delegate, see **Module 0 - Politics**; shown muted without Module 0). Privileges granted by a Bernal are privileges (lost in Anarchy). **Anchoring Lofstrom / GEO in a Home Orbit** is an Epic Hazard (`anchor(..., finao)`): a 1 decommissions the generator and the anchoring fails (Operation spent); FINAO skips the roll - no elevator needed. VP: `Score.bernal`.
 2C3 (a Colonist's on-board reactor supports industrialization and is lost to the queue, no Felony) and the air-eater scoop on Colonists already worked through the generic stack-card code and are covered by tests. Client: Aquas drag-and-drop at the Home Bernal's Space, ability lines and a LAB badge on Bernals,
 the promote dialog explains Bernal and Lab promotions, a belt-skip choice in the movement dialog, an Epic Hazard / FINAO line in the Anchor dialog. Tests `BernalAbilitiesTest` (no demo scenario for this part).
 ### Card data

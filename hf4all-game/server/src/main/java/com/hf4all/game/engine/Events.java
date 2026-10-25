@@ -365,7 +365,16 @@ public final class Events {
             if (bt > 0) { b.bernalTokens = bt; b.tokens += bt; }
             if (hydration > 0) b.hydration = hydration;
         }
-        b.total = b.tokens + b.stock + b.colonyBonus + b.glory + b.heroism + abilityVp + hydration;
+        int politics = 0;
+        if (g.assembly != null) { // Module 0: delegates are token VP (M2a), the politics VP follow the Active Law unless Anarchy (M2c, O7)
+            int del = Politics.delegates(g, pi);
+            b.delegates = del;
+            b.tokens += del;
+            politics = Politics.politicsVp(g, pi, b.factories + mobile, b.claims, b.colonies);
+            b.politics = politics;
+            b.politicsLaw = g.anarchy ? null : g.assembly.law;
+        }
+        b.total = b.tokens + b.stock + b.colonyBonus + b.glory + b.heroism + abilityVp + hydration + politics;
         return b;
     }
 

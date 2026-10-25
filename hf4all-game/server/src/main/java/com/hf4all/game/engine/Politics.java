@@ -698,6 +698,70 @@ public final class Politics {
         Events.continueYear(g);
     }
 
+    /* ---------------------------------------------------------------------------------------------- scoring (M2a, M2c, O7) */
+
+    /** Glory chits the player holds anywhere: scored ones and the one a Crew still carries (O5b, O7b). */
+    public static int gloryChits(GameState g, int pi) {
+        Player p = g.players.get(pi);
+        int n = p.glories.size();
+        StateOps.CrewLoc loc = StateOps.crewLocation(g, p);
+        if (loc != null && g.players.get(loc.pi()).stacks.get(loc.key()).cards.get(loc.idx()).glory != null) n++;
+        return n;
+    }
+
+    /** Is the Site one with a hazardous lander burn (O7f): a lander burn Space next to it, along a route, that carries a hazard? */
+    public static boolean hazardLanderSite(String site) {
+        var map = GameData.get().map;
+        for (var r : map.routes(site)) {
+            String other = site.equals(r.from) ? r.to : r.from;
+            var n = map.node(other);
+            if (n != null && n.land > 0 && n.haz != null) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Tokens (wood / plastic pieces) of the player on Sites with hazardous lander burns (O7f): Claim disk, Factory cube, Colony dome, and their Rocket,
+     * Freighter big cube, Mobile Factories off a Claim and Bernal Figures standing on such a Site. Outposts are cardboard and score nothing (M2a).
+     */
+    public static int hazardLanderTokens(GameState g, int pi) {
+        Player p = g.players.get(pi);
+        int n = 0;
+        for (String id : StateOps.siteIds(g)) {
+            var s = g.sites.get(id);
+            if (s.claim == null || s.claim != pi || !hazardLanderSite(id)) continue;
+            n += 1 + (s.factory ? 1 : 0) + (s.colony ? 1 : 0);
+        }
+        for (String k : List.of("rocket", FreighterStack.KEY, BernalStack.KALPANA, BernalStack.STANFORD)) {
+            var st = p.stacks.get(k);
+            if (st != null && GameData.get().map.isSite(st.node) && hazardLanderSite(st.node)) n++;
+        }
+        if (p.stacks.mobile != null) for (var m : p.stacks.mobile) if (GameData.get().map.isSite(m.node) && hazardLanderSite(m.node)) n++;
+        return n;
+    }
+
+    /**
+     * Politics VP of the player by the Active Law (O7, M2c); 0 in Anarchy. {@code factoryCubes} / {@code claims} / {@code colonies} are the player's
+     * token counts from the score (Factory cubes include Mobile Factories; colonies are Colony domes on Sites, Anchored Bernals' domes are added here).
+     */
+    public static int politicsVp(GameState g, int pi, int factoryCubes, int claims, int colonies) {
+        if (g.assembly == null || g.anarchy) return 0;
+        Player p = g.players.get(pi);
+        return switch (g.assembly.law) {
+            case "freedom" -> factoryCubes;
+            case "honor" -> gloryChits(g, pi);
+            case "unity" -> withDelegate(g, pi).size();
+            case "authority" -> claims;
+            case "equality" -> {
+                int domes = colonies;
+                if (StateOps.hasModule(g, "m2")) for (String bk : BernalStack.KEYS) if (BernalStack.isAnchored(p.stacks.get(bk))) domes++;
+                yield domes;
+            }
+            case "individuality" -> hazardLanderTokens(g, pi);
+            default -> 0;   // centrist: no VP change
+        };
+    }
+
     private static String names(List<String> ids) {
         List<String> n = new ArrayList<>();
         for (String id : ids) n.add(rules().ideology(id).name());

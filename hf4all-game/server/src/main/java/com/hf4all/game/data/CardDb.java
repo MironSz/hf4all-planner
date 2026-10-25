@@ -109,7 +109,7 @@ public final class CardDb {
         /** Module 2: the Human (triangle) / Robot (cogwheel) icon; a Bernal is Human too. */
         public Boolean human;
         public Boolean robot;
-        /** Module 2 Colonists: the colour of the Ideology cube (Module 0; display only). */
+        /** Module 2 Colonists: the colour of the Ideology cube (Module 0: the Ideology of the Representation, O2c; a display chip without Module 0). */
         public String ideology;
     }
 
