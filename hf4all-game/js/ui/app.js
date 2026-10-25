@@ -283,6 +283,9 @@
       if (G.pending.type === 'politicsRepresent') UI.assembly.representation();
       if (G.pending.type === 'politicsMartial') UI.assembly.martial();
       if (G.pending.type === 'politicsInsure') UI.assembly.insurance();
+      if (G.pending.type === 'politicsLegacy') UI.assembly.legacy();
+      if (G.pending.type === 'politicsBaton') UI.assembly.baton();
+      if (G.pending.type === 'politicsCubeSwap') UI.assembly.cubeSwap();
     },
 
     async undo() {

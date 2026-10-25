@@ -322,6 +322,9 @@ public final class Politics {
 
     /** A vote tally is complete (O3a): Martial Law of the Fundraise that caused it is offered now if it is in force (O5d). */
     private static void afterTally(GameState g) {
+        String ye = g.assembly.yearEnd;
+        if ("final".equals(ye)) { g.assembly.yearEnd = null; Events.finish(g); return; } // the final vote is complete: the game ends (O6a)
+        if ("year".equals(ye)) { resumeYear(g); return; }
         Integer m = g.assembly.martial;
         if (m == null) return;
         g.assembly.martial = null;
@@ -568,6 +571,131 @@ public final class Politics {
             }
         }
         if (retally) tally(g, g.firstPlayer, false);
+    }
+
+    /* ---------------------------------------------------------------------------------------------- 12-year legacy, final vote, baton pass (O6) */
+
+    /** The Ideologies with a circular legacy spot (centrist has none). */
+    public static List<String> legacyIdeologies() {
+        List<String> out = new ArrayList<>();
+        for (String id : ids()) if (!CENTRIST.equals(id)) out.add(id);
+        return out;
+    }
+
+    /** A Seniority Disk was just removed (D2, O6): the 1st Player places it into an Ideology's legacy spot. */
+    public static void seniorityThreshold(GameState g) {
+        g.pending = Pending.politicsLegacy(g.firstPlayer, legacyIdeologies());
+        Dice.log(g, g.players.get(g.firstPlayer).name + " places the Seniority Disk into an Ideology (12-Year Legacy).", g.firstPlayer, null);
+    }
+
+    /**
+     * The 1st Player places the disk. The final one (none left) ends the game after the final vote: a tally counting delegates and legacy disks, a tie
+     * chosen by the 1st Player; the game ends once that tally is complete (the Active Law in {@code assembly.law}, Anarchy as it is, count for the scoring).
+     * Otherwise the Term Limits Baton Pass follows.
+     */
+    public static void resolveLegacy(GameState g, String ideology) {
+        Pending pd = g.pending;
+        check(pd != null && "politicsLegacy".equals(pd.type), "No legacy placement pending.");
+        check(ideology != null && pd.stacks.contains(ideology), "Choose an Ideology with a circular legacy spot.");
+        int fp = pd.queue.get(0);
+        g.pending = null;
+        g.assembly.legacy.merge(ideology, 1, Integer::sum);
+        Dice.log(g, g.players.get(fp).name + " places the Seniority Disk into " + rules().ideology(ideology).name() + " (legacy: a vote in the final vote only).", fp, null);
+        if (g.seniority <= 0) {
+            Dice.log(g, "Final vote: delegates and legacy disks are counted.", null, "system");
+            g.assembly.yearEnd = "final";
+            tally(g, fp, true);
+            return;
+        }
+        baton(g);
+    }
+
+    /** Martial Law in force at the year end (O5d, O6b): the star's Law or the UN extra one; a lobbied Law is a Turn effect and does not count here. */
+    public static boolean martialInForce(GameState g) {
+        return lawActive(g, "authority") || (lawActive(g, "unity") && count(g, "authority") >= 2);
+    }
+
+    /** Who holds the Sunspot Cube: the 1st Player, or under a Climate Control Bernal (2B4c) the player it supersedes ({@code firstBase}). */
+    public static int cubeHolder(GameState g) { return g.firstBase != null ? g.firstBase : g.firstPlayer; }
+
+    /** Cubes the players could discard to make room: "delegate:IDEOLOGY" and "factory:SITE" of player {@code pi} (never a colonized, Dirtside or big-cube Factory). */
+    public static List<String> discardableCubes(GameState g, int pi) {
+        List<String> out = new ArrayList<>();
+        for (String id : ids()) if (count(g, id, pi) > 0) out.add("delegate:" + id);
+        var dirt = BernalStack.dirtsides(g);
+        for (String site : StateOps.siteIds(g)) {
+            var s = g.sites.get(site);
+            if (s.factory && s.claim != null && s.claim == pi && !s.colony && !Boolean.TRUE.equals(s.big) && dirt.stream().noneMatch(d -> d.site().equals(site))) out.add("factory:" + site);
+        }
+        return out;
+    }
+
+    /** Why player {@code pi} cannot be named the next 1st Player, or null (O6b: Cube Swap needs a cube they could discard). */
+    public static String batonBlock(GameState g, int pi) {
+        if (pi == cubeHolder(g)) return "They hold the Sunspot Cube: the Baton passes to another player.";
+        if (g.firstBase == null && cubesInUse(g, pi) >= CUBES && discardableCubes(g, pi).isEmpty()) return "No free cube and none they could discard (Cube Swap).";
+        return null;
+    }
+
+    /** The Term Limits Baton Pass (O6b), unless Martial Law is in force; then the year goes on. */
+    private static void baton(GameState g) {
+        if (martialInForce(g)) {
+            Dice.log(g, "Martial Law prevents the change of 1st Player.", null, "system");
+            resumeYear(g);
+            return;
+        }
+        List<String> ok = new ArrayList<>();
+        for (Player p : g.players) if (batonBlock(g, p.idx) == null) ok.add(String.valueOf(p.idx));
+        if (ok.isEmpty()) { // nobody can take it (for instance 1 player): the Sunspot Cube stays
+            Dice.log(g, "Nobody can become 1st Player: the Sunspot Cube stays.", null, "system");
+            resumeYear(g);
+            return;
+        }
+        g.pending = Pending.politicsBaton(g.firstPlayer, ok);
+    }
+
+    /** The 1st Player names the next 1st Player (the Sunspot Cube moves; with a Climate Control Bernal only the base holder changes). */
+    public static void resolveBaton(GameState g, int pi) {
+        Pending pd = g.pending;
+        check(pd != null && "politicsBaton".equals(pd.type), "No Baton Pass pending.");
+        check(pd.stacks.contains(String.valueOf(pi)), "Choose another player who can take the Sunspot Cube.");
+        Player np = g.players.get(pi);
+        g.pending = null;
+        Dice.log(g, g.players.get(pd.queue.get(0)).name + " passes the Baton: " + np.name + " becomes 1st Player" + (g.firstBase != null ? " (the Climate Control Bernal keeps its owner first in practice)" : "") + ".", pi, "system");
+        if (g.firstBase != null) { g.firstBase = pi; resumeYear(g); return; }
+        g.firstPlayer = pi;
+        if (cubesInUse(g, pi) <= CUBES) { resumeYear(g); return; }   // the Sunspot Cube fits among their 7 cubes
+        List<String> opts = discardableCubes(g, pi);                 // Cube Swap: a valid cube goes at once
+        if (opts.size() == 1) { cubeSwap(g, pi, opts.get(0)); return; } // a single choice is applied by itself
+        g.pending = Pending.politicsCubeSwap(pi, opts);
+        Dice.log(g, np.name + " has no free cube for the Sunspot Cube and must discard one (Cube Swap).", pi, null);
+    }
+
+    public static void resolveCubeSwap(GameState g, String ref) {
+        Pending pd = g.pending;
+        check(pd != null && "politicsCubeSwap".equals(pd.type), "No Cube Swap pending.");
+        check(ref != null && pd.stacks.contains(ref), "Choose a cube to discard.");
+        int pi = pd.queue.get(0);
+        g.pending = null;
+        cubeSwap(g, pi, ref);
+    }
+
+    private static void cubeSwap(GameState g, int pi, String ref) {
+        Player p = g.players.get(pi);
+        if (ref.startsWith("delegate:")) {
+            removeDelegate(g, pi, ref.substring(9));
+            Dice.log(g, p.name + " discards a delegate in " + rules().ideology(ref.substring(9)).name() + " (Cube Swap).", pi, null);
+            g.assembly.yearEnd = "year";
+            tally(g, pi, false);   // the removed delegate is tallied; the year continues when it is complete
+            return;
+        }
+        Actions.discardFactoryCube(g, p, ref.substring(8));
+        resumeYear(g);
+    }
+
+    private static void resumeYear(GameState g) {
+        g.assembly.yearEnd = null;
+        Events.continueYear(g);
     }
 
     private static String names(List<String> ids) {

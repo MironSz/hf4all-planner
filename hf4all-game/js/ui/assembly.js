@@ -71,11 +71,17 @@
             '<text class="asm-law" x="' + fb[1] + '" y="' + (fb[2] + 58) + '" text-anchor="middle" fill="#1b1b1b">' + esc(r.law.name) + '</text>';
           if (r.pos.legacy) svg += '<circle cx="' + r.pos.legacy[0] + '" cy="' + r.pos.legacy[1] + '" r="52" fill="none" stroke="#e6ebf5" stroke-width="4" opacity=".6"/>';
         }
-        // the 12-year legacy (a later rule): Seniority Disks go in the circular spot - a count badge once any is there
+        // the 12-year legacy (O6): the Seniority Disks placed in the circular spot of the Ideology (they count in the final vote only)
         const leg = (a.legacy || {})[id] || 0;
         if (leg && r.pos.legacy) {
-          svg += '<g class="asm-legacy"><circle cx="' + r.pos.legacy[0] + '" cy="' + r.pos.legacy[1] + '" r="26" fill="#0b1020" stroke="#f5c542" stroke-width="4"/>' +
-            '<text x="' + r.pos.legacy[0] + '" y="' + (r.pos.legacy[1] + 9) + '" text-anchor="middle" class="asm-leg" fill="#f5c542">' + leg + '</text></g>';
+          const disk = UI.gfx.src('disk-12-year-marker.png');
+          const [lx, ly] = r.pos.legacy;
+          for (let k = 0; k < Math.min(leg, 3); k++) {
+            const o = k * 9;
+            svg += disk ? '<image class="asm-legacy" href="' + disk + '" x="' + (lx - 42 + o) + '" y="' + (ly - 42 - o) + '" width="84" height="84"/>'
+              : '<circle class="asm-legacy" cx="' + (lx + o) + '" cy="' + (ly - o) + '" r="36" fill="#7a1220" stroke="#f5c542" stroke-width="5"/>';
+          }
+          svg += '<text class="asm-badge" x="' + (lx + 38) + '" y="' + (ly + 40) + '" text-anchor="middle"><title>' + leg + ' Seniority Disk' + (leg === 1 ? '' : 's') + ' (legacy)</title>' + (leg > 1 ? leg : '') + '</text>';
         }
         // delegate cubes: one big cube per player with delegates there (a count badge from 2), rows of 3 growing up or down from the anchor
         const groups = G.players.map((p, pi) => ({ pi, n: a.delegates[id][pi] })).filter(x => x.n > 0);
@@ -315,6 +321,70 @@
           root.addEventListener('click', e => {
             const b = e.target.closest('button[data-ins]');
             if (b) { close(); HF.app.act(g => HF.politics.resolveInsurance(g, !!b.dataset.ins)); }
+          });
+        }
+      });
+    },
+
+    /** 12-Year Legacy: the 1st Player places the removed Seniority Disk into an Ideology - on the placard or from the list. */
+    legacy() {
+      const G = HF.app.G, pd = G.pending;
+      const p = G.players[pd.queue[0]];
+      const last = G.seniority <= 0;
+      UI.modal({
+        title: '12-Year Legacy: ' + esc(p.name), dismissable: false, wide: true,
+        body: '<p>' + UI.pname(p) + ' (1st Player) places the Seniority Disk that was just removed into an Ideology. It is a vote in the <b>final vote</b> only and can never be moved or removed.' +
+          (last ? ' <b>This is the last disk: the final vote follows and the game ends.</b>' : ' Then the 1st Player passes the Baton, unless Martial Law is in force.') + '</p>' +
+          Asm.board(G, { width: 600, choices: pd.stacks }) +
+          '<div class="btn-col">' + pd.stacks.map(id => '<button class="btn" data-ideology="' + id + '">' + esc(rule(id).name) + ' <span class="muted small">· ' + esc(rule(id).law.name) + ' · ' + (G.assembly.legacy[id] || 0) + ' disk(s), ' +
+            G.assembly.delegates[id].reduce((a, b) => a + b, 0) + ' delegates</span></button>').join('') + '</div>',
+        onMount(root, close) {
+          root.addEventListener('click', e => {
+            const b = e.target.closest('[data-ideology]');
+            if (b) { close(); HF.app.act(g => HF.politics.resolveLegacy(g, b.dataset.ideology)); }
+          });
+        }
+      });
+    },
+
+    /** Term Limits Baton Pass: the 1st Player names the next one; players who cannot take the Sunspot Cube are listed with the reason (view.politics.baton). */
+    baton() {
+      const G = HF.app.G, pd = G.pending;
+      const p = G.players[pd.queue[0]];
+      const opts = ((HF.app.V || {}).politics || {}).baton || [];
+      UI.modal({
+        title: 'Baton Pass: ' + esc(p.name), dismissable: false, wide: true,
+        body: '<p>' + UI.pname(p) + ' must name <b>another player</b> as 1st Player (Term Limits). A player with no free cube must discard one to carry the Sunspot Cube (Cube Swap).</p><div class="btn-col">' +
+          G.players.map(q => {
+            const o = opts.find(x => x.pi === q.idx) || { why: null };
+            const ok = pd.stacks.includes(String(q.idx));
+            return '<button class="btn' + (ok ? ' primary' : ' off') + '" data-pi="' + q.idx + '"' + (ok ? '' : ' disabled') + '>' + UI.pname(q) + ' ' + esc(q.faction) +
+              (o.swap && ok ? ' <span class="muted small">(must discard a cube)</span>' : '') + (ok ? '' : ' <span class="muted small">(' + esc(o.why || 'not possible') + ')</span>') + '</button>';
+          }).join('') + '</div>',
+        onMount(root, close) {
+          root.addEventListener('click', e => {
+            const b = e.target.closest('button[data-pi]');
+            if (b && !b.disabled) { close(); HF.app.act(g => HF.politics.resolveBaton(g, +b.dataset.pi)); }
+          });
+        }
+      });
+    },
+
+    /** Cube Swap: the new 1st Player has no free cube for the Sunspot Cube and discards a delegate or a Factory cube. */
+    cubeSwap() {
+      const G = HF.app.G, pd = G.pending;
+      const p = G.players[pd.queue[0]];
+      UI.modal({
+        title: 'Cube Swap: ' + esc(p.name), dismissable: false, wide: true,
+        body: '<p>' + UI.pname(p) + ' is the new 1st Player but all 7 cubes are in use: discard one to make room for the Sunspot Cube.</p><div class="btn-col">' +
+          pd.stacks.map(ref => {
+            const [kind, id] = ref.split(':');
+            return '<button class="btn" data-ref="' + esc(ref) + '">' + UI.smallCube(S.color(p), 16) + ' ' + (kind === 'delegate' ? 'Discard a delegate in ' + esc(rule(id).name) : 'Discard the Factory cube on ' + esc(HF.map.name(id))) + '</button>';
+          }).join('') + '</div>',
+        onMount(root, close) {
+          root.addEventListener('click', e => {
+            const b = e.target.closest('button[data-ref]');
+            if (b) { close(); HF.app.act(g => HF.politics.resolveCubeSwap(g, b.dataset.ref)); }
           });
         }
       });

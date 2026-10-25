@@ -110,6 +110,33 @@ public final class Pending {
         return p;
     }
 
+    /** 12-year legacy (Module 0, O6): the 1st Player {@code pi} places the removed Seniority Disk into one of {@code ideologies} (the six with a circular spot). */
+    public static Pending politicsLegacy(int pi, List<String> ideologies) {
+        Pending p = new Pending();
+        p.type = "politicsLegacy";
+        p.queue = new java.util.ArrayList<>(List.of(pi));
+        p.stacks = ideologies;
+        return p;
+    }
+
+    /** Term Limits Baton Pass (Module 0, O6b): the 1st Player {@code pi} names another player as 1st Player; {@code stacks} = the player indices that may be chosen. */
+    public static Pending politicsBaton(int pi, List<String> eligible) {
+        Pending p = new Pending();
+        p.type = "politicsBaton";
+        p.queue = new java.util.ArrayList<>(List.of(pi));
+        p.stacks = eligible;
+        return p;
+    }
+
+    /** Cube Swap (Module 0, O6b): the new 1st Player {@code pi} has no free cube and discards one of {@code options} ("delegate:IDEOLOGY" / "factory:SITE"). */
+    public static Pending politicsCubeSwap(int pi, List<String> options) {
+        Pending p = new Pending();
+        p.type = "politicsCubeSwap";
+        p.queue = new java.util.ArrayList<>(List.of(pi));
+        p.stacks = options;
+        return p;
+    }
+
     public static Pending budgetCuts(List<Integer> queue) {
         Pending p = new Pending();
         p.type = "budgetCuts";

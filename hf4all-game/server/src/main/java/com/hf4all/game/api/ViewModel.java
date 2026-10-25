@@ -56,7 +56,10 @@ public final class ViewModel {
      * Factories and Bernals need no permission); {@code grants} = Research Grants in force; {@code freeTrade} = Free Trade Act in force.
      */
     public record PoliticsView(List<Integer> cubesInUse, int limit, List<String> activeLaws, int fundraiseIncome, List<String> electable,
-                               Map<String, String> lawHow, String lobbyBlock, List<String> lobbyable, boolean treaty, boolean grants, boolean freeTrade) {}
+                               Map<String, String> lawHow, String lobbyBlock, List<String> lobbyable, boolean treaty, boolean grants, boolean freeTrade, List<BatonOpt> baton) {}
+
+    /** A candidate for 1st Player in the Baton Pass: {@code why} = null when they can be chosen, else why not; {@code swap} = they must discard a cube. */
+    public record BatonOpt(int pi, String why, boolean swap) {}
     public Map<String, Avail> ops = new LinkedHashMap<>();
     public Map<String, Avail> free = new LinkedHashMap<>();
     public List<String> endTurnProblems;
@@ -143,6 +146,14 @@ public final class ViewModel {
      */
     public List<Map<String, String>> bidBlocks = new ArrayList<>();
 
+    /** While the Baton Pass is pending: every player with whether they can be named 1st Player and whether it costs them a cube; else null. */
+    private static List<BatonOpt> baton(GameState g) {
+        if (g.pending == null || !"politicsBaton".equals(g.pending.type)) return null;
+        List<BatonOpt> out = new ArrayList<>();
+        for (Player p : g.players) out.add(new BatonOpt(p.idx, Politics.batonBlock(g, p.idx), g.firstBase == null && p.idx != Politics.cubeHolder(g) && Politics.cubesInUse(g, p.idx) >= Politics.CUBES));
+        return out;
+    }
+
     public static ViewModel of(GameState g) {
         GameMap map = GameData.get().map;
         ViewModel v = new ViewModel();
@@ -184,7 +195,7 @@ public final class ViewModel {
             for (String id : Politics.ids()) if (Politics.lobbyBlock(g, g.current, id) == null) lobbyable.add(id);
             v.politics = new PoliticsView(cubes, Politics.CUBES, Politics.activeLaws(g), Politics.fundraiseIncome(g, g.current), Politics.electable(g, g.current),
                     how, lobbyable.isEmpty() ? Politics.lobbyBlockAny(g, g.current) != null ? Politics.lobbyBlockAny(g, g.current) : "You have no delegate in an Ideology whose Law is not in force." : null, lobbyable,
-                    Politics.treaty(g, g.current), Operations.researchGrants(g), Politics.lawInForce(g, g.current, "freedom"));
+                    Politics.treaty(g, g.current), Operations.researchGrants(g), Politics.lawInForce(g, g.current, "freedom"), baton(g));
         }
         v.endTurnProblems = Events.endTurnProblems(g);
         v.nextPlayer = StateOps.nextPlayer(g);

@@ -44,7 +44,7 @@ def gfx_files():
     """Module image name -> file name in assets/gfx/ (UI graphics other than the cards)."""
     files = ['fuel_strip.png', 'LEO_outposts_freighter.png', 'Rocket_stack.png', 'hand.png',
              'Wet_blue.png', 'Wet_black.png', 'Wet_gold.png', 'aqua-bead.png', 'isotope-bead.png',
-             'firstplayer.png', 'star-gold.png', 'disk-busted.svg', 'icon-playmat.png']
+             'firstplayer.png', 'star-gold.png', 'disk-busted.svg', 'icon-playmat.png', 'disk-12-year-marker.png']
     for c in COLOURS:
         files += ['Dry_%s.png' % c, 'rocket-%s.png' % c, 'outpost1_%s.png' % c, 'outpost2_%s.png' % c,
                   'claim-%s.png' % c, 'factory-%s.png' % c, 'colony-%s.png' % c,

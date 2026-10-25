@@ -1683,7 +1683,7 @@
       }).join('');
       UI.modal({
         title: '🏆 Game over', wide: true,
-        body: '<h3>' + esc(g.players[go.ranking[0]].name) + ' wins!</h3><table class="score"><tr><th>#</th><th>Player</th><th>Claims</th><th>Factories</th><th>Colonies</th><th>Rocket</th>' +
+        body: '<h3>' + esc(g.players[go.ranking[0]].name) + ' wins!</h3>' + (g.assembly ? '<p class="muted small">Final vote: the Active Law is <b>' + esc(HF_RULES.ideologies.find(i => i.id === g.assembly.law).law.name) + '</b> (' + esc(HF_RULES.ideologies.find(i => i.id === g.assembly.law).name) + ')' + (g.anarchy ? ', but Anarchy is on: no Law in force' : '') + '.</p>' : '') + '<table class="score"><tr><th>#</th><th>Player</th><th>Claims</th><th>Factories</th><th>Colonies</th><th>Rocket</th>' +
           '<th>Stock</th><th>Colony bonus</th>' + (m2 ? '<th data-tip="2B5: Home Bernal 6, other Anchored Bernals the Hydration of their Dirtside Sites">Dirtside 💧</th><th data-tip="Bernal abilities">Bernal VP</th>' : '') + '<th>Glory</th><th>Heroism</th><th>Total</th><th>Aquas (tiebreak)</th></tr>' + rows + '</table>',
         buttons: [{ label: 'Look at the board' }, { label: 'New game', kind: 'primary', onClick: c => { c(); HF.app.showSetup(); } }]
       });

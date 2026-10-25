@@ -132,7 +132,7 @@
   });
 
   /** Module 0 - Politics (O): the vote tally choice; the Assembly itself is read from G.assembly and view.politics. */
-  HF.politics = Object.assign(cmds('politics', ['resolveTally', 'resolveRepresentation', 'resolveMartial', 'discardDelegate', 'lobby', 'resolveInsurance']), {
+  HF.politics = Object.assign(cmds('politics', ['resolveTally', 'resolveRepresentation', 'resolveMartial', 'discardDelegate', 'lobby', 'resolveInsurance', 'resolveLegacy', 'resolveBaton', 'resolveCubeSwap']), {
     /** view.politics for the current player: { cubesInUse[], limit, activeLaws[], fundraiseIncome, electable[] } (null without Module 0). */
     view: () => V().politics || null
   });

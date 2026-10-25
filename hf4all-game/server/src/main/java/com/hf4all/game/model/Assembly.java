@@ -35,6 +35,11 @@ public final class Assembly {
     public java.util.List<PadLoss> pad;
     /** A vote tally is due after the pad explosion event (a lobbied centrist delegate was discarded); null otherwise. */
     public Boolean retally;
+    /**
+     * The year end waiting for Module 0 decisions (O6): "final" = the final disk was placed and the game ends once the final vote tally is complete;
+     * "year" = the next year begins once the baton pass and its cube swap are done. Null otherwise.
+     */
+    public String yearEnd;
 
     /** One card lost to the pad explosion: the player, "stack:index", its name and Mass, and whether they lobbied the insurance. */
     public static final class PadLoss {

@@ -67,11 +67,17 @@ public final class Events {
         if (to == 0) {
             g.seniority--;
             Dice.log(g, "Seniority threshold crossed: " + g.seniority + " Seniority Disk" + (g.seniority == 1 ? "" : "s") + " left.", null, "system");
+            if (g.assembly != null) { Politics.seniorityThreshold(g); return; } // Module 0 (O6): legacy, final vote, baton pass - the year continues via continueYear
             if (g.seniority <= 0) { finish(g); return; }
         }
+        continueYear(g);
+    }
+
+    /** The rest of D2 after the seniority threshold: the new year, its first Turn and the event of the space the cube stands on. */
+    static void continueYear(GameState g) {
         g.year++;
         StateOps.beginTurn(g, g.firstPlayer);
-        if (rules().cycle.get(to).event()) eventRoll(g);
+        if (rules().cycle.get(g.cyclePos).event()) eventRoll(g);
         Dice.log(g, "Year " + g.year + " begins.", null, "system");
     }
 
