@@ -116,6 +116,8 @@ def main(argv):
 
     for deck in data['decks'].values():
         for card in deck:
+            if 'tts' in card:
+                continue   # Module 4 cards: tools/extract_tts_m4.py
             if 'images' in card:
                 # Module cards name their face files directly: {"b": "Card-311.jpg", "p": ...}
                 for side, member in card['images'].items():
