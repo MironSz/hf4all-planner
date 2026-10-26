@@ -925,15 +925,22 @@
           c(); act(g2 => (home && geo ? O.boost(g2, items, fig, true, 'permission') : home ? O.boost(g2, items, fig, true) : fig ? O.boost(g2, items, fig) : O.boost(g2, items)));
         } }],
         onMount(root) {
-          const upd = () => {
+          let seq = 0;
+          const upd = () => { // the cost is the server's figure (query ops.boostCost), asked again whenever the choice changes
             const items = D.boostItems(root);
             const home = !!(sel(root, '.b-home') && sel(root, '.b-home').checked);
-            const geoFree = home && ((sel(root, '.b-geo') && sel(root, '.b-geo').checked) || S.abilityKeys(p.idx).includes('homeBoost') || (S.abilityKeys(p.idx).includes('geoBoost')));
+            const geo = !!(sel(root, '.b-geo') && sel(root, '.b-geo').checked);
             const beo = !!(sel(root, '.b-beo') && sel(root, '.b-beo').checked);
-            const cost = items.length ? O.boostCost(G(), items, home && !geoFree, beo) : 0;
-            sel(root, '.boost-total').innerHTML = 'Total cost: <b>' + cost + '</b> Aquas' + (cost > p.aquas ? ' <span class="bad">(not enough)</span>' : '');
+            const use = beo ? 'beo:' + sel(root, '.b-beo-key').value : home && geo ? 'permission' : null;
             const btn = root.parentElement.querySelector('#boost-go');
-            if (btn) btn.disabled = !items.length || cost > p.aquas;
+            if (!items.length) { sel(root, '.boost-total').innerHTML = 'Total cost: <b>0</b> Aquas'; if (btn) btn.disabled = true; return; }
+            const my = ++seq;
+            if (btn) btn.disabled = true;
+            O.boostCost(items, home, use).then(cost => {
+              if (my !== seq) return;
+              sel(root, '.boost-total').innerHTML = 'Total cost: <b>' + cost + '</b> Aquas' + (cost > p.aquas ? ' <span class="bad">(not enough)</span>' : '');
+              if (btn) btn.disabled = cost > p.aquas;
+            }).catch(e => { if (my === seq) sel(root, '.boost-total').innerHTML = '<span class="bad">' + esc(e.message) + '</span>'; });
           };
           root.addEventListener('change', upd);
           upd();
@@ -1063,8 +1070,8 @@
         const o = opts[i];
         sel(root, '.pr-sites').innerHTML = o.targets.map((id, k) => '<label class="chk"><input type="' + (o.raygun ? 'checkbox' : 'radio') + '" name="prs" value="' + id + '" ' + (k === 0 ? 'checked' : '') + '> ' +
           '<b>' + esc(MAP.name(id)) + '</b> size ' + MAP.node(id).size + ' ' + MAP.node(id).spec + ' 💧' + O.prospectTarget(i, id).water + ' — success ' + odds(i, id) +
-          (O.isLuna(id) && g.firstPlayer !== g.current ? ' <span class="perm-tag">Luna: 1st Player’s permission</span>' : '') + '</label>').join('') +
-          (o.targets.some(id => O.isLuna(id)) && g.firstPlayer !== g.current ? '<label class="chk perm"><input type="checkbox" class="pr-luna"><span>' + UI.dot(g.players[g.firstPlayer]) +
+          (O.prospectTarget(i, id).luna && g.firstPlayer !== g.current ? ' <span class="perm-tag">Luna: 1st Player’s permission</span>' : '') + '</label>').join('') +
+          (o.targets.some(id => O.prospectTarget(i, id).luna) && g.firstPlayer !== g.current ? '<label class="chk perm"><input type="checkbox" class="pr-luna"><span>' + UI.dot(g.players[g.firstPlayer]) +
             '<b>' + esc(g.players[g.firstPlayer].name) + ' gives permission</b> (1st Player) to prospect Luna</span></label>' +
             (S.privilegeActive(g, me(), 'felonious') ? '<p class="hint">Without permission, prospecting Luna is a Felony: your Human on the Site and no enemy Human there.</p>' : '') : '') +
           (o.reroll && o.raygun && o.targets.length > 1 ? '<div class="form-row"><label data-tip="Nanites: all rolls first, then one failed Site is re-rolled.">Nanites re-roll first</label><select class="pr-reroll">' +

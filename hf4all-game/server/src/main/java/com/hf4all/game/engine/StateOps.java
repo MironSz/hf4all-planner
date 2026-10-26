@@ -77,6 +77,11 @@ public final class StateOps {
 
     /** A new game; {@code futures} plays the Futures of Module 1 (1D) - only with Modules 0, 1 and 2 together, and then 7 cycles. */
     public static GameState newGame(long seed, int cycles, List<PlayerConfig> players, List<String> modules, boolean quickStart, boolean futures) {
+        return newGame(seed, cycles, players, modules, quickStart, futures, null);
+    }
+
+    /** {@code heroism}: false plays without the heroism chits even with 3+ players (none are set up or awardable); null = with 3+ players. */
+    public static GameState newGame(long seed, int cycles, List<PlayerConfig> players, List<String> modules, boolean quickStart, boolean futures, Boolean heroism) {
         boolean m4 = modules != null && modules.contains("m4");
         if (m4) RuleError.check(modules.contains("m0"), "Module 4 (Exodus) needs Module 0 (Politics) (4A1).");
         if (futures) {
@@ -89,7 +94,7 @@ public final class StateOps {
         g.seed = g.rng;
         g.config = new GameState.Config();
         g.config.cycles = cycles > 0 ? cycles : 4;
-        g.config.heroism = players.size() >= 3;
+        g.config.heroism = heroism != null ? heroism && players.size() >= 3 : players.size() >= 3;
         if (modules != null && !modules.isEmpty()) {
             for (String m : modules) RuleError.check(MODULES.contains(m), "Unknown module " + m + ".");
             g.config.modules = new ArrayList<>(MODULES.stream().filter(modules::contains).toList()); // any combination, in a fixed order
@@ -406,6 +411,23 @@ public final class StateOps {
             }
         }
         return null;
+    }
+
+    /** Why the player's faction privilege is locked (a Module 2 game without an Anchored Home Bernal, 2B3b; Anarchy), or null. */
+    public static String privilegeLock(GameState g, Player p) {
+        if (!hasModule(g, "m2") || BernalStack.hasHome(p) || Isobank.isobanker(g, p)) return null;
+        return g.anarchy ? "Anarchy: privileges are lost" : "Locked until you anchor a Home Bernal in a Home Orbit (2B3b)";
+    }
+
+    /** The privilege keys in force for the player now: the faction's (or both sides', 2C4), Felonious in Anarchy / War, Powersat / Skunkworks from a Bernal. */
+    public static List<String> activePrivileges(GameState g, Player p) {
+        java.util.Set<String> keys = new java.util.LinkedHashSet<>(List.of("felonious", "powersat", "skunkworks"));
+        if (p.privilege != null) keys.add(p.privilege);
+        var crew = p.crew == null ? null : data().cards.crew(p.crew);
+        if (crew != null) for (var s : crew.sides) if (s.privilege != null) keys.add(s.privilege);
+        List<String> out = new ArrayList<>();
+        for (String k : keys) if (privilegeActive(g, p, k)) out.add(k);
+        return out;
     }
 
     /** I2a: may the player hold 4+ Hand cards in auctions: the Skunkworks privilege, unless an opponent's Pharmaceutics Lab imposes the limit on all (2B4g). */

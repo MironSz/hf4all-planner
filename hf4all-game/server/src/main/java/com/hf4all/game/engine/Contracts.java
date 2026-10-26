@@ -188,8 +188,8 @@ public final class Contracts {
         return laws.isEmpty() ? "No Law is the Active Law: nothing matches centrist." : "The Active Law is not " + String.join(" or ", names) + ".";
     }
 
-    /** One contract deck for the client: its top card (open, so the table can examine it), the side it shows and whether this player may choose it now. */
-    public record DeckView(String deck, int count, String top, String side, boolean manned, boolean ok, String why) {}
+    /** One contract deck for the client: its top card (open, so the table can examine it), the side it shows and whether this player may choose it now ({@code auctionBlock}: why its top card cannot be auctioned by them although the deck can be chosen). */
+    public record DeckView(String deck, int count, String top, String side, boolean manned, boolean ok, String why, String auctionBlock) {}
 
     /** What the current player may do at the contract auction step; null when there is no step (not in a Fundraise, or Module 4 is off). */
     public record StepView(boolean ok, String why, String reviewed, int startBid, List<DeckView> decks) {}
@@ -208,7 +208,9 @@ public final class Contracts {
             boolean manned = top != null && Boolean.TRUE.equals(side(top, side).human);
             String dw = why != null ? why : deckBlock(g, p, deck);
             if (dw == null && g.turn.contractDeck != null && !g.turn.contractDeck.equals(deck)) dw = "You reviewed the " + g.turn.contractDeck + " deck.";
-            decks.add(new DeckView(deck, d.size(), top, side, manned, dw == null, dw));
+            if (dw == null && manned && holdsChit(g, p.idx)) dw = "You hold the default chit: you cannot initiate an auction for a manned contract (4B3b)."; // the top card may still be discarded (Proposal Review)
+            String ab = manned && holdsChit(g, p.idx) ? "You hold the default chit: you cannot initiate an auction for a manned contract." : null; // the deck may still be reviewed (its top card discarded)
+            decks.add(new DeckView(deck, d.size(), top, side, manned, dw == null, dw, ab));
         }
         return new StepView(why == null, why, g.turn.contractDeck, startBid(g), decks);
     }

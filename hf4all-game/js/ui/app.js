@@ -485,7 +485,7 @@
           '<div>Size <b>' + n.size + '</b> · ' + (HF_RULES.spectralTypes[n.spec] || n.spec) + ' · Hydration <b>' + n.water + '</b></div>' +
           '<div class="muted small">' + [n.atmo && 'atmospheric', n.astro && 'astrobiology', n.sub && 'submarine', n.push && 'push', n.syn && ('synodic ' + n.syn)].filter(Boolean).join(' · ') + '</div>' +
           '<div class="small">Landing/liftoff: net thrust &gt; ' + n.size + ' · prospect roll ≤ ' + n.size + (n.size >= 6 ? ' (automatic)' : '') + '</div>' +
-          '<div class="small">Delivery cost: ' + HF.ops.deliveryCost(id) + ' FT · stock price ' + S.stockPrice(G, n.spec) + '</div></div></div>';
+          '<div class="small">Delivery cost: <span class="dcost" data-n="' + id + '">…</span> FT · stock price ' + S.stockPrice(G, n.spec) + '</div></div></div>';
         if (site && site.busted) h += '<div class="ins-own bad">Busted</div>';
         else if (site && site.claim != null) h += '<div class="ins-own">' + UI.pname(G.players[site.claim]) + ': ' + (site.colony ? 'Colony' : site.factory ? 'Factory' : 'Claim') + '</div>';
         else h += '<div class="ins-own muted">Unclaimed</div>';
@@ -518,6 +518,8 @@
         h += '<div class="ins-acts"><button class="btn xs primary" data-i="moveCube" data-key="mfc:' + id + '" data-tip="Your Factory cube is a Mobile Factory: lift off by itself; the Factory is abandoned.">Move this Factory cube ▸</button></div>';
       }
       el.innerHTML = h;
+      const dc = el.querySelector('.dcost'); // the delivery cost is the server's figure (query ops.deliveryCost)
+      if (dc) HF.ops.deliveryCost(id).then(v => { if (dc.isConnected) dc.textContent = v; }).catch(() => { dc.textContent = '?'; });
     },
 
     /* ---------------- input ---------------- */

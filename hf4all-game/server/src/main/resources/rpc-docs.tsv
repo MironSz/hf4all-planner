@@ -1,0 +1,172 @@
+name	args	description
+actions.transfer	[fromKey, toKey, cardIdxs[], fts, isoFts]	Free action (G1): cargo transfer between two of your stacks on the same Space (stack keys leo, rocket, out1, out2, freighter, kalpana, stanford): the listed card indices, water FTs and gold (isotope) FTs. A missing destination stack is created (Rocket / Outposts); LEO FTs are Aquas at the Bank.
+actions.loadFuel	[fromKey, n, grade?, toKey?]	Free action (G1b): n FTs of a Colocated stack (Aquas in LEO) become Wet Mass Fuel of the Rocket (or Bernal Stack toKey). grade is "water" (default) or "isotope".
+actions.ftToFuel	[n, grade?, stackKey?]	Free action (G2a): n FT beads carried by the Rocket (or stackKey) become Fuel.
+actions.fuelToFt	[n, stackKey?]	Free action (G2b): n Fuel steps become FT beads carried as Cargo.
+actions.jettisonFuel	[steps, stackKey?]	Free action (G1f): throw steps of Fuel away.
+actions.jettisonFts	[stackKey, n, grade?]	Free action (G1g): throw n FT beads of a stack away ("water" or "isotope").
+actions.voluntaryDecommission	[stackKey, cardIdx]	Free action (G6): a card of a stack goes back to your Hand (a Human Colonist or manned contract cannot, except as a Felony).
+actions.radiatorToLight	[stackKey, cardIdx, fogg?]	Free action (G1g): rotate a heavy radiator to light, shedding Mass; fogg = Phileas Fogg (the shed Mass becomes Fuel).
+actions.discardFactory	[siteId]	Free action (G6a): discard your Factory cube on a Site; the Claim stays.
+actions.discardClaim	[siteId]	Free action (G6a): discard your Claim disk on a Site without a Factory.
+actions.phileasFogg	[cardIdxs[]]	Free action (G2c, Phileas Fogg privilege): grind Rocket cards into dirt Fuel.
+actions.dirtRefuel	[tanks]	Free action (G1c): dirt-refuel tanks tanks (the most is in view.dirtRefuel).
+actions.mooncable	[]	Free action (Mooncable privilege): dirt refuel at LEO.
+actions.swapRocket	[outKey]	Free action (G1e): swap the Rocket with Outpost out1 / out2.
+actions.swapStacks	[keyA, keyB]	Free action: swap two stacks' places (Rocket, Outposts, Freighter Stack).
+actions.buildColony	[colonistUid?]	Free action (G3, 2A7b): build a Colony at your Factory by decommissioning your Crew there, or a Human Colonist of yours (its uid).
+actions.claimJump	[]	Free action: your Crew jumps an opponent's Claim on the Space (a Felony).
+actions.loadGlory	[]	Free action: your Crew takes the glory chit of the zone it stands in.
+actions.glitchRepair	[stackKey]	Free action: repair the Glitch of your stack stackKey (allowed when the rules say so; the response error explains otherwise).
+actions.murder	[playerIdx, stackKey, cardIdx]	Free action (Felony, once a Turn): decommission the Human at that card; see view.murderOptions.
+actions.discardHand	[handIdx]	Free action: discard a Hand card (to the bottom of its deck) - e.g. to get under the academia limit.
+actions.unanchor	[bernalKey, dirtTanks, discardUids[]?]	Free action (2B6): unanchor an Anchored Bernal Stack; dirtTanks = free dirt Fuel to take; discardUids = the Colonists to discard when the new limit is lower.
+actions.buildBernal	[handIdx, figure?]	Free action (2A7c): with a Home Bernal anchored, move a Bernal card of the Hand to a new Bernal Stack at its Space for 10 Aquas (figure = kalpana | stanford).
+actions.futureHomestead	[stackKey, cardIdx, siteId, colonistUid]	Free action (Future effect, view.futureKeys has freeHomestead): homesteading as a free action.
+actions.seti	[stackKey, cardIdx, siteId, colonistUid]	Free action (Seti Future, view.futureKeys has freeInspirationHomestead): inspiration homesteading.
+actions.loadCube	[stackKey, cubeKey]	Free action (1B6a): load the Mobile Factory cube cubeKey (view.mobileCubes) as Cargo into your stack stackKey.
+actions.unloadCube	[stackKey]	Free action (1B6a): unload one carried Mobile Factory cube from the stack.
+actions.swapBigCube	[cubeKey]	Free action (1B8): the big cube swaps places with a small cube (see view.swapTargets).
+actions.elevatorTransfer	[fromKey, toKey, cardIdxs[], fts, isoFts, elevatorId, permittingOwner?]	Free action (1B9c): cargo transfer across a Space Elevator.
+actions.elevatorCube	[elevatorId, cubeKey, permittingOwner?]	Free action (1B9c): move a Mobile Factory across a Space Elevator.
+actions.roadTransfer	[fromKey, toKey, cardIdxs[], fts, isoFts, siteId]	Free action (Transport contract Ability): cargo transfer along a buggy road / between a Dirtside and its Bernal.
+actions.airEaterFree	[optionIdx, targetKey, finao]	Free action (Air-eater): the free aerobrake refuel (see view.refuelOptions).
+actions.finaoCost	[playerIdx?]	Query: the FINAO cost of a player now (an Aqua count, or 1 Isotope after monetization).
+actions.dirtRefuelInfo	[]	Query: what a dirt refuel can take now (also view.dirtRefuel).
+actions.murderOptions	[]	Query: the Humans that could be murdered now (also view.murderOptions).
+ops.income	[]	Operation (I1): take 1 Aqua. Not in Module 0 games (use ops.fundraise). Needs no pending decision and no Operation yet this Turn.
+ops.fundraise	[elect?, moveFrom?, moveTo?, partner?, ...]	Operation (Module 0, O2b): income, optionally elect a delegate into Ideology elect (see view.politics.electable) and move a delegate moveFrom -> moveTo (adjacent); then a vote tally (may open a politicsTally decision). Trailing arguments: partner enterprise choices (4B8) and extra moves.
+ops.startAuction	[deck, pick?, cycleDecks[]?]	Operation (I2): open a research auction for the top card of a patent deck; the table then bids and the initiator sends ops.resolveAuction. Not in a solitaire game (use ops.research). See view.bidBlocks for decks a player may not bid for.
+ops.resolveAuction	[bids{playerIdx: aquas}, tieWinner?]	Resolve the pending research auction in ONE command (the hot-seat table's way: send it WITHOUT a seat - with a seat it is refused with 403): final bids of every bidder {playerIdx: Aquas}; the initiator must bid (0 or more); the highest wins; tieWinner breaks a tie. API clients can instead bid seat by seat with ops.bid / ops.pass.
+ops.bid	[amount]	Research auction played seat by seat (API play): the player whose turn it is (view.pending.seat, view.pending.auction.turn) bids Aquas: the initiator opens with 0 or more (never more than their funds), then each bidder raises (more than the best bid), matches it or holds a matched bid, within view.pending.auction.minBid..maxBid. The auction ends when every player still in has acted since the last raise.
+ops.pass	[]	Research auction played seat by seat: the player whose turn it is drops out (the initiator cannot pass before opening).
+ops.chooseWinner	[playerIdx]	Research auction played seat by seat: when the bidding ended in a tie the initiator does not win and no Marketeer decides, the initiator names the winner among view.pending.auction.tied.
+ops.research	[deck, supports[]?]	Operation (solitaire research, V4c): take the top card of a deck with its bonus supports for 1 Aqua per card. Solitaire Equality Law: supports lists the bonus support decks to take (first free, second 2 Aquas).
+ops.sellHand	[handIdx, secondHandIdx?]	Operation (I3): sell a Hand card for 3 Aquas; with the Free Trade Act in force secondHandIdx sells two together for 5.
+ops.sellBlack	[stackKey, cardIdx]	Operation (I3b): sell a Black-Side card of a stack in your Bank at its stock price (see view.blackSalePrices).
+ops.sellMany	[handIdxs[]]	Operation (Artificial Consciousness Future): sell any number of Hand cards for 3 Aquas each.
+ops.sellTwo	["h:IDX" | "b:STACK:IDX", same]	Operation (solitaire Freedom Law, Free Trade Act II): sell two cards, Hand or Black-Side, in one Free Market Operation.
+ops.boost	[[{handIdx, orient?}], figure?, toHome?, use?]	Operation (I4): boost Hand cards to LEO for their Mass in Aquas (see ops.boostCost / view.hand). figure = kalpana | stanford for a Bernal card; toHome boosts to the Home Bernal at double cost; use = "permission" or "beo:KEY". Free action under the solitaire Individuality Law.
+ops.refuel	[optionIdx, targetKey, finao, use?]	Operation (I5): refuel with view.refuelOptions[optionIdx] into your stack targetKey; finao pays FINAO for an air-eater's Hazard Roll; use = "permission" | "hijack" at an opponent's Factory.
+ops.prospect	[optionIdx, siteIds[], lunaPermission, vacate[]?, rerollFirst[]?, free?]	Operation (I6): prospect with view.prospectOptions[optionIdx] the Sites siteIds (from that option's targets; view.prospectTargets gives the size-roll modifier, Hydration and whether it is on Luna). lunaPermission = the 1st Player agreed to a Luna prospect. vacate = your unindustrialized Claims whose disks may move when you have none left; rerollFirst = Sites for a Nanites re-roll; free = a Prospector Colonist's free action (the Operation stays unused).
+ops.industrialize	[optionIdx, roboIdx?, refIdx]	Operation (I7): industrialize your Claim with view.industrializeOptions[optionIdx]: the robonaut card index (null for the default) and the refinery index of the option's lists.
+ops.etProduce	[node, handIdx, targetKey, orient?, use?, extraHandIdxs[]?]	Operation (I8): ET production at the Factory on node: Hand card handIdx is made into a Black-Side card in your stack targetKey (a new Outpost or Rocket slot, see view.etOptions); orient = "light" for a radiator; use = "permission" | "hijack" at an opponent's Factory; extraHandIdxs = Engineers' extra cards (2C1d).
+ops.deliver	[optionIdx]	Operation (I9, core game only): deliver FTs / cards with view.deliveryOptions[optionIdx]; the cost is view.deliveryOptions[].cost (also query ops.deliveryCost).
+ops.mineRevival	[optionIdx, vacate[]?]	Operation (card ability): remove a busted disk from a Colocated Site of Size 2+ and claim it (view.mineRevivalOptions).
+ops.promote	[optionIdx, use?, free?]	Operation (1A5): promote view.promoteOptions[optionIdx] (the card turns to its Purple-Side for good); use = "permission" when the Colony is an opponent's (N6); free = a Colonist's free action.
+ops.epicHazard	[elevatorId, unitKey, finao]	Operation (1A6): Epic Hazard to build a Space Elevator (view.epicOptions).
+ops.epicFuture	[stackKey, cardIdx, humanStackKey, humanIdx, finao]	Operation (1D): Epic Hazard for a Future - the Future card at cardIdx of stackKey, with your Human at humanIdx of humanStackKey (view.futures lists the candidates and requirements).
+ops.anchor	[bernalKey, push, free, finao]	Operation (2A5): anchor your Bernal Stack bernalKey (view.anchorOptions says which can and why not); push = a Powersat push; free = an Industrialist's free action; finao = pay FINAO instead of the Epic Hazard roll of a Lofstrom / GEO Bernal in a Home Orbit.
+ops.dirtsideAscent	[fromStackKey, bernalKey, cardIdxs[]?, fts, isoFts]	Operation (2A7f): move cards (null = all) and FTs of your stack on a Dirtside Site into the Bernal Stack bernalKey (view.ascentOptions).
+ops.homestead	[stackKey, cardIdx, siteId, colonistUid]	Operation (2A4): homesteading - the Black-Side card at cardIdx of your Bank stack goes back to its deck, a Colony dome goes on your Factory at siteId, the Human Colonist colonistUid is decommissioned (view.homestead lists the choices).
+ops.nanofacture	[bernalKey, stackKey, roboIdx, refIdx, free]	Operation (1A7): decommission the robonaut roboIdx and refinery refIdx (and supports) in stackKey to create a Mobile Factory cube at the Bernal bernalKey (view.nanofactureOptions).
+ops.implant	[node, owner?, permission, free?, removeChits[]?, placeChits[]]	Operation / free action (4C4): implant augmentation chits on your Colonists at node (an Anchored Bernal or BEO Colony; owner = the Bernal owner when it is not yours, with permission). placeChits = ["colonistUid:shape:face"]; removeChits = ["colonistUid:shape"] for juggling; free = "free" to use a free source (view.implant).
+ops.boostCost	[[{handIdx, orient?}], toHome?, use?]	Query: the Aquas a boost would cost now (the same figure ops.boost charges).
+ops.deliveryCost	[nodeId]	Query: the FT cost of a delivery to a Site.
+ops.isLuna	[nodeId]	Query: is the Site on Luna (needs the 1st Player's permission to prospect)?
+ops.canBid	[playerIdx, deck?]	Query: may the player take part in an auction (academia limit, card limits).
+ops.researchOffer	[deck]	Query: the solitaire research offer of a deck (also view.research).
+ops.refuelOptions	[]	Query: the refuel options (also view.refuelOptions).
+ops.prospectOptions	[]	Query: the prospect options (also view.prospectOptions).
+ops.industrializeOptions	[]	Query: the industrialize options (also view.industrializeOptions).
+ops.etOptions	[]	Query: the ET production options (also view.etOptions).
+ops.deliveryOptions	[]	Query: the delivery options (also view.deliveryOptions).
+ops.mineRevivalOptions	[]	Query: the mine revival options (also view.mineRevivalOptions).
+ops.promoteOptions	[]	Query: the promotion options (also view.promoteOptions).
+ops.epicOptions	[]	Query: the Space Elevators that could be built (also view.epicOptions).
+qs.draft	[deck]	Quick Start draft (Appendix V1): take the top card of a patent deck into your Hand.
+qs.pass	[]	Quick Start draft: pass (when you cannot take a card).
+qs.sell	[handIdx]	Quick Start bonus round: sell a Hand card.
+qs.done	[]	Quick Start bonus round: finish selling.
+movement.start	[thrusterIdx, afterburn, opts?, craftKey?]	Begin moving: activate the thrust triangle on card thrusterIdx of your Rocket (or of the Bernal Stack craftKey) - see view.thrustOptions (idx, ok, net thrust, fuel per burn) - afterburn on/off; opts = {push?: bool, chain?: {slot: cardIdx}, beltSkip?: bool}. Needs: no pending decision, the craft has not moved this Turn.
+movement.startEngine	[engineId, afterburn, opts?, craftKey?]	Begin moving with a saved engine (view.engines).
+movement.saveEngine	[thrusterIdx, chain{slot:idx}, craftKey?]	Save a built engine (thruster plus chosen supports).
+movement.deleteEngine	[engineId, craftKey?]	Delete a saved engine.
+movement.startFreighter	[{push?}]	Begin moving the Freighter Stack (1B4; view.freighterPlan).
+movement.startMobile	[cubeKey, {push?}]	Begin moving a Mobile Factory cube (1B6; view.mobileCubes).
+movement.startStarship	[afterburn]	Begin flying the desperation starship (4D3): only its commander, on their Turn; afterburn expends 1 Isotope of their isovault.
+movement.step	[toNodeId, {finao?, tophat?, permission?, hijack?, payer?}?]	Move one step to a Space listed in view.moveOptions with legal=true. finao / payer decide a Hazard Roll (a starship Hazard is skipped by payer = a player who pays 1 Isotope); permission / hijack concern an opponent's Factory.
+movement.end	[]	End the move at the current Space (view.canEnd.ok).
+movement.cancel	[]	Leave movement mode before the first step.
+movement.engines	[craftKey?]	Query: engines with previews (also view.engines).
+movement.thrustOptions	[opts?, craftKey?]	Query: the thrust options (also view.thrustOptions).
+movement.plan	[thrusterIdx, afterburn, opts?, craftKey?]	Query: the activation preview of one thrust triangle with the given options.
+movement.options	[]	Query: the step options of the current move (also view.moveOptions).
+movement.canEnd	[]	Query: may the move end here (also view.canEnd).
+movement.aeroSafe	[]	Query: the card that makes aerobrakes safe for the moving craft.
+movement.thrusterAlive	[]	Query: is the activated thruster still Operational.
+movement.freighterPlan	[{push?}]	Query: the Freighter Stack's move plan.
+movement.mobilePlan	[cubeKey, {push?}]	Query: a Mobile Factory's move plan.
+events.endTurn	[]	End your Turn (no pending decision, no move in progress; view.endTurnProblems lists what blocks it). The next player begins; after the last player the year advances (events, seniority, game end).
+events.resolveBudgetCut	[handIdx]	Resolve a budgetCuts decision: discard a patent Hand card.
+events.resolveGlitch	[stackKey]	Resolve a glitchEvent decision.
+events.resolvePadExplosion	[stack:index]	Resolve a padExplosion decision.
+events.resolveFreighterDecom	[cubeKey | "hand"]	Resolve a freighterDecom decision.
+events.resolveRegime	[change]	Resolve a regimeChange decision (solitaire Authority Law).
+events.awardHeroism	[chitId, playerIdx]	Award a heroism chit by the table's vote (not seat-checked).
+events.endTurnProblems	[]	Query: what blocks events.endTurn (also view.endTurnProblems).
+events.score	[playerIdx]	Query: the current VP breakdown of a player (also view.scores).
+politics.resolveTally	[ideology]	Resolve a politicsTally decision: where the Active Law moves.
+politics.resolveRepresentation	[place, discard?]	Resolve a politicsRepresent decision.
+politics.resolveMartial	[ref?]	Resolve a politicsMartial decision.
+politics.resolveInsurance	[lobby]	Resolve a politicsInsure decision (Mishap Insurance).
+politics.resolveLegacy	[ideology]	Resolve a politicsLegacy decision: where the Seniority Disk goes.
+politics.resolveBaton	[playerIdx]	Resolve a politicsBaton decision: the new 1st Player.
+politics.resolveCubeSwap	[ref]	Resolve a politicsCubeSwap decision.
+politics.lobby	[ideology]	Free action (O4, once a Turn): pay 1 Aqua (0 under solitaire Sol Unification) and discard a delegate to put that Ideology's Law in force for the rest of your Turn.
+politics.discardDelegate	[ideology]	Free action: discard one of your delegates; a vote tally follows.
+politics.discardPartner	[enterpriseId]	Free action (4B8): remove your partner delegate from an enterprise.
+politics.cubesInUse	[playerIdx]	Query: cubes in use out of 7 (also view.politics.cubesInUse).
+contracts.discardTop	[deck]	Free action (4B3d): Proposal Review - move the top card of a contract deck to the bottom, once, in the auction step of a Fundraise.
+contracts.startAuction	[deck]	Free action (4B3f): start the contract auction for the top card of a contract deck (view.contracts.step lists the decks you may choose). Solitaire: no bidding, the contract is yours with a flat 6 years.
+contracts.resolveAuction	[bids{playerIdx: years}, tieWinner?]	Resolve the pending contract auction in ONE command (hot-seat way: send it WITHOUT a seat - refused with 403 when a seat is given): bids {playerIdx: years} at most the opening bid, the LOWEST bid wins; tieWinner breaks a tie. API clients can instead bid seat by seat with contracts.bid / contracts.pass.
+contracts.bid	[years]	Contract auction played seat by seat (API play): the initiator opens at the starting bid automatically; each bidder in turn lowers (fewer years, 0 at least), matches the lowest bid or holds - the LOWEST bid wins (4B3f). Limits in view.pending.auction.minBid..maxBid.
+contracts.pass	[]	Contract auction played seat by seat: the player whose turn it is drops out.
+contracts.chooseWinner	[playerIdx]	Contract auction played seat by seat: the initiator breaks a tie among view.pending.auction.tied.
+contracts.abandon	[]	Free action: give up the contract auction of this Fundraise.
+contracts.fulfill	[stackKey, cardIdx]	Free action (4B4): announce the next destination step of your contract card in a stack (view.contracts.fulfill says whether it is reached); the last step fulfills it.
+contracts.resolveLate	[aquas]	Resolve a contractLate decision: pay part of the late fee.
+contracts.resolveInsurance	[lobby]	Resolve a contractInsure decision.
+contracts.resolveDelegates	[ideology?]	Resolve a contractDelegates decision.
+contracts.resolveColonyTax	[payAquas]	Resolve a contractColonyTax decision.
+contracts.resolveChipjack	[payAquas]	Resolve a contractChipjack decision.
+contracts.resolveSwap	[swap]	Resolve a contractSwap decision.
+contracts.resolveDiscard	[uid?]	Resolve a contractDiscard decision.
+contracts.resolveWarden	[choice]	Resolve a contractWarden decision.
+contracts.partnerOptions	[playerIdx?]	Query: the partner enterprise choices (also view.contracts.partners).
+contracts.portfolio	[playerIdx?]	Query: the cybernetics icons of a player's portfolio.
+colonists.resolveQueue	["earth" | "space"]	Resolve a colonistQueue decision.
+colonists.resolveRobots	[cardId]	Resolve a colonistRobots decision.
+colonists.resolveFreeze	[discard]	Resolve a colonistFreeze decision.
+colonists.resolveAge	[cardId]	Resolve a colonistAge decision.
+futures.resolveGrant	[deck]	Resolve a futureGrant decision.
+isobank.deposit	[stackKey, n]	Free action (4D2e): deliver n Isotope FTs of a stack at the isobank into your isovault.
+isobank.withdraw	[stackKey, n]	Free action (4D2e): withdraw Isotopes to fuel a GW/TW thruster of your isostandard in a stack at the isobank.
+isobank.exchange	["sell" | "buy"]	Free action (4D1d, once a Turn): sell 1 Isotope at your Bank for the exchange rate, or buy a speculator's Isotope.
+isobank.rival	[stackKey]	Free action (Rival Isobank enterprise): exchange 1 Isotope for 6 Aquas.
+starship.launch	[]	Free action (4D3): launch the desperation starship; opens the passenger decisions (view.starship.reqs lists the requirements).
+starship.resolvePassenger	[uid?]	Resolve a starshipPassenger decision.
+starship.load	[stackKey, cardIdx?, isoFts]	Free action (4D3d): load Isotopes (to your isovault) and one augmented Colonist from a stack Colocated with the starship.
+negotiation.giveAquas	[from, to, aquas]	Deal (N): transfer Aquas between players (not seat-checked against the current Turn; `from` is the seat).
+negotiation.giveIsotopes	[from, to, n]	Deal (N): transfer Isotopes at the Bank.
+negotiation.giveVault	[from, to, n]	Deal (N): transfer isovault Isotopes (4D2e).
+negotiation.giveHandCards	[from, to, handIdxs[]]	Deal (N): give Hand cards.
+negotiation.giveStackItems	[from, stackKey, cardIdxs[], fts, to, toKey, isoFts]	Deal (N): give cards / FTs of a stack into the same Space of another player's stack.
+negotiation.giveStack	[from, stackKey, to, toKey]	Deal (N): give a whole stack.
+negotiation.giveSite	[from, siteId, to]	Deal (N): give a Claim.
+negotiation.canTrade	[]	Query: may deals be made now (also view.canTrade).
+negotiation.tradeLock	[cardId]	Query: the lock on a traded Hand card.
+negotiation.stackTargets	[from, key, to]	Query: where cards of a stack could go in another player's mat.
+negotiation.freeSlots	[playerIdx]	Query: the free Rocket / Outpost slots of a player.
+negotiation.ownedSites	[playerIdx]	Query: the Sites a player has a Claim on.
+state.humansAt	[nodeId]	Query: the players with a Human at a Space.
+state.crewLocation	[playerIdx]	Query: where a player's Crew is.
+state.felonyAt	[playerIdx, nodeId, aboard]	Query: could the player commit a Felony at the Space.
+state.hasPowersat	[playerIdx]	Query: does the player have the Powersat Ability.
+state.counts	[playerIdx]	Query: Claims / Factories / Colonies of a player.
+state.stockPrice	[spec]	Query: the stock price of a spectral type.
+state.factoryCount	[spec]	Query: Factories of a spectral type.
+state.season	[]	Query: the current season.
+state.order	[]	Query: the player indices in turn order.
+state.nextPlayer	[]	Query: the player after the current one, or null at the year end.
+state.stacksAt	[nodeId]	Query: every stack at a Space.

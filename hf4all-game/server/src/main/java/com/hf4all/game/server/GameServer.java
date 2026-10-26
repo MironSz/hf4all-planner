@@ -46,7 +46,7 @@ public final class GameServer {
             throw new UncheckedIOException("Failed to bind to port " + port, e);
         }
         Filter log = new RequestLogFilter();
-        server.createContext("/api/", new ApiHandler(new GameService(store), this::stopLater)).getFilters().add(log);
+        server.createContext("/api/", new ApiHandler(new GameService(store, root), this::stopLater)).getFilters().add(log);
         // The Fuel Strip table of the browser, from the planner's FuelStrip (via FuelTrack).
         byte[] fuelRules = utf8("window.HF_FUEL_RULES = " + Json.write(FuelTrack.clientRules()) + ";\n");
         server.createContext("/data/fuelrules.js", ex -> {

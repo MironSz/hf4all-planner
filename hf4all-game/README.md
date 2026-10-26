@@ -290,6 +290,9 @@ hf4all-game/
 
 ### Game server API
 
+The complete HTTP API - endpoints, seats and errors, the game loop for a client without the browser, the `state` / `view` JSON, every pending decision, every command and query - is in **[API.md](API.md)** (also machine-readable at `GET /api/rpc`). `HttpOnlyGamesTest` plays complete games through HTTP only; `ApiDocsTest` fails when a command, query or view field is missing from the documentation.
+
+
 | Request | Does |
 |---|---|
 | `GET /api/games` | the saved games, most recent first |

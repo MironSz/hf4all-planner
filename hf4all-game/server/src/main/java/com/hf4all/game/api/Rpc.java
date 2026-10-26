@@ -17,6 +17,7 @@ import com.hf4all.game.engine.MobileFactory;
 import com.hf4all.game.engine.Movement;
 import com.hf4all.game.engine.Nanofacture;
 import com.hf4all.game.engine.Negotiation;
+import com.hf4all.game.engine.OpenAuction;
 import com.hf4all.game.engine.Operations;
 import com.hf4all.game.engine.Politics;
 import com.hf4all.game.engine.Promotion;
@@ -54,6 +55,41 @@ public final class Rpc {
     private Rpc() {}
 
     public static Entry get(String name) { return ALL.get(name); }
+
+    /** One line of the API reference: a registered command or query, its argument list and what / when. */
+    public record Doc(String name, String kind, String args, String description) {}
+
+    private static Map<String, String[]> docLines;
+
+    private static synchronized Map<String, String[]> docLines() {
+        if (docLines == null) {
+            Map<String, String[]> m = new LinkedHashMap<>();
+            try (var in = Rpc.class.getResourceAsStream("/rpc-docs.tsv")) {
+                if (in != null) {
+                    String[] lines = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).split("\r?\n");
+                    for (int i = 1; i < lines.length; i++) {
+                        String[] c = lines[i].split("\t", 3);
+                        if (c.length == 3) m.put(c[0], c);
+                    }
+                }
+            } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+            docLines = m;
+        }
+        return docLines;
+    }
+
+    /** The documented commands and queries (internal test primitives are not part of the API), in registration order; entries without a doc line have an empty description. */
+    public static List<Doc> docs() {
+        List<Doc> out = new ArrayList<>();
+        for (Entry e : ALL.values()) {
+            if (e.kind() == Kind.INTERNAL) continue;
+            String[] d = docLines().get(e.name());
+            out.add(new Doc(e.name(), e.kind() == Kind.COMMAND ? "command" : "query", d == null ? "" : d[1], d == null ? "" : d[2]));
+        }
+        return out;
+    }
 
     public static Map<String, Entry> all() { return ALL; }
 
@@ -147,6 +183,10 @@ public final class Rpc {
         /* ---------------- operations (I) ---------------- */
         cmd("ops.income", (g, a) -> { Operations.income(g); return null; });
         cmd("ops.startAuction", (g, a) -> { Operations.startAuction(g, a.str(0), a.str(1), a.has(2) ? a.strList(2) : null); return null; });
+        // The research auction seat by seat (API play): the bidder to act bids (Aquas) or passes; after a tie the initiator chooses the winner.
+        cmd("ops.bid", (g, a) -> { OpenAuction.bid(g, a.integer(0, -1)); return null; });
+        cmd("ops.pass", (g, a) -> { OpenAuction.pass(g); return null; });
+        cmd("ops.chooseWinner", (g, a) -> { OpenAuction.chooseWinner(g, a.integer(0, -1)); return null; });
         cmd("ops.resolveAuction", (g, a) -> { Operations.resolveAuction(g, bids(a.obj(0)), a.integer(1)); return null; });
         cmd("qs.draft", (g, a) -> { QuickStart.draft(g, a.str(0)); return null; });
         cmd("qs.pass", (g, a) -> { QuickStart.pass(g); return null; });
@@ -178,7 +218,9 @@ public final class Rpc {
         cmd("ops.mineRevival", (g, a) -> { Operations.mineRevival(g, a.integer(0, -1), a.strList(1)); return null; });
         cmd("ops.promote", (g, a) -> { Promotion.promote(g, a.integer(0, -1), a.str(1), a.bool(2)); return null; });
         query("ops.canBid", (g, a) -> a.has(1) ? Operations.canBid(g, a.integer(0, -1), a.str(1)) : Operations.canBid(g, a.integer(0, -1)));
-        query("ops.boostCost", (g, a) -> Operations.boostCost(g, boostItems(a.arr(0))));
+        query("ops.boostCost", (g, a) -> Operations.boostQuote(g, boostItems(a.arr(0)), a.bool(1), a.str(2)));
+        query("ops.deliveryCost", (g, a) -> Operations.deliveryCost(a.str(0)));
+        query("ops.isLuna", (g, a) -> Operations.isLuna(a.str(0)));
         query("ops.refuelOptions", (g, a) -> Operations.refuelOptions(g));
         query("ops.prospectOptions", (g, a) -> Operations.prospectOptions(g));
         query("ops.industrializeOptions", (g, a) -> Operations.industrializeOptions(g));
@@ -263,6 +305,9 @@ public final class Rpc {
         // The auction step of a Fundraise: Proposal Review (discard the top card), start the auction (deck), resolve it (bids in years by player, tie winner), give up.
         cmd("contracts.discardTop", (g, a) -> { Contracts.discardTop(g, a.str(0)); return null; });
         cmd("contracts.startAuction", (g, a) -> { Contracts.startAuction(g, a.str(0)); return null; });
+        cmd("contracts.bid", (g, a) -> { OpenAuction.bid(g, a.integer(0, -1)); return null; });
+        cmd("contracts.pass", (g, a) -> { OpenAuction.pass(g); return null; });
+        cmd("contracts.chooseWinner", (g, a) -> { OpenAuction.chooseWinner(g, a.integer(0, -1)); return null; });
         cmd("contracts.resolveAuction", (g, a) -> { Contracts.resolveAuction(g, bids(a.obj(0)), a.integer(1)); return null; });
         cmd("contracts.abandon", (g, a) -> { Contracts.abandon(g); return null; });
         // Fulfillment free action (stack key, card index), the late fee payment (Aquas, 0 = none) and the Mishap Insurance lobbying (yes / no).

@@ -142,6 +142,8 @@ public final class Events {
     }
 
     /** Is Regime Change usable now: authority is the Active Law and the player has an authority delegate, or they lobbied authority this Turn (the same delegate)? */
+    public static boolean regimeUsable(GameState g) { return Politics.solo(g) && regimeAvailable(g); }
+
     static boolean regimeAvailable(GameState g) {
         if (Boolean.TRUE.equals(g.assembly.lobbiedAuthority)) return true;
         return Politics.lawActive(g, "authority") && Politics.count(g, "authority", 0) > 0;

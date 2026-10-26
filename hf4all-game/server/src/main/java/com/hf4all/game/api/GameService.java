@@ -53,7 +53,27 @@ public final class GameService {
     private final Map<String, Session> sessions = new HashMap<>();
     private final SecureRandom random = new SecureRandom();
 
-    public GameService(GameStore store) { this.store = store; }
+    private final java.nio.file.Path root;
+
+    public GameService(GameStore store) { this(store, null); }
+
+    /** {@code root}: the hf4all-game directory, whose data/*.js tables {@link #data} serves as JSON. */
+    public GameService(GameStore store, java.nio.file.Path root) { this.store = store; this.root = root; }
+
+    /** A static reference table of the client (cards, map, rules): the data/NAME.js file without its {@code window.X =} wrapper, as JSON. */
+    public JsonElement data(String name) {
+        if (name.equals("fuelrules")) return Json.GSON.toJsonTree(com.hf4all.game.engine.FuelTrack.clientRules()); // the Fuel Strip table
+        try {
+            java.nio.file.Path p = (root == null ? com.hf4all.game.Main.gameRoot() : root).resolve("data").resolve(name + ".js");
+            String src = java.nio.file.Files.readString(p);
+            int a = src.indexOf("= {");
+            int b = src.lastIndexOf('}');
+            if (a < 0 || b < a) throw new ApiError(404, "No data " + name + ".");
+            return com.google.gson.JsonParser.parseString(src.substring(a + 2, b + 1));
+        } catch (java.io.IOException e) {
+            throw new ApiError(404, "No data " + name + ".");
+        }
+    }
 
     /* ------------------------------------------------------------ lifecycle */
 
@@ -75,7 +95,8 @@ public final class GameService {
         }
         boolean quickStart = cfg.has("quickStart") && !cfg.get("quickStart").isJsonNull() && cfg.get("quickStart").getAsBoolean();
         boolean futures = cfg.has("futures") && !cfg.get("futures").isJsonNull() && cfg.get("futures").getAsBoolean();
-        return open(StateOps.newGame(seed, cycles, players, modules, quickStart, futures));
+        Boolean heroism = cfg.has("heroism") && !cfg.get("heroism").isJsonNull() ? cfg.get("heroism").getAsBoolean() : null;
+        return open(StateOps.newGame(seed, cycles, players, modules, quickStart, futures, heroism));
     }
 
     public JsonObject createDemo() { return open(DemoFactory.build()); }
@@ -301,6 +322,8 @@ public final class GameService {
         }
     }
 
+    private static final java.util.Set<String> AUCTION_SEAT_CMDS = java.util.Set.of("ops.bid", "ops.pass", "ops.chooseWinner", "contracts.bid", "contracts.pass", "contracts.chooseWinner");
+
     /** Hot-seat play may omit the seat; when given it must be the deciding player. */
     private static void checkSeat(GameState g, Integer seat, String cmd, Args a) {
         if (seat == null) return;
@@ -311,8 +334,10 @@ public final class GameService {
                 || cmd.equals("politics.resolveLegacy") || cmd.equals("politics.resolveBaton") || cmd.equals("politics.resolveCubeSwap"))
                 && g.pending != null && g.pending.queue != null) who = g.pending.queue.get(0);
         else if ((cmd.equals("contracts.resolveLate") || cmd.equals("contracts.resolveInsurance") || cmd.equals("contracts.resolveDelegates") || cmd.equals("contracts.resolveColonyTax") || cmd.equals("colonists.resolveQueue") || cmd.equals("colonists.resolveRobots") || cmd.equals("colonists.resolveFreeze") || cmd.equals("colonists.resolveAge") || cmd.equals("futures.resolveGrant") || cmd.equals("contracts.resolveChipjack") || cmd.equals("contracts.resolveSwap") || cmd.equals("contracts.resolveDiscard") || cmd.equals("contracts.resolveWarden") || cmd.equals("starship.resolvePassenger")) && g.pending != null && g.pending.queue != null) who = g.pending.queue.get(0);
-        else if ((cmd.equals("ops.resolveAuction") || cmd.equals("contracts.resolveAuction")) && g.pending != null && g.pending.initiator != null) who = g.pending.initiator;
-        else if (cmd.equals("events.awardHeroism")) return; // decided by vote at the table
+        else if (cmd.equals("ops.resolveAuction") || cmd.equals("contracts.resolveAuction")) // everyone's bids in one command: hot-seat play only (no seat)
+            throw new ApiError(403, "With a seat, auctions are bid seat by seat: " + (cmd.startsWith("ops") ? "ops.bid / ops.pass" : "contracts.bid / contracts.pass") + " (see view.pending).");
+        else if (AUCTION_SEAT_CMDS.contains(cmd)) who = Pendings.seat(g); // the bidder whose turn it is; after a tie the initiator
+        else if (cmd.equals("events.awardHeroism")) who = g.firstPlayer; // decided by vote at the table; over the API the 1st Player records the table's choice
         else who = g.current;
         if (seat != who) throw new ApiError(403, "Seat " + seat + " cannot do that now (it is player " + who + "'s decision).");
     }

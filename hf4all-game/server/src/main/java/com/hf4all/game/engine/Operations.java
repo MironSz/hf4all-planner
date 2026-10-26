@@ -615,6 +615,25 @@ public final class Operations {
         return sum;
     }
 
+    /**
+     * What boosting {@code items} (Hand cards of the current player) would cost now, in Aquas: the Mass, doubled for a boost to the Home Bernal ({@code toHome}, 2B3e) unless
+     * an Ability or the permission of the GEO Elevator's owner ({@code use} "permission") waives it, 2 per Mass to a BEO Bernal ({@code use} "beo:KEY"), times the opponents'
+     * New Attica factor (2C4). The same figure {@link #boost} charges; the API query {@code ops.boostCost}.
+     */
+    public static int boostQuote(GameState g, List<BoostItem> items, boolean toHome, String use) {
+        Player p = me(g);
+        if (use != null && use.startsWith("beo:")) return 2 * boostCost(g, items) * boostFactor(g, p);
+        // Lofstrom Loop (Home) / GEO Elevator (Home, in GEO) boost to the Home Bernal without doubling (2B4f, 2B4i).
+        boolean noDouble = BernalAbilities.has(g, p, "homeBoost") || BernalAbilities.has(g, p, "geoBoost") || Elevators.geoBoostPermitted(g, p, "permission".equals(use));
+        int cost = boostCost(g, items) * (toHome && !noDouble ? BernalStack.HOME_BOOST_FACTOR : 1) * boostFactor(g, p);
+        if (toHome && !noDouble && Colonists.has(g, p, "contractHomeBoost")) { // Transplaneteers (M4): contracts go to the Home Bernal without doubling
+            List<BoostItem> contracts = new ArrayList<>(), others = new ArrayList<>();
+            for (BoostItem it : items) (Contracts.isContract(p.hand.get(it.handIdx)) ? contracts : others).add(it);
+            cost = (others.isEmpty() ? 0 : boostCost(g, others) * BernalStack.HOME_BOOST_FACTOR + 0) * boostFactor(g, p) + (contracts.isEmpty() ? 0 : boostCost(g, contracts)) * boostFactor(g, p);
+        }
+        return cost;
+    }
+
     public static void boost(GameState g, List<BoostItem> items) { boost(g, items, null); }
 
     /**
@@ -647,14 +666,7 @@ public final class Operations {
         if (toHome) for (BoostItem it : items) check(it.handIdx >= 0 && it.handIdx < p.hand.size() && !"bernal".equals(cards().deckOf(p.hand.get(it.handIdx))),
                 "A Bernal card is boosted to LEO, or constructed at the Home Bernal for " + BernalStack.BUILD_COST + " Aquas (2A7c).");
         Stack dest = toHome ? p.stacks.get(homeKey) : p.stacks.leo;
-        // Lofstrom Loop (Home) / GEO Elevator (Home, in GEO) boost to the Home Bernal without doubling (2B4f, 2B4i).
-        boolean noDouble = BernalAbilities.has(g, p, "homeBoost") || BernalAbilities.has(g, p, "geoBoost") || Elevators.geoBoostPermitted(g, p, "permission".equals(use));
-        int cost = boostCost(g, items) * (toHome && !noDouble ? BernalStack.HOME_BOOST_FACTOR : 1) * boostFactor(g, p);
-        if (toHome && !noDouble && Colonists.has(g, p, "contractHomeBoost")) { // Transplaneteers (M4): contracts go to the Home Bernal without doubling
-            List<BoostItem> contracts = new ArrayList<>(), others = new ArrayList<>();
-            for (BoostItem it : items) (Contracts.isContract(p.hand.get(it.handIdx)) ? contracts : others).add(it);
-            cost = (others.isEmpty() ? 0 : boostCost(g, others) * BernalStack.HOME_BOOST_FACTOR + 0) * boostFactor(g, p) + (contracts.isEmpty() ? 0 : boostCost(g, contracts)) * boostFactor(g, p);
-        }
+        int cost = boostQuote(g, items, toHome, use);
         check(p.aquas >= cost, "Boosting costs " + cost + " Aquas; you have " + p.aquas + ".");
         p.aquas -= cost;
         List<String> names = new ArrayList<>();

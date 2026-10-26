@@ -38,6 +38,10 @@
 
     <build>
         <resources>
+            <!-- The API documentation of every command and query (rpc-docs.tsv, served by GET /api/rpc). -->
+            <resource>
+                <directory>src/main/resources</directory>
+            </resource>
             <!-- The planner's map (data-hf4-v2.json) for MapLoader.loadDefault(). -->
             <resource>
                 <directory>${planner.root}/src/main/resources</directory>

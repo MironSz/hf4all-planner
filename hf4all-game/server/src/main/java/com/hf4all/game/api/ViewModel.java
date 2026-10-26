@@ -20,6 +20,7 @@ import com.hf4all.game.engine.Movement;
 import com.hf4all.game.engine.Nanofacture;
 import com.hf4all.game.engine.Negotiation;
 import com.hf4all.game.engine.Operations;
+import com.hf4all.game.engine.FreighterStack;
 import com.hf4all.game.engine.Politics;
 import com.hf4all.game.engine.Promotion;
 import com.hf4all.game.engine.QuickStart;
@@ -47,7 +48,31 @@ public final class ViewModel {
 
     public record Avail(boolean ok, String why) {}
 
-    public record StackView(List<String> status, List<Boolean> ok, int therms, int mass, String node) {}
+    /** {@code mass}: the stack's cargo Mass (a Freighter Stack at least 1); {@code load}: the Freighter Stack's Load against its limit (1B3), null for other stacks. */
+    public record StackView(List<String> status, List<Boolean> ok, int therms, int mass, String node, Load load) {}
+
+    public record Load(int limit, int used, boolean factoryOnly) {}
+
+    /**
+     * What the rules say about each player that is not plain state: the privileges in force (faction privilege unless locked / Anarchy, Felonious, Bernal-granted),
+     * why the faction privilege is locked, the academia exemption (Skunkworks), the Colonists in play against the limit (2Ca), the Home Bernal's key and the Bank's Space.
+     */
+    public record PlayerView(List<String> privileges, String privilegeLock, boolean academiaExempt, int colonists, int colonistLimit, String homeBernal, String bankNode) {}
+
+    public List<PlayerView> players = new ArrayList<>();
+
+    /**
+     * One Hand card of the current player, as an API client needs it to choose: {@code deck} (thruster, robonaut, ..., contract, exodus), the printed Mass of its
+     * White (or contract) side, why it cannot be boosted at all (Freighter, GW/TW and Robot cards enter via ET production, 1A2a; a default contract) and why it cannot be sold on the
+     * Free Market (null = it can).
+     */
+    public record HandCard(int idx, String id, String name, String deck, boolean contract, int mass, String boostBlock, String sellBlock) {}
+
+    public List<HandCard> hand = new ArrayList<>();
+    /** Who must act next: the player whose Turn it is, or the one the open decision waits for ({@code pending.seat}). Send commands with this {@code seat}. */
+    public Integer actor;
+    /** The open decision in API terms: type, deciding seat, resolving command, argument meaning and valid argument lists; null when nothing is pending. */
+    public Pendings.View pending;
 
     public List<Score> scores = new ArrayList<>();
     /** Per player: stack key -> card statuses. */
@@ -246,6 +271,24 @@ public final class ViewModel {
     public static ViewModel of(GameState g) {
         GameMap map = GameData.get().map;
         ViewModel v = new ViewModel();
+        v.actor = Pendings.seat(g);
+        {
+            Player cp0 = g.players.get(g.current);
+            for (int i = 0; i < cp0.hand.size(); i++) {
+                String id = cp0.hand.get(i);
+                var cdb = GameData.get().cards;
+                boolean contract = Contracts.isContract(id);
+                String deck = contract ? Contracts.deckOf(id) : cdb.deckOf(id);
+                String name = contract ? Contracts.name(g, id) : cdb.def(id).front().name;
+                int mass = 0;
+                try { mass = contract ? Cards.sideStats(id, Contracts.sideOf(g, id)).massOr0() : Cards.sideStats(id, "w").massOr0(); } catch (RuntimeException e) { /* no Mass */ }
+                String sell = contract ? "A contract cannot be sold." : Operations.freeMarketBlock(cdb.def(id));
+                String boost = Operations.entersViaEt(id) ? "Freighter, GW/TW and Robot cards enter the map only via ET production (1A2a)."
+                        : contract && cp0.contract != null && cp0.contract.id.equals(id) && cp0.contract.isDefault() ? "A default contract can never be boosted again." : null;
+                v.hand.add(new HandCard(i, id, name, deck, contract, mass, boost, sell));
+            }
+        }
+        v.pending = Pendings.of(g);
         for (int i = 0; i < g.players.size(); i++) {
             v.scores.add(Events.score(g, i));
             Player p = g.players.get(i);
@@ -262,10 +305,14 @@ public final class ViewModel {
                     status.add(st);
                     ok.add(st.equals("Operational"));
                 }
-                sv.put(k, new StackView(status, ok, an.therms, StateOps.cargoMass(p, k), node));
+                Load load = null;
+                if (k.equals("freighter") && FreighterStack.indexOfCard(s.cards) >= 0) load = new Load(FreighterStack.loadLimit(s.cards), FreighterStack.load(s), FreighterStack.factoryOnly(s.cards));
+                sv.put(k, new StackView(status, ok, an.therms, k.equals("freighter") ? Math.max(1, StateOps.cargoMass(p, k)) : StateOps.cargoMass(p, k), node, load));
             }
             v.stacks.add(sv);
             v.powersat.add(StateOps.hasPowersat(g, p));
+            v.players.add(new PlayerView(StateOps.activePrivileges(g, p), StateOps.privilegeLock(g, p), StateOps.academiaExempt(g, p), Colonists.count(p), Colonists.limit(g, p),
+                    BernalStack.homeKey(p), StateOps.bankNode(p)));
         }
         for (int i = 0; i < g.players.size(); i++) {
             Map<String, String> blocks = new LinkedHashMap<>();

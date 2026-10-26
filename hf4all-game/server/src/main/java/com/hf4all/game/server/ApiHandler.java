@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.hf4all.game.api.GameService;
+import com.hf4all.game.api.Rpc;
 import com.hf4all.game.engine.RuleError;
 import com.hf4all.game.engine.Scenarios;
 import com.hf4all.game.util.Json;
@@ -34,6 +35,8 @@ import java.util.regex.Pattern;
  *   POST   /api/games/{id}/query           {cmd, args} -> {result}
  *   GET    /api/games/{id}/export          the game state as a file
  *   DELETE /api/games/{id}
+ *   GET    /api/rpc                        every command and query: {name, kind, args, description} (the API reference, API.md)
+ *   GET    /api/data/{cards|map|rules|fuelrules}     the static reference data of the browser client as JSON (card database, map, rule tables)
  *   POST   /api/stop                       (local requests only)
  * </pre>
  * Rule violations answer 422 {error} with the rule's message, stale versions 409.
@@ -76,6 +79,13 @@ final class ApiHandler implements HttpHandler {
             JsonObject o = new JsonObject();
             o.addProperty("ok", true);
             json(ex, 200, (JsonElement) o);
+            return;
+        }
+        if (path.equals("/api/rpc") && method.equals("GET")) { json(ex, 200, Json.GSON.toJsonTree(Rpc.docs())); return; }
+        if (path.startsWith("/api/data/") && method.equals("GET")) {
+            String name = path.substring("/api/data/".length());
+            if (!java.util.Set.of("cards", "map", "rules", "fuelrules").contains(name)) { error(ex, 404, "No such data set: " + name + " (cards, map, rules, fuelrules)."); return; }
+            json(ex, 200, games.data(name));
             return;
         }
         if (path.equals("/api/stop") && method.equals("POST")) {

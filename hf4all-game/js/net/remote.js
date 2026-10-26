@@ -31,7 +31,7 @@
     dirtRefuelInfo: () => V().dirtRefuel || { ok: false, reason: 'Not available.' },
     murderOptions: () => V().murderOptions || [],
     /** FINAO for the current player (view.finao: cost, unit, what they can spend); an Epic Hazard's may be halved (Apex Algorithms). After isotope monetization it is 1 Isotope (4D1c). */
-    finaoCost: (G, p, epic) => { const f = V().finao; return f && p === G.players[G.current] ? (epic ? f.epicCost : f.cost) : (HF.state.privilegeActive(G, p, 'openSourceFinao') ? 3 : 4); },
+    finaoCost: (G, p, epic) => { const f = V().finao; return f ? (epic ? f.epicCost : f.cost) : 0; }, // the current player's, as the server prices it
     finaoUnit: () => (V().finao ? V().finao.unit : 'Aquas'),
     finaoPurse: epic => { const f = V().finao; return f ? (epic ? f.epicPurse : f.purse) : 0; }
   });
@@ -63,13 +63,9 @@
      * academia hand limit (I2a) and, with Module 1, the one-Freighter / one-GW/TW card limit (1A4),
      * as the server worked it out with the state (view.bidBlocks).
      */
-    bidBlock(G, pi, deck) {
-      const bb = (V().bidBlocks || [])[pi];
-      if (bb) return bb[deck] || null;
-      return HF.ops.canBid(G, pi) ? null : 'Academia hand limit: 4+ Hand cards';
-    },
-    /** May pi take part in an auction for `deck`? Without a deck: only the academia hand limit (I2a). */
-    canBid: (G, pi, deck) => deck ? !HF.ops.bidBlock(G, pi, deck) : (G.players[pi].hand.length < 4 || HF.state.privilegeActive(G, G.players[pi], 'skunkworks')),
+    bidBlock(G, pi, deck) { return ((V().bidBlocks || [])[pi] || {})[deck] || null; },
+    /** May pi take part in an auction for `deck`? */
+    canBid: (G, pi, deck) => !HF.ops.bidBlock(G, pi, deck),
     /** Stock price of a Black-Side card in one of the current player's stacks in LEO (I3b), or null. */
     blackSalePrice(G, card) {
       const p = G.players[G.current];
@@ -79,14 +75,8 @@
       }
       return null;
     },
-    /** Boost cost is the printed Mass (light radiators: light Mass) - card data, no rule. */
-    boostCost: (G, items, home, beo) => (V().boostFactor || 1) * HF.sum(items, it => { // a boost to the Home Bernal costs double (2B3e); to a BEO Bernal 2 per Mass (Offworld Replicators)
-      const id = G.players[G.current].hand[it.handIdx];
-      const s = HF.cards.sideStats(id, 'w');
-      const mass = s.deck === 'radiator' && it.orient === 'light' ? s.light.mass : s.mass;
-      const free = home && HF.cards.isContract(id) && HF.colonists.has(G.players[G.current], 'M4B260'); // Transplaneteers: contracts are not doubled
-      return (beo ? 2 : home && !free ? 2 : 1) * mass;
-    }),
+    /** What boosting `items` ([{ handIdx, orient }]) costs now - the server's figure (query ops.boostCost): a Promise of Aquas. `home`: to the Home Bernal; `use`: "permission" | "beo:KEY". */
+    boostCost: (items, home, use) => HF.app.query('ops.boostCost', [items, !!home, use || null]),
     refuelOptions: () => V().refuelOptions || [],
     prospectOptions: () => V().prospectOptions || [],
     industrializeOptions: () => V().industrializeOptions || [],
@@ -95,8 +85,8 @@
     promoteOptions: () => V().promoteOptions || [],
     etOptions: () => V().etOptions || [],
     deliveryOptions: () => V().deliveryOptions || [],
-    deliveryCost: (node) => 2 * HF.map.zonesFromEarth(node) + (HF.map.node(node).size >= 7 ? 1 : 0),
-    isLuna: (id) => /^Luna/i.test(HF.map.node(id).name || ''),
+    /** The FT cost of a delivery to a Site - the server's figure (query ops.deliveryCost): a Promise. */
+    deliveryCost: (node) => HF.app.query('ops.deliveryCost', [node]),
     /** Size-roll modifier, hydration and Luna flag of a prospect target (from the server's view). */
     prospectTarget: (optIndex, siteId) => ((V().prospectTargets || [])[optIndex] || {})[siteId] || { mod: 0, water: HF.map.node(siteId).water, luna: false }
   });

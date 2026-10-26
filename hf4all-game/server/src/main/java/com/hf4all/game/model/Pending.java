@@ -26,6 +26,25 @@ public final class Pending {
     /** Module 4: the most the player can pay toward a late fee now (min of the fee, the debt left and their Aquas). */
     public Integer max;
 
+    /*
+     * The open auction played seat by seat over the API ({@code engine.OpenAuction}; research I2 and contract 4B3). Null until the first per-seat bid or pass;
+     * the hot-seat client resolves the same auction in one command instead.
+     */
+    /** The eligible bidders, in turn order from the initiator. */
+    public List<Integer> order;
+    /** Each bidder's current bid (player index as text -> Aquas, or years for a contract). */
+    public java.util.Map<String, Integer> bids;
+    /** The bidders who passed (out of the auction). */
+    public List<Integer> passed;
+    /** The bidders who have acted since the last raise (research) / lowering (contract). */
+    public List<Integer> acted;
+    /** The best bid so far: the highest in Aquas (research, -1 before the opening) or the lowest in years (contract). */
+    public Integer high;
+    /** The bidder whose turn it is. */
+    public Integer turn;
+    /** When the bidding is over with a tie the initiator must break: the tied players; null otherwise. */
+    public List<Integer> tied;
+
     /** Module 4 (4B3): a contract auction for the top card of {@code deck}; bids are in years, at most {@code start}. */
     public static Pending contractAuction(String deck, String card, int initiator, int start) {
         Pending p = new Pending();
