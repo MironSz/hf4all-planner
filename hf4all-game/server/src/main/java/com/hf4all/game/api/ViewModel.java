@@ -6,6 +6,7 @@ import com.hf4all.game.engine.Actions;
 import com.hf4all.game.engine.BernalAbilities;
 import com.hf4all.game.engine.BernalStack;
 import com.hf4all.game.engine.Colonists;
+import com.hf4all.game.engine.Contracts;
 import com.hf4all.game.engine.Cards;
 import com.hf4all.game.engine.Elevators;
 import com.hf4all.game.engine.Events;
@@ -62,6 +63,42 @@ public final class ViewModel {
 
     /** A candidate for 1st Player in the Baton Pass: {@code why} = null when they can be chosen, else why not; {@code swap} = they must discard a cube. */
     public record BatonOpt(int pi, String why, boolean swap) {}
+    /** Module 4 (Exodus): the contract decks, the auction step, each player's contract / enterprises, the default chit; null unless Module 4 is in play. */
+    public ContractsView contracts;
+
+    /** One player's unfulfilled contract: {@code where} = "hand" or the stack key; {@code owed} = the debt basis (advance, twice if never boosted), {@code debt} = what is still unpaid. */
+    public record ContractInfo(String id, String side, int deadline, boolean late, boolean defaulted, int paid, int owed, int debt, boolean boosted, String where) {}
+
+    public record PlayerContracts(boolean timepieceFree, ContractInfo contract, List<com.hf4all.game.model.Enterprise> enterprises) {}
+
+    /**
+     * {@code step} = the contract auction step of the Fundraise the current player just did (null when none); {@code players} = per player;
+     * {@code bidBlocks} = while a contract auction is pending, per player why they cannot bid (null = may bid); {@code fulfill} = the current
+     * player's contract in a stack and whether it can be announced now.
+     */
+    public record ContractsView(Contracts.StepView step, List<PlayerContracts> players, Integer defaultHolder, String defaultSide, boolean gold, boolean exodusOpen,
+                                List<String> bidBlocks, List<Contracts.FulfillOpt> fulfill, int lastYear) {}
+
+    private static ContractsView contractsView(GameState g) {
+        List<PlayerContracts> pcs = new ArrayList<>();
+        for (Player q : g.players) {
+            ContractInfo ci = null;
+            if (q.contract != null) {
+                var r = q.contract;
+                var loc = Contracts.locate(q, r.id);
+                ci = new ContractInfo(r.id, r.side, r.deadline, r.isLate(), r.isDefault(), r.paid, Contracts.owed(r), Contracts.debt(r), r.wasBoosted(), loc != null ? loc.key() : "hand");
+            }
+            pcs.add(new PlayerContracts(q.contract == null, ci, q.enterprises));
+        }
+        List<String> blocks = null;
+        if (g.pending != null && "contractAuction".equals(g.pending.type)) {
+            blocks = new ArrayList<>();
+            String side = Contracts.deckSide(g, g.pending.deck, g.pending.card);
+            for (Player q : g.players) blocks.add(Contracts.bidBlock(g, q, g.pending.card, side));
+        }
+        return new ContractsView(Contracts.step(g), pcs, g.contracts.defaultHolder, g.contracts.defaultSide, Boolean.TRUE.equals(g.contracts.gold),
+                Boolean.TRUE.equals(g.contracts.exodusOpen), blocks, g.gameOver == null ? Contracts.fulfillOptions(g, g.players.get(g.current)) : List.of(), g.config.cycles * 12);
+    }
     public Map<String, Avail> ops = new LinkedHashMap<>();
     public Map<String, Avail> free = new LinkedHashMap<>();
     /** Futures (1D): the Purple-Side Future cards of the current player with their requirement lines; null without Futures. */
@@ -204,6 +241,7 @@ public final class ViewModel {
                     how, lobbyable.isEmpty() ? Politics.lobbyBlockAny(g, g.current) != null ? Politics.lobbyBlockAny(g, g.current) : "You have no delegate in an Ideology whose Law is not in force." : null, lobbyable,
                     Politics.treaty(g, g.current), Operations.researchGrants(g), Politics.lawInForce(g, g.current, "freedom"), baton(g));
         }
+        if (g.contracts != null) v.contracts = contractsView(g);
         v.endTurnProblems = Events.endTurnProblems(g);
         v.nextPlayer = StateOps.nextPlayer(g);
         v.order = StateOps.order(g);

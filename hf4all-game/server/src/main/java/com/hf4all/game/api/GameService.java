@@ -310,7 +310,8 @@ public final class GameService {
                 || cmd.equals("politics.resolveRepresentation") || cmd.equals("politics.resolveMartial") || cmd.equals("politics.resolveInsurance")
                 || cmd.equals("politics.resolveLegacy") || cmd.equals("politics.resolveBaton") || cmd.equals("politics.resolveCubeSwap"))
                 && g.pending != null && g.pending.queue != null) who = g.pending.queue.get(0);
-        else if (cmd.equals("ops.resolveAuction") && g.pending != null && g.pending.initiator != null) who = g.pending.initiator;
+        else if ((cmd.equals("contracts.resolveLate") || cmd.equals("contracts.resolveInsurance")) && g.pending != null && g.pending.queue != null) who = g.pending.queue.get(0);
+        else if ((cmd.equals("ops.resolveAuction") || cmd.equals("contracts.resolveAuction")) && g.pending != null && g.pending.initiator != null) who = g.pending.initiator;
         else if (cmd.equals("events.awardHeroism")) return; // decided by vote at the table
         else who = g.current;
         if (seat != who) throw new ApiError(403, "Seat " + seat + " cannot do that now (it is player " + who + "'s decision).");

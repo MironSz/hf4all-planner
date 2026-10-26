@@ -34,7 +34,7 @@ public final class StateOps {
     public record PlayerConfig(String name, String crew, int face) {}
 
     /** Module ids a game may use, in any combination: Module 0 (Politics), Module 1 (Terawatt), Module 2 (Colonization). */
-    public static final List<String> MODULES = List.of("m0", "m1", "m2");
+    public static final List<String> MODULES = List.of("m0", "m1", "m2", "m4");
 
     /** Is expansion module {@code id} ("m1") in play in this game? */
     public static boolean hasModule(GameState g, String id) {
@@ -51,7 +51,8 @@ public final class StateOps {
         if (CardDb.COLONIST_DECK.equals(deck)) {
             if (g.colonists == null) g.colonists = new ArrayList<>();
             g.colonists.add(id);
-        } else g.decks.get(deck).add(id);
+        } else if (Contracts.isContract(id)) Contracts.discard(g, id);
+        else g.decks.get(deck).add(id);
     }
 
     public static List<String> patentDecks(GameState g) {
@@ -77,10 +78,12 @@ public final class StateOps {
 
     /** A new game; {@code futures} plays the Futures of Module 1 (1D) - only with Modules 0, 1 and 2 together, and then 7 cycles. */
     public static GameState newGame(long seed, int cycles, List<PlayerConfig> players, List<String> modules, boolean quickStart, boolean futures) {
+        boolean m4 = modules != null && modules.contains("m4");
+        if (m4) RuleError.check(modules.contains("m0"), "Module 4 (Exodus) needs Module 0 (Politics) (4A1).");
         if (futures) {
             RuleError.check(modules != null && modules.containsAll(List.of("m0", "m1", "m2")), "Futures need Modules 0, 1 and 2 together (1Da).");
-            cycles = FUTURES_CYCLES;
-        }
+            if (!(m4 && cycles == 6)) cycles = FUTURES_CYCLES; // Module 4: a game with Futures lasts 6 or 7 cycles (4A1b)
+        } else if (m4) RuleError.check(cycles >= 4 && cycles <= 5, "Module 4 lasts 4 or 5 Solar Cycles (6 or 7 with Futures) (4A1).");
         GameState g = new GameState();
         long s = seed & 0xFFFFFFFFL;
         g.rng = s != 0 ? s : 1;
@@ -136,6 +139,7 @@ public final class StateOps {
         for (Rules.Zone z : rules().zones) g.glory.put(z.id(), true);
         if (g.config.heroism) for (Rules.Heroism h : rules().heroism) g.heroism.put(h.id(), null);
         if (hasModule(g, "m0")) Politics.setup(g);
+        if (hasModule(g, "m4")) Contracts.setup(g);   // after every other shuffle: a game without Module 4 deals as before
         if (quickStart) QuickStart.setup(g);
         g.turn = Turn.fresh();
         List<String> names = new ArrayList<>();
@@ -158,6 +162,7 @@ public final class StateOps {
             bp.aquas += 1;
             Dice.log(g, bp.name + " collects 1 Aqua in profits from the Home Bernal (2B3d).", pi, null);
         }
+        Contracts.turnStart(g, bp); // Module 4: the late fee of a late contract may be paid now, after Bernal profits (4B5b)
     }
 
     /** The stack key of the Rocket, the default Spacecraft that moves (1A3). */

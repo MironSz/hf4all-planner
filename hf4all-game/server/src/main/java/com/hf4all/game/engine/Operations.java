@@ -121,7 +121,7 @@ public final class Operations {
     /** The academia hand limit (I2a): may player {@code pi} take part in a research auction at all? */
     public static boolean canBid(GameState g, int pi) {
         Player p = g.players.get(pi);
-        return p.hand.size() < 4 || StateOps.academiaExempt(g, p);
+        return Contracts.patentHand(p) < 4 || StateOps.academiaExempt(g, p); // a contract is no patent: it does not count (4B2a)
     }
 
     /** May player {@code pi} initiate or bid in a research auction for a card of {@code deck} (I2a, 1A4)? */
@@ -500,7 +500,7 @@ public final class Operations {
             check(it.handIdx >= 0 && it.handIdx < p.hand.size(), "No such Hand card.");
             String id = p.hand.get(it.handIdx);
             check(!entersViaEt(id), cards().def(id).front().name + " is a " + (limitName(cards().deckOf(id)) == null ? "Colonist" : limitName(cards().deckOf(id))) + " card: it enters the map only via ET production, never by Boost (1A2a).");
-            CardStats s = Cards.sideStats(id, "w");
+            CardStats s = Cards.sideStats(id, Contracts.isContract(id) ? Contracts.sideOf(g, id) : "w"); // a contract is boosted on the side it was won on (4B2b)
             sum += "radiator".equals(s.deck) && "light".equals(it.orient) ? s.light.mass : s.massOr0();
         }
         return sum;
@@ -552,12 +552,12 @@ public final class Operations {
         }
         for (BoostItem it : sorted) {
             String id = p.hand.remove(it.handIdx);
-            CardInst inst = CardInst.patent(id, "w", newUid(g));
+            CardInst inst = CardInst.patent(id, Contracts.isContract(id) ? Contracts.boosted(g, p, id) : "w", newUid(g)); // Module 4: a contract keeps its side and counts as boosted (4B4a)
             String deck = cards().deckOf(id);
             if ("radiator".equals(deck)) inst.orient = "light".equals(it.orient) ? "light" : "heavy";
             boolean joins = bs != null && ("bernal".equals(deck) || "generator".equals(deck) || "reactor".equals(deck) || "radiator".equals(deck));
             (joins ? bs : dest).cards.add(inst);
-            names.add(cards().def(id).front().name);
+            names.add(Contracts.isContract(id) ? Contracts.name(g, id) : cards().def(id).front().name);
         }
         if (bs != null) StateOps.syncFuelDry(p, fig);
         if (toHome) StateOps.syncFuelDry(p, homeKey);

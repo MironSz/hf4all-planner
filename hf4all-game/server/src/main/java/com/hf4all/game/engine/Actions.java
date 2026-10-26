@@ -77,6 +77,8 @@ public final class Actions {
             }
             StateOps.bankStack(owner).cards.add(card); // E7c: LEO, or the Home Bernal (2B3a)
             if (!key.equals("leo") || owner != p) Dice.log(g, owner.name + "'s Crew is returned to " + (BernalStack.hasHome(owner) ? "the Home Bernal (the Bank)" : "LEO") + ".", owner.idx, null);
+        } else if (Contracts.isContractCard(card) && g.contracts != null) {
+            Contracts.decommissioned(g, p, card); // a manned contract becomes a default contract (4B5d, 4B6a)
         } else if (Colonists.isColonist(card) && StateOps.hasModule(g, "m2")) {
             Colonists.lost(g, p, card, opts.why); // 2C2b
         } else if (FreighterStack.isFreighterCard(card) && Promotion.isPromoted(card) && StateOps.hasModule(g, "m1")) {
@@ -404,7 +406,7 @@ public final class Actions {
         CardInst c = StateOps.cardAt(p, key, idx);
         check(c != null, "No such card.");
         check(c.crew == null, "A Crew can only be voluntarily decommissioned by Murder/Suicide (a Felony).");
-        check(!Colonists.isHuman(g, c), "Decommissioning a Human Colonist is a Felony: use Murder/Suicide (2C2b).");
+        check(!Colonists.isHuman(g, c), Contracts.isContractCard(c) ? "Decommissioning a manned contract is a Felony: use Murder/Suicide (4B2d)." : "Decommissioning a Human Colonist is a Felony: use Murder/Suicide (2C2b).");
         decommission(g, p.idx, key, idx, Decom.of(false, false, "voluntary"));
         StateOps.cleanupStacks(g, p);
     }
@@ -807,6 +809,7 @@ public final class Actions {
         requireFree(g);
         Player p = me(g);
         check(handIdx >= 0 && handIdx < p.hand.size(), "No such Hand card.");
+        check(!Contracts.isContract(p.hand.get(handIdx)), "A contract cannot be discarded (4B2a).");
         String id = p.hand.remove(handIdx);
         StateOps.returnToDeck(g, id);
         Dice.log(g, p.name + " discards " + GameData().cards.def(id).front().name + " to the bottom of its deck.");

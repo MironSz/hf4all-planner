@@ -8,7 +8,7 @@
   const GEN = { electric: ['⚡E', 'Electric generator'], pulsed: ['⚡P', 'Pulsed generator'] };
   const RCT = { stationary: ['☢S', 'Stationary reactor'], burst: ['☢B', 'Burst-plasma reactor'], exotic: ['☢X', 'Exotic reactor'] };
 
-  const SIDE_NAME = { w: 'White-Side', b: 'Black-Side', p: 'Purple-Side' };
+  const SIDE_NAME = { w: 'White-Side', b: 'Black-Side', p: 'Purple-Side', f: 'Blue-Side', r: 'Gold-Side' };
 
   UI.thrustSvg = function (t, size) {
     if (!t) return '';
@@ -60,6 +60,7 @@
   /** Module 2 Colonists and Bernals: the Human (triangle) / Robot (cogwheel) icon, the profession and the muted Module 0 Ideology chip. */
   UI.colonistBadges = function (s) {
     const out = [];
+    if (s.spaceborn) out.push('<span class="badge human" data-tip="Spaceborn: Human, cancer-immune, born in space; it cannot be a parent">▲ Spaceborn</span>');
     if (s.profession) out.push('<span class="badge prof" data-tip="' + esc(HF.cap(s.profession)) + ' Colonist">' + esc(HF.cap(s.profession)) + '</span>');
     if (s.robot) out.push('<span class="badge robot" data-tip="Robot Colonist: it can enter a Hand, be sold on the Free Market and ET produced">⚙ Robot</span>');
     else if (s.human && s.deck === 'colonist') out.push('<span class="badge human" data-tip="Human Colonist: never in a Hand">▲ Human</span>');
@@ -163,7 +164,7 @@
   UI.drawnCard = function (s, cls) {
     const info = HF.cards.DECK_INFO[s.deck];
     const isCrew = s.deck === 'crew';
-    const side = isCrew ? 'crew' : (s.sideKey === 'b' || s.sideKey === 'p' ? s.sideKey : 'w');
+    const side = isCrew ? 'crew' : (s.sideKey === 'b' || s.sideKey === 'p' || s.sideKey === 'f' || s.sideKey === 'r' ? s.sideKey : 'w');
     const light = s.light ? '<div class="orient" data-tip="Radiator orientations: heavy / light">heavy ' + (s.mass) + 'M ❄' + s.therms +
       ' · light ' + s.light.mass + 'M ❄' + s.light.therms + '</div>' : '';
     return '<div class="card side-' + side + (cls || '') + '" style="--deck:' + info.color + '">' +
@@ -178,7 +179,8 @@
       '<div class="card-left">' + UI.colonistBadges(s) + UI.reqBadges(s.req) + UI.isruBadge(s.isru) + UI.modBadge(s.mod) + UI.freighterBadges(s.freighter) + light + '</div>' +
       '<div class="card-right">' + UI.thrustSvg(s.thrust, 58) + (isCrew ? '<div class="humans" data-tip="Humans on board">▲</div>' : '') + '</div>' +
       '</div>' +
-      UI.domeLine(s.dome) +
+      UI.domeLine(s.dome) + (UI.contracts && s.dest ? UI.contracts.body(s) : '') +
+      (s.flavor && s.deck === 'exodus' ? '<div class="card-text flavor">' + esc(s.flavor) + '</div>' : '') +
       (s.text ? '<div class="card-text">' + UI.abilityText(s.text) + '</div>' : '') +
       (s.future ? '<div class="card-future" data-tip="Futures (1D) are optional quests; this game does not play them">Future (not used): ' + esc(s.future) + '</div>' : '') +
       (isCrew && s.privilege ? '<div class="card-text priv"><b>' + esc(HF_RULES.privileges[s.privilege].name) + ':</b> ' + esc(HF_RULES.privileges[s.privilege].text) + '</div>' : '') +
@@ -219,7 +221,12 @@
   UI.showCard = function (id) {
     const w = HF.cards.front(id), b = HF.cards.back(id);
     const mod = HF.cards.def(id).module;
-    const hint = mod === 'm2' ?
+    const hint = HF.cards.isContract(id) ?
+      '<p class="hint">A contract has a blue-side and a gold-side (the decks flip to gold once the first isostandard is established; an Exodus contract has a light purple card on each side). ' +
+        'It is won in a contract auction after a Fundraise, boosted into a stack on the side it was won on, and fulfilled by taking it to its destination.</p>' :
+    mod === 'm4' ?
+      '<p class="hint">A Module 4 Colonist has a front side and a Purple-Side with its Future.</p>' :
+    mod === 'm2' ?
       '<p class="hint">' + (HF.cards.deckOf(id) === 'bernal' ? 'A Bernal has a White-Side and a Purple-Side. It is researched like a patent and boosted to LEO; a player may own two Bernals.'
         : 'A Colonist has a ' + (HF.cards.def(id).w ? 'White-Side' : 'Black-Side (a Robot)') + ' and a Purple-Side. Colonists come from the Colonist queue, not from an auction; only Robots can be in a Hand.') + ' Futures are not played in this game.</p>' :
     mod ?

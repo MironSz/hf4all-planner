@@ -63,6 +63,10 @@ public final class GameState {
     public String quickStart;
     /** Module 0 (O): the Political Assembly (Active Law, delegates, legacy disks); null unless Module 0 is in play. */
     public Assembly assembly;
+    /** Module 4 (Exodus): the contract decks, the default chit and the Exodus lock; null unless Module 4 is in play. */
+    public ContractsState contracts;
+    /** Test hook of Module 4 (Part 1): contract ids whose destination counts as reached ({@code Contracts.destinationMet}); never part of the state JSON. */
+    public transient java.util.Set<String> forcedDestinations;
     /** Sunspot event to show once (cleared by the client after display). */
     public EventInfo lastEvent;
     /**
@@ -78,7 +82,7 @@ public final class GameState {
     public static final class Config {
         public int cycles;
         public boolean heroism;
-        /** Expansion modules in play ("m0" = Politics, "m1" = Terawatt, "m2" = Colonization); null in a core-only game. */
+        /** Expansion modules in play ("m0" = Politics, "m1" = Terawatt, "m2" = Colonization, "m4" = Exodus); null in a core-only game. */
         public List<String> modules;
         /** The Quick Start variant (Appendix V1) was chosen at setup; null otherwise. */
         public Boolean quickStart;

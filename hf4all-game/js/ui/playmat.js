@@ -141,6 +141,7 @@
       if (mine && !r && dnd && S.hasModule(G, 'm1')) {
         h += '<div class="pm-sec"><div class="pm-sec-h">Stacks</div><div class="pm-btns"><button class="btn xs" data-pm="fuel" data-f="swap" data-tip="Exchange two of your Rocket, Outpost and Freighter slots">Swap stacks…</button></div></div>';
       }
+      if (G.contracts) h += UI.contracts.matHtml(G, p);
       h += '<div class="pm-preview"><div class="muted small">Point at a card to see it here.</div></div></aside>';
       return h;
     },
@@ -349,9 +350,10 @@
       const mine = pi === G.current && !G.move && !G.pending && !G.gameOver;
       const av = UI.panels.opAvailability(G);
       const buttons = [{ label: 'Close' }];
+      const contract = HF.cards.isContract(id); // Module 4: a contract is no patent - it can be boosted and traded, never sold or discarded
       if (mine) {
-        buttons.unshift({ label: '🗑 Discard', kind: 'danger', onClick: c => { c(); App.act(g => HF.actions.discardHand(g, i)); } });
-        buttons.unshift({ label: '💱 Sell for 3 Aquas', disabled: !av.freeMarket.ok, onClick: c => { c(); App.act(g => HF.ops.sellHand(g, i)); } });
+        if (!contract) buttons.unshift({ label: '🗑 Discard', kind: 'danger', onClick: c => { c(); App.act(g => HF.actions.discardHand(g, i)); } });
+        if (!contract) buttons.unshift({ label: '💱 Sell for 3 Aquas', disabled: !av.freeMarket.ok, onClick: c => { c(); App.act(g => HF.ops.sellHand(g, i)); } });
         buttons.unshift({ label: '🚀 Boost to LEO…', kind: 'primary', disabled: !av.boost.ok || HF.cards.entersViaEt(id), onClick: c => { c(); UI.dialogs.op_boost([i]); } });
       }
       UI.modal({

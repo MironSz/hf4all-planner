@@ -77,6 +77,7 @@ public final class Events {
     /** The rest of D2 after the seniority threshold: the new year, its first Turn and the event of the space the cube stands on. */
     static void continueYear(GameState g) {
         g.year++;
+        Contracts.yearAdvanced(g); // Module 4: the Sunspot Cube left a year: timepieces flip to deadbeat (4A6a)
         StateOps.beginTurn(g, g.firstPlayer);
         if (rules().cycle.get(g.cyclePos).event()) eventRoll(g);
         Dice.log(g, "Year " + g.year + " begins.", null, "system");
@@ -114,6 +115,7 @@ public final class Events {
             if (deck != null && !deck.isEmpty()) deck.add(deck.remove(0));
         }
         if (g.colonists != null && !g.colonists.isEmpty()) g.colonists.add(g.colonists.remove(0)); // Module 2: the Colonist queue too
+        Contracts.inspiration(g); // Module 4: the contract decks too (4A6b)
     }
 
     /** K2 */
@@ -123,7 +125,7 @@ public final class Events {
         List<Integer> order = StateOps.order(g);
         if (v <= 2) {
             inspiration(g);
-            Dice.log(g, "Event: Inspiration - the top card of every patent deck goes to the bottom.", null, "event");
+            Dice.log(g, "Event: Inspiration - the top card of every patent deck" + (g.contracts != null ? " and contract deck" : "") + " goes to the bottom.", null, "event");
             g.lastEvent = new GameState.EventInfo(v, "Inspiration", "The top card of each patent deck was put on the bottom.");
         } else if (v == 3) {
             List<String> hits = new ArrayList<>();
@@ -172,7 +174,7 @@ public final class Events {
             if (g.assembly != null) g.lastEvent.text += " Lawlessness: no Law is in force. " + Politics.purge(g);
         } else if (season.equals("yellow")) {
             List<Integer> queue = new ArrayList<>();
-            for (int pi : order) if (!g.players.get(pi).hand.isEmpty() && !BernalAbilities.has(g, g.players.get(pi), "budgetImmune")) queue.add(pi); // Cancer Hospital: immune (2B4b)
+            for (int pi : order) if (Contracts.patentHand(g.players.get(pi)) > 0 && !BernalAbilities.has(g, g.players.get(pi), "budgetImmune")) queue.add(pi); // Cancer Hospital: immune (2B4b); a contract is no patent: immune (4B2c)
             Dice.log(g, "Event: Budget Cuts - each player discards a Hand card.", null, "event");
             g.lastEvent = new GameState.EventInfo(v, "Budget Cuts", "Each player discards a Hand card of their choice.");
             if (!queue.isEmpty()) Politics.setPendingFirst(g, Pending.budgetCuts(queue));
@@ -226,7 +228,7 @@ public final class Events {
             if (s == null || !map().leo.equals(StateOps.stackNode(p, k))) continue;
             for (int i = 0; i < s.cards.size(); i++) {
                 CardInst c = s.cards.get(i);
-                if (c.crew != null || "b".equals(c.side) || Promotion.isPromoted(c) || BernalStack.isBernalCard(c)) continue; // Bernal cards are immune (2B2, Module 2); White-Side cards only (not Black, nor a promoted Purple-Side one, 1A5d)
+                if (c.crew != null || "b".equals(c.side) || Promotion.isPromoted(c) || BernalStack.isBernalCard(c) || Contracts.isContractCard(c)) continue; // contracts are immune to pad explosions (4B2c) // Bernal cards are immune (2B2, Module 2); White-Side cards only (not Black, nor a promoted Purple-Side one, 1A5d)
                 int m = Cards.massOf(c);
                 if (m > most) { most = m; best.clear(); }
                 if (m == most) best.add(k + ":" + i);
@@ -270,6 +272,7 @@ public final class Events {
         check(pd != null && "budgetCuts".equals(pd.type), "No budget cuts pending.");
         Player p = g.players.get(pd.queue.get(0));
         check(handIdx >= 0 && handIdx < p.hand.size(), "Choose a Hand card.");
+        check(!Contracts.isContract(p.hand.get(handIdx)), "A contract is immune to budget cuts: choose a patent card.");
         String id = p.hand.remove(handIdx);
         StateOps.returnToDeck(g, id);
         Dice.log(g, p.name + " loses " + GameData.get().cards.def(id).front().name + " to budget cuts.", p.idx, null);
@@ -398,6 +401,7 @@ public final class Events {
         }
         if (Futures.enabled(g)) b.futures = futures;
         b.total = b.tokens + b.stock + b.colonyBonus + b.glory + b.heroism + abilityVp + hydration + politics + futures;
+        Contracts.score(g, pi, b); // Module 4 (4E2): contract VP, the debt of an unfulfilled contract, the default chit
         return b;
     }
 

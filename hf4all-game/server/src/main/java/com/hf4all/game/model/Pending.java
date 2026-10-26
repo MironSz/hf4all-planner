@@ -21,6 +21,40 @@ public final class Pending {
     public List<Integer> queue;
     public List<String> stacks;
     public List<String> cards;
+    /** Module 4: the starting (highest allowed) bid of a contract auction in years, or the late fee a player is asked to pay. */
+    public Integer amount;
+    /** Module 4: the most the player can pay toward a late fee now (min of the fee, the debt left and their Aquas). */
+    public Integer max;
+
+    /** Module 4 (4B3): a contract auction for the top card of {@code deck}; bids are in years, at most {@code start}. */
+    public static Pending contractAuction(String deck, String card, int initiator, int start) {
+        Pending p = new Pending();
+        p.type = "contractAuction";
+        p.deck = deck;
+        p.card = card;
+        p.initiator = initiator;
+        p.amount = start;
+        return p;
+    }
+
+    /** Module 4 (4B5b): player {@code pi} may pay up to {@code max} Aquas of the late fee {@code fee} onto the late contract {@code card}. */
+    public static Pending contractLate(int pi, String card, int fee, int max) {
+        Pending p = new Pending();
+        p.type = "contractLate";
+        p.queue = new java.util.ArrayList<>(List.of(pi));
+        p.card = card;
+        p.amount = fee;
+        p.max = max;
+        return p;
+    }
+
+    /** Module 4 (4B5b): Mishap Insurance may be lobbied by these players whose timepiece just flipped to deadbeat. */
+    public static Pending contractInsure(List<Integer> queue) {
+        Pending p = new Pending();
+        p.type = "contractInsure";
+        p.queue = queue;
+        return p;
+    }
 
     public static Pending auction(String deck, String card, int initiator) {
         Pending p = new Pending();

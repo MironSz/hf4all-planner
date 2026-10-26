@@ -32,6 +32,12 @@ public final class Score {
     public Integer futures;
     /** Futures: the stars the player has, with the VP each scores now (0 for an Endgame star that is cancelled); null without Futures. */
     public java.util.List<StarScore> stars;
+    /** Module 4 (4E2b): the VP of the fulfilled contracts (already in {@code total}); null without Module 4. */
+    public Integer contracts;
+    /** Module 4 (4E2c): minus the Aquas still owed on the unfulfilled contract (twice the advance if never boosted); 0 or negative, already in {@code total}; null without Module 4. */
+    public Integer unfulfilled;
+    /** Module 4 (4E2d): minus 3 (blue) or 6 (gold) for the default chit, if the player ends up holding it; 0 otherwise; null without Module 4. */
+    public Integer defaultChit;
     public int tokens;
 
     public static final class StarScore {

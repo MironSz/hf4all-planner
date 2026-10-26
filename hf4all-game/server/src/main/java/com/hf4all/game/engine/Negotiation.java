@@ -81,6 +81,9 @@ public final class Negotiation {
             check(given == 0 || Operations.ownedCount(b, deck) + given <= Operations.limitMax(deck),
                     b.name + " may own only " + (Operations.limitMax(deck) == 1 ? "one " + Operations.limitName(deck) + " card (1A4)" : Operations.limitMax(deck) + " " + Operations.limitName(deck) + " cards (2A7c)") + ".");
         }
+        for (int i : idxs) if (Contracts.isContract(a.hand.get(i))) {
+            Contracts.transfer(g, from, to, a.hand.get(i)); // the contract and its timepiece change hands (4B2g, 4A6d)
+        }
         List<String> ids = new ArrayList<>();
         for (int i : idxs) ids.add(0, a.hand.remove(i));
         b.hand.addAll(ids);
@@ -174,6 +177,7 @@ public final class Negotiation {
         List<CardInst> moved = new ArrayList<>();
         for (int i : idxs) {
             if (i >= src.cards.size()) continue; // lost to the Glitch Roll
+            if (Contracts.isContractCard(src.cards.get(i))) Contracts.transfer(g, from, to, src.cards.get(i).id); // Module 4: the contract takes its timepiece along (4B2g)
             moved.add(0, src.cards.remove(i));
         }
         dst.cards.addAll(moved);

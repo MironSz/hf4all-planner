@@ -209,6 +209,7 @@
         buttons: [{ label: 'Fundraise ▸', kind: 'primary', onClick(close) {
           if (st.from && !st.to) return UI.toast('Choose where the delegate moves, or choose "No move".', 'bad');
           close();
+          if (S.hasModule(G, 'm4')) HF.app.ui.contractOffer = true; // the contract auction is the last step of the Fundraise
           HF.app.act(g => HF.ops.fundraise(g, st.elect, st.from, st.from ? st.to : null));
         } }, { label: 'Cancel', onClick(close) { close(); } }],
         onMount(root) {

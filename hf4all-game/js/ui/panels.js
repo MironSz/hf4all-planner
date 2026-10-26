@@ -10,13 +10,15 @@
   const FS = HF.FS;
 
   const TABS = [
-    ['turn', 'Turn', '▶'], ['mat', 'Mat', '🛰'], ['hand', 'Hand', '🂠'], ['patents', 'Patents', '🔬'], ['players', 'Players', '👥'], ['assembly', 'Assembly', '🏛'], ['log', 'Log', '📜'], ['help', 'Help', '❔']
+    ['turn', 'Turn', '▶'], ['mat', 'Mat', '🛰'], ['hand', 'Hand', '🂠'], ['patents', 'Patents', '🔬'], ['players', 'Players', '👥'], ['assembly', 'Assembly', '🏛'], ['contracts', 'Contracts', '📑'], ['log', 'Log', '📜'], ['help', 'Help', '❔']
   ];
-  /** The tabs of this game: the Assembly tab only with Module 0. */
-  const tabsOf = G => TABS.filter(t => t[0] !== 'assembly' || S.hasModule(G, 'm0'));
+  /** The tabs of this game: the Assembly tab only with Module 0, the Contracts tab with Module 4. */
+  const tabsOf = G => TABS.filter(t => (t[0] !== 'assembly' || S.hasModule(G, 'm0')) && (t[0] !== 'contracts' || S.hasModule(G, 'm4')));
+  /** Hand cards that count against the academia limit: a contract is no patent (Module 4). */
+  const patentHand = p => p.hand.filter(id => !HF.cards.isContract(id)).length;
 
   /** Expansion modules a game can use, by id (G.config.modules). */
-  const MODULE_NAMES = { m0: 'Module 0 – Politics', m1: 'Module 1 – Terawatt', m2: 'Module 2 – Colonization' };
+  const MODULE_NAMES = { m0: 'Module 0 – Politics', m1: 'Module 1 – Terawatt', m2: 'Module 2 – Colonization', m4: 'Module 4 – Exodus' };
 
   const P = {
     render(G) {
@@ -27,6 +29,7 @@
       const tabs = '<nav class="tabs">' + tabsOf(G).map(([k, l, ic], i) => {
         let badge = '';
         if (k === 'hand') badge = '<span class="tab-badge">' + cur.hand.length + '</span>';
+        if (k === 'contracts' && (HF.contracts.view() || {}).step && HF.contracts.view().step.ok && G.turn.op === 'fundraise') badge = '<span class="tab-badge" data-tip="A contract auction is open">🔨</span>';
         const title = k === 'mat' ? 'Your playmat (' + (i + 1) + ' / P)' : l + ' (' + (i + 1) + ')';
         return '<button class="tab' + (ui.tab === k ? ' on' : '') + '" data-act="tab" data-tab="' + k + '" title="' + title + '"><span class="tab-ic">' + ic + '</span>' + l + badge + '</button>';
       }).join('') + '</nav>';
@@ -40,6 +43,9 @@
 
     /** Module 0: the Political Assembly (placard, delegates, Active Law). */
     assembly(G) { return UI.assembly.tab(G); },
+
+    /** Module 4: the contract decks, the Sunspot Cycle with the timepieces, the contracts and enterprises. */
+    contracts(G) { return UI.contracts.tab(G); },
 
     tabs: tabsOf,
 
@@ -81,13 +87,14 @@
         (G.anarchy ? '<div class="th-priv anarchy" data-tip="Anarchy: privileges replaced by Felonious until season blue ends">☠ Anarchy: Felonious</div>' : '') +
         '<div class="th-stats"><span data-tip="Aquas (water in LEO = money)"><i class="aqua"></i> ' + p.aquas + '</span>' +
         (p.isoStd ? '<span class="iso-std" data-tip="' + esc(P.isoTip(p)) + '">' + UI.goldBead() + ' ' + esc(P.isoName(p)) + '</span>' : '') +
-        '<span data-tip="Hand cards (academia limit: auctions need fewer than 4)">🂠 ' + p.hand.length + '</span>' +
+        '<span data-tip="Hand cards (academia limit: auctions need fewer than 4' + (G.contracts ? '; contracts do not count' : '') + ')">🂠 ' + patentHand(p) + '</span>' +
         (G.config.futures ? P.starsHtml(G, p) : '') +
         (G.assembly ? '<span data-tip="' + esc(P.cubeTip(G, p)) + '">' + UI.smallCube(S.color(p), 14) + ' ' + (((HF.politics.view() || {}).cubesInUse || [])[p.idx] || 0) + ' / 7</span>' : '') +
         (S.hasModule(G, 'm2') ? '<span data-tip="Colonists in play / allowed by your Anchored Bernals (1 each, 2 when promoted); exomigration brings the next Human by itself">👥 ' + S.colonistInfo(G, p).count + ' / ' + S.colonistInfo(G, p).limit + '</span>' : '') +
         '<span data-tip="Current victory points">★ ' + sc.total + ' VP</span></div></section>';
       h += P.warLine(G, p);
       h += UI.assembly.lawLine(G);
+      if (G.contracts) h += UI.contracts.turnLine(G, p);
       if (G.config.futures && HF.futures.effects(p.idx).length) h += '<div class="th-law extra" data-tip="' + esc(HF.futures.effects(p.idx).join('<br>')) + '">' + UI.gfx.icon('star-orange.png', '★', 'gico star-ico') + ' Future effects: ' + HF.futures.effects(p.idx).map(esc).join(' · ') + '</div>';
       if (G.config.futures && !G.quickStart) h += UI.futures.section(G);
       h += UI.assist.html(G);
@@ -153,6 +160,7 @@
             '<span class="op-ic">' + P.opIcon(o.id) + '</span><span>' + o.name + '</span></button>';
         }).join('') + '</div>';
       }
+      h += UI.contracts.turnStep(G);
       h += '</section>';
 
       // Free actions
@@ -258,6 +266,7 @@
         }
       }
       if (free.jellybots) add('jellybots', '🏭 Industrialize (Jellybots)', 'JELLYBOTS (Solid Flame): industrializing on the Space of your Operational Solid Flame is a free action.', free.jellybots);
+      if (G.contracts) for (const f of UI.contracts.freeActions(G)) list.push(f);
       for (const k of S.STACKS) {
         if (free['glitchRepair:' + k]) add('glitch-repair', 'Repair glitch: ' + S.STACK_NAME[k], 'A Human on the same Space removes the Glitch.', free['glitchRepair:' + k], ' data-key="' + k + '"');
       }
@@ -295,12 +304,19 @@
       const p = G.players[G.current];
       const ui = HF.app.ui;
       let h = '<div class="hand-tools"><span>' + esc(p.name) + ' holds <b>' + p.hand.length + '</b> card' + (p.hand.length === 1 ? '' : 's') +
-        (p.hand.length >= 4 && !S.academiaExempt(G, p) ? ' <span class="warn" data-tip="Academia hand limit">auction-locked</span>' : '') + '</span>' +
+        (patentHand(p) >= 4 && !S.academiaExempt(G, p) ? ' <span class="warn" data-tip="Academia hand limit' + (G.contracts ? ' (contracts do not count)' : '') + '">auction-locked</span>' : '') + '</span>' +
         '<label class="toggle"' + (p.hand.some(id => HF.cards.def(id).module) ? ' data-tip="Black-Side of a core card, Purple-Side of a Module 1 card"' : '') + '><input type="checkbox" data-act="hand-black" ' + (ui.handBlack ? 'checked' : '') + '> show ' + HF.cards.flipLabel(p.hand) + '</label></div>';
       if (!p.hand.length) return h + '<p class="hint">Your Hand is empty. Win patents in Research Auctions (Patents tab) - decommissioned cards also return here.</p>';
       h += '<div class="card-grid">' + p.hand.map((id, i) => {
         const s = ui.handBlack ? HF.cards.back(id) : HF.cards.front(id);
         const lock = HF.negotiation.tradeLock(G, id);
+        if (HF.cards.isContract(id)) { // Module 4: a contract is no patent: it cannot be sold or discarded, and a default one lies horizontally
+          const inf = ((HF.contracts.view() || {}).players || [])[p.idx];
+          const c = inf && inf.contract && inf.contract.id === id ? inf.contract : null;
+          return UI.cardFull(s, { cls: c && c.defaulted ? 'ct-default' : '', footer: '<div class="card-actions">' + (lock ? '<span class="tag">🔒</span>' : '') +
+            (c ? '<span class="tag' + (c.defaulted || c.late ? ' bad' : '') + '">' + (c.defaulted ? 'default contract' : c.late ? 'late' : 'due year ' + c.deadline) + '</span>' : '') +
+            '<button class="btn xs" data-act="card-detail" data-id="' + id + '">Both sides</button></div>' });
+        }
         return UI.cardFull(s, { footer: '<div class="card-actions">' +
           (lock ? '<span class="tag" data-tip="' + esc('Traded from ' + G.players[lock.owner].name + '’s Hand: cannot be traded again before their next Turn') + '">🔒</span>' : '') +
           '<button class="btn xs" data-act="card-detail" data-id="' + id + '">Both sides</button>' +
@@ -365,6 +381,9 @@
           (pi === G.firstPlayer ? '<span data-tip="1st Player (Sol secretary-general)">' + UI.gfx.icon('firstplayer.png', '<span class="first">1st</span>', 'first-ico') + '</span>' : '') + '<span class="vp">' + sc.total + ' VP</span></div>' +
           '<div class="pc-priv">' + esc(HF_RULES.privileges[p.privilege].name) + (G.war ? ' <b class="war-tag">⚔ ' + (G.war.independents.includes(pi) ? 'Independent' : 'Loyalist') + '</b>' : '') + '</div>' +
           (p.isoStd ? '<div class="pc-iso" data-tip="' + esc(P.isoTip(p)) + '">' + UI.goldBead() + ' ' + esc(P.isoName(p)) + '</div>' : '') +
+          (G.contracts ? '<div class="pc-ct" data-tip="' + esc(p.contract ? 'Contract ' + HF.cards.sideStats(p.contract.id, p.contract.side).name + ': timepiece on year ' + p.contract.deadline + (p.contract.late ? ' (late)' : '') : 'Timepiece free') + '">' + UI.contracts.timepiece(p, p.contract && p.contract.late, 16) +
+            (p.contract ? ' ' + esc(HF.cards.sideStats(p.contract.id, p.contract.side).name) + ' · year ' + p.contract.deadline + (p.contract.late ? ' <b class="bad">late</b>' : '') : ' <span class="muted small">no contract</span>') +
+            ((HF.contracts.view() || {}).defaultHolder === pi ? ' ' + UI.contracts.chit(HF.contracts.view().defaultSide, 18) : '') + ((p.enterprises || []).length ? ' <span class="small muted">· ' + p.enterprises.length + ' enterprise' + (p.enterprises.length === 1 ? '' : 's') + '</span>' : '') + '</div>' : '') +
           '<div class="pc-stats"><span><i class="aqua"></i> ' + p.aquas + '</span><span>🂠 ' + p.hand.length + '</span>' +
           '<span data-tip="Claims">● ' + c.claims + '</span><span data-tip="Factories">■ ' + c.factories + '</span><span data-tip="Colonies">⌂ ' + c.colonies + '</span></div>' +
           (G.config.futures && HF.futures.effects(pi).length ? '<div class="pc-fx small muted">' + HF.futures.effects(pi).map(esc).join(' · ') + '</div>' : '') +
@@ -406,6 +425,7 @@
         ['hydration', 'Dirtside hydration (Module 2): Home Bernal 6, other Anchored Bernals the Hydration of their Dirtside Sites', '#5ad1c8'], ['bernal', 'Bernal abilities (Module 2)', '#b47cff'],
         ['glory', 'Glory', '#ffd34d'], ['heroism', 'Heroism', '#ff8ad8']];
       if (G.config.futures) parts.push(['futures', 'Orange stars of the Futures (Endgame stars only while their requirements hold)', '#ff7a1a']);
+      if (G.contracts) parts.push(['contracts', 'Fulfilled contracts (Module 4)', '#4aa3df']);
       if (G.assembly) parts.push(['politics', 'Politics VP of the Active Law (Module 0) - a projection until the final vote; none in Anarchy', '#ff9f6b']);
       const scores = G.players.map((p, pi) => ({ pi, s: HF.events.score(G, pi) })).sort((a, b) => b.s.total - a.s.total || G.players[b.pi].aquas - G.players[a.pi].aquas);
       const max = Math.max(10, ...scores.map(x => x.s.total));
@@ -478,6 +498,12 @@
         '<h3>Scoring</h3><ul><li>1 VP per Claim disk, Factory cube, Colony dome and Rocket figure on the map (Module 1: Mobile Factories and the big cube count as Factory cubes, with no stock value off a Claim).</li><li>Each Factory: its stock price (8 / 5 / 4); doubled when a Space Elevator connects it.</li>' +
         '<li>Colony on astrobiology +1, submarine +2. Glory chits as shown, heroism 2 VP. Ties: most Aquas.</li>' +
         '<li><b>Module 2</b>: each Bernal Figure in play 1 VP and each Colony dome on a Bernal 2 VP (token VP); <b>dirtside hydration</b>: an Anchored Home Bernal 6, every other Anchored Bernal the Hydration of all the Sites holding its Dirtside Factories (any owner); some Bernals add VP (+2 per Dirtside, +1 per dome). The game lasts 48 (4 cycles) or 60 years (5 cycles).</li></ul>' +
+        '<h3>Module 4 - Exodus (optional, needs Module 0)</h3><ul>' +
+        '<li><b>Contract auction</b>: the last step of a Fundraise, with a free timepiece. Choose a contract deck that shares an ideology with the Active Law (centrist matches none), optionally discard its top card, then auction the top card: bids are in <b>years</b>, starting at 10 (never past the end of the game), everybody with a free timepiece may bid the same or lower, the lowest bid wins (0 allowed; the initiator wins ties they are in, the Marketeer always). The winner takes the cash <b>advance</b> in Aquas and puts the timepiece on the Sunspot Cycle that many years ahead; if somebody else won, the initiator takes 1 Aqua of the advance (finder’s fee).</li>' +
+        '<li><b>Contracts in play</b>: boost them (their Mass is the cost) into a stack like any card; they are no patents (no academia limit, no discard or sale, immune to budget cuts and pad explosions). A manned contract is Human: decommissioning it voluntarily is a Felony and any decommission makes it a default contract.</li>' +
+        '<li><b>Fulfill</b> a contract by taking its stack to the destination (announce each step, a Glitch Trigger; "& return" means back to your Bank or LEO): it joins your enterprises, the timepiece returns and its VP and cybernetics count.</li>' +
+        '<li><b>Late</b>: when the Sunspot Cube leaves the year of your timepiece it flips to deadbeat. At the start of each of your Turns pay the late fee onto the contract - fail to pay it all and the contract <b>defaults</b> (back to your Hand for good) and you take the <b>default chit</b> (-3 VP blue, -6 gold; no bids on manned contracts). Payments reaching the advance (twice if never boosted) discard the contract and free the timepiece. Mishap Insurance pays the first late fee.</li>' +
+        '<li><b>Scoring</b>: fulfilled contracts score their VP; an unfulfilled one costs 1 VP per Aqua still owed, and the most indebted player ends with the default chit.</li></ul>' +
         '<p class="hint">Card data transcribed from the official Vassal module; some printed abilities are display-only (see README). How to use the app: the Help tab.</p></div>';
     },
 

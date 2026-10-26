@@ -53,6 +53,7 @@ public final class Isotope {
         if (spec == null || spec.equals(p.isoStd)) return;
         boolean first = p.isoStd == null;
         p.isoStd = spec;
+        if (first) Contracts.isostandardEstablished(g); // Module 4: the contract decks flip to gold (4B1b)
         Dice.log(g, p.name + (first ? " establishes" : " changes") + " their iso-standard: " + typeName(spec) +
                 " isotope fuel, from " + Cards.stats(gw).name + " (1C-b).", p.idx, "good");
     }

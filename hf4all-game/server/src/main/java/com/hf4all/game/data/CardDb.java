@@ -80,29 +80,34 @@ public final class CardDb {
         public String hex;
 
         /** The key of the side a Hand card shows and an auction offers: "w", or "b" for a card without a White-Side. */
-        public String frontKey() { return w != null ? "w" : "b"; }
+        public String frontKey() { return w != null ? "w" : b != null ? "b" : "f"; }
 
         /** The side a Hand card shows and an auction offers: the White-Side, or the Black-Side of a module card. */
-        public CardSide front() { return w != null ? w : b; }
+        public CardSide front() { return w != null ? w : b != null ? b : f; }
 
         /**
          * The key {@code side(key)} resolves to: "b" and "p" as given, anything else (the Hand's "w")
          * is the front side.
          */
-        public String sideKey(String key) { return "b".equals(key) || "p".equals(key) ? key : frontKey(); }
+        public String sideKey(String key) {
+            if (f != null) return "r".equals(key) ? "r" : "f"; // a Module 4 contract: blue-side f, gold-side r
+            return "b".equals(key) || "p".equals(key) ? key : frontKey();
+        }
 
         /** The side under key "w", "b" or "p"; "w" is the front side. Null when the card has no such side. */
         public CardSide side(String key) {
             return switch (sideKey(key)) {
                 case "b" -> b;
                 case "p" -> p;
+                case "f" -> f;
+                case "r" -> r;
                 default -> w;
             };
         }
     }
 
     /** One side of a patent card (field names as in data/cards.js). */
-    public static final class CardSide {
+    public static class CardSide {
         public String name;
         public Integer mass;
         public Integer rad;
@@ -139,18 +144,15 @@ public final class CardDb {
         public Boolean spaceborn;
     }
 
-    /** One side of a Module 4 contract (all texts verbatim from the card; icons = cybernetics shapes goo|wardens|lifesupport|jars|batteries|engine). */
-    public static final class ContractSide {
-        public String name;
-        public String kind;
-        public int mass;
-        public int rad;
+    /**
+     * One side of a Module 4 contract (all texts verbatim from the card; icons = cybernetics shapes goo|wardens|lifesupport|jars|batteries|engine).
+     * {@code name}, {@code mass}, {@code rad}, {@code kind} (the type line), {@code human} (the Humans on Board icon) and {@code flavor} are CardSide's.
+     */
+    public static final class ContractSide extends CardSide {
         public int vp;
         public List<String> icons;
-        public boolean human;
         public boolean tophat;
         public boolean felony;
-        public String flavor;
         public String dest;
         public String when;
         public String ability;

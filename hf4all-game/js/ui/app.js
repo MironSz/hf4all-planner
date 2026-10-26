@@ -82,6 +82,7 @@
     /** Take a server response {id, version, canUndo, state, view}. */
     apply(res) {
       App.G = res.state;
+      HF.cards.syncContracts(App.G);
       App.V = res.view;
       App.version = res.version;
       App.canUndo = !!res.canUndo;
@@ -265,6 +266,7 @@
       else {
         if (turnChanged && App.settings.handover) steps.push(next => UI.dialogs.handover(G, next));
         if (G.pending) steps.push(() => App.openPending());
+        else if (App.ui.contractOffer && !G.move) steps.push(next => UI.contracts.offer(next)); // Module 4: the contract auction ends a Fundraise
       }
       if (after) steps.push(next => { after(); next(); });
       const run = () => { const s = steps.shift(); if (s) s(run); else App.render(); };
@@ -286,6 +288,9 @@
       if (G.pending.type === 'politicsLegacy') UI.assembly.legacy();
       if (G.pending.type === 'politicsBaton') UI.assembly.baton();
       if (G.pending.type === 'politicsCubeSwap') UI.assembly.cubeSwap();
+      if (G.pending.type === 'contractAuction') UI.contracts.auction();
+      if (G.pending.type === 'contractLate') UI.contracts.late();
+      if (G.pending.type === 'contractInsure') UI.contracts.insurance();
     },
 
     async undo() {
@@ -361,6 +366,12 @@
       });
       const fp = G.players[G.firstPlayer];
       const am = ((G.cyclePos + 0.5) / 12) * 2 * Math.PI - Math.PI / 2;
+      // Module 4: the players' timepieces on the year their contract is due (ringed in red when late)
+      if (G.contracts) G.players.forEach(p => {
+        if (!p.contract) return;
+        const i = ((p.contract.deadline - 1) % 12 + 12) % 12, a = ((i + 0.5) / 12) * 2 * Math.PI - Math.PI / 2;
+        s += '<circle cx="' + (30 * Math.cos(a)).toFixed(1) + '" cy="' + (30 * Math.sin(a)).toFixed(1) + '" r="4.2" fill="' + S.color(p) + '" stroke="' + (p.contract.late ? '#ff3b3b' : '#fff') + '" stroke-width="2"/>';
+      });
       s += '<rect x="' + (37 * Math.cos(am) - 6).toFixed(1) + '" y="' + (37 * Math.sin(am) - 6).toFixed(1) + '" width="12" height="12" fill="' + S.color(fp) + '" stroke="#000" stroke-width="2"/>';
       s += '<circle r="20" fill="#ffd34d"/><text y="7" text-anchor="middle" font-size="20" font-weight="700" fill="#5a3b00">' + G.seniority + '</text></svg>';
       return s;
@@ -373,6 +384,7 @@
       document.getElementById('topbar').innerHTML =
         '<div class="tb-logo" data-tip="High Frontier 4 All - hot-seat prototype">HF<span>4A</span></div>' +
         '<div class="tb-year" data-tip="' + esc('Sunspot Cycle: white dots are event thresholds; the cube shows the 1st Player. Centre: Seniority Disks left (' + G.seniority + ').' +
+          (G.contracts ? G.players.filter(p => p.contract).map(p => '<br>Timepiece of ' + p.name + ': year ' + p.contract.deadline + (p.contract.late ? ' (late)' : '')).join('') : '') +
           (UI.gfx.on() ? '<img class="tip-cycle" src="assets/gfx/sunspot-cycle.jpg" alt="">' : '')) + '">' + App.cycleSvg(G) +
         '<div><div class="tb-y">Year <b>' + G.year + '</b><span class="muted"> / ' + total + '</span></div><div class="season s-' + season + '">' + HF.cap(season) + ' season' + (G.anarchy ? ' · ANARCHY' : '') + '</div></div></div>' +
         '<div class="tb-order">' + order.map(pi => {
@@ -714,6 +726,9 @@
           else { ui.tab = b.dataset.tab; App.render(); }
           break;
         case 'assembly': UI.assembly.open(); break;
+        case 'contract-step': UI.contracts.stepDialog(); break;
+        case 'contract-abandon': App.act(g => HF.contracts.abandon(g)); break;
+        case 'contract-fulfill': App.act(g => HF.contracts.fulfill(g, b.dataset.key, +b.dataset.idx)); break;
         case 'future': UI.futures.attempt(b.dataset.key, +b.dataset.idx); break;
         case 'future-homestead': D.homesteadDialog('free'); break;
         case 'seti': D.homesteadDialog('seti'); break;

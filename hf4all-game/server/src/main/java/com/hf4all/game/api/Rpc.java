@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.hf4all.game.engine.Actions;
 import com.hf4all.game.engine.BernalStack;
 import com.hf4all.game.engine.Colonists;
+import com.hf4all.game.engine.Contracts;
 import com.hf4all.game.engine.Elevators;
 import com.hf4all.game.engine.Events;
 import com.hf4all.game.engine.Futures;
@@ -251,6 +252,17 @@ public final class Rpc {
         internal("politics.removeDelegate", (g, a) -> { Politics.removeDelegate(g, a.integer(0, -1), a.str(1)); return null; });
         internal("politics.moveDelegate", (g, a) -> { Politics.moveDelegate(g, a.integer(0, -1), a.str(1), a.str(2)); return null; });
         internal("politics.tally", (g, a) -> { Politics.tally(g); return null; });
+
+        /* ---------------- Module 4: contracts (4B) ---------------- */
+        // The auction step of a Fundraise: Proposal Review (discard the top card), start the auction (deck), resolve it (bids in years by player, tie winner), give up.
+        cmd("contracts.discardTop", (g, a) -> { Contracts.discardTop(g, a.str(0)); return null; });
+        cmd("contracts.startAuction", (g, a) -> { Contracts.startAuction(g, a.str(0)); return null; });
+        cmd("contracts.resolveAuction", (g, a) -> { Contracts.resolveAuction(g, bids(a.obj(0)), a.integer(1)); return null; });
+        cmd("contracts.abandon", (g, a) -> { Contracts.abandon(g); return null; });
+        // Fulfillment free action (stack key, card index), the late fee payment (Aquas, 0 = none) and the Mishap Insurance lobbying (yes / no).
+        cmd("contracts.fulfill", (g, a) -> { Contracts.fulfill(g, a.str(0), a.integer(1, -1)); return null; });
+        cmd("contracts.resolveLate", (g, a) -> { Contracts.resolveLate(g, a.integer(0, 0)); return null; });
+        cmd("contracts.resolveInsurance", (g, a) -> { Contracts.resolveInsurance(g, a.bool(0)); return null; });
 
         /* ---------------- negotiation (N) ---------------- */
         cmd("negotiation.giveAquas", (g, a) -> { Negotiation.giveAquas(g, a.integer(0, -1), a.integer(1, -1), a.number(2) == null ? 0 : a.number(2)); return null; });

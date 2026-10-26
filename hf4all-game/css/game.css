@@ -1092,3 +1092,39 @@ body.gfx i.iso { background: url("../assets/gfx/isotope-bead.png") center / 118%
 .ins-card { display: flex; justify-content: center; margin: 6px 0; }
 .th-law.extra { cursor: default; font-size: 12px; color: #ffd98a; margin-top: 2px; }
 .perm-box.treaty { padding: 2px 0; }
+
+/* ---------- Module 4 - Exodus: contracts ---------- */
+.ct-deck.off .cardwrap { opacity: .55; }
+.ct-pick .deck-col.off { opacity: .6; }
+.ct-locked { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 150px; border: 1px dashed var(--line); border-radius: 10px; padding: 8px; }
+.ct-locked img { width: 90px; max-width: 60%; }
+.ct-market summary { cursor: pointer; margin: 8px 0; color: var(--muted); }
+.ct-market img { width: 100%; border-radius: 8px; }
+.ct-ring-row { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.ct-ring { flex: none; }
+.ct-legend { display: flex; flex-direction: column; gap: 6px; font-size: 13px; min-width: 180px; }
+.ct-chit { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.ct-player { border-left: 4px solid var(--pc); background: var(--panel2); border-radius: 9px; padding: 8px 10px; margin: 6px 0; }
+.ct-ph { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.ct-line { display: flex; gap: 10px; align-items: flex-start; font-size: 12.5px; }
+.ct-thumb { width: 58px; height: 88px; flex: none; }
+.ct-splay { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.ct-ent .ct-ent, .ct-splay .thumb { width: 50px; height: 76px; }
+.tp-img { vertical-align: middle; }
+.tp-dot { display: inline-flex; width: 18px; height: 18px; border-radius: 50%; background: var(--pc); color: #fff; align-items: center; justify-content: center; font-size: 11px; }
+.tp-dot.late { outline: 2px solid #ff3b3b; }
+.chit-img { vertical-align: middle; }
+.chit-dot { display: inline-block; padding: 2px 6px; border-radius: 50%; font-weight: 700; color: #fff; }
+.chit-dot.blue { background: #2f86e0; }
+.chit-dot.gold { background: #d6a520; }
+.shape-ico img { vertical-align: middle; }
+.ct-body { font-size: 11.5px; margin-top: 4px; display: flex; flex-direction: column; gap: 2px; }
+.ct-nums { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ct-step, .ct-mine { border-left: 3px solid #4aa3df; padding-left: 8px; }
+.ct-default { transform: rotate(90deg); transform-origin: center; margin: 40px 0; }
+.pc-ct { font-size: 12.5px; margin: 3px 0; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.ct-late { display: flex; gap: 12px; align-items: center; margin: 6px 0; }
+.ct-auc .auc-lot { display: flex; flex-direction: column; gap: 6px; align-items: center; }
+.card.side-f { border-top: 4px solid #3a8fd8; }
+.card.side-r { border-top: 4px solid #d9b600; }
+.card-text.flavor { font-style: italic; color: var(--muted); }

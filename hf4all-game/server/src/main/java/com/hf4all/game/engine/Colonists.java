@@ -70,6 +70,7 @@ public final class Colonists {
 
     /** Is this card a Human for the rules (2C2): a Human Colonist, or a Robot once the Robots are emancipated (2A6b). */
     public static boolean isHuman(GameState g, CardInst c) {
+        if (Contracts.manned(c)) return true; // the Human icon makes a contract Human (4B2d)
         return isColonist(c) && (Boolean.TRUE.equals(Cards.stats(c).human) || isEmancipated(g));
     }
 

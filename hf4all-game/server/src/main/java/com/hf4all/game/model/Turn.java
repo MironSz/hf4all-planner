@@ -29,6 +29,10 @@ public final class Turn {
     public String lobbied;
     /** Futures: the once-per-Turn free actions a completed Future gave that were used this Turn ("homestead", "seti"); null until one is. */
     public java.util.List<String> futureFree;
+    /** Module 4 (4B3): the Proposal Review of this Turn's contract auction step - the deck whose top card was discarded; null until then. */
+    public String contractDeck;
+    /** Module 4 (4B3): the contract auction step after a Fundraise is over (started and resolved, or abandoned); null until then. */
+    public Boolean contractDone;
     public boolean mooncable;
     public boolean crewDirt;
     public boolean felony;

@@ -38,6 +38,11 @@ public final class Player {
     /** Module 2 (2B3b): true once the player has anchored a Home Bernal (the Secretary-General's 2 Aquas are paid only the first time). Null otherwise. */
     public Boolean homeSeen;
 
+    /** Module 4 (4B): the player's unfulfilled contract (their timepiece is on the Sunspot Cycle while it is set); null otherwise and in every game without Module 4. */
+    public ContractRec contract;
+    /** Module 4 (4B8): the fulfilled contracts (enterprises) next to the playmat; null until the first. */
+    public java.util.List<Enterprise> enterprises;
+
     /**
      * Futures (Module 1, 1D): the orange stars the player has earned, null without Futures and until the first. Permanent, except that an Endgame star is
      * returned to the supply at scoring when its requirements no longer hold ({@code Futures.starVp}).

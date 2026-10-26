@@ -306,6 +306,7 @@ public final class Politics {
             Pending head = g.assembly.queue.remove(0);
             if (g.assembly.queue.isEmpty()) g.assembly.queue = null;
             if ("politicsRetally".equals(head.type)) tally(g, head.queue.get(0), head.cards != null); // a tally that had to wait: run it on the delegates as they are now
+            else if ("contractLateMarker".equals(head.type)) Contracts.evaluateLate(g, head.queue.get(0)); // Module 4: the late fee decision of a Turn start that had to wait
             else g.pending = head;
         }
     }
@@ -315,11 +316,20 @@ public final class Politics {
      * pending already goes back to the front of the queue, so nothing is overwritten.
      */
     public static void setPendingFirst(GameState g, Pending pd) {
-        if (g.assembly != null && g.pending != null && g.pending.type.startsWith("politics")) {
+        if (g.assembly != null && g.pending != null && (g.pending.type.startsWith("politics") || g.pending.type.equals("contractLate") || g.pending.type.equals("contractInsure"))) {
             if (g.assembly.queue == null) g.assembly.queue = new ArrayList<>();
             g.assembly.queue.add(0, g.pending);
         }
         g.pending = pd;
+    }
+
+    /** Module 4: the late fee decision of player {@code pi} (start of their Turn) waits in the queue behind the decisions that are open. */
+    static void queueMarker(GameState g, int pi) {
+        Pending m = new Pending();
+        m.type = "contractLateMarker";
+        m.queue = new ArrayList<>(List.of(pi));
+        if (g.assembly.queue == null) g.assembly.queue = new ArrayList<>();
+        g.assembly.queue.add(m);
     }
 
     /** A vote tally is complete (O3a): Martial Law of the Fundraise that caused it is offered now if it is in force (O5d). */

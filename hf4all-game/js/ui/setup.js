@@ -25,7 +25,7 @@
         '<button class="btn big" data-t="load">Load game file…</button>' +
         '<button class="btn big ghost" data-t="rules">Rules summary</button></div>' +
         '<div class="saved-games"></div>' +
-        '<p class="small muted">Core game, with any combination of Module 0 (Politics), Module 1 (Terawatt) and Module 2 (Colonization) chosen at setup. One browser window, every player takes turns at the same screen; the game server keeps every game. ' +
+        '<p class="small muted">Core game, with any combination of Module 0 (Politics), Module 1 (Terawatt), Module 2 (Colonization) and Module 4 (Exodus) chosen at setup. One browser window, every player takes turns at the same screen; the game server keeps every game. ' +
         'Original card art: run <code>python tools/extract_cards.py --download</code> once (see README).</p></div></div>';
       root.querySelector('.title-card').addEventListener('click', e => {
         const b = e.target.closest('button');
@@ -57,7 +57,7 @@
 
     setup(root) {
       if (!SU.st) {
-        SU.st = { n: 3, cycles: 4, m0: false, m1: false, m2: false, fut: false, qs: false, seed: Math.floor(Math.random() * 1e9), handover: true, rows: [] };
+        SU.st = { n: 3, cycles: 4, m0: false, m1: false, m2: false, m4: false, fut: false, qs: false, seed: Math.floor(Math.random() * 1e9), handover: true, rows: [] };
         SU.deal();
       }
       SU.draw(root);
@@ -102,9 +102,10 @@
           '<button class="chip' + (st.n === n ? ' on' : '') + '" data-n="' + n + '">' + n + '</button>').join('') + '</div></div>' +
         '<div><label>Modules</label><label class="chk"><input type="checkbox" class="m0" ' + (st.m0 ? 'checked' : '') + '> Module 0 – Politics</label>' +
         '<label class="chk"><input type="checkbox" class="m1" ' + (st.m1 ? 'checked' : '') + '> Module 1 – Terawatt</label>' +
-        '<label class="chk"><input type="checkbox" class="m2" ' + (st.m2 ? 'checked' : '') + '> Module 2 – Colonization</label></div>' +
+        '<label class="chk"><input type="checkbox" class="m2" ' + (st.m2 ? 'checked' : '') + '> Module 2 – Colonization</label>' +
+        '<label class="chk" data-tip="Module 4 (Exodus): contract auctions after a Fundraise, bids in years, timepieces on the Sunspot Cycle, late fees and the default chit. Needs Module 0; 4-5 Solar Cycles (6-7 with Futures)."><input type="checkbox" class="m4" ' + (st.m4 ? 'checked' : '') + '> Module 4 – Exodus</label></div>' +
         (SU.futuresOk() ? '<div><label>Futures</label><label class="chk" data-tip="Module 1 (1D): the Purple-Side quests of promoted Colonists, Freighters and GW thrusters earn orange stars worth VP through an Epic Hazard. Needs Modules 0, 1 and 2, and lengthens the game to 7 Solar Cycles (84 years)."><input type="checkbox" class="fut" ' + (st.fut ? 'checked' : '') + '> Futures – 7 cycles (84 years)</label></div>' : '') +
-        '<div><label>Length</label><div class="chips">' + (SU.futuresOn() ? [[7, 'Futures: 7 cycles (84 years)']] : (st.m0 || st.m1 || st.m2 ? [[5, 'Modules: 5 cycles (60 years)']] : []).concat([[4, 'Full: 4 cycles (48 years)'], [2, 'Medium: 2 cycles (24y)'], [1, 'Taster: 1 cycle (12y)']])).map(([c, l]) =>
+        '<div><label>Length</label><div class="chips">' + (SU.futuresOn() ? (st.m4 ? [[6, 'Futures: 6 cycles (72 years)'], [7, 'Futures: 7 cycles (84 years)']] : [[7, 'Futures: 7 cycles (84 years)']]) : st.m4 ? [[5, 'Exodus: 5 cycles (60 years)'], [4, 'Exodus: 4 cycles (48 years)']] : (st.m0 || st.m1 || st.m2 ? [[5, 'Modules: 5 cycles (60 years)']] : []).concat([[4, 'Full: 4 cycles (48 years)'], [2, 'Medium: 2 cycles (24y)'], [1, 'Taster: 1 cycle (12y)']])).map(([c, l]) =>
           '<button class="chip' + (st.cycles === c ? ' on' : '') + '" data-c="' + c + '">' + l + '</button>').join('') + '</div></div>' +
         '<div><label>Variant</label><label class="chk" data-tip="Appendix V1, for 2+ players and games of 4+ cycles: the first 12 years are a draft - each Turn take the top card of a patent deck into your Hand (no bonus supports, no academia hand limit). Then a bonus round: sell any Hand cards for 1 Aqua each. Then the first Seniority Disk is discarded and the game goes on as normal. Everyone starts with 0 Aquas.">' +
           '<input type="checkbox" class="qs" ' + (SU.qsOk() ? '' : 'disabled ') + (st.qs && SU.qsOk() ? 'checked' : '') + '> Quick Start' + (SU.qsOk() ? '' : ' <span class="muted small">(2+ players, 4+ cycles)</span>') + '</label></div>' +
@@ -133,11 +134,15 @@
         if (t.classList.contains('seed')) st.seed = +t.value || 1;
         if (t.classList.contains('ho')) st.handover = t.checked;
         if (t.classList.contains('qs')) { st.qs = t.checked; SU.draw(root); }
-        if (t.classList.contains('fut')) { st.fut = t.checked; st.cycles = t.checked ? 7 : 4; SU.draw(root); }
-        if (t.classList.contains('m0') || t.classList.contains('m1') || t.classList.contains('m2')) {
-          st[['m0', 'm1', 'm2'].find(m => t.classList.contains(m))] = t.checked;
+        if (t.classList.contains('fut')) { st.fut = t.checked; st.cycles = t.checked ? (st.m4 ? 6 : 7) : 4; SU.draw(root); }
+        if (t.classList.contains('m0') || t.classList.contains('m1') || t.classList.contains('m2') || t.classList.contains('m4')) {
+          st[['m0', 'm1', 'm2', 'm4'].find(m => t.classList.contains(m))] = t.checked;
+          if (st.m4) st.m0 = true;      // Module 4 needs Module 0 (Politics)
+          if (!st.m0) st.m4 = false;
+          if (st.m4 && !SU.futuresOn() && (st.cycles < 4 || st.cycles > 5)) st.cycles = 4;
           if (!st.m0 && !st.m1 && !st.m2 && st.cycles === 5) st.cycles = 4; // the 60-year game is a module length
           if (!SU.futuresOk() && st.fut) { st.fut = false; st.cycles = 4; }   // Futures need all three modules
+          if (st.fut && st.m4 && st.cycles !== 6 && st.cycles !== 7) st.cycles = 6;
           SU.draw(root);
         }
       });
@@ -160,7 +165,7 @@
       const ids = players.map(p => p.crew);
       if (new Set(ids).size !== ids.length) return UI.toast('Each player needs a different Crew card.', 'bad');
       HF.app.settings.handover = st.handover;
-      HF.app.startGame({ players, cycles: st.cycles, seed: st.seed, modules: (st.m0 || st.m1 || st.m2) ? ['m0', 'm1', 'm2'].filter(m => st[m]) : undefined, quickStart: st.qs && SU.qsOk() || undefined, futures: SU.futuresOn() || undefined });
+      HF.app.startGame({ players, cycles: st.cycles, seed: st.seed, modules: (st.m0 || st.m1 || st.m2 || st.m4) ? ['m0', 'm1', 'm2', 'm4'].filter(m => st[m]) : undefined, quickStart: st.qs && SU.qsOk() || undefined, futures: SU.futuresOn() || undefined });
       SU.st = null;
     }
   };

@@ -36,6 +36,10 @@
     freighter: { name: 'Freighters', short: 'FRT', color: '#6fae4f' },
     bernal: { name: 'Bernals', short: 'BRN', color: '#8f7ad8' },
     colonist: { name: 'Colonists', short: 'COL', color: '#3fa7c4' },
+    contract: { name: 'Contracts', short: 'CON', color: '#4aa3df' },
+    exodus: { name: 'Exodus contracts', short: 'EXO', color: '#a98fd6' },
+    spaceborn: { name: 'Spaceborn Colonists', short: 'SPB', color: '#3fa7c4' },
+    m4robot: { name: 'Robot Colonists (Exodus)', short: 'ROB', color: '#7d8aa0' },
     crew: { name: 'Crew', short: 'CREW', color: '#ff8a3d' }
   };
 
@@ -69,15 +73,38 @@
     /** Freighter and GW/TW cards enter the map only via ET production, never by Boost (1A2a). */
     entersViaEt(id) { return DECK_OF[id] === 'gw' || DECK_OF[id] === 'freighter' || DECK_OF[id] === 'colonist'; }, // a Robot Colonist too (2C2)
 
-    /** Key of the front side of a card: 'w', or 'b' for a card without a White-Side (module cards). */
-    frontKey(id) { return DEF[id].w ? 'w' : 'b'; },
+    /** Module 4: is this card a contract (ordinary or Exodus)? Its sides are f (blue / light purple) and r (gold). */
+    isContract(id) { return DECK_OF[id] === 'contract' || DECK_OF[id] === 'exodus'; },
+
+    /** Module 4: the side each contract the game knows is on (f / r), kept in step with the state by syncContracts. */
+    cside: {},
+
+    /** Learn which side every contract of the game shows: the one a player won it on, or the one the deck shows. */
+    syncContracts(G) {
+      const m = {};
+      const cs = G && G.contracts;
+      if (!cs) { C.cside = m; return; }
+      for (const deck in cs.decks) for (const id of cs.decks[deck]) m[id] = deck === 'exodus' ? ((cs.exodusSides || {})[id] || 'f') : (cs.gold ? 'r' : 'f');
+      for (const p of G.players) {
+        if (p.contract) m[p.contract.id] = p.contract.side;
+        for (const e of p.enterprises || []) m[e.id] = e.side;
+      }
+      C.cside = m;
+    },
+
+    /** Key of the front side of a card: 'w', or 'b' for a card without a White-Side (module cards); a contract: the side it is on. */
+    frontKey(id) { return DEF[id].f ? (C.cside[id] || 'f') : DEF[id].w ? 'w' : 'b'; },
 
     /** The side key `side` ('w' | 'b' | 'p') stands for on this card: 'w' is the front side of a module card. */
-    sideKey(id, side) { return side === 'b' || side === 'p' ? side : C.frontKey(id); },
+    sideKey(id, side) {
+      if (DEF[id].f) return side === 'f' || side === 'r' ? side : C.frontKey(id);
+      return side === 'b' || side === 'p' ? side : C.frontKey(id);
+    },
 
-    /** The other side of a card's side `key`: w <-> b, and b <-> p for a module card. */
+    /** The other side of a card's side `key`: w <-> b, and b <-> p for a module card; a contract's blue <-> gold. */
     otherKey(id, key) {
       key = C.sideKey(id, key);
+      if (DEF[id].f) return key === 'r' ? 'f' : 'r';
       if (DEF[id].module) return key === 'p' ? C.frontKey(id) : 'p'; // module cards: front <-> Purple-Side
       return key === 'b' ? 'w' : 'b';
     },
