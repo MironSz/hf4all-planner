@@ -122,6 +122,16 @@
             : fp && !fp.ok ? '<span class="state na" data-tip="' + esc(fp.reason) + '">cannot move</span>'
             : '<button class="btn primary sm" data-act="move-freighter" data-tip="Move the Freighter Stack: one Burn, two when pushed by a Powersat; no Fuel">Move Freighter ▸</button>') + '</div>';
       }
+      // Module 4 (4D3): the desperation starship flies on the commander's Turn, once, with no Fuel.
+      const sv = (HF.app.V || {}).starship;
+      if (sv && sv.launched && sv.phase === 'flying' && sv.commander === p.idx) {
+        const smoved = (G.turn.movedCraft || []).includes('starship');
+        h += '<div class="step-sub fr-row">🚀 Starship at <a data-act="goto" data-node="' + sv.node + '">' + esc(sv.name) + '</a> · net thrust 1 (2 with afterburn) ' +
+          (G.move ? (G.move.craft === 'starship' ? '<span class="state live">moving…</span>' : '')
+            : smoved ? '<span class="state done">✓ moved</span>'
+            : '<button class="btn primary sm" data-ss="fly" data-tip="Net thrust 1, one burn, 3 Bonus Pivots, no Fuel; it never lands. A Hazard Roll can be skipped by paying 1 Isotope at a Bank.">Fly starship ▸</button> ' +
+              '<button class="btn sm" data-ss="fly-ab"' + ((G.isobank.vaults[p.idx] || 0) >= 1 ? '' : ' disabled') + ' data-tip="Afterburn: net thrust 2 for 1 Isotope of your isovault (expended)">with afterburn ▸</button>') + '</div>';
+      }
       // Module 2 (2B2): each Bernal Stack moves like a Rocket on its own Fuel Strip, but only ONE Bernal Stack per Turn (2B2d).
       for (const bk of S.BERNALS) {
         const b = p.stacks[bk];
@@ -514,7 +524,7 @@
         '<li><b>Contracts in play</b>: boost them (their Mass is the cost) into a stack like any card; they are no patents (no academia limit, no discard or sale, immune to budget cuts and pad explosions). A manned contract is Human: decommissioning it voluntarily is a Felony and any decommission makes it a default contract.</li>' +
         '<li><b>Fulfill</b> a contract by taking its stack to the destination (announce each step, a Glitch Trigger; "& return" means back to your Bank or LEO): it joins your enterprises, the timepiece returns and its VP and cybernetics count.</li>' +
         '<li><b>Late</b>: when the Sunspot Cube leaves the year of your timepiece it flips to deadbeat. At the start of each of your Turns pay the late fee onto the contract - fail to pay it all and the contract <b>defaults</b> (back to your Hand for good) and you take the <b>default chit</b> (-3 VP blue, -6 gold; no bids on manned contracts). Payments reaching the advance (twice if never boosted) discard the contract and free the timepiece. Mishap Insurance pays the first late fee.</li>' +
-        '<li><b>Scoring</b>: fulfilled contracts score their VP; an unfulfilled one costs 1 VP per Aqua still owed, and the most indebted player ends with the default chit.</li></ul>' +
+        '<li><b>Scoring</b>: fulfilled contracts score their VP; an unfulfilled one costs 1 VP per Aqua still owed, and the most indebted player ends with the default chit.</li><li><b>Starship and Project Exodus</b>: with an Anchored Bernal isobank, an Operational TW thruster there, an augmented Colonist, a completed Exodus contract and the isototal at the desperation minimum, a free <b>Launch</b> (Isobank tab) lets each player with an augmented Colonist there send one as a passenger; the one with the most Isotopes in their isovault commands. The starship flies on the commander\'s Turn (net thrust 1, 2 with an afterburn for 1 Isotope, no Fuel, never lands; any player may pay 1 Isotope at their Bank instead of a Hazard Roll) to an Ad Astra exit. Launching means Exodus Anarchy and the last Seniority Disk 9 years ahead. At the end, a starshot (an exit, or an isobank Bernal at the Reckless isototal with a TW thruster) scores the isovault ranking (6/3/1, 12/6/3 or 18/9/4 VP), 4 VP each for the command and propulsion medallions and 1 VP per augmentation; a starship that never exited ends in mutiny.</li></ul>' +
         '<p class="hint">Card data transcribed from the official Vassal module; some printed abilities are display-only (see README). How to use the app: the Help tab.</p></div>';
     },
 

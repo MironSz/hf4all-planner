@@ -26,7 +26,56 @@
       if (!v) return '';
       const bank = (p.stacks.leo && p.stacks.leo.isoFts) || 0;
       return '<span data-tip="Isotopes at the Bank (currency worth ' + v.rate + ' Aquas) and in the isovault of ' + esc(p.name) + ' (kept for the starship; FINAO is paid from it)">' + UI.goldBead() + ' ' + bank + ' · vault ' + v.vaults[p.idx] +
-        (v.banker === p.idx ? ' ' + med(16) : '') + '</span>';
+        (v.banker === p.idx ? ' ' + med(16) : '') + '</span>' + Ib.medals(p);
+    },
+
+    /** The command and propulsion medallions of the starship (4 VP each at scoring) a player holds. */
+    medals(p) {
+      const sv = HF.app && HF.app.V && HF.app.V.starship;
+      if (!sv || !sv.launched) return '';
+      const m = (file, tip) => { const src = UI.gfx.src(file); return src ? '<img class="ib-med" style="height:16px" src="' + src + '" alt="" draggable="false" data-tip="' + esc(tip) + '" onerror="this.remove()">' : ''; };
+      return (sv.commander === p.idx ? m('m4-medallion-most-isofuel.png', 'Command medallion: the commander of the starship (4 VP)') : '') +
+        (sv.propulsion === p.idx ? m('m4-medallion-starship-tw-thruster.png', "Propulsion medallion: owner of the starship's TW thruster with the highest base thrust (4 VP)") : '');
+    },
+
+    /** The desperation starship (4D3): the fueling level, the launch checklist, or the crew and what the commander can do. */
+    starship(G) {
+      const sv = HF.app && HF.app.V && HF.app.V.starship;
+      if (!sv) return '';
+      const nm = i => i == null ? '-' : UI.pname(G.players[i]);
+      const src = UI.gfx.src('m4-starship.png');
+      let h = '<div class="ss-sec"><div class="sec-h">' + (src ? '<img class="ss-img" src="' + src + '" alt="" draggable="false" onerror="this.remove()"> ' : '🚀 ') + 'Desperation starship (4D3)</div>';
+      h += '<div class="small ss-level" data-tip="Exodus Fueling Table (4E3), ' + G.players.length + ' players: Reckless from the desperation minimum, Crisis, Max. Project Exodus ranks the isovaults 6/3/1, 12/6/3 or 18/9/4 VP.">Isobank fueling: isototal <b>' + sv.isototal + '</b> - <b>' + esc(sv.levelName) + '</b> · Reckless ' + sv.min + '+ (the desperation minimum), Crisis ' + sv.crisis + '+, Max ' + sv.max + '+</div>';
+      if (!sv.launched) {
+        h += '<ul class="ss-reqs">' + sv.reqs.map(r => '<li class="' + (r.ok ? 'ok' : 'no') + '">' + (r.ok ? '✓' : '✗') + ' ' + esc(r.text) + '</li>').join('') + '</ul>';
+        const idle = !G.move && !G.pending && !G.gameOver;
+        h += '<div class="ib-row"><button class="btn sm primary" data-ss="launch"' + (idle && sv.canLaunch ? '' : ' disabled') + ' data-tip="Free action: the players with an augmented Colonist at the isobank choose passengers in turn order; the one with the most Isotopes in their isovault commands. Exodus Anarchy begins and the last Seniority Disk goes 9 years ahead.">Launch the starship ▸</button></div>';
+      } else {
+        const phase = { flying: 'on the map', oberth: 'waiting at the solar oberth (' + sv.oberthTurns + ' commander Turn' + (sv.oberthTurns === 1 ? '' : 's') + ' left)', exited: 'EXITED the solar system (' + sv.exit + ') - frozen', lost: 'DECOMMISSIONED' }[sv.phase] || sv.phase;
+        h += '<div>Starship ' + phase + (sv.node && sv.phase !== 'exited' && sv.phase !== 'lost' ? ' at <a data-act="goto" data-node="' + sv.node + '">' + esc(sv.name) + '</a>' : '') + '</div>';
+        h += '<div class="small">Commander ' + nm(sv.commander) + ' · propulsion ' + nm(sv.propulsion) + ' · passengers ' + sv.passengers.map(nm).join(', ') + (sv.dishonored ? ' · <span class="bad">mutiny: dishonored</span>' : '') + '</div>';
+        if (sv.endYear != null) h += '<div class="small muted">The game ends when the Sunspot Cube moves beyond year ' + sv.endYear + ' (Exodus Seniority Disk). Exodus Anarchy lasts until the starship exits.</div>';
+        const cur = G.players[G.current];
+        if (sv.phase === 'flying' && sv.commander === G.current && !G.move && !G.pending && !G.gameOver && !(G.turn.movedCraft || []).includes('starship')) {
+          h += '<div class="ib-row"><button class="btn sm primary" data-ss="fly" data-tip="Net thrust 1, one burn, 3 Bonus Pivots, no Fuel; cannot land. A Hazard Roll can be skipped by paying 1 Isotope at a Bank.">Fly the starship ▸</button> ' +
+            '<button class="btn sm" data-ss="fly-ab"' + ((G.isobank.vaults[cur.idx] || 0) >= 1 ? '' : ' disabled') + ' data-tip="Afterburn: net thrust 2 for 1 Isotope of your isovault (it is expended, no cooling)">Fly with afterburn (1 Isotope) ▸</button></div>';
+        }
+      }
+      return h + '</div>';
+    },
+
+    /** The passenger choice of the launch (4D3b): the player picks one of their augmented Colonists at the isobank, or stays behind. */
+    passengers() {
+      const App = HF.app, G = App.G, pd = G.pending, p = G.players[pd.queue[0]];
+      const cards = [];
+      S.STACKS.forEach(k => { const st = p.stacks[k]; if (st) st.cards.forEach(c => { if (pd.stacks.includes(String(c.uid))) cards.push(c); }); });
+      UI.modal({
+        title: '🚀 Starship passenger: ' + esc(p.name), dismissable: false, wide: true,
+        body: '<p>' + UI.pname(p) + ' may send one augmented Colonist at the isobank on the desperation starship (turn order; at least one passenger is needed). Each augmentation on the Colonist scores 1 VP if the starship exits; the passenger with the most Isotopes in their isovault becomes the commander.</p>' +
+          '<div class="col-row">' + cards.map(c => '<button class="btn pick-card" data-u="' + c.uid + '">' + UI.cardThumb(c, { cls: 'col-thumb' }) + '<br>' + esc(HF.cards.stats(c).name) + ' <span class="muted small">(' + (c.aug || []).length + ' augmentations)</span></button>').join('') + '</div>' +
+          '<div class="btn-col"><button class="btn ghost" data-u="">Stay behind</button></div>',
+        onMount(root, close) { root.addEventListener('click', e => { const b = e.target.closest('button[data-u]'); if (b) { close(); App.act(g => HF.starship.resolvePassenger(g, b.dataset.u || null)); } }); }
+      });
     },
 
     /** The Isobank/Starship placard with the beads of every isovault. */
@@ -53,7 +102,7 @@
       let h = '<div class="ib-head"><b>' + (v.kind === 'bernal' ? 'Bernal isobank' : v.kind === 'factory' ? 'Factory isobank' : 'No isobank') + '</b> at ' + where +
         (v.kind === 'factory' && v.cube != null ? ' (' + UI.pname(G.players[v.cube]) + '’s Factory cube)' : '') +
         (banker ? ' · isobanker ' + UI.pname(banker) + ' ' + med(22) + (v.kind === 'bernal' ? ' <span class="small muted">4 VP</span>' : '') : '') +
-        ' · isototal <b>' + v.isototal + '</b> · exchange rate <b>' + v.rate + '</b> Aquas</div>' + Ib.board(G);
+        ' · isototal <b>' + v.isototal + '</b> · exchange rate <b>' + v.rate + '</b> Aquas</div>' + Ib.board(G) + Ib.starship(G);
       const cur = G.players[G.current];
       const idle = !G.move && !G.pending && !G.gameOver;
       if (idle) {
@@ -127,6 +176,14 @@
 
   // The buttons of the panel (in the Contracts tab or the dialog): one listener for both.
   document.addEventListener('click', e => {
+    const ss = e.target.closest && e.target.closest('[data-ss]');
+    if (ss && !ss.disabled) {
+      const dlg = ss.closest('.modal-wrap');
+      if (ss.dataset.ss === 'launch') HF.app.act(g => HF.starship.launch(g));
+      else HF.app.act(g => HF.movement.startStarship(g, ss.dataset.ss === 'fly-ab'));
+      if (dlg) { const x = dlg.querySelector('.modal-x'); if (x) x.click(); }
+      return;
+    }
     const b = e.target.closest && e.target.closest('[data-ib]');
     if (!b || b.disabled) return;
     const root = b.closest('.ib-panel') || document;

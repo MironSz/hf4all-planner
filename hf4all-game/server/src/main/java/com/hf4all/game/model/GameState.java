@@ -74,6 +74,8 @@ public final class GameState {
     public ContractsState contracts;
     /** Module 4 (4D): isotope monetization has happened and the isobank was founded; null before (and in every game without Modules 1, 2 and 4). */
     public IsobankState isobank;
+    /** Module 4 (4D3): the desperation starship, from its launch; null before. */
+    public StarshipState starship;
     /** Test hook of Module 4 (Part 1): contract ids whose destination counts as reached ({@code Contracts.destinationMet}); never part of the state JSON. */
     public transient java.util.Set<String> forcedDestinations;
     /** Sunspot event to show once (cleared by the client after display). */

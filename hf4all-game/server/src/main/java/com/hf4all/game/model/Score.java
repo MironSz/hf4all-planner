@@ -38,6 +38,11 @@ public final class Score {
     public Integer unfulfilled;
     /** Module 4 (4E2d): minus 3 (blue) or 6 (gold) for the default chit, if the player ends up holding it; 0 otherwise; null without Module 4. */
     public Integer defaultChit;
+    /** Module 4 (4E4): Project Exodus scoring - rank VP + medallions + augmentations (already in {@code total}); null when no starshot scores. */
+    public Integer exodus;
+    public Integer exodusRank;
+    public Integer exodusMedals;
+    public Integer exodusAug;
     public int tokens;
 
     public static final class StarScore {

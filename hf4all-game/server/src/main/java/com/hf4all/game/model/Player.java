@@ -94,6 +94,8 @@ public final class Player {
          */
         public Stack kalpana;
         public Stack stanford;
+        /** Module 4 (4D3): the desperation starship's Stack (the commander's), key "starship"; it is not one of the playmat's stack slots ({@code StateOps.STACKS}). Null otherwise. */
+        public Stack starship;
         /**
          * Module 1 (1B6): the Mobile Factory cubes that are not the Factory of a Claim (in space, or next to a Claim
          * disk), as stacks with no cards under the keys {@code "mf:<uid>"}. Null when there are none (a core game).
@@ -114,6 +116,7 @@ public final class Player {
                 case "freighter" -> freighter;
                 case "kalpana" -> kalpana;
                 case "stanford" -> stanford;
+                case "starship" -> starship;
                 default -> throw new IllegalArgumentException("No stack " + key);
             };
         }
@@ -141,6 +144,7 @@ public final class Player {
                 case "freighter" -> freighter = s;
                 case "kalpana" -> kalpana = s;
                 case "stanford" -> stanford = s;
+                case "starship" -> starship = s;
                 default -> throw new IllegalArgumentException("No stack " + key);
             }
         }

@@ -43,6 +43,7 @@ public final class Events {
         BernalStack.forfeitUnused(g, p); // 2B2d: Fuel of a Bernal that did not move this Turn
         Elevators.destroyUnsupported(g); // 1B9f: at the end of a Turn
         Dice.log(g, p.name + " ends the turn.", null, "system");
+        Starship.turnEnded(g, p); // 4D3g: the Turns at the solar oberth
         Integer next = StateOps.nextPlayer(g);
         g.rolls = new ArrayList<>();
         if (next != null) StateOps.beginTurn(g, next);
@@ -51,6 +52,13 @@ public final class Events {
 
     /** D2: advance the Sunspot Cube; events, seniority, end of game. */
     static void endYear(GameState g) {
+        if (Starship.endsNow(g)) { // 4D3c: the Sunspot Cube would move beyond the Exodus Seniority Disk
+            Dice.log(g, "The Sunspot Cube reaches the Exodus Seniority Disk: the last Seniority Disk is gone.", null, "system");
+            g.seniority = 0;
+            if (g.assembly != null) { Politics.seniorityThreshold(g); return; }
+            finish(g);
+            return;
+        }
         int from = g.cyclePos;
         int to = (from + 1) % 12;
         String oldSeason = rules().seasonAt(from);
@@ -58,14 +66,14 @@ public final class Events {
         String newSeason = rules().seasonAt(to);
         Dice.log(g, "The Sunspot Cube advances to space " + (to + 1) + " (season " + newSeason + ").", null, "system");
         if (!oldSeason.equals(newSeason)) {
-            if (g.anarchy && !newSeason.equals("blue")) {
+            if (g.anarchy && !newSeason.equals("blue") && !Starship.flying(g)) { // Exodus Anarchy lasts until the starship exits (4D3e)
                 g.anarchy = false;
                 Dice.log(g, "Anarchy ends: faction privileges are restored.", null, "system");
             }
             if (g.war != null) War.end(g); // the Sunspot Cube leaves the season: the War is over (like Anarchy)
             if (oldSeason.equals("yellow")) kreutzMelts(g);
         }
-        if (to == 0) {
+        if (to == 0 && !(g.starship != null && g.starship.endYear != null)) { // the Exodus Seniority Disk replaces the track (4D3c)
             g.seniority--;
             Dice.log(g, "Seniority threshold crossed: " + g.seniority + " Seniority Disk" + (g.seniority == 1 ? "" : "s") + " left.", null, "system");
             if (g.assembly != null) { Politics.seniorityThreshold(g); return; } // Module 0 (O6): legacy, final vote, baton pass - the year continues via continueYear
@@ -413,10 +421,19 @@ public final class Events {
         if (Futures.enabled(g)) b.futures = futures;
         b.total = b.tokens + b.stock + b.colonyBonus + b.glory + b.heroism + abilityVp + hydration + politics + futures;
         Contracts.score(g, pi, b); // Module 4 (4E2): contract VP, the debt of an unfulfilled contract, the default chit
+        int[] ex = Starship.score(g, pi); // Module 4 (4E4): Project Exodus
+        if (ex != null) {
+            b.exodusRank = ex[0];
+            b.exodusMedals = ex[1];
+            b.exodusAug = ex[2];
+            b.exodus = ex[0] + ex[1] + ex[2];
+            b.total += b.exodus;
+        }
         return b;
     }
 
     static void finish(GameState g) {
+        Starship.mutiny(g); // 4D3h: the starship that never exited
         List<Score> scores = new ArrayList<>();
         for (int i = 0; i < g.players.size(); i++) {
             Score s = score(g, i);

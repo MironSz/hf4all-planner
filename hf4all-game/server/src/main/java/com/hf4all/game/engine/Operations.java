@@ -676,8 +676,8 @@ public final class Operations {
 
     /**
      * The yield of a refuel: {@code per} FTs x the refuels done together (additive, see above); then, with the augmentations (Module 4, 4C3), the engine chit's +1 isotope /
-     * +2 Aquas, applied after every other modification (4A7h); and with Module 4 (4A8) the doubling Abilities and privileges are capped: 9 FTs of water or 3 isotope
-     * FTs for the whole Operation (the cap of the examples of 4A8 and 4A7h; the Miner's extra refuel is no doubling).
+     * +2 Aquas, applied after every other modification (4A7h); and with Module 4 (4A8) the doubling Abilities and privileges are capped: 14 FTs of water or 4 isotope
+     * FTs for the whole Operation (the rule sentence of 4A8, as the user ruled; the Miner's extra refuel is no doubling).
      */
     private static void setYield(GameState g, Player p, RefuelOpt o, int per, List<String> mods, String node, boolean iso) {
         int refuels = refuelCount(mods);
@@ -694,7 +694,7 @@ public final class Operations {
         if (refuels > 1) o.refuels = refuels;
     }
 
-    /** "; engine +2 Aquas; capped at 9 (4A8)" for the end of a label. */
+    /** "; engine +2 Aquas; capped at 14 (4A8)" for the end of a label. */
     private static String yieldNote(RefuelOpt o, boolean iso) {
         return (o.bonus != null ? "; engine +" + o.bonus + (iso ? " isotope" : " Aquas") : "") + (Boolean.TRUE.equals(o.capped) ? "; capped at " + (iso ? Augmentations.ISOTOPE_CAP : Augmentations.WATER_CAP) + " (4A8)" : "");
     }

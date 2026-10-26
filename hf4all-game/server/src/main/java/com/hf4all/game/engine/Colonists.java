@@ -194,7 +194,7 @@ public final class Colonists {
     public static void refill(GameState g, Player p) {
         if (!StateOps.hasModule(g, "m2") || g.colonists == null) return;
         int guard = 0;
-        while (count(p) < limit(g, p) && guard++ < 40) {
+        while (count(p) + Starship.aboard(g, p) < limit(g, p) && guard++ < 40) { // a Colonist aboard the starship still counts (4D3)
             Ex r = exomigrateFrom(g, p, null);
             if (r != Ex.DONE) break;
             if (g.pending != null && g.pending.type.startsWith("colonist")) break; // the player keeps one of several Robots first (4A6i)

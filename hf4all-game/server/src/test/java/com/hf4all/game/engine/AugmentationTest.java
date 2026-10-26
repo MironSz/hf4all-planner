@@ -335,8 +335,9 @@ class AugmentationTest {
         var engine = Operations.refuelOptions(g).stream().filter(o -> o.kind.equals("factory") && o.grade == null && site.equals(o.node)).findFirst().orElseThrow();
         assertEquals(9, engine.fts, "+2 Aquas after all modifications (4C3); 7 + 2 = 9");
         assertEquals(2, engine.bonus);
-        // with Scavenging-like doubling: the cap of 4A8 (9 water)
-        assertEquals(9, Augmentations.WATER_CAP);
+        // with Scavenging-like doubling: the cap of 4A8 (14 water)
+        assertEquals(14, Augmentations.WATER_CAP);
+        assertEquals(4, Augmentations.ISOTOPE_CAP);
         // goo b: C-type ET production at the Factory
         c.aug = new ArrayList<>(List.of("goo:b"));
         String found = null;
@@ -468,7 +469,7 @@ class AugmentationTest {
         p.stacks.out1 = out;
         java.util.function.Supplier<com.hf4all.game.engine.Operations.RefuelOpt> iso = () -> Operations.refuelOptions(g).stream().filter(o -> "isotope".equals(o.grade) && site.equals(o.node)).findFirst().orElseThrow();
         assertEquals(2, iso.get().fts, "1 isotope + the engine chit's 1");
-        for (String f : List.of("M1W157", "M1W159")) { // two Futures that double isotope refuel: 3 refuels
+        for (String f : List.of("M1W157", "M1W159", "M1W160")) { // three Futures that double isotope refuel: 4 refuels
             Player.Star star = new Player.Star();
             star.future = Futures.def(f).name();
             star.card = f;
@@ -477,7 +478,7 @@ class AugmentationTest {
             p.stars.add(star);
         }
         var o = iso.get();
-        assertEquals(3, o.fts, "3 refuels + the engine chit = 4, capped at 3 isotopes (4A8)");
+        assertEquals(4, o.fts, "4 refuels + the engine chit = 5, capped at 4 isotopes (4A8)");
         assertEquals(Boolean.TRUE, o.capped);
     }
 

@@ -17,7 +17,7 @@
   'use strict';
 
   const STACKS = ['leo', 'rocket', 'out1', 'out2', 'freighter', 'kalpana', 'stanford'];
-  const STACK_NAME = { leo: 'LEO', rocket: 'Rocket', out1: 'Outpost 1', out2: 'Outpost 2', freighter: 'Freighter', kalpana: 'Kalpana Bernal', stanford: 'Stanford Bernal' };
+  const STACK_NAME = { leo: 'LEO', rocket: 'Rocket', out1: 'Outpost 1', out2: 'Outpost 2', freighter: 'Freighter', kalpana: 'Kalpana Bernal', stanford: 'Stanford Bernal', starship: 'Starship' };
   /** Module 2 (2B): the two Bernal Figures; a Bernal Stack has a Fuel Strip like the Rocket (dirt Fuel only). */
   const BERNALS = ['kalpana', 'stanford'];
 

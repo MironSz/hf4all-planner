@@ -31,8 +31,8 @@ public final class Augmentations {
 
     public static final List<String> SHAPES = List.of("goo", "wardens", "lifesupport", "jars", "batteries", "engine");
     public static final String PARENTHOOD = "lifesupport:b", DELEGATE_MOVE = "lifesupport:f";
-    /** Water FTs and Isotopes of one refuel Operation with doubling Abilities are capped (4A8, 4A7h examples). */
-    public static final int WATER_CAP = 9, ISOTOPE_CAP = 3;
+    /** Abilities and privileges that double refueling are capped at 14 FTs of Aqua or 4 FTs of Isotopes (4A8; the user's ruling: the rule sentence, not the 9 / 3 of the examples). */
+    public static final int WATER_CAP = 14, ISOTOPE_CAP = 4;
 
     /** Do the augmentations exist in this game: Module 4 with Modules 1 and 2 (the blue-font rules)? */
     public static boolean on(GameState g) { return StateOps.hasModule(g, "m4") && StateOps.hasModule(g, "m1") && StateOps.hasModule(g, "m2"); }

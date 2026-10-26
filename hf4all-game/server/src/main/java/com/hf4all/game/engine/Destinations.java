@@ -104,6 +104,7 @@ public final class Destinations {
 
     /** The Stack is at the Space of the isobank (4D2, Module 4's Exodus destinations "isobank"). */
     private static boolean atIsobank(Ctx c) {
+        if (Starship.onMap(c.g())) return c.g().starship.node != null && c.g().starship.node.equals(c.node()); // 4D3: while the starship is on the map the destination "isobank" is the starship
         return c.g().isobank != null && c.g().isobank.node != null && c.g().isobank.node.equals(c.node());
     }
 

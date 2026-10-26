@@ -320,6 +320,7 @@ class IsobankTest {
         BernalStack.checkDirtsides(g);
         assertFalse(BernalStack.isAnchored(s));
         assertNull(g.isobank.kind, "no isobank until a new one is founded (4D2h)");
+        assertTrue(p.hand.contains("M2B170"), "the isobank Bernal card was Decommissioned (4D2h)");
         assertEquals(0, g.isobank.banker, "the isobanker keeps the role");
     }
 

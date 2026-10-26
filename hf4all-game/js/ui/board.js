@@ -495,7 +495,14 @@
       }
       // Module 4 (4D2a): the starship chit lies under the Factory cube or the Bernal that is the isobank.
       const ib = V0.isobank;
-      if (ib && ib.node && MAP.node(ib.node)) {
+      const ss = V0.starship;
+      const shipOn = ss && ss.launched && (ss.phase === 'flying' || ss.phase === 'oberth') && ss.node && MAP.node(ss.node); // Module 4 (4D3): the chit flies away from the isobank
+      if (shipOn) {
+        const n = MAP.node(ss.node);
+        const ssrc2 = GX.src('m4-starship.png');
+        el += '<g class="isobank-chit starship-fig" data-tip="' + esc('The STARSHIP: commander ' + (ss.commander != null ? G.players[ss.commander].name : '?') + ', ' + ss.passengers.length + ' passenger' + (ss.passengers.length === 1 ? '' : 's') + ' - ' + (ss.phase === 'oberth' ? 'waiting at the solar oberth' : 'net thrust 1 (2 with afterburn), no landing')) + '">' +
+          '<circle cx="' + n.px.toFixed(1) + '" cy="' + n.py.toFixed(1) + '" r="58" class="ib-ring ss-ring"/>' + (ssrc2 ? img(ssrc2, n.px + 40, n.py - 44, 74, 74) : '<text x="' + (n.px + 30) + '" y="' + (n.py - 30) + '" class="claim-lbl">🚀</text>') + '</g>';
+      } else if (ib && ib.node && MAP.node(ib.node) && !(ss && ss.launched)) {
         const n = MAP.node(ib.node);
         const ssrc = GX.src('m4-starship.png');
         el += '<g class="isobank-chit" data-tip="' + esc('The isobank (starship chit): ' + (ib.kind === 'bernal' ? 'Bernal of ' + G.players[ib.banker].name : 'Factory cube of ' + (ib.cube != null ? G.players[ib.cube].name : '?')) + ' - ' + ib.vaults.reduce((a, b) => a + b, 0) + ' Isotopes in the isovaults') + '">' +

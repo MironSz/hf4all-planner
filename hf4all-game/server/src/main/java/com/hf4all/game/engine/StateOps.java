@@ -24,7 +24,7 @@ public final class StateOps {
 
     /** The playmat's stacks; "freighter" is the Module 1 Freighter Stack (1B), null unless the player has one. */
     public static final List<String> STACKS = List.of("leo", "rocket", "out1", "out2", FreighterStack.KEY, BernalStack.KALPANA, BernalStack.STANFORD);
-    public static final Map<String, String> STACK_NAME = Map.of("leo", "LEO", "rocket", "Rocket", "out1", "Outpost 1", "out2", "Outpost 2", FreighterStack.KEY, "Freighter", BernalStack.KALPANA, "Kalpana Bernal", BernalStack.STANFORD, "Stanford Bernal");
+    public static final Map<String, String> STACK_NAME = Map.of("leo", "LEO", "rocket", "Rocket", "out1", "Outpost 1", "out2", "Outpost 2", FreighterStack.KEY, "Freighter", BernalStack.KALPANA, "Kalpana Bernal", BernalStack.STANFORD, "Stanford Bernal", "starship", "Starship");
 
     static GameData data() { return GameData.get(); }
     static GameMap map() { return GameData.get().map; }
@@ -353,6 +353,7 @@ public final class StateOps {
                 p.stacks.set(k, null);
             }
         }
+        Starship.afterCleanup(g, p);   // 4D3i: no passenger or no TW thruster left - the starship is decommissioned
         FreighterStack.dissolve(g, p); // 1B2: no Freighter card, no Freighter Stack
         BernalStack.dissolve(g, p);    // 2B1: no Bernal card, no Bernal Stack
         MobileFactory.afterCleanup(g, p); // 1B7a: a decommissioned promoted Freighter

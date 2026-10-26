@@ -302,6 +302,7 @@
       if (G.pending.type === 'contractSwap') UI.isobank.swap();
       if (G.pending.type === 'contractDiscard') UI.isobank.discard();
       if (G.pending.type === 'contractWarden') UI.isobank.warden();
+      if (G.pending.type === 'starshipPassenger') UI.isobank.passengers();
     },
 
     async undo() {
@@ -423,11 +424,12 @@
       };
       const pct = v => (m.fuelAvail ? Math.min(100, Math.ceil(v - 1e-9) / m.fuelAvail * 100) : 0).toFixed(1) + '%';
       const cube = /^mf:/.test(m.craft || ''); // a Mobile Factory (Module 1, 1B6) moves like the Freighter
-      const fr = m.craft === 'freighter' || cube; // the Freighter Stack (Module 1, 1B4): no Fuel Strip, no weight class
+      const star = m.craft === 'starship'; // the Module 4 desperation starship: no Fuel Strip either (4D3d)
+      const fr = m.craft === 'freighter' || cube || star; // the Freighter Stack (Module 1, 1B4): no Fuel Strip, no weight class
       hud.className = 'hud';
       hud.style.setProperty('--pc', S.color(p));
       hud.innerHTML =
-        '<div class="hud-top"><div class="hud-title">' + UI.dot(p) + (cube ? ' Moving a Mobile Factory <b>' + esc(m.name) + '</b>' : S.isBernal(m.craft) ? ' Moving the ' + S.STACK_NAME[m.craft] + ' with <b>' + esc(m.name) + '</b>' : fr ? ' Moving the Freighter Stack <b>' + esc(m.name) + '</b>' : ' Moving with <b>' + esc(m.name) + '</b>') + (m.afterburn ? ' <span class="tag">afterburn' + (m.afterburnGain ? ' +' + m.afterburnGain : '') + '</span>' : '') + (alive ? '' : ' <span class="tag bad">coasting</span>') +
+        '<div class="hud-top"><div class="hud-title">' + UI.dot(p) + (star ? ' Flying the <b>starship</b>' : cube ? ' Moving a Mobile Factory <b>' + esc(m.name) + '</b>' : S.isBernal(m.craft) ? ' Moving the ' + S.STACK_NAME[m.craft] + ' with <b>' + esc(m.name) + '</b>' : fr ? ' Moving the Freighter Stack <b>' + esc(m.name) + '</b>' : ' Moving with <b>' + esc(m.name) + '</b>') + (m.afterburn ? ' <span class="tag">afterburn' + (m.afterburnGain ? ' +' + m.afterburnGain : '') + '</span>' : '') + (alive ? '' : ' <span class="tag bad">coasting</span>') +
         ' · at <b>' + esc(MAP.name(m.node)) + '</b> <span class="muted small">step ' + (m.path.length - 1) + '</span></div>' +
         '<div class="hud-btns">' +
         '<button class="btn sm" data-h="undo" ' + (App.canUndo ? '' : 'disabled') + ' data-tip="Step back (Backspace)">↶ Step back</button>' +
@@ -451,7 +453,7 @@
       if (!o.legal) return '<span class="bad">✕ ' + esc(MAP.name(id)) + ': ' + esc(o.reason) + '</span>';
       const n = o.next;
       return '<b>→ ' + esc(MAP.name(id)) + '</b>: ' + (o.burns ? HF.plural(o.burns, 'burn') : 'no burn') + (o.bonusUsed ? ' + ' + o.bonusUsed + ' bonus' : '') +
-        (o.pivotUsed ? ' (bonus pivot)' : '') + ' · then burns <b>' + n.burnsUsed + '/' + m.burnLimit + '</b>' + (m.craft === 'freighter' || /^mf:/.test(m.craft || '') ? '' : ', fuel <b>' + HF.fmtNum(n.spent) + '/' + m.fuelAvail + '</b>') +
+        (o.pivotUsed ? ' (bonus pivot)' : '') + ' · then burns <b>' + n.burnsUsed + '/' + m.burnLimit + '</b>' + (m.craft === 'freighter' || m.craft === 'starship' || /^mf:/.test(m.craft || '') ? '' : ', fuel <b>' + HF.fmtNum(n.spent) + '/' + m.fuelAvail + '</b>') +
         (o.cantStop ? ' · <span class="warn">cannot stop there</span>' : '') + (o.flags.length ? '<div class="small muted">' + esc(o.flags.join(' · ')) + '</div>' : '');
     },
 

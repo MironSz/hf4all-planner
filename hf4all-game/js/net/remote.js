@@ -101,7 +101,7 @@
     prospectTarget: (optIndex, siteId) => ((V().prospectTargets || [])[optIndex] || {})[siteId] || { mod: 0, water: HF.map.node(siteId).water, luna: false }
   });
 
-  HF.movement = Object.assign(cmds('movement', ['start', 'step', 'end', 'cancel', 'saveEngine', 'deleteEngine', 'startEngine', 'startFreighter', 'startMobile']), {
+  HF.movement = Object.assign(cmds('movement', ['start', 'step', 'end', 'cancel', 'saveEngine', 'deleteEngine', 'startEngine', 'startFreighter', 'startMobile', 'startStarship']), {
     /**
      * Module 1 (1B6): the current player's small cubes that are Mobile Factories - { key, node, onClaim, colony, moved, ok, why } -
      * ("mfc:<site>" for a Factory cube on its Claim, "mf:<id>" for one off a Claim); empty until the Freighter is promoted.
@@ -140,6 +140,9 @@
   /** Futures (Module 1, 1D): the Purple-Side Future cards of the current player with their requirement lines (view.futures); null without Futures. */
   /** Module 4 (4D): isotope monetization - deposits, withdrawals and the exchange at the isobank; view.isobank has the state. */
   HF.isobank = Object.assign(cmds('isobank', ['deposit', 'withdraw', 'exchange', 'rival']), { view: () => V().isobank || null });
+
+  /** Module 4 (4D3): the desperation starship - launch and the passenger choice; view.starship has the requirements, the phase and the crew. */
+  HF.starship = Object.assign(cmds('starship', ['launch', 'resolvePassenger']), { view: () => V().starship || null });
 
   HF.futures = Object.assign(cmds('futures', ['resolveGrant']), {
     view: () => V().futures || null,

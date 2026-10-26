@@ -9,6 +9,7 @@ import com.hf4all.game.engine.BernalStack;
 import com.hf4all.game.engine.Colonists;
 import com.hf4all.game.engine.Contracts;
 import com.hf4all.game.engine.Isobank;
+import com.hf4all.game.engine.Starship;
 import com.hf4all.game.engine.Elevators;
 import com.hf4all.game.engine.Events;
 import com.hf4all.game.engine.Futures;
@@ -86,6 +87,7 @@ public final class Rpc {
             c.finao = Args.truthy(j.get("finao"));
             c.permission = Args.truthy(j.get("permission"));
             c.hijack = Args.truthy(j.get("hijack"));
+            if (j.has("payer") && !j.get("payer").isJsonNull()) c.payer = j.get("payer").getAsInt();
         }
         return c;
     }
@@ -281,6 +283,9 @@ public final class Rpc {
         cmd("isobank.deposit", (g, a) -> { Isobank.deposit(g, a.str(0), a.integer(1, 0)); return null; });
         cmd("isobank.withdraw", (g, a) -> { Isobank.withdraw(g, a.str(0), a.integer(1, 0)); return null; });
         cmd("isobank.exchange", (g, a) -> { Isobank.exchange(g, a.str(0)); return null; });
+        cmd("starship.launch", (g, a) -> { Starship.launch(g); return null; });
+        cmd("starship.resolvePassenger", (g, a) -> { Starship.resolvePassenger(g, a.str(0)); return null; });
+        cmd("movement.startStarship", (g, a) -> { Starship.start(g, a.bool(0)); return null; });
         cmd("isobank.rival", (g, a) -> { Isobank.rival(g, a.str(0)); return null; });
         cmd("contracts.resolveSwap", (g, a) -> { Contracts.resolveSwap(g, a.bool(0)); return null; });
         cmd("contracts.resolveDiscard", (g, a) -> { Contracts.resolveDiscard(g, a.str(0)); return null; });

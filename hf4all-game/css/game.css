@@ -1178,3 +1178,11 @@ body.gfx i.iso { background: url("../assets/gfx/isotope-bead.png") center / 118%
 .ib-row { margin: 4px 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .ib-n, .ib-w { width: 56px; }
 .ib-ring { fill: none; stroke: #ffd34d; stroke-width: 6; stroke-dasharray: 10 6; }
+
+/* Module 4 (4D3): the desperation starship */
+.ss-sec { margin: 10px 0; padding: 8px 10px; border: 1px solid var(--line, #3a4560); border-radius: 8px; background: rgba(255, 211, 77, 0.05); }
+.ss-img { height: 26px; vertical-align: middle; }
+.ss-reqs { list-style: none; margin: 6px 0; padding: 0; font-size: 13px; }
+.ss-reqs li.ok { color: #7fd48a; }
+.ss-reqs li.no { color: #e08a7a; }
+.ss-ring { stroke: #7fd6ff; }

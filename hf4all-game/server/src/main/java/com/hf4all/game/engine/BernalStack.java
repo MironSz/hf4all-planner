@@ -447,6 +447,7 @@ public final class BernalStack {
         Stack s = p.stacks.get(key);
         boolean home = isHomeOrbit(s.node);
         List<Dirtside> ds = dirtsidesOf(g, p.idx, key);
+        boolean isobankBernal = Isobank.isIsobankBernal(g, p, key);
         Isobank.onUnanchored(g, p, key, ds); // 4D2h: the isobank moves to a Dirtside
         s.anchored = null;
         if (home) { // 2B6d: the Bank returns to LEO, with the Crew
@@ -471,6 +472,15 @@ public final class BernalStack {
         Dice.log(g, p.name + " unanchors the " + figureName(key) + " Bernal at " + map().name(s.node) + why + ": " + dome + (dirtTanks > 0 ? "; " + Fmt.plural(dirtTanks, "tank") + " of dirt Fuel (G1c)" : "") +
                 (home ? "; the Home benefits end and the Bank returns to LEO (2B6d)" : "") + ".", p.idx, null);
         Colonists.afterUnanchor(g, p, key, discard);
+        if (isobankBernal) { // 4D2h: an isobank Bernal that is unanchored (involuntarily) is Decommissioned
+            Stack bs = p.stacks.get(key);
+            int bi = bs == null ? -1 : indexOfCard(bs.cards);
+            if (bi >= 0) {
+                Dice.log(g, p.name + "'s isobank Bernal " + Cards.stats(bs.cards.get(bi)).name + " is Decommissioned (4D2h).", p.idx, "bad");
+                Actions.decommission(g, p.idx, key, bi, Actions.Decom.of(true, false, "isobank unanchored"));
+                StateOps.cleanupStacks(g, p);
+            }
+        }
     }
 
     /**

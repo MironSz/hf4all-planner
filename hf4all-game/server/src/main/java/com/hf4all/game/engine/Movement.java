@@ -61,6 +61,9 @@ public final class Movement {
     /** Is the move {@code m} (null = the Rocket's) a Freighter Stack's? */
     static boolean isFreighter(MoveState m) { return m != null && FreighterStack.KEY.equals(m.craft); }
 
+    /** Is the move {@code m} the Module 4 desperation starship's (4D3)? */
+    static boolean isStarship(MoveState m) { return m != null && Starship.KEY.equals(m.craft); }
+
     /** Is the move {@code m} a Mobile Factory cube's (Module 1, 1B6)? */
     static boolean isMobile(MoveState m) { return m != null && MobileFactory.isEntryKey(m.craft); }
 
@@ -619,6 +622,7 @@ public final class Movement {
     public static boolean thrusterAlive(GameState g) {
         Stack r = craftStack(me(g), g.move);
         if (r == null) return false;
+        if (isStarship(g.move)) return true; // the starship's Operational TW thruster is the one on the Bernal (4D3a); once launched it flies
         if (isMobile(g.move)) return MobileFactory.cardOperational(g, me(g)); // a Mobile Factory is as alive as the promoted card (1B6)
         // A Freighter Stack "fires" its Freighter card (1B4): alive while the card is in the stack and Operational.
         int i = isFreighter(g.move) ? FreighterStack.indexOfCard(r.cards) : thrusterIndex(r, g.move.thrusterUid);
@@ -629,6 +633,7 @@ public final class Movement {
     static boolean twActivated(GameState g, MoveState m) {
         Stack r = craftStack(me(g), m);
         if (r == null) return false;
+        if (isStarship(m)) return true; // the starship is a TW craft (1C3b)
         int i = thrusterIndex(r, m.thrusterUid);
         return i >= 0 && Isotope.isGw(r.cards.get(i)) && Promotion.isPromoted(r.cards.get(i));
     }
@@ -869,6 +874,7 @@ public final class Movement {
         boolean alive = !Boolean.FALSE.equals(m.thrusterAlive);
 
         if (m.landed) return o.no("movement ended with the landing");
+        if (isStarship(m) && (B.t.equals("site") || B.land > 0)) return o.no("a starship never lands (4D3d)");
         if (m.path.size() > 1 && MoveRules.isUTurn(m.prevFirst, route.first)) return o.no("no U-turn (H4e)");
         if (!MoveRules.venusOpen(B.planner, sea)) return o.no("Venus flyby only in season blue (H8c)");
         // A Rocket with an activated TW thruster may enter and exit Synodic Comets in any season (1C3b).
@@ -1191,6 +1197,8 @@ public final class Movement {
         public boolean tophat;
         public boolean permission;
         public boolean hijack;
+        /** The starship (4D3f): instead of a Hazard Roll, a player pays 1 Isotope at their Bank (the player index; null = the roller). */
+        public Integer payer;
     }
 
     public static void step(GameState g, String to, StepChoices choices) {
@@ -1263,6 +1271,8 @@ public final class Movement {
             if (choices.tophat && Boolean.TRUE.equals(opt.tophat)) { // the trillionaire pays for it (4B2e)
                 g.turn.tophat = true;
                 Dice.log(g, p.name + "'s tophat contract pays for the Hazard: no roll, no FINAO.", p.idx, "good");
+            } else if (isStarship(m)) {
+                if (Starship.hazard(g, choices.payer != null, choices.payer, opt.hazard.equals("aero") ? "aerobrake" : "crash hazard")) { abort(g); return; }
             } else if (Actions.hazardRoll(g, p.idx, ck, choices.finao, opt.hazard.equals("aero") ? "aerobrake" : "crash hazard").lost()) { abort(g); return; }
         }
         // Radiation belt (H10).
@@ -1300,6 +1310,7 @@ public final class Movement {
             StateOps.cleanupStacks(g, p);
             if (p.stacks.get(ck) == null) { abort(g); return; }
         }
+        if (isStarship(m) && Starship.checkExit(g)) return;
         if (!thrusterAlive(g)) Dice.log(g, "The activated thruster is no longer Operational: coasting only (H2b).");
         if (Boolean.TRUE.equals(opt.endsMove)) {
             markLanding(g, p, ck, to);
@@ -1346,7 +1357,9 @@ public final class Movement {
             // 1B6c: landing on a free own Claim establishes a Factory; a cube that never left its Claim is still its Factory.
             for (String k : MobileFactory.finishMove(g, p, craftKey(m))) StateOps.markMoved(g, k);
         }
-        if (isMobile(m)) {
+        if (isStarship(m)) {
+            Dice.log(g, p.name + " ends the starship's movement at " + map().name(m.node) + ": " + m.burnsUsed + " burn" + (m.burnsUsed == 1 ? "" : "s") + ".");
+        } else if (isMobile(m)) {
             Dice.log(g, p.name + " ends the Mobile Factory's movement at " + map().name(m.node) + ": " + m.burnsUsed + " burn" + (m.burnsUsed == 1 ? "" : "s") + ".");
         } else if (isFreighter(m)) {
             Dice.log(g, p.name + " ends the Freighter Stack's movement at " + map().name(m.node) + ": " + m.burnsUsed + " burn" + (m.burnsUsed == 1 ? "" : "s") + ".");
