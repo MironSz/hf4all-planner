@@ -120,7 +120,7 @@ politics.cubesInUse	[playerIdx]	Query: cubes in use out of 7 (also view.politics
 contracts.discardTop	[deck]	Free action (4B3d): Proposal Review - move the top card of a contract deck to the bottom, once, in the auction step of a Fundraise.
 contracts.startAuction	[deck]	Free action (4B3f): start the contract auction for the top card of a contract deck (view.contracts.step lists the decks you may choose). Solitaire: no bidding, the contract is yours with a flat 6 years.
 contracts.resolveAuction	[bids{playerIdx: years}, tieWinner?]	Resolve the pending contract auction in ONE command (hot-seat way: send it WITHOUT a seat - refused with 403 when a seat is given): bids {playerIdx: years} at most the opening bid, the LOWEST bid wins; tieWinner breaks a tie. API clients can instead bid seat by seat with contracts.bid / contracts.pass.
-contracts.bid	[years]	Contract auction played seat by seat (API play): the initiator opens at the starting bid automatically; each bidder in turn lowers (fewer years, 0 at least), matches the lowest bid or holds - the LOWEST bid wins (4B3f). Limits in view.pending.auction.minBid..maxBid.
+contracts.bid	[years]	Contract auction played seat by seat (API play): the initiator opens first (its own bid, at most the starting bid); then each bidder in turn lowers (fewer years, 0 at least), matches the lowest bid or holds - the LOWEST bid wins (4B3f). Limits in view.pending.auction.minBid..maxBid.
 contracts.pass	[]	Contract auction played seat by seat: the player whose turn it is drops out.
 contracts.chooseWinner	[playerIdx]	Contract auction played seat by seat: the initiator breaks a tie among view.pending.auction.tied.
 contracts.abandon	[]	Free action: give up the contract auction of this Fundraise.

@@ -82,8 +82,9 @@ public final class Pendings {
                     cmd = pre + "bid";
                     args = con ? "[years]: lower the lowest bid (" + lim[0] + " .. " + (lim[1] - 1) + "), or match / hold it (" + lim[1] + "); the lowest bid wins (4B3f)"
                             : "[aquas]: " + (av.high < 0 ? "open the auction (" + lim[0] + " .. " + lim[1] + ")" : "raise (" + (av.high + 1) + " .. " + lim[1] + ") or match / hold the high bid (" + av.high + ")");
-                    if (lim[1] >= lim[0]) o.add(a(con ? lim[1] : lim[0]));
-                    if (con && lim[1] > 0) extra.add(new Choice(cmd, a(lim[1] - 1)));
+                    // Every legal bid (a contract: from holding the lowest bid down to 0; research: from the minimum up to the bidder's funds).
+                    if (con) for (int b = lim[1]; b >= lim[0]; b--) o.add(a(b));
+                    else for (int b = lim[0]; b <= lim[1]; b++) o.add(a(b));
                     boolean opening = !con && av.high < 0;
                     if (!opening) extra.add(new Choice(pre + "pass", a()));
                     if (o.isEmpty() && !opening) { cmd = pre + "pass"; args = "[]: drop out of the auction"; o.add(a()); extra.clear(); }
