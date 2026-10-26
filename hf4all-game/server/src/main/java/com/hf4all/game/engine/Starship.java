@@ -9,6 +9,7 @@ import com.hf4all.game.model.Pending;
 import com.hf4all.game.model.Player;
 import com.hf4all.game.model.Stack;
 import com.hf4all.game.model.StarshipState;
+import com.hf4all.game.util.Fmt;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -280,6 +281,46 @@ public final class Starship {
         g.diceLocked = false;
     }
 
+    /**
+     * Cargo transfer into the starship once it is underway (4D3d), a free action: from a stack of the current player Colocated with the starship, Isotopes
+     * ({@code isoFts}) go to the giver's isovault (and so into the isototal), and an augmented Colonist ({@code cardIdx}, an index into that stack) joins the
+     * passengers - at most one Colonist per player. Nothing else can be loaded.
+     */
+    public static void load(GameState g, String from, Integer cardIdx, int isoFts) {
+        Actions.requireFree(g);
+        check(onMap(g), "No starship is on the map (4D3d).");
+        StarshipState st = g.starship;
+        Player p = g.players.get(g.current);
+        check(StateOps.STACKS.contains(from) && p.stacks.get(from) != null, "No such stack.");
+        Stack src = p.stacks.get(from);
+        check(st.node.equals(StateOps.stackNode(p, from)), "The stack must be Colocated with the starship for cargo transfer (4D3d).");
+        check(cardIdx != null || isoFts > 0, "Nothing selected to load.");
+        check(isoFts >= 0 && isoFts <= StateOps.stackIsoFts(p, from), "Not enough Isotopes in that stack.");
+        Stack ship = st.commander == null ? null : g.players.get(st.commander).stacks.starship;
+        check(ship != null, "The starship has no Stack.");
+        CardInst colonist = null;
+        if (cardIdx != null) {
+            check(cardIdx >= 0 && cardIdx < src.cards.size(), "No such card.");
+            colonist = src.cards.get(cardIdx);
+            check(Colonists.isColonist(colonist) && Augmentations.augmented(colonist), "Only an augmented Colonist can be loaded onto the starship (4D3d).");
+            check(!st.passengers.contains(p.idx), "Each player may have only one Colonist aboard (4D3b).");
+        }
+        if (isoFts > 0) {
+            StateOps.addIsoFts(p, from, -isoFts);
+            g.isobank.vaults[p.idx] += isoFts;
+            Dice.log(g, p.name + " loads " + Fmt.plural(isoFts, "Isotope") + " onto the starship: they go to their isovault (isototal " + Isobank.isototal(g) + ", 4D3d).", p.idx, "good");
+        }
+        if (colonist != null) {
+            src.cards.remove(colonist);
+            ship.cards.add(colonist);
+            st.passengers.add(p.idx);
+            st.uids.add(colonist.uid);
+            Dice.log(g, p.name + " loads the augmented Colonist " + Cards.stats(colonist).name + " onto the starship (4D3d).", p.idx, "good");
+        }
+        StateOps.syncFuelDry(p, from);
+        StateOps.cleanupStacks(g, p);
+    }
+
     /** A Hazard Roll of the starship: unless some player pays 1 Isotope at their Bank / LEO (to the speculator), the die decides (4D3f). Returns true when the starship was lost. */
     static boolean hazard(GameState g, boolean pay, Integer payer, String label) {
         Player p = g.players.get(g.current);
@@ -330,10 +371,32 @@ public final class Starship {
         Dice.log(g, "THE STARSHIP EXITS THE SOLAR SYSTEM (" + exit + "): its cards and Isotopes are frozen (4D3g). Exodus Anarchy ends.", null, "event");
         g.anarchy = false;
         if (g.contracts != null) g.contracts.exodusOpen = true; // the starship token is off the map: the Exodus deck is active again
+        if (Operations.solitaire(g)) { // 4G4: a solitaire player wins by exiting with a Max isototal, by how soon
+            int total = Isobank.isototal(g);
+            int cycle = (g.year - 1) / 12 + 1;
+            if (level(g, total) >= 3 && cycle <= 7) {
+                st.victory = cycle <= 5 ? "Polynesian" : cycle <= 6 ? "Columbus" : "Viking";
+                Dice.log(g, "VICTORY (4G4): the starship exits the map with a Max isototal (" + total + ") in cycle " + cycle + " - " + victoryName(st.victory) + "!", null, "good");
+                Events.finish(g);
+                return;
+            }
+            Dice.log(g, "The exit is no victory (4G4): " + (level(g, total) < 3 ? "the isototal " + total + " is not Max." : "it took more than 7 cycles."), null, "bad");
+        }
         if ("jupiter".equals(exit)) { // the game ends at the next seniority threshold (4D3c)
             int toThreshold = 11 - g.cyclePos;
             st.endYear = Math.min(st.endYear == null ? Integer.MAX_VALUE : st.endYear, g.year + toThreshold);
         }
+    }
+
+    static String victoryName(String level) {
+        return switch (level) { case "Polynesian" -> "Polynesian (decisive victory, 5 cycles)"; case "Columbus" -> "Columbus (victory, 6 cycles)"; default -> "Viking (marginal victory, 7 cycles)"; };
+    }
+
+    /** The verdict of a solitaire game with the isobank (4G4); null in any other game. */
+    static String solitaireResult(GameState g) {
+        if (!Operations.solitaire(g) || !enabled(g)) return null;
+        if (g.starship != null && g.starship.victory != null) return "Victory: " + victoryName(g.starship.victory);
+        return "No victory: you did not exit the map with a Max desperation starship (4G4).";
     }
 
     /** End of a Turn: at the solar oberth the commander's Turns count down, then the starship exits (4D3g). */

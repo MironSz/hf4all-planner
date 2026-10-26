@@ -152,7 +152,9 @@ public final class Rpc {
         cmd("qs.pass", (g, a) -> { QuickStart.pass(g); return null; });
         cmd("qs.sell", (g, a) -> { QuickStart.sell(g, a.integer(0, -1)); return null; });
         cmd("qs.done", (g, a) -> { QuickStart.done(g); return null; });
-        cmd("ops.research", (g, a) -> { Operations.research(g, a.str(0)); return null; });
+        cmd("ops.research", (g, a) -> { Operations.research(g, a.str(0), a.has(1) ? a.strList(1) : null); return null; });
+        cmd("ops.sellTwo", (g, a) -> { Operations.sellTwo(g, a.str(0), a.str(1)); return null; });
+        cmd("events.resolveRegime", (g, a) -> { Events.resolveRegime(g, a.bool(0)); return null; });
         query("ops.researchOffer", (g, a) -> Operations.researchOffer(g, a.str(0)));
         cmd("ops.sellHand", (g, a) -> { Operations.sellHand(g, a.integer(0, -1), a.integer(1, -1)); return null; });
         cmd("ops.sellBlack", (g, a) -> {
@@ -284,6 +286,7 @@ public final class Rpc {
         cmd("isobank.withdraw", (g, a) -> { Isobank.withdraw(g, a.str(0), a.integer(1, 0)); return null; });
         cmd("isobank.exchange", (g, a) -> { Isobank.exchange(g, a.str(0)); return null; });
         cmd("starship.launch", (g, a) -> { Starship.launch(g); return null; });
+        cmd("starship.load", (g, a) -> { Starship.load(g, a.str(0), a.has(1) ? a.integer(1) : null, a.integer(2, 0)); return null; });
         cmd("starship.resolvePassenger", (g, a) -> { Starship.resolvePassenger(g, a.str(0)); return null; });
         cmd("movement.startStarship", (g, a) -> { Starship.start(g, a.bool(0)); return null; });
         cmd("isobank.rival", (g, a) -> { Isobank.rival(g, a.str(0)); return null; });

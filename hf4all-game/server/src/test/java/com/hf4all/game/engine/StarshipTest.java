@@ -298,6 +298,37 @@ class StarshipTest {
         assertEquals(4 + 4, Starship.score(g, 0)[1]);
     }
 
+    @Test
+    void cargoTransferLoadsIsotopesIntoTheGiversIsovaultAndOneAugmentedColonistPerPlayer() {
+        GameState g = world();
+        // player 1 stays behind; player 0 launches alone
+        Starship.launch(g);
+        Starship.resolvePassenger(g, g.pending.stacks.get(0));
+        Starship.resolvePassenger(g, null);
+        assertEquals(List.of(0), g.starship.passengers);
+        // a Colocated stack of player 1 loads an Isotope FT and the augmented Colonist
+        Player o = g.players.get(1);
+        g.current = 1;
+        o.stacks.out1.isoFts = 2;
+        int before = Isobank.isototal(g);
+        Starship.load(g, "out1", null, 2);
+        assertEquals(before + 2, Isobank.isototal(g), "the Isotopes join the giver's isovault");
+        assertEquals(11, g.isobank.vaults[1]);
+        assertEquals(0, o.stacks.out1.isoFtsOr0());
+        assertThrows(RuleError.class, () -> Starship.load(g, "out1", null, 1), "no Isotopes left");
+        Starship.load(g, "out1", 0, 0);
+        assertEquals(List.of(0, 1), g.starship.passengers);
+        assertEquals(2, g.players.get(0).stacks.starship.cards.size());
+        // one Colonist per player; a non-augmented Colonist or another card cannot go
+        Stack more = o.stacks.out2 = Stack.at(CYCLER);
+        more.cards.add(card(g, SIREN, "w"));
+        assertThrows(RuleError.class, () -> Starship.load(g, "out2", 0, 0), "not augmented / one per player");
+        // away from the starship nothing can be loaded
+        o.stacks.out2.node = "90";
+        o.stacks.out2.isoFts = 1;
+        assertThrows(RuleError.class, () -> Starship.load(g, "out2", null, 1), "not Colocated");
+    }
+
     private static void rig(GameState g, int... d6) {
         GameState t = new GameState();
         for (long r = 1; r < 50_000_000L; r++) {

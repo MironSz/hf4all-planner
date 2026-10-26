@@ -166,7 +166,11 @@ public final class Actions {
     /** FINAO of an Epic Hazard Roll: Apex Algorithms (M4) halves it, dropping fractions. */
     public static int epicFinaoCost(GameState g, Player p) { if (Isobank.on(g)) return 1; int c = finaoCost(g, p); return Colonists.has(g, p, "finaoEpicHalf") ? c / 2 : c; }
 
-    public static int finaoCost(GameState g, Player p) { if (Isobank.on(g)) return 1; return Colonists.finao(g, p, StateOps.privilegeActive(g, p, "openSourceFinao") ? 3 : 4); }
+    public static int finaoCost(GameState g, Player p) {
+        int c = Isobank.on(g) ? 1 : Colonists.finao(g, p, StateOps.privilegeActive(g, p, "openSourceFinao") ? 3 : 4);
+        if (g.assembly != null && Boolean.TRUE.equals(g.assembly.intlAssist)) c = (c + 1) / 2; // International Assistance (solitaire Unity, 4G3f): half, rounded up
+        return c;
+    }
 
     public record Hazard(boolean finao, Integer roll, boolean lost) {}
 

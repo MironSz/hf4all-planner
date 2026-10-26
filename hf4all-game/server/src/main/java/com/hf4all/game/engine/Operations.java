@@ -201,6 +201,9 @@ public final class Operations {
         public String deck;
         public List<String> cards = new ArrayList<>();
         public int cost;
+        /** Solitaire Equality Law "Subsidized Research" (4G3d): the top card and this many bonus supports are free ({@code cost} is then 0); a further one costs {@code extraCost}. Null otherwise. */
+        public Integer freeSupports;
+        public Integer extraCost;
     }
 
     /**
@@ -220,6 +223,7 @@ public final class Operations {
         }
         o.cost = o.cards.size();
         if (o.cards.size() >= 3 && StateOps.privilegeActive(g, me(g), "marketeer")) o.cost--;
+        if (subsidized(g)) { o.cost = 0; o.freeSupports = 1; o.extraCost = SUBSIDY_EXTRA; }
         return o;
     }
 
@@ -239,7 +243,15 @@ public final class Operations {
      * deck, without bonus supports (I2g) and ignoring the academia hand limit (I2a); the Module card limits still apply. In a solitaire game the
      * same replaces the research of I2/V4c (1 Aqua in total, one card).
      */
-    public static boolean researchGrants(GameState g) { return Politics.lawInForce(g, g.current, "equality"); }
+    public static boolean researchGrants(GameState g) { return !Politics.solo(g) && Politics.lawInForce(g, g.current, "equality"); }
+
+    /** Solitaire Equality Law "Subsidized Research" (4G3d) in force: the top card and one bonus support are free, a second support costs 2 Aquas. */
+    public static boolean subsidized(GameState g) { return Politics.solo(g) && Politics.lawInForce(g, g.current, "equality"); }
+
+    public static final int SUBSIDY_EXTRA = 2;
+
+    /** Solitaire Individuality Law "Launch Contracts" (4G3c) in force: Boosting is a free action that earns NASA no Aqua. */
+    public static boolean launchContracts(GameState g) { return Politics.solo(g) && Politics.lawInForce(g, g.current, "individuality"); }
 
     private static void grant(GameState g, String deck, String pick) {
         Player p = me(g);
@@ -279,7 +291,10 @@ public final class Operations {
         g.turn.opDetail = new Turn.OpDetail(p.idx, 0);
     }
 
-    public static void research(GameState g, String deck) {
+    public static void research(GameState g, String deck) { research(g, deck, null); }
+
+    /** {@code supports}: under Subsidized Research the bonus support decks to take (at most two; the second costs 2 Aquas); null = the first one only. */
+    public static void research(GameState g, String deck, List<String> supports) {
         requireOp(g);
         check(solitaire(g), "Research without an auction is the solitaire rule.");
         Player p = me(g);
@@ -289,6 +304,21 @@ public final class Operations {
         check(g.decks.get(deck) != null && !g.decks.get(deck).isEmpty(), "That deck is empty.");
         check(!limitReached(p, deck), "You already own " + limitText(deck) + " (in your Hand or a stack): you may not research another (" + limitRule(deck) + ").");
         ResearchOffer o = researchOffer(g, deck);
+        if (subsidized(g)) { // 4G3d: the top card and one bonus support for free; 2 Aquas for a second one
+            List<String> wanted = supports == null ? null : new ArrayList<>(supports);
+            List<String> chosen = new ArrayList<>();
+            for (int i = 1; i < o.cards.size(); i++) {
+                String sd = cards().deckOf(o.cards.get(i));
+                if (wanted == null ? chosen.isEmpty() : wanted.contains(sd)) chosen.add(o.cards.get(i));
+            }
+            check(wanted == null || chosen.size() == wanted.size(), "That bonus support is not offered.");
+            check(chosen.size() <= 2, "Subsidized Research takes at most two bonus supports.");
+            List<String> all = new ArrayList<>(o.cards);
+            o.cards.clear();
+            o.cards.add(all.get(0));
+            o.cards.addAll(chosen);
+            o.cost = chosen.size() == 2 ? SUBSIDY_EXTRA : 0;
+        }
         check(p.aquas >= o.cost, "This research costs " + o.cost + " Aqua" + (o.cost == 1 ? "" : "s") + " (one per card taken); you have " + p.aquas + ".");
         p.aquas -= o.cost;
         g.decks.get(deck).remove(0);
@@ -460,6 +490,63 @@ public final class Operations {
         done(g, "freeMarket");
     }
 
+    /**
+     * Solitaire Freedom Law "Free Trade Act II" (4G3h): one Free Market Operation sells two cards, each a Hand card ("h:INDEX") or a Black-Side card in the Bank
+     * ("b:STACK:INDEX"). Two Hand cards fetch 5 Aquas together (as the Free Trade Act); a Black-Side card fetches its stock price, a Hand card 3.
+     */
+    public static void sellTwo(GameState g, String a, String b) {
+        requireOp(g);
+        War.requireNoEarth(g, "Free Market");
+        Player p = me(g);
+        check(Politics.solo(g) && Politics.lawInForce(g, p.idx, "freedom"), "Selling two cards including Black-Side ones is Free Trade Act II (4G3h): it is not in force.");
+        check(a != null && b != null && !a.equals(b), "Pick two different cards.");
+        List<Integer> hand = new ArrayList<>();
+        List<String[]> black = new ArrayList<>();
+        for (String r : new String[] {a, b}) {
+            String[] x = r.split(":");
+            if (x[0].equals("h") && x.length == 2) hand.add(Integer.parseInt(x[1]));
+            else if (x[0].equals("b") && x.length == 3) black.add(x);
+            else check(false, "Unknown card reference " + r + ".");
+        }
+        if (black.isEmpty()) { sellHand(g, hand.get(0), hand.get(1)); return; }
+        int total = 0;
+        for (int i : hand) {
+            check(i >= 0 && i < p.hand.size(), "No such Hand card.");
+            String why = freeMarketBlock(cards().def(p.hand.get(i)));
+            check(why == null, why);
+        }
+        black.sort((x, y) -> x[1].equals(y[1]) ? Integer.parseInt(y[2]) - Integer.parseInt(x[2]) : x[1].compareTo(y[1]));
+        List<String> names = new ArrayList<>();
+        int mult = Colonists.has(g, p, "marketDouble") ? 2 : 1;
+        List<CardInst> blackCards = new ArrayList<>();
+        for (String[] x : black) {
+            Stack s = StateOps.STACKS.contains(x[1]) ? p.stacks.get(x[1]) : null;
+            check(s != null && StateOps.atBank(p, StateOps.stackNode(p, x[1])), "Only cards in your Bank (your stacks in LEO) can be sold (I3b).");
+            int idx = Integer.parseInt(x[2]);
+            check(idx >= 0 && idx < s.cards.size(), "No such card.");
+            CardInst c = s.cards.get(idx);
+            check(!Promotion.isPromoted(c), "A promoted (Purple-Side) card cannot be sold on the Free Market (1A5d).");
+            check(blackSalePrice(g, c) != null, "Only Black-Side cards (not type ANY) in LEO can be sold at stock price.");
+            blackCards.add(c);
+        }
+        for (CardInst c : blackCards) total += blackSalePrice(g, c) * mult;
+        List<String> handIds = new ArrayList<>();
+        for (int i : hand) { handIds.add(p.hand.get(i)); total += 3 * mult; }
+        hand.stream().sorted((x, y) -> y - x).forEach(i -> p.hand.remove((int) i));
+        for (String id : handIds) { StateOps.returnToDeck(g, id); names.add(cards().def(id).front().name); }
+        for (String[] x : black) {
+            Stack s = p.stacks.get(x[1]);
+            CardInst c = s.cards.remove(Integer.parseInt(x[2]));
+            p.hand.add(c.id);
+            names.add("Black-Side " + Cards.stats(c).name);
+            StateOps.syncFuelDry(p, x[1]);
+        }
+        p.aquas += total;
+        Dice.log(g, p.name + " sells " + String.join(" and ", names) + " on the Free Market for " + total + " Aquas (Free Trade Act II).");
+        done(g, "freeMarket");
+        StateOps.cleanupStacks(g, p);
+    }
+
     /** Why a Hand card cannot be sold on the Free Market (I3b), or null. */
     public static String freeMarketBlock(CardDb.CardDef def) {
         // A Human Colonist never enters a Hand (2C2b); a Robot Colonist sells like a patent card and goes to the bottom of the queue.
@@ -549,7 +636,8 @@ public final class Operations {
      * "beo:KEY": Offworld Replicators (M4) boost white-side patents to the Anchored BEO Bernal {@code KEY} for 2 Aquas per Mass.
      */
     public static void boost(GameState g, List<BoostItem> items, String figure, boolean toHome, String use) {
-        requireOp(g);
+        boolean launch = launchContracts(g);
+        if (launch) Actions.requireFree(g); else requireOp(g);
         War.requireNoEarth(g, "Boost");
         Player p = me(g);
         check(items != null && !items.isEmpty(), "Select Hand cards to boost.");
@@ -592,7 +680,8 @@ public final class Operations {
         }
         if (bs != null) StateOps.syncFuelDry(p, fig);
         if (toHome) StateOps.syncFuelDry(p, homeKey);
-        Dice.log(g, p.name + " boosts " + String.join(", ", names) + (toHome ? " to the Home Bernal" : " to LEO") + " for " + cost + " Aquas" + (toHome ? " (double cost, 2B3e)" : "") + ".");
+        Dice.log(g, p.name + " boosts " + String.join(", ", names) + (toHome ? " to the Home Bernal" : " to LEO") + " for " + cost + " Aquas" + (toHome ? " (double cost, 2B3e)" : "") + (launch ? " (Launch Contracts: a free action)" : "") + ".");
+        if (launch) return; // 4G3c: a free action, no Operation and no Launch Fees for NASA
         for (Player o : g.players) {
             if (StateOps.privilegeActive(g, o, "launchFees")) {
                 o.aquas += 1;
@@ -629,6 +718,7 @@ public final class Operations {
         }
         StateOps.syncFuelDry(p, key);
         Dice.log(g, p.name + " boosts " + String.join(", ", names) + " to the BEO Bernal on " + map().name(dest.node) + " for " + cost + " Aquas, 2 per Mass (Offworld Replicators).");
+        if (launchContracts(g)) return; // 4G3c
         for (Player o : g.players) {
             if (StateOps.privilegeActive(g, o, "launchFees")) {
                 o.aquas += 1;

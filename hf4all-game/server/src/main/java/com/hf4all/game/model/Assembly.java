@@ -40,6 +40,12 @@ public final class Assembly {
      * "year" = the next year begins once the baton pass and its cube swap are done. Null otherwise.
      */
     public String yearEnd;
+    /** Module 4 (4G3): the solitaire political assembly (one player with Modules 0 and 4): the changed setup and the new Laws; null in every other game. */
+    public Boolean solitaire;
+    /** Solitaire Unity Law "Sol Unification": International Assistance (FINAO costs half) replaced a season-blue Anarchy, until the season ends; null otherwise. */
+    public Boolean intlAssist;
+    /** Solitaire Authority Law "Regime Change": the player lobbied authority this Turn, so that discarded delegate may serve the Regime Change of the next Event Roll; null otherwise. */
+    public Boolean lobbiedAuthority;
 
     /** One card lost to the pad explosion: the player, "stack:index", its name and Mass, and whether they lobbied the insurance. */
     public static final class PadLoss {

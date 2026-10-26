@@ -28,8 +28,20 @@
     freedom: ['#a3125f', 660, 215], honor: ['#d9d9d4', 880, 330], unity: ['#e8b50c', 880, 560], authority: ['#b27ec0', 660, 700],
     equality: ['#8fcca0', 440, 560], individuality: ['#6c706e', 440, 330], centrist: ['#f4f4f4', 660, 410]
   };
-  const RULES = () => HF_RULES.ideologies;
-  const rule = id => RULES().find(i => i.id === id);
+  /** The Laws of the solitaire political assembly (Module 4, 4G3): the printed placard replaces the competitive Laws; the server enforces them. */
+  const SOLO = {
+    individuality: ['Launch Contracts', 'Boosting is a free action (no Operation) and earns NASA no Aqua.'],
+    equality: ['Subsidized Research', 'Take the top card of a patent deck and one bonus support for free when researching; pay 2 Aquas to take a second bonus support.'],
+    authority: ['Regime Change', 'After an Event Roll, discard a delegate here to change it to Inspiration or cancel an Inspiration. It may be the same delegate as a lobby.'],
+    unity: ['Sol Unification', 'Lobbying costs 0 Aquas. A season-blue Anarchy Event Roll becomes International Assistance: FINAO costs half (rounded up) until the end of season blue.'],
+    honor: ['Paleoconservative Directive II', 'In a fundraise Operation the Aquas gained equal the glory chits brought back to LEO (ticker tape parade only).'],
+    freedom: ['Free Trade Act II', 'May sell 2 cards (Black-Side ones included) with a Free Market Operation.']
+  };
+  const isSolo = () => !!(HF.app && HF.app.G && HF.app.G.assembly && HF.app.G.assembly.solitaire);
+  const RAW = () => HF_RULES.ideologies;
+  const withSolo = r => (isSolo() && SOLO[r.id]) ? Object.assign({}, r, { law: { name: SOLO[r.id][0], text: SOLO[r.id][1] } }) : r;
+  const RULES = () => RAW().map(withSolo);
+  const rule = id => withSolo(RAW().find(i => i.id === id));
 
   /** Delegate counts of one Ideology as [{ pi }] cubes, grouped by player. */
   function cubesOf(G, id) {
@@ -58,7 +70,7 @@
     board(G, opts) {
       opts = opts || {};
       const a = G.assembly;
-      const picture = UI.gfx.src('assembly.jpg');
+      const picture = UI.gfx.src(a.solitaire ? 'assembly-solitaire.png' : 'assembly.jpg');
       const choices = opts.choices || [];
       let svg = '';
       for (const r of RULES()) {
@@ -267,6 +279,18 @@
       });
     },
 
+    /** Regime Change (4G3e): after an Event Roll the player may change it to Inspiration, or cancel an Inspiration, by discarding an authority delegate. */
+    regime() {
+      const App = HF.app, G = App.G, pd = G.pending, die = pd.amount;
+      const free = !!G.assembly.lobbiedAuthority;
+      UI.modal({
+        title: '👑 Regime Change', dismissable: false,
+        body: '<p>The Event Roll is <b>' + die + '</b>' + (die <= 2 ? ': an Inspiration.' : '.') + ' The solitaire Authority Law lets you ' + (die <= 2 ? '<b>cancel</b> the Inspiration' : 'change it to <b>Inspiration</b>') + ' by discarding ' + (free ? 'the delegate you lobbied authority with' : 'a delegate in authority') + '.</p>' +
+          '<div class="btn-col"><button class="btn primary" data-r="1">' + (die <= 2 ? 'Cancel the Inspiration' : 'Change it to Inspiration') + '</button><button class="btn ghost" data-r="">Leave the roll</button></div>',
+        onMount(root, close) { root.addEventListener('click', e => { const b = e.target.closest('button[data-r]'); if (b) { close(); App.act(g => HF.events.resolveRegime(g, !!b.dataset.r)); } }); }
+      });
+    },
+
     /** Lobby (a free action, once per Turn): the Ideologies whose Law you can put in force now, at 1 Aqua and one of your delegates there. */
     lobby() {
       const G = HF.app.G, pi = G.current, p = G.players[pi];
@@ -274,7 +298,7 @@
       const ok = pol.lobbyable || [];
       UI.modal({
         title: '🏛 Lobby', wide: true,
-        body: '<p>' + (G.war ? 'During the War lobbying is <b>free</b> (Loyalists only). Discard' : 'Pay <b>1 Aqua</b> and discard') + ' one of your delegates in an Ideology whose Law is not in force: that Law is in force for you for the rest of your Turn. Once per Turn; a vote tally follows the discard. You have ' + p.aquas + ' Aquas.</p>' +
+        body: '<p>' + (G.war ? 'During the War lobbying is <b>free</b> (Loyalists only). Discard' : 'Pay <b>' + (pol.solitaire && (pol.activeLaws || []).includes('unity') ? '0 Aquas' : '1 Aqua') + '</b> and discard') + ' one of your delegates in an Ideology whose Law is not in force: that Law is in force for you for the rest of your Turn. Once per Turn; a vote tally follows the discard. You have ' + p.aquas + ' Aquas.</p>' +
           (pol.lobbyBlock ? '<p class="warn">' + esc(pol.lobbyBlock) + '</p>' : '') +
           Asm.board(G, { width: 520, choices: ok }) +
           '<div class="btn-col">' + RULES().map(r => {

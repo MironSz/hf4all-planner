@@ -155,6 +155,15 @@ public final class Pending {
     }
 
     /** Marker in the Module 0 decision queue: a vote tally that was due while another decision was pending runs again when its turn comes. */
+    /** Module 4 (4G3): the solitaire Authority Law "Regime Change" after an Event Roll of {@code die}: the player may change it to Inspiration or cancel an Inspiration. */
+    public static Pending regimeChange(int pi, int die) {
+        Pending p = new Pending();
+        p.type = "regimeChange";
+        p.queue = new java.util.ArrayList<>(java.util.List.of(pi));
+        p.amount = die;
+        return p;
+    }
+
     public static Pending politicsRetally(int chooser, boolean legacy) {
         Pending p = new Pending();
         p.type = "politicsRetally";

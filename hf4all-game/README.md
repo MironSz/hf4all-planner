@@ -865,6 +865,61 @@ liftoffs may enter lander burns and a factory landing may follow a lander burn (
 Diplomatic: Module 0 (+1 VP per delegate, see **Module 0 - Politics**; shown muted without Module 0). Privileges granted by a Bernal are privileges (lost in Anarchy). **Anchoring Lofstrom / GEO in a Home Orbit** is an Epic Hazard (`anchor(..., finao)`): a 1 decommissions the generator and the anchoring fails (Operation spent); FINAO skips the roll - no elevator needed. VP: `Score.bernal`.
 2C3 (a Colonist's on-board reactor supports industrialization and is lost to the queue, no Felony) and the air-eater scoop on Colonists already worked through the generic stack-card code and are covered by tests. Client: Aquas drag-and-drop at the Home Bernal's Space, ability lines and a LAB badge on Bernals,
 the promote dialog explains Bernal and Lab promotions, a belt-skip choice in the movement dialog, an Epic Hazard / FINAO line in the Anchor dialog. Tests `BernalAbilitiesTest` (no demo scenario for this part).
+### Module 4 - Exodus
+
+An option at setup (needs Module 0; the Exodus rules in blue - augmentations, the isobank, the starship - need Modules 1 and 2 as well). A game with Module 4 lasts 4 or 5 Solar Cycles, 6 or 7 with Futures (4A1).
+`G.contracts`, `Player.contract` / `enterprises` / `child`, `G.spaceborn`, `G.isobank`, `G.starship`, `CardInst.aug` and the score fields `contracts`, `unfulfilled`, `defaultChit`, `exodus*` are null without it, so a game
+without Module 4 deals, plays and scores as before (the golden traces and the Module 0-2 integration tests are unchanged). Engine: `Contracts`, `Destinations`, `Colonists` (the two queues), `Augmentations`, `Isobank`,
+`Starship`; client: the **Contracts** tab, the Isobank dialog (🥇 in the Turn tab), colonist / augmentation / starship dialogs.
+
+**What is in.**
+- *Contracts (4B).* 84 contract sides on 42 cards (three decks of 12 by Ideology pair - individuality-freedom, honor-unity, equality-authority - and the 6 Exodus cards). The contract auction is the last step of a Fundraise
+  (`contracts.discardTop` / `startAuction` / `resolveAuction`): the deck must share an Ideology with the Active Law, bids are in years from the Sunspot Cube (start 10, never past the end of the game), the lowest bid wins
+  (the initiator wins ties, the Marketeer always), the winner puts the timepiece that many years ahead and takes the cash advance (the initiator keeps 1 Aqua as finder's fee); no auctions in War or Anarchy.
+  Contracts are boosted like patents but are no patents (no academia limit, immune to budget cuts and pad explosions; a manned contract is Human). Fulfillment is a free action step by step (`Destinations`: every side's destination
+  as steps with checkers - "enter", "& return", unexplored / synodic / signposted Sites, Bernals, the isobank - each announcement a Glitch Trigger); fulfilled contracts become enterprises (VP, cybernetics icons, a
+  fulfilled Ability: Hazard Ignore, Insight, Shielded, Transport, tophat, ... `ContractAbilitiesTest`). Late fees and deadbeat timepieces, default and the default chit (blue -3 VP, gold -6), debt repayment, partner
+  enterprises (a delegate placed on someone else's enterprise, 4B8) and the Exodus deck (locked until the isobank exists).
+- *Spaceborn and the Spacer Union (4C1, 4C2).* The Earthborn and Spaceborn Colonist queues (Robots are in the spaceborn queue), Rank & File, emancipation, the Union's membership by BEO Colonies, the Spacer abilities and the
+  spaceborn Colonists' abilities and Module 4 Futures (`Colonists`, `SpacebornTest`, `SpacebornAbilitiesTest`, `SpacebornFuturesTest`).
+- *Augmentations (4C3-4C7).* Six chit shapes with two faces, the **implant** Operation (and its free sources), juggling, the parenthood cycle with child chits and coming of age, and the augmented promotion requirements.
+  A Colonist's augmentations, a Hydration / FT / Mass / generator / reactor effect each, are read by the usual rule hooks. **4A8 cap: 14 Aquas and 4 Isotopes** (the user's ruling on the rule sentence; the printed 9/3 is the other reading).
+- *Isotope monetization and the isobank (4D1, 4D2).* The first Monetization Home Bernal anchored, or the first Factory Isotope, founds the isobank; FINAO then costs 1 Isotope (to the speculator); gold beads at the
+  Bank are money (10 Aquas, the Blue/Gold exchange once a Turn); Isotopes delivered to the isobank sit in the isovaults, withdrawn only to fuel your GW/TW thruster; the isobanker medallion; the Exodus contract effects.
+  A Bernal isobank that is unanchored against your will is Decommissioned (4D2h) and the isobank (with its Isotopes) goes to one of its Dirtsides.
+- *The desperation starship (4D3) and Project Exodus (4E).* `Starship`: the launch checklist (Anchored Bernal isobank, an Operational TW thruster there, an augmented Colonist, an Exodus contract, the isototal at the
+  desperation minimum of the Exodus Fueling Table); passengers chosen in turn order (one augmented Colonist per player), the commander (most Isotopes in the isovault, the isobanker breaks ties) and the propulsion
+  medallion; Exodus Anarchy and the last Seniority Disk 9 years ahead; the starship flies on the commander's Turn through the ordinary movement (net thrust 1, 2 with a 1-Isotope afterburn, 3 Bonus Pivots, no Fuel, never lands,
+  a Hazard Roll can be skipped by any player paying 1 Isotope at their Bank); cargo transfer from a Colocated stack loads Isotopes (into the giver's isovault) and one augmented Colonist per player; the Ad Astra exits
+  (Jupiter-Sol-Jupiter waits two commander Turns at the solar oberth); the mutiny of a starship that never exits; a starship without passengers or TW thruster is decommissioned. Scoring: the isovault ranking (6/3/1,
+  12/6/3, 18/9/4 VP by Reckless / Crisis / Max), the command and propulsion medallions (4 VP each), 1 VP per augmentation, for a starship that exited or an endgame starshot (an isobank Bernal at the Reckless isototal with a TW thruster).
+- *Solitaire (4G).* **4G1**: in a solitaire game the Fundraise still acquires a contract, but the bidding is skipped and the contract has a flat **6 years** (less at the end of the game). **4G3**: with Modules 0 and 4 the
+  solitaire political assembly is used - one more delegate in centrist, and the new Laws (`Assembly.solitaire`): Individuality *Launch Contracts* (Boost is a free action; no Launch Fees for NASA), Equality *Subsidized Research*
+  (research takes the top card and one bonus support free, a second support for 2 Aquas), Authority *Regime Change* (after an Event Roll, discard an authority delegate - or use the one just lobbied - to change the roll to
+  Inspiration or cancel an Inspiration), Unity *Sol Unification* (lobbying costs 0; a season-blue Anarchy roll becomes *International Assistance*: FINAO half, rounded up, until the season ends; the UN General Assembly's no-lobby /
+  extra-Laws rules do not apply), Honor *Paleoconservative Directive II* (a fundraise gives the glory chits brought back to LEO, not the one the Crew still carries), Freedom *Free Trade Act II* (sell two cards, Black-Side ones
+  included, in one Free Market Operation); centrist unchanged. **4G4**: a solitaire player wins by exiting the map with a desperation starship whose isototal is **Max**: Polynesian (decisive, within 5 cycles), Columbus (6), Viking (7); the
+  exit ends the game at once with the verdict in the final scores (`GameOver.result`).
+- *Client.* Contracts tab (decks, the auction step, enterprises, the default chit, the portfolio); dialogs for the auction, the late fee, the partner choices, the Colonist queue choices, the implant, the isobank (placard with the
+  isovaults, deposit / withdraw / exchange, the starship checklist, passengers, load, fly), the Regime Change choice; the starship chit moves on the map; the final scores add the Contracts and Exodus columns.
+
+**Board readings and data decisions.** The Crash Hazard descriptions the contracts' Hazard Ignore abilities name (`rapid spin`, `ring crossing`, `outburst`, ...) are not in the planner data: they were read off the board picture, one
+per hazard Space (`Hazards.LABEL`); a Hazard Space without a label is an Aerobrake Hazard. The "signposted" Sites (the ends of the coloured signpost routes, B7i) are `Destinations.SIGNPOSTED`. The 84 contract sides, the 36 augmentation
+chits, the medallions and the Isobank/Starship placard come from the publisher's Tabletop Simulator mod (`tools/extract_tts_m4.py`); the solitaire placard from the Vassal module (`tools/extract_cards.py`).
+
+**Interpretations.** One partner delegate per player per enterprise; the partner enterprises (4B8) need Modules 0, 1, 2 and 4; a TNO Lab counts the owner's Factories; the isobank Bernal's launch needs the TW thruster to be Operational when the
+starship leaves (afterwards only the card's existence is checked); "launch on the commander's Turn" means the launcher launches on their own Turn and the commander flies on theirs; after an exit the passengers' Colonists stay aboard (frozen) and
+are not replaced by exomigration; the Jupiter exit ends the game at the end of the year the Sunspot Cube crosses the next 12-year threshold; the Exodus Seniority Disk replaces the seniority track from the launch; the afterburn Isotope
+is expended from the commander's isovault (not given to the speculator); Hazard Isotopes are paid from a Bank to the speculator. Solitaire: the solitaire assembly is used only with Module 4 (its placard is a Module 4 component, 4A2h; 4G3 says
+"any solitaire variant that includes Module 0", which this reading limits to Module 4 games); *Subsidized Research* follows the July 2023 rulebook and the printed placard (free card + one free support, 2 Aquas for a second), not the May 2024 living-rules
+wording; Free Trade Act II pays 3 Aquas per Hand card and the stock price per Black-Side card (two Hand cards 5 together, as the competitive Act); the busted disk instead of the Sunspot Cube is not drawn. All cards of every patent deck are always
+in play, so "include all cards in each patent deck" holds.
+
+**Not implemented.** The Module 3 parts of Exodus (Interstellar / ET Home Bernal, combat), the combined Interstellar game after a starshot (4E5), 4F (the Module 3 competitive Exodus scenarios: conventional and union war), and **CEO solitaire (4G2)**: the game has no
+V6 CEO variant, so its starshot VP and victory rules are skipped. Tests: `ContractsTest`, `ContractDestinationsTest`, `ContractAbilitiesTest`, `PartnerEnterpriseTest`, `SpacebornTest`, `SpacebornAbilitiesTest`, `SpacebornFuturesTest`,
+`AugmentationTest`, `IsobankTest`, `StarshipTest`, `SolitaireTest`, and `Module4IntegrationTest` (scripted games through `Rpc.call`: a contract auction, fulfillment, an implant, isotope deposits and the exchange, the starshot with its exit and the
+final scores; and a Module 0 + 4 game without Modules 1 and 2).
+
 ### Card data
 
 `data/cards.js` holds the real core-game cards and the Module 1 (Terawatt) cards,

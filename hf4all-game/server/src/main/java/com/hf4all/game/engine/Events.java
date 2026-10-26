@@ -44,6 +44,7 @@ public final class Events {
         Elevators.destroyUnsupported(g); // 1B9f: at the end of a Turn
         Dice.log(g, p.name + " ends the turn.", null, "system");
         Starship.turnEnded(g, p); // 4D3g: the Turns at the solar oberth
+        if (g.gameOver != null) return; // the starship's victorious exit ended a solitaire game (4G4)
         Integer next = StateOps.nextPlayer(g);
         g.rolls = new ArrayList<>();
         if (next != null) StateOps.beginTurn(g, next);
@@ -70,6 +71,7 @@ public final class Events {
                 g.anarchy = false;
                 Dice.log(g, "Anarchy ends: faction privileges are restored.", null, "system");
             }
+            if (g.assembly != null) g.assembly.intlAssist = null; // International Assistance ends with the season (4G3f)
             if (g.war != null) War.end(g); // the Sunspot Cube leaves the season: the War is over (like Anarchy)
             if (oldSeason.equals("yellow")) kreutzMelts(g);
         }
@@ -130,6 +132,47 @@ public final class Events {
     /** K2 */
     static void eventRoll(GameState g) {
         int v = Dice.d6(g, "Event Roll", null);
+        // 4G3e: the solitaire Authority Law "Regime Change" may change the roll to Inspiration or cancel an Inspiration, at the cost of an authority delegate
+        if (Politics.solo(g) && !g.players.isEmpty() && regimeAvailable(g)) {
+            Dice.log(g, "Event Roll " + v + ": Regime Change may change it to Inspiration or cancel an Inspiration (4G3e).", null, "event");
+            Politics.setPendingFirst(g, Pending.regimeChange(0, v));
+            return;
+        }
+        applyEvent(g, v);
+    }
+
+    /** Is Regime Change usable now: authority is the Active Law and the player has an authority delegate, or they lobbied authority this Turn (the same delegate)? */
+    static boolean regimeAvailable(GameState g) {
+        if (Boolean.TRUE.equals(g.assembly.lobbiedAuthority)) return true;
+        return Politics.lawActive(g, "authority") && Politics.count(g, "authority", 0) > 0;
+    }
+
+    /** Regime Change (4G3e): {@code change} true = change the Event Roll to Inspiration (or cancel it when it already is one); false = leave it. */
+    public static void resolveRegime(GameState g, boolean change) {
+        Pending pd = g.pending;
+        check(pd != null && "regimeChange".equals(pd.type), "No Regime Change decision pending.");
+        int v = pd.amount;
+        g.pending = null;
+        boolean free = Boolean.TRUE.equals(g.assembly.lobbiedAuthority);
+        g.assembly.lobbiedAuthority = null;
+        if (!change) { applyEvent(g, v); return; }
+        if (!free) {
+            Politics.removeDelegate(g, 0, "authority");
+            Dice.log(g, g.players.get(0).name + " discards an authority delegate for Regime Change.", 0, null);
+        } else Dice.log(g, g.players.get(0).name + " uses the delegate discarded to lobby authority for Regime Change.", 0, null);
+        if (v <= 2) {
+            Dice.log(g, "Regime Change cancels the Inspiration.", null, "event");
+            g.lastEvent = new GameState.EventInfo(v, "Inspiration cancelled", "Regime Change cancelled the Inspiration.");
+        } else {
+            Dice.log(g, "Regime Change changes the Event Roll to Inspiration.", null, "event");
+            applyEvent(g, 1);
+        }
+        Politics.tally(g);
+    }
+
+    /** The outcome of an Event Roll of {@code v} (K2). */
+    static void applyEvent(GameState g, int v) {
+        if (g.assembly != null) g.assembly.lobbiedAuthority = null;
         String season = StateOps.season(g);
         List<Integer> order = StateOps.order(g);
         if (v <= 2) {
@@ -176,6 +219,10 @@ public final class Events {
                     : (hits.isEmpty() ? "" : "Lost: " + String.join(", ", hits)) + (tied.isEmpty() ? "" : (hits.isEmpty() ? "" : ". ") + choose + "."));
             if (!choosers.isEmpty()) Politics.setPendingFirst(g, Pending.padExplosion(choosers, padCandidates(g, choosers.get(0))));
             else if (m0) Politics.padInsurance(g);
+        } else if (season.equals("blue") && Politics.solo(g) && Politics.lawActive(g, "unity")) {
+            g.assembly.intlAssist = true; // 4G3f: Sol Unification replaces the season-blue Anarchy Event Roll with International Assistance
+            Dice.log(g, "Event: International Assistance (Sol Unification) - FINAO costs half (rounded up) until the end of season blue.", null, "event");
+            g.lastEvent = new GameState.EventInfo(v, "International Assistance", "Sol Unification: FINAO costs half until the end of season blue; no Anarchy.");
         } else if (season.equals("blue")) {
             g.anarchy = true;
             Dice.log(g, "Event: Anarchy - until season blue ends, every faction privilege is replaced by Felonious" + (g.assembly != null ? " and no Law is in force (Lawlessness)" : "") + ".", null, "event");
@@ -446,6 +493,7 @@ public final class Events {
         g.gameOver = new GameState.GameOver();
         g.gameOver.scores = scores;
         for (Score s : ranked) g.gameOver.ranking.add(s.player);
+        g.gameOver.result = Starship.solitaireResult(g);
         Dice.log(g, "The last Seniority Disk is gone: the game ends. " + g.players.get(ranked.get(0).player).name + " wins with " + ranked.get(0).total + " VP!", null, "system");
     }
 }

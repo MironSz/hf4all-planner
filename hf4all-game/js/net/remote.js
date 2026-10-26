@@ -36,7 +36,7 @@
     finaoPurse: epic => { const f = V().finao; return f ? (epic ? f.epicPurse : f.purse) : 0; }
   });
 
-  HF.ops = Object.assign(cmds('ops', ['income', 'startAuction', 'resolveAuction', 'sellHand', 'sellBlack', 'boost', 'refuel',
+  HF.ops = Object.assign(cmds('ops', ['income', 'startAuction', 'resolveAuction', 'sellHand', 'sellBlack', 'sellTwo', 'boost', 'refuel',
     'prospect', 'industrialize', 'etProduce', 'deliver', 'mineRevival', 'promote', 'epicHazard', 'research', 'fundraise', 'implant', 'epicFuture', 'sellMany', 'anchor', 'dirtsideAscent', 'homestead', 'nanofacture']), {
     /** Modules 1+2 (1A7): where the current player could nanofacture - { bernal, node, key, robos, refs, free }. */
     nanofactureOptions: () => V().nanofactureOptions || [],
@@ -142,7 +142,7 @@
   HF.isobank = Object.assign(cmds('isobank', ['deposit', 'withdraw', 'exchange', 'rival']), { view: () => V().isobank || null });
 
   /** Module 4 (4D3): the desperation starship - launch and the passenger choice; view.starship has the requirements, the phase and the crew. */
-  HF.starship = Object.assign(cmds('starship', ['launch', 'resolvePassenger']), { view: () => V().starship || null });
+  HF.starship = Object.assign(cmds('starship', ['launch', 'resolvePassenger', 'load']), { view: () => V().starship || null });
 
   HF.futures = Object.assign(cmds('futures', ['resolveGrant']), {
     view: () => V().futures || null,
@@ -170,7 +170,7 @@
     has: (p, id) => HF.state.STACKS.some(k => p.stacks[k] && p.stacks[k].cards.some(c => !c.crew && c.id === id && c.side === 'p'))
   });
 
-  HF.events = Object.assign(cmds('events', ['endTurn', 'resolveBudgetCut', 'resolveGlitch', 'resolvePadExplosion', 'awardHeroism', 'resolveFreighterDecom']), {
+  HF.events = Object.assign(cmds('events', ['endTurn', 'resolveBudgetCut', 'resolveGlitch', 'resolvePadExplosion', 'awardHeroism', 'resolveFreighterDecom', 'resolveRegime']), {
     score: (G, pi) => (V().scores || [])[pi] || { claims: 0, factories: 0, colonies: 0, rocket: 0, stock: 0, colonyBonus: 0, glory: 0, heroism: 0, tokens: 0, total: 0 },
     endTurnProblems: () => V().endTurnProblems || []
   });

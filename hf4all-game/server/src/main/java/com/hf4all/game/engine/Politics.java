@@ -76,7 +76,18 @@ public final class Politics {
         a.law = CENTRIST;
         g.assembly = a;
         for (Player p : g.players) addDelegate(g, p.idx, factionIdeology(p));
+        if (g.players.size() == 1 && StateOps.hasModule(g, "m4")) { // 4G3a: the solitaire political assembly - one more delegate in centrist
+            a.solitaire = true;
+            addDelegate(g, 0, CENTRIST);
+            Dice.log(g, "Solitaire political assembly (4G3): an additional delegate goes into centrist; the Laws are the solitaire ones.", null, "system");
+        }
     }
+
+    /** The solitaire political assembly (4G3) is in use: one player with Modules 0 and 4. */
+    public static boolean solo(GameState g) { return g.assembly != null && Boolean.TRUE.equals(g.assembly.solitaire); }
+
+    /** Lobbying costs 1 Aqua, or nothing under the solitaire Unity Law "Sol Unification" (4G3f). */
+    public static int lobbyCost(GameState g) { return solo(g) && lawActive(g, "unity") ? 0 : 1; }
 
     private static Assembly asm(GameState g) {
         check(g.assembly != null, "Module 0 (Politics) is not in play.");
@@ -179,7 +190,7 @@ public final class Politics {
     public static String lawHow(GameState g, int pi, String ideology) {
         if (g.assembly == null) return null;
         if (lawActive(g, ideology)) return "star";
-        if (lawActive(g, "unity") && !"unity".equals(ideology) && count(g, ideology) >= 2) return "unity";
+        if (!solo(g) && lawActive(g, "unity") && !"unity".equals(ideology) && count(g, ideology) >= 2) return "unity";
         if (pi == g.current && ideology.equals(g.turn.lobbied)) return "lobbied";
         return null;
     }
@@ -212,8 +223,8 @@ public final class Politics {
         if (g.assembly == null) return "Module 0 (Politics) is not in play.";
         if (g.turn.lobbied != null) return "You already lobbied this Turn (once per Turn).";
         if (War.independent(g, pi)) return "During the War of Independence only Loyalists may lobby.";
-        if (lawActive(g, "unity")) return "The UN General Assembly is the Active Law: no player may lobby any Law.";
-        if (g.war == null && g.players.get(pi).aquas < 1) return "Lobbying costs 1 Aqua.";
+        if (!solo(g) && lawActive(g, "unity")) return "The UN General Assembly is the Active Law: no player may lobby any Law.";
+        if (g.war == null && lobbyCost(g) > 0 && g.players.get(pi).aquas < lobbyCost(g)) return "Lobbying costs 1 Aqua.";
         return null;
     }
 
@@ -238,12 +249,14 @@ public final class Politics {
         Player p = g.players.get(g.current);
         String why = lobbyBlock(g, p.idx, ideology);
         check(why == null, why);
-        if (g.war == null) p.aquas -= 1; // the payment is waived during War
+        int cost = lobbyCost(g);
+        if (g.war == null) p.aquas -= cost; // the payment is waived during War
+        if (solo(g) && "authority".equals(ideology)) g.assembly.lobbiedAuthority = true; // 4G3e: the same delegate may serve Regime Change
         boolean keep = Futures.has(g, p, "freeLobby"); // Supreme Cult Future: the delegate used is not removed
         if (!keep) removeDelegate(g, p.idx, ideology);
         g.turn.lobbied = ideology;
         Rules.Ideology r = rules().ideology(ideology);
-        Dice.log(g, p.name + " lobbies: " + (g.war == null ? "pays 1 Aqua" : "no payment during War") + (keep ? " (the delegate in " + r.name() + " stays - Supreme Cult)" : " and discards a delegate in " + r.name()) + "; " + r.lawName() + " is in force for them this Turn.", p.idx, null);
+        Dice.log(g, p.name + " lobbies: " + (g.war == null ? (cost == 0 ? "pays nothing (Sol Unification)" : "pays 1 Aqua") : "no payment during War") + (keep ? " (the delegate in " + r.name() + " stays - Supreme Cult)" : " and discards a delegate in " + r.name()) + "; " + r.lawName() + " is in force for them this Turn.", p.idx, null);
         if (!keep) tally(g);
     }
 
@@ -400,7 +413,7 @@ public final class Politics {
         Player p = g.players.get(pi);
         int n = p.glories.size();
         StateOps.CrewLoc loc = StateOps.crewLocation(g, p);
-        if (loc != null && g.players.get(loc.pi()).stacks.get(loc.key()).cards.get(loc.idx()).glory != null) n++;
+        if (!solo(g) && loc != null && g.players.get(loc.pi()).stacks.get(loc.key()).cards.get(loc.idx()).glory != null) n++; // Paleoconservative Directive II (4G3g): only chits brought back to LEO
         return n;
     }
 

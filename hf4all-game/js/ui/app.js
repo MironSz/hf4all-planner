@@ -303,6 +303,7 @@
       if (G.pending.type === 'contractDiscard') UI.isobank.discard();
       if (G.pending.type === 'contractWarden') UI.isobank.warden();
       if (G.pending.type === 'starshipPassenger') UI.isobank.passengers();
+      if (G.pending.type === 'regimeChange') UI.assembly.regime();
     },
 
     async undo() {

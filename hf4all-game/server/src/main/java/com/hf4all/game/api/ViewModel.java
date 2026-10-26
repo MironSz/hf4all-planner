@@ -62,7 +62,8 @@ public final class ViewModel {
      * Factories and Bernals need no permission); {@code grants} = Research Grants in force; {@code freeTrade} = Free Trade Act in force.
      */
     public record PoliticsView(List<Integer> cubesInUse, int limit, List<String> activeLaws, int fundraiseIncome, List<String> electable,
-                               Map<String, String> lawHow, String lobbyBlock, List<String> lobbyable, boolean treaty, boolean grants, boolean freeTrade, List<BatonOpt> baton) {}
+                               Map<String, String> lawHow, String lobbyBlock, List<String> lobbyable, boolean treaty, boolean grants, boolean freeTrade, List<BatonOpt> baton,
+                               boolean solitaire, boolean intlAssist, boolean launchContracts, boolean subsidized) {}
 
     /** A candidate for 1st Player in the Baton Pass: {@code why} = null when they can be chosen, else why not; {@code swap} = they must discard a cube. */
     public record BatonOpt(int pi, String why, boolean swap) {}
@@ -283,7 +284,8 @@ public final class ViewModel {
             for (String id : Politics.ids()) if (Politics.lobbyBlock(g, g.current, id) == null) lobbyable.add(id);
             v.politics = new PoliticsView(cubes, Politics.CUBES, Politics.activeLaws(g), Politics.fundraiseIncome(g, g.current), Politics.electable(g, g.current),
                     how, lobbyable.isEmpty() ? Politics.lobbyBlockAny(g, g.current) != null ? Politics.lobbyBlockAny(g, g.current) : "You have no delegate in an Ideology whose Law is not in force." : null, lobbyable,
-                    Politics.treaty(g, g.current), Operations.researchGrants(g), Politics.lawInForce(g, g.current, "freedom"), baton(g));
+                    Politics.treaty(g, g.current), Operations.researchGrants(g), Politics.lawInForce(g, g.current, "freedom"), baton(g),
+                    Politics.solo(g), g.assembly != null && Boolean.TRUE.equals(g.assembly.intlAssist), Operations.launchContracts(g), Operations.subsidized(g));
         }
         if (g.contracts != null) v.contracts = contractsView(g);
         if (Augmentations.on(g) && g.gameOver == null) v.implant = Augmentations.view(g);
@@ -429,7 +431,8 @@ public final class ViewModel {
         op("auction", Operations.canBid(g, p.idx), "Academia hand limit: discard down to 3 cards first.", busy);
         op("freeMarket", !p.hand.isEmpty() || !blackSalePrices.isEmpty(), "Nothing to sell (Hand empty, no Black-Side card in LEO).", busy);
         boolean boostable = p.hand.stream().anyMatch(id -> !Operations.entersViaEt(id));
-        op("boost", boostable, p.hand.isEmpty() ? "No cards in Hand." : "Freighter and GW/TW cards enter the map only via ET production (1A2a).", busy);
+        String boostBusy = Operations.launchContracts(g) ? (g.move != null ? "Not during movement." : (g.pending != null ? "Resolve the pending decision." : null)) : busy; // Launch Contracts: a free action (4G3c)
+        op("boost", boostable, p.hand.isEmpty() ? "No cards in Hand." : "Freighter and GW/TW cards enter the map only via ET production (1A2a).", boostBusy);
         boolean treaty = Politics.treaty(g, p.idx);
         op("refuel", !refuelOptions.isEmpty(), "Needs an Operational ISRU card on a Site with enough Hydration, a Factory (yours, or an opponent’s " + (treaty ? "under the Freedom To Roam Treaty" : "with permission or a hijack") + "), or an Air-Eater on an Aerobrake.", busy);
         op("prospect", !prospectOptions.isEmpty(), "Needs an Operational ISRU card on (or a raygun next to) an unclaimed Site with Hydration ≥ ISRU.", busy);

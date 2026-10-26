@@ -155,7 +155,7 @@ public final class Contracts {
         List<String> out = new ArrayList<>();
         if (g.assembly == null) return out;
         for (String id : Politics.ids()) {
-            if (Politics.lawActive(g, id) || (Politics.lawActive(g, "unity") && !"unity".equals(id) && Politics.count(g, id) >= 2)) out.add(id);
+            if (Politics.lawActive(g, id) || (!Politics.solo(g) && Politics.lawActive(g, "unity") && !"unity".equals(id) && Politics.count(g, id) >= 2)) out.add(id);
         }
         return out;
     }
@@ -239,6 +239,9 @@ public final class Contracts {
         Dice.log(g, p.name + " does not auction a contract.", p.idx, null);
     }
 
+    /** Solitaire contracts have a flat 6 years to fulfill (4G1). */
+    public static final int SOLO_YEARS = 6;
+
     /** Initiate the auction for the top card of {@code deck} (4B3f): bidding opens at the starting bid, in years. */
     public static void startAuction(GameState g, String deck) {
         Actions.requireFree(g);
@@ -253,6 +256,11 @@ public final class Contracts {
         CardDb.ContractSide cs = side(top, side);
         check(!(Boolean.TRUE.equals(cs.human) && holdsChit(g, p.idx)), "You hold the default chit: you cannot initiate an auction for a manned contract.");
         g.pending = Pending.contractAuction(deck, top, p.idx, startBid(g));
+        if (Operations.solitaire(g)) { // 4G1: no bidding - the contract is acquired and has a flat 6 years to fulfill (never past the end of the game)
+            Dice.log(g, p.name + " takes " + cs.name + ": no bidding in a solitaire game, a flat " + Math.min(SOLO_YEARS, startBid(g)) + " years to fulfill (4G1).", p.idx, null);
+            resolveAuction(g, Map.of(p.idx, (double) Math.min(SOLO_YEARS, startBid(g))), null);
+            return;
+        }
         Dice.log(g, p.name + " opens a contract auction for " + cs.name + ": bids in years, starting at " + startBid(g) + ".", p.idx, null);
     }
 

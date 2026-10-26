@@ -782,8 +782,10 @@
         if (grants && !why && me.aquas < 1) why = 'A research grant costs 1 Aqua';
         const offer = solo && !grants ? O.researchOffer(d) : null;
         if (offer && !why && me.aquas < offer.cost) why = 'Costs ' + offer.cost + ' Aquas, you have ' + me.aquas;
-        const takes = offer && offer.cards.length > 1 ? '<span class="muted small eb-avail">+ ' + offer.cards.slice(1).map(id => '<span class="eb-chip">' + UI.cardThumb({ id, side: HF.cards.frontKey(id) }, { cls: 'eb-mini' }) + esc(HF.cards.front(id).name) + '</span>').join('') + '</span>' : '';
-        const label = g.war ? 'War grant · free' : grants ? 'Research grant · 1 Aqua' : offer ? 'Research · ' + offer.cost + ' Aqua' + (offer.cost === 1 ? '' : 's') : 'Auction this';
+        const sub = offer && offer.freeSupports != null; // Subsidized Research (4G3d): the top card and one bonus support free, a second one for 2 Aquas
+        const takes = sub && offer.cards.length > 1 ? '<span class="muted small eb-avail">' + offer.cards.slice(1).map((id, i) => '<label class="chk eb-chip"><input type="checkbox" class="rs-sup" data-d="' + d + '" value="' + HF.cards.deckOf(id) + '"' + (i === 0 ? ' checked' : '') + '> ' + UI.cardThumb({ id, side: HF.cards.frontKey(id) }, { cls: 'eb-mini' }) + esc(HF.cards.front(id).name) + (i === 0 ? '' : ' (+' + offer.extraCost + ' Aquas)') + '</label>').join('') + '</span>'
+          : offer && offer.cards.length > 1 ? '<span class="muted small eb-avail">+ ' + offer.cards.slice(1).map(id => '<span class="eb-chip">' + UI.cardThumb({ id, side: HF.cards.frontKey(id) }, { cls: 'eb-mini' }) + esc(HF.cards.front(id).name) + '</span>').join('') + '</span>' : '';
+        const label = g.war ? 'War grant · free' : grants ? 'Research grant · 1 Aqua' : sub ? 'Subsidized research · free' : offer ? 'Research · ' + offer.cost + ' Aqua' + (offer.cost === 1 ? '' : 's') : 'Auction this';
         return '<div class="deck-col pick" data-deck="' + d + '">' + UI.cardFull(HF.cards.front(g.decks[d][0]), { footer: '<div class="card-actions">' +
           (why ? '<span class="muted small">' + esc(why) + '</span>' : takes) +
           '<button class="btn xs primary" data-deck="' + d + '"' + (why ? ' disabled' : '') + '>' + label + '</button></div>' }) + '</div>';
@@ -794,14 +796,16 @@
         Array.from({ length: insight }, (_, k) => ' <select class="insight-deck"><option value="">no deck</option>' + HF.cards.decksIn(g).map(d => '<option value="' + d + '">' + esc(HF.cards.DECK_INFO[d].name) + '</option>').join('') + '</select>').join('') + '</div>' : '';
       UI.modal({
         title: g.war ? 'War grant: choose a deck' : (HF.politics.view() || {}).grants ? 'Research grant: choose a deck' : solo ? 'Research: choose a deck' : 'Research auction: choose a deck', wide: true,
-        body: (g.war ? '<p class="hint"><b>War of Independence</b>: no auction. Take the top card of a deck for free - no bonus supports.</p>' : '') + ((HF.politics.view() || {}).grants && !g.war ? '<p class="hint"><b>Research Grants</b> are in force: no auction. Pay 1 Aqua and take the top card of a deck - no bonus supports, no academia hand limit.</p>' : '') + (solo && !(HF.politics.view() || {}).grants ? '<p class="hint">Solitaire: no auctions. Take the top card of a deck together with its bonus supports, for 1 Aqua per card taken' +
+        body: (g.war ? '<p class="hint"><b>War of Independence</b>: no auction. Take the top card of a deck for free - no bonus supports.</p>' : '') + ((HF.politics.view() || {}).grants && !g.war ? '<p class="hint"><b>Research Grants</b> are in force: no auction. Pay 1 Aqua and take the top card of a deck - no bonus supports, no academia hand limit.</p>' : '') + (solo && (HF.politics.view() || {}).subsidized ? '<p class="hint"><b>Subsidized Research</b> (solitaire Equality Law): the top card and one bonus support are free; tick a second bonus support for 2 Aquas.</p>' : '') + (solo && !(HF.politics.view() || {}).grants && !(HF.politics.view() || {}).subsidized ? '<p class="hint">Solitaire: no auctions. Take the top card of a deck together with its bonus supports, for 1 Aqua per card taken' +
             (HF.state.privilegeActive(g, me, 'marketeer') ? ' (Marketeer: 3 or more cards cost 1 Aqua less)' : '') + '.</p>' : '') +
           insightHtml + row(['thruster', 'robonaut', 'refinery']) + row(['generator', 'reactor', 'radiator']) + (moduleDecks.length ? row(moduleDecks) : ''),
         onMount(root, close) {
           root.addEventListener('click', e => {
             const b = e.target.closest('button[data-deck]');
             const cycle = UI.$$('.insight-deck', root).map(x => x.value).filter(Boolean);
-            if (b) { close(); act(g2 => solo ? O.research(g2, b.dataset.deck) : cycle.length ? O.startAuction(g2, b.dataset.deck, null, cycle) : O.startAuction(g2, b.dataset.deck)); }
+            const sups = UI.$$('.rs-sup:checked', root).filter(x => x.dataset.d === (b && b.dataset.deck)).map(x => x.value);
+            if (b && sups.length > 2) return UI.toast('Subsidized Research takes at most two bonus supports.', 'bad');
+            if (b) { close(); act(g2 => solo ? (UI.$$('.rs-sup', root).length ? O.research(g2, b.dataset.deck, sups) : O.research(g2, b.dataset.deck)) : cycle.length ? O.startAuction(g2, b.dataset.deck, null, cycle) : O.startAuction(g2, b.dataset.deck)); }
           });
         }
       });
@@ -847,7 +851,7 @@
       const trade = !!pol.freeTrade; // Module 0: the Free Trade Act (O5a) - two cards for 5 Aquas in total
       const many = HF.futures.keys().includes('freeMarketAny'); // Artificial Consciousness Future: any number of cards
       const hand = p.hand.map((id, i) => '<div class="fm-item">' + UI.cardFull(HF.cards.front(id), { footer: '<div class="card-actions"><button class="btn xs primary" data-hand="' + i + '">Sell for 3</button>' +
-        (trade || many ? '<label class="chk"><input type="checkbox" class="fm-two" value="' + i + '"> ' + (many ? 'sell with the ticked' : 'with another') + '</label>' : '') + '</div>' }) + '</div>').join('');
+        (trade || many ? '<label class="chk"><input type="checkbox" class="fm-two" data-ref="h:' + i + '" value="' + i + '"> ' + (many ? 'sell with the ticked' : 'with another') + '</label>' : '') + '</div>' }) + '</div>').join('');
       const black = [];
       S.ownStackKeysAt(p, HF_RULES.LEO).forEach(k => p.stacks[k].cards.forEach((c, i) => {
         const price = O.blackSalePrice(g, c);
@@ -856,8 +860,8 @@
       UI.modal({
         title: '💱 Free market', wide: true,
         body: (black.length ? '<h3>Black-Side cards in your Bank - your stacks in LEO (stock price)</h3><div class="card-grid">' + black.map(x =>
-          UI.cardFull(HF.cards.stats(x.c), { footer: '<div class="card-actions"><span class="muted small">' + S.STACK_NAME[x.k] + '</span> <button class="btn xs primary" data-k="' + x.k + '" data-leo="' + x.i + '">Sell for ' + x.price + '</button></div>' })).join('') + '</div>' : '') +
-          (many ? '<p class="hint"><b>Artificial Consciousness</b>: tick any number of Hand cards and sell them together, 3 Aquas each. <button class="btn xs primary fm-sell2" disabled>Sell the ticked cards</button></p>' : '') + (trade && !many ? '<p class="hint"><b>Free Trade Act</b> is in force: tick two Hand cards and sell them together for <b>5 Aquas</b>. <button class="btn xs primary fm-sell2" disabled>Sell the two ticked cards for 5</button></p>' : '') +
+          UI.cardFull(HF.cards.stats(x.c), { footer: '<div class="card-actions"><span class="muted small">' + S.STACK_NAME[x.k] + '</span> <button class="btn xs primary" data-k="' + x.k + '" data-leo="' + x.i + '">Sell for ' + x.price + '</button>' + (trade && pol.solitaire ? '<label class="chk"><input type="checkbox" class="fm-two" data-ref="b:' + x.k + ':' + x.i + '" value="-1"> with another</label>' : '') + '</div>' })).join('') + '</div>' : '') +
+          (many ? '<p class="hint"><b>Artificial Consciousness</b>: tick any number of Hand cards and sell them together, 3 Aquas each. <button class="btn xs primary fm-sell2" disabled>Sell the ticked cards</button></p>' : '') + (trade && !many ? '<p class="hint"><b>' + (pol.solitaire ? 'Free Trade Act II' : 'Free Trade Act') + '</b> is in force: tick two ' + (pol.solitaire ? 'cards (Hand or Black-Side)' : 'Hand cards') + ' and sell them together' + (pol.solitaire ? '' : ' for <b>5 Aquas</b>') + '. <button class="btn xs primary fm-sell2" disabled>Sell the two ticked cards for 5</button></p>' : '') +
           '<h3>Hand cards (3 Aquas, card goes to the bottom of its deck)</h3><div class="card-grid">' + (hand || '<p class="muted">Hand is empty.</p>') + '</div>',
         onMount(root, close) {
           root.addEventListener('click', e => {
@@ -865,7 +869,9 @@
             if (!b) return;
             if (b.classList.contains('fm-sell2')) {
               const t = [...root.querySelectorAll('.fm-two:checked')].map(x => +x.value);
-              if (many && t.length >= 1) { close(); act(g2 => O.sellMany(g2, t)); }
+              const refs = [...root.querySelectorAll('.fm-two:checked')].map(x => x.dataset.ref);
+              if (!many && pol.solitaire && refs.length === 2) { close(); act(g2 => O.sellTwo(g2, refs[0], refs[1])); }
+              else if (many && t.length >= 1) { close(); act(g2 => O.sellMany(g2, t)); }
               else if (!many && t.length === 2) { close(); act(g2 => O.sellHand(g2, t[0], t[1])); }
               return;
             }
@@ -1771,7 +1777,7 @@
       }).join('');
       UI.modal({
         title: '🏆 Game over', wide: true,
-        body: '<h3>' + esc(g.players[go.ranking[0]].name) + ' wins!</h3>' + (g.war ? '<p class="warn small">The game ends in a War of Independence: every Factory scores 2 VP and the politics VP do not count.</p>' : '') + (g.assembly ? '<p class="muted small">Final vote: the Active Law is <b>' + esc(HF_RULES.ideologies.find(i => i.id === g.assembly.law).law.name) + '</b> (' + esc(HF_RULES.ideologies.find(i => i.id === g.assembly.law).name) + ')' + (g.anarchy ? ', but Anarchy is on: no Law in force' : '') + '.</p>' : '') + '<table class="score"><tr><th>#</th><th>Player</th><th>Claims</th><th>Factories</th><th>Colonies</th><th>Rocket</th>' +
+        body: '<h3>' + esc(g.players[go.ranking[0]].name) + ' wins!</h3>' + (go.result ? '<p class="' + (/^Victory/.test(go.result) ? 'good' : 'warn') + '"><b>' + esc(go.result) + '</b></p>' : '') + (g.war ? '<p class="warn small">The game ends in a War of Independence: every Factory scores 2 VP and the politics VP do not count.</p>' : '') + (g.assembly ? '<p class="muted small">Final vote: the Active Law is <b>' + esc(HF_RULES.ideologies.find(i => i.id === g.assembly.law).law.name) + '</b> (' + esc(HF_RULES.ideologies.find(i => i.id === g.assembly.law).name) + ')' + (g.anarchy ? ', but Anarchy is on: no Law in force' : '') + '.</p>' : '') + '<table class="score"><tr><th>#</th><th>Player</th><th>Claims</th><th>Factories</th><th>Colonies</th><th>Rocket</th>' +
           '<th>Stock</th><th>Colony bonus</th>' + (m2 ? '<th data-tip="2B5: Home Bernal 6, other Anchored Bernals the Hydration of their Dirtside Sites">Dirtside 💧</th><th data-tip="Bernal abilities">Bernal VP</th>' : '') + '<th>Glory</th><th>Heroism</th>' + (g.config.futures ? '<th data-tip="Orange stars of the Futures (Endgame stars only while their requirements hold)">Futures</th>' : '') + (g.assembly ? '<th data-tip="Politics VP by the final Active Law (none in Anarchy); delegates are in the token columns">Politics</th>' : '') + (g.isobank ? '<th data-tip="Project Exodus (4E4): the isovault ranking, the command and propulsion medallions (4 VP each) and 1 VP per augmentation, for a starshot">Exodus</th>' : '') + (g.contracts ? '<th data-tip="Fulfilled contracts, minus the Aquas still owed on an unfulfilled one, minus the default chit">Contracts</th>' : '') + '<th>Total</th><th>Aquas (tiebreak)</th></tr>' + rows + '</table>',
         buttons: [{ label: 'Look at the board' }, { label: 'New game', kind: 'primary', onClick: c => { c(); HF.app.showSetup(); } }]
       });

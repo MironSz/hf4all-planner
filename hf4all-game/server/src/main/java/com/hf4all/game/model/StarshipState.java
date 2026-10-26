@@ -19,6 +19,8 @@ public final class StarshipState {
     public String phase = "flying";
     /** The uid of the propulsion TW thruster card: when it is gone the starship is decommissioned (4D3i). */
     public Integer twUid;
+    /** Module 4 (4G4): the solitaire New World victory level won by the exit ("Polynesian", "Columbus", "Viking"); null otherwise. */
+    public String victory;
     /** The Space the starship is on. */
     public String node;
     /** The exit taken ("jupiter", "neptune", "oort"), once exited. */

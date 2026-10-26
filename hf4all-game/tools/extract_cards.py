@@ -56,6 +56,8 @@ def gfx_files():
     out = {f: f for f in files}
     out['HF4-Sol Sunspot Cycle (core).jpg'] = 'sunspot-cycle.jpg'
     out['HF4-Sol Political Assembly.jpg'] = 'assembly.jpg'   # Module 0 placard
+    out['HF4-M4 Sol Political Assembly.png'] = 'assembly-solitaire.png'   # Module 4 (4G3): the solitaire political assembly (same layout as the placard)
+    out['Solitaire political board M4.png'] = 'm4-solitaire-board.png'   # the same placard, large, as printed in the Exodus box
     return out
 
 

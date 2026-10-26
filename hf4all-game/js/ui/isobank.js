@@ -61,7 +61,27 @@
             '<button class="btn sm" data-ss="fly-ab"' + ((G.isobank.vaults[cur.idx] || 0) >= 1 ? '' : ' disabled') + ' data-tip="Afterburn: net thrust 2 for 1 Isotope of your isovault (it is expended, no cooling)">Fly with afterburn (1 Isotope) ▸</button></div>';
         }
       }
+      if (sv.launched && (sv.phase === 'flying' || sv.phase === 'oberth') && !G.move && !G.pending && !G.gameOver) h += Ib.loadRows(G, sv);
       return h + '</div>';
+    },
+
+    /** Cargo transfer into the starship underway (4D3d): Isotopes to the giver's isovault, one augmented Colonist per player. */
+    loadRows(G, sv) {
+      const cur = G.players[G.current];
+      const aboard = sv.passengers.includes(cur.idx);
+      let h = '';
+      S.STACKS.forEach(k => {
+        const st = cur.stacks[k];
+        if (!st || S.stackNode(cur, k) !== sv.node) return;
+        const iso = st.isoFts || 0;
+        const cols = aboard ? [] : (st.cards || []).map((c, i) => ({ c, i })).filter(x => x.c.aug && x.c.aug.length && S.isColonist(x.c));
+        if (!iso && !cols.length) return;
+        h += '<div class="ib-row">' + esc(S.STACK_NAME[k]) + ' is Colocated with the starship: ';
+        if (iso) h += UI.goldBead() + ' <input type="number" class="ss-n" data-k="' + k + '" min="1" max="' + iso + '" value="' + iso + '"> <button class="btn sm" data-ss="load-iso" data-k="' + k + '" data-tip="Cargo transfer (4D3d): the Isotopes go to your isovault and the isototal">Load Isotopes</button> ';
+        cols.forEach(x => { h += '<button class="btn sm" data-ss="load-col" data-k="' + k + '" data-i="' + x.i + '" data-tip="Cargo transfer (4D3d): an augmented Colonist may join the passengers (one per player)">Load ' + esc(HF.cards.stats(x.c).name) + '</button> '; });
+        h += '</div>';
+      });
+      return h ? '<div class="sec-h small">Load the starship</div>' + h : '';
     },
 
     /** The passenger choice of the launch (4D3b): the player picks one of their augmented Colonists at the isobank, or stays behind. */
@@ -180,6 +200,8 @@
     if (ss && !ss.disabled) {
       const dlg = ss.closest('.modal-wrap');
       if (ss.dataset.ss === 'launch') HF.app.act(g => HF.starship.launch(g));
+      else if (ss.dataset.ss === 'load-iso') { const x = (ss.closest('.ib-panel') || document).querySelector('.ss-n[data-k="' + ss.dataset.k + '"]'); HF.app.act(g => HF.starship.load(g, ss.dataset.k, null, x ? +x.value || 0 : 0)); return; }
+      else if (ss.dataset.ss === 'load-col') { HF.app.act(g => HF.starship.load(g, ss.dataset.k, +ss.dataset.i, 0)); return; }
       else HF.app.act(g => HF.movement.startStarship(g, ss.dataset.ss === 'fly-ab'));
       if (dlg) { const x = dlg.querySelector('.modal-x'); if (x) x.click(); }
       return;

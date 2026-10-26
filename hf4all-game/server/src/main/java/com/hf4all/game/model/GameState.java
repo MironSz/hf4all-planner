@@ -104,6 +104,8 @@ public final class GameState {
     public static final class GameOver {
         public List<Score> scores = new ArrayList<>();
         public List<Integer> ranking = new ArrayList<>();
+        /** Module 4 (4G4): the solitaire verdict - the New World victory level, or why there is none; null in other games. */
+        public String result;
     }
 
     public static final class TradeLock {
