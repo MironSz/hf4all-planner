@@ -216,6 +216,9 @@ public final class Rpc {
         // (from, to, card indices, FTs, isotope FTs, elevator id, the permitting Factory owner or null) and (elevator id, Mobile Factory key, permitting owner).
         cmd("ops.epicHazard", (g, a) -> { Elevators.epicHazard(g, a.str(0), a.str(1), a.bool(2)); return null; });
         // The Epic Hazard for a Future (1D): (stack key, card index of the Future card, the Human's stack key, its index, finao).
+        cmd("ops.sellMany", (g, a) -> { Operations.sellMany(g, a.intList(0)); return null; });
+        cmd("actions.futureHomestead", (g, a) -> { Futures.freeHomestead(g, a.str(0), a.integer(1, -1), a.str(2), a.integer(3, -1)); return null; });
+        cmd("actions.seti", (g, a) -> { Futures.seti(g, a.str(0), a.integer(1, -1), a.str(2), a.integer(3, -1)); return null; });
         cmd("ops.epicFuture", (g, a) -> { Futures.attempt(g, a.str(0), a.integer(1, -1), a.str(2), a.integer(3, -1), a.bool(4)); return null; });
         query("ops.epicOptions", (g, a) -> Elevators.options(g));
         cmd("actions.elevatorTransfer", (g, a) -> { Actions.transfer(g, a.str(0), a.str(1), a.intList(2), a.integer(3, 0), a.integer(4, 0), a.str(5), a.integer(6)); return null; });

@@ -94,7 +94,7 @@ public final class Colonists {
     /** The number of Colonists the player's Anchored Bernals allow: 1 each, 2 for a Promoted Bernal (2Ca). */
     public static int limit(GameState g, Player p) {
         if (!StateOps.hasModule(g, "m2")) return 0;
-        int n = 0;
+        int n = Futures.has(g, p, "extraColonist") ? 1 : 0; // Spacefaring Future: 1 extra Colonist
         for (String k : BernalStack.KEYS) {
             Stack s = p.stacks.get(k);
             if (!BernalStack.isAnchored(s)) continue;
@@ -177,6 +177,25 @@ public final class Colonists {
      * Emancipation (2A6b): the queue is empty. Every Robot in every Hand is discarded; one of them, drawn at random, is the Colonist of this
      * exomigration, the rest are shuffled into the queue; Robots are Humans from now on. Once per game: afterwards an empty queue gives nothing.
      */
+    /**
+     * Uplift Future: every Robot becomes emancipated (2A6b) at once - they are Humans for all purposes and never enter a Hand. The Robots in all Hands are
+     * discarded into the Colonist queue (shuffled), as the emancipation of an empty queue does.
+     */
+    static void emancipateAll(GameState g) {
+        if (isEmancipated(g)) return;
+        g.emancipated = true;
+        List<String> robots = new ArrayList<>();
+        for (Player q : g.players) {
+            for (int i = q.hand.size() - 1; i >= 0; i--) {
+                CardInst probe = CardInst.patent(q.hand.get(i), db().def(q.hand.get(i)).w != null ? "w" : "b", 0);
+                if (isRobotCard(probe)) robots.add(0, q.hand.remove(i));
+            }
+        }
+        if (g.colonists == null) g.colonists = new ArrayList<>();
+        if (!robots.isEmpty()) g.colonists.addAll(Dice.shuffle(g, robots));
+        Dice.log(g, "UPLIFT: every Robot is emancipated - a Human for all purposes (2A6b); the Robots in Hands return to the Colonist queue.", null, "event");
+    }
+
     private static String emancipate(GameState g, Player p) {
         if (isEmancipated(g)) return null;
         g.emancipated = true;
@@ -339,8 +358,11 @@ public final class Colonists {
      * dome on one of your uncolonized Factories, decommission one of your Colonists (not the Crew; a Robot only once emancipated) to the bottom of
      * the queue - not a Felony - and exomigrate to refill.
      */
-    public static void homestead(GameState g, String key, int idx, String site, int colonistUid) {
-        Operations.requireOp(g);
+    public static void homestead(GameState g, String key, int idx, String site, int colonistUid) { homestead(g, key, idx, site, colonistUid, false); }
+
+    /** {@code free}: a free action of a Future (Aerostat, TNO, Seti) instead of the Operation. */
+    public static void homestead(GameState g, String key, int idx, String site, int colonistUid, boolean free) {
+        if (!free) Operations.requireOp(g);
         Player p = g.players.get(g.current);
         check(StateOps.hasModule(g, "m2"), "Homesteading is a Module 2 Operation (2A4).");
         Stack s = StateOps.STACKS.contains(key) ? p.stacks.get(key) : null;
@@ -352,7 +374,7 @@ public final class Colonists {
         check(st != null && st.factory && st.claim != null && st.claim == p.idx && !st.colony, "Pick one of your Factories without a Colony.");
         Held h = find(p, colonistUid);
         check(h != null && isHuman(g, h.card()), "Pick one of your Colonists to give up (a Robot only after emancipation, 2A4).");
-        Operations.done(g, "homestead");
+        if (!free) Operations.done(g, "homestead");
         String name = Cards.stats(c).name;
         s.cards.remove(idx);
         StateOps.returnToDeck(g, c.id);

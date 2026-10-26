@@ -826,8 +826,9 @@
       const p = me();
       const pol = HF.politics.view() || {};
       const trade = !!pol.freeTrade; // Module 0: the Free Trade Act (O5a) - two cards for 5 Aquas in total
+      const many = HF.futures.keys().includes('freeMarketAny'); // Artificial Consciousness Future: any number of cards
       const hand = p.hand.map((id, i) => '<div class="fm-item">' + UI.cardFull(HF.cards.front(id), { footer: '<div class="card-actions"><button class="btn xs primary" data-hand="' + i + '">Sell for 3</button>' +
-        (trade ? '<label class="chk"><input type="checkbox" class="fm-two" value="' + i + '"> with another</label>' : '') + '</div>' }) + '</div>').join('');
+        (trade || many ? '<label class="chk"><input type="checkbox" class="fm-two" value="' + i + '"> ' + (many ? 'sell with the ticked' : 'with another') + '</label>' : '') + '</div>' }) + '</div>').join('');
       const black = [];
       S.ownStackKeysAt(p, HF_RULES.LEO).forEach(k => p.stacks[k].cards.forEach((c, i) => {
         const price = O.blackSalePrice(g, c);
@@ -837,7 +838,7 @@
         title: '💱 Free market', wide: true,
         body: (black.length ? '<h3>Black-Side cards in your Bank - your stacks in LEO (stock price)</h3><div class="card-grid">' + black.map(x =>
           UI.cardFull(HF.cards.stats(x.c), { footer: '<div class="card-actions"><span class="muted small">' + S.STACK_NAME[x.k] + '</span> <button class="btn xs primary" data-k="' + x.k + '" data-leo="' + x.i + '">Sell for ' + x.price + '</button></div>' })).join('') + '</div>' : '') +
-          (trade ? '<p class="hint"><b>Free Trade Act</b> is in force: tick two Hand cards and sell them together for <b>5 Aquas</b>. <button class="btn xs primary fm-sell2" disabled>Sell the two ticked cards for 5</button></p>' : '') +
+          (many ? '<p class="hint"><b>Artificial Consciousness</b>: tick any number of Hand cards and sell them together, 3 Aquas each. <button class="btn xs primary fm-sell2" disabled>Sell the ticked cards</button></p>' : '') + (trade && !many ? '<p class="hint"><b>Free Trade Act</b> is in force: tick two Hand cards and sell them together for <b>5 Aquas</b>. <button class="btn xs primary fm-sell2" disabled>Sell the two ticked cards for 5</button></p>' : '') +
           '<h3>Hand cards (3 Aquas, card goes to the bottom of its deck)</h3><div class="card-grid">' + (hand || '<p class="muted">Hand is empty.</p>') + '</div>',
         onMount(root, close) {
           root.addEventListener('click', e => {
@@ -845,7 +846,8 @@
             if (!b) return;
             if (b.classList.contains('fm-sell2')) {
               const t = [...root.querySelectorAll('.fm-two:checked')].map(x => +x.value);
-              if (t.length === 2) { close(); act(g2 => O.sellHand(g2, t[0], t[1])); }
+              if (many && t.length >= 1) { close(); act(g2 => O.sellMany(g2, t)); }
+              else if (!many && t.length === 2) { close(); act(g2 => O.sellHand(g2, t[0], t[1])); }
               return;
             }
             if (b.dataset.hand != null) { close(); act(g2 => O.sellHand(g2, +b.dataset.hand)); }
@@ -854,9 +856,10 @@
           root.addEventListener('change', e => {
             if (!e.target.classList.contains('fm-two')) return;
             const t = root.querySelectorAll('.fm-two:checked');
-            if (t.length > 2) e.target.checked = false;
+            if (!many && t.length > 2) e.target.checked = false;
             const btn = root.querySelector('.fm-sell2');
-            if (btn) btn.disabled = root.querySelectorAll('.fm-two:checked').length !== 2;
+            const n = root.querySelectorAll('.fm-two:checked').length;
+            if (btn) btn.disabled = many ? n < 1 : n !== 2;
           });
         }
       });
@@ -1162,18 +1165,21 @@
     },
 
     /** HOMESTEADING (Module 2, 2A4): a Black-Side card from the Bank goes to the bottom of its deck, a Colony dome on one of your Factories, a Colonist back to the queue. */
-    op_homestead() {
+    op_homestead() { D.homesteadDialog('op'); },
+
+    /** Homesteading: as the Operation ('op'), as the free action of the Aerostat / TNO Futures ('free') or after the Inspiration of the Seti Future ('seti'). */
+    homesteadDialog(mode) {
       const h = O.homesteadInfo();
       if (!h.cards.length || !h.sites.length || !h.colonists.length) return UI.toast('Homesteading needs a Black-Side card in your Bank, a Factory without a Colony and a Colonist to give up.', 'bad');
       UI.modal({
-        title: '🏠 Homesteading',
-        body: '<p>As your Operation: return a <b>Black-Side card from your Bank</b> (LEO, or the Home Bernal) to the bottom of its deck, place a <b>Colony dome</b> on one of your Factories, and send one of your <b>Colonists</b> back to the bottom of the queue (not a Felony; a Robot only once emancipated). Exomigration then brings the next Human.</p>' +
+        title: mode === 'seti' ? '✨ Seti: Inspiration, then Homesteading' : mode === 'free' ? '🏠 Homesteading (free action)' : '🏠 Homesteading',
+        body: (mode === 'seti' ? '<p><b>Seti Future:</b> first an Inspiration - the top card of every patent deck and of the Colonist queue goes to the bottom - then the Homesteading below, both as a free action (once per Turn).</p>' : mode === 'free' ? '<p><b>Future:</b> a free action, once per Turn; it is not your Operation.</p>' : '') + '<p>' + (mode === 'op' ? 'As your Operation: ' : '') + 'return a <b>Black-Side card from your Bank</b> (LEO, or the Home Bernal) to the bottom of its deck, place a <b>Colony dome</b> on one of your Factories, and send one of your <b>Colonists</b> back to the bottom of the queue (not a Felony; a Robot only once emancipated). Exomigration then brings the next Human.</p>' +
           '<div class="form-row"><label>Card</label><select class="hs-c">' + h.cards.map((c, i) => '<option value="' + i + '">' + esc(c.name) + ' (' + S.STACK_NAME[c.key] + ')</option>').join('') + '</select></div>' +
           '<div class="form-row"><label>Factory</label><select class="hs-s">' + h.sites.map(s => '<option value="' + s.site + '">' + esc(s.name) + '</option>').join('') + '</select></div>' +
           '<div class="form-row"><label>Colonist</label><select class="hs-k">' + h.colonists.map(k => '<option value="' + k.uid + '">' + esc(k.name) + ' (' + S.STACK_NAME[k.key] + ')</option>').join('') + '</select></div>',
         buttons: [{ label: 'Cancel' }, { label: 'Homestead', kind: 'primary', onClick: (c, w) => {
           const card = h.cards[+sel(w, '.hs-c').value], site = sel(w, '.hs-s').value, uid = +sel(w, '.hs-k').value;
-          c(); act(g2 => O.homestead(g2, card.key, card.idx, site, uid));
+          c(); act(g2 => (mode === 'seti' ? A.seti(g2, card.key, card.idx, site, uid) : mode === 'free' ? A.futureHomestead(g2, card.key, card.idx, site, uid) : O.homestead(g2, card.key, card.idx, site, uid)));
         } }]
       });
     },

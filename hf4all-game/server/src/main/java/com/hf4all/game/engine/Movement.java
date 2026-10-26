@@ -287,8 +287,9 @@ public final class Movement {
             if (sc > 0) { res.parts.add(new Part("Solar Cell Factory Bernal", sc)); extra += sc; }
         }
         if (pushed) {
-            res.parts.add(new Part("Beamed power push (Powersat)", 1));
-            extra += 1;
+            int beam = StateOps.hasPowersat(g, p) && Futures.has(g, p, "massBeam") ? 2 : 1; // Mass Beam Future: your Powersat adds +2
+            res.parts.add(new Part("Beamed power push (Powersat" + (beam == 2 ? ", Mass Beam" : "") + ")", beam));
+            extra += beam;
             if (s.ab("pushThrust")) { res.parts.add(new Part(s.name + " push bonus", s.abInt("pushThrust"))); extra += s.abInt("pushThrust"); }
         }
         double fuelMul = 1;
@@ -391,7 +392,11 @@ public final class Movement {
         res.pushed = pushed;
         res.parts.add(new Part((cube ? "Mobile Factory" : "Freighter Stack") + " net thrust (" + (cube ? "1B6" : "1B4c") + ")", FREIGHTER_BASE_THRUST));
         int net = FREIGHTER_BASE_THRUST;
-        if (pushed) { res.parts.add(new Part("Beamed power push (Powersat)", 1)); net += 1; }
+        if (pushed) {
+            int beam = StateOps.hasPowersat(g, p) && Futures.has(g, p, "massBeam") ? 2 : 1; // Mass Beam Future: your Powersat adds +2
+            res.parts.add(new Part("Beamed power push (Powersat" + (beam == 2 ? ", Mass Beam" : "") + ")", beam));
+            net += beam;
+        }
         GameMap.Node here = map().node(node);
         Site site = g.sites.get(node);
         if (s.abInt("factoryThrust") > 0 && here.isSite() && site != null && site.factory) {

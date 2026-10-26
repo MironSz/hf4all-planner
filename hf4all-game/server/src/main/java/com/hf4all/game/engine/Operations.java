@@ -357,6 +357,27 @@ public final class Operations {
     /* I3 Free market */
     public static void sellHand(GameState g, int handIdx) { sellHand(g, handIdx, -1); }
 
+    /** Artificial Consciousness Future: sell any number of Hand cards (3 Aquas each) in one Free Market Operation. */
+    public static void sellMany(GameState g, List<Integer> idxs) {
+        requireOp(g);
+        Player p = me(g);
+        check(Futures.has(g, p, "freeMarketAny"), "Selling any number of cards is the Artificial Consciousness Future.");
+        check(idxs != null && !idxs.isEmpty() && idxs.stream().distinct().count() == idxs.size(), "Pick the Hand cards to sell.");
+        for (int i : idxs) {
+            check(i >= 0 && i < p.hand.size(), "No such card.");
+            String why = freeMarketBlock(cards().def(p.hand.get(i)));
+            check(why == null, why);
+        }
+        List<String> ids = new ArrayList<>();
+        for (int i : idxs) ids.add(p.hand.get(i));
+        idxs.stream().sorted((a, b) -> b - a).forEach(i -> p.hand.remove((int) i));
+        int each = 3 * (Colonists.has(g, p, "marketDouble") ? 2 : 1);
+        for (String id : ids) StateOps.returnToDeck(g, id);
+        p.aquas += each * ids.size();
+        Dice.log(g, p.name + " sells " + ids.size() + " cards on the Free Market for " + each * ids.size() + " Aquas (Artificial Consciousness).");
+        done(g, "freeMarket");
+    }
+
     /**
      * I3: sell one Hand card for 3 Aquas; with the Free Trade Act in force (O5a) {@code second} (a different Hand card index, or -1) makes it
      * two cards for 5 Aquas in total.
@@ -552,6 +573,11 @@ public final class Operations {
      */
     static int refuelCount(List<String> mods) { return 1 + mods.size(); }
 
+    /** Futures (Mini-Black Hole, Fusion Candle, Protium Fusion, Antimatter): each one "doubles all isotope refuel" = one more refuel alongside (additive, so two of them give 3). */
+    private static void futureIsotope(GameState g, Player p, List<String> mods) {
+        for (int i = Futures.count(g, p, "doubleIsotope"); i > 0; i--) mods.add("Future");
+    }
+
     private static void setYield(RefuelOpt o, int per, List<String> mods) {
         int refuels = refuelCount(mods);
         o.fts = refuels * per;
@@ -604,6 +630,7 @@ public final class Operations {
                         if (iso && !isotopeSite(p, N)) continue;
                         List<String> mods = new ArrayList<>(base);
                         if (iso && Colonists.has(g, p, "doubleIsotope")) mods.add("Alchemist"); // 2C4: double isotope refuel = one more refuel
+                        if (iso) futureIsotope(g, p, mods);
                         RefuelOpt o = new RefuelOpt();
                         o.kind = "factory";
                         o.key = key;
@@ -652,6 +679,7 @@ public final class Operations {
                     List<String> mods = new ArrayList<>();
                     for (int m = Colonists.colocated(g, p, d.site(), "miner"); m > 0; m--) mods.add("Miner"); // 2C1a: miners at the Bernal count too
                     if (Colonists.has(g, p, "doubleIsotope")) mods.add("Alchemist");
+                    futureIsotope(g, p, mods);
                     RefuelOpt o = new RefuelOpt();
                     o.kind = "factory";
                     o.key = bk;
@@ -676,6 +704,7 @@ public final class Operations {
                 List<String> mods = new ArrayList<>();
                 for (int m = Colonists.colocated(g, p, id, "miner"); m > 0; m--) mods.add("Miner");
                 if (iso && Colonists.has(g, p, "doubleIsotope")) mods.add("Alchemist");
+                if (iso) futureIsotope(g, p, mods);
                 setYield(o, iso ? ISOTOPE_REFUEL_FTS : FACTORY_REFUEL_FTS, mods);
                 if (iso) o.grade = "isotope";
                 String what = o.fts + (iso ? " isotope FT" : " water FTs");

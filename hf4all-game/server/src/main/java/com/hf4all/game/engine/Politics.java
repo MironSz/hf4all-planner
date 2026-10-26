@@ -216,11 +216,12 @@ public final class Politics {
         String why = lobbyBlock(g, p.idx, ideology);
         check(why == null, why);
         p.aquas -= 1;
-        removeDelegate(g, p.idx, ideology);
+        boolean keep = Futures.has(g, p, "freeLobby"); // Supreme Cult Future: the delegate used is not removed
+        if (!keep) removeDelegate(g, p.idx, ideology);
         g.turn.lobbied = ideology;
         Rules.Ideology r = rules().ideology(ideology);
-        Dice.log(g, p.name + " lobbies: pays 1 Aqua and discards a delegate in " + r.name() + "; " + r.lawName() + " is in force for them this Turn.", p.idx, null);
-        tally(g);
+        Dice.log(g, p.name + " lobbies: pays 1 Aqua" + (keep ? " (the delegate in " + r.name() + " stays - Supreme Cult)" : " and discards a delegate in " + r.name()) + "; " + r.lawName() + " is in force for them this Turn.", p.idx, null);
+        if (!keep) tally(g);
     }
 
     /** The Ideologies with the most votes (placard order); legacy disks add to the count in the final vote only (O6a). */
@@ -585,6 +586,11 @@ public final class Politics {
     /** A Seniority Disk was just removed (D2, O6): the 1st Player places it into an Ideology's legacy spot. */
     public static void seniorityThreshold(GameState g) {
         g.pending = Pending.politicsLegacy(g.firstPlayer, legacyIdeologies());
+        if (Futures.anyHas(g, "legacyToAuthority")) { // Supreme Cult Future: every Seniority Disk migrates to authority - no choice
+            Dice.log(g, "The Seniority Disk migrates to authority (Supreme Cult).", null, "system");
+            resolveLegacy(g, "authority");
+            return;
+        }
         Dice.log(g, g.players.get(g.firstPlayer).name + " places the Seniority Disk into an Ideology (12-Year Legacy).", g.firstPlayer, null);
     }
 

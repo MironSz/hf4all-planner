@@ -78,6 +78,7 @@
         (S.hasModule(G, 'm2') ? '<span data-tip="Colonists in play / allowed by your Anchored Bernals (1 each, 2 when promoted); exomigration brings the next Human by itself">👥 ' + S.colonistInfo(G, p).count + ' / ' + S.colonistInfo(G, p).limit + '</span>' : '') +
         '<span data-tip="Current victory points">★ ' + sc.total + ' VP</span></div></section>';
       h += UI.assembly.lawLine(G);
+      if (G.config.futures && HF.futures.effects(p.idx).length) h += '<div class="th-law extra" data-tip="' + esc(HF.futures.effects(p.idx).join('<br>')) + '">' + UI.gfx.icon('star-orange.png', '★', 'gico star-ico') + ' Future effects: ' + HF.futures.effects(p.idx).map(esc).join(' · ') + '</div>';
       if (G.config.futures && !G.quickStart) h += UI.futures.section(G);
       h += UI.assist.html(G);
       if (G.quickStart) return h + P.quickStart(G) + P.recentLog(G);
@@ -250,6 +251,8 @@
       for (const k of S.STACKS) {
         if (free['glitchRepair:' + k]) add('glitch-repair', 'Repair glitch: ' + S.STACK_NAME[k], 'A Human on the same Space removes the Glitch.', free['glitchRepair:' + k], ' data-key="' + k + '"');
       }
+      if (free.futureHomestead) add('future-homestead', '🏠 Homestead (Future)', 'Your Aerostat / TNO Future: Homesteading as a free action, once per Turn.', free.futureHomestead);
+      if (free.seti) add('seti', '✨ Seti: Inspiration + Homestead', 'Your Seti Future: one Inspiration (the top card of every deck goes to the bottom), then one Homesteading, as a free action once per Turn.', free.seti);
       if (free.swapBigCube && S.hasModule(G, 'm1') && HF.movement.mobileCubes().length) {
         add('swap-big-cube', '⇄ Swap big cube', 'While your promoted Freighter Stack carries nothing, swap its big cube with one of your small cubes on the map. Does not use the Freighter\'s move.', free.swapBigCube);
         add('cube-cargo', '📥 Cubes as Cargo', 'Load a Mobile Factory into a Colocated stack (it weighs what the Freighter card does) or set a carried one down.', { ok: true });
@@ -354,6 +357,7 @@
           (p.isoStd ? '<div class="pc-iso" data-tip="' + esc(P.isoTip(p)) + '">' + UI.goldBead() + ' ' + esc(P.isoName(p)) + '</div>' : '') +
           '<div class="pc-stats"><span><i class="aqua"></i> ' + p.aquas + '</span><span>🂠 ' + p.hand.length + '</span>' +
           '<span data-tip="Claims">● ' + c.claims + '</span><span data-tip="Factories">■ ' + c.factories + '</span><span data-tip="Colonies">⌂ ' + c.colonies + '</span></div>' +
+          (G.config.futures && HF.futures.effects(pi).length ? '<div class="pc-fx small muted">' + HF.futures.effects(pi).map(esc).join(' · ') + '</div>' : '') +
           (G.config.futures ? '<div class="pc-stars">' + P.starsHtml(G, p) + (sc.stars || []).map(s => '<span class="muted small" data-tip="' + esc(s.active ? 'Scores ' + s.vp + ' VP now' : 'Cancelled: its Endgame requirements no longer hold') + '">' + esc(s.future) + ' ' + (s.active ? '+' + s.vp : '✗') + '</span>').join(' ') + '</div>' : '') +
           '<div class="pc-vp">tokens ' + sc.tokens + (sc.bernalTokens ? ' <span data-tip="Bernal Figures (1 VP each, M2a) and Colony domes on Bernals (2 VP each, M2b)">(incl. ' + sc.bernalTokens + ' Bernal)</span>' : '') + (sc.mobile ? ' <span data-tip="Mobile Factories not on a Claim (the big cube included) count as Factory cubes for token VP but give no stock VP (1E2)">(incl. ' + sc.mobile + ' Mobile Factor' + (sc.mobile === 1 ? 'y' : 'ies') + ')</span>' : '') + ' · stock ' + sc.stock + (sc.elevator ? ' <span data-tip="Space Elevators double the stock price of the Factories they connect: +' + sc.elevator + ' VP of this stock value">(incl. +' + sc.elevator + ' 🗼)</span>' : '') + ' · colonies +' + sc.colonyBonus + (sc.hydration ? ' · <span data-tip="Dirtside hydration (2B5): an Anchored Home Bernal 6, any other Anchored Bernal the Hydration of the Sites holding its Dirtside Factories">dirtside 💧 +' + sc.hydration + '</span>' : '') + (sc.bernal ? ' · <span data-tip="VP from Bernal abilities (+2 per Dirtside of a promoted Climate Control / Tourism Bernal, +1 per Colony dome of the Cancer Lab)">Bernals +' + sc.bernal + '</span>' : '') + ' · glory ' + sc.glory + ' · heroism ' + sc.heroism + (G.assembly ? P.politicsScore(G, sc) : '') + '</div>' +
           '<div class="pc-stacks">' + ['rocket', 'out1', 'out2', 'freighter', 'kalpana', 'stanford'].filter(k => p.stacks[k]).map(k =>

@@ -65,6 +65,9 @@ public final class ViewModel {
     public Map<String, Avail> free = new LinkedHashMap<>();
     /** Futures (1D): the Purple-Side Future cards of the current player with their requirement lines; null without Futures. */
     public List<Futures.View> futures;
+    /** Futures: per player the effects of their stars ("Future: effect" lines), and for the current player the effect keys in force; null without Futures. */
+    public List<List<String>> futureEffects;
+    public List<String> futureKeys;
     public List<String> endTurnProblems;
     public Integer nextPlayer;
     public List<Integer> order;
@@ -243,6 +246,12 @@ public final class ViewModel {
         if (StateOps.hasModule(g, "m1")) {
             v.epicOptions = Elevators.options(g);
             v.futures = Futures.views(g);
+            if (Futures.enabled(g)) {
+                v.futureEffects = new ArrayList<>();
+                for (Player q : g.players) v.futureEffects.add(Futures.effectLines(g, q));
+                v.futureKeys = new ArrayList<>();
+                for (String k : List.of("freeMarketAny", "freeHomestead", "freeInspirationHomestead")) if (Futures.has(g, p, k)) v.futureKeys.add(k);
+            }
             v.elevators = Elevators.built(g, p);
         }
         if (StateOps.hasModule(g, "m2")) {
@@ -297,6 +306,20 @@ public final class ViewModel {
         }
         v.opAvailability(g, p);
         v.freeActions(g, p, map);
+        if (v.futureKeys != null && StateOps.hasModule(g, "m2")) {
+            boolean hs = !v.homestead.cards.isEmpty() && !v.homestead.sites.isEmpty() && !v.homestead.colonists.isEmpty();
+            String busy = g.move != null ? "Not during movement." : g.pending != null ? "Resolve the pending decision." : null;
+            if (Futures.has(g, p, "freeHomestead")) {
+                String why = busy != null ? busy : Futures.freeHomesteadBlock(g);
+                if (why == null && !hs) why = "Needs a Black-Side card in your Bank, one of your Factories without a Colony and a Colonist to give up.";
+                v.free.put("futureHomestead", new Avail(why == null, why));
+            }
+            if (Futures.has(g, p, "freeInspirationHomestead")) {
+                String why = busy != null ? busy : Futures.setiBlock(g);
+                if (why == null && !hs) why = "Needs a Black-Side card in your Bank, one of your Factories without a Colony and a Colonist to give up.";
+                v.free.put("seti", new Avail(why == null, why));
+            }
+        }
         if (StateOps.hasModule(g, "m1")) {
             String why = MobileFactory.swapProblem(g, p);
             v.free.put("swapBigCube", new Avail(why == null, why));

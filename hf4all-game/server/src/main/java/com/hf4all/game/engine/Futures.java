@@ -83,6 +83,8 @@ public final class Futures {
         final boolean endgame;
         final List<Item> items = new ArrayList<>();
         final List<Runnable> spends = new ArrayList<>();
+        /** The Site the Future acts on (New Venus / Footfall: the comet), recorded in the star. */
+        String starSite;
 
         Ctx(GameState g, Player p, String key, int idx, boolean endgame) {
             this.g = g;
@@ -283,6 +285,7 @@ public final class Futures {
         String node = c.node;
         GameMap.Node n = map().node(node);
         boolean comet = n != null && n.isSite() && n.syn != null;
+        c.starSite = node;
         c.req("The Colonist is at one of your Industrialized Synodic Comets (a Site with your Claim and Factory)", comet && c.ownFactory(node));
         Movement.Plan best = null;
         int rocketIdx = -1;
@@ -452,6 +455,7 @@ public final class Futures {
         public List<Item> items = new ArrayList<>();
         public boolean ok;
         public transient List<Runnable> spends = new ArrayList<>();
+        public transient String starSite;
     }
 
     /**
@@ -472,6 +476,7 @@ public final class Futures {
         d.req().check(c);
         out.items = c.items;
         out.spends = c.spends;
+        out.starSite = c.starSite;
         out.ok = c.ok();
         return out;
     }
@@ -523,14 +528,130 @@ public final class Futures {
         star.uid = uid;
         star.vp = ch.def.vp();
         star.endgame = ch.def.endgame() ? Boolean.TRUE : null;
+        star.site = ch.starSite;
         if (p.stars == null) p.stars = new ArrayList<>();
         p.stars.add(star);
         Dice.log(g, p.name + " completes the " + ch.def.title() + " and gains an orange star!", p.idx, "good");
         onStar(g, p, ch.def);
     }
 
-    /** The effects that happen once, when a star is gained (parts 2 and 3 of the Futures fill this in). */
-    private static void onStar(GameState g, Player p, Def d) {}
+    /* ---------------------------------------------------------------------------------------------- effects (1D2) */
+
+    /**
+     * The effects of the Futures a player has completed (1D2: permanent, even when the card is later lost). Keys: extraColonist, doubleIsotope, massBeam, ignoreFlares,
+     * freeHomestead, freeMarketAny, freeInspirationHomestead, freeLobby, legacyToAuthority, doubleHydration, emancipation, venusTokens, cometTokens, casusBelli.
+     */
+    public static int count(GameState g, Player p, String effect) {
+        int n = 0;
+        if (p != null && p.stars != null) for (Player.Star s : p.stars) { Def d = BY_CARD.get(s.card); if (d != null && d.effects().contains(effect)) n++; }
+        return n;
+    }
+
+    public static boolean has(GameState g, Player p, String effect) { return count(g, p, effect) > 0; }
+
+    /** Does any player have the effect (Supreme Cult moves every Seniority Disk, not only its owner's)? */
+    public static boolean anyHas(GameState g, String effect) {
+        for (Player p : g.players) if (has(g, p, effect)) return true;
+        return false;
+    }
+
+    /** What an effect does, in words (for the Turn tab and the Players tab). */
+    static final Map<String, String> EFFECT_TEXT = Map.ofEntries(
+            Map.entry("extraColonist", "1 extra Colonist allowed"),
+            Map.entry("doubleIsotope", "an extra isotope refuel"),
+            Map.entry("massBeam", "your Powersat adds +2 thrust"),
+            Map.entry("ignoreFlares", "ignores solar flares"),
+            Map.entry("freeHomestead", "Homesteading as a free action"),
+            Map.entry("freeMarketAny", "sells any number of cards on the Free Market"),
+            Map.entry("freeInspirationHomestead", "a free Inspiration then Homesteading"),
+            Map.entry("freeLobby", "lobbies without losing the delegate"),
+            Map.entry("legacyToAuthority", "every Seniority Disk goes to authority"),
+            Map.entry("doubleHydration", "doubled dirtside hydration"),
+            Map.entry("emancipation", "the Robots are emancipated"),
+            Map.entry("venusTokens", "the tokens on Venus and its comet are removed at the end"),
+            Map.entry("cometTokens", "the tokens on its comet are removed at the end"),
+            Map.entry("casusBelli", "Casus Belli (an Independent)"));
+
+    /** The effect lines of the player's stars as "Future: effect", for display. */
+    public static List<String> effectLines(GameState g, Player p) {
+        List<String> out = new ArrayList<>();
+        if (p.stars != null) for (Player.Star s : p.stars) {
+            Def d = BY_CARD.get(s.card);
+            if (d == null) continue;
+            for (String e : d.effects()) if (EFFECT_TEXT.containsKey(e) && !e.equals("casusBelli")) out.add(Character.toUpperCase(d.name().charAt(0)) + d.name().substring(1) + ": " + EFFECT_TEXT.get(e));
+        }
+        return out;
+    }
+
+    /** Sites whose tokens do not score at the end: Venus and the comet of a New Venus star, the comet of a Footfall star (any player's stars, any player's tokens). */
+    public static java.util.Set<String> removedSites(GameState g) {
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        if (!enabled(g)) return out;
+        for (Player p : g.players) {
+            if (p.stars == null) continue;
+            for (Player.Star s : p.stars) {
+                Def d = BY_CARD.get(s.card);
+                if (d == null) continue;
+                if (d.effects().contains("venusTokens")) for (GameMap.Node n : map().nodes().values()) if (n.isSite() && n.name != null && n.name.startsWith("Venus")) out.add(n.id);
+                if ((d.effects().contains("venusTokens") || d.effects().contains("cometTokens")) && s.site != null) out.add(s.site);
+            }
+        }
+        return out;
+    }
+
+    private static boolean used(GameState g, String what) { return g.turn.futureFree != null && g.turn.futureFree.contains(what); }
+
+    private static void markUsed(GameState g, String what) {
+        if (g.turn.futureFree == null) g.turn.futureFree = new ArrayList<>();
+        g.turn.futureFree.add(what);
+    }
+
+    /** Why the free Homesteading of the Futures (Aerostat, TNO) cannot be used now, or null. */
+    public static String freeHomesteadBlock(GameState g) {
+        Player p = g.players.get(g.current);
+        if (!has(g, p, "freeHomestead")) return "Needs the Aerostat or the TNO Future.";
+        if (used(g, "homestead")) return "Already used this Turn.";
+        return null;
+    }
+
+    /** Why the free Inspiration + Homesteading of the Seti Future cannot be used now, or null. */
+    public static String setiBlock(GameState g) {
+        Player p = g.players.get(g.current);
+        if (!has(g, p, "freeInspirationHomestead")) return "Needs the Seti Future.";
+        if (used(g, "seti")) return "Already used this Turn.";
+        return null;
+    }
+
+    /** A Homesteading as a free action (the Aerostat / TNO Futures), once per Turn. */
+    public static void freeHomestead(GameState g, String key, int idx, String site, int colonistUid) {
+        Actions.requireFree(g);
+        String why = freeHomesteadBlock(g);
+        check(why == null, why);
+        Colonists.homestead(g, key, idx, site, colonistUid, true);
+        markUsed(g, "homestead");
+    }
+
+    /** The Seti Future: one Inspiration, then one Homesteading, as a free action once per Turn. */
+    public static void seti(GameState g, String key, int idx, String site, int colonistUid) {
+        Actions.requireFree(g);
+        String why = setiBlock(g);
+        check(why == null, why);
+        Events.inspiration(g);
+        Dice.log(g, g.players.get(g.current).name + " performs an Inspiration (Seti Future): the top card of every patent deck goes to the bottom.", g.current, null);
+        Colonists.homestead(g, key, idx, site, colonistUid, true);
+        markUsed(g, "seti");
+    }
+
+    /** The effects that happen once, when a star is gained. */
+    private static void onStar(GameState g, Player p, Def d) {
+        if (d.effects().contains("extraColonist")) Colonists.refill(g, p);          // 1 more Colonist is allowed: exomigration fills it
+        if (d.effects().contains("emancipation")) Colonists.emancipateAll(g);       // Uplift: every Robot is emancipated
+        if (d.effects().contains("legacyToAuthority") && g.assembly != null) {      // Supreme Cult: the Seniority Disks placed so far migrate
+            int n = 0;
+            for (String id : Politics.ids()) { n += g.assembly.legacy.get(id); g.assembly.legacy.put(id, 0); }
+            g.assembly.legacy.put("authority", g.assembly.legacy.get("authority") + n);
+        }
+    }
 
     /* ---------------------------------------------------------------------------------------------- scoring (M2b) */
 

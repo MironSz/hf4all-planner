@@ -106,17 +106,22 @@ public final class Events {
         }
     }
 
+    /** Inspiration (K2): the top card of every patent deck - and, with Module 2, of the Colonist queue - goes to the bottom. */
+    static void inspiration(GameState g) {
+        for (String d : StateOps.patentDecks(g)) {
+            List<String> deck = g.decks.get(d);
+            if (deck != null && !deck.isEmpty()) deck.add(deck.remove(0));
+        }
+        if (g.colonists != null && !g.colonists.isEmpty()) g.colonists.add(g.colonists.remove(0)); // Module 2: the Colonist queue too
+    }
+
     /** K2 */
     static void eventRoll(GameState g) {
         int v = Dice.d6(g, "Event Roll", null);
         String season = StateOps.season(g);
         List<Integer> order = StateOps.order(g);
         if (v <= 2) {
-            for (String d : StateOps.patentDecks(g)) {
-                List<String> deck = g.decks.get(d);
-                if (deck != null && !deck.isEmpty()) deck.add(deck.remove(0));
-            }
-            if (g.colonists != null && !g.colonists.isEmpty()) g.colonists.add(g.colonists.remove(0)); // Module 2: the Colonist queue too
+            inspiration(g);
             Dice.log(g, "Event: Inspiration - the top card of every patent deck goes to the bottom.", null, "event");
             g.lastEvent = new GameState.EventInfo(v, "Inspiration", "The top card of each patent deck was put on the bottom.");
         } else if (v == 3) {
@@ -276,6 +281,7 @@ public final class Events {
         List<String> hits = new ArrayList<>();
         for (int pi = 0; pi < g.players.size(); pi++) {
             Player p = g.players.get(pi);
+            if (Futures.has(g, p, "ignoreFlares")) continue; // Golden Apples Future: this player ignores solar flares
             for (String k : StateOps.STACKS) {
                 Stack s = p.stacks.get(k);
                 if (s == null) continue;
@@ -323,9 +329,10 @@ public final class Events {
         Player p = g.players.get(pi);
         Score b = new Score();
         int elevatorBonus = 0;
+        java.util.Set<String> removed = Futures.removedSites(g); // New Venus / Footfall: the tokens there do not score
         for (String id : StateOps.siteIds(g)) {
             Site s = g.sites.get(id);
-            if (s.claim == null || s.claim != pi) continue;
+            if (s.claim == null || s.claim != pi || removed.contains(id)) continue;
             GameMap.Node N = map().node(id);
             b.claims++;
             if (s.factory) {
@@ -336,7 +343,7 @@ public final class Events {
             }
             if (s.colony) { b.colonies++; b.colonyBonus += N.sub ? 2 : (N.astro ? 1 : 0); }
         }
-        if (p.stacks.rocket != null) b.rocket = 1;
+        if (p.stacks.rocket != null && !removed.contains(p.stacks.rocket.node)) b.rocket = 1;
         for (Player.Glory gl : p.glories) b.glory += gl.vp;
         // A glory chit still carried by the Crew counts its low side (wherever the Crew rides, N3d).
         StateOps.CrewLoc loc = StateOps.crewLocation(g, p);
@@ -359,7 +366,7 @@ public final class Events {
                 if (BernalStack.isAnchored(bs)) {
                     bt += 2;
                     if (BernalStack.isHomeOrbit(bs.node)) hydration += 6; // an Anchored Home Bernal: 6, never modified (2B5a)
-                    else for (BernalStack.Dirtside d : BernalStack.dirtsidesOf(g, pi, bk)) hydration += map().node(d.site()).water; // foreign Factories count too (2Ba)
+                    else for (BernalStack.Dirtside d : BernalStack.dirtsidesOf(g, pi, bk)) hydration += map().node(d.site()).water * (Futures.has(g, p, "doubleHydration") ? 2 : 1); // foreign Factories count too (2Ba); the Submariner Future doubles it (not the Home Bernal's 6)
                 }
             }
             if (bt > 0) { b.bernalTokens = bt; b.tokens += bt; }

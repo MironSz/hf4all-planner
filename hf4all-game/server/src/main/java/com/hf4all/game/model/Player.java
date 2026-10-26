@@ -51,6 +51,8 @@ public final class Player {
         public Integer uid;
         public int vp;
         public Boolean endgame;
+        /** The Site the Future acted on (the Synodic Comet of New Venus / Footfall), for its Endgame token removal; null otherwise. */
+        public String site;
     }
 
     public static final class Glory {

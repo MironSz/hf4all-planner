@@ -27,6 +27,8 @@ public final class Turn {
     public List<Integer> colonistFree;
     /** Module 0 (O4): the Ideology whose Law the player lobbied this Turn (it is in force for them until the Turn ends); null until they lobby. */
     public String lobbied;
+    /** Futures: the once-per-Turn free actions a completed Future gave that were used this Turn ("homestead", "seti"); null until one is. */
+    public java.util.List<String> futureFree;
     public boolean mooncable;
     public boolean crewDirt;
     public boolean felony;

@@ -23,7 +23,7 @@
   const cmds = (prefix, names) => Object.fromEntries(names.map(n => [n, cmd(prefix + '.' + n)]));
 
   HF.actions = Object.assign(cmds('actions', ['transfer', 'loadFuel', 'ftToFuel', 'fuelToFt', 'jettisonFuel', 'jettisonFts',
-    'voluntaryDecommission', 'radiatorToLight', 'phileasFogg', 'dirtRefuel', 'mooncable', 'swapRocket', 'swapStacks', 'buildColony', 'claimJump',
+    'voluntaryDecommission', 'radiatorToLight', 'futureHomestead', 'seti', 'phileasFogg', 'dirtRefuel', 'mooncable', 'swapRocket', 'swapStacks', 'buildColony', 'claimJump',
     'loadGlory', 'glitchRepair', 'murder', 'discardHand', 'discardFactory', 'discardClaim', 'unanchor', 'buildBernal',
     'swapBigCube', 'loadCube', 'unloadCube', 'elevatorTransfer', 'elevatorCube']), {  // Module 1: the big cube swap (1B8), Mobile Factories as Cargo (1B6a), Space Elevators (1B9c)
     /** Module 1 (1B9c): the built Space Elevators - { id, name, a, b, holders, mine } - from the server's view. */
@@ -34,7 +34,7 @@
   });
 
   HF.ops = Object.assign(cmds('ops', ['income', 'startAuction', 'resolveAuction', 'sellHand', 'sellBlack', 'boost', 'refuel',
-    'prospect', 'industrialize', 'etProduce', 'deliver', 'mineRevival', 'promote', 'epicHazard', 'research', 'fundraise', 'epicFuture', 'anchor', 'dirtsideAscent', 'homestead', 'nanofacture']), {
+    'prospect', 'industrialize', 'etProduce', 'deliver', 'mineRevival', 'promote', 'epicHazard', 'research', 'fundraise', 'epicFuture', 'sellMany', 'anchor', 'dirtsideAscent', 'homestead', 'nanofacture']), {
     /** Modules 1+2 (1A7): where the current player could nanofacture - { bernal, node, key, robos, refs, free }. */
     nanofactureOptions: () => V().nanofactureOptions || [],
     /** Module 2 (2A4): what a Homesteading could use - { cards: [{ key, idx, name }], sites: [{ site, name }], colonists: [{ uid, key, idx, name }] }. */
@@ -132,7 +132,13 @@
   });
 
   /** Futures (Module 1, 1D): the Purple-Side Future cards of the current player with their requirement lines (view.futures); null without Futures. */
-  HF.futures = { view: () => V().futures || null };
+  HF.futures = {
+    view: () => V().futures || null,
+    /** Effect lines of a player's Futures ("Future: effect"), view.futureEffects. */
+    effects: pi => ((V().futureEffects || [])[pi]) || [],
+    /** Effect keys in force for the current player that need the client (freeMarketAny, freeHomestead, freeInspirationHomestead). */
+    keys: () => V().futureKeys || []
+  };
 
   /** Module 0 - Politics (O): the vote tally choice; the Assembly itself is read from G.assembly and view.politics. */
   HF.politics = Object.assign(cmds('politics', ['resolveTally', 'resolveRepresentation', 'resolveMartial', 'discardDelegate', 'lobby', 'resolveInsurance', 'resolveLegacy', 'resolveBaton', 'resolveCubeSwap']), {
