@@ -95,10 +95,11 @@ public final class Colonists {
     /** The number of Colonists the player's Anchored Bernals allow: 1 each, 2 for a Promoted Bernal (2Ca). */
     public static int limit(GameState g, Player p) {
         if (!StateOps.hasModule(g, "m2")) return 0;
-        int n = Futures.has(g, p, "extraColonist") ? 1 : 0; // Spacefaring Future: 1 extra Colonist
+        int n = (Futures.has(g, p, "extraColonist") ? 1 : 0) + Contracts.has(g, p, "extraColonist"); // Spacefaring Future / Decanting Network: 1 extra Colonist
+        boolean always = Contracts.has(g, p, "bernalColonistLimit") > 0; // Life Support Reconfig Team: your Bernals add to the limit even unanchored
         for (String k : BernalStack.KEYS) {
             Stack s = p.stacks.get(k);
-            if (!BernalStack.isAnchored(s)) continue;
+            if (!BernalStack.isAnchored(s) && !(always && s != null && BernalStack.indexOfCard(s.cards) >= 0)) continue;
             int bi = BernalStack.indexOfCard(s.cards);
             n += bi >= 0 && "p".equals(s.cards.get(bi).side) ? 2 : 1;
         }

@@ -26,6 +26,9 @@ public final class ContractRec {
     /** The destination(s) are reached: the contract must now come back to the Bank or LEO ("return", 4B4c). Null otherwise. */
     public Boolean reached;
 
+    /** The Spaces where the steps announced so far were met (a later step may have to be a different Site, or a liftoff from the first); null = none. */
+    public java.util.List<String> at;
+
     public boolean isLate() { return Boolean.TRUE.equals(late); }
     public boolean isDefault() { return Boolean.TRUE.equals(defaulted); }
     public boolean wasBoosted() { return Boolean.TRUE.equals(boosted); }

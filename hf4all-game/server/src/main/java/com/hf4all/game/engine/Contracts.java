@@ -2,21 +2,23 @@ package com.hf4all.game.engine;
 
 import com.hf4all.game.data.CardDb;
 import com.hf4all.game.data.GameData;
+import com.hf4all.game.data.GameMap;
 import com.hf4all.game.model.CardInst;
 import com.hf4all.game.model.ContractRec;
 import com.hf4all.game.model.ContractsState;
 import com.hf4all.game.model.Enterprise;
 import com.hf4all.game.model.GameState;
+import com.hf4all.game.model.MoveState;
 import com.hf4all.game.model.Pending;
 import com.hf4all.game.model.Player;
 import com.hf4all.game.model.Score;
+import com.hf4all.game.model.Site;
 import com.hf4all.game.model.Stack;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Pattern;
 
 import static com.hf4all.game.engine.RuleError.check;
 
@@ -117,6 +119,7 @@ public final class Contracts {
     /** The first isostandard was established (1Cb): the three ordinary decks flip, the bottom card on top, to their gold-side (4B1b). */
     static void isostandardEstablished(GameState g) {
         if (g.contracts == null || Boolean.TRUE.equals(g.contracts.gold)) return;
+        if (!(StateOps.hasModule(g, "m1") && StateOps.hasModule(g, "m2"))) return; // the gold-side is a blue-font rule: Modules 1 and 2 (4A1)
         g.contracts.gold = true;
         for (String pair : PAIRS) java.util.Collections.reverse(g.contracts.decks.get(pair));
         Dice.log(g, "The first isostandard is established: the contract decks flip to their more ambitious gold-side (isotope upheaval).", null, "event");
@@ -155,13 +158,6 @@ public final class Contracts {
             if (Politics.lawActive(g, id) || (Politics.lawActive(g, "unity") && !"unity".equals(id) && Politics.count(g, id) >= 2)) out.add(id);
         }
         return out;
-    }
-
-    /** Does the player have a fulfilled contract with the keyword Ability {@code kw} ("connections", "bailout", ...)? Abilities stack with several copies. */
-    public static int has(GameState g, Player p, String kw) {
-        int n = 0;
-        if (p.enterprises != null) for (Enterprise e : p.enterprises) if (kw.equals(side(e.id, e.side).kw)) n++;
-        return n;
     }
 
     /** Why the player cannot take a contract auction step now, or null. */
@@ -523,34 +519,48 @@ public final class Contracts {
 
     /* ------------------------------------------------------------------------------------------------ fulfillment (4B4) */
 
-    /** The destination of one contract side as the rules code sees it: steps to announce, the "& return" and the "enter" (pass through) conditions (4B4b-d). */
-    public record Dest(int steps, boolean ret, boolean enter) {}
+    /** The destination of one contract side: its steps (in the words of the card), and whether it ends with "& return" (4B4c). */
+    public record Dest(int steps, boolean ret, List<String> texts) {}
 
-    private static final Pattern THEN = Pattern.compile(",\\s*then\\b", Pattern.CASE_INSENSITIVE);
-    private static final Pattern RETURN = Pattern.compile("(&|\\band\\b)\\s*return", Pattern.CASE_INSENSITIVE);
-
-    public static Dest dest(CardDb.ContractSide cs) {
-        String t = cs.dest == null ? "" : cs.dest;
-        int steps = 1;
-        var m = THEN.matcher(t);
-        while (m.find()) steps++;
-        return new Dest(steps, RETURN.matcher(t).find(), t.toLowerCase(java.util.Locale.ROOT).startsWith("enter"));
+    public static Dest dest(String id, String side) {
+        Destinations.Def d = Destinations.of(id, side);
+        List<String> t = new ArrayList<>();
+        for (Destinations.Step s : d.steps()) t.add(s.text());
+        return new Dest(d.steps().size(), d.ret(), t);
     }
 
     /** The result of a destination check: reached or not, and why not. */
     public record Met(boolean met, String why) {}
 
+    /** The Spaces the Stack entered this Turn, the Space it started on first; just its own Space when it did not move. */
+    static List<String> entered(GameState g, String key) {
+        List<String> e = g.turn.path == null ? null : g.turn.path.get(key);
+        return e == null ? List.of() : e;
+    }
+
+    /** The Turn path of a craft that moved is kept by the movement step (4B4b "enter" needs it after the move ended). */
+    static void recordEntered(GameState g, String key, List<String> path) {
+        if (g.contracts == null) return;
+        if (g.turn.path == null) g.turn.path = new java.util.LinkedHashMap<>();
+        g.turn.path.put(key, new ArrayList<>(path));
+    }
+
     /**
-     * Is destination step {@code step} (0-based) of the contract met by the stack {@code stackKey} of {@code p} now? Part 2 implements the
-     * destinations; until then a step is met only for a contract in {@code GameState.forcedDestinations} (a test hook).
+     * Is destination step {@code step} (0-based) of the contract met by the Stack {@code stackKey} of {@code p} now? The Stack must stand at the place, or - for
+     * an "enter" step - have entered it this Turn; see {@link Destinations}. A contract in {@code GameState.forcedDestinations} meets every step (a test hook).
      */
     public static Met destinationMet(GameState g, Player p, ContractRec rec, String stackKey, int step) {
         if (g.forcedDestinations != null && g.forcedDestinations.contains(rec.id)) return new Met(true, null);
-        return new Met(false, "Checking the destination of " + side(rec.id, rec.side).name + " is not part of the game yet.");
+        Destinations.Def d = Destinations.of(rec.id, rec.side);
+        if (step >= d.steps().size()) return new Met(true, null);
+        Stack s = p.stacks.get(stackKey);
+        if (s == null) return new Met(false, "The contract is not in a stack.");
+        Destinations.Ctx c = new Destinations.Ctx(g, p, rec, stackKey, s, StateOps.stackNode(p, stackKey), entered(g, stackKey));
+        return d.steps().get(step).check().test(c);
     }
 
     /** A contract of the player in a stack, and whether it can be fulfilled (announced) now - for the client. */
-    public record FulfillOpt(String key, int idx, String id, int step, int steps, boolean ret, boolean reached, boolean ok, String why) {}
+    public record FulfillOpt(String key, int idx, String id, int step, int steps, boolean ret, boolean reached, boolean ok, String why, List<String> texts) {}
 
     public static List<FulfillOpt> fulfillOptions(GameState g, Player p) {
         List<FulfillOpt> out = new ArrayList<>();
@@ -558,10 +568,9 @@ public final class Contracts {
         ContractRec r = p.contract;
         StateOps.CrewLoc at = locate(p, r.id);
         if (at == null) return out;
-        CardDb.ContractSide cs = side(r.id, r.side);
-        Dest d = dest(cs);
+        Dest d = dest(r.id, r.side);
         String why = fulfillBlock(g, p, r, at.key());
-        out.add(new FulfillOpt(at.key(), at.idx(), r.id, r.stepsDone(), d.steps(), d.ret(), Boolean.TRUE.equals(r.reached), why == null, why));
+        out.add(new FulfillOpt(at.key(), at.idx(), r.id, r.stepsDone(), d.steps(), d.ret(), Boolean.TRUE.equals(r.reached), why == null, why, d.texts()));
         return out;
     }
 
@@ -570,7 +579,7 @@ public final class Contracts {
         if (g.move != null) return "Not during movement.";
         if (g.pending != null) return "Resolve the pending decision first.";
         if (r.isDefault()) return "A default contract can never be fulfilled.";
-        Dest d = dest(side(r.id, r.side));
+        Dest d = dest(r.id, r.side);
         if (Boolean.TRUE.equals(r.reached) || r.stepsDone() >= d.steps()) {
             if (!StateOps.atBank(p, StateOps.stackNode(p, key))) return "Bring the contract back to your Bank or LEO to fulfill it.";
             return null;
@@ -602,14 +611,16 @@ public final class Contracts {
             idx = now.idx();
         }
         CardDb.ContractSide cs = side(r.id, r.side);
-        Dest d = dest(cs);
+        Dest d = dest(r.id, r.side);
         String node = StateOps.stackNode(p, key);
         if (r.stepsDone() < d.steps() && !Boolean.TRUE.equals(r.reached)) {
             Met m = destinationMet(g, p, r, key, r.stepsDone());
             check(m.met(), m.why());
+            if (r.at == null) r.at = new ArrayList<>();
+            r.at.add(node);
             r.step = r.stepsDone() + 1;
             if (r.stepsDone() < d.steps()) {
-                Dice.log(g, p.name + " announces step " + r.stepsDone() + " of " + d.steps() + " of " + cs.name + " at " + GameData.get().map.name(node) + ".", p.idx, null);
+                Dice.log(g, p.name + " announces step " + r.stepsDone() + " of " + d.steps() + " of " + cs.name + " (" + d.texts().get(r.stepsDone() - 1) + ") at " + GameData.get().map.name(node) + ".", p.idx, null);
                 return;
             }
             if (d.ret()) {
@@ -621,25 +632,322 @@ public final class Contracts {
         complete(g, p, r, key, idx, node);
     }
 
-    /** The contract is fulfilled: out of the stack, into the enterprises, timepiece back, late fee Aquas discarded (4B4f). */
+    /** The contract is fulfilled: out of the stack, "When Fulfilling" effects, into the enterprises, timepiece back, late fee Aquas discarded (4B4f). */
     private static void complete(GameState g, Player p, ContractRec r, String key, int idx, String node) {
         CardDb.ContractSide cs = side(r.id, r.side);
         p.stacks.get(key).cards.remove(idx);
-        whenFulfilling(g, p, cs, node);
-        if (p.enterprises == null) p.enterprises = new ArrayList<>();
-        p.enterprises.add(new Enterprise(r.id, r.side));
-        p.contract = null;
         Dice.log(g, p.name + " fulfills " + cs.name + (r.isLate() ? " (late)" : "") + ": " + cs.vp + " VP, " + (cs.ability != null ? "Ability " + cs.ability + " " : "") +
                 "and the timepiece is back" + (r.paid > 0 ? "; the " + r.paid + " Aqua" + (r.paid == 1 ? "" : "s") + " of late fees are discarded" : "") + ".", p.idx, "good");
+        p.contract = null;
+        whenFulfilling(g, p, r, cs, key, node);
+        if (p.enterprises == null) p.enterprises = new ArrayList<>();
+        p.enterprises.add(new Enterprise(r.id, r.side));
         StateOps.cleanupStacks(g, p);
     }
 
     /**
-     * The "When Fulfilling" effects (4B4f), enacted after the card left the stack, before it is added to the enterprises, at the location the
-     * stack was at. Part 2 implements them.
+     * The "When Fulfilling" effects (4B4f), enacted as free actions after the card left the stack, before it joins the enterprises. "Colocated" is the
+     * Space and stack the contract was at when the fulfillment began. The Exodus contracts that give Isotopes at the Bank wait for the isobank (Part 5).
      */
-    static void whenFulfilling(GameState g, Player p, CardDb.ContractSide cs, String node) {
-        // Part 2
+    static void whenFulfilling(GameState g, Player p, ContractRec r, CardDb.ContractSide cs, String key, String node) {
+        if (cs.when == null) return;
+        String k = r.id + r.side;
+        GameMap.Node N = GameData.get().map.node(node);
+        switch (k) {
+            case "M4N220r" -> gain(g, p, 20, cs);
+            case "M4N224f" -> gain(g, p, 8, cs);
+            case "M4N224r" -> gain(g, p, 4, cs);
+            case "M4N225r" -> { // flip one of your glory chits face-up: a chit that scored low (a Crew that died with it) shows its full VP
+                Player.Glory best = null;
+                for (Player.Glory gl : p.glories) {
+                    int full = GameData.get().rules.zone(gl.zone).gloryVp();
+                    if (gl.vp < full && (best == null || full - gl.vp > GameData.get().rules.zone(best.zone).gloryVp() - best.vp)) best = gl;
+                }
+                if (best != null) {
+                    best.vp = GameData.get().rules.zone(best.zone).gloryVp();
+                    Dice.log(g, p.name + " flips the " + GameData.get().rules.zone(best.zone).name() + " glory chit face-up: " + best.vp + " VP.", p.idx, "good");
+                } else Dice.log(g, p.name + " has no glory chit to flip.", p.idx, null);
+            }
+            case "M4N226r" -> {
+                if (Destinations.unexplored(g, node) && StateOps.counts(g, p.idx).claims() < 9) {
+                    StateOps.site(g, node).claim = p.idx;
+                    Dice.log(g, p.name + " places a Claim on " + GameData.get().map.name(node) + " (Bee-Zed was unexplored).", p.idx, "good");
+                }
+            }
+            case "M4N229r" -> {
+                for (String id : List.of("114", "115")) {
+                    Site st = g.sites.get(id);
+                    if (st == null || st.claim == null) continue;
+                    int tokens = (st.factory && !Boolean.TRUE.equals(st.big) ? 1 : 0) + (st.colony ? 1 : 0);
+                    if (tokens == 0) continue;
+                    if (st.factory && !Boolean.TRUE.equals(st.big)) st.factory = false;
+                    st.colony = false;
+                    g.players.get(st.claim).aquas += 8 * tokens;
+                    Dice.log(g, "On " + GameData.get().map.name(id) + " " + tokens + " token" + (tokens == 1 ? " is" : "s are") + " discarded: " + g.players.get(st.claim).name + " receives " + 8 * tokens + " Aquas.", st.claim, null);
+                }
+            }
+            case "M4N232r" -> {
+                Stack s = p.stacks.get(key);
+                if (s != null) {
+                    Cards.Analysis an = Cards.analyze(s.cards, N.z);
+                    int gw = -1;
+                    for (int i = 0; i < s.cards.size(); i++) if (Isotope.isGw(s.cards.get(i)) && Cards.operational(an, i)) { gw = i; break; }
+                    if (gw >= 0) {
+                        List<Integer> gone = new ArrayList<>(Cards.chain(an, gw, null));
+                        gone.sort((a, b) -> b - a);
+                        for (int i : gone) Actions.decommission(g, p.idx, key, i, Actions.Decom.of(false, false, "Daedalus Starship Research"));
+                    }
+                }
+                gain(g, p, 12, cs);
+            }
+            case "M4N236f" -> {
+                Site st = StateOps.site(g, node);
+                st.busted = false;
+                boolean ok = N.size >= 6 || Dice.d6(g, "Beehive prospecting " + GameData.get().map.name(node) + " (need <= " + N.size + ")", p.idx) <= N.size;
+                if (!ok) ok = Dice.d6(g, "Beehive re-roll " + GameData.get().map.name(node), p.idx) <= N.size;
+                Operations.settleProspect(g, p, node, ok, new ArrayList<>());
+            }
+            case "M4N237f" -> {
+                StateOps.site(g, node).busted = true;
+                Dice.log(g, GameData.get().map.name(node) + " is Busted (Planetary Protection).", p.idx, "bad");
+                if (g.assembly != null && Politics.cubesFree(g, p.idx) > 0) g.pending = Pending.contractDelegates(p.idx, 2);
+            }
+            case "M4N244r" -> {
+                if (StateOps.hasModule(g, "m1")) {
+                    for (var e : GameData.get().rules.elevators) {
+                        if (e.module() == null && !Elevators.built(g, e.id()) && (e.a().equals(node) || e.b().equals(node))) { Elevators.buildFree(g, p, e.id()); break; }
+                    }
+                }
+            }
+            case "M4N250f" -> {
+                Site st = g.sites.get(node);
+                if (st != null && st.colony && st.claim != null) {
+                    Player o = g.players.get(st.claim);
+                    if (patentHand(o) > 0 && !budgetImmune(g, o)) {
+                        Dice.log(g, o.name + " suffers immediate budget cuts (Fugitive).", o.idx, "bad");
+                        g.pending = Pending.budgetCuts(new ArrayList<>(List.of(o.idx)));
+                    } else Dice.log(g, o.name + " is immune to the budget cuts (or has no patent card).", o.idx, null);
+                }
+            }
+            case "M4N251f" -> {
+                Site st = g.sites.get(node);
+                if (st != null && st.colony && st.claim != null) g.pending = Pending.contractColonyTax(st.claim, node, 4);
+            }
+            default -> { /* Exodus effects (Isotopes at the Bank, Bernal swaps, delegates) and the augmented-Colonist ones come with the isobank and the augmentations */ }
+        }
+    }
+
+    private static void gain(GameState g, Player p, int n, CardDb.ContractSide cs) {
+        p.aquas += n;
+        Dice.log(g, p.name + " gains " + n + " Aquas (" + cs.name + ").", p.idx, "good");
+    }
+
+    /** Planetary Protection: place up to two delegates into one Ideology (cubes permitting), then a vote tally. */
+    public static void resolveDelegates(GameState g, String ideology) {
+        Pending pd = g.pending;
+        check(pd != null && "contractDelegates".equals(pd.type), "No delegate placement pending.");
+        int pi = pd.queue.get(0);
+        Player p = g.players.get(pi);
+        check(ideology == null || ideology.isBlank() || Politics.isIdeology(ideology), "No such Ideology.");
+        g.pending = null;
+        if (ideology == null || ideology.isBlank()) { Dice.log(g, p.name + " places no delegates.", pi, null); return; }
+        int n = Math.min(pd.amount, Politics.cubesFree(g, pi));
+        for (int i = 0; i < n; i++) Politics.addDelegate(g, pi, ideology);
+        Dice.log(g, p.name + " places " + n + " delegate" + (n == 1 ? "" : "s") + " into " + GameData.get().rules.ideology(ideology).name() + ".", pi, null);
+        if (n > 0) Politics.tally(g, pi, false);
+    }
+
+    /** Drug Smuggling: the owner of the Colony discards 4 Aquas, or the Colony. */
+    public static void resolveColonyTax(GameState g, boolean pay) {
+        Pending pd = g.pending;
+        check(pd != null && "contractColonyTax".equals(pd.type), "No Colony choice pending.");
+        Player o = g.players.get(pd.queue.get(0));
+        String site = pd.stacks.get(0);
+        if (pay) check(o.aquas >= pd.amount, o.name + " has only " + o.aquas + " Aquas.");
+        g.pending = null;
+        if (pay) {
+            o.aquas -= pd.amount;
+            Dice.log(g, o.name + " discards " + pd.amount + " Aquas to keep the Colony on " + GameData.get().map.name(site) + ".", o.idx, null);
+        } else {
+            g.sites.get(site).colony = false;
+            Dice.log(g, o.name + " discards the Colony on " + GameData.get().map.name(site) + ".", o.idx, "bad");
+        }
+    }
+
+    /* ------------------------------------------------------------------------------------------------ fulfilled Abilities (4B2f) and icons (4B2e) */
+
+    /** The non-keyword Abilities by card side; the keyword ones are the {@code kw} of the data. Each key is asked by the rule it changes. */
+    private static final Map<String, String> AB = Map.ofEntries(
+            Map.entry("M4N217f", "hiIndustrialized"), Map.entry("M4N219f", "lunaFree"), Map.entry("M4N219r", "aeroVenus"), Map.entry("M4N220f", "isruMercury"),
+            Map.entry("M4N221f", "aeroLeo"), Map.entry("M4N223r", "fundraiseAqua"), Map.entry("M4N225r", "gloryVp"), Map.entry("M4N229r", "lunaFree"),
+            Map.entry("M4N233f", "rocketplane"), Map.entry("M4N234f", "beltBonus1"), Map.entry("M4N234r", "beltBonus2"), Map.entry("M4N235r", "subColonyAquas"),
+            Map.entry("M4N236r", "hiRing"), Map.entry("M4N239f", "hiSpin"), Map.entry("M4N239r", "hiRing"), Map.entry("M4N243f", "murderOk"),
+            Map.entry("M4N244f", "landerNormalElevator"), Map.entry("M4N245r", "airEater"), Map.entry("M4N247f", "hiOutburstIce"), Map.entry("M4N232f", "negotiable"),
+            Map.entry("M4N253f", "isotopeAero"), Map.entry("M4N253r", "isotopeRefuel"), Map.entry("M4N254f", "isotopeAnyFactory"), Map.entry("M4N255f", "gwPivot"),
+            Map.entry("M4N256f", "bernalColonistLimit"), Map.entry("M4N257f", "beltImmune"), Map.entry("M4N257r", "robonautIsru"), Map.entry("M4N258r", "extraColonist"));
+
+    /** The Abilities that wait for rules of later parts: implants (augmentations), the isobank and its isovaults, claim-disk delegates, the Exomigration queue. */
+    private static final Map<String, String> DEFERRED = Map.ofEntries(
+            Map.entry("M4N251r", "works with the implant Operation (augmentations)"), Map.entry("M4N254r", "works with the isobank"),
+            Map.entry("M4N255r", "works with the isobank (Claim disks as delegates)"), Map.entry("M4N256r", "works with the implant Operation (augmentations)"),
+            Map.entry("M4N258f", "works with the Colonist queues of Exodus"), Map.entry("M4N236r", "the Mobile Factory part is not in force yet"));
+
+    /** The Ability key of a card side (see {@code AB}), or null when it has none (a keyword Ability, none, or one that waits for later parts). */
+    public static String abilityKey(String id, String side) { return AB.get(id + side); }
+
+    /** The sides whose "When Fulfilling" effect is implemented; the others wait for the isobank (Exodus Isotopes) or the augmentations. */
+    private static final java.util.Set<String> WHEN_DONE = java.util.Set.of("M4N220r", "M4N224f", "M4N224r", "M4N225r", "M4N226r", "M4N229r", "M4N232r", "M4N236f",
+            "M4N237f", "M4N244r", "M4N250f", "M4N251f");
+
+    /** Does this side's "When Fulfilling" effect work yet? (True also for a side without one.) */
+    public static boolean whenImplemented(String id, String side) { return side(id, side).when == null || WHEN_DONE.contains(id + side); }
+
+    /** Why a fulfilled Ability is not (fully) in force yet, or null. */
+    public static String deferred(String id, String side) { return DEFERRED.get(id + side); }
+
+    /** How many fulfilled contracts of the player have the Ability {@code key} (a keyword or one of the Ability keys); copies stack (4B2f). */
+    public static int has(GameState g, Player p, String key) {
+        int n = 0;
+        if (p.enterprises != null) for (Enterprise e : p.enterprises) if (key.equals(side(e.id, e.side).kw) || key.equals(AB.get(e.id + e.side))) n++;
+        return n;
+    }
+
+    /** Does a Stack of the player carry a contract that has not been fulfilled, with its card in a stack (the icons act before fulfillment, 4B2e)? */
+    private static CardDb.ContractSide inStack(Player p, String stackKey) {
+        ContractRec r = p.contract;
+        if (r == null || r.isDefault()) return null;
+        StateOps.CrewLoc at = locate(p, r.id);
+        if (at == null || (stackKey != null && !stackKey.equals(at.key()))) return null;
+        return side(r.id, r.side);
+    }
+
+    /** The tophat icon (4B2e): the stack {@code stackKey} carries the tophat contract and has not used its free Hazard this Turn. */
+    public static boolean tophatReady(GameState g, Player p, String stackKey) {
+        CardDb.ContractSide cs = inStack(p, stackKey);
+        return cs != null && cs.tophat && !Boolean.TRUE.equals(g.turn.tophat);
+    }
+
+    /** The felony icon (4B2e): the player has a felony contract in a stack, so its Stack may commit Felonies at any time. */
+    public static boolean felonyIcon(Player p) {
+        CardDb.ContractSide cs = inStack(p, null);
+        return cs != null && cs.felony;
+    }
+
+    /** Secured (4B2f): in Anarchy the player is immune to other players' Felonies. */
+    public static boolean felonyImmune(GameState g, int pi) { return g.anarchy && g.contracts != null && has(g, g.players.get(pi), "secured") > 0; }
+
+    /** Insight (4B2f): the patent decks the player may cycle before a research auction (one per copy); none during Research Grants. */
+    public static int insight(GameState g, Player p) { return Operations.researchGrants(g) ? 0 : has(g, p, "insight"); }
+
+    /** Bailout (4B2f): immune to budget cuts. */
+    public static boolean budgetImmune(GameState g, Player p) { return g.contracts != null && has(g, p, "bailout") > 0; }
+
+    /** Does the player have the Abilities that let Murder/Suicide be done without Felonies being allowed (Rescue Team)? */
+    public static boolean murderAllowed(GameState g, Player p) { return g.contracts != null && has(g, p, "murderOk") > 0; }
+
+    /** Luna needs nobody's permission to prospect (Artemis, Goldilocks Luna Terraform). */
+    public static boolean lunaFree(GameState g, Player p) { return g.contracts != null && has(g, p, "lunaFree") > 0; }
+
+    /** Tsiolkovsky Elevator Lab: factory-assisted landings and liftoffs at Elevator Sites treat lander burns as normal Burn Spaces. */
+    public static boolean landerNormalAt(GameState g, Player p, String site) { return g.contracts != null && has(g, p, "landerNormalElevator") > 0 && Destinations.elevatorSite(site); }
+
+    /**
+     * Hazard Ignore and Aerobrake Ignore (4B2f): the words of the Ability that lets the Spacecraft enter this Hazard without a roll, or null. Crash Hazards are
+     * matched by the words in quotes against their printed description ({@link Hazards}); a hazard ignored "once a Turn" per Spacecraft is flagged in {@code once}.
+     */
+    public static String hazardIgnored(GameState g, Player p, GameMap.Node B, String craft, boolean[] once) {
+        if (g.contracts == null || p.enterprises == null || B == null || B.haz == null) return null;
+        boolean crash = Hazards.crash(B);
+        if (crash) {
+            if (has(g, p, "hiRing") > 0 && Hazards.matches(B.id, "ring")) return "ring";
+            if (has(g, p, "hiSpin") > 0 && Hazards.matches(B.id, "spin")) return "spin";
+            if (has(g, p, "hiOutburstIce") > 0 && (Hazards.matches(B.id, "outburst") || Hazards.matches(B.id, "ice"))) return "outburst, ice";
+            if (has(g, p, "hiIndustrialized") > 0 && (g.turn.hiUsed == null || !g.turn.hiUsed.contains(craft))) {
+                for (String s : GameData.get().map.adjacentSites(B.id)) {
+                    Site st = g.sites.get(s);
+                    if (st != null && st.factory) { once[0] = true; return "adjacent to an industrialized Site"; }
+                }
+            }
+        } else if (Hazards.aerobrake(B)) {
+            if (has(g, p, "aeroVenus") > 0 && "venus".equals(B.z)) return "Venus zone";
+            if (has(g, p, "aeroLeo") > 0 && Hazards.leadsToLeo(B.id)) return "leading to LEO";
+        }
+        return null;
+    }
+
+    /** Bonus Burns a Radiation Belt gives this move by Plasma Intrusion Laboratory / Triggered Decay Positrons (once / twice per Spacecraft per Turn): 1 while some are left. */
+    public static int beltBonus(GameState g, Player p, MoveState m) {
+        if (g.contracts == null) return 0;
+        int limit = has(g, p, "beltBonus1") + 2 * has(g, p, "beltBonus2");
+        return limit > (m.beltBonus == null ? 0 : m.beltBonus) ? 1 : 0;
+    }
+
+    /** The Hazard ignored once a Turn is used (step of the movement). */
+    static void markIgnored(GameState g, String craft) {
+        if (g.turn.hiUsed == null) g.turn.hiUsed = new ArrayList<>();
+        if (!g.turn.hiUsed.contains(craft)) g.turn.hiUsed.add(craft);
+    }
+
+    /** Shielded (4B2f): minus 2 to Belt and CME Rolls for each copy; Shielded by Radiation Shield Prototype: immune to them. */
+    public static int shieldedBy(GameState g, Player p) {
+        if (g.contracts == null) return 0;
+        return has(g, p, "beltImmune") > 0 ? 99 : 2 * has(g, p, "shielded");
+    }
+
+    /** Transport (4B2f): the Spaces a cargo transfer reaches from {@code node}: along a buggy road, or between a Dirtside and its Bernal. */
+    public static String transport(GameState g, Player p, String fromNode, String toNode) {
+        check(g.contracts != null && has(g, p, "transport") > 0, "Transport is the Ability of a fulfilled contract.");
+        check(!Boolean.TRUE.equals(g.turn.transport), "Transport serves one destination a Turn.");
+        boolean link = Destinations.road(fromNode, toNode);
+        if (!link) {
+            for (BernalStack.Dirtside d : BernalStack.dirtsides(g)) {
+                if (d.pi() != p.idx || p.stacks.get(d.key()) == null) continue;
+                String bn = p.stacks.get(d.key()).node;
+                if (d.site().equals(fromNode) && bn.equals(toNode) || d.site().equals(toNode) && bn.equals(fromNode)) link = true;
+            }
+        }
+        check(link, "Transport moves cargo along a buggy road, or between a Dirtside and its Bernal.");
+        g.turn.transport = true;
+        return toNode;
+    }
+
+    /** Where Transport can take cargo from {@code node}: the Sites a buggy road reaches and the Bernal / Dirtside partners. */
+    public static List<String> transportTargets(GameState g, Player p, String node) {
+        List<String> out = new ArrayList<>(Destinations.roadsFrom(node));
+        for (BernalStack.Dirtside d : BernalStack.dirtsides(g)) {
+            if (d.pi() != p.idx || p.stacks.get(d.key()) == null) continue;
+            String bn = p.stacks.get(d.key()).node;
+            if (d.site().equals(node) && !out.contains(bn)) out.add(bn);
+            if (bn.equals(node) && !out.contains(d.site())) out.add(d.site());
+        }
+        return out;
+    }
+
+    /** Is there an augmented Colonist in the stack? Augmentations come with Part 4; until then no Colonist is augmented. */
+    public static boolean augmentedColonist(GameState g, Player p, Stack stack) { return false; }
+
+    /** A Colony was built on {@code site}: every player with Topographic Ocean gains 4 Aquas per copy when it is a Submarine Site. */
+    static void colonyBuilt(GameState g, String site) {
+        if (g.contracts == null || !GameData.get().map.node(site).sub) return;
+        for (Player q : g.players) {
+            int n = has(g, q, "subColonyAquas");
+            if (n > 0) { q.aquas += 4 * n; Dice.log(g, q.name + " gains " + 4 * n + " Aquas: a Colony was built on a Submarine Site (Topographic Ocean).", q.idx, "good"); }
+        }
+    }
+
+    /** The Atmospheric Iso-Refinery: a GW/TW thruster that ends its move on an Aerobrake Hazard gives its Stack 1 Isotope. */
+    static void afterMove(GameState g, Player p, String craft, String node) {
+        if (g.contracts == null || has(g, p, "isotopeAero") == 0) return;
+        Stack s = p.stacks.get(craft);
+        if (s == null || !Hazards.aerobrake(GameData.get().map.node(node))) return;
+        for (CardInst c : s.cards) {
+            if (Isotope.isGw(c)) {
+                StateOps.addIsoFts(p, craft, has(g, p, "isotopeAero"));
+                StateOps.syncFuelDry(p, craft);
+                Dice.log(g, p.name + "'s Stack gains " + has(g, p, "isotopeAero") + " Isotope (Atmospheric Iso-Refinery).", p.idx, "good");
+                return;
+            }
+        }
     }
 
     /* ------------------------------------------------------------------------------------------------ scoring (4E2) */
@@ -667,6 +975,7 @@ public final class Contracts {
         Player p = g.players.get(pi);
         int vp = 0;
         if (p.enterprises != null) for (Enterprise e : p.enterprises) vp += side(e.id, e.side).vp;
+        vp += has(g, p, "gloryVp") * Politics.gloryChits(g, pi); // Extreme Sports: +1 VP per glory chit
         int owe = p.contract != null ? debt(p.contract) : 0;
         Chit chit = endChit(g);
         int chitVp = chit.holder() != null && chit.holder() == pi ? ("r".equals(chit.side()) ? -6 : -3) : 0;

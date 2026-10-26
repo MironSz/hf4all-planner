@@ -33,6 +33,21 @@ public final class Turn {
     public String contractDeck;
     /** Module 4 (4B3): the contract auction step after a Fundraise is over (started and resolved, or abandoned); null until then. */
     public Boolean contractDone;
+    /**
+     * Module 4: the Spaces each Spacecraft entered this Turn, by stack key, in order, the Space it started on first (so "enter ..." destinations of contracts
+     * can be checked after the move ended); null until one moves.
+     */
+    public java.util.Map<String, List<String>> path;
+    /** Module 4: the stacks that made a Hazard Roll this Turn (FINAO is none); null until one does. */
+    public List<String> hazRoll;
+    /** Module 4: the stack keys whose Hazard was ignored this Turn by an ability limited to once a Turn; null until one is. */
+    public List<String> hiUsed;
+    /** Module 4: the tophat contract already paid a Hazard this Turn (4B2e); null until then. */
+    public Boolean tophat;
+    /** Module 4: the Transport ability was used this Turn (one destination a Turn); null until then. */
+    public Boolean transport;
+    /** Module 4: the free Air-eater refuel of the Refueling Trawler was used this Turn; null until then. */
+    public Boolean airEater;
     public boolean mooncable;
     public boolean crewDirt;
     public boolean felony;

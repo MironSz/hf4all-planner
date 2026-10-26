@@ -25,7 +25,7 @@
   HF.actions = Object.assign(cmds('actions', ['transfer', 'loadFuel', 'ftToFuel', 'fuelToFt', 'jettisonFuel', 'jettisonFts',
     'voluntaryDecommission', 'radiatorToLight', 'futureHomestead', 'seti', 'phileasFogg', 'dirtRefuel', 'mooncable', 'swapRocket', 'swapStacks', 'buildColony', 'claimJump',
     'loadGlory', 'glitchRepair', 'murder', 'discardHand', 'discardFactory', 'discardClaim', 'unanchor', 'buildBernal',
-    'swapBigCube', 'loadCube', 'unloadCube', 'elevatorTransfer', 'elevatorCube']), {  // Module 1: the big cube swap (1B8), Mobile Factories as Cargo (1B6a), Space Elevators (1B9c)
+    'swapBigCube', 'loadCube', 'unloadCube', 'elevatorTransfer', 'elevatorCube', 'roadTransfer', 'airEaterFree']), {  // Module 1: the big cube swap (1B8), Mobile Factories as Cargo (1B6a), Space Elevators (1B9c)
     /** Module 1 (1B9c): the built Space Elevators - { id, name, a, b, holders, mine } - from the server's view. */
     elevators: () => V().elevators || [],
     dirtRefuelInfo: () => V().dirtRefuel || { ok: false, reason: 'Not available.' },
@@ -147,7 +147,7 @@
   });
 
   /** Module 4 - Exodus (contracts): the auction step of a Fundraise, fulfillment and the late fee; view.contracts has what the server worked out. */
-  HF.contracts = Object.assign(cmds('contracts', ['discardTop', 'startAuction', 'resolveAuction', 'abandon', 'fulfill', 'resolveLate', 'resolveInsurance']), {
+  HF.contracts = Object.assign(cmds('contracts', ['discardTop', 'startAuction', 'resolveAuction', 'abandon', 'fulfill', 'resolveLate', 'resolveInsurance', 'resolveDelegates', 'resolveColonyTax']), {
     view: () => V().contracts || null
   });
 

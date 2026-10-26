@@ -193,6 +193,16 @@ public final class Elevators {
         for (String end : List.of(e.a(), e.b())) claimEnd(g, p, end);
     }
 
+    /** Skyhook (4B4f): build the Space Elevator {@code id} for the player without a Hazard Roll; both ends are claimed as 1B9b says. */
+    static void buildFree(GameState g, Player p, String id) {
+        Rules.Elevator e = get(id);
+        if (e == null || built(g, id)) return;
+        if (g.elevators == null) g.elevators = new ArrayList<>();
+        g.elevators.add(id);
+        Dice.log(g, "The " + e.name() + " Space Elevator is built between " + map().name(e.a()) + " and " + map().name(e.b()) + " (Skyhook, no Hazard Roll)!", p.idx, "good");
+        for (String end : List.of(e.a(), e.b())) claimEnd(g, p, end);
+    }
+
     /** 1B9b: an unclaimed Site the elevator connects gets the builder's Claim, a Busted one too (the red disk is replaced). */
     private static void claimEnd(GameState g, Player p, String end) {
         if (!map().isSite(end)) return;

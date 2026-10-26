@@ -244,7 +244,12 @@
       add('build-colony', '⌂ Build colony', 'Decommission your Crew at your Factory to place a Colony dome.', av('buildColony'));
       if (free.claimJump) {
         add('claim-jump', '☠ Claim jump', 'Felony: replace an opponent\'s Claim where your Crew stands (no Factory, no defending Human).', free.claimJump);
-        add('murder', '☠ Murder/Suicide', 'Felony, once per Turn: decommission your Crew (it returns to your LEO stack; a glory chit it carries scores its low side), or an opponent\'s Crew riding in your stack.', av('murder'));
+      }
+      if (free.murder) add('murder', '☠ Murder/Suicide', 'Felony, once per Turn: decommission your Crew (it returns to your LEO stack; a glory chit it carries scores its low side), or an opponent\'s Crew riding in your stack.', av('murder'));
+      if (G.contracts) {
+        const cv = HF.contracts.view() || {};
+        if ((cv.transport || []).length) add('transport', '🚚 Transport', 'A fulfilled contract: move cargo between two of your stacks joined by a buggy road or a Dirtside and its Bernal (one destination a Turn).', { ok: true });
+        if (cv.airEater) add('air-eater', '🌪 Air-eater', 'The Refueling Trawler: an Air-eater refuel as a free action, once a Turn.', cv.airEater);
       }
       // Module 2 (2B6, 2A7c): unanchoring, and constructing a Bernal at the Home Bernal for 10 Aquas.
       for (const bk of S.BERNALS) {

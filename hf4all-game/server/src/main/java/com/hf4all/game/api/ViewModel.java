@@ -67,7 +67,11 @@ public final class ViewModel {
     public ContractsView contracts;
 
     /** One player's unfulfilled contract: {@code where} = "hand" or the stack key; {@code owed} = the debt basis (advance, twice if never boosted), {@code debt} = what is still unpaid. */
-    public record ContractInfo(String id, String side, int deadline, boolean late, boolean defaulted, int paid, int owed, int debt, boolean boosted, String where) {}
+    public record ContractInfo(String id, String side, int deadline, boolean late, boolean defaulted, int paid, int owed, int debt, boolean boosted, String where,
+                               int step, int steps, boolean ret, boolean reached, List<String> texts) {}
+
+    /** Transport (4B2f): the current player's stacks between which cargo may go now: {@code from} / {@code to} stack keys and the Space {@code to} is at. */
+    public record TransportLink(String from, String to, String node) {}
 
     public record PlayerContracts(boolean timepieceFree, ContractInfo contract, List<com.hf4all.game.model.Enterprise> enterprises) {}
 
@@ -77,7 +81,8 @@ public final class ViewModel {
      * player's contract in a stack and whether it can be announced now.
      */
     public record ContractsView(Contracts.StepView step, List<PlayerContracts> players, Integer defaultHolder, String defaultSide, boolean gold, boolean exodusOpen,
-                                List<String> bidBlocks, List<Contracts.FulfillOpt> fulfill, int lastYear) {}
+                                List<String> bidBlocks, List<Contracts.FulfillOpt> fulfill, int lastYear, int insight, Map<String, String> deferred, List<TransportLink> transport,
+                                Avail airEater) {}
 
     private static ContractsView contractsView(GameState g) {
         List<PlayerContracts> pcs = new ArrayList<>();
@@ -86,7 +91,9 @@ public final class ViewModel {
             if (q.contract != null) {
                 var r = q.contract;
                 var loc = Contracts.locate(q, r.id);
-                ci = new ContractInfo(r.id, r.side, r.deadline, r.isLate(), r.isDefault(), r.paid, Contracts.owed(r), Contracts.debt(r), r.wasBoosted(), loc != null ? loc.key() : "hand");
+                var d = Contracts.dest(r.id, r.side);
+                ci = new ContractInfo(r.id, r.side, r.deadline, r.isLate(), r.isDefault(), r.paid, Contracts.owed(r), Contracts.debt(r), r.wasBoosted(), loc != null ? loc.key() : "hand",
+                        r.stepsDone(), d.steps(), d.ret(), Boolean.TRUE.equals(r.reached), d.texts());
             }
             pcs.add(new PlayerContracts(q.contract == null, ci, q.enterprises));
         }
@@ -96,8 +103,25 @@ public final class ViewModel {
             String side = Contracts.deckSide(g, g.pending.deck, g.pending.card);
             for (Player q : g.players) blocks.add(Contracts.bidBlock(g, q, g.pending.card, side));
         }
+        Player cp = g.players.get(g.current);
+        Map<String, String> deferred = new LinkedHashMap<>();
+        for (Player q : g.players) if (q.enterprises != null) for (var e : q.enterprises) { String d = Contracts.deferred(e.id, e.side); if (d != null) deferred.put(e.id + e.side, d); }
+        List<TransportLink> links = new ArrayList<>();
+        if (g.gameOver == null && Contracts.has(g, cp, "transport") > 0 && !Boolean.TRUE.equals(g.turn.transport)) {
+            for (String a : StateOps.STACKS) {
+                if (cp.stacks.get(a) == null) continue;
+                List<String> tg = Contracts.transportTargets(g, cp, StateOps.stackNode(cp, a));
+                for (String b : StateOps.STACKS) if (!b.equals(a) && cp.stacks.get(b) != null && tg.contains(StateOps.stackNode(cp, b))) links.add(new TransportLink(a, b, StateOps.stackNode(cp, b)));
+            }
+        }
+        Avail air = null;
+        if (g.gameOver == null && Contracts.has(g, cp, "airEater") > 0) {
+            boolean ok = !Boolean.TRUE.equals(g.turn.airEater) && g.move == null && g.pending == null && Operations.refuelOptions(g).stream().anyMatch(o -> "airEater".equals(o.kind));
+            air = new Avail(ok, Boolean.TRUE.equals(g.turn.airEater) ? "Already used this Turn." : "Needs a Stack on an Aerobrake Hazard.");
+        }
         return new ContractsView(Contracts.step(g), pcs, g.contracts.defaultHolder, g.contracts.defaultSide, Boolean.TRUE.equals(g.contracts.gold),
-                Boolean.TRUE.equals(g.contracts.exodusOpen), blocks, g.gameOver == null ? Contracts.fulfillOptions(g, g.players.get(g.current)) : List.of(), g.config.cycles * 12);
+                Boolean.TRUE.equals(g.contracts.exodusOpen), blocks, g.gameOver == null ? Contracts.fulfillOptions(g, g.players.get(g.current)) : List.of(), g.config.cycles * 12,
+                g.gameOver == null ? Contracts.insight(g, cp) : 0, deferred, links, air);
     }
     public Map<String, Avail> ops = new LinkedHashMap<>();
     public Map<String, Avail> free = new LinkedHashMap<>();
@@ -439,6 +463,9 @@ public final class ViewModel {
         if (StateOps.canFelony(g, p)) {
             boolean cj = site != null && site.claim != null && site.claim != p.idx && !site.factory;
             free.put("claimJump", new Avail(cj, "Your Crew must be on an opponent's unindustrialized Claim."));
+            boolean mo = murderOptions.stream().anyMatch(o -> o.ok);
+            free.put("murder", new Avail(mo && !g.turn.murder, g.turn.murder ? "Already used this Turn." : "No Crew outside LEO you could decommission."));
+        } else if (Contracts.murderAllowed(g, p)) { // Rescue Team: Murder/Suicide without the Felonious privilege
             boolean mo = murderOptions.stream().anyMatch(o -> o.ok);
             free.put("murder", new Avail(mo && !g.turn.murder, g.turn.murder ? "Already used this Turn." : "No Crew outside LEO you could decommission."));
         }

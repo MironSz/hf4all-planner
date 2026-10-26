@@ -145,6 +145,10 @@ public final class Actions {
             return new Hazard(true, null, false);
         }
         int v = Dice.d6(g, "Hazard Roll (" + label + ")", pi);
+        if (g.contracts != null) { // Module 4: Extreme Sports asks whether the Stack made a Hazard Roll this Turn
+            if (g.turn.hazRoll == null) g.turn.hazRoll = new ArrayList<>();
+            if (!g.turn.hazRoll.contains(key)) g.turn.hazRoll.add(key);
+        }
         if (v != 1) return new Hazard(false, v, false);
         if (MobileFactory.isEntryKey(key)) { // a Mobile Factory has no cards: the cube is lost (1B6, H7)
             MobileFactory.lose(g, p, key, label);
@@ -211,7 +215,8 @@ public final class Actions {
             check(cardIdxs == null || cardIdxs.isEmpty(), "Aquas move on their own: your Aquas are in the Bank at the Home Bernal, the cards of the LEO stack are in LEO (2B3a).");
             node = StateOps.ftNode(p, from);
         }
-        if (elevator != null) node = Elevators.crossing(g, p, elevator, node, by); // the destination is at the far end (1B9c)
+        if (elevator != null && elevator.startsWith("road:")) node = Contracts.transport(g, p, node, elevator.substring(5)); // Transport (4B2f): along a buggy road or between a Dirtside and its Bernal
+        else if (elevator != null) node = Elevators.crossing(g, p, elevator, node, by); // the destination is at the far end (1B9c)
         if (p.stacks.get(to) == null) {
             check(!to.equals("leo"), "LEO always exists.");
             if (to.equals(FreighterStack.KEY)) {
@@ -650,6 +655,7 @@ public final class Actions {
             check(!"Kreutz Sungrazer".equals(map().node(node).name) || StateOps.canFelony(g, p), "Colonising the kreutz sungrazer is a Felony.");
             decommission(g, p.idx, h.key(), h.idx(), Decom.of(false, false, "settlers"));
             site.colony = true;
+            Contracts.colonyBuilt(g, node);
             Dice.log(g, p.name + " founds a Colony on " + map().name(node) + " with a Colonist (2A7b)!", null, "good");
             String repCube = Cards.stats(h.card()).ideology;
             StateOps.cleanupStacks(g, p);
@@ -664,6 +670,7 @@ public final class Actions {
         check(!"Kreutz Sungrazer".equals(map().node(loc.node()).name) || StateOps.canFelony(g, p), "Colonising the kreutz sungrazer is a Felony.");
         decommission(g, loc.pi(), loc.key(), loc.idx(), Decom.of(false, false, "settlers"));
         site.colony = true;
+        Contracts.colonyBuilt(g, loc.node());
         Dice.log(g, p.name + " founds a Colony on " + map().name(loc.node()) + "!", null, "good");
         StateOps.cleanupStacks(g, g.players.get(loc.pi()));
         Politics.offerRepresentation(g, p, Politics.factionIdeology(p)); // the Crew's player colour (O2c)
@@ -680,6 +687,7 @@ public final class Actions {
         check(!site.factory, "Industrialized Claims cannot be jumped.");
         boolean opposed = StateOps.humansAt(g, loc.node()).stream().anyMatch(x -> x != p.idx);
         check(!opposed, "An opposing Human defends this Claim.");
+        check(!Contracts.felonyImmune(g, site.claim), g.players.get(site.claim).name + " is immune to Felonies (Secured).");
         Player victim = g.players.get(site.claim);
         site.claim = p.idx;
         g.turn.felony = true;
@@ -739,6 +747,7 @@ public final class Actions {
                     if (c.crew == null && !Colonists.isHuman(g, c)) continue; // the Crew, or a Human Colonist (2C2b)
                     int victim = c.crew != null ? StateOps.crewOwner(g, c, q.idx) : q.idx;
                     if (victim != p.idx && q.idx != p.idx) continue;
+                    if (victim != p.idx && Contracts.felonyImmune(g, victim)) continue; // Secured: immune to other players' Felonies
                     Set<Integer> humans = StateOps.humansAt(g, node);
                     Site site = g.sites.get(node);
                     boolean others = humans.stream().anyMatch(x -> x != victim) || (site != null && site.colony && site.claim != null && site.claim == victim);
@@ -763,7 +772,7 @@ public final class Actions {
     public static void murder(GameState g, int pi, String key, int idx) {
         requireFree(g);
         Player p = me(g);
-        check(StateOps.canFelony(g, p), "Murder/Suicide is a Felony (Felonious privilege or Anarchy).");
+        check(StateOps.canFelony(g, p) || Contracts.murderAllowed(g, p), "Murder/Suicide is a Felony (Felonious privilege or Anarchy).");
         check(!g.turn.murder, "Murder/Suicide is limited to once per Turn.");
         MurderOpt o = null;
         for (MurderOpt x : murderOptions(g)) if (x.pi == pi && x.key.equals(key) && x.idx == idx) { o = x; break; }

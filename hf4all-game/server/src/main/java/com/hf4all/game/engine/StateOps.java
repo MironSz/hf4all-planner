@@ -211,6 +211,7 @@ public final class StateOps {
         if (g.anarchy || g.war != null) { // Anarchy and the War of Independence: Felonious replaces the faction privilege
             if (key.equals("felonious")) return true;
             // Module 2 (2C4): Eugenic Pilgrims keep the faction privilege in Anarchy (the Home Bernal still unlocks it).
+            if (g.anarchy && Contracts.has(g, p, "secured") > 0 && listed(g, p, key)) return true; // Secured (4B2f): the faction privilege stays in Anarchy
             return hasModule(g, "m2") && BernalStack.hasHome(p) && Colonists.has(g, p, "anarchyKeep") && listed(g, p, key);
         }
         // Module 2 (2B4): a Collimator / Pharmaceutics Bernal gives the Powersat / Skunkworks privilege.
@@ -411,7 +412,7 @@ public final class StateOps {
         return privilegeActive(g, p, "skunkworks") && !BernalAbilities.hasOpponent(g, p, "academiaLimit");
     }
 
-    public static boolean canFelony(GameState g, Player p) { return privilegeActive(g, p, "felonious") || Colonists.has(g, p, "felonyAlways"); }
+    public static boolean canFelony(GameState g, Player p) { return privilegeActive(g, p, "felonious") || Colonists.has(g, p, "felonyAlways") || Contracts.felonyIcon(p); } // a felony-icon contract in a stack (4B2e)
 
     /** Result of a check, with the reason when it fails. */
     public static final class Check {
@@ -425,6 +426,8 @@ public final class StateOps {
     public static Check felonyAt(GameState g, Player p, String nodeId, boolean aboard) {
         if (!canFelony(g, p)) return new Check(false, "Felonies need the Felonious privilege or Anarchy");
         Set<Integer> humans = humansAt(g, nodeId);
+        Site there = g.sites.get(nodeId);
+        if (there != null && there.claim != null && there.claim != p.idx && Contracts.felonyImmune(g, there.claim)) return new Check(false, g.players.get(there.claim).name + " is immune to Felonies (Secured)");
         if (!humans.contains(p.idx) && !aboard) return new Check(false, "your Human must be on the Space");
         for (int x : humans) {
             if (x != p.idx) return new Check(false, g.players.get(x).name + "'s Human defends it");
@@ -438,6 +441,7 @@ public final class StateOps {
         // Gained from a card (Power Girdle, Ionosat): Anarchy replaces only the faction
         // privilege listed on the Crew (K2e; glossary Powersat d, h).
         if (Boolean.TRUE.equals(p.powersat)) return true;
+        if (Contracts.has(g, p, "push") > 0) return true; // the Push Ability of a fulfilled contract (4B2f)
         for (String id : siteIds(g)) {
             Site s = g.sites.get(id);
             if (s.factory && s.claim != null && s.claim == p.idx && map().node(id).push) return true;

@@ -63,6 +63,8 @@ public final class MoveState {
      * it differs from the MW afterburn's +1, so Rocket MW moves serialize as before.
      */
     public Integer afterburnGain;
+    /** Module 4: the Bonus Burns this move got from Radiation Belts by a contract Ability (once or twice per Spacecraft per Turn); null = none. */
+    public Integer beltBonus;
 
     /** Shallow copy with copied lists (the JS {@code Object.assign({}, m)}). */
     public MoveState copy() {
@@ -103,6 +105,7 @@ public final class MoveState {
         m.wetStart = wetStart;
         m.craft = craft;
         m.afterburnGain = afterburnGain;
+        m.beltBonus = beltBonus;
         return m;
     }
 

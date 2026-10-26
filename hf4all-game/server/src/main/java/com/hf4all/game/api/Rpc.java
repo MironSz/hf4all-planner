@@ -142,7 +142,7 @@ public final class Rpc {
 
         /* ---------------- operations (I) ---------------- */
         cmd("ops.income", (g, a) -> { Operations.income(g); return null; });
-        cmd("ops.startAuction", (g, a) -> { Operations.startAuction(g, a.str(0), a.str(1)); return null; });
+        cmd("ops.startAuction", (g, a) -> { Operations.startAuction(g, a.str(0), a.str(1), a.has(2) ? a.strList(2) : null); return null; });
         cmd("ops.resolveAuction", (g, a) -> { Operations.resolveAuction(g, bids(a.obj(0)), a.integer(1)); return null; });
         cmd("qs.draft", (g, a) -> { QuickStart.draft(g, a.str(0)); return null; });
         cmd("qs.pass", (g, a) -> { QuickStart.pass(g); return null; });
@@ -263,6 +263,12 @@ public final class Rpc {
         cmd("contracts.fulfill", (g, a) -> { Contracts.fulfill(g, a.str(0), a.integer(1, -1)); return null; });
         cmd("contracts.resolveLate", (g, a) -> { Contracts.resolveLate(g, a.integer(0, 0)); return null; });
         cmd("contracts.resolveInsurance", (g, a) -> { Contracts.resolveInsurance(g, a.bool(0)); return null; });
+        // "When Fulfilling" decisions: delegates (an Ideology id, or null for none) and the Drug Smuggling Colony choice (true = discard the Aquas).
+        cmd("contracts.resolveDelegates", (g, a) -> { Contracts.resolveDelegates(g, a.str(0)); return null; });
+        cmd("contracts.resolveColonyTax", (g, a) -> { Contracts.resolveColonyTax(g, a.bool(0)); return null; });
+        // Abilities: Transport (from, to stack keys, card indices, FTs, isotope FTs, the Space the cargo goes to) and the free Air-eater refuel (option, target stack, FINAO).
+        cmd("actions.roadTransfer", (g, a) -> { Actions.transfer(g, a.str(0), a.str(1), a.intList(2), a.integer(3, 0), a.integer(4, 0), "road:" + a.str(5), null); return null; });
+        cmd("actions.airEaterFree", (g, a) -> { Operations.airEaterFree(g, a.integer(0, -1), a.str(1), a.bool(2)); return null; });
 
         /* ---------------- negotiation (N) ---------------- */
         cmd("negotiation.giveAquas", (g, a) -> { Negotiation.giveAquas(g, a.integer(0, -1), a.integer(1, -1), a.number(2) == null ? 0 : a.number(2)); return null; });

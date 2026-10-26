@@ -173,14 +173,23 @@ public final class Events {
             g.lastEvent = new GameState.EventInfo(v, "Anarchy", "Until the cube leaves season blue all players are Felonious and lose their privileges.");
             if (g.assembly != null) g.lastEvent.text += " Lawlessness: no Law is in force. " + Politics.purge(g);
         } else if (season.equals("yellow")) {
-            List<Integer> queue = new ArrayList<>();
-            for (int pi : order) if (Contracts.patentHand(g.players.get(pi)) > 0 && !BernalAbilities.has(g, g.players.get(pi), "budgetImmune")) queue.add(pi); // Cancer Hospital: immune (2B4b); a contract is no patent: immune (4B2c)
+            List<Integer> queue = budgetCutQueue(g, order); // Cancer Hospital: immune (2B4b); a contract is no patent: immune (4B2c)
             Dice.log(g, "Event: Budget Cuts - each player discards a Hand card.", null, "event");
             g.lastEvent = new GameState.EventInfo(v, "Budget Cuts", "Each player discards a Hand card of their choice.");
             if (!queue.isEmpty()) Politics.setPendingFirst(g, Pending.budgetCuts(queue));
         } else {
             solarFlare(g, v);
         }
+    }
+
+    /** The players who discard a Hand card to budget cuts, in player order: those with a patent card, but not the Cancer Hospital (2B4b) or a Bailout contract (4B2f). */
+    static List<Integer> budgetCutQueue(GameState g, List<Integer> order) {
+        List<Integer> queue = new ArrayList<>();
+        for (int pi : order) {
+            Player p = g.players.get(pi);
+            if (Contracts.patentHand(p) > 0 && !BernalAbilities.has(g, p, "budgetImmune") && !Contracts.budgetImmune(g, p)) queue.add(pi);
+        }
+        return queue;
     }
 
     /**
@@ -286,6 +295,7 @@ public final class Events {
         for (int pi = 0; pi < g.players.size(); pi++) {
             Player p = g.players.get(pi);
             if (Futures.has(g, p, "ignoreFlares")) continue; // Golden Apples Future: this player ignores solar flares
+            int shield = Contracts.shieldedBy(g, p); // Shielded: -2 to the CME Roll of every Stack per copy (Radiation Shield Prototype: immune)
             for (String k : StateOps.STACKS) {
                 Stack s = p.stacks.get(k);
                 if (s == null) continue;
@@ -294,7 +304,7 @@ public final class Events {
                 // K2d shielding: Van Allen (LEO and the cycler Space), Bunker (Sites), magnetic field (planetary belts).
                 if (node.equals(map().leo) || node.equals(rules().cycler) || N.t.equals("site") || map().isPlanetBelt(node)) continue;
                 if (BernalStack.anchoredAt(p, node)) continue; // 2B3f: cards Colocated with an Anchored Bernal are immune to solar flares
-                int eff = sev + rules().zone(N.z).flare();
+                int eff = sev + rules().zone(N.z).flare() - shield;
                 // An Ability works only while its card is Operational (J2e): a sail in the Neptune zone is not immune.
                 Cards.Analysis an = Cards.analyze(s.cards, N.z);
                 List<Integer> failed = new ArrayList<>();

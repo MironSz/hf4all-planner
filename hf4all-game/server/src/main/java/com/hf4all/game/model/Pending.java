@@ -49,6 +49,25 @@ public final class Pending {
     }
 
     /** Module 4 (4B5b): Mishap Insurance may be lobbied by these players whose timepiece just flipped to deadbeat. */
+    /** Module 4: after fulfilling Planetary Protection / TW Evaluation Committee player {@code pi} places up to {@code n} delegates into one Ideology. */
+    public static Pending contractDelegates(int pi, int n) {
+        Pending p = new Pending();
+        p.type = "contractDelegates";
+        p.queue = new java.util.ArrayList<>(List.of(pi));
+        p.amount = n;
+        return p;
+    }
+
+    /** Module 4: Drug Smuggling was fulfilled at {@code site}: its Colony's owner {@code owner} discards {@code aquas} Aquas or the Colony. */
+    public static Pending contractColonyTax(int owner, String site, int aquas) {
+        Pending p = new Pending();
+        p.type = "contractColonyTax";
+        p.queue = new java.util.ArrayList<>(List.of(owner));
+        p.stacks = new java.util.ArrayList<>(List.of(site));
+        p.amount = aquas;
+        return p;
+    }
+
     public static Pending contractInsure(List<Integer> queue) {
         Pending p = new Pending();
         p.type = "contractInsure";

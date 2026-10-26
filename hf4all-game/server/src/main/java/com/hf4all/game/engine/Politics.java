@@ -408,7 +408,7 @@ public final class Politics {
             check(adjacent(moveFrom, moveTo), "A delegate moves to an adjacent Ideology only.");
             check(count(g, moveFrom, p.idx) + (moveFrom.equals(elect) ? 1 : 0) > 0, "You have no delegate in " + rules().ideology(moveFrom).name() + ".");
         }
-        int income = fundraiseIncome(g, p.idx);
+        int income = fundraiseIncome(g, p.idx) + Contracts.has(g, p, "fundraiseAqua"); // Rivalry: 1 additional Aqua when fundraising
         boolean directive = lawInForce(g, p.idx, "honor");
         Operations.done(g, "fundraise");
         p.aquas += income;

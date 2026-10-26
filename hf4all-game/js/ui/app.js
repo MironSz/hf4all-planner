@@ -291,6 +291,8 @@
       if (G.pending.type === 'contractAuction') UI.contracts.auction();
       if (G.pending.type === 'contractLate') UI.contracts.late();
       if (G.pending.type === 'contractInsure') UI.contracts.insurance();
+      if (G.pending.type === 'contractDelegates') UI.contracts.delegates();
+      if (G.pending.type === 'contractColonyTax') UI.contracts.colonyTax();
     },
 
     async undo() {
@@ -728,6 +730,8 @@
         case 'assembly': UI.assembly.open(); break;
         case 'contract-step': UI.contracts.stepDialog(); break;
         case 'contract-abandon': App.act(g => HF.contracts.abandon(g)); break;
+        case 'transport': D.transport(); break;
+        case 'air-eater': D.airEater(); break;
         case 'contract-fulfill': App.act(g => HF.contracts.fulfill(g, b.dataset.key, +b.dataset.idx)); break;
         case 'future': UI.futures.attempt(b.dataset.key, +b.dataset.idx); break;
         case 'future-homestead': D.homesteadDialog('free'); break;

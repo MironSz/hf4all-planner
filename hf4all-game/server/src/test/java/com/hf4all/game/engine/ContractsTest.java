@@ -41,10 +41,12 @@ class ContractsTest {
     static void data() { TestSupport.data(); }
 
     /** A Module 0 + Module 4 game of three players (White, Yellow, Purple) with no delegates in the assembly, so no tally ever interferes. */
-    private static GameState game() {
+    private static GameState game() { return game(11, "m0", "m4"); }
+
+    private static GameState game(long seed, String... modules) {
         List<StateOps.PlayerConfig> ps = new ArrayList<>();
         for (String c : new String[] {"CW", "CY", "CP"}) ps.add(new StateOps.PlayerConfig(null, c, 0));
-        GameState g = StateOps.newGame(11, 4, ps, List.of("m0", "m4"));
+        GameState g = StateOps.newGame(seed, 4, ps, List.of(modules));
         for (String id : Politics.ids()) Arrays.fill(g.assembly.delegates.get(id), 0);
         g.firstPlayer = 0;   // player 0 is the 1st Player and acts first
         g.current = 0;
@@ -148,7 +150,10 @@ class ContractsTest {
 
     @Test
     void theFirstIsostandardFlipsTheThreeDecksToGold() {
-        GameState g = game();
+        GameState none = game();
+        Contracts.isostandardEstablished(none);
+        assertNull(none.contracts.gold, "the gold-side is a Module 1 + 2 rule: no flip without both");
+        GameState g = game(11, "m0", "m1", "m2", "m4");
         List<String> before = new ArrayList<>(g.contracts.decks.get("honor-unity"));
         Contracts.isostandardEstablished(g);
         assertTrue(g.contracts.gold);
@@ -483,7 +488,7 @@ class ContractsTest {
         GameState g = boosted(MAGNETO, "honor", 9);
         Player p = g.players.get(0);
         g.forcedDestinations = Set.of(MAGNETO);
-        assertEquals(2, Contracts.dest(Contracts.side(MAGNETO, "f")).steps());
+        assertEquals(2, Contracts.dest(MAGNETO, "f").steps());
         int i = cardIdx(p, "leo", MAGNETO);
         Contracts.fulfill(g, "leo", i);
         assertEquals(1, p.contract.stepsDone());
@@ -494,7 +499,7 @@ class ContractsTest {
         // a destination that says "& Return": reaching it is not enough, the card must be back at the Bank or LEO
         CardDb.ContractSide ret = null;
         String retId = null;
-        for (CardDb.CardDef c : GameData.get().cards.deck("contract")) if (Contracts.dest(c.f).ret() && Contracts.dest(c.f).steps() == 1 && !c.f.human) { retId = c.id; ret = c.f; break; }
+        for (CardDb.CardDef c : GameData.get().cards.deck("contract")) if (Contracts.dest(c.id, "f").ret() && Contracts.dest(c.id, "f").steps() == 1 && !c.f.human) { retId = c.id; ret = c.f; break; }
         assertNotNull(retId);
         GameState h = boosted(retId, auctionLawOf(retId), 9);
         Player q = h.players.get(0);

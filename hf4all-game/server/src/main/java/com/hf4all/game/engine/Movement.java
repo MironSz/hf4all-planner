@@ -309,7 +309,7 @@ public final class Movement {
         res.gradeOk = FuelTrack.gradeOk(t.g, tank.grade) || res.fuelCons == 0;
         res.burnLimit = MoveRules.burnLimit(res.net);
         res.coastOnly = res.net < 1;
-        res.pivots = (t.pivots != null ? t.pivots : 0) + (pushed && BernalAbilities.has(g, p, "powersatPivot") ? 1 : 0); // Collimator Lab (2B4d): a push also gives a Bonus Pivot
+        res.pivots = (t.pivots != null ? t.pivots : 0) + (pushed && BernalAbilities.has(g, p, "powersatPivot") ? 1 : 0) + (gw ? Contracts.has(g, p, "gwPivot") : 0); // TW Stress Test: a GW/TW thruster gets a Bonus Pivot // Collimator Lab (2B4d): a push also gives a Bonus Pivot
         // The activated thruster as the planner's engine model.
         try {
             Fraction perBurn = Fractions.of(res.fuelCons);
@@ -829,6 +829,10 @@ public final class Movement {
         public Boolean endsMove;
         public Boolean aeroBurn;
         public String hazard;
+        /** Module 4: the Hazard can be entered free of FINAO by the tophat contract in the Stack (4B2e). */
+        public Boolean tophat;
+        /** Module 4: the Hazard is ignored once a Turn by an Ability (New Horizons): the Spacecraft has used it afterwards. */
+        public Boolean ignoreOnce;
         public Boolean cantStop;
         public Boolean canContinue;
         public MoveState next;
@@ -897,11 +901,14 @@ public final class Movement {
             if (fr ? frBasis != null : MoveRules.poweredLanding(m.net, X.size)) {
                 o.flags.add(fr ? (isMobile(m) ? "Mobile Factory liftoff (" : "Freighter liftoff (") + frBasis + ")" : "Powered liftoff (thrust " + m.net + " > size " + X.size + ")");
             } else if ((site != null && site.factory) || self) {
-                if (B.land > 0 && !BernalAbilities.has(g, p, "landerNormal")) { // Lofstrom / GEO Lab (2B4f, 2B4i): lander burns are normal Burn Spaces for factory-assisted liftoffs
+                if (B.land > 0 && !BernalAbilities.has(g, p, "landerNormal") && !Contracts.landerNormalAt(g, p, X.id)) { // Lofstrom / GEO Lab (2B4f, 2B4i), Tsiolkovsky Elevator Lab (4B2f): lander burns are normal Burn Spaces for factory-assisted liftoffs
                     // High Gravity Limit, except the ACETYLENE ROCKETPLANE: from an Atmospheric Site,
                     // factory-assist may enter one lander burn for water FTs at the Site (H6c).
-                    if (!X.atmo) return o.no("factory-assist cannot enter a lander burn (H6c); an acetylene rocketplane needs an Atmospheric Site");
+                    // Equatorial Launch Railway (4B2f): from any Factory of yours, at half cost (rounded up) from an Atmospheric Site.
+                    boolean railway = site != null && site.factory && site.claim != null && site.claim == p.idx && Contracts.has(g, p, "rocketplane") > 0;
+                    if (!X.atmo && !railway) return o.no("factory-assist cannot enter a lander burn (H6c); an acetylene rocketplane needs an Atmospheric Site");
                     int cost = rocketplaneCost(p, m);
+                    if (railway && X.atmo) cost = (cost + 1) / 2;
                     int have = siteFts(p, X.id, craftKey(m));
                     if (have < cost) return o.no("an acetylene rocketplane needs " + cost + " FTs at the Site (2 x Wet Mass), you have " + have + " (H6c)");
                     o.rocketplane = cost;
@@ -932,7 +939,7 @@ public final class Movement {
 
         // Entering the Space.
         if (B.t.equals("burn")) {
-            if (!MoveRules.bonusPaysBurn(B.planner) && !(Boolean.TRUE.equals(o.factoryLiftoff) && BernalAbilities.has(g, p, "landerNormal") || Boolean.TRUE.equals(m.assisted))) {
+            if (!MoveRules.bonusPaysBurn(B.planner) && !(Boolean.TRUE.equals(o.factoryLiftoff) && (BernalAbilities.has(g, p, "landerNormal") || Contracts.landerNormalAt(g, p, X.id)) || Boolean.TRUE.equals(m.assisted))) {
                 if (!MoveRules.landerBurnThrustOk(B.planner, m.net, LANDER_BURN_THRUST_GATE)) return o.no("lander burn needs thrust " + B.treq);
                 // No fixed thrust requirement here: the planner's thrustRequired on lander burns
                 // (Size + 1 of the Site below) would also forbid descending to an aerobrake path
@@ -977,11 +984,17 @@ public final class Movement {
         if (B.haz != null && !(Boolean.TRUE.equals(o.factoryLiftoff) && m.path.size() == 1)) {
             if (B.haz.equals("aero") && noAerobrake(g, m)) return o.no("a Colonist aboard can't enter aerobrake hazards (2C4)");
             String safe = B.haz.equals("aero") ? aeroSafe(g, m) : null;
+            boolean[] once = new boolean[1];
+            String ignored = safe == null ? Contracts.hazardIgnored(g, p, B, craftKey(m), once) : null; // Hazard Ignore / Aerobrake Ignore of a fulfilled contract (4B2f)
             if (MoveRules.sailBurnsUp(true, B.haz.equals("aero"), true)) o.aeroBurn = true;
             if (safe != null) o.flags.add("Aerobrake entered safely (" + safe + ")");
-            else {
+            else if (ignored != null) {
+                o.flags.add("Hazard ignored (" + ignored + ")");
+                if (once[0]) o.ignoreOnce = true;
+            } else {
                 o.hazard = B.haz;
                 o.flags.add(B.haz.equals("aero") ? "Aerobrake Hazard roll" : "Crash Hazard roll");
+                if (Contracts.tophatReady(g, p, craftKey(m))) { o.tophat = true; o.flags.add("Tophat: enter this Hazard without paying FINAO"); }
             }
             if (Boolean.TRUE.equals(o.aeroBurn) && hasSails(g, m)) o.flags.add("Sails burn up!");
         }
@@ -993,9 +1006,11 @@ public final class Movement {
         boolean magSail = m.magSail && B.t.equals("radhaz") && !m.belts.contains(B.id) && alive;
         if (magSail) o.flags.add("Mag Sail: +" + MoveRules.MAG_SAIL_BELT_BONUS + " Bonus Burn");
         if (B.land > 0) o.cantStop = true;
+        int beltExtra = B.t.equals("radhaz") && alive ? Contracts.beltBonus(g, p, m) : 0; // Plasma Intrusion Laboratory / Triggered Decay Positrons
+        if (beltExtra > 0) o.flags.add("Radiation Belt flyby: +" + beltExtra + " Bonus Burn (contract Ability)");
 
         MoveState next = m.copy();
-        if (Boolean.TRUE.equals(o.factoryLiftoff) && BernalAbilities.has(g, p, "landerNormal")) next.assisted = true;
+        if (Boolean.TRUE.equals(o.factoryLiftoff) && (BernalAbilities.has(g, p, "landerNormal") || Contracts.landerNormalAt(g, p, X.id))) next.assisted = true;
         next.bonus = a.bonus;
         next.bonusPivots = a.bonusPivots;
         next.burnsUsed = a.burnsUsed;
@@ -1009,6 +1024,7 @@ public final class Movement {
         next.bonus += MoveRules.flybyBonus(B.planner, alive);
         if (B.oberth && alive && !m.oberth) { next.bonus += MoveRules.oberthBonus(m.base, m.afterburn ? afterburnGain(m) : 0); next.oberth = true; }
         if (magSail) { next.bonus += MoveRules.MAG_SAIL_BELT_BONUS; next.belts.add(B.id); }
+        if (beltExtra > 0) { next.bonus += beltExtra; next.beltBonus = (m.beltBonus == null ? 0 : m.beltBonus) + beltExtra; }
         next.bonus = MoveRules.bonusAfterOneWay(next.bonus, route.oneWay, ONE_WAY_CLEARS_BONUS);
         o.next = next;
         o.fuel = o.fuelF.toDouble();
@@ -1160,6 +1176,8 @@ public final class Movement {
     /** Choices for a step: FINAO instead of a hazard roll; permission or hijack at an opponent's Factory. */
     public static final class StepChoices {
         public boolean finao;
+        /** Module 4: enter the Hazard on the tophat contract's account (4B2e). */
+        public boolean tophat;
         public boolean permission;
         public boolean hijack;
     }
@@ -1197,6 +1215,8 @@ public final class Movement {
         m.oberth = nm.oberth;
         m.belts = nm.belts;
         m.assisted = nm.assisted;
+        m.beltBonus = nm.beltBonus;
+        Contracts.recordEntered(g, ck, m.path); // Module 4: the Spaces entered this Turn, for the "enter" destinations of contracts
         m.routes.add(new MoveState.RouteRef(opt.route.from, opt.route.to, opt.route.via));
         Stack r = p.stacks.get(ck);
         r.node = to;
@@ -1227,15 +1247,21 @@ public final class Movement {
             StateOps.cleanupStacks(g, p);
             if (p.stacks.get(ck) == null) { abort(g); return; }
         }
+        if (Boolean.TRUE.equals(opt.ignoreOnce)) Contracts.markIgnored(g, ck);
         if (opt.hazard != null) {
-            if (Actions.hazardRoll(g, p.idx, ck, choices.finao, opt.hazard.equals("aero") ? "aerobrake" : "crash hazard").lost()) { abort(g); return; }
+            if (choices.tophat && Boolean.TRUE.equals(opt.tophat)) { // the trillionaire pays for it (4B2e)
+                g.turn.tophat = true;
+                Dice.log(g, p.name + "'s tophat contract pays for the Hazard: no roll, no FINAO.", p.idx, "good");
+            } else if (Actions.hazardRoll(g, p.idx, ck, choices.finao, opt.hazard.equals("aero") ? "aerobrake" : "crash hazard").lost()) { abort(g); return; }
         }
         // Radiation belt (H10).
         if (B.t.equals("radhaz") && !(Boolean.TRUE.equals(m.beltSkip) && "earth".equals(B.z))) {
             int roll = Dice.d6(g, "Belt Roll", p.idx);
             // H10: a negative net thrust is not subtracted.
             int sev = MoveRules.beltSeverity(roll, Math.max(0, m.net), plannerSeason(StateOps.season(g)));
-            Dice.log(g, "Belt Roll severity " + sev + ".", null, "dice");
+            int shield = Contracts.shieldedBy(g, p);   // Shielded: -2 to the Belt Roll per copy; Radiation Shield Prototype: immune (4B2f)
+            if (shield > 0) sev = Math.max(0, sev - shield);
+            Dice.log(g, "Belt Roll severity " + sev + (shield > 0 ? " (after the contract Ability)" : "") + ".", null, "dice");
             Stack rk = p.stacks.get(ck);
             // An Ability works only while its card is Operational (J2e).
             Cards.Analysis immune = isMobile(m) ? null : craftAnalysis(g);
@@ -1303,6 +1329,7 @@ public final class Movement {
         int steps = MoveRules.spentSteps(Fractions.of(m.spent));
         if (r != null && steps > 0 && r.fuel != null) FuelTrack.burn(r.fuel, Math.min(steps, FuelTrack.fuelSteps(r.fuel)));
         StateOps.markMoved(g, craftKey(m));
+        Contracts.afterMove(g, p, craftKey(m), m.node); // Atmospheric Iso-Refinery
         if (m.path.size() > 1) StateOps.markCardsMoved(g, p, craftKey(m)); // H1b: these cards have moved (Module 1)
         if (isFreighterLike(m)) {
             // 1B6c: landing on a free own Claim establishes a Factory; a cube that never left its Claim is still its Factory.

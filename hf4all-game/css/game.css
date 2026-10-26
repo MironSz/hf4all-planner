@@ -1128,3 +1128,10 @@ body.gfx i.iso { background: url("../assets/gfx/isotope-bead.png") center / 118%
 .card.side-f { border-top: 4px solid #3a8fd8; }
 .card.side-r { border-top: 4px solid #d9b600; }
 .card-text.flavor { font-style: italic; color: var(--muted); }
+.ct-steps { margin: 4px 0; font-size: 12px; }
+.ct-step-row { color: var(--muted); }
+.ct-step-row.done { color: #42d17a; }
+.ct-step-row.next { color: var(--fg, #fff); font-weight: 600; }
+.ct-abil { font-size: 11.5px; margin-top: 3px; }
+.ct-abil.off { opacity: .6; }
+.insight-box { border: 1px dashed var(--line); border-radius: 8px; padding: 6px 10px; margin: 6px 0; font-size: 13px; }

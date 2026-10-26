@@ -436,8 +436,9 @@
       const owner = opt.factoryOwner != null ? g.players[opt.factoryOwner] : null;
       if (!needsRoll && !owner && !opt.rocketplane) { act(g2 => Mv.step(g2, nodeId, {})); return true; }
       // null when the opponent's Factory is used without a ticked permission or hijack.
-      const choices = (w, finao) => {
+      const choices = (w, finao, tophat) => {
         const c = { finao };
+        if (tophat) c.tophat = true;
         if (owner) {
           const use = D.permUse(w, 'fu', 0);
           if (!use) { UI.toast('Tick “' + owner.name + ' gives permission” (or a Factory Hijack).', 'bad'); return null; }
@@ -465,8 +466,10 @@
         title: '⚠ Hazard Roll',
         body: plane + factory + '<p>Moving to <b>' + esc(MAP.name(nodeId)) + '</b> means ' + what + '. Roll 1d6: on a <b>1</b> every card and FT in your Rocket is lost.</p>' +
           (opt.flags.includes('Sails burn up!') ? '<p class="warn">Your Sails are decommissioned on entering the aerobrake regardless of the roll.</p>' : '') +
-          '<p>You may instead pay <b>FINAO</b> (' + cost + ' Aquas, you have ' + me().aquas + ') to succeed automatically.</p>',
+          '<p>You may instead pay <b>FINAO</b> (' + cost + ' Aquas, you have ' + me().aquas + ') to succeed automatically.</p>' +
+          (opt.tophat ? '<p>🎩 Your <b>tophat</b> contract can pay for this Hazard: no roll and no FINAO (once a Turn).</p>' : ''),
         buttons: [{ label: 'Cancel' },
+          ...(opt.tophat ? [{ label: '🎩 Tophat: free', kind: 'primary', onClick: (c, w) => { const ch = choices(w, false, true); if (!ch) return; c(); act(g2 => Mv.step(g2, nodeId, ch)); } }] : []),
           { label: 'Pay FINAO (' + cost + ')', disabled: me().aquas < cost, onClick: (c, w) => { const ch = choices(w, true); if (!ch) return; c(); act(g2 => Mv.step(g2, nodeId, ch)); } },
           { label: 'Roll the die', kind: 'primary', onClick: (c, w) => { const ch = choices(w, false); if (!ch) return; c(); act(g2 => Mv.step(g2, nodeId, ch)); } }]
       });
@@ -774,15 +777,19 @@
           '<button class="btn xs primary" data-deck="' + d + '"' + (why ? ' disabled' : '') + '>' + label + '</button></div>' }) + '</div>';
       }).join('') + '</div>';
       const moduleDecks = HF.cards.decksIn(g).filter(d => HF.cards.isModuleDeck(d));
+      const insight = g.war || (HF.politics.view() || {}).grants ? 0 : ((HF.contracts.view() || {}).insight || 0);
+      const insightHtml = insight ? '<div class="insight-box"><b>Insight</b> (a fulfilled contract): before the auction you may move the top card of ' + (insight === 1 ? 'one patent deck' : 'up to ' + insight + ' patent decks') + ' to the bottom.' +
+        Array.from({ length: insight }, (_, k) => ' <select class="insight-deck"><option value="">no deck</option>' + HF.cards.decksIn(g).map(d => '<option value="' + d + '">' + esc(HF.cards.DECK_INFO[d].name) + '</option>').join('') + '</select>').join('') + '</div>' : '';
       UI.modal({
         title: g.war ? 'War grant: choose a deck' : (HF.politics.view() || {}).grants ? 'Research grant: choose a deck' : solo ? 'Research: choose a deck' : 'Research auction: choose a deck', wide: true,
         body: (g.war ? '<p class="hint"><b>War of Independence</b>: no auction. Take the top card of a deck for free - no bonus supports.</p>' : '') + ((HF.politics.view() || {}).grants && !g.war ? '<p class="hint"><b>Research Grants</b> are in force: no auction. Pay 1 Aqua and take the top card of a deck - no bonus supports, no academia hand limit.</p>' : '') + (solo && !(HF.politics.view() || {}).grants ? '<p class="hint">Solitaire: no auctions. Take the top card of a deck together with its bonus supports, for 1 Aqua per card taken' +
             (HF.state.privilegeActive(g, me, 'marketeer') ? ' (Marketeer: 3 or more cards cost 1 Aqua less)' : '') + '.</p>' : '') +
-          row(['thruster', 'robonaut', 'refinery']) + row(['generator', 'reactor', 'radiator']) + (moduleDecks.length ? row(moduleDecks) : ''),
+          insightHtml + row(['thruster', 'robonaut', 'refinery']) + row(['generator', 'reactor', 'radiator']) + (moduleDecks.length ? row(moduleDecks) : ''),
         onMount(root, close) {
           root.addEventListener('click', e => {
             const b = e.target.closest('button[data-deck]');
-            if (b) { close(); act(g2 => solo ? O.research(g2, b.dataset.deck) : O.startAuction(g2, b.dataset.deck)); }
+            const cycle = UI.$$('.insight-deck', root).map(x => x.value).filter(Boolean);
+            if (b) { close(); act(g2 => solo ? O.research(g2, b.dataset.deck) : cycle.length ? O.startAuction(g2, b.dataset.deck, null, cycle) : O.startAuction(g2, b.dataset.deck)); }
           });
         }
       });
@@ -947,6 +954,46 @@
         if (et && (!p.stacks.out1 || !p.stacks.out2)) opts.push('<option value="new:' + d.key + '">new Outpost at the ' + S.STACK_NAME[d.key] + '</option>');
       }
       return '<select class="' + cls + '">' + opts.join('') + '</select>';
+    },
+
+    /** Transport (a fulfilled contract): move cargo between two of your stacks joined by a buggy road or a Dirtside and its Bernal - one destination a Turn. */
+    transport() {
+      const g = G(), p = me();
+      const links = (HF.contracts.view() || {}).transport || [];
+      if (!links.length) return UI.toast('No two of your stacks are joined by a buggy road or a Dirtside and its Bernal.', 'bad');
+      UI.modal({
+        title: '🚚 Transport', wide: true,
+        body: '<p>Move cards and FTs between two of your stacks that are not Colocated: along a buggy road, or between a Dirtside and its Bernal. One destination a Turn.</p>' +
+          '<div class="form-row"><label>From → to</label><select class="tr-link">' + links.map((l, i) => '<option value="' + i + '">' + esc(S.STACK_NAME[l.from]) + ' → ' + esc(S.STACK_NAME[l.to]) + ' at ' + esc(MAP.name(l.node)) + '</option>').join('') + '</select></div>' +
+          '<div class="tr-cards"></div><div class="form-row"><label>FTs</label><input type="number" class="tr-fts" min="0" value="0"> <label>isotope FTs</label><input type="number" class="tr-iso" min="0" value="0"></div>',
+        buttons: [{ label: 'Cancel' }, { label: 'Transport ▸', kind: 'primary', onClick: (c, w) => {
+          const l = links[+sel(w, '.tr-link').value];
+          const idxs = UI.$$('.tr-c:checked', w).map(x => +x.value);
+          c(); act(g2 => HF.actions.roadTransfer(g2, l.from, l.to, idxs, +sel(w, '.tr-fts').value || 0, +sel(w, '.tr-iso').value || 0, l.node));
+        } }],
+        onMount(root) {
+          const draw = () => {
+            const l = links[+sel(root, '.tr-link').value];
+            sel(root, '.tr-cards').innerHTML = p.stacks[l.from].cards.map((c, i) => '<label class="chk"><input type="checkbox" class="tr-c" value="' + i + '"> ' + esc(HF.cards.stats(c).name) + '</label>').join('');
+          };
+          root.addEventListener('change', e => { if (e.target.classList.contains('tr-link')) draw(); });
+          draw();
+        }
+      });
+    },
+
+    /** The Refueling Trawler: an Air-eater refuel as a free action (once a Turn). */
+    airEater() {
+      const g = G(), p = me();
+      const opts = O.refuelOptions(g);
+      const i = opts.findIndex(o => o.kind === 'airEater');
+      if (i < 0) return UI.toast('Needs a Stack on an Aerobrake Hazard.', 'bad');
+      const o = opts[i];
+      UI.modal({
+        title: '🌪 Air-eater refuel (free action)', body: '<p>Scoop <b>' + o.fts + ' FTs</b> at ' + esc(MAP.name(o.node)) + ' (a Hazard Roll). Once a Turn.</p>' +
+          '<label class="chk"><input type="checkbox" class="ae-finao"> Pay FINAO (' + A.finaoCost(g, p) + ' Aquas)</label>',
+        buttons: [{ label: 'Cancel' }, { label: 'Refuel ▸', kind: 'primary', onClick: (c, w) => { const f = sel(w, '.ae-finao').checked; c(); act(g2 => A.airEaterFree(g2, i, o.key, f)); } }]
+      });
     },
 
     op_refuel() {

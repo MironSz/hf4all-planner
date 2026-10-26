@@ -300,13 +300,27 @@ public final class Operations {
     public static void startAuction(GameState g, String deck) { startAuction(g, deck, null); }
 
     /** {@code pick}: the card to auction chosen from the whole deck (Renaissance Man, 2C4); null = the top card. */
-    public static void startAuction(GameState g, String deck, String pick) {
+    public static void startAuction(GameState g, String deck, String pick) { startAuction(g, deck, pick, null); }
+
+    /**
+     * {@code cycle}: Insight (4B2f): the patent decks whose top card goes to the bottom first, one per Insight Ability the player has, before they choose
+     * the deck whose top card is auctioned; inactive during Research Grants and in a War grant.
+     */
+    public static void startAuction(GameState g, String deck, String pick, List<String> cycle) {
         requireOp(g);
         check(!solitaire(g), "A solitaire game has no research auctions: research takes the top card for one Aqua per card.");
         Player p = me(g);
         if (g.war != null) { warGrant(g, deck, pick); return; }
         if (researchGrants(g)) { grant(g, deck, pick); return; }
         check(canBid(g, p.idx), "Academia hand limit: you hold 4+ cards (I2a). Discard first.");
+        if (cycle != null && !cycle.isEmpty()) {
+            check(cycle.size() <= Contracts.insight(g, p), "Insight lets you cycle " + Contracts.insight(g, p) + " deck" + (Contracts.insight(g, p) == 1 ? "" : "s") + " before the auction.");
+            for (String d : cycle) {
+                check(g.decks.get(d) != null && !g.decks.get(d).isEmpty(), "That deck cannot be cycled.");
+                g.decks.get(d).add(g.decks.get(d).remove(0));
+                Dice.log(g, p.name + " uses Insight: the top card of the " + limitNameOrDeck(d) + " deck goes to the bottom.", p.idx, null);
+            }
+        }
         check(g.decks.get(deck) != null && !g.decks.get(deck).isEmpty(), "That deck is empty.");
         check(!limitReached(p, deck), "You already own " + limitText(deck) + " (in your Hand or a stack): you may not start a research auction for another (" + limitRule(deck) + ").");
         if (pick != null && !pick.isEmpty()) {
@@ -321,6 +335,8 @@ public final class Operations {
         g.turn.op = "auction";
         Dice.log(g, p.name + " opens a Research Auction for " + cards().def(card).front().name + ".");
     }
+
+    private static String limitNameOrDeck(String deck) { String n = limitName(deck); return n != null ? n : deck; }
 
     /** bids: player index -> bid (absent = not bidding). tieWinner: picked by the initiator when needed. */
     public static void resolveAuction(GameState g, Map<Integer, Double> bids, Integer tieWinner) {
@@ -653,7 +669,7 @@ public final class Operations {
                     if (scav != null) base.add("Scavenging");
                     for (int m = Colonists.colocated(g, p, node, "miner"); m > 0; m--) base.add("Miner"); // 2C1a: one extra refuel per Colocated miner
                     for (boolean iso : new boolean[]{false, true}) {
-                        if (iso && !isotopeSite(p, N)) continue;
+                        if (iso && !isotopeSite(g, p, N)) continue;
                         List<String> mods = new ArrayList<>(base);
                         if (iso && Colonists.has(g, p, "doubleIsotope")) mods.add("Alchemist"); // 2C4: double isotope refuel = one more refuel
                         if (iso) futureIsotope(g, p, mods);
@@ -677,7 +693,7 @@ public final class Operations {
             if ("aero".equals(N.haz)) {
                 int ae = -1;
                 for (int i = 0; i < an.st.size(); i++) if (an.st.get(i).ab("airEater") && Cards.operational(an, i)) { ae = i; break; }
-                if (ae >= 0) {
+                if (ae >= 0 || Contracts.has(g, p, "airEater") > 0) { // the Refueling Trawler gives the Air-eater to any Stack
                     double cons = 5;
                     for (CardStats x : an.st) if (x.thrust != null) cons = Math.min(cons, x.thrust.f);
                     // Five minus fuel consumption, dropping the fraction (I5c example: 1/2 -> 5 FTs).
@@ -701,7 +717,7 @@ public final class Operations {
                 if (!BernalStack.isAnchored(b) || BernalStack.isHomeOrbit(b.node)) continue;
                 for (BernalStack.Dirtside d : BernalStack.dirtsidesOf(g, p.idx, bk)) {
                     Site ds = g.sites.get(d.site());
-                    if (ds == null || ds.claim == null || ds.claim != p.idx || !isotopeSite(p, map().node(d.site()))) continue;
+                    if (ds == null || ds.claim == null || ds.claim != p.idx || !isotopeSite(g, p, map().node(d.site()))) continue;
                     List<String> mods = new ArrayList<>();
                     for (int m = Colonists.colocated(g, p, d.site(), "miner"); m > 0; m--) mods.add("Miner"); // 2C1a: miners at the Bernal count too
                     if (Colonists.has(g, p, "doubleIsotope")) mods.add("Alchemist");
@@ -723,7 +739,7 @@ public final class Operations {
             Site site = g.sites.get(id);
             if (!site.factory || site.claim == null || !StateOps.ownStackKeysAt(p, id).isEmpty()) continue;
             for (boolean iso : new boolean[]{false, true}) {
-                if (iso && !isotopeSite(p, map().node(id))) continue;
+                if (iso && !isotopeSite(g, p, map().node(id))) continue;
                 RefuelOpt o = new RefuelOpt();
                 o.kind = "factory";
                 o.node = id;
@@ -747,19 +763,32 @@ public final class Operations {
     }
 
     /** 1C1: a factory refuel gives isotope only at a Site whose spectral type is the player's iso-standard (1C-b). */
-    private static boolean isotopeSite(Player p, GameMap.Node site) {
-        return p.isoStd != null && p.isoStd.equals(site.spec);
+    private static boolean isotopeSite(GameState g, Player p, GameMap.Node site) {
+        return p.isoStd != null && (p.isoStd.equals(site.spec) || Contracts.has(g, p, "isotopeAnyFactory") > 0); // Iso-Exchange: your isostandard at any Factory
     }
 
     /** use: "permission" | "hijack" when refuelling at an opponent's Factory. */
-    public static void refuel(GameState g, int optIndex, String target, boolean finao, String use) {
-        requireOp(g);
+    public static void refuel(GameState g, int optIndex, String target, boolean finao, String use) { refuel(g, optIndex, target, finao, use, false); }
+
+    /** The Refueling Trawler (4B2f): an Air-eater refuel as a free action, once a Turn. */
+    public static void airEaterFree(GameState g, int optIndex, String target, boolean finao) {
+        Actions.requireFree(g);
+        check(g.contracts != null && Contracts.has(g, me(g), "airEater") > 0, "Air-eater refueling as a free action is the Refueling Trawler contract's Ability.");
+        check(!Boolean.TRUE.equals(g.turn.airEater), "The free Air-eater refuel is once a Turn.");
+        List<RefuelOpt> opts = refuelOptions(g);
+        check(optIndex >= 0 && optIndex < opts.size() && "airEater".equals(opts.get(optIndex).kind), "That is not an Air-eater refuel.");
+        g.turn.airEater = true;
+        refuel(g, optIndex, target, finao, null, true);
+    }
+
+    private static void refuel(GameState g, int optIndex, String target, boolean finao, String use, boolean free) {
+        if (!free) requireOp(g);
         Player p = me(g);
         List<RefuelOpt> opts = refuelOptions(g);
         check(optIndex >= 0 && optIndex < opts.size(), "That refuel is not possible.");
         RefuelOpt opt = opts.get(optIndex);
         if (opt.owner != null) useOpponentFactory(g, p, opt.owner, opt.node, opt.hijack, use, "factory refuel");
-        done(g, "refuel");
+        if (!free) done(g, "refuel");
         Integer cardUid = opt.idx != null ? p.stacks.get(opt.key).cards.get(opt.idx).uid : null;
         if (opt.key != null) {
             Actions.glitchRoll(g, p.idx, opt.key, "site refuel");
@@ -780,6 +809,12 @@ public final class Operations {
         boolean iso = "isotope".equals(opt.grade);
         String t = placeFts(g, p, opt.node, target == null || target.isEmpty() ? (opt.key != null ? opt.key : "new") : target, opt.fts, iso);
         Dice.log(g, p.name + ": " + opt.label + " -> " + (iso ? Fmt.plural(opt.fts, "isotope FT") : opt.fts + " FTs") + " into " + STACK_NAME.get(t) + ".", null, "good");
+        int bonus = "factory".equals(opt.kind) && !"leo".equals(t) ? Contracts.has(g, p, "isotopeRefuel") : 0; // Isotope Fueling Station: 1 Isotope more after a factory refuel
+        if (bonus > 0 && p.isoStd != null) {
+            StateOps.addIsoFts(p, t, bonus);
+            StateOps.syncFuelDry(p, t);
+            Dice.log(g, p.name + " gains " + bonus + " Isotope at that Factory (Isotope Fueling Station).", p.idx, "good");
+        }
     }
 
     private static int indexOfUid(Stack s, int uid) {
@@ -828,7 +863,9 @@ public final class Operations {
             JsonElement v = colocatedAbility(g, p, node, "scoopIsru");
             if (v != null && v.isJsonPrimitive()) scoop = Math.min(0, v.getAsInt());
         }
-        return Cards.isru(an, i, hasPushOpt(g, p), assay, scoop);
+        Cards.IsruInfo info = Cards.isru(an, i, hasPushOpt(g, p), assay, scoop);
+        if (info != null && "robonaut".equals(an.st.get(i).deck)) info.r = Math.max(0, info.r - Contracts.has(g, p, "robonautIsru")); // Warden Proving Ground: your robonauts are -1 ISRU
+        return info;
     }
 
     /**
@@ -907,7 +944,8 @@ public final class Operations {
                 List<String> ok = new ArrayList<>();
                 for (String id : targets) {
                     Site site = g.sites.get(id);
-                    if (!(site != null && (site.claim != null || site.busted)) && isru.r <= siteWater(g, p, id)) ok.add(id);
+                    int rr = isru.r - (map().node(id).name != null && map().node(id).name.startsWith("Mercury") ? Contracts.has(g, p, "isruMercury") : 0); // Closest Planet: -1 ISRU when prospecting Mercury
+                    if (!(site != null && (site.claim != null || site.busted)) && Math.max(0, rr) <= siteWater(g, p, id)) ok.add(id);
                 }
                 if (!ok.isEmpty()) {
                     ProspectOpt o = new ProspectOpt();
@@ -955,7 +993,7 @@ public final class Operations {
         if (!opt.raygun) ids = new ArrayList<>(ids.subList(0, 1));
         boolean lunaFelony = false;
         for (String id : ids) {
-            if (isLuna(id) && g.firstPlayer != p.idx && !lunaPermission) {
+            if (isLuna(id) && g.firstPlayer != p.idx && !lunaPermission && !Contracts.lunaFree(g, p)) {
                 // Without permission this is a Felony (glossary: Claim Jump): your Human on the Site, no enemy Human.
                 check(StateOps.canFelony(g, p), "Prospecting Luna requires the 1st Player's permission (I6.1).");
                 StateOps.Check f = StateOps.felonyAt(g, p, id, false);
@@ -1022,7 +1060,7 @@ public final class Operations {
     }
 
     /** I6.4 / I6.5: a Claim (moving a disk from `disks` if none is left) or a Busted Site. */
-    private static void settleProspect(GameState g, Player p, String id, boolean ok, List<String> disks) {
+    static void settleProspect(GameState g, Player p, String id, boolean ok, List<String> disks) {
         Site site = StateOps.site(g, id);
         if (!ok) {
             site.busted = true;

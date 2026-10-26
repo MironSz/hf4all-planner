@@ -76,7 +76,9 @@
       const s = HF.cards.sideStats(c.id, c.side);
       const left = c.deadline - G.year;
       const when = c.defaulted ? '<b class="bad">default contract</b> (in the Hand, never fulfilled)' : c.late ? '<b class="bad">late</b>: the deadline was year ' + c.deadline : left === 0 ? 'due <b>this year</b>' : 'due in year <b>' + c.deadline + '</b> (' + left + ' year' + (left === 1 ? '' : 's') + ' left)';
-      return '<div class="ct-line">' + UI.cardThumb({ id: c.id, side: c.side }, { cls: 'ct-thumb' }) + '<div><b>' + esc(s.name) + '</b> <span class="muted small">' + (c.where === 'hand' ? 'in the Hand' : 'in ' + esc(S.STACK_NAME[c.where] || c.where)) + (c.boosted ? '' : ', never boosted') + '</span><br>' + when +
+      const steps = (c.texts || []).map((t, i) => '<div class="ct-step-row' + (i < c.step || (c.reached && c.step >= c.steps) ? ' done' : i === c.step ? ' next' : '') + '">' + (i < c.step ? '✓' : i === c.step ? '▸' : '·') + ' ' + esc(HF.cap(t)) + '</div>').join('') +
+        (c.ret ? '<div class="ct-step-row' + (c.reached ? ' next' : '') + '">' + (c.reached ? '▸' : '·') + ' back to your Bank or LEO</div>' : '');
+      return '<div class="ct-line">' + UI.cardThumb({ id: c.id, side: c.side }, { cls: 'ct-thumb' }) + '<div><b>' + esc(s.name) + '</b> <span class="muted small">' + (c.where === 'hand' ? 'in the Hand' : 'in ' + esc(S.STACK_NAME[c.where] || c.where)) + (c.boosted ? '' : ', never boosted') + '</span><br>' + when + (c.defaulted ? '' : '<div class="ct-steps" data-tip="Destination: announce each step as a free action when the Stack is there">' + steps + '</div>') +
         '<br><span class="small">paid <b>' + c.paid + '</b> of <b>' + c.owed + '</b> Aquas · still owed <b>' + c.debt + '</b>' + (c.late || c.defaulted ? ' · late fee ' + s.late : '') + '</span></div></div>';
     },
 
@@ -84,7 +86,9 @@
     enterprises(G, p) {
       const list = p.enterprises || [];
       if (!list.length) return '<span class="muted small">no fulfilled contracts</span>';
-      return '<div class="ct-splay">' + list.map(e => UI.cardThumb({ id: e.id, side: e.side }, { cls: 'ct-ent' })).join('') + '</div>' +
+      const df = (V() || {}).deferred || {};
+      const abil = list.map(e => { const s = HF.cards.sideStats(e.id, e.side); return s.ability ? '<div class="ct-abil' + (df[e.id + e.side] ? ' off' : '') + '" data-tip="' + esc(df[e.id + e.side] ? 'Not in force yet: ' + df[e.id + e.side] : 'In force') + '">' + (df[e.id + e.side] ? '⏳' : '✔') + ' <b>' + esc(s.name) + '</b>: ' + esc(s.ability) + '</div>' : ''; }).join('');
+      return '<div class="ct-splay">' + list.map(e => UI.cardThumb({ id: e.id, side: e.side }, { cls: 'ct-ent' })).join('') + '</div>' + abil +
         '<div class="small muted">' + list.reduce((n, e) => n + HF.cards.sideStats(e.id, e.side).vp, 0) + ' VP · ' + [...new Set(list.flatMap(e => HF.cards.sideStats(e.id, e.side).icons || []))].map(i => Ct.shape(i, 14)).join(' ') + '</div>';
     },
 
@@ -415,6 +419,34 @@
             close();
             App.act(g => HF.contracts.resolveLate(g, v));
           });
+        }
+      });
+    },
+
+    /** Planetary Protection: place up to two delegates into one Ideology of your choice. */
+    delegates() {
+      const App = HF.app, G = App.G, pd = G.pending;
+      const pi = pd.queue[0], p = G.players[pi];
+      UI.modal({
+        title: '🏛 Delegates: ' + esc(p.name), dismissable: false, wide: true,
+        body: '<p>' + UI.pname(p) + ' places up to <b>' + pd.amount + ' delegates</b> into any one Ideology (cubes permitting); a vote tally follows.</p><div class="btn-col">' +
+          HF_RULES.ideologies.map(r => '<button class="btn" data-id="' + r.id + '">' + esc(r.name) + ' · ' + esc(r.law.name) + '</button>').join('') + '<button class="btn ghost" data-id="">No delegates</button></div>',
+        onMount(root, close) {
+          root.addEventListener('click', e => { const b = e.target.closest('button[data-id]'); if (b) { close(); App.act(g => HF.contracts.resolveDelegates(g, b.dataset.id || null)); } });
+        }
+      });
+    },
+
+    /** Drug Smuggling: the owner of the Colony pays 4 Aquas or loses the Colony. */
+    colonyTax() {
+      const App = HF.app, G = App.G, pd = G.pending;
+      const pi = pd.queue[0], p = G.players[pi], site = pd.stacks[0];
+      UI.modal({
+        title: '☠ Drug smuggling: ' + esc(p.name), dismissable: false,
+        body: '<p>Contraband reached the Colony on <b>' + esc(HF.map.name(site)) + '</b>. ' + UI.pname(p) + ' discards <b>' + pd.amount + ' Aquas</b> (you have ' + p.aquas + ') or the Colony.</p>' +
+          '<div class="btn-col"><button class="btn primary" data-pay="1"' + (p.aquas < pd.amount ? ' disabled' : '') + '>Discard ' + pd.amount + ' Aquas</button><button class="btn danger" data-pay="">Discard the Colony</button></div>',
+        onMount(root, close) {
+          root.addEventListener('click', e => { const b = e.target.closest('button[data-pay]'); if (b && !b.disabled) { close(); App.act(g => HF.contracts.resolveColonyTax(g, !!b.dataset.pay)); } });
         }
       });
     },
