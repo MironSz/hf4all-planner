@@ -43,6 +43,15 @@
 
     tabs: tabsOf,
 
+    /** The War of Independence: who is an Independent and who a Loyalist, and what it means for the player whose Turn it is. */
+    warLine(G, p) {
+      if (!G.war) return '';
+      const ind = G.war.independents.includes(p.idx);
+      const names = G.war.independents.map(i => G.players[i].name).join(', ');
+      return '<div class="th-priv anarchy war" data-tip="' + esc('War of Independence since year ' + G.war.since + '. Independents: ' + names + '. No Earth Operations (Income / Fundraise, Free Market, Boost, Delivery); research auctions are free war grants; ' +
+        'everybody is Felonious; no FINAO, glory parades or Laws; ' + (ind ? 'Independents unanchor their Home Bernal and may homestead, but not lobby.' : 'Loyalists lose their Home Bernal profits, may lobby (free) but not homestead.') + ' It ends when the Sunspot Cube leaves this season.') + '">⚔ War of Independence: you are ' + (ind ? 'an Independent' : 'a Loyalist') + '</div>';
+    },
+
     /** Futures: the orange stars of a player (the original star piece), with the Future names in the tooltip. */
     starsHtml(G, p) {
       const n = (p.stars || []).length;
@@ -77,6 +86,7 @@
         (G.assembly ? '<span data-tip="' + esc(P.cubeTip(G, p)) + '">' + UI.smallCube(S.color(p), 14) + ' ' + (((HF.politics.view() || {}).cubesInUse || [])[p.idx] || 0) + ' / 7</span>' : '') +
         (S.hasModule(G, 'm2') ? '<span data-tip="Colonists in play / allowed by your Anchored Bernals (1 each, 2 when promoted); exomigration brings the next Human by itself">👥 ' + S.colonistInfo(G, p).count + ' / ' + S.colonistInfo(G, p).limit + '</span>' : '') +
         '<span data-tip="Current victory points">★ ' + sc.total + ' VP</span></div></section>';
+      h += P.warLine(G, p);
       h += UI.assembly.lawLine(G);
       if (G.config.futures && HF.futures.effects(p.idx).length) h += '<div class="th-law extra" data-tip="' + esc(HF.futures.effects(p.idx).join('<br>')) + '">' + UI.gfx.icon('star-orange.png', '★', 'gico star-ico') + ' Future effects: ' + HF.futures.effects(p.idx).map(esc).join(' · ') + '</div>';
       if (G.config.futures && !G.quickStart) h += UI.futures.section(G);
@@ -321,7 +331,7 @@
           const offer = solo && !grants ? O.researchOffer(d) : null;
           if (offer && !why && p.aquas < offer.cost) why = 'Costs ' + offer.cost + ' Aquas, you have ' + p.aquas;
           const can = canOp && !why;
-          const label = grants ? 'Research grant · 1 Aqua' : offer ? 'Research · ' + offer.cost + ' Aqua' + (offer.cost === 1 ? '' : 's') : 'Auction';
+          const label = G.war ? 'War grant · free' : grants ? 'Research grant · 1 Aqua' : offer ? 'Research · ' + offer.cost + ' Aqua' + (offer.cost === 1 ? '' : 's') : 'Auction';
           const takes = offer && offer.cards.length > 1 ? 'Takes ' + offer.cards.map(id => HF.cards.front(id).name).join(', ') + '. ' : '';
           h += UI.cardFull(HF.cards.front(deck[0]), { footer: '<div class="card-actions"><button class="btn xs" data-act="card-detail" data-id="' + deck[0] + '">Both sides</button>' +
             '<button class="btn xs primary' + (can ? '' : ' off') + '" data-act="auction" data-deck="' + d + '"' +
@@ -353,7 +363,7 @@
         h += '<section class="pcard' + (pi === G.current ? ' current' : '') + '" style="--pc:' + S.color(p) + '">' +
           '<div class="pc-h">' + UI.gfx.logoHtml(p, 24) + ' <b>' + esc(p.name) + '</b> <span class="muted">' + esc(p.faction) + '</span>' +
           (pi === G.firstPlayer ? '<span data-tip="1st Player (Sol secretary-general)">' + UI.gfx.icon('firstplayer.png', '<span class="first">1st</span>', 'first-ico') + '</span>' : '') + '<span class="vp">' + sc.total + ' VP</span></div>' +
-          '<div class="pc-priv">' + esc(HF_RULES.privileges[p.privilege].name) + '</div>' +
+          '<div class="pc-priv">' + esc(HF_RULES.privileges[p.privilege].name) + (G.war ? ' <b class="war-tag">⚔ ' + (G.war.independents.includes(pi) ? 'Independent' : 'Loyalist') + '</b>' : '') + '</div>' +
           (p.isoStd ? '<div class="pc-iso" data-tip="' + esc(P.isoTip(p)) + '">' + UI.goldBead() + ' ' + esc(P.isoName(p)) + '</div>' : '') +
           '<div class="pc-stats"><span><i class="aqua"></i> ' + p.aquas + '</span><span>🂠 ' + p.hand.length + '</span>' +
           '<span data-tip="Claims">● ' + c.claims + '</span><span data-tip="Factories">■ ' + c.factories + '</span><span data-tip="Colonies">⌂ ' + c.colonies + '</span></div>' +
@@ -456,7 +466,7 @@
         '<li><b>Promotion</b> (an Operation): at a Colony of the type on its dome icon a Freighter or GW card flips to its Purple-Side - permanent, never sold or traded (a GW card becomes a TW thruster).</li>' +
         '<li><b>Mobile Factories</b>: once your Freighter is promoted every cube of yours moves like it, once per Turn each; a cube is a Factory only on top of your own Claim disk (leaving abandons it, landing on a free own Claim establishes one; a Colony makes it permanent). The big cube may swap places with a small cube while the Freighter carries nothing. If the promoted Freighter is decommissioned the big cube may replace one small cube; the others off a Claim are discarded.</li>' +
         '<li><b>Space Elevators</b>: the <b>Epic Hazard</b> Operation (Hazard Roll or FINAO) builds one between two marked Spaces - a Factory at one end, your cube at the other. It Claims unclaimed ends, lets Factory owners cargo-transfer across it as a free action and doubles the stock price of the Factories it connects; it is destroyed when neither end is industrialized at the end of a Turn.</li>' +
-        '<li><b>Futures</b> (optional, needs Modules 0, 1 and 2; the game is 7 cycles): the Purple-Side text of a promoted Colonist, Freighter or GW thruster is a quest. When its requirements are met (the Turn tab lists them) an <b>Epic Hazard</b> with a Human of yours at its Space (a Hazard Roll, or FINAO) earns an <b>orange star</b>: a 1 kills that Human. Stars score their VP at the end; an <b>Endgame</b> star is lost if its requirements no longer hold then. Some Futures (Ad Astra exits, the sunlens points, Casus Belli) and the ongoing effects follow in later versions.</li></ul>' +
+        '<li><b>War of Independence</b>: completing a Casus Belli Future (Secession, Footfall, Pan Sapiens, Uplift) makes you an <b>Independent</b>, everybody else a <b>Loyalist</b>, until the Sunspot Cube leaves the season (once per game). No Earth Operations (Income / Fundraise, Free Market, Boost, Delivery); research auctions become free <b>war grants</b> (top card of a deck, no bonus supports); Independents unanchor their Home Bernal and may homestead, Loyalists lose its profits and may lobby (free); all are Felonious, FINAO, glory parades and the Laws are off. A game that ends in War scores 2 VP per Factory and no politics VP.</li><li><b>Ad Astra</b>: a Future that says so is attempted with the Spacecraft standing at the Space an exit path leaves from (Jupiter-Sol-Jupiter, Sol Exit Neptune, Sol Exit Oort); on success the whole stack leaves the map and exported Colonists return to the queue. <b>Manifest Destiny</b>: a Future you hold that names a Site lets you Claim Jump an opponent there without being Felonious.</li><li><b>Futures</b> (optional, needs Modules 0, 1 and 2; the game is 7 cycles): the Purple-Side text of a promoted Colonist, Freighter or GW thruster is a quest. When its requirements are met (the Turn tab lists them) an <b>Epic Hazard</b> with a Human of yours at its Space (a Hazard Roll, or FINAO) earns an <b>orange star</b>: a 1 kills that Human. Stars score their VP at the end; an <b>Endgame</b> star is lost if its requirements no longer hold then. </li></ul>' +
         '<h3>Module 2 - Colonization (optional, chosen at setup; any combination with Module 1)</h3><ul>' +
         '<li><b>Bernals</b> (10 patent cards, researched and <b>boosted</b> like any card; a player owns at most 2): a Bernal forms a <b>Bernal Stack</b> with its own Figure (Kalpana, a finned sphere, or Stanford, a torus) in LEO, with a Fuel Strip: a <b>dirt rocket</b> - water you load becomes dirt - that moves like a Rocket, but only <b>one Bernal Stack per Turn</b>, and a Bernal that did not move forfeits its Fuel at the end of the Turn. The supports you boost with it join its stack.</li>' +
         '<li><b>Anchoring</b> (an Operation): an Operational Bernal in a <b>Home Orbit</b> (the starred Spaces near Earth) or next to a Factory (anyone\'s, never Luna\'s) gets a Colony dome; its supports and radiators are decommissioned and it can no longer move until you <b>unanchor</b> it (a free action). Every Factory next to an Anchored Bernal is its <b>Dirtside</b> (first come); a Bernal that loses all its Dirtsides is unanchored. The <b>Dirtside Ascent</b> Operation lifts a stack from a Dirtside up to its Bernal; factory refuel and ET products may appear at the Bernal.</li>' +

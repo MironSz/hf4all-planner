@@ -489,12 +489,12 @@ class FuturesTest {
     }
 
     @Test
-    void theAdAstraFuturesAreStubbedForNow() {
+    void theAdAstraAndStarWispFuturesNeedTheirSpaces() {
         for (String id : List.of("M1W161", "M1W162", "M1F169")) {
             Fx w = world(id, id.startsWith("M1W") ? "out1" : "freighter", "217");
             Futures.Check c = w.check();
             assertFalse(c.ok, id);
-            assertTrue(c.items.stream().anyMatch(Futures.Item::notYet), id + " reports 'not available yet'");
+            assertTrue(c.items.stream().noneMatch(Futures.Item::notYet), id + " is no stub any more");
             assertThrows(RuleError.class, () -> rpc(w.g, "ops.epicFuture", "[\"" + w.key + "\", 0, \"out2\", 0, true]"));
         }
     }

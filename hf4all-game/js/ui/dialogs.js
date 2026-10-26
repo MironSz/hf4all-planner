@@ -768,15 +768,15 @@
         const offer = solo && !grants ? O.researchOffer(d) : null;
         if (offer && !why && me.aquas < offer.cost) why = 'Costs ' + offer.cost + ' Aquas, you have ' + me.aquas;
         const takes = offer && offer.cards.length > 1 ? '<span class="muted small eb-avail">+ ' + offer.cards.slice(1).map(id => '<span class="eb-chip">' + UI.cardThumb({ id, side: HF.cards.frontKey(id) }, { cls: 'eb-mini' }) + esc(HF.cards.front(id).name) + '</span>').join('') + '</span>' : '';
-        const label = grants ? 'Research grant · 1 Aqua' : offer ? 'Research · ' + offer.cost + ' Aqua' + (offer.cost === 1 ? '' : 's') : 'Auction this';
+        const label = g.war ? 'War grant · free' : grants ? 'Research grant · 1 Aqua' : offer ? 'Research · ' + offer.cost + ' Aqua' + (offer.cost === 1 ? '' : 's') : 'Auction this';
         return '<div class="deck-col pick" data-deck="' + d + '">' + UI.cardFull(HF.cards.front(g.decks[d][0]), { footer: '<div class="card-actions">' +
           (why ? '<span class="muted small">' + esc(why) + '</span>' : takes) +
           '<button class="btn xs primary" data-deck="' + d + '"' + (why ? ' disabled' : '') + '>' + label + '</button></div>' }) + '</div>';
       }).join('') + '</div>';
       const moduleDecks = HF.cards.decksIn(g).filter(d => HF.cards.isModuleDeck(d));
       UI.modal({
-        title: (HF.politics.view() || {}).grants ? 'Research grant: choose a deck' : solo ? 'Research: choose a deck' : 'Research auction: choose a deck', wide: true,
-        body: ((HF.politics.view() || {}).grants ? '<p class="hint"><b>Research Grants</b> are in force: no auction. Pay 1 Aqua and take the top card of a deck - no bonus supports, no academia hand limit.</p>' : '') + (solo && !(HF.politics.view() || {}).grants ? '<p class="hint">Solitaire: no auctions. Take the top card of a deck together with its bonus supports, for 1 Aqua per card taken' +
+        title: g.war ? 'War grant: choose a deck' : (HF.politics.view() || {}).grants ? 'Research grant: choose a deck' : solo ? 'Research: choose a deck' : 'Research auction: choose a deck', wide: true,
+        body: (g.war ? '<p class="hint"><b>War of Independence</b>: no auction. Take the top card of a deck for free - no bonus supports.</p>' : '') + ((HF.politics.view() || {}).grants && !g.war ? '<p class="hint"><b>Research Grants</b> are in force: no auction. Pay 1 Aqua and take the top card of a deck - no bonus supports, no academia hand limit.</p>' : '') + (solo && !(HF.politics.view() || {}).grants ? '<p class="hint">Solitaire: no auctions. Take the top card of a deck together with its bonus supports, for 1 Aqua per card taken' +
             (HF.state.privilegeActive(g, me, 'marketeer') ? ' (Marketeer: 3 or more cards cost 1 Aqua less)' : '') + '.</p>' : '') +
           row(['thruster', 'robonaut', 'refinery']) + row(['generator', 'reactor', 'radiator']) + (moduleDecks.length ? row(moduleDecks) : ''),
         onMount(root, close) {
@@ -1691,7 +1691,7 @@
       }).join('');
       UI.modal({
         title: '🏆 Game over', wide: true,
-        body: '<h3>' + esc(g.players[go.ranking[0]].name) + ' wins!</h3>' + (g.assembly ? '<p class="muted small">Final vote: the Active Law is <b>' + esc(HF_RULES.ideologies.find(i => i.id === g.assembly.law).law.name) + '</b> (' + esc(HF_RULES.ideologies.find(i => i.id === g.assembly.law).name) + ')' + (g.anarchy ? ', but Anarchy is on: no Law in force' : '') + '.</p>' : '') + '<table class="score"><tr><th>#</th><th>Player</th><th>Claims</th><th>Factories</th><th>Colonies</th><th>Rocket</th>' +
+        body: '<h3>' + esc(g.players[go.ranking[0]].name) + ' wins!</h3>' + (g.war ? '<p class="warn small">The game ends in a War of Independence: every Factory scores 2 VP and the politics VP do not count.</p>' : '') + (g.assembly ? '<p class="muted small">Final vote: the Active Law is <b>' + esc(HF_RULES.ideologies.find(i => i.id === g.assembly.law).law.name) + '</b> (' + esc(HF_RULES.ideologies.find(i => i.id === g.assembly.law).name) + ')' + (g.anarchy ? ', but Anarchy is on: no Law in force' : '') + '.</p>' : '') + '<table class="score"><tr><th>#</th><th>Player</th><th>Claims</th><th>Factories</th><th>Colonies</th><th>Rocket</th>' +
           '<th>Stock</th><th>Colony bonus</th>' + (m2 ? '<th data-tip="2B5: Home Bernal 6, other Anchored Bernals the Hydration of their Dirtside Sites">Dirtside 💧</th><th data-tip="Bernal abilities">Bernal VP</th>' : '') + '<th>Glory</th><th>Heroism</th>' + (g.config.futures ? '<th data-tip="Orange stars of the Futures (Endgame stars only while their requirements hold)">Futures</th>' : '') + (g.assembly ? '<th data-tip="Politics VP by the final Active Law (none in Anarchy); delegates are in the token columns">Politics</th>' : '') + '<th>Total</th><th>Aquas (tiebreak)</th></tr>' + rows + '</table>',
         buttons: [{ label: 'Look at the board' }, { label: 'New game', kind: 'primary', onClick: c => { c(); HF.app.showSetup(); } }]
       });

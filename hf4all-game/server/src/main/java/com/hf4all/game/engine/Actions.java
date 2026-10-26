@@ -135,6 +135,7 @@ public final class Actions {
     public static Hazard hazardRoll(GameState g, int pi, String key, boolean finao, String label) {
         Player p = g.players.get(pi);
         if (finao) {
+            War.requireNoFinao(g);
             int cost = finaoCost(g, p);
             check(p.aquas >= cost, "FINAO costs " + cost + " Aquas.");
             p.aquas -= cost;
@@ -158,6 +159,7 @@ public final class Actions {
 
     /** Ticker tape parade (L a): a glory-carrying Human back in LEO. */
     public static void checkParade(GameState g, Player p) {
+        if (g.war != null) return; // no ticker tape parades during War: the chit stays on the Human's card
         for (String k : StateOps.STACKS) {
             Stack s = p.stacks.get(k);
             if (s == null || !StateOps.atBank(p, StateOps.stackNode(p, k))) continue;
@@ -668,8 +670,8 @@ public final class Actions {
     public static void claimJump(GameState g) {
         requireFree(g);
         Player p = me(g);
-        check(StateOps.canFelony(g, p), "Claim Jump is a Felony (Felonious privilege or Anarchy).");
         StateOps.CrewLoc loc = StateOps.crewLocation(g, p);
+        check(StateOps.canFelony(g, p) || loc != null && Futures.manifestDestiny(g, p, loc.node()), Futures.enabled(g) ? "Claim Jump is a Felony (Felonious privilege or Anarchy), unless a Future of yours names this Site (Manifest Destiny)." : "Claim Jump is a Felony (Felonious privilege or Anarchy).");
         check(loc != null && map().isSite(loc.node()), "Your Crew must be on the Site.");
         Site site = g.sites.get(loc.node());
         check(site != null && site.claim != null && site.claim != p.idx, "There is no opponent Claim here.");

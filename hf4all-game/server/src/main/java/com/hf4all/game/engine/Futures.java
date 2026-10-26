@@ -171,8 +171,8 @@ public final class Futures {
         return n;
     }
 
-    /** Sites of the Trojan camps of Jupiter: the Greek camp (Achilles, Hektor and its moonlet) and the Trojan camp (Patroclus). */
-    private static final List<String> GREEK_CAMP = List.of("595", "597", "598"), TROJAN_CAMP = List.of("494");
+    /** Sites of the Trojan camps of Jupiter (the dashed areas of the board): the Greek camp (Agamemnon and its moonlet, Nestor, Telamon, Achilles, Hektor and its moonlet) and the Trojan camp (Aeneas, Tithonus, Laocoon, Antenor, Menoetius, Glaukos, Patroclus). */
+    private static final List<String> GREEK_CAMP = List.of("588", "589", "591", "592", "595", "597", "598"), TROJAN_CAMP = List.of("494", "495", "496", "507", "508", "513", "516");
     private static final String MERCURY_A = "345", MERCURY_B = "346", KREUTZ = "619", SEDNA = "865";
 
     static boolean astroColony(GameMap.Node n) { return n.astro; }
@@ -280,6 +280,52 @@ public final class Futures {
         BY_CARD.put(card, new Def(card, name, kind, vp, vpKind, endgame, casus, adAstra, effects, req));
     }
 
+    /** The Ad Astra exits (1D1b): the Spacecraft stands at the Space an exit path leaves from; the attempt then sends the whole stack off the map. */
+    private static void exitHere(Ctx c) {
+        var exit = GameData.get().rules.exits.stream().filter(x -> x.anchor().equals(c.node)).findFirst().orElse(null);
+        c.req("The Spacecraft stands where an Ad Astra exit leaves the map: " + String.join(", ", GameData.get().rules.exits.stream().map(x -> x.name() + " (from " + map().name(x.anchor()) + ")").toList()), exit != null);
+    }
+
+    /** Ad Astra (1D1b): the whole stack leaves the map - every card is decommissioned (Colonists are exported: not Murder or a Felony, exomigration follows), FTs and carried cubes go. */
+    private static void departStack(GameState g, Player p, String key) {
+        Stack s = p.stacks.get(key);
+        if (s == null) return;
+        String where = map().name(s.node);
+        for (int i = s.cards.size() - 1; i >= 0; i--) Actions.decommission(g, p.idx, key, i, Actions.Decom.of(false, false, "ad astra"));
+        if (p.stacks.get(key) != null) { p.stacks.get(key).loseFts(); p.stacks.set(key, null); }
+        Dice.log(g, "The " + StateOps.STACK_NAME.get(key) + " leaves the map from " + where + " on an interstellar mission (Brave New World)!", p.idx, "good");
+        StateOps.cleanupStacks(g, p); // exported Colonists: exomigration (2A6)
+    }
+
+    /* ---------------------------------------------------------------------------------------------- Manifest Destiny (1D1c) */
+
+    /** The Sites a Future names (Triton, Mercury, Sedna, a centaur, a trojan Site...), for Manifest Destiny. */
+    private static java.util.Set<String> namedSites(Def d) {
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        switch (d.name()) {
+            case "mini-black hole" -> out.addAll(sites(n -> n.centaur));
+            case "mass beam" -> out.addAll(sites(n -> namedLike(n, "Io:") || namedLike(n, "Triton:")));
+            case "fusion candle" -> { out.addAll(sites(n -> namedLike(n, "Triton:"))); out.add("770"); }
+            case "exoplanet hunt" -> out.add(SEDNA);
+            case "golden apples" -> out.add(KREUTZ);
+            case "dyson bubble" -> { out.add(MERCURY_A); out.add(MERCURY_B); }
+            case "seti" -> { out.addAll(GREEK_CAMP); out.addAll(TROJAN_CAMP); }
+            default -> { }
+        }
+        return out;
+    }
+
+    /** Manifest Destiny: a Future (its Purple-Side card) you hold names {@code site}, so you may Claim Jump an opponent's Claim there without Felonious (1D1c). */
+    public static boolean manifestDestiny(GameState g, Player p, String site) {
+        if (!enabled(g)) return false;
+        for (String k : StateOps.STACKS) {
+            Stack s = p.stacks.get(k);
+            if (s == null) continue;
+            for (CardInst c : s.cards) { Def d = defOf(c); if (d != null && namedSites(d).contains(site)) return true; }
+        }
+        return false;
+    }
+
     /** New Venus / Footfall: decommission an Operational thruster with its supports of net thrust 7+ at an Industrialized Synodic Comet of yours. */
     private static void cometStrike(Ctx c) {
         String node = c.node;
@@ -336,10 +382,19 @@ public final class Futures {
         });
         add("M1W160", "protium fusion", Kind.TW, 10, "fixed", false, false, false, List.of("doubleIsotope"), c ->
             c.req("A promoted Anchored Bernal of yours with an H Dirtside", anyDirtside(c.g, c.p, promotedBernals(c.g, c.p), n -> "H".equals(n.spec))));
-        add("M1W161", "enzmann starship", Kind.TW, 12, "fixed", false, false, true, List.of("adAstra"), c ->
-            c.notYet("An Ad Astra exit with 2 promoted Colonists and a Mobile Factory"));
-        add("M1W162", "lithiated ammonia ice starship", Kind.TW, 14, "fixed", false, false, true, List.of("adAstra"), c ->
-            c.notYet("An Ad Astra exit with 10 isotope fuel"));
+        add("M1W161", "enzmann starship", Kind.TW, 12, "fixed", false, false, true, List.of("adAstra"), c -> {
+            exitHere(c);
+            Stack s = c.p.stacks.get(c.key);
+            int col = 0;
+            for (CardInst x : s.cards) if (Colonists.isColonist(x) && "p".equals(x.side)) col++;
+            c.req("2 promoted Colonists in the Spacecraft (" + col + " aboard)", col >= 2);
+            c.req("A Mobile Factory carried aboard (" + s.cubesOr0() + " now)", s.cubesOr0() >= 1);
+        });
+        add("M1W162", "lithiated ammonia ice starship", Kind.TW, 14, "fixed", false, false, true, List.of("adAstra"), c -> {
+            exitHere(c);
+            int iso = c.p.stacks.get(c.key).isoFtsOr0();
+            c.req("10 isotope fuel aboard (" + iso + " now)", iso >= 10);
+        });
 
         // ---- Freighter Futures (1D4): the Freighter card (Purple-Side) with a Human at the place named
         add("M1F163", "terraform", Kind.FREIGHTER, 8, "fixed", false, false, false, List.of(), c -> {
@@ -373,8 +428,11 @@ public final class Futures {
             for (String bk : promotedBernals(c.g, c.p)) if (c.node.equals(c.p.stacks.get(bk).node) && dirtsideSites(c.g, c.p, bk).stream().anyMatch(s -> "S".equals(map().node(s).spec))) ok = true;
             c.req("The Freighter is at a promoted Anchored Bernal of yours with an S Dirtside", ok);
         });
-        add("M1F169", "star wisp", Kind.FREIGHTER, 6, "starwisp", true, false, false, List.of(), c ->
-            c.notYet("The promoted Freighter at the neutrino sunlens (6 VP) or the EM sunlens (11 VP)"));
+        add("M1F169", "star wisp", Kind.FREIGHTER, 6, "starwisp", true, false, false, List.of(), c -> {
+            var lens = GameData.get().rules.sunlens.stream().filter(l -> l.node().equals(c.node)).findFirst().orElse(null);
+            c.req("The promoted Freighter and a Human are at the neutrino sunlens (6 VP) or the EM sunlens (11 VP)", lens != null);
+            if (lens != null) c.starSite = lens.node();
+        });
 
         // ---- Colonist Futures (1D5): the promoted Colonist card at the place named
         for (String id : List.of("M2C180", "M2C186")) {
@@ -502,6 +560,7 @@ public final class Futures {
         Unit unit = null;
         for (Unit u : humans(g, p, StateOps.stackNode(p, key))) if (u.key().equals(unitKey) && u.idx() == unitIdx) unit = u;
         check(unit != null, "Choose a Human of yours at the Future's Space for the Epic Hazard.");
+        if (finao) War.requireNoFinao(g);
         if (finao) check(p.aquas >= Actions.finaoCost(g, p) + (ch.def.name().equals("uplift") ? 20 : 0), "FINAO costs " + Actions.finaoCost(g, p) + " Aquas.");
         final int uid = card.uid;
         Operations.done(g, "epicHazard");
@@ -533,6 +592,7 @@ public final class Futures {
         p.stars.add(star);
         Dice.log(g, p.name + " completes the " + ch.def.title() + " and gains an orange star!", p.idx, "good");
         onStar(g, p, ch.def);
+        if (ch.def.adAstra()) departStack(g, p, key);
     }
 
     /* ---------------------------------------------------------------------------------------------- effects (1D2) */
@@ -644,6 +704,7 @@ public final class Futures {
 
     /** The effects that happen once, when a star is gained. */
     private static void onStar(GameState g, Player p, Def d) {
+        if (d.casus()) War.casusBelli(g, p);                                         // Casus Belli: the War of Independence
         if (d.effects().contains("extraColonist")) Colonists.refill(g, p);          // 1 more Colonist is allowed: exomigration fills it
         if (d.effects().contains("emancipation")) Colonists.emancipateAll(g);       // Uplift: every Robot is emancipated
         if (d.effects().contains("legacyToAuthority") && g.assembly != null) {      // Supreme Cult: the Seniority Disks placed so far migrate
@@ -688,7 +749,14 @@ public final class Futures {
         Def d = BY_CARD.get(star.card);
         if (d == null) return 0;
         if (d.endgame() && !endgameOk(g, p, star)) return 0;
-        if (d.vpKind().equals("starwisp")) return 0;   // the sunlens points are not on the map yet (part 3)
+        if (d.vpKind().equals("starwisp")) {   // 6 VP at the neutrino sunlens, 11 VP at the EM sunlens: the Freighter's Space now
+            for (String k : StateOps.STACKS) {
+                Stack s = p.stacks.get(k);
+                if (s == null) continue;
+                for (CardInst c : s.cards) if (c.uid != null && c.uid.equals(star.uid)) for (var l : GameData.get().rules.sunlens) if (l.node().equals(s.node)) return l.vp();
+            }
+            return 0;
+        }
         return formulaVp(g, p, d);
     }
 

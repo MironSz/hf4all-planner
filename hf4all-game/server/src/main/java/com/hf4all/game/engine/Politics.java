@@ -154,7 +154,7 @@ public final class Politics {
      * its Law is inactive). Per player and with the UN General Assembly and lobbying, use {@link #lawInForce}.
      */
     public static boolean lawActive(GameState g, String ideology) {
-        return g.assembly != null && !g.anarchy && ideology.equals(g.assembly.law);
+        return g.assembly != null && !g.anarchy && g.war == null && ideology.equals(g.assembly.law);
     }
 
     /**
@@ -189,8 +189,9 @@ public final class Politics {
     public static String lobbyBlockAny(GameState g, int pi) {
         if (g.assembly == null) return "Module 0 (Politics) is not in play.";
         if (g.turn.lobbied != null) return "You already lobbied this Turn (once per Turn).";
+        if (War.independent(g, pi)) return "During the War of Independence only Loyalists may lobby.";
         if (lawActive(g, "unity")) return "The UN General Assembly is the Active Law: no player may lobby any Law.";
-        if (g.players.get(pi).aquas < 1) return "Lobbying costs 1 Aqua.";
+        if (g.war == null && g.players.get(pi).aquas < 1) return "Lobbying costs 1 Aqua.";
         return null;
     }
 
@@ -215,12 +216,12 @@ public final class Politics {
         Player p = g.players.get(g.current);
         String why = lobbyBlock(g, p.idx, ideology);
         check(why == null, why);
-        p.aquas -= 1;
+        if (g.war == null) p.aquas -= 1; // the payment is waived during War
         boolean keep = Futures.has(g, p, "freeLobby"); // Supreme Cult Future: the delegate used is not removed
         if (!keep) removeDelegate(g, p.idx, ideology);
         g.turn.lobbied = ideology;
         Rules.Ideology r = rules().ideology(ideology);
-        Dice.log(g, p.name + " lobbies: pays 1 Aqua" + (keep ? " (the delegate in " + r.name() + " stays - Supreme Cult)" : " and discards a delegate in " + r.name()) + "; " + r.lawName() + " is in force for them this Turn.", p.idx, null);
+        Dice.log(g, p.name + " lobbies: " + (g.war == null ? "pays 1 Aqua" : "no payment during War") + (keep ? " (the delegate in " + r.name() + " stays - Supreme Cult)" : " and discards a delegate in " + r.name()) + "; " + r.lawName() + " is in force for them this Turn.", p.idx, null);
         if (!keep) tally(g);
     }
 
@@ -383,6 +384,7 @@ public final class Politics {
      */
     public static void fundraise(GameState g, String elect, String moveFrom, String moveTo) {
         Operations.requireOp(g);
+        War.requireNoEarth(g, "Fundraise");
         check(g.assembly != null, "Fundraise belongs to Module 0 (Politics); there Income is replaced by it.");
         Player p = g.players.get(g.current);
         if (elect != null && elect.isBlank()) elect = null;
@@ -520,7 +522,7 @@ public final class Politics {
         if (!lawActive(g, "unity")) {
             for (int pi : StateOps.order(g)) {
                 Assembly.PadLoss l = padLoss(g, pi);
-                if (l != null && count(g, CENTRIST, pi) > 0 && !insured(g, l) && g.players.get(pi).aquas >= 1) eligible.add(pi);
+                if (l != null && count(g, CENTRIST, pi) > 0 && !insured(g, l) && !War.independent(g, pi) && (g.war != null || g.players.get(pi).aquas >= 1)) eligible.add(pi);
             }
         }
         if (eligible.isEmpty()) { padFinish(g); return; }
@@ -542,9 +544,9 @@ public final class Politics {
         Player p = g.players.get(pi);
         Assembly.PadLoss l = padLoss(g, pi);
         if (accept) {
-            check(p.aquas >= 1, "Lobbying costs 1 Aqua.");
+            check(g.war != null || p.aquas >= 1, "Lobbying costs 1 Aqua.");
             check(count(g, CENTRIST, pi) > 0, "You have no delegate in centrist.");
-            p.aquas -= 1;
+            if (g.war == null) p.aquas -= 1;
             removeDelegate(g, pi, CENTRIST);
             l.insured = true;
             g.assembly.retally = true;
@@ -751,7 +753,7 @@ public final class Politics {
      * token counts from the score (Factory cubes include Mobile Factories; colonies are Colony domes on Sites, Anchored Bernals' domes are added here).
      */
     public static int politicsVp(GameState g, int pi, int factoryCubes, int claims, int colonies) {
-        if (g.assembly == null || g.anarchy) return 0;
+        if (g.assembly == null || g.anarchy || g.war != null && g.players.size() > 1) return 0; // no politics VP in Anarchy, or in a War (unless solitaire)
         Player p = g.players.get(pi);
         return switch (g.assembly.law) {
             case "freedom" -> factoryCubes;

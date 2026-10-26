@@ -169,6 +169,7 @@ public final class Elevators {
         Unit unit = null;
         for (Unit u : opt.units) if (u.key.equals(unitKey)) unit = u;
         check(unit != null, "That cube cannot build the " + e.name() + " Space Elevator: it must stand at one end while the other end is industrialized (1B9).");
+        if (finao) War.requireNoFinao(g);
         if (finao) check(p.aquas >= Actions.finaoCost(g, p), "FINAO costs " + Actions.finaoCost(g, p) + " Aquas.");
         if (!free) Operations.done(g, "epicHazard");
         String where = map().name(e.a()) + " - " + map().name(e.b());

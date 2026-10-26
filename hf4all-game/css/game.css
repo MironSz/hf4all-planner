@@ -1077,6 +1077,8 @@ body.gfx i.iso { background: url("../assets/gfx/isotope-bead.png") center / 118%
 .asm-table tr.star td:first-child { box-shadow: inset 3px 0 0 #8b97ae; }
 .asm-table svg { vertical-align: -3px; }
 .badge.ideo.on { background: #2a2214; border-color: #ffb547; color: #ffd98a; }
+.war-tag { color: #ff9f6b; }
+.th-priv.war { color: #ff9f6b; }
 .fut-stars { display: inline-flex; align-items: center; gap: 3px; }
 .gico.star-ico { width: 16px; height: 16px; }
 .fut-sec .fut-card { display: flex; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }

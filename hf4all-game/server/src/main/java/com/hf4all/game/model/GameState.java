@@ -27,6 +27,10 @@ public final class GameState {
     public MoveState move;
     public Pending pending;
     public boolean anarchy;
+    /** The War of Independence (glossary, Futures 1D2c) in progress, null otherwise and in every game without a Casus Belli Future. */
+    public WarState war;
+    /** True once a War of Independence has happened and ended: it can happen only once. Null otherwise. */
+    public Boolean warOver;
     public List<Player> players = new ArrayList<>();
     /** Patent decks, top card first, keyed by deck id in {@code StateOps.patentDecks} order (core decks, then a module's). */
     public Map<String, List<String>> decks = new LinkedHashMap<>();

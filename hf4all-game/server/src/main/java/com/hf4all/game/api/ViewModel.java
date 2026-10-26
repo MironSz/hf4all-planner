@@ -20,6 +20,7 @@ import com.hf4all.game.engine.Politics;
 import com.hf4all.game.engine.Promotion;
 import com.hf4all.game.engine.QuickStart;
 import com.hf4all.game.engine.StateOps;
+import com.hf4all.game.engine.War;
 import com.hf4all.game.model.CardInst;
 import com.hf4all.game.model.GameState;
 import com.hf4all.game.model.Player;
@@ -359,6 +360,10 @@ public final class ViewModel {
             op("dirtsideAscent", !ascentOptions.isEmpty(), "Needs a stack of yours on a Dirtside Site of your Anchored Bernal (2A7f).", busy);
             op("homestead", !homestead.cards.isEmpty() && !homestead.sites.isEmpty() && !homestead.colonists.isEmpty(), "Needs a Black-Side card in your Bank, one of your Factories without a Colony and a Colonist to give up (2A4).", busy);
         }
+        if (g.war != null) { // War of Independence: no Earth Operations; homesteading for Independents only
+            for (String id : List.of("income", "fundraise", "freeMarket", "boost", "delivery")) if (ops.containsKey(id)) ops.put(id, new Avail(false, War.earthBlock(g, id.equals("fundraise") ? "Fundraise" : id.equals("freeMarket") ? "Free Market" : id.substring(0, 1).toUpperCase() + id.substring(1))));
+            if (ops.containsKey("homestead") && !War.independent(g, p.idx)) ops.put("homestead", new Avail(false, "During the War of Independence only Independents may homestead."));
+        }
         if (StateOps.hasModule(g, "m1") || StateOps.hasModule(g, "m2")) op("promote", !promoteOptions.isEmpty(), "Needs a Freighter or GW thruster on its Black-Side at a matching promotion Colony (1A5).", busy);
     }
 
@@ -389,6 +394,10 @@ public final class ViewModel {
         Site site = crew != null ? g.sites.get(crew.node()) : null;
         boolean colonyOk = site != null && site.factory && site.claim != null && site.claim == p.idx && !site.colony;
         free.put("buildColony", new Avail(colonyOk, "Your Crew must be at your Factory without a Colony."));
+        if (!StateOps.canFelony(g, p) && crew != null && Futures.manifestDestiny(g, p, crew.node())) { // Manifest Destiny (1D1c): a Future of yours names this Site
+            boolean cj = site != null && site.claim != null && site.claim != p.idx && !site.factory;
+            free.put("claimJump", new Avail(cj, "Your Crew must be on an opponent's unindustrialized Claim (Manifest Destiny: your Future names this Site)."));
+        }
         if (StateOps.canFelony(g, p)) {
             boolean cj = site != null && site.claim != null && site.claim != p.idx && !site.factory;
             free.put("claimJump", new Avail(cj, "Your Crew must be on an opponent's unindustrialized Claim."));

@@ -108,6 +108,7 @@ public final class Operations {
     /* I1 */
     public static void income(GameState g) {
         requireOp(g);
+        War.requireNoEarth(g, "Income");
         check(g.assembly == null, "Module 0 replaces Income with the Fundraise Operation.");
         Player p = me(g);
         p.aquas += 1;
@@ -252,10 +253,30 @@ public final class Operations {
         g.turn.opDetail = new Turn.OpDetail(p.idx, 1);
     }
 
+    /** War grants (glossary, War): during a War a research auction is replaced by taking the top card of any patent deck for nothing, without bonus supports. */
+    private static void warGrant(GameState g, String deck, String pick) {
+        Player p = me(g);
+        check(canBid(g, p.idx), "Academia hand limit: you hold 4+ cards (I2a). Discard first.");
+        check(g.decks.get(deck) != null && !g.decks.get(deck).isEmpty(), "That deck is empty.");
+        check(!limitReached(p, deck), "You already own " + limitText(deck) + " (in your Hand or a stack): you may not take another (" + limitRule(deck) + ").");
+        if (pick != null && !pick.isEmpty()) {
+            check(Colonists.has(g, p, "researchSearch"), "Only Renaissance Man can search a deck for the card to take (2C4).");
+            check(g.decks.get(deck).contains(pick), "That card is not in the deck.");
+            g.decks.get(deck).remove(pick);
+            g.decks.get(deck).add(0, pick);
+        }
+        String id = g.decks.get(deck).remove(0);
+        p.hand.add(id);
+        Dice.log(g, p.name + " takes " + cards().def(id).front().name + " in a war grant (War of Independence: no auction, no bonus supports).", p.idx, "good");
+        g.turn.op = "auction";
+        g.turn.opDetail = new Turn.OpDetail(p.idx, 0);
+    }
+
     public static void research(GameState g, String deck) {
         requireOp(g);
         check(solitaire(g), "Research without an auction is the solitaire rule.");
         Player p = me(g);
+        if (g.war != null) { warGrant(g, deck, null); return; }
         if (researchGrants(g)) { grant(g, deck, null); return; }
         check(canBid(g, p.idx), "Academia hand limit: you hold 4+ cards (I2a). Discard first.");
         check(g.decks.get(deck) != null && !g.decks.get(deck).isEmpty(), "That deck is empty.");
@@ -283,6 +304,7 @@ public final class Operations {
         requireOp(g);
         check(!solitaire(g), "A solitaire game has no research auctions: research takes the top card for one Aqua per card.");
         Player p = me(g);
+        if (g.war != null) { warGrant(g, deck, pick); return; }
         if (researchGrants(g)) { grant(g, deck, pick); return; }
         check(canBid(g, p.idx), "Academia hand limit: you hold 4+ cards (I2a). Discard first.");
         check(g.decks.get(deck) != null && !g.decks.get(deck).isEmpty(), "That deck is empty.");
@@ -360,6 +382,7 @@ public final class Operations {
     /** Artificial Consciousness Future: sell any number of Hand cards (3 Aquas each) in one Free Market Operation. */
     public static void sellMany(GameState g, List<Integer> idxs) {
         requireOp(g);
+        War.requireNoEarth(g, "Free Market");
         Player p = me(g);
         check(Futures.has(g, p, "freeMarketAny"), "Selling any number of cards is the Artificial Consciousness Future.");
         check(idxs != null && !idxs.isEmpty() && idxs.stream().distinct().count() == idxs.size(), "Pick the Hand cards to sell.");
@@ -384,6 +407,7 @@ public final class Operations {
      */
     public static void sellHand(GameState g, int handIdx, int second) {
         requireOp(g);
+        War.requireNoEarth(g, "Free Market");
         Player p = me(g);
         if (second >= 0) {
             check(Politics.lawInForce(g, p.idx, "freedom"), "Selling two cards is the Free Trade Act (O5a): it is not in force for you.");
@@ -433,6 +457,7 @@ public final class Operations {
     /** I3b: sell a Black-Side card from any of your stacks in your Bank (LEO), e.g. a Rocket parked there. */
     public static void sellBlack(GameState g, String key, int idx) {
         requireOp(g);
+        War.requireNoEarth(g, "Free Market");
         Player p = me(g);
         Stack s = StateOps.STACKS.contains(key) ? p.stacks.get(key) : null;
         check(s != null && StateOps.atBank(p, StateOps.stackNode(p, key)), "Only cards in your Bank (your stacks in LEO) can be sold (I3b).");
@@ -500,6 +525,7 @@ public final class Operations {
     /** {@code use} "permission": the owner of the GEO Elevator Bernal lets a Home Bernal at GEO boost at no doubling while the GEO Space Elevator stands (2B4i). */
     public static void boost(GameState g, List<BoostItem> items, String figure, boolean toHome, String use) {
         requireOp(g);
+        War.requireNoEarth(g, "Boost");
         Player p = me(g);
         check(items != null && !items.isEmpty(), "Select Hand cards to boost.");
         String homeKey = toHome ? BernalStack.homeKey(p) : null;
@@ -1382,6 +1408,7 @@ public final class Operations {
     public static void deliver(GameState g, int optIndex) {
         check(!StateOps.hasModule(g, "m1"), DELIVERY_NOT_USED);
         requireOp(g);
+        War.requireNoEarth(g, "Delivery");
         Player p = me(g);
         List<DeliveryOpt> opts = deliveryOptions(g);
         DeliveryOpt opt = optIndex >= 0 && optIndex < opts.size() ? opts.get(optIndex) : null;

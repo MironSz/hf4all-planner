@@ -363,6 +363,7 @@ public final class Colonists {
     /** {@code free}: a free action of a Future (Aerostat, TNO, Seti) instead of the Operation. */
     public static void homestead(GameState g, String key, int idx, String site, int colonistUid, boolean free) {
         if (!free) Operations.requireOp(g);
+        check(g.war == null || War.independent(g, g.current), "During the War of Independence only Independents may homestead.");
         Player p = g.players.get(g.current);
         check(StateOps.hasModule(g, "m2"), "Homesteading is a Module 2 Operation (2A4).");
         Stack s = StateOps.STACKS.contains(key) ? p.stacks.get(key) : null;

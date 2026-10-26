@@ -234,7 +234,7 @@
       const ok = pol.lobbyable || [];
       UI.modal({
         title: '🏛 Lobby', wide: true,
-        body: '<p>Pay <b>1 Aqua</b> and discard one of your delegates in an Ideology whose Law is not in force: that Law is in force for you for the rest of your Turn. Once per Turn; a vote tally follows the discard. You have ' + p.aquas + ' Aquas.</p>' +
+        body: '<p>' + (G.war ? 'During the War lobbying is <b>free</b> (Loyalists only). Discard' : 'Pay <b>1 Aqua</b> and discard') + ' one of your delegates in an Ideology whose Law is not in force: that Law is in force for you for the rest of your Turn. Once per Turn; a vote tally follows the discard. You have ' + p.aquas + ' Aquas.</p>' +
           (pol.lobbyBlock ? '<p class="warn">' + esc(pol.lobbyBlock) + '</p>' : '') +
           Asm.board(G, { width: 520, choices: ok }) +
           '<div class="btn-col">' + RULES().map(r => {

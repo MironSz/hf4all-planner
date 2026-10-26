@@ -45,6 +45,14 @@ public final class Rules {
     /** The Module 2 Home Orbits, in board order. */
     public final List<HomeOrbit> homeOrbits = new ArrayList<>();
 
+    /** An Ad Astra exit (Futures, 1D1b): the dead-end exit icon {@code node} and the real Space {@code anchor} from which it is taken. */
+    public record Exit(String id, String name, String node, String anchor) {}
+    /** A sunlens point (Star Wisp Future, 1D4g): its Space and the VP a Star Wisp there scores. */
+    public record Sunlens(String id, String name, String node, int vp) {}
+
+    public final List<Exit> exits = new ArrayList<>();
+    public final List<Sunlens> sunlens = new ArrayList<>();
+
     /**
      * An Ideology of Module 0 (O): {@code color} = the player colour whose faction ideology it is (null for centrist), {@code cube} = the
      * cube colour of a Colonist card of that Ideology, {@code die} = its Purge Roll number (null for centrist), {@code adj} = the neighbours
@@ -105,6 +113,17 @@ public final class Rules {
                         o.get("color").isJsonNull() ? null : o.get("color").getAsString(), o.get("cube").isJsonNull() ? null : o.get("cube").getAsString(),
                         o.get("die").isJsonNull() ? null : o.get("die").getAsInt(), List.copyOf(adj),
                         law.get("name").getAsString(), law.get("text").getAsString(), o.get("scoring").getAsString()));
+            }
+        }
+        if (r.has("adAstra")) {
+            JsonObject aa = r.getAsJsonObject("adAstra");
+            for (JsonElement e : aa.getAsJsonArray("exits")) {
+                JsonObject o = e.getAsJsonObject();
+                exits.add(new Exit(o.get("id").getAsString(), o.get("name").getAsString(), o.get("node").getAsString(), o.get("anchor").getAsString()));
+            }
+            for (JsonElement e : aa.getAsJsonArray("sunlens")) {
+                JsonObject o = e.getAsJsonObject();
+                sunlens.add(new Sunlens(o.get("id").getAsString(), o.get("name").getAsString(), o.get("node").getAsString(), o.get("vp").getAsInt()));
             }
         }
         for (JsonElement e : r.getAsJsonArray("operations")) {

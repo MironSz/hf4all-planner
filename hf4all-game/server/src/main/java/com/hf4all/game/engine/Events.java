@@ -62,6 +62,7 @@ public final class Events {
                 g.anarchy = false;
                 Dice.log(g, "Anarchy ends: faction privileges are restored.", null, "system");
             }
+            if (g.war != null) War.end(g); // the Sunspot Cube leaves the season: the War is over (like Anarchy)
             if (oldSeason.equals("yellow")) kreutzMelts(g);
         }
         if (to == 0) {
@@ -337,7 +338,7 @@ public final class Events {
             b.claims++;
             if (s.factory) {
                 b.factories++;
-                int price = StateOps.stockPrice(g, N.spec);
+                int price = g.war != null && g.players.size() > 1 ? 2 : StateOps.stockPrice(g, N.spec); // a game that ends in War: 2 VP a Factory
                 b.stock += price;
                 if (Elevators.connected(g, id)) { b.stock += price; elevatorBonus += price; } // 1B9d: a Factory connected by a Space Elevator counts double
             }
@@ -379,7 +380,7 @@ public final class Events {
             b.tokens += del;
             politics = Politics.politicsVp(g, pi, b.factories + mobile, b.claims, b.colonies);
             b.politics = politics;
-            b.politicsLaw = g.anarchy ? null : g.assembly.law;
+            b.politicsLaw = g.anarchy || g.war != null && g.players.size() > 1 ? null : g.assembly.law;
         }
         int futures = 0;
         if (Futures.enabled(g) && p.stars != null) { // M2b: the orange stars (1D2a); an Endgame star whose requirements no longer hold is returned (1D2b)

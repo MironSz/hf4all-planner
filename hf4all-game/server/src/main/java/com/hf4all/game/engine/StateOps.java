@@ -153,7 +153,8 @@ public final class StateOps {
         if (hasModule(g, "m2")) Colonists.refill(g, g.players.get(pi));
         if (g.tradeLocks != null) g.tradeLocks.removeIf(l -> l.owner == pi);
         Player bp = g.players.get(pi);
-        if (hasModule(g, "m2") && BernalStack.hasHome(bp)) { // 2B3d: profits of the Home Bernal
+        if (War.independent(g, pi)) War.unanchorHome(g, bp);   // an Independent's Home Bernal unanchors at the first opportunity
+        if (hasModule(g, "m2") && BernalStack.hasHome(bp) && !War.loyalist(g, pi)) { // 2B3d: profits of the Home Bernal (canceled for Loyalists in a War)
             bp.aquas += 1;
             Dice.log(g, bp.name + " collects 1 Aqua in profits from the Home Bernal (2B3d).", pi, null);
         }
@@ -202,7 +203,7 @@ public final class StateOps {
     }
 
     public static boolean privilegeActive(GameState g, Player p, String key) {
-        if (g.anarchy) {
+        if (g.anarchy || g.war != null) { // Anarchy and the War of Independence: Felonious replaces the faction privilege
             if (key.equals("felonious")) return true;
             // Module 2 (2C4): Eugenic Pilgrims keep the faction privilege in Anarchy (the Home Bernal still unlocks it).
             return hasModule(g, "m2") && BernalStack.hasHome(p) && Colonists.has(g, p, "anarchyKeep") && listed(g, p, key);

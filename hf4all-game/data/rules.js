@@ -104,6 +104,21 @@ window.HF_RULES = {
       scoring: 'no change', pos: { delegates: [660, 548, -1], star: [660, 335], legacy: null } }
   ],
 
+  // Futures (Module 1, 1D1b): the Ad Astra exits and the sunlens points are Spaces of the shared map (nodes 1068 / 1307 / 1355 are the dead-end icons of the
+  // three exits, 1305 and 1352 the two sunlens Spaces); the game-only facts are listed here. An exit is taken from its `anchor`, the last real Space of its path
+  // (the Spacecraft that stands there with an Ad Astra Future leaves the map); a sunlens is a Space the Star Wisp Future needs the Freighter at (VP by sunlens).
+  adAstra: {
+    exits: [
+      { id: 'jupiter', name: 'Jupiter-Sol-Jupiter exit', node: '1068', anchor: '1067' },
+      { id: 'neptune', name: 'Sol Exit Neptune (Oberth exit)', node: '1307', anchor: '776' },
+      { id: 'oort', name: 'Sol Exit Oort', node: '1355', anchor: '1354' }
+    ],
+    sunlens: [
+      { id: 'neutrino', name: 'Neutrino Sunlens', node: '1305', vp: 6 },
+      { id: 'em', name: 'EM Sunlens', node: '1352', vp: 11 }
+    ]
+  },
+
   spectralTypes: {
     C: 'Carbon', S: 'Stone', M: 'Metal', V: 'Vestoid', D: 'Dark', H: 'Helium-3'
   },

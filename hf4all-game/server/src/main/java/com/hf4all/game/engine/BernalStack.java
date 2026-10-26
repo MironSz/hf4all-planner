@@ -329,9 +329,11 @@ public final class BernalStack {
         if (free) Actions.requireFree(g); else Operations.requireOp(g);
         Player p = g.players.get(g.current);
         check(isKey(key) && p.stacks.get(key) != null, "Pick one of your Bernal Stacks.");
+        check(!(War.independent(g, p.idx) && isHomeOrbit(p.stacks.get(key).node)), "During the War of Independence an Independent cannot anchor a Home Bernal.");
         AnchorOpt o = anchorOpt(g, p, key, push);
         check(o.ok, "Cannot anchor: " + o.reason);
         if (finao) {
+            War.requireNoFinao(g);
             check(o.epicHazard, "FINAO only avoids the Epic Hazard Roll of anchoring a Lofstrom Loop or GEO Elevator Bernal in a Home Orbit.");
             check(p.aquas >= Actions.finaoCost(g, p), "FINAO costs " + Actions.finaoCost(g, p) + " Aquas.");
         }
@@ -429,6 +431,13 @@ public final class BernalStack {
         check(dirtTanks >= 0, "Choose 0 or more dirt tanks.");
         check(dirtTanks <= maxDirtTanks(p, key), "The Fuel Strip takes at most " + maxDirtTanks(p, key) + " dirt tanks (Wet Mass 32).");
         unanchorNow(g, p, key, dirtTanks, "", discard);
+    }
+
+    /** War of Independence: an Independent's Home Bernal unanchors at once (no Fuel, the Colonists over the new limit go the cheapest way). */
+    static void forcedUnanchor(GameState g, Player p, String key) {
+        if (!isAnchored(p.stacks.get(key))) return;
+        Dice.log(g, p.name + "'s Home Bernal must unanchor during the War of Independence.", p.idx, "event");
+        unanchorNow(g, p, key, 0, "", null);
     }
 
     private static void unanchorNow(GameState g, Player p, String key, int dirtTanks, String why, List<Integer> discard) {
