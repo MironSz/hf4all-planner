@@ -68,6 +68,7 @@ public final class Cards {
         c.future = s.future;
         c.profession = s.profession;
         c.human = s.human;
+        c.spaceborn = s.spaceborn;
         c.robot = s.robot;
         c.ideology = s.ideology;
         c.module = d.module;

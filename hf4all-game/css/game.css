@@ -1135,3 +1135,15 @@ body.gfx i.iso { background: url("../assets/gfx/isotope-bead.png") center / 118%
 .ct-abil { font-size: 11.5px; margin-top: 3px; }
 .ct-abil.off { opacity: .6; }
 .insight-box { border: 1px dashed var(--line); border-radius: 8px; padding: 6px 10px; margin: 6px 0; font-size: 13px; }
+/* Module 4: spaceborns, the Spacer Union and partner enterprises */
+.col-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 8px 0; }
+.col-thumb { width: 58px; height: 88px; flex: none; }
+.col-thumb.big { width: 84px; height: 128px; }
+.pick-card { text-align: center; padding: 6px; }
+.union-pill { display: inline-block; padding: 1px 7px; border-radius: 10px; background: #1f6f8b; color: #fff; font-size: 11.5px; }
+.union-pill.off { background: #4b5563; }
+.ct-ent-wrap { position: relative; display: inline-block; }
+.ct-partners { position: absolute; bottom: 3px; left: 3px; display: flex; gap: 2px; z-index: 4; background: rgba(10, 14, 26, .78); padding: 2px 3px; border-radius: 5px; }
+.fr-partner { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+.fr-partner .thumb { width: 50px; height: 76px; flex: none; }
+.chip.fr-ent { display: inline-flex; align-items: center; gap: 6px; height: auto; padding: 4px 8px; }

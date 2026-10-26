@@ -240,7 +240,7 @@ public final class Futures {
     private static boolean operational(GameState g, Player p, String key, int idx) {
         Stack s = p.stacks.get(key);
         if (s == null || idx < 0 || idx >= s.cards.size()) return false;
-        Cards.Analysis an = Cards.analyze(s.cards, map().zoneOf(StateOps.stackNode(p, key)));
+        Cards.Analysis an = Cards.analyze(s.cards, map().zoneOf(StateOps.stackNode(p, key)), StateOps.hasPowersat(g, p)); // a Powersat keeps solar cards Operational in the Neptune zone
         return Cards.statusText(an, idx).equals("Operational");
     }
 
@@ -354,6 +354,34 @@ public final class Futures {
             s.claim = null;
             s.busted = true;
         });
+    }
+
+
+    private static final String HAUMEA = "880";
+
+    /** The stack of the Future card holds a card of this deck on its Purple-Side ({@code operational}: true = Operational Black/White-Side counts too, null = Purple-Side only). */
+    private static boolean stackHas(Ctx c, String deck, Boolean operational) {
+        Stack s = c.p.stacks.get(c.key);
+        if (s == null) return false;
+        Cards.Analysis an = Cards.analyze(s.cards, map().zoneOf(c.node));
+        for (int i = 0; i < s.cards.size(); i++) {
+            CardInst x = s.cards.get(i);
+            if (x.crew != null || !deck.equals(Cards.stats(x).deck)) continue;
+            if (operational == null ? "p".equals(x.side) : Cards.operational(an, i)) return true;
+        }
+        return false;
+    }
+
+    /** An Operational reactor card of this type (stationary / burst / exotic) in the Future card's stack. */
+    private static boolean operationalReactor(Ctx c, String type) {
+        Stack s = c.p.stacks.get(c.key);
+        if (s == null) return false;
+        Cards.Analysis an = Cards.analyze(s.cards, map().zoneOf(c.node));
+        for (int i = 0; i < an.st.size(); i++) {
+            CardStats st = an.st.get(i);
+            if (st.prov != null && st.prov.reactor != null && st.prov.reactor.contains(type) && Cards.operational(an, i)) return true;
+        }
+        return false;
     }
 
     static {
@@ -505,6 +533,97 @@ public final class Futures {
         }
     }
 
+    static {
+        // ---- Module 4 (Exodus) Colonist Futures: the spaceborns (M4B258-267) and the Robots (M4B252-257)
+        add("M4B258", "nanite goo", Kind.COLONIST, 11, "fixed", false, false, false, List.of("freeImplantHere"), c -> {
+            GameMap.Node n = map().node(c.node);
+            Site s = c.g.sites.get(c.node);
+            c.starSite = c.node;
+            c.req("The Colonist is at your Colonized Push Factory (a Push Site with your Factory and Colony)", n != null && n.isSite() && n.push && s != null && s.factory && s.colony && s.claim != null && s.claim == c.p.idx);
+        });
+        add("M4B259", "quantum entanglement", Kind.COLONIST, 10, "fixed", false, false, false, List.of("crashReroll"), c -> {
+            c.req("The Colonist is at " + siteName(HAUMEA), HAUMEA.equals(c.node));
+            c.req("An Operational X (exotic) reactor in its stack", operationalReactor(c, "exotic"));
+        });
+        add("M4B260", "interstellar exploration", Kind.COLONIST, 14, "fixed", false, false, false, List.of("freeResearchGrant"), c -> {
+            var lens = GameData.get().rules.sunlens.stream().filter(l -> l.id().equals("em")).findFirst().orElse(null);
+            c.req("The Colonist is at the EM Sunlens", lens != null && lens.node().equals(c.node));
+            c.req("An augmented Colonist of yours is there too", Contracts.augmentedColonist(c.g, c.p, c.p.stacks.get(c.key)));
+        });
+        add("M4B261", "isotope cartel", Kind.COLONIST, 9, "fixed", true, false, false, List.of("isotopeRate12"), c -> {
+            boolean at = false;
+            for (String bk : promotedBernals(c.g, c.p)) if (c.node.equals(c.p.stacks.get(bk).node)) at = true;
+            c.req("The Colonist is at a promoted Anchored Bernal of yours", at);
+            int have = isoAt(c.p, c.node);
+            c.req("15 isotope FTs of yours there (" + have + " now)", have >= 15);
+        });
+        add("M4B262", "lic scan", Kind.COLONIST, 9, "fixed", false, false, false, List.of("licScan"), c -> {
+            GameMap.Node n = map().node(c.node);
+            boolean comet = n != null && n.isSite() && n.syn != null;
+            c.req("The Colonist is at your Synodic Comet Factory", comet && c.ownFactory(c.node));
+            c.req("Another promoted Colonist of yours is there too", promotedColonistsAt(c.g, c.p, c.node, false) >= 2);
+        });
+        add("M4B263", "avatar", Kind.COLONIST, 9, "fixed", false, false, false, List.of("felonyImmune"), c -> {
+            boolean ok = false;
+            for (String bk : promotedBernals(c.g, c.p)) if (c.node.equals(c.p.stacks.get(bk).node) && anyDirtside(c.g, c.p, List.of(bk), x -> "neptune".equals(x.z))) ok = true;
+            c.req("The Colonist is at a promoted Anchored Bernal of yours with a Dirtside in the Neptune zone", ok);
+            c.req("The Active Law is Individuality", c.g.assembly != null && "individuality".equals(c.g.assembly.law));
+        });
+        add("M4B264", "warden starshot", Kind.COLONIST, 7, "fixed", false, false, true, List.of("freighterThrust1"), c -> {
+            exitHere(c);
+            c.req("A promoted TW thruster in the Spacecraft", stackHas(c, "gw", null));
+            c.req("A promoted Freighter in the Spacecraft", stackHas(c, "freighter", null));
+        });
+        add("M4B265", "tw commander", Kind.COLONIST, 9, "fixed", false, false, false, List.of("delegatesDouble"), c ->
+            c.notYet("Contribute 8+ and more than any opponent to the isototal"));
+        add("M4B266", "exodus", Kind.COLONIST, 12, "fixed", false, true, true, List.of("casusBelli"), c -> {
+            exitHere(c);
+            c.req("A promoted TW thruster in the Spacecraft", stackHas(c, "gw", null));
+            c.req("Your promoted Bernal in the Spacecraft", stackHas(c, "bernal", null));
+        });
+        add("M4B267", "vats", Kind.COLONIST, 9, "fixed", false, false, false, List.of(), c ->
+            c.notYet("Your Colonist with the life-support augmentation has a wunderkind"));
+        add("M4B252", "vinge", Kind.COLONIST, 10, "fixed", false, false, false, List.of("emancipation", "spaceEmpire"), c -> {
+            boolean at = false;
+            for (String bk : promotedBernals(c.g, c.p)) if (c.node.equals(c.p.stacks.get(bk).node)) at = true;
+            c.req("The Colonist is at a promoted Bernal of yours", at);
+            c.req("You have completed an Exodus contract", Contracts.hasExodusEnterprise(c.p));
+        });
+        add("M4B253", "exonet", Kind.COLONIST, 11, "fixed", true, false, false, List.of("anyContractDeck"), c -> {
+            java.util.Set<String> zones = new java.util.LinkedHashSet<>();
+            for (String id : StateOps.siteIds(c.g)) { Site s = c.g.sites.get(id); if (s.colony && s.claim != null && s.claim == c.p.idx) zones.add(map().node(id).z); }
+            c.req("Colonies of yours in 4 Heliocentric Zones (" + zones.size() + " now)", zones.size() >= 4);
+            c.req("An augmented Colonist of yours is with the Colonist at one of them", Contracts.augmentedColonist(c.g, c.p, c.p.stacks.get(c.key)));
+        });
+        add("M4B254", "space surveillance", Kind.COLONIST, 9, "fixed", false, false, false, List.of("spaceRepublic"), c ->
+            c.req("The Active Law is Freedom", c.g.assembly != null && "freedom".equals(c.g.assembly.law)));
+        add("M4B255", "union war", Kind.COLONIST, 9, "fixed", false, true, false, List.of("casusBelli"), c -> {
+            GameMap.Node n = map().node(c.node);
+            Site s = c.g.sites.get(c.node);
+            int robots = 0;
+            for (Colonists.Held h : Colonists.inPlay(c.p)) if (c.node.equals(StateOps.stackNode(c.p, h.key())) && Colonists.isPromoted(h.card()) && Colonists.isRobotCard(h.card())) robots++;
+            c.req("Your Colony on a Site of Size 7+", n != null && n.isSite() && n.size >= 7 && s != null && s.colony && s.claim != null && s.claim == c.p.idx);
+            c.req("2 promoted Robots of yours there (" + robots + " now)", robots >= 2);
+            c.req("Both of them augmented", Contracts.augmentedColonist(c.g, c.p, c.p.stacks.get(c.key)));
+        });
+        add("M4B256", "tno lab", Kind.COLONIST, 0, "tnolab", true, false, false, List.of(), c -> {
+            GameMap.Node n = map().node(c.node);
+            Site s = c.g.sites.get(c.node);
+            c.req("Your Colony in the Neptune zone", n != null && n.isSite() && "neptune".equals(n.z) && s != null && s.colony && s.claim != null && s.claim == c.p.idx);
+            c.req("2 other promoted Colonists of yours there (" + Math.max(0, promotedColonistsAt(c.g, c.p, c.node, false) - 1) + " now)", promotedColonistsAt(c.g, c.p, c.node, false) >= 3);
+        });
+        add("M4B257", "von neumann", Kind.COLONIST, 9, "fixed", false, false, false, List.of("robotsPromoted"), c -> {
+            GameMap.Node n = map().node(c.node);
+            boolean comet = n != null && n.isSite() && n.syn != null;
+            c.req("The Colonist is at your Synodic Comet Factory", comet && c.ownFactory(c.node));
+            c.req("An Operational refinery there", stackHas(c, "refinery", true));
+            c.spend("This card is decommissioned by the attempt", true, () -> {
+                Stack st = c.p.stacks.get(c.key);
+                if (st != null && c.idx < st.cards.size()) { Actions.decommission(c.g, c.p.idx, c.key, c.idx, Actions.Decom.of(false, false, "future")); StateOps.cleanupStacks(c.g, c.p); }
+            });
+        });
+    }
+
     /* ---------------------------------------------------------------------------------------------- evaluating */
 
     /** The outcome of a requirement check: the lines, whether all hold, and the spends the attempt makes. */
@@ -561,22 +680,26 @@ public final class Futures {
         for (Unit u : humans(g, p, StateOps.stackNode(p, key))) if (u.key().equals(unitKey) && u.idx() == unitIdx) unit = u;
         check(unit != null, "Choose a Human of yours at the Future's Space for the Epic Hazard.");
         if (finao) War.requireNoFinao(g);
-        if (finao) check(p.aquas >= Actions.finaoCost(g, p) + (ch.def.name().equals("uplift") ? 20 : 0), "FINAO costs " + Actions.finaoCost(g, p) + " Aquas.");
+        if (finao) check(p.aquas >= Actions.epicFinaoCost(g, p) + (ch.def.name().equals("uplift") ? 20 : 0), "FINAO costs " + Actions.epicFinaoCost(g, p) + " Aquas.");
         final int uid = card.uid;
         Operations.done(g, "epicHazard");
         Dice.log(g, p.name + " attempts the " + ch.def.title() + " (Epic Hazard) with " + unit.name() + ".", p.idx, null);
+        Stack unitStack = g.players.get(unit.pi()).stacks.get(unit.key());
+        CardInst unitCard = unitStack != null && unit.idx() < unitStack.cards.size() ? unitStack.cards.get(unit.idx()) : null;
         for (Runnable r : ch.spends) r.run();
+        final CardInst riskCard = unitCard;
         boolean failed = false;
         if (finao) {
-            int cost = Actions.finaoCost(g, p);
+            int cost = Actions.epicFinaoCost(g, p);
             p.aquas -= cost;
             Dice.log(g, p.name + " pays " + cost + " Aquas for FINAO (Epic Hazard).", p.idx, null);
         } else failed = Dice.d6(g, "Epic Hazard Roll", p.idx) == 1;
         if (failed) {
             Dice.log(g, "Epic Hazard failed! " + unit.name() + " dies and no star is earned.", p.idx, "bad");
             Stack us = g.players.get(unit.pi()).stacks.get(unit.key());
-            if (us != null && unit.idx() < us.cards.size()) {
-                Actions.decommission(g, unit.pi(), unit.key(), unit.idx(), Actions.Decom.of(true, false, "epic hazard"));
+            int ui = us == null || riskCard == null ? -1 : us.cards.indexOf(riskCard);
+            if (ui >= 0) {
+                Actions.decommission(g, unit.pi(), unit.key(), ui, Actions.Decom.of(true, false, "epic hazard"));
                 StateOps.cleanupStacks(g, g.players.get(unit.pi()));
             }
             return;
@@ -630,7 +753,19 @@ public final class Futures {
             Map.entry("emancipation", "the Robots are emancipated"),
             Map.entry("venusTokens", "the tokens on Venus and its comet are removed at the end"),
             Map.entry("cometTokens", "the tokens on its comet are removed at the end"),
-            Map.entry("casusBelli", "Casus Belli (an Independent)"));
+            Map.entry("casusBelli", "Casus Belli (an Independent)"),
+            Map.entry("freeImplantHere", "1 free implant Operation at its Site"),
+            Map.entry("crashReroll", "1 reroll per Crash Hazard Roll"),
+            Map.entry("freeResearchGrant", "an immediate research grant at no cost"),
+            Map.entry("isotopeRate12", "the isotope exchange rate is 12 Aquas for every player"),
+            Map.entry("licScan", "an isotope of a site refuel may go to your Bank"),
+            Map.entry("felonyImmune", "immune to Felonies"),
+            Map.entry("freighterThrust1", "Freighters and Mobile Factories get +1 thrust"),
+            Map.entry("delegatesDouble", "your delegates count as 2 votes"),
+            Map.entry("spaceEmpire", "the Space Empire is established"),
+            Map.entry("spaceRepublic", "the Space Republic is established"),
+            Map.entry("anyContractDeck", "any contract deck when fundraising"),
+            Map.entry("robotsPromoted", "your Robots are always Promoted"));
 
     /** The effect lines of the player's stars as "Future: effect", for display. */
     public static List<String> effectLines(GameState g, Player p) {
@@ -707,6 +842,7 @@ public final class Futures {
         if (d.casus()) War.casusBelli(g, p);                                         // Casus Belli: the War of Independence
         if (d.effects().contains("extraColonist")) Colonists.refill(g, p);          // 1 more Colonist is allowed: exomigration fills it
         if (d.effects().contains("emancipation")) Colonists.emancipateAll(g);       // Uplift: every Robot is emancipated
+        if (d.effects().contains("robotsPromoted")) for (Colonists.Held h : Colonists.inPlay(p)) if (Colonists.isRobotCard(h.card())) h.card().side = "p"; // Von Neumann: Robots are always Promoted
         if (d.effects().contains("legacyToAuthority") && g.assembly != null) {      // Supreme Cult: the Seniority Disks placed so far migrate
             int n = 0;
             for (String id : Politics.ids()) { n += g.assembly.legacy.get(id); g.assembly.legacy.put(id, 0); }
@@ -727,6 +863,7 @@ public final class Futures {
             case "beanstalk" -> 3 * connectedFactories(g);
             case "etlife" -> 2 * ownAstroColonies(g, p);
             case "pansapiens" -> 2 * Politics.gloryChits(g, p.idx);
+            case "tnolab" -> 4 * ownFactoriesWhere(g, p, x -> "neptune".equals(x.z)); // TNO Lab (M4): +4 VP per Factory (yours) in the Neptune zone
             default -> d.vp();
         };
     }

@@ -104,7 +104,7 @@ public final class Destinations {
 
     private static final Pred ELEVATOR_SITE = (c, n) -> elevatorSite(n.id);
 
-    /** Buggy roads (the yellow dashed lines of the board): the Sites of one body are all connected, Titan's two surface Sites too (not its aerostat). */
+    /** Buggy roads (the yellow dashed lines of the board), one set per road group: identical to the "Buggy Group" column of the planner's docs/rules/sites.csv (Mars three Sites, the other bodies two). */
     private static final List<Set<String>> ROADS = List.of(
             Set.of("114", "115"), Set.of("561", "562"), Set.of("538", "539"), Set.of("568", "569"), Set.of("615", "616"),
             Set.of("752", "753"), Set.of("1148", "1149"), Set.of("340", "341", "342"), Set.of("345", "346"));

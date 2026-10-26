@@ -129,6 +129,9 @@ public final class Actions {
         return v;
     }
 
+    /** FINAO of an Epic Hazard Roll: Apex Algorithms (M4) halves it, dropping fractions. */
+    public static int epicFinaoCost(GameState g, Player p) { int c = finaoCost(g, p); return Colonists.has(g, p, "finaoEpicHalf") ? c / 2 : c; }
+
     public static int finaoCost(GameState g, Player p) { return Colonists.finao(g, p, StateOps.privilegeActive(g, p, "openSourceFinao") ? 3 : 4); }
 
     public record Hazard(boolean finao, Integer roll, boolean lost) {}
@@ -145,6 +148,10 @@ public final class Actions {
             return new Hazard(true, null, false);
         }
         int v = Dice.d6(g, "Hazard Roll (" + label + ")", pi);
+        if (v == 1 && "crash hazard".equals(label) && Futures.has(g, p, "crashReroll")) { // Quantum Entanglement (M4): 1 reroll per Crash Hazard Roll
+            Dice.log(g, p.name + " re-rolls the Crash Hazard Roll (Quantum Entanglement).", pi, null);
+            v = Dice.d6(g, "Hazard Roll re-roll (" + label + ")", pi);
+        }
         if (g.contracts != null) { // Module 4: Extreme Sports asks whether the Stack made a Hazard Roll this Turn
             if (g.turn.hazRoll == null) g.turn.hazRoll = new ArrayList<>();
             if (!g.turn.hazRoll.contains(key)) g.turn.hazRoll.add(key);
@@ -215,7 +222,8 @@ public final class Actions {
             check(cardIdxs == null || cardIdxs.isEmpty(), "Aquas move on their own: your Aquas are in the Bank at the Home Bernal, the cards of the LEO stack are in LEO (2B3a).");
             node = StateOps.ftNode(p, from);
         }
-        if (elevator != null && elevator.startsWith("road:")) node = Contracts.transport(g, p, node, elevator.substring(5)); // Transport (4B2f): along a buggy road or between a Dirtside and its Bernal
+        if ("home".equals(elevator)) node = Colonists.homeLeoCross(g, p, node); // Shipbrain (M4): between the Home Bernal and LEO
+        else if (elevator != null && elevator.startsWith("road:")) node = Contracts.transport(g, p, node, elevator.substring(5)); // Transport (4B2f): along a buggy road or between a Dirtside and its Bernal
         else if (elevator != null) node = Elevators.crossing(g, p, elevator, node, by); // the destination is at the far end (1B9c)
         if (p.stacks.get(to) == null) {
             check(!to.equals("leo"), "LEO always exists.");

@@ -111,7 +111,7 @@
     },
 
     /** Module 2 (2C): is this stack card a Colonist (Human or Robot)? */
-    isColonist: c => !!(c && !c.crew && HF.cards.deckOf(c.id) === 'colonist'),
+    isColonist: c => !!(c && !c.crew && HF.cards.isColonistDeck(HF.cards.deckOf(c.id))),
 
     /** Module 2 (2Ca): the Colonists in play (cards in the player's stacks) and how many their Anchored Bernals allow (1 each, 2 when promoted). */
     colonistInfo(G, p) {

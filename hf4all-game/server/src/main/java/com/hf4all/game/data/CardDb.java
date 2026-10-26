@@ -26,6 +26,9 @@ public final class CardDb {
     /** The deck id of the Module 2 Colonists: not a patent deck (2A2b) - they come from the shuffled colonist queue {@code G.colonists}. */
     public static final String COLONIST_DECK = "colonist";
 
+    /** Is this deck one of the Colonist decks: the Module 2 Colonists, or the Module 4 spaceborns and Robots (4A5g)? */
+    public static boolean isColonistDeck(String deck) { return COLONIST_DECK.equals(deck) || "spaceborn".equals(deck) || "m4robot".equals(deck); }
+
     /**
      * The Module 4 (Exodus) decks. None is a patent deck, so they are NOT in {@link #MODULE_DECKS} (that would put them into
      * the patent auction): "contract" (36 two-sided contracts, sides f = blue / r = gold), "exodus" (6 Project Exodus contracts,

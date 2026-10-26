@@ -73,7 +73,15 @@ public final class ViewModel {
     /** Transport (4B2f): the current player's stacks between which cargo may go now: {@code from} / {@code to} stack keys and the Space {@code to} is at. */
     public record TransportLink(String from, String to, String node) {}
 
-    public record PlayerContracts(boolean timepieceFree, ContractInfo contract, List<com.hf4all.game.model.Enterprise> enterprises) {}
+    /** {@code portfolio} = the cybernetics icons of the player's enterprises and partner enterprises (4B8d). */
+    public record PlayerContracts(boolean timepieceFree, ContractInfo contract, List<com.hf4all.game.model.Enterprise> enterprises, List<String> portfolio) {}
+
+    /**
+     * Module 4 (4A5g, 4C): the two Colonist queues; null unless Modules 2 and 4 are both in play. {@code union} / {@code beo} per player: in the Spacer Union (4C2d),
+     * a BEO Colony owned since the Turn began (4C2a); {@code options} = the queues the current player may exomigrate from now ("earth" / "space").
+     */
+    public record SpacebornView(int earthborn, int spaceborn, boolean emancipated, boolean dissolved, List<Boolean> union, List<Boolean> beo, List<String> options) {}
+    public SpacebornView spaceborn;
 
     /**
      * {@code step} = the contract auction step of the Fundraise the current player just did (null when none); {@code players} = per player;
@@ -82,7 +90,7 @@ public final class ViewModel {
      */
     public record ContractsView(Contracts.StepView step, List<PlayerContracts> players, Integer defaultHolder, String defaultSide, boolean gold, boolean exodusOpen,
                                 List<String> bidBlocks, List<Contracts.FulfillOpt> fulfill, int lastYear, int insight, Map<String, String> deferred, List<TransportLink> transport,
-                                Avail airEater) {}
+                                Avail airEater, List<Contracts.PartnerOpt> partners) {}
 
     private static ContractsView contractsView(GameState g) {
         List<PlayerContracts> pcs = new ArrayList<>();
@@ -95,7 +103,7 @@ public final class ViewModel {
                 ci = new ContractInfo(r.id, r.side, r.deadline, r.isLate(), r.isDefault(), r.paid, Contracts.owed(r), Contracts.debt(r), r.wasBoosted(), loc != null ? loc.key() : "hand",
                         r.stepsDone(), d.steps(), d.ret(), Boolean.TRUE.equals(r.reached), d.texts());
             }
-            pcs.add(new PlayerContracts(q.contract == null, ci, q.enterprises));
+            pcs.add(new PlayerContracts(q.contract == null, ci, q.enterprises, new ArrayList<>(Contracts.portfolio(g, q))));
         }
         List<String> blocks = null;
         if (g.pending != null && "contractAuction".equals(g.pending.type)) {
@@ -121,7 +129,7 @@ public final class ViewModel {
         }
         return new ContractsView(Contracts.step(g), pcs, g.contracts.defaultHolder, g.contracts.defaultSide, Boolean.TRUE.equals(g.contracts.gold),
                 Boolean.TRUE.equals(g.contracts.exodusOpen), blocks, g.gameOver == null ? Contracts.fulfillOptions(g, g.players.get(g.current)) : List.of(), g.config.cycles * 12,
-                g.gameOver == null ? Contracts.insight(g, cp) : 0, deferred, links, air);
+                g.gameOver == null ? Contracts.insight(g, cp) : 0, deferred, links, air, Contracts.partnerOptions(g, cp.idx));
     }
     public Map<String, Avail> ops = new LinkedHashMap<>();
     public Map<String, Avail> free = new LinkedHashMap<>();
@@ -266,6 +274,11 @@ public final class ViewModel {
                     Politics.treaty(g, g.current), Operations.researchGrants(g), Politics.lawInForce(g, g.current, "freedom"), baton(g));
         }
         if (g.contracts != null) v.contracts = contractsView(g);
+        if (g.spaceborn != null) {
+            List<Boolean> union = new ArrayList<>(), beo = new ArrayList<>();
+            for (Player q : g.players) { union.add(Colonists.isUnionMember(g, q)); beo.add(Colonists.beoSinceTurnStart(g, q)); }
+            v.spaceborn = new SpacebornView(g.colonists.size(), g.spaceborn.size(), Colonists.isEmancipated(g), Boolean.TRUE.equals(g.unionDissolved), union, beo, Colonists.options(g, g.players.get(g.current)));
+        }
         v.endTurnProblems = Events.endTurnProblems(g);
         v.nextPlayer = StateOps.nextPlayer(g);
         v.order = StateOps.order(g);
@@ -409,7 +422,7 @@ public final class ViewModel {
         op("delivery", deliveryOptions.stream().anyMatch(o -> o.affordable),
                 StateOps.hasModule(g, "m1") ? Operations.DELIVERY_NOT_USED : "Needs a Black-Side card and enough FTs in a stack at a Factory.", busy);
         // A card Operation is offered only while the player has that card in play.
-        if (hasAbility(p, "mineRevival")) op("mineRevival", !mineRevivalOptions.isEmpty(), "Needs an Operational Termite Nest on a Busted Site of Size 2+.", busy);
+        if (hasAbility(p, "mineRevival") || Colonists.has(g, p, "zombieClaim")) op("mineRevival", !mineRevivalOptions.isEmpty(), "Needs an Operational Termite Nest or a promoted Zombie Wanderers on a Busted Site of Size 2+.", busy);
         // Promotion (1A5) exists only in a Module 1 game.
         boolean future = futures != null && futures.stream().anyMatch(f -> f.ok && !f.done);
         if (StateOps.hasModule(g, "m1")) op("epicHazard", !epicOptions.isEmpty() || future, "Needs a Factory at one end of a Space Elevator's two Spaces and your cube (Factory, Freighter or Mobile Factory) at the other (1A6, 1B9).", busy);

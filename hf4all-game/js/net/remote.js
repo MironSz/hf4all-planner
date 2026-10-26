@@ -77,9 +77,12 @@
       return null;
     },
     /** Boost cost is the printed Mass (light radiators: light Mass) - card data, no rule. */
-    boostCost: (G, items, home) => (home ? 2 : 1) * (V().boostFactor || 1) * HF.sum(items, it => { // a boost to the Home Bernal costs double (2B3e)
-      const s = HF.cards.sideStats(G.players[G.current].hand[it.handIdx], 'w');
-      return s.deck === 'radiator' && it.orient === 'light' ? s.light.mass : s.mass;
+    boostCost: (G, items, home, beo) => (V().boostFactor || 1) * HF.sum(items, it => { // a boost to the Home Bernal costs double (2B3e); to a BEO Bernal 2 per Mass (Offworld Replicators)
+      const id = G.players[G.current].hand[it.handIdx];
+      const s = HF.cards.sideStats(id, 'w');
+      const mass = s.deck === 'radiator' && it.orient === 'light' ? s.light.mass : s.mass;
+      const free = home && HF.cards.isContract(id) && HF.colonists.has(G.players[G.current], 'M4B260'); // Transplaneteers: contracts are not doubled
+      return (beo ? 2 : home && !free ? 2 : 1) * mass;
     }),
     refuelOptions: () => V().refuelOptions || [],
     prospectOptions: () => V().prospectOptions || [],
@@ -141,7 +144,7 @@
   };
 
   /** Module 0 - Politics (O): the vote tally choice; the Assembly itself is read from G.assembly and view.politics. */
-  HF.politics = Object.assign(cmds('politics', ['resolveTally', 'resolveRepresentation', 'resolveMartial', 'discardDelegate', 'lobby', 'resolveInsurance', 'resolveLegacy', 'resolveBaton', 'resolveCubeSwap']), {
+  HF.politics = Object.assign(cmds('politics', ['resolveTally', 'resolveRepresentation', 'resolveMartial', 'discardDelegate', 'lobby', 'resolveInsurance', 'resolveLegacy', 'resolveBaton', 'resolveCubeSwap', 'discardPartner']), {
     /** view.politics for the current player: { cubesInUse[], limit, activeLaws[], fundraiseIncome, electable[] } (null without Module 0). */
     view: () => V().politics || null
   });
@@ -149,6 +152,13 @@
   /** Module 4 - Exodus (contracts): the auction step of a Fundraise, fulfillment and the late fee; view.contracts has what the server worked out. */
   HF.contracts = Object.assign(cmds('contracts', ['discardTop', 'startAuction', 'resolveAuction', 'abandon', 'fulfill', 'resolveLate', 'resolveInsurance', 'resolveDelegates', 'resolveColonyTax']), {
     view: () => V().contracts || null
+  });
+
+  /** Module 4 - Exodus (spaceborns): the queue choice of an exomigration, the Robot pick, Deep Freeze; view.spaceborn has the queues. */
+  HF.colonists = Object.assign(cmds('colonists', ['resolveQueue', 'resolveRobots', 'resolveFreeze']), {
+    view: () => V().spaceborn || null,
+    /** Does the player have the promoted (Purple-Side) Colonist card `id` in a stack? */
+    has: (p, id) => HF.state.STACKS.some(k => p.stacks[k] && p.stacks[k].cards.some(c => !c.crew && c.id === id && c.side === 'p'))
   });
 
   HF.events = Object.assign(cmds('events', ['endTurn', 'resolveBudgetCut', 'resolveGlitch', 'resolvePadExplosion', 'awardHeroism', 'resolveFreighterDecom']), {

@@ -179,6 +179,7 @@ public final class Contracts {
         if (d == null) return "No such contract deck.";
         if (d.isEmpty()) return "That deck is empty.";
         if (EXODUS.equals(deck)) return Boolean.TRUE.equals(g.contracts.exodusOpen) ? null : "The Exodus deck is locked until the isobank is founded.";
+        if (Futures.has(g, p, "anyContractDeck")) return null; // the Exonet Future: any contract deck when fundraising
         List<String> laws = auctionLaws(g);
         for (String id : ideologies(deck)) if (laws.contains(id)) return null;
         if (has(g, p, "connections") > 0) for (String id : ideologies(deck)) if (Politics.count(g, id, p.idx) > 0) return null; // Connections: any deck where you have a delegate (4B2f)
@@ -784,13 +785,13 @@ public final class Contracts {
             Map.entry("M4N236r", "hiRing"), Map.entry("M4N239f", "hiSpin"), Map.entry("M4N239r", "hiRing"), Map.entry("M4N243f", "murderOk"),
             Map.entry("M4N244f", "landerNormalElevator"), Map.entry("M4N245r", "airEater"), Map.entry("M4N247f", "hiOutburstIce"), Map.entry("M4N232f", "negotiable"),
             Map.entry("M4N253f", "isotopeAero"), Map.entry("M4N253r", "isotopeRefuel"), Map.entry("M4N254f", "isotopeAnyFactory"), Map.entry("M4N255f", "gwPivot"),
-            Map.entry("M4N256f", "bernalColonistLimit"), Map.entry("M4N257f", "beltImmune"), Map.entry("M4N257r", "robonautIsru"), Map.entry("M4N258r", "extraColonist"));
+            Map.entry("M4N256f", "bernalColonistLimit"), Map.entry("M4N257f", "beltImmune"), Map.entry("M4N257r", "robonautIsru"), Map.entry("M4N258r", "extraColonist"), Map.entry("M4N258f", "deepFreeze"));
 
     /** The Abilities that wait for rules of later parts: implants (augmentations), the isobank and its isovaults, claim-disk delegates, the Exomigration queue. */
     private static final Map<String, String> DEFERRED = Map.ofEntries(
             Map.entry("M4N251r", "works with the implant Operation (augmentations)"), Map.entry("M4N254r", "works with the isobank"),
             Map.entry("M4N255r", "works with the isobank (Claim disks as delegates)"), Map.entry("M4N256r", "works with the implant Operation (augmentations)"),
-            Map.entry("M4N258f", "works with the Colonist queues of Exodus"), Map.entry("M4N236r", "the Mobile Factory part is not in force yet"));
+            Map.entry("M4N236r", "the Mobile Factory part is not in force yet"));
 
     /** The Ability key of a card side (see {@code AB}), or null when it has none (a keyword Ability, none, or one that waits for later parts). */
     public static String abilityKey(String id, String side) { return AB.get(id + side); }
@@ -834,10 +835,10 @@ public final class Contracts {
     }
 
     /** Secured (4B2f): in Anarchy the player is immune to other players' Felonies. */
-    public static boolean felonyImmune(GameState g, int pi) { return g.anarchy && g.contracts != null && has(g, g.players.get(pi), "secured") > 0; }
+    public static boolean felonyImmune(GameState g, int pi) { return g.anarchy && g.contracts != null && has(g, g.players.get(pi), "secured") > 0 || Futures.has(g, g.players.get(pi), "felonyImmune"); } // Secured; the Avatar Future (M4)
 
     /** Insight (4B2f): the patent decks the player may cycle before a research auction (one per copy); none during Research Grants. */
-    public static int insight(GameState g, Player p) { return Operations.researchGrants(g) ? 0 : has(g, p, "insight"); }
+    public static int insight(GameState g, Player p) { return Operations.researchGrants(g) ? 0 : has(g, p, "insight") + (Colonists.has(g, p, "insight") ? 1 : 0); } // Apex Algorithms (M4) has Insight too
 
     /** Bailout (4B2f): immune to budget cuts. */
     public static boolean budgetImmune(GameState g, Player p) { return g.contracts != null && has(g, p, "bailout") > 0; }
@@ -967,6 +968,122 @@ public final class Contracts {
             face = EXODUS.equals(deckOf(p.contract.id)) || "r".equals(p.contract.side) ? "r" : "f";
         }
         return new Chit(holder, face);
+    }
+
+    /* ------------------------------------------------------------------------------------------------ enterprises: partners and the portfolio (4B8) */
+
+    /** The partner delegates (cubes) the player has on enterprises of any player (4B8a); they count as delegates for the cube limit and the score (4B8b). */
+    public static int partnerDelegates(GameState g, int pi) {
+        int n = 0;
+        for (Player q : g.players) if (q.enterprises != null) for (Enterprise e : q.enterprises) if (e.partners != null) for (int x : e.partners) if (x == pi) n++;
+        return n;
+    }
+
+    /** The cubes {@code "partner:OWNER:INDEX"} of the player's partner delegates, for the places that discard a cube to make room (I7f, 4B8). */
+    public static List<String> partnerRefs(GameState g, int pi) {
+        List<String> out = new ArrayList<>();
+        for (Player q : g.players) {
+            if (q.enterprises == null) continue;
+            for (int i = 0; i < q.enterprises.size(); i++) {
+                Enterprise e = q.enterprises.get(i);
+                if (e.partners != null && e.partners.contains(pi)) out.add("partner:" + q.idx + ":" + i);
+            }
+        }
+        return out;
+    }
+
+    /** An enterprise of an opponent that a delegate of the player could be placed on, for the Fundraise dialog. */
+    public record PartnerOpt(int owner, int index, String card, String side, String name, List<String> icons, boolean placed) {}
+
+    /** Partner enterprises exist only in a game with Modules 1 and 2 (the blue-font rules of 4B8) and Module 0, whose Fundraise places the delegate. */
+    public static boolean partnersOn(GameState g) {
+        return g.contracts != null && g.assembly != null && StateOps.hasModule(g, "m1") && StateOps.hasModule(g, "m2");
+    }
+
+    /** The opponents' enterprises (4B8a), with whether the player has a partner delegate there already. */
+    public static List<PartnerOpt> partnerOptions(GameState g, int pi) {
+        List<PartnerOpt> out = new ArrayList<>();
+        if (!partnersOn(g)) return out;
+        for (Player q : g.players) {
+            if (q.idx == pi || q.enterprises == null) continue;
+            for (int i = 0; i < q.enterprises.size(); i++) {
+                Enterprise e = q.enterprises.get(i);
+                CardDb.ContractSide cs = side(e.id, e.side);
+                out.add(new PartnerOpt(q.idx, i, e.id, e.side, cs.name, cs.icons == null ? List.of() : cs.icons, e.partners != null && e.partners.contains(pi)));
+            }
+        }
+        return out;
+    }
+
+    private static Enterprise enterpriseRef(GameState g, String ref) {
+        String[] part = ref == null ? new String[0] : ref.split(":");
+        check(part.length == 2, "Choose an enterprise.");
+        int owner, index;
+        try { owner = Integer.parseInt(part[0]); index = Integer.parseInt(part[1]); } catch (NumberFormatException ex) { throw new RuleError("Choose an enterprise."); }
+        check(owner >= 0 && owner < g.players.size(), "No such player.");
+        List<Enterprise> es = g.players.get(owner).enterprises;
+        check(es != null && index >= 0 && index < es.size(), "No such enterprise.");
+        return es.get(index);
+    }
+
+    /** May the player put a delegate on the enterprise {@code "owner:index"}: an opponent's, with the owner's negotiated permission (4B8b)? */
+    static void checkPartner(GameState g, Player p, String ref, boolean permission) {
+        check(partnersOn(g), "Partner enterprises are a rule of Modules 1 & 2 played with Module 4 (4B8).");
+        Enterprise e = enterpriseRef(g, ref);
+        int owner = Integer.parseInt(ref.split(":")[0]);
+        check(owner != p.idx, "A partner delegate goes on an opponent's enterprise (4B8a).");
+        check(e.partners == null || !e.partners.contains(p.idx), "You have a partner delegate on that enterprise already.");
+        check(permission, g.players.get(owner).name + " must give their permission (a negotiated privilege, 4B8b): tick the box once they agree.");
+    }
+
+    /** Place the player's delegate on the enterprise (4B8a): a partner enterprise; its cybernetics join the player's portfolio (4B8d). */
+    static void placePartner(GameState g, Player p, String ref) {
+        Enterprise e = enterpriseRef(g, ref);
+        int owner = Integer.parseInt(ref.split(":")[0]);
+        if (e.partners == null) e.partners = new ArrayList<>();
+        e.partners.add(p.idx);
+        Dice.log(g, p.name + " places a delegate on " + g.players.get(owner).name + "'s enterprise " + side(e.id, e.side).name + ": a partner enterprise (4B8a).", p.idx, "good");
+    }
+
+    /** Take the player's partner delegate off the enterprise {@code "owner:index"} (the cube returns to the Reserve). */
+    static void removePartner(GameState g, int pi, String ref) {
+        Enterprise e = enterpriseRef(g, ref);
+        check(e.partners != null && e.partners.remove((Integer) pi), "You have no partner delegate on that enterprise.");
+        if (e.partners.isEmpty()) e.partners = null;
+    }
+
+    /** Has the player completed an Exodus contract (it is among their enterprises)? */
+    public static boolean hasExodusEnterprise(Player p) {
+        if (p.enterprises != null) for (Enterprise e : p.enterprises) if (EXODUS.equals(deckOf(e.id))) return true;
+        return false;
+    }
+
+    /** The portfolio (4B8d): the cybernetics icons of the player's enterprises and of the partner enterprises they have a delegate on. */
+    public static java.util.Set<String> portfolio(GameState g, Player p) {
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        for (Player q : g.players) {
+            if (q.enterprises == null) continue;
+            for (Enterprise e : q.enterprises) {
+                if (q != p && (e.partners == null || !e.partners.contains(p.idx))) continue;
+                List<String> icons = side(e.id, e.side).icons;
+                if (icons != null) out.addAll(icons);
+            }
+        }
+        return out;
+    }
+
+    /** War outbreak (4B7a): the partner delegates on enemy enterprises are discarded - an Independent's and a Loyalist's enterprises are enemies. */
+    static void dissolveEnemyPartners(GameState g) {
+        if (g.war == null) return;
+        for (Player q : g.players) {
+            if (q.enterprises == null) continue;
+            for (Enterprise e : q.enterprises) {
+                if (e.partners == null) continue;
+                boolean any = e.partners.removeIf(x -> War.independent(g, x) != War.independent(g, q.idx));
+                if (any) Dice.log(g, "War: partner delegates on " + q.name + "'s enterprise " + side(e.id, e.side).name + " are discarded (4B7a).", q.idx, null);
+                if (e.partners.isEmpty()) e.partners = null;
+            }
+        }
     }
 
     /** Contract VP of a player into the score (4E2b-d): fulfilled contracts, minus the debt of the unfulfilled one, minus the default chit if held. */

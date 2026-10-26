@@ -892,13 +892,18 @@
               (s.deck === 'radiator' ? ' <select class="b-o" data-i="' + i + '"><option value="heavy">heavy (' + s.mass + 'M, ❄' + s.therms + ')</option><option value="light">light (' + s.light.mass + 'M, ❄' + s.light.therms + ')</option></select>' : '') + '</label>';
           }).join('') + '</div>' +
           (S.homeKey(p) && (G().elevators || []).includes('geo') && p.stacks[S.homeKey(p)].node === '96' && !S.abilityKeys(p.idx).includes('geoBoost') ? '<label class="chk perm"><input type="checkbox" class="b-geo"> the owner of the <b>GEO Elevator Bernal</b> permits a boost to my Home Bernal at GEO without doubling (2B4i)</label>' : '') +
-          (S.homeKey(p) ? '<label class="chk"><input type="checkbox" class="b-home"> Deliver to my <b>Home Bernal</b> instead of LEO: <b>double cost</b>, no Fuel and no Belt Roll (2B3e). Not for a Bernal card.</label>' : '') +
+          (S.homeKey(p) ? '<label class="chk"><input type="checkbox" class="b-home"> Deliver to my <b>Home Bernal</b> instead of LEO: <b>double cost</b>, no Fuel and no Belt Roll (2B3e). Not for a Bernal card.' +
+            (HF.colonists.has(p, 'M4B260') ? ' <i>Transplaneteers: contracts are not doubled.</i>' : '') + '</label>' : '') +
+          (D.beoBernals(p).length ? '<label class="chk"><input type="checkbox" class="b-beo"> Offworld Replicators: deliver white-side patents to my Anchored BEO Bernal <select class="b-beo-key">' +
+            D.beoBernals(p).map(k => '<option value="' + k + '">' + esc(S.STACK_NAME[k]) + ' at ' + esc(MAP.name(p.stacks[k].node)) + '</option>').join('') + '</select> for <b>2 Aquas per Mass</b></label>' : '') +
           '<p class="boost-total"></p>',
         buttons: [{ label: 'Cancel' }, { label: 'Boost', kind: 'primary', id: 'boost-go', onClick: (c, w) => {
           const items = D.boostItems(w);
           const fig = D.boostFigure(w);
           const home = !!(sel(w, '.b-home') && sel(w, '.b-home').checked);
           const geo = !!(sel(w, '.b-geo') && sel(w, '.b-geo').checked);
+          const beo = !!(sel(w, '.b-beo') && sel(w, '.b-beo').checked);
+          if (beo) { const key = sel(w, '.b-beo-key').value; c(); return act(g2 => O.boost(g2, items, null, false, 'beo:' + key)); }
           c(); act(g2 => (home && geo ? O.boost(g2, items, fig, true, 'permission') : home ? O.boost(g2, items, fig, true) : fig ? O.boost(g2, items, fig) : O.boost(g2, items)));
         } }],
         onMount(root) {
@@ -906,7 +911,8 @@
             const items = D.boostItems(root);
             const home = !!(sel(root, '.b-home') && sel(root, '.b-home').checked);
             const geoFree = home && ((sel(root, '.b-geo') && sel(root, '.b-geo').checked) || S.abilityKeys(p.idx).includes('homeBoost') || (S.abilityKeys(p.idx).includes('geoBoost')));
-            const cost = items.length ? O.boostCost(G(), items, home && !geoFree) : 0;
+            const beo = !!(sel(root, '.b-beo') && sel(root, '.b-beo').checked);
+            const cost = items.length ? O.boostCost(G(), items, home && !geoFree, beo) : 0;
             sel(root, '.boost-total').innerHTML = 'Total cost: <b>' + cost + '</b> Aquas' + (cost > p.aquas ? ' <span class="bad">(not enough)</span>' : '');
             const btn = root.parentElement.querySelector('#boost-go');
             if (btn) btn.disabled = !items.length || cost > p.aquas;
@@ -925,6 +931,11 @@
       if (!free.length) return ' <span class="muted small" data-tip="Both Bernal Figures are on the map (2B1b)">no free Figure: Cargo</span>';
       return ' <select class="b-fig" data-i="' + i + '" data-tip="The Bernal Figure of the new Bernal Stack in LEO">' +
         free.map(k => '<option value="' + k + '">' + (k === 'kalpana' ? 'Kalpana (sphere)' : 'Stanford (torus)') + '</option>').join('') + '</select>';
+    },
+    /** Offworld Replicators (Module 4): the player's Anchored Bernals away from the Home Orbits, to which white-side patents may be boosted for 2 Aquas per Mass. */
+    beoBernals(p) {
+      if (!HF.colonists.has(p, 'M4B257')) return [];
+      return S.BERNALS.filter(k => p.stacks[k] && p.stacks[k].anchored != null && k !== S.homeKey(p));
     },
     boostFigure(root) {
       const row = UI.$$('.b-c:checked', root).map(x => root.querySelector('.b-fig[data-i="' + x.value + '"]')).find(Boolean);
@@ -1103,16 +1114,17 @@
       });
     },
 
-    /** MINE REVIVAL (Termite Nest): a card Operation. */
+    /** MINE REVIVAL (Termite Nest) or Zombie Wanderers (Module 4, decommissioned for the same effect): a card Operation. */
     op_mineRevival() {
       const g = G();
       const opts = O.mineRevivalOptions();
       const mine = Object.keys(g.sites).filter(id => g.sites[id].claim === g.current);
       const spare = mine.filter(id => !g.sites[id].factory);
       UI.modal({
-        title: '🐜 Mine Revival (Termite Nest)',
-        body: '<p>MINE REVIVAL: as your Operation, remove the busted disk from a Site of Size 2+ where your Operational Termite Nest stands and place your Claim there.</p>' +
-          opts.map((o, i) => '<label class="opt-row"><input type="radio" name="mro" value="' + i + '" ' + (i === 0 ? 'checked' : '') + '> <b>' + esc(MAP.name(o.node)) + '</b> size ' + MAP.node(o.node).size + ' ' + MAP.node(o.node).spec + ' — ' + S.STACK_NAME[o.key] + '</label>').join('') +
+        title: '🐜 Mine Revival',
+        body: '<p>MINE REVIVAL: as your Operation, remove the busted disk from a Site of Size 2+ where your Operational Termite Nest stands and place your Claim there. Promoted <b>Zombie Wanderers</b> do the same by being decommissioned.</p>' +
+          opts.map((o, i) => '<label class="opt-row"><input type="radio" name="mro" value="' + i + '" ' + (i === 0 ? 'checked' : '') + '> <b>' + esc(MAP.name(o.node)) + '</b> size ' + MAP.node(o.node).size + ' ' + MAP.node(o.node).spec + ' — ' + S.STACK_NAME[o.key] +
+            (o.zombie != null ? ' — <b>Zombie Wanderers are decommissioned</b>' : '') + '</label>').join('') +
           (mine.length >= 9 ? '<div class="form-row"><label data-tip="With no disk left, take the disk from one of your unindustrialized Claims.">No Claim disk left</label><select class="mr-vacate">' +
             spare.map(id => '<option value="' + id + '">take it from ' + esc(MAP.name(id)) + '</option>').join('') + '</select></div>' : ''),
         buttons: [{ label: 'Cancel' }, { label: 'Revive the mine', kind: 'primary', onClick: (c, w) => {

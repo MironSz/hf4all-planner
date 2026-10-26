@@ -88,7 +88,7 @@
       const head = '<div class="dock-head"><button class="icon-btn dock-toggle" data-d="toggle" data-tip="' + (collapsed ? 'Show' : 'Hide') + ' the ship dock (D)">' + (collapsed ? '▴' : '▾') + '</button>' +
         UI.gfx.logoHtml(p, 20) + '<b>' + esc(p.name) + '</b><span class="muted">' + esc(p.faction) + '</span>' +
         '<span class="dock-pill" data-tip="' + (S.homeKey(p) ? 'Your Aquas are stored in the Home Bernal (the Bank, 2B3a)' : 'Aquas') + '"><i class="aqua"></i> ' + p.aquas + (S.homeKey(p) ? ' <span class="bank-note">Bank: Home Bernal</span>' : '') + '</span><span class="dock-pill" data-tip="Victory points">★ ' + HF.events.score(G, p.idx).total + '</span>' +
-        (S.hasModule(G, 'm2') ? '<span class="dock-pill" data-tip="Colonists in play / allowed by your Anchored Bernals (1 each, 2 when promoted). Exomigration fills the gap by itself.">👥 ' + S.colonistInfo(G, p).count + ' / ' + S.colonistInfo(G, p).limit + '</span>' : '') +
+        (S.hasModule(G, 'm2') ? '<span class="dock-pill" data-tip="Colonists in play / allowed by your Anchored Bernals (1 each, 2 when promoted). Exomigration fills the gap by itself.">👥 ' + S.colonistInfo(G, p).count + ' / ' + S.colonistInfo(G, p).limit + '</span>' + UI.colonists.pill(G, p) : '') +
         (r ? '<span class="dock-loc">Rocket at <a data-d="goto" data-fk="' + p.idx + ':rocket" data-node="' + r.node + '">' + esc(MAP.name(r.node)) + '</a></span>' : '<span class="dock-loc muted">no Rocket yet</span>') + '</div>';
       if (collapsed) { el.innerHTML = head; return; }
 

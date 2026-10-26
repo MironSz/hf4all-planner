@@ -4,6 +4,7 @@ import com.hf4all.game.data.CardDb;
 import com.hf4all.game.data.GameData;
 import com.hf4all.game.model.CardInst;
 import com.hf4all.game.model.GameState;
+import com.hf4all.game.model.Pending;
 import com.hf4all.game.model.Player;
 import com.hf4all.game.model.Stack;
 
@@ -54,13 +55,30 @@ public final class Colonists {
             Map.entry("M2C194", List.of("glitchFree")),
             Map.entry("M2C195", List.of("finaoHalf", "airEater")),
             Map.entry("M2C196", List.of("glitchFree")),
-            Map.entry("M2C197", List.of("glitchFree")));
+            Map.entry("M2C197", List.of("glitchFree")),
+            // Module 4 (Exodus): the promoted spaceborns and Robots
+            Map.entry("M4B258", List.of("ignoreSolar1")),
+            Map.entry("M4B259", List.of("landEqual")),
+            Map.entry("M4B260", List.of("contractHomeBoost")),
+            Map.entry("M4B261", List.of("elevatorFree")),
+            Map.entry("M4B262", List.of("implantFree")),
+            Map.entry("M4B263", List.of("zombieClaim")),
+            Map.entry("M4B264", List.of("homeLeoTransfer", "noAerobrake")),
+            Map.entry("M4B265", List.of("fundraiseMove2")),
+            Map.entry("M4B266", List.of("felonySpaceborn")),
+            Map.entry("M4B267", List.of("parenthoodSpaceborn")),
+            Map.entry("M4B252", List.of("treatyHere")),
+            Map.entry("M4B253", List.of("marketAqua")),
+            Map.entry("M4B254", List.of("insight", "finaoEpicHalf")),
+            Map.entry("M4B255", List.of("glitchFree")),
+            Map.entry("M4B256", List.of("landEqual", "noAerobrake")),
+            Map.entry("M4B257", List.of("boostBeoBernal")));
 
     private static CardDb db() { return GameData.get().cards; }
 
     /** Is this stack card a Colonist (Human or Robot)? */
     public static boolean isColonist(CardInst c) {
-        return c != null && c.crew == null && c.id != null && CardDb.COLONIST_DECK.equals(db().deckOf(c.id));
+        return c != null && c.crew == null && c.id != null && CardDb.isColonistDeck(db().deckOf(c.id));
     }
 
     public static boolean isEmancipated(GameState g) { return Boolean.TRUE.equals(g.emancipated); }
@@ -122,6 +140,26 @@ public final class Colonists {
         return false;
     }
 
+    /** Shipbrain (M4): cargo may be transferred between the Home Bernal and LEO; the Space on the other side of {@code node}. */
+    public static String homeLeoCross(GameState g, Player p, String node) {
+        check(has(g, p, "homeLeoTransfer"), "Only a promoted Shipbrain transfers cargo between the Home Bernal and LEO.");
+        String home = BernalStack.homeNode(p), leo = GameData.get().map.leo;
+        check(home != null, "You have no anchored Home Bernal.");
+        if (node.equals(leo)) return home;
+        check(node.equals(home), "Shipbrain moves cargo between the Home Bernal and LEO only.");
+        return leo;
+    }
+
+    /** Singularity (M4): the Freedom To Roam Treaty is in effect at a Site / Bernal Colocated with this promoted Colonist (it stands at {@code node}, or at a Bernal the Site is a Dirtside of). */
+    public static boolean treatyHere(GameState g, Player p, String node) {
+        if (node == null || !StateOps.hasModule(g, "m4")) return false;
+        java.util.Set<String> nodes = new java.util.HashSet<>();
+        nodes.add(node);
+        for (String bk : BernalStack.bernalsServing(g, p.idx, node)) nodes.add(p.stacks.get(bk).node);
+        for (Held h : inPlay(p)) if (hasKey(h.card(), "treatyHere") && nodes.contains(StateOps.stackNode(p, h.key()))) return true;
+        return false;
+    }
+
     /** Colonists of the player with the given profession Colocated with {@code node} (their stacks there, or at an Anchored Bernal it is a Dirtside of). */
     public static int colocated(GameState g, Player p, String node, String profession) {
         int n = 0;
@@ -148,11 +186,41 @@ public final class Colonists {
     public static void refill(GameState g, Player p) {
         if (!StateOps.hasModule(g, "m2") || g.colonists == null) return;
         int guard = 0;
-        while (count(p) < limit(g, p) && guard++ < 40) if (!exomigrate(g, p)) break;
+        while (count(p) < limit(g, p) && guard++ < 40) {
+            Ex r = exomigrateFrom(g, p, null);
+            if (r != Ex.DONE) break;
+            if (g.pending != null && g.pending.type.startsWith("colonist")) break; // the player keeps one of several Robots first (4A6i)
+        }
     }
 
-    /** One exomigration (2A6a): draw until a Human enters space. False when nothing could be drawn. */
-    public static boolean exomigrate(GameState g, Player p) {
+    /** One exomigration (2A6a): draw until a Human enters space. False when nothing could be drawn (or the player must still choose a queue). */
+    public static boolean exomigrate(GameState g, Player p) { return exomigrateFrom(g, p, null) == Ex.DONE; }
+
+    /** The result of one exomigration: a Human entered space, nothing could be drawn, or the player must choose a queue first. */
+    enum Ex { DONE, NONE, ASK }
+
+    private static Ex exomigrateFrom(GameState g, Player p, String queueChoice) { return exomigrateFrom(g, p, queueChoice, false); }
+
+    private static Ex exomigrateFrom(GameState g, Player p, String queueChoice, boolean frozen) {
+        if (g.spaceborn == null) return legacyExomigrate(g, p) ? Ex.DONE : Ex.NONE;
+        String q = queueChoice;
+        if (q == null) {
+            List<String> opts = options(g, p);
+            if (opts.isEmpty()) {          // Rank & File (4C2e): the queue the player must draw from has nothing to give
+                rankAndFile(g);
+                opts = options(g, p);
+            }
+            if (opts.isEmpty()) return Ex.NONE;
+            if (opts.size() > 1) return askQueue(g, p) ? Ex.ASK : drawFrom(g, p, "earth");
+            q = opts.get(0);
+        }
+        List<String> from = "space".equals(q) ? g.spaceborn : g.colonists;
+        if (!frozen && !from.isEmpty() && Contracts.has(g, p, "deepFreeze") > 0 && !hasPending(g, "colonistFreeze", p.idx)
+                && offer(g, Pending.colonistFreeze(p.idx, q, from.get(0)))) return Ex.ASK; // Deep Freeze: discard the top card first?
+        return drawFrom(g, p, q);
+    }
+
+    private static boolean legacyExomigrate(GameState g, Player p) {
         for (int guard = 0; guard < 60; guard++) {
             String id;
             if (g.colonists.isEmpty()) {
@@ -166,13 +234,258 @@ public final class Colonists {
                 Dice.log(g, "Exomigration: " + p.name + " receives the Robot " + Cards.stats(probe).name + " into the Hand and exomigrates again (2A6a).", p.idx, null);
                 continue;
             }
-            CardInst c = CardInst.patent(id, robot ? "b" : "w", Operations.newUid(g));
-            StateOps.bankStack(p).cards.add(c);
-            Dice.log(g, "Exomigration: " + Cards.stats(c).name + " (" + Cards.stats(c).profession + ") joins " + p.name + " in " + (BernalStack.hasHome(p) ? "the Home Bernal" : "LEO") + " (2A6).", p.idx, "good");
-            Politics.offerRepresentation(g, p, Politics.colonistIdeology(Cards.stats(c).ideology)); // Module 0 (O2c)
+            enterSpace(g, p, id, robot);
             return true;
         }
         return false;
+    }
+
+    /** A Human (or an emancipated Robot) goes into the player's Bank stack and Module 0 offers a delegate. */
+    private static void enterSpace(GameState g, Player p, String id, boolean robot) {
+        CardInst c = CardInst.patent(id, robot ? (Futures.has(g, p, "robotsPromoted") ? "p" : "b") : "w", Operations.newUid(g)); // Von Neumann (M4): Robots are always Promoted
+        StateOps.bankStack(p).cards.add(c);
+        Dice.log(g, "Exomigration: " + Cards.stats(c).name + " (" + Cards.stats(c).profession + ") joins " + p.name + " in " + (BernalStack.hasHome(p) ? "the Home Bernal" : "LEO") + " (2A6).", p.idx, "good");
+        Politics.offerRepresentation(g, p, Politics.colonistIdeology(Cards.stats(c).ideology)); // Module 0 (O2c)
+    }
+
+    /* ------------------------------------------------------------------------------------------------- Module 4: two queues (4A5g, 4C1, 4C2) */
+
+    private static CardInst probe(String id) { return CardInst.patent(id, db().def(id).w != null ? "w" : "b", 0); }
+
+    /** Is the card with this id a Robot Colonist (M2 or M4)? */
+    public static boolean isRobotId(String id) { return id != null && CardDb.isColonistDeck(db().deckOf(id)) && Boolean.TRUE.equals(Cards.stats(probe(id)).robot); }
+
+    /** The queue a Colonist card with this id belongs to: the spaceborn queue for spaceborns and all Robots in a Module 4 game, else the one queue. */
+    static List<String> queueFor(GameState g, String id) {
+        if (g.spaceborn != null && (isRobotId(id) || Boolean.TRUE.equals(Cards.stats(probe(id)).spaceborn))) return g.spaceborn;
+        if (g.colonists == null) g.colonists = new ArrayList<>();
+        return g.colonists;
+    }
+
+    /** Game setup (2A2b, 4A5g): one shuffled Colonist queue; with Module 4 two - earthborn Humans, and spaceborns plus every Robot. */
+    static void setupQueues(GameState g) {
+        List<String> all = new ArrayList<>();
+        for (CardDb.CardDef c : db().deck(CardDb.COLONIST_DECK)) all.add(c.id);
+        if (!StateOps.hasModule(g, "m4")) { g.colonists = Dice.shuffle(g, all); return; }
+        List<String> earth = new ArrayList<>(), space = new ArrayList<>();
+        for (String id : all) (isRobotId(id) ? space : earth).add(id);
+        for (String d : List.of("spaceborn", "m4robot")) for (CardDb.CardDef c : db().deck(d)) space.add(c.id);
+        g.colonists = Dice.shuffle(g, earth);
+        g.spaceborn = Dice.shuffle(g, space);
+    }
+
+    /** Is this Colonist card spaceborn for the Union (4C1): a spaceborn Human or a Robot (an emancipated Robot is Human and spaceborn)? */
+    public static boolean isSpacebornCard(CardInst c) { return isColonist(c) && (Boolean.TRUE.equals(Cards.stats(c).spaceborn) || Boolean.TRUE.equals(Cards.stats(c).robot)); }
+
+    /** A Module 4 game with two queues. */
+    public static boolean twoQueues(GameState g) { return g.spaceborn != null; }
+
+    /** Does the player own a BEO Colony now (4A7d): a Colony dome on a Site, or an Anchored Bernal away from the Home Orbits? */
+    public static boolean ownsBeoColony(GameState g, Player p) {
+        for (String id : StateOps.siteIds(g)) {
+            com.hf4all.game.model.Site st = g.sites.get(id);
+            if (st.colony && st.claim != null && st.claim == p.idx) return true;
+        }
+        for (String k : BernalStack.KEYS) {
+            Stack b = p.stacks.get(k);
+            if (BernalStack.isAnchored(b) && !BernalStack.isHomeOrbit(b.node)) return true;
+        }
+        return false;
+    }
+
+    /** Turn start (4C2a): note who owns a BEO Colony, for the whole Turn (a Colony built during the Turn does not count yet). */
+    static void recordBeo(GameState g) {
+        if (!StateOps.hasModule(g, "m4") || g.turn == null) return;
+        g.turn.beo = new ArrayList<>();
+        for (Player q : g.players) if (ownsBeoColony(g, q)) g.turn.beo.add(q.idx);
+    }
+
+    /** Has the player owned a BEO Colony since the Turn began (4C2a)? */
+    public static boolean beoSinceTurnStart(GameState g, Player p) {
+        if (g.turn != null && g.turn.beo != null) return g.turn.beo.contains(p.idx);
+        return ownsBeoColony(g, p);
+    }
+
+    /** Does the player have a spaceborn Colonist in play: a spaceborn Human, or an emancipated Robot (Human and spaceborn, 4C1)? */
+    public static boolean holdsSpaceborn(GameState g, Player p) {
+        for (Held h : inPlay(p)) if (Boolean.TRUE.equals(Cards.stats(h.card()).spaceborn) || isEmancipated(g) && isRobotCard(h.card())) return true;
+        return false;
+    }
+
+    /** Is the player in the Spacer Union (4C2d): they hold a spaceborn or a Robot, also in the Hand? Nobody once the Union is dissolved (4C2e). */
+    public static boolean isUnionMember(GameState g, Player p) {
+        if (g.spaceborn == null || Boolean.TRUE.equals(g.unionDissolved)) return false;
+        for (Held h : inPlay(p)) if (isSpacebornCard(h.card())) return true;
+        for (String id : p.hand) if (isRobotId(id)) return true;
+        return false;
+    }
+
+    /** Does the spaceborn queue hold a card to draw: before emancipation a Human is needed (a queue of Robots only is exhausted, 4C2e). */
+    private static boolean spaceDrawable(GameState g) {
+        if (g.spaceborn.isEmpty()) return false;
+        if (isEmancipated(g)) return true;
+        for (String id : g.spaceborn) if (!isRobotId(id)) return true;
+        return false;
+    }
+
+    /** The Union is dissolved (4C2e) - for good, or because the Robots are emancipated and one queue is empty. */
+    private static boolean dissolved(GameState g) {
+        return Boolean.TRUE.equals(g.unionDissolved) || isEmancipated(g) && (g.colonists.isEmpty() || g.spaceborn.isEmpty());
+    }
+
+    /**
+     * The queues the player may exomigrate from now (4C2): "earth" and/or "space". Only the earthborn queue without a BEO Colony since the Turn
+     * began; a Union member draws spaceborn only; once the Union is dissolved a queue that has nothing left forces the other, whatever the Colonies.
+     * Empty when the queue the player must draw from has nothing to give (then Rank and File applies, 4C2e).
+     */
+    public static List<String> options(GameState g, Player p) {
+        List<String> out = new ArrayList<>();
+        if (g.spaceborn == null) return out;
+        boolean earthOk = !g.colonists.isEmpty(), spaceOk = spaceDrawable(g), beo = beoSinceTurnStart(g, p);
+        if (dissolved(g)) {
+            if (earthOk) out.add("earth");
+            if (spaceOk && (beo || !earthOk)) out.add("space");
+        } else if (isUnionMember(g, p)) {
+            if (spaceOk) out.add("space");
+        } else if (beo) {
+            if (earthOk) out.add("earth");
+            if (spaceOk) out.add("space");
+        } else if (earthOk) out.add("earth");
+        return out;
+    }
+
+    /**
+     * Rank and File (4C2e): a queue the player must draw from is empty (or holds only Robots) - the Robots are emancipated (2A6b; the Robots in all
+     * Hands return to the spaceborn queue), and the Spacer Union is dissolved.
+     */
+    private static void rankAndFile(GameState g) {
+        if (!isEmancipated(g)) {
+            g.emancipated = true;
+            List<String> robots = new ArrayList<>();
+            for (Player q : g.players) {
+                for (int i = q.hand.size() - 1; i >= 0; i--) if (isRobotId(q.hand.get(i))) robots.add(0, q.hand.remove(i));
+            }
+            if (!robots.isEmpty()) g.spaceborn.addAll(Dice.shuffle(g, robots));
+            Dice.log(g, "RANK & FILE: a Colonist queue has nothing left - the Robots are emancipated and are Humans for all purposes from now on (2A6b, 4C2e).", null, "event");
+        }
+        if (!Boolean.TRUE.equals(g.unionDissolved)) {
+            g.unionDissolved = true;
+            Dice.log(g, "The Spacer Union is dissolved: a player may hold Colonists of both queues (4C2e).", null, "event");
+        }
+    }
+
+    /** Open the queue choice for the player unless it is open already; false when it cannot be asked (no queue for pending decisions). */
+    private static boolean askQueue(GameState g, Player p) {
+        if (hasPending(g, "colonistQueue", p.idx)) return true;
+        return offer(g, Pending.colonistQueue(p.idx));
+    }
+
+    private static boolean hasPending(GameState g, String type, int pi) {
+        if (g.pending != null && type.equals(g.pending.type) && g.pending.queue.get(0) == pi) return true;
+        if (g.assembly != null && g.assembly.queue != null) for (Pending q : g.assembly.queue) if (type.equals(q.type) && q.queue.get(0) == pi) return true;
+        return false;
+    }
+
+    /** Make the decision pending, or queue it behind the open one (promoted after the command); false when there is no queue to wait in. */
+    private static boolean offer(GameState g, Pending pd) {
+        if (g.pending == null) { g.pending = pd; return true; }
+        if (g.assembly == null) return false;
+        if (g.assembly.queue == null) g.assembly.queue = new ArrayList<>();
+        g.assembly.queue.add(pd);
+        return true;
+    }
+
+    /** Draw from the chosen queue until a Human enters space (4C2b); several Robots drawn at once: the player keeps one (4A6i). */
+    private static Ex drawFrom(GameState g, Player p, String q) {
+        boolean space = "space".equals(q);
+        List<String> queue = space ? g.spaceborn : g.colonists;
+        List<String> robots = new ArrayList<>();
+        for (int guard = 0; guard < 80 && !queue.isEmpty(); guard++) {
+            String id = queue.remove(0);
+            boolean robot = isRobotId(id);
+            if (robot && !isEmancipated(g)) { robots.add(id); continue; }
+            if (space) joinUnion(g, p);
+            enterSpace(g, p, id, robot);
+            if (robots.size() == 1) {
+                p.hand.add(robots.get(0));
+                Dice.log(g, "Exomigration: " + p.name + " receives the Robot " + Cards.stats(probe(robots.get(0))).name + " into the Hand (2A6a).", p.idx, null);
+            } else if (robots.size() > 1) {
+                if (offer(g, Pending.colonistRobots(p.idx, robots))) Dice.log(g, p.name + " drew " + robots.size() + " Robots in one exomigration and keeps one of them (4A6i).", p.idx, null);
+                else keepRobot(g, p, robots, robots.get(0));
+            }
+            return Ex.DONE;
+        }
+        queue.addAll(robots); // nothing human came out: the Robots go back
+        return Ex.NONE;
+    }
+
+    /** Joining the Spacer Union (4C2c): the first spaceborn card discards (not a Felony) every earthborn Colonist in play, to the bottom of the earthborn queue. */
+    private static void joinUnion(GameState g, Player p) {
+        if (Boolean.TRUE.equals(g.unionDissolved) || isUnionMember(g, p)) return;
+        List<Held> earth = new ArrayList<>();
+        for (Held h : inPlay(p)) if (!isSpacebornCard(h.card())) earth.add(h);
+        for (int i = earth.size() - 1; i >= 0; i--) {
+            Held h = earth.get(i);
+            Stack st = p.stacks.get(h.key());
+            CardInst c = st.cards.remove(h.idx());
+            g.colonists.add(c.id);
+            Dice.log(g, p.name + " discards the earthborn " + Cards.stats(c).name + " to the bottom of the earthborn queue (joining the Spacer Union, 4C2c).", p.idx, null);
+        }
+        Dice.log(g, p.name + " joins the Spacer Union (4C2c).", p.idx, "good");
+    }
+
+    /** The player keeps {@code keep} of the Robots drawn; the others return to the spaceborn queue, which is shuffled (4A6i). */
+    private static void keepRobot(GameState g, Player p, List<String> robots, String keep) {
+        List<String> rest = new ArrayList<>(robots);
+        rest.remove(keep);
+        p.hand.add(keep);
+        g.spaceborn.addAll(rest);
+        g.spaceborn = Dice.shuffle(g, g.spaceborn);
+        Dice.log(g, p.name + " keeps the Robot " + Cards.stats(probe(keep)).name + " and returns " + rest.size() + " to the spaceborn queue, which is shuffled (4A6i).", p.idx, null);
+    }
+
+    /** Answer the queue choice (4C2b): exomigrate from the earthborn or the spaceborn queue, then go on filling the Colonist limit. */
+    public static void resolveQueue(GameState g, String queue) {
+        Pending pd = g.pending;
+        check(pd != null && "colonistQueue".equals(pd.type), "No Colonist queue choice pending.");
+        Player p = g.players.get(pd.queue.get(0));
+        check("earth".equals(queue) || "space".equals(queue), "Choose the earthborn or the spaceborn queue.");
+        check(options(g, p).contains(queue), "space".equals(queue) ? "Exomigration from the spaceborn queue needs a BEO Colony owned since the Turn began (4C2a)." : "A Spacer Union member cannot exomigrate from the earthborn queue (4C2d).");
+        g.pending = null;
+        if (count(p) < limit(g, p)) {
+            Ex r = exomigrateFrom(g, p, queue);
+            if (r == Ex.DONE && !(g.pending != null && g.pending.type.startsWith("colonist"))) refill(g, p);
+        }
+    }
+
+    /** Answer Deep Freeze (M4, 4B2f): discard the top card of the queue about to be drawn from (it goes to the bottom), or not; the exomigration goes on. */
+    public static void resolveFreeze(GameState g, boolean discard) {
+        Pending pd = g.pending;
+        check(pd != null && "colonistFreeze".equals(pd.type), "No Deep Freeze choice pending.");
+        Player p = g.players.get(pd.queue.get(0));
+        String q = pd.stacks.get(0);
+        g.pending = null;
+        List<String> from = "space".equals(q) ? g.spaceborn : g.colonists;
+        if (discard && !from.isEmpty()) {
+            String top = from.remove(0);
+            from.add(top);
+            Dice.log(g, p.name + " discards the top card of the " + ("space".equals(q) ? "spaceborn" : "earthborn") + " queue to the bottom (Deep Freeze).", p.idx, null);
+        }
+        if (count(p) < limit(g, p)) {
+            Ex r = exomigrateFrom(g, p, q, true);
+            if (r == Ex.DONE && !(g.pending != null && g.pending.type.startsWith("colonist"))) refill(g, p);
+        }
+    }
+
+    /** Answer the Robot pick (4A6i): keep one of the Robots drawn, return the rest and shuffle the spaceborn queue. */
+    public static void resolveRobots(GameState g, String keep) {
+        Pending pd = g.pending;
+        check(pd != null && "colonistRobots".equals(pd.type), "No Robot choice pending.");
+        check(keep != null && pd.cards.contains(keep), "Choose one of the Robots drawn.");
+        Player p = g.players.get(pd.queue.get(0));
+        g.pending = null;
+        keepRobot(g, p, pd.cards, keep);
+        refill(g, p);
     }
 
     /**
@@ -194,7 +507,7 @@ public final class Colonists {
             }
         }
         if (g.colonists == null) g.colonists = new ArrayList<>();
-        if (!robots.isEmpty()) g.colonists.addAll(Dice.shuffle(g, robots));
+        if (!robots.isEmpty()) (g.spaceborn != null ? g.spaceborn : g.colonists).addAll(Dice.shuffle(g, robots));
         Dice.log(g, "UPLIFT: every Robot is emancipated - a Human for all purposes (2A6b); the Robots in Hands return to the Colonist queue.", null, "event");
     }
 
@@ -230,8 +543,8 @@ public final class Colonists {
                 StateOps.bankStack(p).cards.add(card);
                 Dice.log(g, name + " returns to " + (BernalStack.hasHome(p) ? "the Home Bernal" : "LEO") + " on its unpromoted side, without exomigration (2C2b).", p.idx, null);
             } else {
-                g.colonists.add(card.id);
-                Dice.log(g, name + " goes to the bottom of the Colonist queue (2C2b).", p.idx, null);
+                queueFor(g, card.id).add(card.id);
+                Dice.log(g, name + " goes to the bottom of the " + (twoQueues(g) ? (queueFor(g, card.id) == g.spaceborn ? "spaceborn" : "earthborn") + " queue" : "Colonist queue") + " (2C2b).", p.idx, null);
             }
         } else {
             p.hand.add(card.id);
@@ -274,7 +587,7 @@ public final class Colonists {
             order.remove(victim.card().uid);
             Stack s = p.stacks.get(victim.key());
             s.cards.remove(victim.idx());
-            if (isHuman(g, victim.card())) g.colonists.add(victim.card().id);
+            if (isHuman(g, victim.card())) queueFor(g, victim.card().id).add(victim.card().id);
             else p.hand.add(victim.card().id);
             Dice.log(g, p.name + " discards the Colonist " + Cards.stats(victim.card()).name + (isHuman(g, victim.card()) ? " to the bottom of the queue" : " to the Hand") + " (over the limit of " + lim + ", 2Ca).", p.idx, null);
         }

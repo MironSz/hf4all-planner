@@ -48,9 +48,8 @@ public final class StateOps {
      */
     public static void returnToDeck(GameState g, String id) {
         String deck = data().cards.deckOf(id);
-        if (CardDb.COLONIST_DECK.equals(deck)) {
-            if (g.colonists == null) g.colonists = new ArrayList<>();
-            g.colonists.add(id);
+        if (CardDb.isColonistDeck(deck)) {
+            Colonists.queueFor(g, id).add(id);
         } else if (Contracts.isContract(id)) Contracts.discard(g, id);
         else g.decks.get(deck).add(id);
     }
@@ -108,9 +107,7 @@ public final class StateOps {
         // Module 2 (2A2b): the Colonists are not a patent deck but a shuffled queue, made after every patent deck so that the
         // decks of a core / Module 1 game fall as before.
         if (hasModule(g, "m2")) {
-            List<String> ids = new ArrayList<>();
-            for (CardDb.CardDef c : data().cards.deck(CardDb.COLONIST_DECK)) ids.add(c.id);
-            g.colonists = Dice.shuffle(g, ids);
+            Colonists.setupQueues(g);
         }
         for (int i = 0; i < players.size(); i++) {
             PlayerConfig pc = players.get(i);
@@ -142,6 +139,7 @@ public final class StateOps {
         if (hasModule(g, "m4")) Contracts.setup(g);   // after every other shuffle: a game without Module 4 deals as before
         if (quickStart) QuickStart.setup(g);
         g.turn = Turn.fresh();
+        Colonists.recordBeo(g);
         List<String> names = new ArrayList<>();
         for (Player p : g.players) names.add(p.name + " (" + p.faction + ")");
         Dice.log(g, "New game: " + String.join(", ", names) + ". " + g.players.get(best).name + " has the most clout and is 1st Player.", best, "system");
@@ -154,6 +152,7 @@ public final class StateOps {
         g.current = pi;
         g.turn = Turn.fresh();
         g.turnNo++;
+        Colonists.recordBeo(g); // Module 4 (4C2a): who owns a BEO Colony since this Turn began
         if (hasModule(g, "m2")) Colonists.refill(g, g.players.get(pi));
         if (g.tradeLocks != null) g.tradeLocks.removeIf(l -> l.owner == pi);
         Player bp = g.players.get(pi);
@@ -424,9 +423,11 @@ public final class StateOps {
 
     /** Can p commit a Felony at a node? Needs the privilege, p's Human there (or aboard) and no enemy Human. */
     public static Check felonyAt(GameState g, Player p, String nodeId, boolean aboard) {
-        if (!canFelony(g, p)) return new Check(false, "Felonies need the Felonious privilege or Anarchy");
-        Set<Integer> humans = humansAt(g, nodeId);
         Site there = g.sites.get(nodeId);
+        // Jarhead Insurgents (M4): Felonies against a player (the owner of the Claim here) with no spaceborn
+        boolean jarhead = !canFelony(g, p) && Colonists.has(g, p, "felonySpaceborn") && there != null && there.claim != null && there.claim != p.idx && !Colonists.holdsSpaceborn(g, g.players.get(there.claim));
+        if (!canFelony(g, p) && !jarhead) return new Check(false, "Felonies need the Felonious privilege or Anarchy");
+        Set<Integer> humans = humansAt(g, nodeId);
         if (there != null && there.claim != null && there.claim != p.idx && Contracts.felonyImmune(g, there.claim)) return new Check(false, g.players.get(there.claim).name + " is immune to Felonies (Secured)");
         if (!humans.contains(p.idx) && !aboard) return new Check(false, "your Human must be on the Space");
         for (int x : humans) {

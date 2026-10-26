@@ -293,6 +293,9 @@
       if (G.pending.type === 'contractInsure') UI.contracts.insurance();
       if (G.pending.type === 'contractDelegates') UI.contracts.delegates();
       if (G.pending.type === 'contractColonyTax') UI.contracts.colonyTax();
+      if (G.pending.type === 'colonistQueue') UI.colonists.queue();
+      if (G.pending.type === 'colonistRobots') UI.colonists.robots();
+      if (G.pending.type === 'colonistFreeze') UI.colonists.freeze();
     },
 
     async undo() {
@@ -677,9 +680,9 @@
         const decks = HF.cards.ALL_DECKS.concat(['crew']);
         // Module 1 cards have a Black-Side and a Purple-Side (no White-Side): the side chips follow the deck.
         // Module 2: a Bernal (and a Human Colonist) has a White-Side and a Purple-Side; the Colonists chips are "front" (a Robot's is Black) and Purple.
-        const sides = st.deck === 'bernal' || st.deck === 'colonist' ? ['w', 'p'] : HF.cards.isModuleDeck(st.deck) ? ['b', 'p'] : ['w', 'b'];
+        const sides = st.deck === 'bernal' || st.deck === 'colonist' || st.deck === 'spaceborn' ? ['w', 'p'] : st.deck === 'm4robot' ? ['b', 'p'] : HF.cards.isModuleDeck(st.deck) ? ['b', 'p'] : ['w', 'b'];
         if (!sides.includes(st.side)) st.side = sides[0];
-        const SIDE_NAME = { w: st.deck === 'colonist' ? 'Unpromoted side' : 'White-Side', b: 'Black-Side', p: 'Purple-Side' };
+        const SIDE_NAME = { w: st.deck === 'colonist' || st.deck === 'spaceborn' ? 'Unpromoted side' : 'White-Side', b: 'Black-Side', p: 'Purple-Side' };
         let cards;
         if (st.deck === 'crew') {
           cards = HF_CARDS.crews.flatMap(c => c.sides.map((s, f) => UI.cardFull(HF.cards.stats({ crew: c.id, face: f }))));
@@ -750,6 +753,8 @@
         case 'swap-big-cube': D.swapBigCube(); break;
         case 'cube-cargo': D.cubeCargo(); break;
         case 'elevator-transfer': D.elevatorTransfer(); break;
+        case 'home-leo-transfer': UI.colonists.homeLeoTransfer(); break;
+        case 'elevator-build': D.op_epicHazard(); break;
         case 'op': D.op(b.dataset.op); break;
         case 'auction': App.act(g => g.players.length === 1 ? HF.ops.research(g, b.dataset.deck) : HF.ops.startAuction(g, b.dataset.deck)); break;
         case 'qs-draft': App.act(g => HF.qs.draft(g, b.dataset.deck)); break;

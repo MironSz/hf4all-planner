@@ -46,6 +46,13 @@ public final class Operations {
     static void done(GameState g, String id) {
         g.turn.op = id;
         g.turn.opDetail = null;
+        if ("freeMarket".equals(id)) {
+            Player p = g.players.get(g.current);
+            if (Colonists.has(g, p, "marketAqua")) { // Grendel (M4): +1 Aqua from the Pool after a Free Market Operation
+                p.aquas += 1;
+                Dice.log(g, p.name + " takes 1 Aqua from the Pool: Grendel after a Free Market Operation.", p.idx, "good");
+            }
+        }
     }
 
     public static int newUid(GameState g) {
@@ -65,7 +72,7 @@ public final class Operations {
     /** Using an opponent's Factory for an On-Site Operation: permission (N6) or a Factory Hijack (Felony, N6a). */
     private static void useOpponentFactory(GameState g, Player p, int ownerIdx, String node, StateOps.Check hijack, String use, String what) {
         Player owner = g.players.get(ownerIdx);
-        if (Politics.treaty(g, p.idx)) { // Freedom To Roam Treaty (O5f): the opponent's Factory counts as the player's own, no permission
+        if (Politics.treatyAt(g, p.idx, node)) { // Freedom To Roam Treaty (O5f), or a Singularity Colocated: the opponent's Factory counts as the player's own, no permission
             Dice.log(g, p.name + " uses " + owner.name + "'s Factory on " + map().name(node) + " for " + what + " (Freedom To Roam Treaty).");
             return;
         }
@@ -457,7 +464,7 @@ public final class Operations {
     /** Why a Hand card cannot be sold on the Free Market (I3b), or null. */
     public static String freeMarketBlock(CardDb.CardDef def) {
         // A Human Colonist never enters a Hand (2C2b); a Robot Colonist sells like a patent card and goes to the bottom of the queue.
-        if (!(def.b != null || def.w != null && !CardDb.COLONIST_DECK.equals(cards().deckOf(def.id)))) return def.front().name + " cannot be sold on the Free Market.";
+        if (!(def.b != null || def.w != null && !CardDb.isColonistDeck(cards().deckOf(def.id)))) return def.front().name + " cannot be sold on the Free Market.";
         if (def.b != null && "ANY".equals(def.b.spec)) return def.front().name + " has Spectral Type ANY: it cannot be sold on the Free Market (I3b, 1B1a).";
         return null;
     }
@@ -503,7 +510,7 @@ public final class Operations {
     /** Freighter and GW/TW cards are researched like patents but enter the map only via ET production (1A2a). */
     public static boolean entersViaEt(String cardId) {
         String deck = cards().deckOf(cardId);
-        return "gw".equals(deck) || "freighter".equals(deck) || CardDb.COLONIST_DECK.equals(deck); // a Bernal is boosted like any patent card; a Robot Colonist enters via ET production (2C2)
+        return "gw".equals(deck) || "freighter".equals(deck) || CardDb.isColonistDeck(deck); // a Bernal is boosted like any patent card; a Robot Colonist enters via ET production (2C2)
     }
 
     /** 2C4 (New Attica Secessionists): boost costs are doubled for all the opponents of a player who has that Colonist in play. */
@@ -538,12 +545,16 @@ public final class Operations {
      */
     public static void boost(GameState g, List<BoostItem> items, String figure, boolean toHome) { boost(g, items, figure, toHome, null); }
 
-    /** {@code use} "permission": the owner of the GEO Elevator Bernal lets a Home Bernal at GEO boost at no doubling while the GEO Space Elevator stands (2B4i). */
+    /**
+     * {@code use} "permission": the owner of the GEO Elevator Bernal lets a Home Bernal at GEO boost at no doubling while the GEO Space Elevator stands (2B4i);
+     * "beo:KEY": Offworld Replicators (M4) boost white-side patents to the Anchored BEO Bernal {@code KEY} for 2 Aquas per Mass.
+     */
     public static void boost(GameState g, List<BoostItem> items, String figure, boolean toHome, String use) {
         requireOp(g);
         War.requireNoEarth(g, "Boost");
         Player p = me(g);
         check(items != null && !items.isEmpty(), "Select Hand cards to boost.");
+        if (use != null && use.startsWith("beo:")) { boostBeo(g, p, items, use.substring(4)); return; }
         String homeKey = toHome ? BernalStack.homeKey(p) : null;
         check(!toHome || homeKey != null, "You have no Home Bernal to boost to (2B3e).");
         if (toHome) for (BoostItem it : items) check(it.handIdx >= 0 && it.handIdx < p.hand.size() && !"bernal".equals(cards().deckOf(p.hand.get(it.handIdx))),
@@ -552,6 +563,11 @@ public final class Operations {
         // Lofstrom Loop (Home) / GEO Elevator (Home, in GEO) boost to the Home Bernal without doubling (2B4f, 2B4i).
         boolean noDouble = BernalAbilities.has(g, p, "homeBoost") || BernalAbilities.has(g, p, "geoBoost") || Elevators.geoBoostPermitted(g, p, "permission".equals(use));
         int cost = boostCost(g, items) * (toHome && !noDouble ? BernalStack.HOME_BOOST_FACTOR : 1) * boostFactor(g, p);
+        if (toHome && !noDouble && Colonists.has(g, p, "contractHomeBoost")) { // Transplaneteers (M4): contracts go to the Home Bernal without doubling
+            List<BoostItem> contracts = new ArrayList<>(), others = new ArrayList<>();
+            for (BoostItem it : items) (Contracts.isContract(p.hand.get(it.handIdx)) ? contracts : others).add(it);
+            cost = (others.isEmpty() ? 0 : boostCost(g, others) * BernalStack.HOME_BOOST_FACTOR + 0) * boostFactor(g, p) + (contracts.isEmpty() ? 0 : boostCost(g, contracts)) * boostFactor(g, p);
+        }
         check(p.aquas >= cost, "Boosting costs " + cost + " Aquas; you have " + p.aquas + ".");
         p.aquas -= cost;
         List<String> names = new ArrayList<>();
@@ -578,6 +594,42 @@ public final class Operations {
         if (bs != null) StateOps.syncFuelDry(p, fig);
         if (toHome) StateOps.syncFuelDry(p, homeKey);
         Dice.log(g, p.name + " boosts " + String.join(", ", names) + (toHome ? " to the Home Bernal" : " to LEO") + " for " + cost + " Aquas" + (toHome ? " (double cost, 2B3e)" : "") + ".");
+        for (Player o : g.players) {
+            if (StateOps.privilegeActive(g, o, "launchFees")) {
+                o.aquas += 1;
+                Dice.log(g, o.name + " collects 1 Aqua in Launch Fees.", o.idx, null);
+            }
+        }
+        done(g, "boost");
+    }
+
+    /** Offworld Replicators (M4): boost white-side patents straight to an Anchored BEO Bernal (anchored away from the Home Orbits) for 2 Aquas per Mass. */
+    private static void boostBeo(GameState g, Player p, List<BoostItem> items, String key) {
+        check(Colonists.has(g, p, "boostBeoBernal"), "Only Offworld Replicators boost to a BEO Bernal.");
+        Stack dest = BernalStack.isKey(key) ? p.stacks.get(key) : null;
+        check(dest != null && BernalStack.isAnchored(dest) && !BernalStack.isHomeOrbit(dest.node), "Pick one of your Anchored Bernals away from the Home Orbits.");
+        int mass = 0;
+        for (BoostItem it : items) {
+            check(it.handIdx >= 0 && it.handIdx < p.hand.size(), "No such Hand card.");
+            String id = p.hand.get(it.handIdx);
+            check(!entersViaEt(id) && !Contracts.isContract(id) && !"bernal".equals(cards().deckOf(id)), cards().def(id).front().name + " cannot be boosted to a BEO Bernal: Offworld Replicators boost white-side patents.");
+        }
+        mass = boostCost(g, items);
+        int cost = 2 * mass * boostFactor(g, p);
+        check(p.aquas >= cost, "Boosting costs " + cost + " Aquas; you have " + p.aquas + ".");
+        p.aquas -= cost;
+        List<BoostItem> sorted = new ArrayList<>(items);
+        sorted.sort((a, b) -> b.handIdx - a.handIdx);
+        List<String> names = new ArrayList<>();
+        for (BoostItem it : sorted) {
+            String id = p.hand.remove(it.handIdx);
+            CardInst inst = CardInst.patent(id, "w", newUid(g));
+            if ("radiator".equals(cards().deckOf(id))) inst.orient = "light".equals(it.orient) ? "light" : "heavy";
+            dest.cards.add(inst);
+            names.add(cards().def(id).front().name);
+        }
+        StateOps.syncFuelDry(p, key);
+        Dice.log(g, p.name + " boosts " + String.join(", ", names) + " to the BEO Bernal on " + map().name(dest.node) + " for " + cost + " Aquas, 2 per Mass (Offworld Replicators).");
         for (Player o : g.players) {
             if (StateOps.privilegeActive(g, o, "launchFees")) {
                 o.aquas += 1;
@@ -1091,6 +1143,8 @@ public final class Operations {
     public static final class MineRevivalOpt {
         public String key;
         public String node;
+        /** Zombie Wanderers (M4): the uid of the promoted Colonist that is decommissioned to do it; null for a Termite Nest. */
+        public Integer zombie;
     }
 
     /** Busted Sites of Size 2+ where one of the player's stacks holds an Operational Termite Nest. */
@@ -1115,6 +1169,16 @@ public final class Operations {
                     break;
                 }
             }
+            if (StateOps.hasModule(g, "m4")) { // Zombie Wanderers (M4): a promoted one Colocated, decommissioned for the same effect
+                for (Colonists.Held h : Colonists.inPlay(p)) {
+                    if (!h.key().equals(key) || !Colonists.hasKey(h.card(), "zombieClaim")) continue;
+                    MineRevivalOpt o = new MineRevivalOpt();
+                    o.key = key;
+                    o.node = node;
+                    o.zombie = h.card().uid;
+                    out.add(o);
+                }
+            }
         }
         return out;
     }
@@ -1127,7 +1191,7 @@ public final class Operations {
         requireOp(g);
         Player p = me(g);
         List<MineRevivalOpt> opts = mineRevivalOptions(g);
-        check(optIndex >= 0 && optIndex < opts.size(), "Mine Revival needs an Operational Termite Nest on a Busted Site of Size 2+.");
+        check(optIndex >= 0 && optIndex < opts.size(), "Mine Revival needs an Operational Termite Nest (or a promoted Zombie Wanderers) on a Busted Site of Size 2+.");
         MineRevivalOpt o = opts.get(optIndex);
         List<String> disks = new ArrayList<>(vacate == null ? List.of() : vacate);
         boolean diskFree = StateOps.counts(g, p.idx).claims() < 9 || disks.stream().anyMatch(v -> {
@@ -1137,8 +1201,13 @@ public final class Operations {
         check(diskFree, "No Claim disk left: take one from an unindustrialized Claim of yours (I6.4).");
         done(g, "mineRevival");
         StateOps.site(g, o.node).busted = false;
-        Dice.log(g, p.name + "'s Termite Nest revives the busted mine on " + map().name(o.node) + " (MINE REVIVAL).", null, "good");
+        if (o.zombie != null) {
+            Dice.log(g, p.name + "'s Zombie Wanderers are decommissioned to revive the busted mine on " + map().name(o.node) + ".", null, "good");
+            Colonists.Held z = Colonists.find(p, o.zombie);
+            if (z != null) Actions.decommission(g, p.idx, z.key(), z.idx(), Actions.Decom.of(false, false, "zombie wanderers"));
+        } else Dice.log(g, p.name + "'s Termite Nest revives the busted mine on " + map().name(o.node) + " (MINE REVIVAL).", null, "good");
         settleProspect(g, p, o.node, true, disks);
+        if (o.zombie != null) StateOps.cleanupStacks(g, p);
     }
 
     /* I7 Industrialize */

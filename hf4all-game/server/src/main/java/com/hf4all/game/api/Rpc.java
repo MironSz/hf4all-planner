@@ -237,7 +237,7 @@ public final class Rpc {
 
         /* ---------------- Module 0: politics (O) ---------------- */
         cmd("politics.resolveTally", (g, a) -> { Politics.resolveTally(g, a.str(0)); return null; });
-        cmd("ops.fundraise", (g, a) -> { Politics.fundraise(g, a.str(0), a.str(1), a.str(2)); return null; });
+        cmd("ops.fundraise", (g, a) -> { Politics.fundraise(g, a.str(0), a.str(1), a.str(2), a.str(3), a.bool(4), a.str(5), a.str(6)); return null; });
         cmd("politics.resolveRepresentation", (g, a) -> { Politics.resolveRepresentation(g, a.bool(0), a.str(1)); return null; });
         cmd("politics.resolveMartial", (g, a) -> { Politics.resolveMartial(g, a.str(0)); return null; });
         cmd("politics.resolveInsurance", (g, a) -> { Politics.resolveInsurance(g, a.bool(0)); return null; });
@@ -266,6 +266,13 @@ public final class Rpc {
         // "When Fulfilling" decisions: delegates (an Ideology id, or null for none) and the Drug Smuggling Colony choice (true = discard the Aquas).
         cmd("contracts.resolveDelegates", (g, a) -> { Contracts.resolveDelegates(g, a.str(0)); return null; });
         cmd("contracts.resolveColonyTax", (g, a) -> { Contracts.resolveColonyTax(g, a.bool(0)); return null; });
+        /* ---------------- Module 4: spaceborns (4C) ---------------- */
+        cmd("politics.discardPartner", (g, a) -> { Politics.discardPartner(g, a.str(0)); return null; });
+        query("contracts.partnerOptions", (g, a) -> Contracts.partnerOptions(g, a.integer(0, g.current)));
+        query("contracts.portfolio", (g, a) -> Contracts.portfolio(g, g.players.get(a.integer(0, g.current))));
+        cmd("colonists.resolveQueue", (g, a) -> { Colonists.resolveQueue(g, a.str(0)); return null; });
+        cmd("colonists.resolveFreeze", (g, a) -> { Colonists.resolveFreeze(g, a.bool(0)); return null; });
+        cmd("colonists.resolveRobots", (g, a) -> { Colonists.resolveRobots(g, a.str(0)); return null; });
         // Abilities: Transport (from, to stack keys, card indices, FTs, isotope FTs, the Space the cargo goes to) and the free Air-eater refuel (option, target stack, FINAO).
         cmd("actions.roadTransfer", (g, a) -> { Actions.transfer(g, a.str(0), a.str(1), a.intList(2), a.integer(3, 0), a.integer(4, 0), "road:" + a.str(5), null); return null; });
         cmd("actions.airEaterFree", (g, a) -> { Operations.airEaterFree(g, a.integer(0, -1), a.str(1), a.bool(2)); return null; });

@@ -115,6 +115,7 @@ public final class Events {
             if (deck != null && !deck.isEmpty()) deck.add(deck.remove(0));
         }
         if (g.colonists != null && !g.colonists.isEmpty()) g.colonists.add(g.colonists.remove(0)); // Module 2: the Colonist queue too
+        if (g.spaceborn != null && !g.spaceborn.isEmpty()) g.spaceborn.add(g.spaceborn.remove(0)); // Module 4 (4A6b): both Colonist queues
         Contracts.inspiration(g); // Module 4: the contract decks too (4A6b)
     }
 

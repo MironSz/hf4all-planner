@@ -266,12 +266,14 @@ public final class Movement {
         // J5d: modifiers count only for the thruster and the supports it needs (recursively),
         // not for supports needed only by a reactor or a radiator. A GW/TW thruster ignores them all (1C-a).
         java.util.Set<Integer> modded = gw ? java.util.Set.of(idx) : modifierMembers(an, idx, cs.slots);
-        boolean solar = false;
+        int solarCards = 0;
         for (int j : chain) {
             if (!modded.contains(j)) continue;
             CardStats c = an.st.get(j);
-            if (c.isSolar() || (c.mod != null && Boolean.TRUE.equals(c.mod.solar))) { solar = true; break; }
+            if (c.isSolar() || (c.mod != null && Boolean.TRUE.equals(c.mod.solar))) solarCards++;
         }
+        if (solarCards > 0 && Colonists.has(g, p, "ignoreSolar1")) solarCards--; // Sunburn League (M4): ignore the Solar-Power icon on 1 Colocated card
+        boolean solar = solarCards > 0;
         // The solar modifier comes from the game's zones: none in the Neptune zone, where only a
         // Powersat push powers solar cards (N4a); Uranus' -5 is an ordinary modifier here.
         int solarMod = 0;
@@ -402,6 +404,10 @@ public final class Movement {
         if (s.abInt("factoryThrust") > 0 && here.isSite() && site != null && site.factory) {
             res.parts.add(new Part(s.name + ": the move starts on a Factory", s.abInt("factoryThrust")));
             net += s.abInt("factoryThrust");
+        }
+        if (Futures.has(g, p, "freighterThrust1")) { // Warden Starshot (M4): Freighters and Mobile Factories get +1 thrust
+            res.parts.add(new Part("Warden Starshot Future", 1));
+            net += 1;
         }
         if (s.abInt("beltStartThrust") > 0 && here.t.equals("radhaz")) {
             res.parts.add(new Part(s.name + ": the move starts on a radiation belt", s.abInt("beltStartThrust")));
@@ -898,7 +904,10 @@ public final class Movement {
             // 1B6b: a Mobile Factory is its own Factory on a Claim that has none.
             boolean self = fr && MobileFactory.selfAssist(g, p, X.id) && (X.size <= 5 || (B.land > 0 && X.atmo));
             String frBasis = fr ? freighterPowered(m, X.size, frCard) : null;
-            if (fr ? frBasis != null : MoveRules.poweredLanding(m.net, X.size)) {
+            boolean landEq = X.size > 0 && m.net == X.size && Colonists.has(g, p, "landEqual"); // Bubbleopolis / Wisp (M4): Size = net thrust is enough
+            if (landEq && frBasis == null && !MoveRules.poweredLanding(m.net, X.size)) {
+                o.flags.add("Powered liftoff (thrust " + m.net + " = size " + X.size + ", Colonist ability)");
+            } else if (fr ? frBasis != null : MoveRules.poweredLanding(m.net, X.size)) {
                 o.flags.add(fr ? (isMobile(m) ? "Mobile Factory liftoff (" : "Freighter liftoff (") + frBasis + ")" : "Powered liftoff (thrust " + m.net + " > size " + X.size + ")");
             } else if ((site != null && site.factory) || self) {
                 if (B.land > 0 && !BernalAbilities.has(g, p, "landerNormal") && !Contracts.landerNormalAt(g, p, X.id)) { // Lofstrom / GEO Lab (2B4f, 2B4i), Tsiolkovsky Elevator Lab (4B2f): lander burns are normal Burn Spaces for factory-assisted liftoffs
@@ -965,7 +974,9 @@ public final class Movement {
             // itself (Europa and Io have bent routes from their radiation belts, and no atmosphere).
             boolean aero = MoveRules.aerobrakeLanding(route.oneWay, route.viaDeco, "aero".equals(X.haz), B.size, true);
             String frBasis = fr ? freighterPowered(m, B.size, frCard) : null;
-            if (fr ? frBasis != null : MoveRules.poweredLanding(m.net, B.size)) o.flags.add(fr ? (isMobile(m) ? "Mobile Factory landing (" : "Freighter landing (") + frBasis + ")" : "Powered landing");
+            boolean landEq = B.size > 0 && m.net == B.size && Colonists.has(g, p, "landEqual"); // Bubbleopolis / Wisp (M4)
+            if (landEq && frBasis == null && !MoveRules.poweredLanding(m.net, B.size)) o.flags.add("Powered landing (thrust " + m.net + " = size " + B.size + ", Colonist ability)");
+            else if (fr ? frBasis != null : MoveRules.poweredLanding(m.net, B.size)) o.flags.add(fr ? (isMobile(m) ? "Mobile Factory landing (" : "Freighter landing (") + frBasis + ")" : "Powered landing");
             else if (aero) { o.aerobrake = true; o.flags.add("Aerobrake landing"); }
             else if (site != null && site.factory && (X.land == 0 || BernalAbilities.has(g, p, "landerNormal")) && alive) {
                 o.factoryLanding = true;
@@ -1134,7 +1145,7 @@ public final class Movement {
 
     private static String factoryUseFlag(GameState g, MoveOption o) {
         if (o.factoryOwner == null) return "";
-        if (Politics.treaty(g, g.current)) return " at " + g.players.get(o.factoryOwner).name + "'s Factory (Freedom To Roam Treaty)";
+        if (Politics.treatyAt(g, g.current, o.to, g.move == null ? null : g.move.node)) return " at " + g.players.get(o.factoryOwner).name + "'s Factory (Freedom To Roam Treaty)";
         return " at " + g.players.get(o.factoryOwner).name + "'s Factory: needs permission" + (o.hijack.ok ? " or a Factory Hijack" : "");
     }
 
@@ -1191,7 +1202,7 @@ public final class Movement {
         check(opt != null, "That Space is not connected to your position.");
         check(opt.legal, "Illegal move: " + opt.reason + ".");
         Player owner = opt.factoryOwner != null ? g.players.get(opt.factoryOwner) : null;
-        boolean treaty = owner != null && Politics.treaty(g, p.idx); // Freedom To Roam Treaty (O5f): no permission needed
+        boolean treaty = owner != null && Politics.treatyAt(g, p.idx, opt.to, g.move.node); // Freedom To Roam Treaty (O5f), or a Singularity Colocated: no permission needed
         if (treaty) choices.hijack = false;
         if (owner != null && !treaty) {
             check(choices.permission || choices.hijack, "Factory-assist at " + owner.name + "'s Factory needs their permission (N5) or a Factory Hijack (Felony).");

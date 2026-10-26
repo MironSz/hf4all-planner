@@ -170,7 +170,7 @@
 
   /** Module 2 (2C1): the profession badge of a Colonist card - M / P / I / E, a cogwheel for a Robot, a star when promoted; '' for any other card. */
   UI.colonistBadge = function (inst) {
-    if (!inst || inst.crew || HF.cards.deckOf(inst.id) !== 'colonist') return '';
+    if (!inst || inst.crew || !HF.cards.isColonistDeck(HF.cards.deckOf(inst.id))) return '';
     const s = HF.cards.stats(inst);
     const L = { miner: 'M', prospector: 'P', industrialist: 'I', engineer: 'E' }[s.profession] || '?';
     const tip = { miner: 'Miner: one extra refuel per Colocated miner in a site refuel (2C1a)', prospector: 'Prospector: one prospect or promotion per Turn as a free action (2C1b)',

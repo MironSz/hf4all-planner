@@ -90,7 +90,7 @@
         '<span data-tip="Hand cards (academia limit: auctions need fewer than 4' + (G.contracts ? '; contracts do not count' : '') + ')">🂠 ' + patentHand(p) + '</span>' +
         (G.config.futures ? P.starsHtml(G, p) : '') +
         (G.assembly ? '<span data-tip="' + esc(P.cubeTip(G, p)) + '">' + UI.smallCube(S.color(p), 14) + ' ' + (((HF.politics.view() || {}).cubesInUse || [])[p.idx] || 0) + ' / 7</span>' : '') +
-        (S.hasModule(G, 'm2') ? '<span data-tip="Colonists in play / allowed by your Anchored Bernals (1 each, 2 when promoted); exomigration brings the next Human by itself">👥 ' + S.colonistInfo(G, p).count + ' / ' + S.colonistInfo(G, p).limit + '</span>' : '') +
+        (S.hasModule(G, 'm2') ? '<span data-tip="Colonists in play / allowed by your Anchored Bernals (1 each, 2 when promoted); exomigration brings the next Human by itself">👥 ' + S.colonistInfo(G, p).count + ' / ' + S.colonistInfo(G, p).limit + '</span>' + UI.colonists.pill(G, p) : '') +
         '<span data-tip="Current victory points">★ ' + sc.total + ' VP</span></div></section>';
       h += P.warLine(G, p);
       h += UI.assembly.lawLine(G);
@@ -251,6 +251,10 @@
         if ((cv.transport || []).length) add('transport', '🚚 Transport', 'A fulfilled contract: move cargo between two of your stacks joined by a buggy road or a Dirtside and its Bernal (one destination a Turn).', { ok: true });
         if (cv.airEater) add('air-eater', '🌪 Air-eater', 'The Refueling Trawler: an Air-eater refuel as a free action, once a Turn.', cv.airEater);
       }
+      if (S.hasModule(G, 'm4')) { // Module 4: promoted spaceborn Colonists with free actions
+        if (HF.colonists.has(p, 'M4B264')) add('home-leo-transfer', '🧠 Shipbrain transfer', 'A promoted Shipbrain: cargo transfer between your Home Bernal and LEO, as a free action.', { ok: !!S.homeKey(p), why: 'You have no anchored Home Bernal.' });
+        if (S.hasModule(G, 'm1') && HF.colonists.has(p, 'M4B261')) add('elevator-build', '🗼 Space Elevator (Space Jockeys)', 'A promoted Space Jockeys: constructing a Space Elevator (the Epic Hazard) is a free action.', { ok: HF.ops.epicOptions().length > 0, why: 'You have no cube at the end of a Space Elevator opposite an industrialized one (1B9).' });
+      }
       // Module 2 (2B6, 2A7c): unanchoring, and constructing a Bernal at the Home Bernal for 10 Aquas.
       for (const bk of S.BERNALS) {
         if (free['unanchor:' + bk]) add('unanchor', '⚓ Unanchor: ' + S.STACK_NAME[bk], 'Take the dome off so this Bernal can move to a new anchorage (needs its supports again); optional free dirt Fuel. A Home Bernal loses the Bank and all Home benefits.', free['unanchor:' + bk], ' data-key="' + bk + '"');
@@ -339,7 +343,7 @@
         ? 'Solitaire: no auctions - researching takes the top card and its bonus supports for 1 Aqua per card, as your Operation for the turn.'
         : 'Auctioning it is your Operation for the turn.') + '</p>' +
         // Module 2: the Colonists are no patent deck - a shuffled queue, not auctioned.
-        (G.colonists ? '<p class="hint colonist-queue" data-tip="The Colonists are not auctioned: they come from this shuffled queue. Inspiration moves its top card to the bottom.">Colonist queue: <b>' + G.colonists.length + '</b> card' + (G.colonists.length === 1 ? '' : 's') + '</p>' : '') + '<div class="card-grid">';
+        (G.spaceborn ? UI.colonists.queueLine(G) : G.colonists ? '<p class="hint colonist-queue" data-tip="The Colonists are not auctioned: they come from this shuffled queue. Inspiration moves its top card to the bottom.">Colonist queue: <b>' + G.colonists.length + '</b> card' + (G.colonists.length === 1 ? '' : 's') + '</p>' : '') + '<div class="card-grid">';
       for (const d of HF.cards.decksIn(G)) {
         const deck = G.decks[d];
         const info = HF.cards.DECK_INFO[d];

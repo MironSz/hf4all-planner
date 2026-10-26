@@ -44,6 +44,8 @@ public final class CardStats {
     public String ideology;
     // Crew only
     public Boolean human;
+    /** Module 4 (4C1): a spaceborn Human (the spaceborn icon). */
+    public Boolean spaceborn;
     public String faction;
     public String clout;
     public String engine;

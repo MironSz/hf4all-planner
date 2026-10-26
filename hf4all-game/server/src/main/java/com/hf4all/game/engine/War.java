@@ -38,6 +38,7 @@ public final class War {
             Dice.log(g, p.name + " also claims a Casus Belli and becomes an Independent.", p.idx, "event");
         } else return;
         g.war.independents.add(p.idx);
+        Contracts.dissolveEnemyPartners(g); // Module 4 (4B7a)
         unanchorHome(g, p);
     }
 

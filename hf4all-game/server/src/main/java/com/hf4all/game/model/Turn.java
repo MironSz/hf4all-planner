@@ -48,6 +48,8 @@ public final class Turn {
     public Boolean transport;
     /** Module 4: the free Air-eater refuel of the Refueling Trawler was used this Turn; null until then. */
     public Boolean airEater;
+    /** Module 4 (4C2a): the players who owned a BEO Colony when this Turn began (they may exomigrate from the spaceborn queue); null outside Module 4. */
+    public List<Integer> beo;
     public boolean mooncable;
     public boolean crewDirt;
     public boolean felony;

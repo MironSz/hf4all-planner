@@ -57,6 +57,13 @@ public final class GameState {
     public List<String> colonists;
     /** Module 2 (2A6b): true once the Colonist queue ran out and the Robots were emancipated: they are Humans for all purposes and never enter a Hand. Null until then (always in a core game). */
     public Boolean emancipated;
+    /**
+     * Module 4 (4A5g, 4C1-4C2): the Robot / spaceborn Colonist queue - the M4 spaceborns and Robots plus every Module 2 Robot; {@link #colonists} then holds the
+     * earthborn Humans only. Null unless Modules 2 and 4 are both in play.
+     */
+    public List<String> spaceborn;
+    /** Module 4 (4C2e): Rank & File happened - the Spacer Union is dissolved, so a player may hold Colonists of both queues. Null until then. */
+    public Boolean unionDissolved;
     /** Module 2 (2B4c): the 1st Player before the Climate Control Bernal overrode it (restored when it stops); null otherwise. */
     public Integer firstBase;
     /** Quick Start (Appendix V1): the phase in progress, "draft" or "bonus" ({@code QuickStart}); null otherwise and after it. */

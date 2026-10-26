@@ -85,11 +85,14 @@
     /** The fulfilled contracts (enterprises) of a player as a splay of thumbnails. */
     enterprises(G, p) {
       const list = p.enterprises || [];
-      if (!list.length) return '<span class="muted small">no fulfilled contracts</span>';
+      const port = (info(p.idx) || {}).portfolio || [...new Set(list.flatMap(e => HF.cards.sideStats(e.id, e.side).icons || []))];
+      if (!list.length && !port.length) return '<span class="muted small">no fulfilled contracts</span>';
       const df = (V() || {}).deferred || {};
       const abil = list.map(e => { const s = HF.cards.sideStats(e.id, e.side); return s.ability ? '<div class="ct-abil' + (df[e.id + e.side] ? ' off' : '') + '" data-tip="' + esc(df[e.id + e.side] ? 'Not in force yet: ' + df[e.id + e.side] : 'In force') + '">' + (df[e.id + e.side] ? '⏳' : '✔') + ' <b>' + esc(s.name) + '</b>: ' + esc(s.ability) + '</div>' : ''; }).join('');
-      return '<div class="ct-splay">' + list.map(e => UI.cardThumb({ id: e.id, side: e.side }, { cls: 'ct-ent' })).join('') + '</div>' + abil +
-        '<div class="small muted">' + list.reduce((n, e) => n + HF.cards.sideStats(e.id, e.side).vp, 0) + ' VP · ' + [...new Set(list.flatMap(e => HF.cards.sideStats(e.id, e.side).icons || []))].map(i => Ct.shape(i, 14)).join(' ') + '</div>';
+      const cubes = e => (e.partners || []).map(pi => UI.smallCube(S.color(G.players[pi]), 16)).join('');
+      return '<div class="ct-splay">' + list.map(e => '<span class="ct-ent-wrap">' + UI.cardThumb({ id: e.id, side: e.side }, { cls: 'ct-ent' }) +
+        ((e.partners || []).length ? '<span class="ct-partners" data-tip="Partner delegates: ' + esc(e.partners.map(pi => G.players[pi].name).join(', ')) + ' (4B8a)">' + cubes(e) + '</span>' : '') + '</span>').join('') + '</div>' + abil +
+        '<div class="small muted">' + list.reduce((n, e) => n + HF.cards.sideStats(e.id, e.side).vp, 0) + ' VP · ' + '<span data-tip="Portfolio (4B8d): the cybernetics of your enterprises and of the partner enterprises you have a delegate on - needed to implant augmentations">portfolio</span> ' + port.map(i => Ct.shape(i, 14)).join(' ') + '</div>';
     },
 
     /* ------------------------------------------------------------------------------------------------ the Sunspot Cycle with timepieces */

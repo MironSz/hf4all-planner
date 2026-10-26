@@ -179,7 +179,7 @@ public final class Promotion {
         Opt o = opts.get(optIndex);
         if (o.owner != null) {
             Player owner = g.players.get(o.owner);
-            if (Politics.treaty(g, p.idx)) Dice.log(g, p.name + " promotes at " + owner.name + "'s Colony on " + map().name(o.node) + " (Freedom To Roam Treaty).");
+            if (Politics.treatyAt(g, p.idx, o.node)) Dice.log(g, p.name + " promotes at " + owner.name + "'s Colony on " + map().name(o.node) + " (Freedom To Roam Treaty).");
             else {
                 check("permission".equals(use), "Promoting at " + owner.name + "'s Colony needs their permission (N6).");
                 Dice.log(g, owner.name + " permits " + p.name + " to use their Colony on " + map().name(o.node) + " for promotion (N6).");

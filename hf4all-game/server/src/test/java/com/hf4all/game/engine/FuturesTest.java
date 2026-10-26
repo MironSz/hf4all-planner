@@ -150,7 +150,7 @@ class FuturesTest {
         CardDb db = GameData.get().cards;
         Pattern vp = Pattern.compile("(\\d+) ?VP");
         int seen = 0;
-        for (String deck : List.of("gw", "freighter", "colonist")) {
+        for (String deck : List.of("gw", "freighter", "colonist", "spaceborn", "m4robot")) {
             for (CardDb.CardDef c : db.deck(deck)) {
                 CardDb.CardSide p = c.b != null && c.w == null ? c.p : c.p;
                 if (p == null || p.future == null) continue;
@@ -169,8 +169,8 @@ class FuturesTest {
                 assertEquals(p.future.contains("Casus belli"), d.casus(), c.id + " casus belli: " + p.future);
             }
         }
-        assertEquals(32, seen, "32 Future texts on the cards");
-        assertEquals(32, Futures.BY_CARD.size());
+        assertEquals(48, seen, "32 Future texts on the Module 1 / 2 cards and 16 on the Module 4 Colonists");
+        assertEquals(48, Futures.BY_CARD.size());
     }
 
     /* ---------------------------------------------------------------------------------------------- general conditions */

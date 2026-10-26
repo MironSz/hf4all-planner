@@ -71,7 +71,10 @@
     isModuleDeck(deck) { return Object.values(MODULE_DECKS).some(l => l.includes(deck)); },
 
     /** Freighter and GW/TW cards enter the map only via ET production, never by Boost (1A2a). */
-    entersViaEt(id) { return DECK_OF[id] === 'gw' || DECK_OF[id] === 'freighter' || DECK_OF[id] === 'colonist'; }, // a Robot Colonist too (2C2)
+    entersViaEt(id) { return DECK_OF[id] === 'gw' || DECK_OF[id] === 'freighter' || HF.cards.isColonistDeck(DECK_OF[id]); }, // a Robot Colonist too (2C2)
+
+    /** The Colonist decks: the Module 2 Colonists and the Module 4 spaceborns and Robots (4A5g). */
+    isColonistDeck(deck) { return deck === 'colonist' || deck === 'spaceborn' || deck === 'm4robot'; },
 
     /** Module 4: is this card a contract (ordinary or Exodus)? Its sides are f (blue / light purple) and r (gold). */
     isContract(id) { return DECK_OF[id] === 'contract' || DECK_OF[id] === 'exodus'; },

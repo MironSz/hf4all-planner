@@ -190,6 +190,34 @@ public final class Pending {
         return p;
     }
 
+    /** Module 4 (4C2b): player {@code pi} may exomigrate from the earthborn or the spaceborn queue ({@code stacks} = the two options "earth" / "space"). */
+    public static Pending colonistQueue(int pi) {
+        Pending p = new Pending();
+        p.type = "colonistQueue";
+        p.queue = new java.util.ArrayList<>(List.of(pi));
+        p.stacks = new java.util.ArrayList<>(List.of("earth", "space"));
+        return p;
+    }
+
+    /** Module 4 (Deep Freeze): before exomigrating from {@code queue} player {@code pi} may discard its top card {@code card} (to the bottom of that queue). */
+    public static Pending colonistFreeze(int pi, String queue, String card) {
+        Pending p = new Pending();
+        p.type = "colonistFreeze";
+        p.queue = new java.util.ArrayList<>(List.of(pi));
+        p.stacks = new java.util.ArrayList<>(List.of(queue));
+        p.cards = new java.util.ArrayList<>(List.of(card));
+        return p;
+    }
+
+    /** Module 4 (4A6i): player {@code pi} drew several Robots in one exomigration ({@code cards}) and keeps one in the Hand; the others return to the spaceborn queue. */
+    public static Pending colonistRobots(int pi, List<String> robots) {
+        Pending p = new Pending();
+        p.type = "colonistRobots";
+        p.queue = new java.util.ArrayList<>(List.of(pi));
+        p.cards = new java.util.ArrayList<>(robots);
+        return p;
+    }
+
     public static Pending budgetCuts(List<Integer> queue) {
         Pending p = new Pending();
         p.type = "budgetCuts";

@@ -157,7 +157,7 @@ public final class Elevators {
      * (one of {@link #options}: {@code "factory:<site>"}, {@code "freighter"} or {@code "mf:<id>"}). FINAO avoids the roll.
      */
     public static void epicHazard(GameState g, String elevatorId, String unitKey, boolean finao) {
-        boolean free = unitKey != null && unitKey.startsWith("iceworms:"); // Iceworms (2C4): a free action
+        boolean free = unitKey != null && unitKey.startsWith("iceworms:") || Colonists.has(g, me(g), "elevatorFree"); // Iceworms (2C4) / Space Jockeys (M4): a free action
         if (free) Actions.requireFree(g); else Operations.requireOp(g);
         check(StateOps.hasModule(g, "m1"), "Epic Hazard is a Module 1 Operation (1A6).");
         Player p = me(g);
@@ -170,13 +170,13 @@ public final class Elevators {
         for (Unit u : opt.units) if (u.key.equals(unitKey)) unit = u;
         check(unit != null, "That cube cannot build the " + e.name() + " Space Elevator: it must stand at one end while the other end is industrialized (1B9).");
         if (finao) War.requireNoFinao(g);
-        if (finao) check(p.aquas >= Actions.finaoCost(g, p), "FINAO costs " + Actions.finaoCost(g, p) + " Aquas.");
+        if (finao) check(p.aquas >= Actions.epicFinaoCost(g, p), "FINAO costs " + Actions.epicFinaoCost(g, p) + " Aquas.");
         if (!free) Operations.done(g, "epicHazard");
         String where = map().name(e.a()) + " - " + map().name(e.b());
         Dice.log(g, p.name + " attempts the Epic Hazard to build the " + e.name() + " Space Elevator (" + where + ") with a " + unit.label.toLowerCase(java.util.Locale.ROOT) + " at " + map().name(unit.node) + " (1A6).");
         boolean failed = false;
         if (finao) {
-            int cost = Actions.finaoCost(g, p);
+            int cost = Actions.epicFinaoCost(g, p);
             p.aquas -= cost;
             Dice.log(g, p.name + " pays " + cost + " Aquas for FINAO (Epic Hazard).", p.idx, null);
         } else {

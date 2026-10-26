@@ -95,10 +95,10 @@ public final class Politics {
         return n;
     }
 
-    /** All delegates of a player in the assembly. */
+    /** All delegates of a player: in the assembly, and (Module 4) the partner delegates on enterprises, which count as delegates (4B8b). */
     public static int delegates(GameState g, int pi) {
         if (g.assembly == null) return 0;
-        int n = 0;
+        int n = Contracts.partnerDelegates(g, pi);
         for (int[] d : g.assembly.delegates.values()) n += d[pi];
         return n;
     }
@@ -185,6 +185,14 @@ public final class Politics {
     /** Freedom To Roam Treaty (O5f) in force for the player: an opponent's Factory or Bernal counts as their own for permissions. */
     public static boolean treaty(GameState g, int pi) { return lawInForce(g, pi, "individuality"); }
 
+    /** Freedom To Roam at the Spaces: the Law in force, or a promoted Singularity (M4) of the player Colocated with one of them (any player's Site / Bernal). */
+    public static boolean treatyAt(GameState g, int pi, String... nodes) {
+        if (treaty(g, pi)) return true;
+        Player p = g.players.get(pi);
+        for (String n : nodes) if (n != null && Colonists.treatyHere(g, p, n)) return true;
+        return false;
+    }
+
     /** Why the player cannot lobby now (O4), or null. A reason that depends on the Ideology is checked by {@link #lobbyBlock}. */
     public static String lobbyBlockAny(GameState g, int pi) {
         if (g.assembly == null) return "Module 0 (Politics) is not in play.";
@@ -239,7 +247,10 @@ public final class Politics {
 
     /** Votes of an Ideology: its delegates, plus its legacy disks in the final vote. */
     public static int votes(GameState g, String ideology, boolean withLegacy) {
-        return count(g, ideology) + (withLegacy ? asm(g).legacy.get(ideology) : 0);
+        int n = 0;
+        int[] d = asm(g).delegates.get(ideology);
+        for (int pi = 0; pi < d.length; pi++) n += d[pi] * (Futures.has(g, g.players.get(pi), "delegatesDouble") ? 2 : 1); // TW Commander (M4): your delegates count as 2 votes
+        return n + (withLegacy ? asm(g).legacy.get(ideology) : 0);
     }
 
     /**
@@ -316,7 +327,7 @@ public final class Politics {
      * pending already goes back to the front of the queue, so nothing is overwritten.
      */
     public static void setPendingFirst(GameState g, Pending pd) {
-        if (g.assembly != null && g.pending != null && (g.pending.type.startsWith("politics") || g.pending.type.equals("contractLate") || g.pending.type.equals("contractInsure"))) {
+        if (g.assembly != null && g.pending != null && (g.pending.type.startsWith("politics") || g.pending.type.equals("contractLate") || g.pending.type.equals("contractInsure") || g.pending.type.startsWith("colonist"))) {
             if (g.assembly.queue == null) g.assembly.queue = new ArrayList<>();
             g.assembly.queue.add(0, g.pending);
         }
@@ -392,13 +403,35 @@ public final class Politics {
      * {@code elect}, optionally move one delegate from {@code moveFrom} to the adjacent {@code moveTo} (it may be the one just elected); then one vote
      * tally, then Martial Law if in force. Nulls skip the optional steps.
      */
-    public static void fundraise(GameState g, String elect, String moveFrom, String moveTo) {
+    public static void fundraise(GameState g, String elect, String moveFrom, String moveTo) { fundraise(g, elect, moveFrom, moveTo, null, false, null, null); }
+
+    /**
+     * Fundraise with the Module 4 additions: {@code partner} ("owner:index" of an opponent's enterprise) puts the delegate onto that enterprise instead of into
+     * the assembly (4B8a), with the owner's negotiated permission ({@code permission} - the mover claims it, as for the other permissions, 4B8b); The Presence
+     * (a promoted Colonist) adds a second move ({@code moveFrom2} / {@code moveTo2}).
+     */
+    public static void fundraise(GameState g, String elect, String moveFrom, String moveTo, String partner, boolean permission, String moveFrom2, String moveTo2) {
         Operations.requireOp(g);
         War.requireNoEarth(g, "Fundraise");
         check(g.assembly != null, "Fundraise belongs to Module 0 (Politics); there Income is replaced by it.");
         Player p = g.players.get(g.current);
         if (elect != null && elect.isBlank()) elect = null;
         if (moveFrom != null && moveFrom.isBlank()) moveFrom = null;
+        if (partner != null && partner.isBlank()) partner = null;
+        if (moveFrom2 != null && moveFrom2.isBlank()) moveFrom2 = null;
+        if (partner != null) {
+            check(elect == null, "A Fundraise places its delegate either in the assembly or on an enterprise (4B8a).");
+            check(cubesFree(g, p.idx) > 0, "All 7 of your cubes are in use: discard a Factory cube or a delegate first.");
+            Contracts.checkPartner(g, p, partner, permission);
+        }
+        if (moveFrom2 != null) {
+            check(Colonists.has(g, p, "fundraiseMove2"), "Only The Presence lets a Fundraise move a second delegate.");
+            check(moveFrom != null, "Choose the first move before the second.");
+            check(moveTo2 != null && isIdeology(moveFrom2) && isIdeology(moveTo2), "Choose where the second delegate moves.");
+            check(adjacent(moveFrom2, moveTo2), "A delegate moves to an adjacent Ideology only.");
+            int have = count(g, moveFrom2, p.idx) + (moveFrom2.equals(elect) ? 1 : 0) - (moveFrom2.equals(moveFrom) ? 1 : 0) + (moveFrom2.equals(moveTo) ? 1 : 0);
+            check(have > 0, "You have no delegate in " + rules().ideology(moveFrom2).name() + " for the second move.");
+        }
         if (elect != null) {
             check(electable(g, p.idx).contains(elect), "A delegate is elected into your faction Ideology or one where you already have a delegate.");
             check(cubesFree(g, p.idx) > 0, "All 7 of your cubes are in use: discard a Factory cube or a delegate first.");
@@ -421,6 +454,11 @@ public final class Politics {
             moveDelegate(g, p.idx, moveFrom, moveTo);
             Dice.log(g, p.name + " moves a delegate from " + rules().ideology(moveFrom).name() + " to " + rules().ideology(moveTo).name() + ".", p.idx, null);
         }
+        if (moveFrom2 != null) {
+            moveDelegate(g, p.idx, moveFrom2, moveTo2);
+            Dice.log(g, p.name + " moves a second delegate from " + rules().ideology(moveFrom2).name() + " to " + rules().ideology(moveTo2).name() + " (The Presence).", p.idx, null);
+        }
+        if (partner != null) Contracts.placePartner(g, p, partner);
         g.assembly.martial = p.idx;
         tally(g);
     }
@@ -461,6 +499,7 @@ public final class Politics {
         if (cubesFree(g, pi) <= 0) {
             check(discard != null && !discard.isBlank(), "All 7 of your cubes are in use: discard a Factory cube or a delegate to make room, or decline.");
             if (discard.startsWith("delegate:")) removeDelegate(g, pi, discard.substring(9));
+            else if (discard.startsWith("partner:")) Contracts.removePartner(g, pi, discard.substring(8));
             else if (discard.startsWith("factory:")) Actions.discardFactoryCube(g, p, discard.substring(8));
             else check(false, "Discard a delegate or a Factory cube.");
             Dice.log(g, p.name + " discards a cube to make room.", pi, null);
@@ -469,6 +508,14 @@ public final class Politics {
         addDelegate(g, pi, id);
         Dice.log(g, p.name + " places a delegate into " + rules().ideology(id).name() + " (Representation).", pi, null);
         tally(g, pi, false);
+    }
+
+    /** Take a partner delegate of the current player off an enterprise (a free action; enterprise cubes are removed like any cube, I7f, 4B8). */
+    public static void discardPartner(GameState g, String ref) {
+        Actions.requireFree(g);
+        Player p = g.players.get(g.current);
+        Contracts.removePartner(g, p.idx, ref);
+        Dice.log(g, p.name + " takes a partner delegate off an enterprise.", p.idx, null);
     }
 
     private static void moveLaw(GameState g, String ideology, int pi) {
@@ -640,6 +687,7 @@ public final class Politics {
     public static List<String> discardableCubes(GameState g, int pi) {
         List<String> out = new ArrayList<>();
         for (String id : ids()) if (count(g, id, pi) > 0) out.add("delegate:" + id);
+        out.addAll(Contracts.partnerRefs(g, pi));
         var dirt = BernalStack.dirtsides(g);
         for (String site : StateOps.siteIds(g)) {
             var s = g.sites.get(site);
@@ -700,6 +748,12 @@ public final class Politics {
 
     private static void cubeSwap(GameState g, int pi, String ref) {
         Player p = g.players.get(pi);
+        if (ref.startsWith("partner:")) {
+            Contracts.removePartner(g, pi, ref.substring(8));
+            Dice.log(g, p.name + " takes a partner delegate off an enterprise (Cube Swap).", pi, null);
+            resumeYear(g);
+            return;
+        }
         if (ref.startsWith("delegate:")) {
             removeDelegate(g, pi, ref.substring(9));
             Dice.log(g, p.name + " discards a delegate in " + rules().ideology(ref.substring(9)).name() + " (Cube Swap).", pi, null);
