@@ -34,7 +34,7 @@
   });
 
   HF.ops = Object.assign(cmds('ops', ['income', 'startAuction', 'resolveAuction', 'sellHand', 'sellBlack', 'boost', 'refuel',
-    'prospect', 'industrialize', 'etProduce', 'deliver', 'mineRevival', 'promote', 'epicHazard', 'research', 'fundraise', 'epicFuture', 'sellMany', 'anchor', 'dirtsideAscent', 'homestead', 'nanofacture']), {
+    'prospect', 'industrialize', 'etProduce', 'deliver', 'mineRevival', 'promote', 'epicHazard', 'research', 'fundraise', 'implant', 'epicFuture', 'sellMany', 'anchor', 'dirtsideAscent', 'homestead', 'nanofacture']), {
     /** Modules 1+2 (1A7): where the current player could nanofacture - { bernal, node, key, robos, refs, free }. */
     nanofactureOptions: () => V().nanofactureOptions || [],
     /** Module 2 (2A4): what a Homesteading could use - { cards: [{ key, idx, name }], sites: [{ site, name }], colonists: [{ uid, key, idx, name }] }. */
@@ -135,13 +135,13 @@
   });
 
   /** Futures (Module 1, 1D): the Purple-Side Future cards of the current player with their requirement lines (view.futures); null without Futures. */
-  HF.futures = {
+  HF.futures = Object.assign(cmds('futures', ['resolveGrant']), {
     view: () => V().futures || null,
     /** Effect lines of a player's Futures ("Future: effect"), view.futureEffects. */
     effects: pi => ((V().futureEffects || [])[pi]) || [],
     /** Effect keys in force for the current player that need the client (freeMarketAny, freeHomestead, freeInspirationHomestead). */
     keys: () => V().futureKeys || []
-  };
+  });
 
   /** Module 0 - Politics (O): the vote tally choice; the Assembly itself is read from G.assembly and view.politics. */
   HF.politics = Object.assign(cmds('politics', ['resolveTally', 'resolveRepresentation', 'resolveMartial', 'discardDelegate', 'lobby', 'resolveInsurance', 'resolveLegacy', 'resolveBaton', 'resolveCubeSwap', 'discardPartner']), {
@@ -150,12 +150,12 @@
   });
 
   /** Module 4 - Exodus (contracts): the auction step of a Fundraise, fulfillment and the late fee; view.contracts has what the server worked out. */
-  HF.contracts = Object.assign(cmds('contracts', ['discardTop', 'startAuction', 'resolveAuction', 'abandon', 'fulfill', 'resolveLate', 'resolveInsurance', 'resolveDelegates', 'resolveColonyTax']), {
+  HF.contracts = Object.assign(cmds('contracts', ['discardTop', 'startAuction', 'resolveAuction', 'abandon', 'fulfill', 'resolveLate', 'resolveInsurance', 'resolveDelegates', 'resolveColonyTax', 'resolveChipjack']), {
     view: () => V().contracts || null
   });
 
   /** Module 4 - Exodus (spaceborns): the queue choice of an exomigration, the Robot pick, Deep Freeze; view.spaceborn has the queues. */
-  HF.colonists = Object.assign(cmds('colonists', ['resolveQueue', 'resolveRobots', 'resolveFreeze']), {
+  HF.colonists = Object.assign(cmds('colonists', ['resolveQueue', 'resolveRobots', 'resolveFreeze', 'resolveAge']), {
     view: () => V().spaceborn || null,
     /** Does the player have the promoted (Purple-Side) Colonist card `id` in a stack? */
     has: (p, id) => HF.state.STACKS.some(k => p.stacks[k] && p.stacks[k].cards.some(c => !c.crew && c.id === id && c.side === 'p'))

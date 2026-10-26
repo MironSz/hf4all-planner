@@ -174,7 +174,7 @@ public final class Operations {
     }
 
     /** The 1A4 card limit: owning a Freighter (GW/TW) card bars a player from auctions for another one. */
-    private static boolean limitReached(Player p, String deck) {
+    static boolean limitReached(Player p, String deck) {
         return limitName(deck) != null && ownedCount(p, deck) >= limitMax(deck);
     }
 
@@ -651,6 +651,9 @@ public final class Operations {
         public String grade;
         /** Refuels done together (1 + every effect that doubles or adds a refuel); null = 1. */
         public Integer refuels;
+        /** Module 4: the engine chit's extra FTs, and whether the 4A8 cap cut the yield; null otherwise. */
+        public Integer bonus;
+        public Boolean capped;
         public String label;
         public Integer owner;
         public StateOps.Check hijack;
@@ -672,10 +675,29 @@ public final class Operations {
         for (int i = Futures.count(g, p, "doubleIsotope"); i > 0; i--) mods.add("Future");
     }
 
-    private static void setYield(RefuelOpt o, int per, List<String> mods) {
+    /**
+     * The yield of a refuel: {@code per} FTs x the refuels done together (additive, see above); then, with the augmentations (Module 4, 4C3), the engine chit's +1 isotope /
+     * +2 Aquas, applied after every other modification (4A7h); and with Module 4 (4A8) the doubling Abilities and privileges are capped: 9 FTs of water or 3 isotope
+     * FTs for the whole Operation (the cap of the examples of 4A8 and 4A7h; the Miner's extra refuel is no doubling).
+     */
+    private static void setYield(GameState g, Player p, RefuelOpt o, int per, List<String> mods, String node, boolean iso) {
         int refuels = refuelCount(mods);
-        o.fts = refuels * per;
+        int fts = refuels * per;
+        int bonus = 0;
+        if (Augmentations.on(g)) bonus = iso ? Augmentations.engineIsotope(g, p, node) : Augmentations.engineAquas(g, p, node);
+        fts += bonus;
+        if (g.contracts != null && mods.stream().anyMatch(m -> !"Miner".equals(m))) {
+            int cap = iso ? Augmentations.ISOTOPE_CAP : Augmentations.WATER_CAP;
+            if (fts > cap) { fts = cap; o.capped = true; }
+        }
+        o.fts = fts;
+        if (bonus > 0) o.bonus = bonus;
         if (refuels > 1) o.refuels = refuels;
+    }
+
+    /** "; engine +2 Aquas; capped at 9 (4A8)" for the end of a label. */
+    private static String yieldNote(RefuelOpt o, boolean iso) {
+        return (o.bonus != null ? "; engine +" + o.bonus + (iso ? " isotope" : " Aquas") : "") + (Boolean.TRUE.equals(o.capped) ? "; capped at " + (iso ? Augmentations.ISOTOPE_CAP : Augmentations.WATER_CAP) + " (4A8)" : "");
     }
 
     /** "; 2 refuels: Scavenging, Dharma" (empty for one refuel), for the end of a label. */
@@ -693,7 +715,7 @@ public final class Operations {
             GameMap.Node N = map().node(node);
             Cards.Analysis an = Cards.analyze(s.cards, N.z);
             if (N.t.equals("site")) {
-                int water = siteWater(g, p, node);
+                int water = siteWater(g, p, node) + Augmentations.hydration(g, p, node); // goo chit: +1 Hydration to Colocated Sites (4C3)
                 JsonElement scav = colocatedAbility(g, p, node, "scavenging");
                 for (int i = 0; i < an.st.size(); i++) {
                     CardStats st = an.st.get(i);
@@ -710,8 +732,8 @@ public final class Operations {
                     o.key = key;
                     o.idx = i;
                     o.node = node;
-                    setYield(o, 1 + water - isru, mods);
-                    o.label = "ISRU refuel with " + st.name + " (ISRU " + isru + ", hydration " + water + refuelsNote(mods) + ")";
+                    setYield(g, p, o, 1 + water - isru, mods, node, false);
+                    o.label = "ISRU refuel with " + st.name + " (ISRU " + isru + ", hydration " + water + refuelsNote(mods) + yieldNote(o, false) + ")";
                     out.add(o);
                 }
                 Site site = g.sites.get(node);
@@ -729,9 +751,9 @@ public final class Operations {
                         o.kind = "factory";
                         o.key = key;
                         o.node = node;
-                        setYield(o, iso ? ISOTOPE_REFUEL_FTS : FACTORY_REFUEL_FTS, mods);
+                        setYield(g, p, o, iso ? ISOTOPE_REFUEL_FTS : FACTORY_REFUEL_FTS, mods, node, iso);
                         if (iso) o.grade = "isotope";
-                        String what = o.fts + (iso ? (o.fts == 1 ? " isotope FT" : " isotope FTs") : " water FTs") + refuelsNote(mods);
+                        String what = o.fts + (iso ? (o.fts == 1 ? " isotope FT" : " isotope FTs") : " water FTs") + refuelsNote(mods) + yieldNote(o, iso);
                         o.label = (iso ? "Isotope factory refuel (" : "Factory refuel (") + what + ")";
                         if (site.claim != p.idx) {
                             o.owner = site.claim;
@@ -779,8 +801,8 @@ public final class Operations {
                     o.key = bk;
                     o.node = d.site();
                     o.grade = "isotope";
-                    setYield(o, ISOTOPE_REFUEL_FTS, mods);
-                    o.label = "Isotope factory refuel at the Dirtside " + map().name(d.site()) + " into the " + STACK_NAME.get(bk) + " (" + Fmt.plural(o.fts, "isotope FT") + refuelsNote(mods) + ")";
+                    setYield(g, p, o, ISOTOPE_REFUEL_FTS, mods, d.site(), true);
+                    o.label = "Isotope factory refuel at the Dirtside " + map().name(d.site()) + " into the " + STACK_NAME.get(bk) + " (" + Fmt.plural(o.fts, "isotope FT") + refuelsNote(mods) + yieldNote(o, true) + ")";
                     out.add(o);
                 }
             }
@@ -799,9 +821,9 @@ public final class Operations {
                 for (int m = Colonists.colocated(g, p, id, "miner"); m > 0; m--) mods.add("Miner");
                 if (iso && Colonists.has(g, p, "doubleIsotope")) mods.add("Alchemist");
                 if (iso) futureIsotope(g, p, mods);
-                setYield(o, iso ? ISOTOPE_REFUEL_FTS : FACTORY_REFUEL_FTS, mods);
+                setYield(g, p, o, iso ? ISOTOPE_REFUEL_FTS : FACTORY_REFUEL_FTS, mods, id, iso);
                 if (iso) o.grade = "isotope";
-                String what = o.fts + (iso ? " isotope FT" : " water FTs");
+                String what = o.fts + (iso ? " isotope FT" : " water FTs") + yieldNote(o, iso);
                 o.label = (iso ? "Isotope factory refuel (" : "Factory refuel (") + what + ") into a new Outpost";
                 if (site.claim != p.idx) {
                     o.owner = site.claim;
@@ -997,7 +1019,7 @@ public final class Operations {
                 for (String id : targets) {
                     Site site = g.sites.get(id);
                     int rr = isru.r - (map().node(id).name != null && map().node(id).name.startsWith("Mercury") ? Contracts.has(g, p, "isruMercury") : 0); // Closest Planet: -1 ISRU when prospecting Mercury
-                    if (!(site != null && (site.claim != null || site.busted)) && Math.max(0, rr) <= siteWater(g, p, id)) ok.add(id);
+                    if (!(site != null && (site.claim != null || site.busted)) && Math.max(0, rr) <= siteWater(g, p, id) + (id.equals(node) ? Augmentations.hydration(g, p, node) : 0)) ok.add(id); // goo chit: +1 Hydration at the Colocated Site
                 }
                 if (!ok.isEmpty()) {
                     ProspectOpt o = new ProspectOpt();
@@ -1309,14 +1331,21 @@ public final class Operations {
             StateOps.cleanupStacks(g, p);
             return;
         }
+        boolean onBoard = false; // 2C3a: a Colonist's on-board reactor / generator used as a support is consumed and forms a Colony
         for (int i = s2.cards.size() - 1; i >= 0; i--) {
             CardInst c = s2.cards.get(i);
             if (c.uid != null && uids.contains(c.uid) && c.crew == null && !"radiator".equals(cards().deckOf(c.id))) {
+                if (Colonists.isColonist(c)) onBoard = true;
                 Actions.decommission(g, p.idx, opt.key, i, Actions.Decom.of(false, false, "industrialized"));
             }
         }
         Site site = g.sites.get(opt.node);
         site.factory = true;
+        if (onBoard && !site.colony) {
+            site.colony = true;
+            Contracts.colonyBuilt(g, opt.node);
+            Dice.log(g, p.name + "'s Colonist is consumed as an on-board support: a Colony dome is placed on " + map().name(opt.node) + " (2C3a).", p.idx, "good");
+        }
         GameMap.Node N = map().node(opt.node);
         String spec = N.spec;
         Dice.log(g, p.name + " builds a Factory on " + map().name(opt.node) + " (" + spec + " stock price now " + StateOps.stockPrice(g, spec) + ").", null, "good");
@@ -1357,7 +1386,7 @@ public final class Operations {
             for (int i = 0; i < p.hand.size(); i++) {
                 if (cards().def(p.hand.get(i)).b == null) continue; // a Bernal has no Black-Side: it is boosted, not ET produced
                 CardStats b = Cards.sideStats(p.hand.get(i), "b");
-                if (spec.equals(b.spec) || "ANY".equals(b.spec) || ("C".equals(b.spec) && Colonists.has(g, p, "cTypeEt"))) list.add(new EtCard(p.hand.get(i), i)); // Blue Goo (2C4): C-type anywhere
+                if (spec.equals(b.spec) || "ANY".equals(b.spec) || ("C".equals(b.spec) && (Colonists.has(g, p, "cTypeEt") || Augmentations.cTypeEt(g, p, id)))) list.add(new EtCard(p.hand.get(i), i)); // Blue Goo (2C4): C-type anywhere
             }
             EtOpt o = new EtOpt();
             o.node = id;

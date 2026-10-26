@@ -160,6 +160,14 @@ public final class Colonists {
         return false;
     }
 
+    /** The Spaces Colocated with {@code node} for the player's Colonists: the Space itself and the Anchored Bernals whose Dirtside it is (2C1). */
+    public static java.util.Set<String> colocatedNodes(GameState g, Player p, String node) {
+        java.util.Set<String> nodes = new java.util.HashSet<>();
+        nodes.add(node);
+        for (String bk : BernalStack.bernalsServing(g, p.idx, node)) nodes.add(p.stacks.get(bk).node);
+        return nodes;
+    }
+
     /** Colonists of the player with the given profession Colocated with {@code node} (their stacks there, or at an Anchored Bernal it is a Dirtside of). */
     public static int colocated(GameState g, Player p, String node, String profession) {
         int n = 0;
@@ -380,14 +388,14 @@ public final class Colonists {
         return offer(g, Pending.colonistQueue(p.idx));
     }
 
-    private static boolean hasPending(GameState g, String type, int pi) {
+    static boolean hasPending(GameState g, String type, int pi) {
         if (g.pending != null && type.equals(g.pending.type) && g.pending.queue.get(0) == pi) return true;
         if (g.assembly != null && g.assembly.queue != null) for (Pending q : g.assembly.queue) if (type.equals(q.type) && q.queue.get(0) == pi) return true;
         return false;
     }
 
     /** Make the decision pending, or queue it behind the open one (promoted after the command); false when there is no queue to wait in. */
-    private static boolean offer(GameState g, Pending pd) {
+    static boolean offer(GameState g, Pending pd) {
         if (g.pending == null) { g.pending = pd; return true; }
         if (g.assembly == null) return false;
         if (g.assembly.queue == null) g.assembly.queue = new ArrayList<>();
@@ -537,6 +545,8 @@ public final class Colonists {
      */
     static void lost(GameState g, Player p, CardInst card, String why) {
         String name = Cards.stats(card).name;
+        card.aug = null; // Module 4 (4C6c): the augmentation chits return to the Reserve
+        card.wunder = null;
         if (isHuman(g, card)) {
             if ("murder".equals(why) || "suicide".equals(why)) {
                 card.side = robotSide(card) ? "b" : "w";

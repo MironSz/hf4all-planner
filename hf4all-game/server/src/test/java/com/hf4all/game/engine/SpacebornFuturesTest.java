@@ -21,6 +21,8 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Module 4 - Exodus, part 3: the sixteen Futures printed on the promoted spaceborn and Robot Colonists. */
@@ -205,16 +207,91 @@ class SpacebornFuturesTest {
     }
 
     @Test
-    void theAugmentationFuturesCannotBeCompletedYet() {
+    void theAugmentationFuturesNeedAnAugmentedColonistAndTheCommanderTheIsototal() {
         for (String id : List.of("M4B260", "M4B253", "M4B255", "M4B267", "M4B265")) {
             Fx w = world(id, "91");
             assertFalse(w.ok(), id);
             assertFalse(w.missing().isEmpty(), id);
         }
-        Fx v = world("M4B267", "91");
-        assertTrue(v.check().items.stream().anyMatch(i -> i.notYet()), "Vats waits for the wunderkind");
         Fx t = world("M4B265", "91");
-        assertTrue(t.check().items.stream().anyMatch(i -> i.notYet()), "TW Commander waits for the isototal");
+        assertTrue(t.check().items.stream().anyMatch(i -> i.notYet()), "TW Commander waits for the isototal (part 5)");
+        // Interstellar Exploration: an augmented Colonist at the EM Sunlens, then an immediate research grant
+        String em = GameData.get().rules.sunlens.stream().filter(l -> l.id().equals("em")).findFirst().orElseThrow().node();
+        Fx w = world("M4B260", em);
+        assertFalse(w.ok());
+        CardInst col = card(w.g, "M2C180", "w");
+        col.aug = new ArrayList<>(List.of("goo:f"));
+        w.p.stacks.out1.cards.add(col);
+        assertTrue(w.ok(), String.join("; ", w.missing()));
+        rig(w.g, 6);
+        Futures.attempt(w.g, "out1", 0, "out2", 0, false);
+        assertEquals(14, Futures.totalVp(w.g, w.p));
+        assertEquals("futureGrant", w.g.pending.type);
+        String deck = StateOps.patentDecks(w.g).get(0);
+        String top = w.g.decks.get(deck).get(0);
+        int hand = w.p.hand.size();
+        Futures.resolveGrant(w.g, deck);
+        assertEquals(hand + 1, w.p.hand.size());
+        assertEquals(top, w.p.hand.get(w.p.hand.size() - 1));
+        assertNull(w.g.pending);
+    }
+
+    @Test
+    void vatsNeedsAColonistWithTheHeartThatCameOfAgeAWunderkind() {
+        Fx w = world("M4B267", "91");
+        assertFalse(w.ok());
+        CardInst child = card(w.g, "M2C183", "p");
+        child.aug = new ArrayList<>(List.of("lifesupport:f"));
+        child.wunder = true;
+        w.p.stacks.out1.cards.add(child);
+        assertTrue(w.ok(), String.join("; ", w.missing()));
+    }
+
+    @Test
+    void unionWarNeedsTwoPromotedAugmentedRobotsAtYourSizeSevenColony() {
+        String site = siteWhere(n -> n.size >= 7 && n.syn == null);
+        Fx w = world("M4B255", site);
+        Site s = StateOps.site(w.g, site);
+        s.factory = true;
+        s.colony = true;
+        s.claim = 0;
+        for (String id : List.of("M4B253", "M4B254")) {
+            CardInst r = card(w.g, id, "p");
+            r.aug = new ArrayList<>(List.of("goo:f"));
+            w.p.stacks.out1.cards.add(r);
+        }
+        assertTrue(w.ok(), String.join("; ", w.missing()));
+        w.p.stacks.out1.cards.get(2).aug = null;
+        assertFalse(w.ok());
+    }
+
+    @Test
+    void chipjackMakesTheTargetsOwnerPayEightAquasOrLoseTheColonistToLeo() {
+        GameState g = game();
+        Player o = g.players.get(1);
+        Stack st = Stack.at("91");
+        CardInst target = card(g, "M2C183", "w");
+        target.aug = new ArrayList<>(List.of("jars:f"));
+        st.cards.add(target);
+        o.stacks.out1 = st;
+        g.pending = com.hf4all.game.model.Pending.contractChipjack(1, target.uid, 8);
+        o.aquas = 3;
+        assertThrows(RuleError.class, () -> Contracts.resolveChipjack(g, true), "only 3 Aquas");
+        Contracts.resolveChipjack(g, false);
+        assertNull(g.pending);
+        assertTrue(o.stacks.leo.cards.contains(target), "the Colonist moved to LEO");
+        assertTrue(o.stacks.out1 == null || !o.stacks.out1.cards.contains(target));
+        // paying keeps it
+        GameState h = game();
+        Stack st2 = Stack.at("91");
+        CardInst t2 = card(h, "M2C183", "w");
+        st2.cards.add(t2);
+        h.players.get(1).stacks.out1 = st2;
+        h.players.get(1).aquas = 10;
+        h.pending = com.hf4all.game.model.Pending.contractChipjack(1, t2.uid, 8);
+        Contracts.resolveChipjack(h, true);
+        assertEquals(2, h.players.get(1).aquas);
+        assertTrue(h.players.get(1).stacks.out1.cards.contains(t2));
     }
 
     @Test

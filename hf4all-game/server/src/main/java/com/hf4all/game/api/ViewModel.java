@@ -3,6 +3,7 @@ package com.hf4all.game.api;
 import com.hf4all.game.data.GameData;
 import com.hf4all.game.data.GameMap;
 import com.hf4all.game.engine.Actions;
+import com.hf4all.game.engine.Augmentations;
 import com.hf4all.game.engine.BernalAbilities;
 import com.hf4all.game.engine.BernalStack;
 import com.hf4all.game.engine.Colonists;
@@ -82,6 +83,8 @@ public final class ViewModel {
      */
     public record SpacebornView(int earthborn, int spaceborn, boolean emancipated, boolean dissolved, List<Boolean> union, List<Boolean> beo, List<String> options) {}
     public SpacebornView spaceborn;
+    /** Module 4 (4C4): what the Implant dialog needs for the current player (places, Colonists with their chits, the Reserve, the portfolio); null without augmentations. */
+    public Augmentations.View implant;
 
     /**
      * {@code step} = the contract auction step of the Fundraise the current player just did (null when none); {@code players} = per player;
@@ -274,6 +277,7 @@ public final class ViewModel {
                     Politics.treaty(g, g.current), Operations.researchGrants(g), Politics.lawInForce(g, g.current, "freedom"), baton(g));
         }
         if (g.contracts != null) v.contracts = contractsView(g);
+        if (Augmentations.on(g) && g.gameOver == null) v.implant = Augmentations.view(g);
         if (g.spaceborn != null) {
             List<Boolean> union = new ArrayList<>(), beo = new ArrayList<>();
             for (Player q : g.players) { union.add(Colonists.isUnionMember(g, q)); beo.add(Colonists.beoSinceTurnStart(g, q)); }
@@ -439,6 +443,7 @@ public final class ViewModel {
             for (String id : List.of("income", "fundraise", "freeMarket", "boost", "delivery")) if (ops.containsKey(id)) ops.put(id, new Avail(false, War.earthBlock(g, id.equals("fundraise") ? "Fundraise" : id.equals("freeMarket") ? "Free Market" : id.substring(0, 1).toUpperCase() + id.substring(1))));
             if (ops.containsKey("homestead") && !War.independent(g, p.idx)) ops.put("homestead", new Avail(false, "During the War of Independence only Independents may homestead."));
         }
+        if (implant != null) op("implant", implant.ok(), implant.block(), busy);
         if (StateOps.hasModule(g, "m1") || StateOps.hasModule(g, "m2")) op("promote", !promoteOptions.isEmpty(), "Needs a Freighter or GW thruster on its Black-Side at a matching promotion Colony (1A5).", busy);
     }
 

@@ -106,6 +106,7 @@ public final class Cards {
         }
         CardStats s = sideStats(inst.id, inst.side);
         if (inst.radMin != null && s.radOr0() < inst.radMin) s.rad = inst.radMin; // Cancer Lab: Human Colonists (2B4b)
+        if (inst.aug != null && !inst.aug.isEmpty() && Colonists.isColonist(inst)) Augmentations.applyStats(inst, s); // Module 4 (4C3): Mass 0, on-board supports, ISRU platforms
         if ("radiator".equals(s.deck)) s.orient = inst.isLight() ? "light" : "heavy";
         if ("radiator".equals(s.deck) && inst.isLight() && s.light != null) {
             s.mass = s.light.mass;

@@ -374,7 +374,11 @@ public final class Destinations {
         put("M4N251", "r", def(false, new Step("your Colonist Colocated with a target augmented Colonist beyond the Ceres zone", c -> {
             GameMap.Node n = c.here();
             if (n == null || zi(n.z) <= zi("ceres")) return no("The Stack is not beyond the Ceres zone.");
-            return Contracts.augmentedColonist(c.g(), c.p(), c.stack()) ? YES : no("An augmented Colonist must be Colocated.");
+            boolean mine = false;
+            for (CardInst x : c.stack().cards) if (Colonists.isColonist(x)) mine = true;
+            if (!mine) return no("A Colonist of yours must be in the Stack.");
+            for (Player q : c.g().players) if (q != c.p() && c.node() != null) for (Colonists.Held h : Augmentations.colonistsAt(q, c.node())) if (Augmentations.augmented(h.card())) return YES;
+            return no("An opponent's augmented Colonist (the target) must be Colocated.");
         })));
         put("M4N252", "f", def(false, site("a Mars Site", named("Mars")), new Step("Sol-Mars L1", c -> "152".equals(c.node()) ? YES : no("The Stack is not at Sol-Mars L1."))));
         put("M4N252", "r", one("an unexplored Ganymede, Quaoar or Comet Holmes Site", UNEXPLORED.and(named("Ganymede", "Quaoar", "Comet Holmes")), false));

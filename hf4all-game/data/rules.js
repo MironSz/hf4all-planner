@@ -165,6 +165,8 @@ window.HF_RULES = {
     { id: 'nanofacture', name: 'Nanofacture', ref: '1A7', module: 'm1+m2', text: 'With a promoted Freighter: decommission an Operational robonaut, refinery and their supports at an Anchored Bernal (not your Home Bernal) to create a Mobile Factory cube there.' },
     { id: 'homestead', name: 'Homesteading', ref: '2A4', module: 'm2', text: 'Return a Black-Side card from your Bank to the bottom of its deck, place a Colony dome on one of your Factories and send a Colonist back to the queue; then exomigrate.' },
     { id: 'dirtsideAscent', name: 'Dirtside Ascent', ref: '2A7f', module: 'm2', text: 'Move any or all cards of a stack on a Dirtside Site up to its Anchored Bernal.' },
+    // Module 4 (blue-font rules: with Modules 1 and 2): augmentations.
+    { id: 'implant', name: 'Implant', ref: '4C4', module: 'm4', text: 'At an Anchored Bernal, with a BEO Colony owned since the start of your Turn: place augmentation chits whose cybernetics icons are in your portfolio on Colocated Colonists (after taking others off, juggling).' },
     { id: 'promote', name: 'Promotion', ref: '1A5', module: 'm1', text: 'Flip a Freighter or GW thruster on its Black-Side to its Purple-Side at a Colony of the type its dome icon shows (an opponent’s Colony needs their permission, N6).' }
   ]
 };

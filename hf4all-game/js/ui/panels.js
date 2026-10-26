@@ -90,7 +90,7 @@
         '<span data-tip="Hand cards (academia limit: auctions need fewer than 4' + (G.contracts ? '; contracts do not count' : '') + ')">🂠 ' + patentHand(p) + '</span>' +
         (G.config.futures ? P.starsHtml(G, p) : '') +
         (G.assembly ? '<span data-tip="' + esc(P.cubeTip(G, p)) + '">' + UI.smallCube(S.color(p), 14) + ' ' + (((HF.politics.view() || {}).cubesInUse || [])[p.idx] || 0) + ' / 7</span>' : '') +
-        (S.hasModule(G, 'm2') ? '<span data-tip="Colonists in play / allowed by your Anchored Bernals (1 each, 2 when promoted); exomigration brings the next Human by itself">👥 ' + S.colonistInfo(G, p).count + ' / ' + S.colonistInfo(G, p).limit + '</span>' + UI.colonists.pill(G, p) : '') +
+        (S.hasModule(G, 'm2') ? '<span data-tip="Colonists in play / allowed by your Anchored Bernals (1 each, 2 when promoted); exomigration brings the next Human by itself">👥 ' + S.colonistInfo(G, p).count + ' / ' + S.colonistInfo(G, p).limit + '</span>' + UI.colonists.pill(G, p) + UI.augment.line(G, p) : '') +
         '<span data-tip="Current victory points">★ ' + sc.total + ' VP</span></div></section>';
       h += P.warLine(G, p);
       h += UI.assembly.lawLine(G);
@@ -214,7 +214,7 @@
 
     opIcon(id) {
       return { income: '💧', fundraise: '🏛', auction: '🔨', freeMarket: '💱', boost: '🚀', refuel: '⛽', prospect: '⛏',
-        industrialize: '🏭', etProduction: '⚙', delivery: '📦', mineRevival: '🐜', promote: '🟣', epicHazard: '🗼', anchor: '⚓', dirtsideAscent: '⬆', homestead: '🏠', nanofacture: '🧬' }[id];
+        industrialize: '🏭', etProduction: '⚙', delivery: '📦', mineRevival: '🐜', promote: '🟣', epicHazard: '🗼', anchor: '⚓', dirtsideAscent: '⬆', homestead: '🏠', nanofacture: '🧬', implant: '🧬' }[id];
     },
 
     /** The nine Operations with the reason when one is not possible - decided by the server (view.ops). */
@@ -252,6 +252,7 @@
         if (cv.airEater) add('air-eater', '🌪 Air-eater', 'The Refueling Trawler: an Air-eater refuel as a free action, once a Turn.', cv.airEater);
       }
       if (S.hasModule(G, 'm4')) { // Module 4: promoted spaceborn Colonists with free actions
+        if (UI.augment.freeAvailable()) add('implant-free', '🧬 Implant (free action)', 'A free source of an implant is available at one of your Colonists\' Spaces: Life Support Test Protocol, a Nanite Goo Future, a Drone Queen or a Colocated Industrialist.', { ok: true });
         if (HF.colonists.has(p, 'M4B264')) add('home-leo-transfer', '🧠 Shipbrain transfer', 'A promoted Shipbrain: cargo transfer between your Home Bernal and LEO, as a free action.', { ok: !!S.homeKey(p), why: 'You have no anchored Home Bernal.' });
         if (S.hasModule(G, 'm1') && HF.colonists.has(p, 'M4B261')) add('elevator-build', '🗼 Space Elevator (Space Jockeys)', 'A promoted Space Jockeys: constructing a Space Elevator (the Epic Hazard) is a free action.', { ok: HF.ops.epicOptions().length > 0, why: 'You have no cube at the end of a Space Elevator opposite an industrialized one (1B9).' });
       }

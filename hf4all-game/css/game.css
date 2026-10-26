@@ -1147,3 +1147,20 @@ body.gfx i.iso { background: url("../assets/gfx/isotope-bead.png") center / 118%
 .fr-partner { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
 .fr-partner .thumb { width: 50px; height: 76px; flex: none; }
 .chip.fr-ent { display: inline-flex; align-items: center; gap: 6px; height: auto; padding: 4px 8px; }
+/* Module 4: augmentation chits, the Implant dialog, the child chit */
+.aug-row { position: absolute; right: 2px; bottom: 2px; display: flex; gap: 1px; z-index: 5; background: rgba(10, 14, 26, .6); border-radius: 4px; padding: 1px 2px; }
+.aug-chit { vertical-align: middle; }
+.aug-chit.txt { font-size: 10px; background: #243; padding: 0 3px; border-radius: 3px; }
+.aug-wk { color: #f4c542; font-style: normal; font-size: 11px; margin-left: 2px; }
+.aug-child { vertical-align: middle; }
+.im-cols { display: flex; flex-wrap: wrap; gap: 10px; margin: 8px 0; }
+.im-col { display: flex; gap: 8px; align-items: flex-start; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+.im-col .thumb { position: relative; }
+.im-table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+.im-table td { padding: 4px 6px; vertical-align: middle; border-top: 1px solid var(--line); }
+.im-table tr.off { opacity: .6; }
+.chip.im-face { display: inline-flex; align-items: center; gap: 6px; height: auto; padding: 4px 8px; text-align: left; }
+.chip.aug-rm { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; }
+.thumb .aug-row { z-index: 6; flex-direction: column; top: 3px; bottom: auto; right: 3px; }
+.thumb .aug-row img.aug-chit { position: static; inset: auto; width: auto; height: 17px; object-fit: contain; }
+.thumb .aug-row .aug-chit.txt { font-size: 8px; color: #fff; }

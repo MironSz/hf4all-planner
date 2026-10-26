@@ -218,6 +218,34 @@ public final class Pending {
         return p;
     }
 
+    /** Module 4 (4C5c): player {@code pi}'s parent Colonist {@code parent} (uid) comes of age: they look at the {@code queue} ("earth" / "space") and choose the child. */
+    public static Pending colonistAge(int pi, int parent, String queue) {
+        Pending p = new Pending();
+        p.type = "colonistAge";
+        p.queue = new java.util.ArrayList<>(List.of(pi));
+        p.amount = parent;
+        p.stacks = new java.util.ArrayList<>(List.of(queue));
+        return p;
+    }
+
+    /** Module 4 (Chipjack): the owner {@code owner} of the target Colonist {@code uid} discards {@code aquas} Aquas or the Colonist moves to LEO. */
+    public static Pending contractChipjack(int owner, int uid, int aquas) {
+        Pending p = new Pending();
+        p.type = "contractChipjack";
+        p.queue = new java.util.ArrayList<>(List.of(owner));
+        p.max = uid;
+        p.amount = aquas;
+        return p;
+    }
+
+    /** Module 4 (Interstellar Exploration): player {@code pi} takes the top card of a patent deck of their choice at no cost. */
+    public static Pending futureGrant(int pi) {
+        Pending p = new Pending();
+        p.type = "futureGrant";
+        p.queue = new java.util.ArrayList<>(List.of(pi));
+        return p;
+    }
+
     public static Pending budgetCuts(List<Integer> queue) {
         Pending p = new Pending();
         p.type = "budgetCuts";

@@ -126,6 +126,17 @@
         s += src ? '<image href="' + src + '" x="' + (x - 11).toFixed(1) + '" y="' + (y - 11).toFixed(1) + '" width="22" height="22" data-tip="' + tip + '"/>'
           : '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="8" fill="' + S.color(p) + '" stroke="' + (c.late ? '#f33' : '#fff') + '" stroke-width="2.5" data-tip="' + tip + '"/>';
       });
+      // child chits (4C5b): the year the child comes of age, on the same ring as the timepieces
+      G.players.forEach(p => {
+        if (!p.child) return;
+        const i = ((p.child.year - 1) % 12 + 12) % 12;
+        const k = here[i] = (here[i] || 0) + 1;
+        const [x, y] = at(i, RT - (k - 1) * 14);
+        const src = UI.gfx.src('m4-child-' + UI.gfx.vcol(p) + '.png');
+        const tip = esc(p.name + ': child chit - comes of age after year ' + p.child.year);
+        s += src ? '<image href="' + src + '" x="' + (x - 9).toFixed(1) + '" y="' + (y - 9).toFixed(1) + '" width="18" height="18" data-tip="' + tip + '"/>'
+          : '<rect x="' + (x - 5).toFixed(1) + '" y="' + (y - 5).toFixed(1) + '" width="10" height="10" rx="5" fill="' + S.color(p) + '" stroke="#fff" stroke-width="2" data-tip="' + tip + '"/>';
+      });
       return s + '<circle cx="100" cy="100" r="46" fill="#ffd34d"/><text x="100" y="112" text-anchor="middle" font-size="36" font-weight="700" fill="#5a3b00">' + G.seniority + '</text></svg>';
     },
 
@@ -160,6 +171,7 @@
       if (mk) h += '<details class="ct-market"><summary>The Exodus Market placard</summary><img src="' + mk + '" alt="" loading="lazy" onerror="this.remove()"></details>';
       h += '<section><div class="sec-h">Sunspot Cycle <small class="muted">timepieces stand on the year their contract is due</small></div><div class="ct-ring-row">' + Ct.ring(G, 220) + '<div class="ct-legend">' +
         G.players.map(p => '<div>' + Ct.timepiece(p, p.contract && p.contract.late, 18) + ' ' + UI.pname(p) + ' ' + (p.contract ? '<span class="small">' + esc(HF.cards.sideStats(p.contract.id, p.contract.side).name) + ' · year ' + p.contract.deadline + (p.contract.late ? ' <b class="bad">late</b>' : '') + '</span>' : '<span class="muted small">timepiece free</span>') + '</div>').join('') +
+        G.players.filter(p => p.child).map(p => '<div>' + UI.augment.childImg(p, 16) + ' ' + UI.pname(p) + ' <span class="small">child chit: of age after year ' + p.child.year + '</span></div>').join('') +
         '<div class="ct-chit">' + (v.defaultHolder != null ? Ct.chit(v.defaultSide, 34) + ' <span>' + UI.pname(G.players[v.defaultHolder]) + ' holds the default chit (' + (v.defaultSide === 'r' ? '-6' : '-3') + ' VP): no bids on manned contracts</span>' : '<span class="muted small">Nobody holds the default chit.</span>') + '</div></div></div></section>';
       h += '<section><div class="sec-h">Contracts and enterprises</div>' + S.order(G).map(pi => {
         const p = G.players[pi];

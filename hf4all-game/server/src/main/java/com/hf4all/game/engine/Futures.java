@@ -581,8 +581,11 @@ public final class Futures {
             c.req("A promoted TW thruster in the Spacecraft", stackHas(c, "gw", null));
             c.req("Your promoted Bernal in the Spacecraft", stackHas(c, "bernal", null));
         });
-        add("M4B267", "vats", Kind.COLONIST, 9, "fixed", false, false, false, List.of(), c ->
-            c.notYet("Your Colonist with the life-support augmentation has a wunderkind"));
+        add("M4B267", "vats", Kind.COLONIST, 9, "fixed", false, false, false, List.of(), c -> {
+            boolean ok = false;
+            for (Colonists.Held h : Colonists.inPlay(c.p)) if (Boolean.TRUE.equals(h.card().wunder) && Augmentations.shapesOf(h.card()).contains("lifesupport")) ok = true;
+            c.req("A Colonist of yours with the life-support augmentation has a wunderkind (a child that came of age Promoted)", ok);
+        });
         add("M4B252", "vinge", Kind.COLONIST, 10, "fixed", false, false, false, List.of("emancipation", "spaceEmpire"), c -> {
             boolean at = false;
             for (String bk : promotedBernals(c.g, c.p)) if (c.node.equals(c.p.stacks.get(bk).node)) at = true;
@@ -593,7 +596,9 @@ public final class Futures {
             java.util.Set<String> zones = new java.util.LinkedHashSet<>();
             for (String id : StateOps.siteIds(c.g)) { Site s = c.g.sites.get(id); if (s.colony && s.claim != null && s.claim == c.p.idx) zones.add(map().node(id).z); }
             c.req("Colonies of yours in 4 Heliocentric Zones (" + zones.size() + " now)", zones.size() >= 4);
-            c.req("An augmented Colonist of yours is with the Colonist at one of them", Contracts.augmentedColonist(c.g, c.p, c.p.stacks.get(c.key)));
+            Site here = c.g.sites.get(c.node);
+            c.req("The Colonist is at one of those Colonies", here != null && here.colony && here.claim != null && here.claim == c.p.idx);
+            c.req("An augmented Colonist of yours is with it", Contracts.augmentedColonist(c.g, c.p, c.p.stacks.get(c.key)));
         });
         add("M4B254", "space surveillance", Kind.COLONIST, 9, "fixed", false, false, false, List.of("spaceRepublic"), c ->
             c.req("The Active Law is Freedom", c.g.assembly != null && "freedom".equals(c.g.assembly.law)));
@@ -601,10 +606,9 @@ public final class Futures {
             GameMap.Node n = map().node(c.node);
             Site s = c.g.sites.get(c.node);
             int robots = 0;
-            for (Colonists.Held h : Colonists.inPlay(c.p)) if (c.node.equals(StateOps.stackNode(c.p, h.key())) && Colonists.isPromoted(h.card()) && Colonists.isRobotCard(h.card())) robots++;
+            for (Colonists.Held h : Colonists.inPlay(c.p)) if (c.node.equals(StateOps.stackNode(c.p, h.key())) && Colonists.isPromoted(h.card()) && Colonists.isRobotCard(h.card()) && Augmentations.augmented(h.card())) robots++;
             c.req("Your Colony on a Site of Size 7+", n != null && n.isSite() && n.size >= 7 && s != null && s.colony && s.claim != null && s.claim == c.p.idx);
-            c.req("2 promoted Robots of yours there (" + robots + " now)", robots >= 2);
-            c.req("Both of them augmented", Contracts.augmentedColonist(c.g, c.p, c.p.stacks.get(c.key)));
+            c.req("2 promoted augmented Robots of yours there (" + robots + " now)", robots >= 2);
         });
         add("M4B256", "tno lab", Kind.COLONIST, 0, "tnolab", true, false, false, List.of(), c -> {
             GameMap.Node n = map().node(c.node);
@@ -680,7 +684,7 @@ public final class Futures {
         for (Unit u : humans(g, p, StateOps.stackNode(p, key))) if (u.key().equals(unitKey) && u.idx() == unitIdx) unit = u;
         check(unit != null, "Choose a Human of yours at the Future's Space for the Epic Hazard.");
         if (finao) War.requireNoFinao(g);
-        if (finao) check(p.aquas >= Actions.epicFinaoCost(g, p) + (ch.def.name().equals("uplift") ? 20 : 0), "FINAO costs " + Actions.epicFinaoCost(g, p) + " Aquas.");
+        if (finao) check(Actions.finaoPurse(g, p) >= Actions.epicFinaoCost(g, p) + (ch.def.name().equals("uplift") ? 20 : 0) && (!ch.def.name().equals("uplift") || p.aquas >= 20), "FINAO costs " + Actions.epicFinaoCost(g, p) + " Aquas.");
         final int uid = card.uid;
         Operations.done(g, "epicHazard");
         Dice.log(g, p.name + " attempts the " + ch.def.title() + " (Epic Hazard) with " + unit.name() + ".", p.idx, null);
@@ -691,7 +695,7 @@ public final class Futures {
         boolean failed = false;
         if (finao) {
             int cost = Actions.epicFinaoCost(g, p);
-            p.aquas -= cost;
+            Actions.payFinao(g, p, cost);
             Dice.log(g, p.name + " pays " + cost + " Aquas for FINAO (Epic Hazard).", p.idx, null);
         } else failed = Dice.d6(g, "Epic Hazard Roll", p.idx) == 1;
         if (failed) {
@@ -842,12 +846,26 @@ public final class Futures {
         if (d.casus()) War.casusBelli(g, p);                                         // Casus Belli: the War of Independence
         if (d.effects().contains("extraColonist")) Colonists.refill(g, p);          // 1 more Colonist is allowed: exomigration fills it
         if (d.effects().contains("emancipation")) Colonists.emancipateAll(g);       // Uplift: every Robot is emancipated
+        if (d.effects().contains("freeResearchGrant")) Colonists.offer(g, com.hf4all.game.model.Pending.futureGrant(p.idx)); // Interstellar Exploration: a research grant at no cost
         if (d.effects().contains("robotsPromoted")) for (Colonists.Held h : Colonists.inPlay(p)) if (Colonists.isRobotCard(h.card())) h.card().side = "p"; // Von Neumann: Robots are always Promoted
         if (d.effects().contains("legacyToAuthority") && g.assembly != null) {      // Supreme Cult: the Seniority Disks placed so far migrate
             int n = 0;
             for (String id : Politics.ids()) { n += g.assembly.legacy.get(id); g.assembly.legacy.put(id, 0); }
             g.assembly.legacy.put("authority", g.assembly.legacy.get("authority") + n);
         }
+    }
+
+    /** Interstellar Exploration: the player takes the top card of a patent deck at no cost (a research grant without the Aqua, no auction). */
+    public static void resolveGrant(GameState g, String deck) {
+        com.hf4all.game.model.Pending pd = g.pending;
+        check(pd != null && "futureGrant".equals(pd.type), "No research grant pending.");
+        Player p = g.players.get(pd.queue.get(0));
+        check(deck != null && StateOps.patentDecks(g).contains(deck) && g.decks.get(deck) != null && !g.decks.get(deck).isEmpty(), "Choose a patent deck that has a card.");
+        check(!Operations.limitReached(p, deck), "You already own " + Operations.limitText(deck) + ": you may not take another.");
+        g.pending = null;
+        String id = g.decks.get(deck).remove(0);
+        p.hand.add(id);
+        Dice.log(g, p.name + " takes " + cards().def(id).front().name + " in an immediate research grant at no cost (Interstellar Exploration).", p.idx, "good");
     }
 
     /* ---------------------------------------------------------------------------------------------- scoring (M2b) */

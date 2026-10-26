@@ -20,6 +20,13 @@ public final class CardInst {
     public String onboard;
     /** Module 2 (2B4b): the minimum Rad-hardness (the Cancer Lab's 7) of a Crew / Human Colonist; derived, null otherwise. */
     public Integer radMin;
+    /**
+     * Module 4 (4C3): the augmentation chits implanted on this Colonist, each "shape:face" (face "f" / "b" = the face of the chit tile that is up, e.g. "lifesupport:b" = the parenthood
+     * side); null when none. Chits return to their owner's Reserve with the card (4C6c).
+     */
+    public java.util.List<String> aug;
+    /** Module 4 (4C5d): this Colonist came of age as a wunderkind (Promoted at maturation); null otherwise. */
+    public Boolean wunder;
 
     public CardInst() {}
 

@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.hf4all.game.engine.Actions;
+import com.hf4all.game.engine.Augmentations;
 import com.hf4all.game.engine.BernalStack;
 import com.hf4all.game.engine.Colonists;
 import com.hf4all.game.engine.Contracts;
@@ -237,7 +238,7 @@ public final class Rpc {
 
         /* ---------------- Module 0: politics (O) ---------------- */
         cmd("politics.resolveTally", (g, a) -> { Politics.resolveTally(g, a.str(0)); return null; });
-        cmd("ops.fundraise", (g, a) -> { Politics.fundraise(g, a.str(0), a.str(1), a.str(2), a.str(3), a.bool(4), a.str(5), a.str(6)); return null; });
+        cmd("ops.fundraise", (g, a) -> { Politics.fundraise(g, a.str(0), a.str(1), a.str(2), a.str(3), a.bool(4), a.str(5), a.str(6), a.str(7), a.str(8)); return null; });
         cmd("politics.resolveRepresentation", (g, a) -> { Politics.resolveRepresentation(g, a.bool(0), a.str(1)); return null; });
         cmd("politics.resolveMartial", (g, a) -> { Politics.resolveMartial(g, a.str(0)); return null; });
         cmd("politics.resolveInsurance", (g, a) -> { Politics.resolveInsurance(g, a.bool(0)); return null; });
@@ -272,6 +273,10 @@ public final class Rpc {
         query("contracts.portfolio", (g, a) -> Contracts.portfolio(g, g.players.get(a.integer(0, g.current))));
         cmd("colonists.resolveQueue", (g, a) -> { Colonists.resolveQueue(g, a.str(0)); return null; });
         cmd("colonists.resolveFreeze", (g, a) -> { Colonists.resolveFreeze(g, a.bool(0)); return null; });
+        cmd("ops.implant", (g, a) -> { Augmentations.implant(g, a.str(0), a.has(1) ? a.integer(1) : null, a.bool(2), a.str(3), a.strList(4), a.strList(5)); return null; });
+        cmd("colonists.resolveAge", (g, a) -> { Augmentations.resolveAge(g, a.str(0)); return null; });
+        cmd("futures.resolveGrant", (g, a) -> { Futures.resolveGrant(g, a.str(0)); return null; });
+        cmd("contracts.resolveChipjack", (g, a) -> { Contracts.resolveChipjack(g, a.bool(0)); return null; });
         cmd("colonists.resolveRobots", (g, a) -> { Colonists.resolveRobots(g, a.str(0)); return null; });
         // Abilities: Transport (from, to stack keys, card indices, FTs, isotope FTs, the Space the cargo goes to) and the free Air-eater refuel (option, target stack, FINAO).
         cmd("actions.roadTransfer", (g, a) -> { Actions.transfer(g, a.str(0), a.str(1), a.intList(2), a.integer(3, 0), a.integer(4, 0), "road:" + a.str(5), null); return null; });

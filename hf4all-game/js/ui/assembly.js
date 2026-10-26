@@ -183,6 +183,12 @@
       return S.STACKS.some(k => p.stacks[k] && p.stacks[k].cards.some(c => !c.crew && c.id === 'M4B265' && c.side === 'p'));
     },
 
+    /** Module 4 (4C3): does a Colonist of the player carry the heart augmentation's delegate-move side (an extra move in a Fundraise)? */
+    hasHeartMove(G, pi) {
+      const p = G.players[pi];
+      return S.STACKS.some(k => p.stacks[k] && p.stacks[k].cards.some(c => !c.crew && (c.aug || []).includes('lifesupport:f')));
+    },
+
     /** Cube counter text for a player: "x / 7". */
     cubes(G, pi) {
       const pol = (HF.app.V || {}).politics || {};
@@ -194,10 +200,10 @@
       const G = HF.app.G;
       const pi = G.current, p = G.players[pi];
       const pol = HF.politics.view() || {};
-      const st = { elect: null, from: null, to: null, from2: null, to2: null, partner: null, permission: false };
+      const st = { elect: null, from: null, to: null, from2: null, to2: null, from3: null, to3: null, partner: null, permission: false };
       const ctv = HF.contracts.view();
       const partnerOpts = ((ctv && ctv.partners) || []).filter(o => !o.placed);
-      const twoMoves = S.hasModule(G, 'm4') && Asm.hasPresence(G, pi);
+      const extraMoves = S.hasModule(G, 'm4') ? (Asm.hasPresence(G, pi) ? 1 : 0) + (Asm.hasHeartMove(G, pi) ? 1 : 0) : 0; // The Presence, and the heart augmentation's delegate-move side
       const full = (pol.cubesInUse || [])[pi] >= (pol.limit || 7);
       // (the markup is built by render() below)
       const render = () => {
@@ -221,10 +227,10 @@
           '<div class="fr-opts"><button class="chip' + (st.from == null ? ' on' : '') + '" data-from="">No move</button>' +
           froms.map(r => '<button class="chip' + (st.from === r.id ? ' on' : '') + '" data-from="' + r.id + '">from ' + esc(r.name) + '</button>').join('') + '</div>' +
           (st.from ? '<div class="fr-opts">' + tos.map(id => '<button class="chip' + (st.to === id ? ' on' : '') + '" data-to="' + id + '">to ' + esc(rule(id).name) + '</button>').join('') + '</div>' : '') +
-          (twoMoves ? '<div class="fr-sec">2b. Move a second delegate <span class="muted small">(The Presence)</span></div>' +
-            '<div class="fr-opts"><button class="chip' + (st.from2 == null ? ' on' : '') + '" data-from2="">No second move</button>' +
-            froms.map(r => '<button class="chip' + (st.from2 === r.id ? ' on' : '') + '" data-from2="' + r.id + '">from ' + esc(r.name) + '</button>').join('') + '</div>' +
-            (st.from2 ? '<div class="fr-opts">' + rule(st.from2).adj.map(id => '<button class="chip' + (st.to2 === id ? ' on' : '') + '" data-to2="' + id + '">to ' + esc(rule(id).name) + '</button>').join('') + '</div>' : '') : '') +
+          [2, 3].map(k => extraMoves >= k - 1 ? '<div class="fr-sec">2' + (k === 2 ? 'b' : 'c') + '. Move ' + (k === 2 ? 'a second' : 'a third') + ' delegate <span class="muted small">(' + (Asm.hasPresence(G, pi) && k === 2 ? 'The Presence' : 'heart augmentation') + ')</span></div>' +
+            '<div class="fr-opts"><button class="chip' + (st['from' + k] == null ? ' on' : '') + '" data-from' + k + '="">No ' + (k === 2 ? 'second' : 'third') + ' move</button>' +
+            froms.map(r => '<button class="chip' + (st['from' + k] === r.id ? ' on' : '') + '" data-from' + k + '="' + r.id + '">from ' + esc(r.name) + '</button>').join('') + '</div>' +
+            (st['from' + k] ? '<div class="fr-opts">' + rule(st['from' + k]).adj.map(id => '<button class="chip' + (st['to' + k] === id ? ' on' : '') + '" data-to' + k + '="' + id + '">to ' + esc(rule(id).name) + '</button>').join('') + '</div>' : '') : '').join('') +
           '<p class="muted small">Then one vote tally' + (G.assembly.law === 'authority' && !G.anarchy ? '; Martial Law is in force: you may then discard an opponent delegate' : '') + '.</p>';
       };
       UI.modal({
@@ -233,10 +239,11 @@
         buttons: [{ label: 'Fundraise ▸', kind: 'primary', onClick(close) {
           if (st.from && !st.to) return UI.toast('Choose where the delegate moves, or choose "No move".', 'bad');
           if (st.from2 && !st.to2) return UI.toast('Choose where the second delegate moves, or choose "No second move".', 'bad');
+          if (st.from3 && !st.to3) return UI.toast('Choose where the third delegate moves, or choose "No third move".', 'bad');
           if (st.partner && !st.permission) return UI.toast('A partner delegate needs the owner\'s permission: tick the box once they agree.', 'bad');
           close();
           if (S.hasModule(G, 'm4')) HF.app.ui.contractOffer = true; // the contract auction is the last step of the Fundraise
-          HF.app.act(g => HF.ops.fundraise(g, st.elect, st.from, st.from ? st.to : null, st.partner, !!st.permission, st.from2, st.from2 ? st.to2 : null));
+          HF.app.act(g => HF.ops.fundraise(g, st.elect, st.from, st.from ? st.to : null, st.partner, !!st.permission, st.from2, st.from2 ? st.to2 : null, st.from3, st.from3 ? st.to3 : null));
         } }, { label: 'Cancel', onClick(close) { close(); } }],
         onMount(root) {
           const el = root.querySelector('.fr-body');
@@ -251,6 +258,8 @@
             else if (b.dataset.to) st.to = b.dataset.to;
             else if (b.dataset.from2 != null) { st.from2 = b.dataset.from2 || null; st.to2 = null; }
             else if (b.dataset.to2) st.to2 = b.dataset.to2;
+            else if (b.dataset.from3 != null) { st.from3 = b.dataset.from3 || null; st.to3 = null; }
+            else if (b.dataset.to3) st.to3 = b.dataset.to3;
             draw();
           });
           el.addEventListener('change', e => { if (e.target.classList.contains('fr-perm')) st.permission = e.target.checked; });

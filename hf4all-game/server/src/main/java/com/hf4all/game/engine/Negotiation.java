@@ -98,6 +98,7 @@ public final class Negotiation {
     /* N3 Stacks & Figures */
 
     /** Why a stack transfer (cards, or a whole Rocket / Outpost) is refused while it holds a Purple-Side card. */
+    public static final String AUGMENTED_NO_TRANSFER = "Augmentation chits are not negotiable: an augmented Colonist cannot be transferred (4C3a).";
     public static final String PROMOTED_NO_TRANSFER = "A promoted (Purple-Side) card cannot be transferred to another player (N3b, 1A5d).";
 
     public static final class Target {
@@ -140,6 +141,7 @@ public final class Negotiation {
         check(idxs.stream().allMatch(i -> i >= 0 && i < src.cards.size()), "No such card.");
         // N3b / 1A5d: a promoted (Purple-Side) card is never transferred to another player.
         check(idxs.stream().noneMatch(i -> Promotion.isPromoted(src.cards.get(i))), PROMOTED_NO_TRANSFER);
+        check(idxs.stream().noneMatch(i -> Augmentations.augmented(src.cards.get(i))), AUGMENTED_NO_TRANSFER);
         check(fts >= 0 && fts <= StateOps.stackFts(a, key), "Not enough " + (key.equals("leo") ? "Aquas" : "FTs") + ".");
         check(isoFts >= 0 && isoFts <= StateOps.stackIsoFts(a, key), "Not enough isotope FTs.");
         check(isoFts == 0 || !"leo".equals(toKey), "Isotope FTs cannot be kept in LEO: its FTs are Aquas, which are water (F4, G1).");
@@ -218,6 +220,7 @@ public final class Negotiation {
                 b.name + " has no free " + (STACK_NAME.containsKey(toKey) ? STACK_NAME.get(toKey) : "slot") + " (stack limits, E3 / N3b).");
         Stack s = a.stacks.get(key);
         check(s.cards.stream().noneMatch(Promotion::isPromoted), PROMOTED_NO_TRANSFER);
+        check(s.cards.stream().noneMatch(Augmentations::augmented), AUGMENTED_NO_TRANSFER);
         a.stacks.set(key, null);
         if (key.equals("rocket") && !toKey.equals("rocket")) {
             if (s.fuel != null && FuelTrack.fuelSteps(s.fuel) > 0) Dice.log(g, "The Fuel on the Rocket's Fuel Strip is lost: it becomes an Outpost.", from, null);

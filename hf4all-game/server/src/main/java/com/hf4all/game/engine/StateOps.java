@@ -154,6 +154,7 @@ public final class StateOps {
         g.turnNo++;
         Colonists.recordBeo(g); // Module 4 (4C2a): who owns a BEO Colony since this Turn began
         if (hasModule(g, "m2")) Colonists.refill(g, g.players.get(pi));
+        Augmentations.turnStart(g, g.players.get(pi)); // Module 4 (4C5c): a child that came of age
         if (g.tradeLocks != null) g.tradeLocks.removeIf(l -> l.owner == pi);
         Player bp = g.players.get(pi);
         if (War.independent(g, pi)) War.unanchorHome(g, bp);   // an Independent's Home Bernal unanchors at the first opportunity
@@ -359,6 +360,7 @@ public final class StateOps {
         if (hasModule(g, "m2")) {
             BernalStack.checkDirtsides(g); // 2B6f: a Bernal that lost all its Dirtsides is unanchored
             Colonists.refill(g, p);        // 2A6: exomigration when fewer Colonists than the Anchored Bernals allow
+            Augmentations.sync(g, p);      // Module 4 (4C5f): no parenthood chit, no child chit
             BernalAbilities.sync(g);       // 2B4: derived effects of the Bernal abilities (Crew reactor, rad-hard, 1st Player)
         }
     }

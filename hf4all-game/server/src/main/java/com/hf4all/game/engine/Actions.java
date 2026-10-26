@@ -129,6 +129,31 @@ public final class Actions {
         return v;
     }
 
+    /** What the player can spend on FINAO: their Aquas, and with the jars augmentation (4C3) also the water FTs of their stacks anywhere. */
+    public static int finaoPurse(GameState g, Player p) {
+        int n = p.aquas;
+        if (Augmentations.ftsPayFinao(g, p)) for (String k : StateOps.STACKS) if (!k.equals("leo") && p.stacks.get(k) != null) n += StateOps.stackFts(p, k);
+        return n;
+    }
+
+    /** Pay a FINAO cost: Aquas first, then (jars) water FTs from the player's stacks. */
+    public static void payFinao(GameState g, Player p, int cost) {
+        int fromAquas = Math.min(cost, p.aquas);
+        p.aquas -= fromAquas;
+        int left = cost - fromAquas;
+        for (String k : StateOps.STACKS) {
+            if (left <= 0) break;
+            if (k.equals("leo") || p.stacks.get(k) == null) continue;
+            int take = Math.min(left, StateOps.stackFts(p, k));
+            if (take > 0) {
+                StateOps.addFts(p, k, -take);
+                StateOps.syncFuelDry(p, k);
+                left -= take;
+                Dice.log(g, p.name + " spends " + take + " water FT" + (take == 1 ? "" : "s") + " of the " + STACK_NAME.get(k) + " for FINAO (jars augmentation).", p.idx, null);
+            }
+        }
+    }
+
     /** FINAO of an Epic Hazard Roll: Apex Algorithms (M4) halves it, dropping fractions. */
     public static int epicFinaoCost(GameState g, Player p) { int c = finaoCost(g, p); return Colonists.has(g, p, "finaoEpicHalf") ? c / 2 : c; }
 
@@ -142,8 +167,8 @@ public final class Actions {
         if (finao) {
             War.requireNoFinao(g);
             int cost = finaoCost(g, p);
-            check(p.aquas >= cost, "FINAO costs " + cost + " Aquas.");
-            p.aquas -= cost;
+            check(finaoPurse(g, p) >= cost, "FINAO costs " + cost + " Aquas" + (Augmentations.ftsPayFinao(g, p) ? " (or water FTs)" : "") + ".");
+            payFinao(g, p, cost);
             Dice.log(g, p.name + " pays " + cost + " Aquas for FINAO (" + label + ").", pi, null);
             return new Hazard(true, null, false);
         }

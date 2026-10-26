@@ -31,7 +31,7 @@
       (oart ? '<img class="alt-side" src="' + oart + '" alt="" draggable="false" onerror="this.remove()">' : '') +
       (o ? '<div class="thumb-fb alt-side"><b>' + esc(o.name) + '</b><span>' + (o.mass ?? 0) + 'M</span></div>' : '') +
       (opts.status != null ? '<i class="thumb-dot ' + (opts.statusOk ? 'ok' : 'bad') + '"></i>' : '') +
-      (inst.glory ? '<i class="thumb-glory" title="Carries a glory chit">★</i>' : '') + UI.colonistBadge(inst) +
+      (inst.glory ? '<i class="thumb-glory" title="Carries a glory chit">★</i>' : '') + UI.colonistBadge(inst) + (UI.augBadges ? UI.augBadges(inst) : '') +
       '</div>';
   };
 

@@ -8,7 +8,9 @@ import com.hf4all.game.model.Pending;
 import com.hf4all.game.model.Player;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import static com.hf4all.game.engine.RuleError.check;
 
@@ -405,41 +407,49 @@ public final class Politics {
      */
     public static void fundraise(GameState g, String elect, String moveFrom, String moveTo) { fundraise(g, elect, moveFrom, moveTo, null, false, null, null); }
 
+    public static void fundraise(GameState g, String elect, String moveFrom, String moveTo, String partner, boolean permission, String moveFrom2, String moveTo2) {
+        fundraise(g, elect, moveFrom, moveTo, partner, permission, moveFrom2, moveTo2, null, null);
+    }
+
     /**
      * Fundraise with the Module 4 additions: {@code partner} ("owner:index" of an opponent's enterprise) puts the delegate onto that enterprise instead of into
      * the assembly (4B8a), with the owner's negotiated permission ({@code permission} - the mover claims it, as for the other permissions, 4B8b); The Presence
-     * (a promoted Colonist) adds a second move ({@code moveFrom2} / {@code moveTo2}).
+     * (a promoted Colonist) and the heart augmentation's delegate-move side (4C3) each allow one more move ({@code moveFrom2} / {@code moveTo2}, then {@code moveFrom3} / {@code moveTo3}).
      */
-    public static void fundraise(GameState g, String elect, String moveFrom, String moveTo, String partner, boolean permission, String moveFrom2, String moveTo2) {
+    public static void fundraise(GameState g, String elect, String moveFrom, String moveTo, String partner, boolean permission, String moveFrom2, String moveTo2, String moveFrom3, String moveTo3) {
         Operations.requireOp(g);
         War.requireNoEarth(g, "Fundraise");
         check(g.assembly != null, "Fundraise belongs to Module 0 (Politics); there Income is replaced by it.");
         Player p = g.players.get(g.current);
         if (elect != null && elect.isBlank()) elect = null;
-        if (moveFrom != null && moveFrom.isBlank()) moveFrom = null;
         if (partner != null && partner.isBlank()) partner = null;
-        if (moveFrom2 != null && moveFrom2.isBlank()) moveFrom2 = null;
         if (partner != null) {
             check(elect == null, "A Fundraise places its delegate either in the assembly or on an enterprise (4B8a).");
             check(cubesFree(g, p.idx) > 0, "All 7 of your cubes are in use: discard a Factory cube or a delegate first.");
             Contracts.checkPartner(g, p, partner, permission);
         }
-        if (moveFrom2 != null) {
-            check(Colonists.has(g, p, "fundraiseMove2"), "Only The Presence lets a Fundraise move a second delegate.");
-            check(moveFrom != null, "Choose the first move before the second.");
-            check(moveTo2 != null && isIdeology(moveFrom2) && isIdeology(moveTo2), "Choose where the second delegate moves.");
-            check(adjacent(moveFrom2, moveTo2), "A delegate moves to an adjacent Ideology only.");
-            int have = count(g, moveFrom2, p.idx) + (moveFrom2.equals(elect) ? 1 : 0) - (moveFrom2.equals(moveFrom) ? 1 : 0) + (moveFrom2.equals(moveTo) ? 1 : 0);
-            check(have > 0, "You have no delegate in " + rules().ideology(moveFrom2).name() + " for the second move.");
-        }
         if (elect != null) {
             check(electable(g, p.idx).contains(elect), "A delegate is elected into your faction Ideology or one where you already have a delegate.");
             check(cubesFree(g, p.idx) > 0, "All 7 of your cubes are in use: discard a Factory cube or a delegate first.");
         }
-        if (moveFrom != null) {
-            check(moveTo != null && isIdeology(moveFrom) && isIdeology(moveTo), "Choose where the delegate moves.");
-            check(adjacent(moveFrom, moveTo), "A delegate moves to an adjacent Ideology only.");
-            check(count(g, moveFrom, p.idx) + (moveFrom.equals(elect) ? 1 : 0) > 0, "You have no delegate in " + rules().ideology(moveFrom).name() + ".");
+        List<String[]> moves = new ArrayList<>();
+        String[][] asked = {{moveFrom, moveTo}, {moveFrom2, moveTo2}, {moveFrom3, moveTo3}};
+        for (String[] m : asked) {
+            if (m[0] == null || m[0].isBlank()) continue;
+            check(m[1] != null && isIdeology(m[0]) && isIdeology(m[1]), "Choose where the delegate moves.");
+            check(adjacent(m[0], m[1]), "A delegate moves to an adjacent Ideology only.");
+            moves.add(m);
+        }
+        int allowed = 1 + (Colonists.has(g, p, "fundraiseMove2") ? 1 : 0) + Augmentations.extraMoves(g, p);
+        check(moves.size() <= allowed, allowed == 1 ? "A Fundraise moves one delegate; The Presence or a heart augmentation (delegate-move side) allows one more each."
+                : "This Fundraise allows " + allowed + " delegate moves.");
+        Map<String, Integer> have = new LinkedHashMap<>();
+        for (String id : ids()) have.put(id, count(g, id, p.idx));
+        if (elect != null) have.merge(elect, 1, Integer::sum);
+        for (String[] m : moves) {
+            check(have.get(m[0]) > 0, "You have no delegate in " + rules().ideology(m[0]).name() + " to move.");
+            have.merge(m[0], -1, Integer::sum);
+            have.merge(m[1], 1, Integer::sum);
         }
         int income = fundraiseIncome(g, p.idx) + Contracts.has(g, p, "fundraiseAqua"); // Rivalry: 1 additional Aqua when fundraising
         boolean directive = lawInForce(g, p.idx, "honor");
@@ -450,13 +460,10 @@ public final class Politics {
             addDelegate(g, p.idx, elect);
             Dice.log(g, p.name + " elects a delegate into " + rules().ideology(elect).name() + ".", p.idx, null);
         }
-        if (moveFrom != null) {
-            moveDelegate(g, p.idx, moveFrom, moveTo);
-            Dice.log(g, p.name + " moves a delegate from " + rules().ideology(moveFrom).name() + " to " + rules().ideology(moveTo).name() + ".", p.idx, null);
-        }
-        if (moveFrom2 != null) {
-            moveDelegate(g, p.idx, moveFrom2, moveTo2);
-            Dice.log(g, p.name + " moves a second delegate from " + rules().ideology(moveFrom2).name() + " to " + rules().ideology(moveTo2).name() + " (The Presence).", p.idx, null);
+        for (int i = 0; i < moves.size(); i++) {
+            String[] m = moves.get(i);
+            moveDelegate(g, p.idx, m[0], m[1]);
+            Dice.log(g, p.name + " moves " + (i == 0 ? "a" : "another") + " delegate from " + rules().ideology(m[0]).name() + " to " + rules().ideology(m[1]).name() + (i > 0 ? " (extra move)" : "") + ".", p.idx, null);
         }
         if (partner != null) Contracts.placePartner(g, p, partner);
         g.assembly.martial = p.idx;

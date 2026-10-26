@@ -1068,7 +1068,8 @@
           c(); act(g2 => O.prospect(g2, i, sites, luna, vacate, reroll, !!free));
         } }],
         onMount(root) {
-          draw(root, 0);
+          const first = Math.max(0, opts.findIndex(x => !x.block));
+          draw(root, first);
           root.addEventListener('change', e => { if (e.target.name === 'pro') draw(root, +e.target.value); });
         }
       });
@@ -1156,14 +1157,17 @@
           'a Site of that spectral type, a Push, Submarine, Astrobiology or Atmospheric Site. The Colony is yours, or an opponent’s with their permission.</p>' +
           opts.map((o, i) => {
             const owner = o.owner != null ? g.players[o.owner] : null;
-            return '<label class="opt-row"><input type="radio" name="pro" value="' + i + '" ' + (i === 0 ? 'checked' : '') + '> ' +
+            const aug = o.need != null ? '<div class="small ' + (o.block ? 'bad' : 'muted') + '">🧬 Needs ' + o.need + ' different augmentation' + (o.need === 1 ? '' : 's') + ' (4C7e); ' + o.have + ' present' + (o.block ? ' - ' + esc(o.block) : '') + '</div>' : '';
+            return '<label class="opt-row' + (o.block ? ' off' : '') + '"><input type="radio" name="pro" value="' + i + '" ' + (o.block ? 'disabled' : opts.findIndex(x => !x.block) === i ? 'checked' : '') + '> ' +
               '<b>' + esc(HF.cards.sideStats(o.card, us(o.card)).name) + '</b> ▸ ' + esc(HF.cards.sideStats(o.card, 'p').name) +
               ' — ' + S.STACK_NAME[o.key] + ' at ' + esc(MAP.name(o.node)) + ' — <b>' + esc(o.why) + '</b> · ' +
-              (owner ? UI.dot(owner) + esc(owner.name) + '’s Colony' : 'your Colony') + '</label>' + (owner ? D.permBox(o, 'pr', i, 'N6', ' to use their Colony for the promotion') : '');
+              (owner ? UI.dot(owner) + esc(owner.name) + '’s Colony' : 'your Colony') + aug + '</label>' + (owner ? D.permBox(o, 'pr', i, 'N6', ' to use their Colony for the promotion') : '');
           }).join('') +
           '<div class="pr-prev"></div>',
         buttons: [{ label: 'Cancel' }, { label: 'Promote', kind: 'primary', onClick: (c, w) => {
-          const i = +sel(w, 'input[name=pro]:checked').value;
+          const chosen = sel(w, 'input[name=pro]:checked');
+          if (!chosen) return UI.toast('No card can be promoted yet: ' + ((opts.find(x => x.block) || {}).block || 'nothing qualifies') + '.', 'bad');
+          const i = +chosen.value;
           const o = opts[i];
           const use = D.permUse(w, 'pr', i);
           if (o.owner != null && !use) return UI.toast('Tick “' + g.players[o.owner].name + ' gives permission”.', 'bad');
@@ -1224,6 +1228,8 @@
     },
 
     /** HOMESTEADING (Module 2, 2A4): a Black-Side card from the Bank goes to the bottom of its deck, a Colony dome on one of your Factories, a Colonist back to the queue. */
+    op_implant() { UI.augment.implant(); },
+
     op_homestead() { D.homesteadDialog('op'); },
 
     /** Homesteading: as the Operation ('op'), as the free action of the Aerostat / TNO Futures ('free') or after the Inspiration of the Seti Future ('seti'). */

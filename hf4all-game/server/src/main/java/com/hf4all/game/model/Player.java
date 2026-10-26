@@ -40,6 +40,17 @@ public final class Player {
 
     /** Module 4 (4B): the player's unfulfilled contract (their timepiece is on the Sunspot Cycle while it is set); null otherwise and in every game without Module 4. */
     public ContractRec contract;
+    /** Module 4 (4C5b): the child chit on the Sunspot Cycle - the year it comes of age and the uid of the parent Colonist whose heart chit made it; null when there is none. */
+    public Child child;
+
+    /** The child chit (4A2m, 4C5): the Colonist {@code uid} came of age once the Sunspot Cube is past year {@code year}. */
+    public static final class Child {
+        public int year;
+        public int uid;
+        public Child() {}
+        public Child(int year, int uid) { this.year = year; this.uid = uid; }
+    }
+
     /** Module 4 (4B8): the fulfilled contracts (enterprises) next to the playmat; null until the first. */
     public java.util.List<Enterprise> enterprises;
 

@@ -335,7 +335,7 @@ public final class BernalStack {
         if (finao) {
             War.requireNoFinao(g);
             check(o.epicHazard, "FINAO only avoids the Epic Hazard Roll of anchoring a Lofstrom Loop or GEO Elevator Bernal in a Home Orbit.");
-            check(p.aquas >= Actions.epicFinaoCost(g, p), "FINAO costs " + Actions.epicFinaoCost(g, p) + " Aquas.");
+            check(Actions.finaoPurse(g, p) >= Actions.epicFinaoCost(g, p), "FINAO costs " + Actions.epicFinaoCost(g, p) + " Aquas.");
         }
         Stack s = p.stacks.get(key);
         if (free) Colonists.useFree(g, p, s.node, "industrialist", "anchoring");
@@ -355,7 +355,7 @@ public final class BernalStack {
             boolean failed;
             if (finao) {
                 int cost = Actions.epicFinaoCost(g, p);
-                p.aquas -= cost;
+                Actions.payFinao(g, p, cost);
                 failed = false;
                 Dice.log(g, p.name + " pays " + cost + " Aquas for FINAO (Epic Hazard of anchoring).", p.idx, null);
             } else failed = Dice.d6(g, "Epic Hazard Roll (anchoring the " + figureName(key) + " Bernal)", p.idx) == 1;

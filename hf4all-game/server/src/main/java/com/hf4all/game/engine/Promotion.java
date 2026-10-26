@@ -56,6 +56,10 @@ public final class Promotion {
         public String why;
         /** The Colony's owner when it is an opponent's (their permission is needed, N6); null for the player's own. */
         public Integer owner;
+        /** Module 4 (4C7e): the different augmentations the Promotion needs, the ones present, and why it cannot be done yet (null when nothing is missing); all null outside Module 4. */
+        public Integer need;
+        public Integer have;
+        public String block;
     }
 
     /** Has this card been promoted to its Purple-Side (1A5d)? */
@@ -115,6 +119,17 @@ public final class Promotion {
         return other;
     }
 
+    /** Module 4 (4C7e): does the Bernal at {@code node} have a Dirtside Colony of its dome type next to it? */
+    private static boolean bernalOnDirtside(GameState g, Player p, String key, String node) {
+        CardDb.Dome dome = Cards.stats(p.stacks.get(key).cards.get(BernalStack.indexOfCard(p.stacks.get(key).cards))).dome;
+        for (String id : map().adjacentSites(node)) {
+            Site st = g.sites.get(id);
+            if (st == null || !st.colony || st.claim == null || colonyKind(dome, map().node(id)) == null) continue;
+            if (BernalStack.isDirtsideOf(g, p.idx, key, id)) return true;
+        }
+        return false;
+    }
+
     /** 2A3c: a Promoted and Anchored Bernal is a Lab - a valid promotion place for every Colonist, Freighter and GW card in its stack or at its Space. */
     public static boolean labAt(Player p, String node) {
         for (String k : BernalStack.KEYS) {
@@ -124,6 +139,11 @@ public final class Promotion {
             if (bi >= 0 && "p".equals(s.cards.get(bi).side)) return true;
         }
         return false;
+    }
+
+    /** A Promotion Colony of the dome's type at {@code node}, or a Lab there (2A3a, 2A3c): where a Colonist's wunderkind child may be Promoted (4C5d). */
+    public static boolean promotionPlace(GameState g, Player p, String node, CardDb.Dome dome) {
+        return dome != null && where(g, node, dome) != null || labAt(p, node);
     }
 
     /** Every unpromoted card of the current player that can promote where its stack stands (the Promotion Operation, 1A5). */
@@ -156,6 +176,13 @@ public final class Promotion {
                 o.card = s.cards.get(i).id;
                 o.why = w.why();
                 if (w.owner() != p.idx) o.owner = w.owner();
+                Augmentations.PromoReq req = Augmentations.promotionReq(g, p, card, node); // Module 4 (4C7e)
+                if (req != null) {
+                    o.need = req.need();
+                    o.have = req.have();
+                    o.block = req.block();
+                    if (o.block == null && BernalStack.isBernalCard(card) && !bernalOnDirtside(g, p, key, node)) o.block = "The Promotion Colony must be a Dirtside of the Bernal (4C7e).";
+                }
                 out.add(o);
             }
         }
@@ -177,6 +204,7 @@ public final class Promotion {
         check(optIndex >= 0 && optIndex < opts.size(),
                 "Promotion needs a Freighter or GW thruster on its Black-Side at a matching promotion Colony (1A5a).");
         Opt o = opts.get(optIndex);
+        check(o.block == null, o.block);
         if (o.owner != null) {
             Player owner = g.players.get(o.owner);
             if (Politics.treatyAt(g, p.idx, o.node)) Dice.log(g, p.name + " promotes at " + owner.name + "'s Colony on " + map().name(o.node) + " (Freedom To Roam Treaty).");

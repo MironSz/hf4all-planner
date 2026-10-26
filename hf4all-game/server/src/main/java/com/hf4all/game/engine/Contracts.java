@@ -730,6 +730,22 @@ public final class Contracts {
                     } else Dice.log(g, o.name + " is immune to the budget cuts (or has no patent card).", o.idx, null);
                 }
             }
+            case "M4N251r" -> { // Chipjack: a "target" augmented Colonist (an opponent's) Colocated; its owner discards 8 Aquas or it moves to LEO
+                Player owner = null;
+                CardInst target = null;
+                int best = 0;
+                for (Player q : g.players) {
+                    if (q == p) continue;
+                    for (Colonists.Held h : Augmentations.colonistsAt(q, node)) {
+                        int n = Augmentations.of(h.card()).size();
+                        if (n > best) { best = n; target = h.card(); owner = q; }
+                    }
+                }
+                if (target != null && g.pending == null) {
+                    Dice.log(g, p.name + "'s Chipjack targets " + owner.name + "'s augmented " + Cards.stats(target).name + ": " + owner.name + " discards 8 Aquas or it moves to LEO.", owner.idx, "bad");
+                    g.pending = Pending.contractChipjack(owner.idx, target.uid, 8);
+                }
+            }
             case "M4N251f" -> {
                 Site st = g.sites.get(node);
                 if (st != null && st.colony && st.claim != null) g.pending = Pending.contractColonyTax(st.claim, node, 4);
@@ -756,6 +772,27 @@ public final class Contracts {
         for (int i = 0; i < n; i++) Politics.addDelegate(g, pi, ideology);
         Dice.log(g, p.name + " places " + n + " delegate" + (n == 1 ? "" : "s") + " into " + GameData.get().rules.ideology(ideology).name() + ".", pi, null);
         if (n > 0) Politics.tally(g, pi, false);
+    }
+
+    /** Chipjack: the owner of the target Colonist discards 8 Aquas, or the Colonist moves to their LEO (their Bank stack, with its chits). */
+    public static void resolveChipjack(GameState g, boolean pay) {
+        Pending pd = g.pending;
+        check(pd != null && "contractChipjack".equals(pd.type), "No Chipjack choice pending.");
+        Player o = g.players.get(pd.queue.get(0));
+        if (pay) check(o.aquas >= pd.amount, o.name + " has only " + o.aquas + " Aquas.");
+        g.pending = null;
+        if (pay) {
+            o.aquas -= pd.amount;
+            Dice.log(g, o.name + " discards " + pd.amount + " Aquas to keep the Colonist where it is (Chipjack).", o.idx, null);
+            return;
+        }
+        Colonists.Held h = Colonists.find(o, pd.max);
+        if (h == null) return;
+        CardInst c = o.stacks.get(h.key()).cards.remove(h.idx());
+        StateOps.bankStack(o).cards.add(c);
+        Dice.log(g, o.name + "'s " + Cards.stats(c).name + " moves to " + (BernalStack.hasHome(o) ? "the Home Bernal" : "LEO") + " (Chipjack).", o.idx, "bad");
+        StateOps.syncFuelDry(o, h.key());
+        StateOps.cleanupStacks(g, o);
     }
 
     /** Drug Smuggling: the owner of the Colony discards 4 Aquas, or the Colony. */
@@ -785,20 +822,20 @@ public final class Contracts {
             Map.entry("M4N236r", "hiRing"), Map.entry("M4N239f", "hiSpin"), Map.entry("M4N239r", "hiRing"), Map.entry("M4N243f", "murderOk"),
             Map.entry("M4N244f", "landerNormalElevator"), Map.entry("M4N245r", "airEater"), Map.entry("M4N247f", "hiOutburstIce"), Map.entry("M4N232f", "negotiable"),
             Map.entry("M4N253f", "isotopeAero"), Map.entry("M4N253r", "isotopeRefuel"), Map.entry("M4N254f", "isotopeAnyFactory"), Map.entry("M4N255f", "gwPivot"),
-            Map.entry("M4N256f", "bernalColonistLimit"), Map.entry("M4N257f", "beltImmune"), Map.entry("M4N257r", "robonautIsru"), Map.entry("M4N258r", "extraColonist"), Map.entry("M4N258f", "deepFreeze"));
+            Map.entry("M4N256f", "bernalColonistLimit"), Map.entry("M4N257f", "beltImmune"), Map.entry("M4N257r", "robonautIsru"), Map.entry("M4N258r", "extraColonist"), Map.entry("M4N258f", "deepFreeze"),
+            Map.entry("M4N251r", "implantColonies"), Map.entry("M4N256r", "implantFree"));
 
     /** The Abilities that wait for rules of later parts: implants (augmentations), the isobank and its isovaults, claim-disk delegates, the Exomigration queue. */
     private static final Map<String, String> DEFERRED = Map.ofEntries(
-            Map.entry("M4N251r", "works with the implant Operation (augmentations)"), Map.entry("M4N254r", "works with the isobank"),
-            Map.entry("M4N255r", "works with the isobank (Claim disks as delegates)"), Map.entry("M4N256r", "works with the implant Operation (augmentations)"),
-            Map.entry("M4N236r", "the Mobile Factory part is not in force yet"));
+            Map.entry("M4N254r", "works with the isobank"),
+            Map.entry("M4N255r", "works with the isobank (Claim disks as delegates)"),             Map.entry("M4N236r", "the Mobile Factory part is not in force yet"));
 
     /** The Ability key of a card side (see {@code AB}), or null when it has none (a keyword Ability, none, or one that waits for later parts). */
     public static String abilityKey(String id, String side) { return AB.get(id + side); }
 
     /** The sides whose "When Fulfilling" effect is implemented; the others wait for the isobank (Exodus Isotopes) or the augmentations. */
     private static final java.util.Set<String> WHEN_DONE = java.util.Set.of("M4N220r", "M4N224f", "M4N224r", "M4N225r", "M4N226r", "M4N229r", "M4N232r", "M4N236f",
-            "M4N237f", "M4N244r", "M4N250f", "M4N251f");
+            "M4N237f", "M4N244r", "M4N250f", "M4N251f", "M4N251r");
 
     /** Does this side's "When Fulfilling" effect work yet? (True also for a side without one.) */
     public static boolean whenImplemented(String id, String side) { return side(id, side).when == null || WHEN_DONE.contains(id + side); }
@@ -925,7 +962,17 @@ public final class Contracts {
     }
 
     /** Is there an augmented Colonist in the stack? Augmentations come with Part 4; until then no Colonist is augmented. */
-    public static boolean augmentedColonist(GameState g, Player p, Stack stack) { return false; }
+    public static boolean augmentedColonist(GameState g, Player p, Stack stack) {
+        if (stack == null) return false;
+        for (CardInst c : stack.cards) if (Colonists.isColonist(c) && Augmentations.augmented(c)) return true;
+        return false;
+    }
+
+    /** Has the player completed a gold-side (4B1b) or an Exodus (4B1c) contract: one of their enterprises is on its gold side, or from the Exodus deck (4C7e)? */
+    public static boolean hasGoldOrExodus(Player p) {
+        if (p.enterprises != null) for (Enterprise e : p.enterprises) if ("r".equals(e.side) || EXODUS.equals(deckOf(e.id))) return true;
+        return false;
+    }
 
     /** A Colony was built on {@code site}: every player with Topographic Ocean gains 4 Aquas per copy when it is a Submarine Site. */
     static void colonyBuilt(GameState g, String site) {
