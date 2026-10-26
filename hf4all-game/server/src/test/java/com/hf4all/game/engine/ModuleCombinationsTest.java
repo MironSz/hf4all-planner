@@ -68,7 +68,8 @@ class ModuleCombinationsTest {
             assertEquals(c.m1(), g.decks.containsKey("gw") && g.decks.containsKey("freighter"), c.name() + ": GW and Freighter decks only with Module 1");
             assertEquals(c.m2(), g.decks.containsKey("bernal"), c.name() + ": the Bernal deck only with Module 2");
             assertEquals(c.m2(), g.colonists != null, c.name() + ": the Colonist queue only with Module 2");
-            assertEquals(c.m2() ? 6 : (p.privilege.equals("secretaryGeneral") ? 8 : 6), p.aquas, c.name());
+            int decks = 6 + (c.m1() ? 2 : 0) + (c.m2() ? 1 : 0); // C5: one Aqua per patent deck
+            assertEquals(decks + (!c.m2() && p.privilege.equals("secretaryGeneral") ? 2 : 0), p.aquas, c.name());
             assertEquals(!c.m2(), StateOps.privilegeActive(g, p, p.privilege), c.name() + ": the faction privilege is locked only in a Module 2 game");
             assertEquals(c.m1() ? List.of("gw", "freighter") : List.of(), StateOps.patentDecks(g).stream().filter(d -> d.equals("gw") || d.equals("freighter")).toList(), c.name());
             assertEquals(c.m2(), StateOps.patentDecks(g).contains("bernal"), c.name());

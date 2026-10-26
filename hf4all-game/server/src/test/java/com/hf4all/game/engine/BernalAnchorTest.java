@@ -244,18 +244,18 @@ class BernalAnchorTest {
         GameState core = StateOps.newGame(11, 4, List.of(new StateOps.PlayerConfig("A", crew, face), new StateOps.PlayerConfig("B", "CY", 0)), null);
         int idx = 0;
         assertEquals(8, core.players.get(idx).aquas, "core: starts with two extra Aquas");
-        assertEquals(6, g.players.get(idx).aquas, "Module 2: not at the start");
+        assertEquals(7, g.players.get(idx).aquas, "Module 2: not at the start (7 = one per patent deck, C5)");
         g.current = idx;
         bernal(g, "kalpana", BERNAL, CYCLER);
         BernalStack.anchor(g, "kalpana", false);
-        assertEquals(8, g.players.get(idx).aquas, "+2 when the Home Bernal is anchored the first time");
+        assertEquals(9, g.players.get(idx).aquas, "+2 when the Home Bernal is anchored the first time");
         BernalStack.unanchor(g, "kalpana", 0);
         g.turn = com.hf4all.game.model.Turn.fresh();
         bernal(g, "kalpana", BERNAL, CYCLER);
         g.players.get(idx).stacks.kalpana.cards.clear();
         g.players.get(idx).stacks.kalpana.cards.addAll(List.of(card(g, BERNAL, "w"), card(g, GEN, "b"), card(g, RAD, "w")));
         BernalStack.anchor(g, "kalpana", false);
-        assertEquals(8, g.players.get(idx).aquas, "only the first time");
+        assertEquals(9, g.players.get(idx).aquas, "only the first time");
     }
 
     @Test

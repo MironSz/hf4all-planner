@@ -112,7 +112,7 @@ class Module2IntegrationTest {
         assertEquals(List.of("m2"), g.config.modules);
         assertTrue(g.decks.containsKey("bernal") && g.colonists != null);
         assertFalse(StateOps.privilegeActive(g, p, p.privilege), "the faction privilege is locked until a Home Bernal");
-        assertEquals(6, p.aquas);
+        assertEquals(7, p.aquas); // C5: one Aqua per patent deck (6 core + Bernal)
         g.colonists = new ArrayList<>(List.of(MALCOLM, VATICAN, SIREN));
 
         /* ---- year 1: the research auction for a Bernal (I2) */

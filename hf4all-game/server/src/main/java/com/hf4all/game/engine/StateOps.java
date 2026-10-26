@@ -129,7 +129,7 @@ public final class StateOps {
             p.faction = side.faction;
             p.privilege = side.privilege;
             p.clout = side.clout;
-            p.aquas = 6 + ("secretaryGeneral".equals(side.privilege) && !hasModule(g, "m2") ? 2 : 0); // Module 2: paid when the Home Bernal is first anchored (2B3b)
+            p.aquas = patentDecks(g).size() + ("secretaryGeneral".equals(side.privilege) && !hasModule(g, "m2") ? 2 : 0); // C5: one Aqua per patent deck in play (6 core, +GW +Freighter with Module 1, +Bernal with Module 2; not the Colonist queue nor contract decks); Module 2: the Secretary-General bonus is paid when the Home Bernal is first anchored (2B3b)
             p.stacks.leo.cards.add(CardInst.crew(pc.crew(), pc.face(), i + 1));
             g.players.add(p);
         }
