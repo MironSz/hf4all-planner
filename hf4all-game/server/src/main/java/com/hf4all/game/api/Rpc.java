@@ -123,6 +123,7 @@ public final class Rpc {
             c.finao = Args.truthy(j.get("finao"));
             c.permission = Args.truthy(j.get("permission"));
             c.hijack = Args.truthy(j.get("hijack"));
+            c.tophat = Args.truthy(j.get("tophat"));
             if (j.has("payer") && !j.get("payer").isJsonNull()) c.payer = j.get("payer").getAsInt();
         }
         return c;
