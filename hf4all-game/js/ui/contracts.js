@@ -173,6 +173,7 @@
         G.players.map(p => '<div>' + Ct.timepiece(p, p.contract && p.contract.late, 18) + ' ' + UI.pname(p) + ' ' + (p.contract ? '<span class="small">' + esc(HF.cards.sideStats(p.contract.id, p.contract.side).name) + ' · year ' + p.contract.deadline + (p.contract.late ? ' <b class="bad">late</b>' : '') + '</span>' : '<span class="muted small">timepiece free</span>') + '</div>').join('') +
         G.players.filter(p => p.child).map(p => '<div>' + UI.augment.childImg(p, 16) + ' ' + UI.pname(p) + ' <span class="small">child chit: of age after year ' + p.child.year + '</span></div>').join('') +
         '<div class="ct-chit">' + (v.defaultHolder != null ? Ct.chit(v.defaultSide, 34) + ' <span>' + UI.pname(G.players[v.defaultHolder]) + ' holds the default chit (' + (v.defaultSide === 'r' ? '-6' : '-3') + ' VP): no bids on manned contracts</span>' : '<span class="muted small">Nobody holds the default chit.</span>') + '</div></div></div></section>';
+      h += '<section><div class="sec-h">Isobank and isotope monetization</div><div class="ib-panel">' + UI.isobank.panel(G) + '</div></section>';
       h += '<section><div class="sec-h">Contracts and enterprises</div>' + S.order(G).map(pi => {
         const p = G.players[pi];
         return '<div class="ct-player" style="--pc:' + S.color(p) + '"><div class="ct-ph">' + UI.pname(p) + ' ' + Ct.timepiece(p, p.contract && p.contract.late, 18) + '</div>' +

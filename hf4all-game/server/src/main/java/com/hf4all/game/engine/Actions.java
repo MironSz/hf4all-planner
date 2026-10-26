@@ -129,15 +129,24 @@ public final class Actions {
         return v;
     }
 
+    /** The unit FINAO is paid in: Isotopes after isotope monetization (4D1c), else Aquas. */
+    public static String finaoUnit(GameState g) { return Isobank.on(g) ? "Isotope" : "Aqua"; }
+
     /** What the player can spend on FINAO: their Aquas, and with the jars augmentation (4C3) also the water FTs of their stacks anywhere. */
-    public static int finaoPurse(GameState g, Player p) {
+    public static int finaoPurse(GameState g, Player p) { return finaoPurse(g, p, false); }
+
+    public static int finaoPurse(GameState g, Player p, boolean epic) {
+        if (Isobank.on(g)) return Isobank.finaoPurse(g, p, epic);
         int n = p.aquas;
         if (Augmentations.ftsPayFinao(g, p)) for (String k : StateOps.STACKS) if (!k.equals("leo") && p.stacks.get(k) != null) n += StateOps.stackFts(p, k);
         return n;
     }
 
     /** Pay a FINAO cost: Aquas first, then (jars) water FTs from the player's stacks. */
-    public static void payFinao(GameState g, Player p, int cost) {
+    public static void payFinao(GameState g, Player p, int cost) { payFinao(g, p, cost, false); }
+
+    public static void payFinao(GameState g, Player p, int cost, boolean epic) {
+        if (Isobank.on(g)) { Isobank.payFinao(g, p, cost, epic); return; }
         int fromAquas = Math.min(cost, p.aquas);
         p.aquas -= fromAquas;
         int left = cost - fromAquas;
@@ -155,9 +164,9 @@ public final class Actions {
     }
 
     /** FINAO of an Epic Hazard Roll: Apex Algorithms (M4) halves it, dropping fractions. */
-    public static int epicFinaoCost(GameState g, Player p) { int c = finaoCost(g, p); return Colonists.has(g, p, "finaoEpicHalf") ? c / 2 : c; }
+    public static int epicFinaoCost(GameState g, Player p) { if (Isobank.on(g)) return 1; int c = finaoCost(g, p); return Colonists.has(g, p, "finaoEpicHalf") ? c / 2 : c; }
 
-    public static int finaoCost(GameState g, Player p) { return Colonists.finao(g, p, StateOps.privilegeActive(g, p, "openSourceFinao") ? 3 : 4); }
+    public static int finaoCost(GameState g, Player p) { if (Isobank.on(g)) return 1; return Colonists.finao(g, p, StateOps.privilegeActive(g, p, "openSourceFinao") ? 3 : 4); }
 
     public record Hazard(boolean finao, Integer roll, boolean lost) {}
 
@@ -169,7 +178,7 @@ public final class Actions {
             int cost = finaoCost(g, p);
             check(finaoPurse(g, p) >= cost, "FINAO costs " + cost + " Aquas" + (Augmentations.ftsPayFinao(g, p) ? " (or water FTs)" : "") + ".");
             payFinao(g, p, cost);
-            Dice.log(g, p.name + " pays " + cost + " Aquas for FINAO (" + label + ").", pi, null);
+            Dice.log(g, p.name + " pays " + cost + " " + finaoUnit(g) + (cost == 1 ? "" : "s") + " for FINAO (" + label + ").", pi, null);
             return new Hazard(true, null, false);
         }
         int v = Dice.d6(g, "Hazard Roll (" + label + ")", pi);
@@ -242,7 +251,7 @@ public final class Actions {
         check(src != null, "No " + STACK_NAME.get(from) + " stack.");
         String node = StateOps.stackNode(p, from);
         // 2B3a: with a Home Bernal the Aquas are in the Bank there, not in LEO - an Aquas transfer happens at the Home Bernal's Space.
-        boolean aquasHome = fts != 0 && (from.equals("leo") || to.equals("leo")) && BernalStack.hasHome(p);
+        boolean aquasHome = (fts != 0 || isoFts != 0) && (from.equals("leo") || to.equals("leo")) && BernalStack.hasHome(p);
         if (aquasHome) {
             check(cardIdxs == null || cardIdxs.isEmpty(), "Aquas move on their own: your Aquas are in the Bank at the Home Bernal, the cards of the LEO stack are in LEO (2B3a).");
             node = StateOps.ftNode(p, from);
@@ -273,7 +282,7 @@ public final class Actions {
         check(!idxs.isEmpty() || fts != 0 || isoFts != 0, "Nothing selected to transfer.");
         check(fts <= StateOps.stackFts(p, from), "Not enough FTs.");
         check(isoFts >= 0 && isoFts <= StateOps.stackIsoFts(p, from), "Not enough isotope FTs.");
-        check(isoFts == 0 || !to.equals("leo"), "Isotope FTs cannot be kept in LEO: its FTs are Aquas, which are water (F4, G1).");
+        check(isoFts == 0 || !to.equals("leo") || Isobank.on(g), "Isotope FTs cannot be kept in LEO before isotope monetization: its FTs are Aquas, which are water (F4, G1).");
         if (to.equals(FreighterStack.KEY) || from.equals(FreighterStack.KEY)) {
             List<CardInst> intent = new ArrayList<>();
             for (int i : idxs) if (i >= 0 && i < src.cards.size()) intent.add(src.cards.get(i));
@@ -444,6 +453,7 @@ public final class Actions {
         CardInst c = StateOps.cardAt(p, key, idx);
         check(c != null, "No such card.");
         check(c.crew == null, "A Crew can only be voluntarily decommissioned by Murder/Suicide (a Felony).");
+        check(!(BernalStack.isKey(key) && BernalStack.isBernalCard(c) && Isobank.isIsobankBernal(g, p, key)), "The isobank Bernal may never be voluntarily Decommissioned (4D2d).");
         check(!Colonists.isHuman(g, c), Contracts.isContractCard(c) ? "Decommissioning a manned contract is a Felony: use Murder/Suicide (4B2d)." : "Decommissioning a Human Colonist is a Felony: use Murder/Suicide (2C2b).");
         decommission(g, p.idx, key, idx, Decom.of(false, false, "voluntary"));
         StateOps.cleanupStacks(g, p);

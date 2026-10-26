@@ -214,7 +214,7 @@ class SpacebornFuturesTest {
             assertFalse(w.missing().isEmpty(), id);
         }
         Fx t = world("M4B265", "91");
-        assertTrue(t.check().items.stream().anyMatch(i -> i.notYet()), "TW Commander waits for the isototal (part 5)");
+        assertTrue(t.missing().stream().anyMatch(x -> x.contains("isototal")), "TW Commander needs 8+ Isotopes in the isototal, more than any opponent");
         // Interstellar Exploration: an augmented Colonist at the EM Sunlens, then an immediate research grant
         String em = GameData.get().rules.sunlens.stream().filter(l -> l.id().equals("em")).findFirst().orElseThrow().node();
         Fx w = world("M4B260", em);

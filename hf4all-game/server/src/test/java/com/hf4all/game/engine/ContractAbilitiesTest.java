@@ -81,12 +81,12 @@ class ContractAbilitiesTest {
                     }
                     if (cs.when != null && !Contracts.whenImplemented(c.id, side)) {
                         deferred++;
-                        assertTrue(Set.of("M4N247r", "M4N249r", "M4N250r", "M4N251r").contains(c.id + side) || c.id.compareTo("M4N253") >= 0, c.id + side + ": " + cs.when);
+                        assertTrue(false, c.id + side + ": the When Fulfilling effect is not implemented: " + cs.when);
                     }
                 }
             }
         }
-        assertTrue(deferred > 0);
+        assertEquals(0, deferred, "every When Fulfilling effect is implemented since the isobank (part 5)");
     }
 
     /* ---------------------------------------------------------------------------------------------- hazards */

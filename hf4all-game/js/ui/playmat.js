@@ -227,7 +227,7 @@
           (home ? '<b class="bank-note">Home Bernal: your Bank</b> - ' + p.aquas + ' Aquas, your Crew, +1 Aqua per Turn' :
             'Dirtsides: ' + (ds.length ? ds.map(d => '<a data-pm="goto" data-node="' + d.site + '">' + esc(MAP.name(d.site)) + '</a> (💧' + MAP.node(d.site).water + ')').join(', ') : 'none')) +
           (dnd ? ' <button class="btn xs" data-pm="unanchor" data-key="' + k + '" data-tip="Free action: take the dome off">Unanchor…</button>' : '') + '</div>' +
-          (home ? PM.beads(p, 'leo', p.aquas, dnd) : '') + (p.idx === G.current ? UI.bernalAbilityLine(k) : '');
+          (home ? PM.beads(p, 'leo', p.aquas, dnd) + (G.isobank ? PM.beads(p, 'leo', p.stacks.leo.isoFts || 0, dnd, 'isotope') : '') : '') + (p.idx === G.current ? UI.bernalAbilityLine(k) : '');
       }
       const fuel = s.fuel || FS.create(Math.max(1, S.cargoMass(p, k)));
       const moving = G.move && p.idx === G.current && G.move.craft === k;
@@ -263,7 +263,7 @@
               '<div class="pm-glories" style="left:' + pct(gl[0] / sd.w) + ';top:' + pct(gl[1] / sd.ih) + ';width:' + pct((gl[2] - gl[0]) / sd.w) + ';height:' + pct((gl[3] - gl[1]) / sd.ih) + '">' +
               p.glories.map(x => '<img src="' + UI.gfx.gloryVp(x.vp) + '" alt="" data-tip="' + esc(HF.zone(x.zone).name + ' glory in LEO: ' + x.vp + ' VP') + '">').join('') + '</div>';
           } else {
-            foot += (S.homeKey(p) ? '<span class="bank-note">Aquas: Bank at the Home Bernal</span>' : PM.beads(p, 'leo', p.aquas, dnd)) + (p.glories.length ? '<span class="small">' + p.glories.map(x => '★ ' + HF.zone(x.zone).name + ' ' + x.vp).join(' · ') + '</span>' : '');
+            foot += (S.homeKey(p) ? '<span class="bank-note">Aquas: Bank at the Home Bernal</span>' : PM.beads(p, 'leo', p.aquas, dnd)) + (G.isobank && !S.homeKey(p) ? PM.beads(p, 'leo', p.stacks.leo.isoFts || 0, dnd, 'isotope') : '') + (p.glories.length ? '<span class="small">' + p.glories.map(x => '★ ' + HF.zone(x.zone).name + ' ' + x.vp).join(' · ') + '</span>' : '');
           }
         }
       } else {

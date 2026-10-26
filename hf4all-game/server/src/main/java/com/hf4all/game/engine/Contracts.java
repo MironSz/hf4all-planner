@@ -670,7 +670,7 @@ public final class Contracts {
                 } else Dice.log(g, p.name + " has no glory chit to flip.", p.idx, null);
             }
             case "M4N226r" -> {
-                if (Destinations.unexplored(g, node) && StateOps.counts(g, p.idx).claims() < 9) {
+                if (Destinations.unexplored(g, node) && StateOps.claimDisksUsed(g, p.idx) < 9) {
                     StateOps.site(g, node).claim = p.idx;
                     Dice.log(g, p.name + " places a Claim on " + GameData.get().map.name(node) + " (Bee-Zed was unexplored).", p.idx, "good");
                 }
@@ -730,6 +730,8 @@ public final class Contracts {
                     } else Dice.log(g, o.name + " is immune to the budget cuts (or has no patent card).", o.idx, null);
                 }
             }
+            // ---- Exodus contracts (4B1c): Isotopes at the Bank / at this Site, and what else they give
+            case "M4N253f", "M4N254f", "M4N255f", "M4N257f", "M4N256f", "M4N257r", "M4N253r", "M4N254r", "M4N255r", "M4N256r", "M4N258f", "M4N258r" -> exodusEffect(g, p, k, key, node, cs);
             case "M4N251r" -> { // Chipjack: a "target" augmented Colonist (an opponent's) Colocated; its owner discards 8 Aquas or it moves to LEO
                 Player owner = null;
                 CardInst target = null;
@@ -750,8 +752,123 @@ public final class Contracts {
                 Site st = g.sites.get(node);
                 if (st != null && st.colony && st.claim != null) g.pending = Pending.contractColonyTax(st.claim, node, 4);
             }
+            case "M4N247r" -> { // Cyborg Transhumans: decommission a Colocated augmented Colonist of yours
+                List<String> uids = new ArrayList<>();
+                for (Colonists.Held h : Augmentations.colonistsAt(p, node)) if (Augmentations.augmented(h.card())) uids.add(String.valueOf(h.card().uid));
+                if (!uids.isEmpty() && g.pending == null) { Pending pd = pendingOf("contractDiscard", p.idx, uids); pd.max = 1; g.pending = pd; }
+            }
+            case "M4N249r" -> { // Spaceborn Political Rally: exomigrate to the isobank, then discard a different Colonist
+                Integer fresh = key != null && p.stacks.get(key) != null ? Colonists.exomigrateInto(g, p, key) : null;
+                List<String> uids = new ArrayList<>();
+                for (Colonists.Held h : Colonists.inPlay(p)) if (fresh == null || h.card().uid != fresh.intValue()) uids.add(String.valueOf(h.card().uid));
+                if (fresh != null && !uids.isEmpty() && g.pending == null) { Pending pd = pendingOf("contractDiscard", p.idx, uids); pd.max = 1; g.pending = pd; }
+            }
+            case "M4N250r" -> { // Refugees: the isobanker suffers immediate budget cuts
+                Integer bi = g.isobank == null ? null : g.isobank.banker;
+                if (bi != null) {
+                    Player o = g.players.get(bi);
+                    if (patentHand(o) > 0 && !budgetImmune(g, o) && g.pending == null) {
+                        Dice.log(g, o.name + " suffers immediate budget cuts (Refugees).", o.idx, "bad");
+                        g.pending = Pending.budgetCuts(new ArrayList<>(List.of(o.idx)));
+                    } else Dice.log(g, o.name + " is immune to the budget cuts (or has no patent card).", o.idx, null);
+                }
+            }
             default -> { /* Exodus effects (Isotopes at the Bank, Bernal swaps, delegates) and the augmented-Colonist ones come with the isobank and the augmentations */ }
         }
+    }
+
+    /** The "Gain 3 Isotopes at your Bank / at this Site" of the Exodus contracts (4B4f, 4D1) and their extras: delegates, Bernal swap, a Colonist discarded, a Promotion or a Mobile Factory. */
+    private static void exodusEffect(GameState g, Player p, String k, String key, String node, CardDb.ContractSide cs) {
+        boolean bank = cs.when.contains("at your Bank");
+        if (bank || key == null || p.stacks.get(key) == null) {
+            Isobank.addBank(p, 3);
+            Dice.log(g, p.name + " gains 3 Isotopes at their Bank (" + cs.name + ").", p.idx, "good");
+        } else {
+            StateOps.addIsoFts(p, key, 3);
+            StateOps.syncFuelDry(p, key);
+            Dice.log(g, p.name + " gains 3 Isotopes at " + GameData.get().map.name(node) + " (" + cs.name + ").", p.idx, "good");
+        }
+        switch (k) {
+            case "M4N255r" -> { if (g.assembly != null && Politics.cubesFree(g, p.idx) > 0 && g.pending == null) g.pending = Pending.contractDelegates(p.idx, 2); }
+            case "M4N256f" -> {
+                if (BernalStack.KEYS.stream().filter(bk -> BernalStack.indexOfCard(p.stacks.get(bk) == null ? List.of() : p.stacks.get(bk).cards) >= 0).count() == 2 && g.pending == null) g.pending = pendingOf("contractSwap", p.idx, List.of());
+            }
+            case "M4N256r" -> {
+                List<String> uids = new ArrayList<>();
+                for (Colonists.Held h : Colonists.inPlay(p)) uids.add(String.valueOf(h.card().uid));
+                if (!uids.isEmpty() && g.pending == null) g.pending = pendingOf("contractDiscard", p.idx, uids);
+            }
+            case "M4N257r" -> {
+                List<String> opts = new ArrayList<>();
+                if (p.stacks.freighter != null && FreighterStack.indexOfCard(p.stacks.freighter.cards) >= 0 && !Promotion.isPromoted(p.stacks.freighter.cards.get(FreighterStack.indexOfCard(p.stacks.freighter.cards)))) opts.add("promote");
+                if (StateOps.hasModule(g, "m1") && MobileFactory.active(g, p) && Politics.cubesInUse(g, p.idx) < Politics.CUBES) opts.add("mobile");
+                if (!opts.isEmpty() && g.pending == null) g.pending = pendingOf("contractWarden", p.idx, opts);
+            }
+            default -> { }
+        }
+    }
+
+    private static Pending pendingOf(String type, int pi, List<String> options) {
+        Pending pd = new Pending();
+        pd.type = type;
+        pd.queue = new ArrayList<>(List.of(pi));
+        pd.stacks = new ArrayList<>(options);
+        return pd;
+    }
+
+    /** Life Support Reconfig Team: swap your two Anchored non-Home Bernal cards between their stacks (or not). */
+    public static void resolveSwap(GameState g, boolean yes) {
+        Pending pd = g.pending;
+        check(pd != null && "contractSwap".equals(pd.type), "No Bernal swap pending.");
+        Player p = g.players.get(pd.queue.get(0));
+        g.pending = null;
+        if (!yes) return;
+        List<String> ks = new ArrayList<>();
+        for (String bk : BernalStack.KEYS) if (p.stacks.get(bk) != null && BernalStack.indexOfCard(p.stacks.get(bk).cards) >= 0) ks.add(bk);
+        if (ks.size() != 2) return;
+        Stack a = p.stacks.get(ks.get(0)), b = p.stacks.get(ks.get(1));
+        int ia = BernalStack.indexOfCard(a.cards), ib = BernalStack.indexOfCard(b.cards);
+        CardInst ca = a.cards.get(ia), cb = b.cards.get(ib);
+        a.cards.set(ia, cb);
+        b.cards.set(ib, ca);
+        Dice.log(g, p.name + " swaps their two Bernal cards between the Bernal Stacks (Life Support Reconfig Team).", p.idx, "good");
+        StateOps.cleanupStacks(g, p);
+    }
+
+    /** Life Support Test Protocol: discard one of your Colonists (not a Felony: it goes to its queue and exomigration follows), or none. */
+    public static void resolveDiscard(GameState g, String uid) {
+        Pending pd = g.pending;
+        check(pd != null && "contractDiscard".equals(pd.type), "No Colonist choice pending.");
+        Player p = g.players.get(pd.queue.get(0));
+        check(pd.max == null || uid != null && !uid.isBlank(), "You must choose a Colonist to discard.");
+        check(uid == null || uid.isBlank() || pd.stacks.contains(uid), "Choose one of your Colonists, or none.");
+        g.pending = null;
+        if (uid == null || uid.isBlank()) return;
+        Colonists.Held h = Colonists.find(p, Integer.parseInt(uid));
+        if (h == null) return;
+        Dice.log(g, p.name + " discards " + Cards.stats(h.card()).name + " (Life Support Test Protocol; not a Felony).", p.idx, null);
+        Actions.decommission(g, p.idx, h.key(), h.idx(), Actions.Decom.of(false, false, "Life Support Test Protocol"));
+        StateOps.cleanupStacks(g, p);
+    }
+
+    /** Warden Proving Ground: Promote your Freighter, or gain a Mobile Factory at your Bank. */
+    public static void resolveWarden(GameState g, String choice) {
+        Pending pd = g.pending;
+        check(pd != null && "contractWarden".equals(pd.type), "No Warden Proving Ground choice pending.");
+        Player p = g.players.get(pd.queue.get(0));
+        check(choice != null && pd.stacks.contains(choice), "Choose to Promote your Freighter or to gain a Mobile Factory.");
+        g.pending = null;
+        if ("promote".equals(choice)) {
+            Stack s = p.stacks.freighter;
+            CardInst c = s.cards.get(FreighterStack.indexOfCard(s.cards));
+            c.side = "p";
+            Dice.log(g, p.name + " Promotes their Freighter " + Cards.stats(c).name + " (Warden Proving Ground).", p.idx, "good");
+        } else {
+            String node = StateOps.bankNode(p);
+            MobileFactory.newEntry(g, p, node);
+            Dice.log(g, p.name + " gains a Mobile Factory at their Bank (Warden Proving Ground).", p.idx, "good");
+        }
+        StateOps.cleanupStacks(g, p);
     }
 
     private static void gain(GameState g, Player p, int n, CardDb.ContractSide cs) {
@@ -823,19 +940,20 @@ public final class Contracts {
             Map.entry("M4N244f", "landerNormalElevator"), Map.entry("M4N245r", "airEater"), Map.entry("M4N247f", "hiOutburstIce"), Map.entry("M4N232f", "negotiable"),
             Map.entry("M4N253f", "isotopeAero"), Map.entry("M4N253r", "isotopeRefuel"), Map.entry("M4N254f", "isotopeAnyFactory"), Map.entry("M4N255f", "gwPivot"),
             Map.entry("M4N256f", "bernalColonistLimit"), Map.entry("M4N257f", "beltImmune"), Map.entry("M4N257r", "robonautIsru"), Map.entry("M4N258r", "extraColonist"), Map.entry("M4N258f", "deepFreeze"),
-            Map.entry("M4N251r", "implantColonies"), Map.entry("M4N256r", "implantFree"));
+            Map.entry("M4N251r", "implantColonies"), Map.entry("M4N256r", "implantFree"),
+            Map.entry("M4N254r", "rivalExchange"), Map.entry("M4N255r", "claimDelegates"));
 
     /** The Abilities that wait for rules of later parts: implants (augmentations), the isobank and its isovaults, claim-disk delegates, the Exomigration queue. */
     private static final Map<String, String> DEFERRED = Map.ofEntries(
-            Map.entry("M4N254r", "works with the isobank"),
-            Map.entry("M4N255r", "works with the isobank (Claim disks as delegates)"),             Map.entry("M4N236r", "the Mobile Factory part is not in force yet"));
+            Map.entry("M4N236r", "the Mobile Factory part is not in force yet"));
 
     /** The Ability key of a card side (see {@code AB}), or null when it has none (a keyword Ability, none, or one that waits for later parts). */
     public static String abilityKey(String id, String side) { return AB.get(id + side); }
 
     /** The sides whose "When Fulfilling" effect is implemented; the others wait for the isobank (Exodus Isotopes) or the augmentations. */
     private static final java.util.Set<String> WHEN_DONE = java.util.Set.of("M4N220r", "M4N224f", "M4N224r", "M4N225r", "M4N226r", "M4N229r", "M4N232r", "M4N236f",
-            "M4N237f", "M4N244r", "M4N250f", "M4N251f", "M4N251r");
+            "M4N237f", "M4N244r", "M4N250f", "M4N251f", "M4N251r",
+            "M4N253f", "M4N253r", "M4N254f", "M4N254r", "M4N255f", "M4N255r", "M4N256f", "M4N256r", "M4N257f", "M4N257r", "M4N258f", "M4N258r", "M4N247r", "M4N249r", "M4N250r");
 
     /** Does this side's "When Fulfilling" effect work yet? (True also for a side without one.) */
     public static boolean whenImplemented(String id, String side) { return side(id, side).when == null || WHEN_DONE.contains(id + side); }
@@ -1143,6 +1261,7 @@ public final class Contracts {
         int owe = p.contract != null ? debt(p.contract) : 0;
         Chit chit = endChit(g);
         int chitVp = chit.holder() != null && chit.holder() == pi ? ("r".equals(chit.side()) ? -6 : -3) : 0;
+        vp += Isobank.medallionVp(g, pi); // the isobanker medallion (4E2e)
         b.contracts = vp;
         b.unfulfilled = -owe;
         b.defaultChit = chitVp;

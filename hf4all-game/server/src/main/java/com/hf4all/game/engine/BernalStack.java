@@ -335,7 +335,7 @@ public final class BernalStack {
         if (finao) {
             War.requireNoFinao(g);
             check(o.epicHazard, "FINAO only avoids the Epic Hazard Roll of anchoring a Lofstrom Loop or GEO Elevator Bernal in a Home Orbit.");
-            check(Actions.finaoPurse(g, p) >= Actions.epicFinaoCost(g, p), "FINAO costs " + Actions.epicFinaoCost(g, p) + " Aquas.");
+            check(Actions.finaoPurse(g, p, true) >= Actions.epicFinaoCost(g, p), "FINAO costs " + Actions.epicFinaoCost(g, p) + " " + Actions.finaoUnit(g) + "(s).");
         }
         Stack s = p.stacks.get(key);
         if (free) Colonists.useFree(g, p, s.node, "industrialist", "anchoring");
@@ -355,9 +355,9 @@ public final class BernalStack {
             boolean failed;
             if (finao) {
                 int cost = Actions.epicFinaoCost(g, p);
-                Actions.payFinao(g, p, cost);
+                Actions.payFinao(g, p, cost, true);
                 failed = false;
-                Dice.log(g, p.name + " pays " + cost + " Aquas for FINAO (Epic Hazard of anchoring).", p.idx, null);
+                Dice.log(g, p.name + " pays " + cost + " " + Actions.finaoUnit(g) + (cost == 1 ? "" : "s") + " for FINAO (Epic Hazard of anchoring).", p.idx, null);
             } else failed = Dice.d6(g, "Epic Hazard Roll (anchoring the " + figureName(key) + " Bernal)", p.idx) == 1;
             if (failed) {
                 int gi = -1;
@@ -384,6 +384,8 @@ public final class BernalStack {
             for (Dirtside d : dirtsidesOf(g, p.idx, key)) names.add(map().name(d.site()));
             Dice.log(g, "Dirtsides of the " + figureName(key) + " Bernal: " + String.join(", ", names) + ".", p.idx, null);
         }
+        if (o.epicHazard) Isobank.monetizeBernal(g, p, key); // 4D1a: a Monetization Home Bernal (Lofstrom Loop, GEO Elevator at GEO) was Anchored
+        Isobank.onAnchored(g, p, key);                         // 4D2f: a Bernal with the isobank Factory as a Dirtside becomes the isobank
         if (BernalAbilities.buildsGeoElevator(g, p, key)) { // 1B9e, 2B4i: anchoring the GEO Elevator Bernal in GEO builds the Earth-GEO Space Elevator (Modules 1+2)
             if (StateOps.hasModule(g, "m1")) Elevators.buildGeo(g, p);
             else Dice.log(g, "The GEO Space Elevator needs Module 1 as well: it is not built.", p.idx, null);
@@ -428,6 +430,7 @@ public final class BernalStack {
         Player p = g.players.get(g.current);
         check(isKey(key) && p.stacks.get(key) != null, "Pick one of your Bernal Stacks.");
         check(isAnchored(p.stacks.get(key)), "That Bernal is not Anchored.");
+        check(!Isobank.isIsobankBernal(g, p, key), "The isobank Bernal and its starship stack may never be voluntarily decommissioned or unanchored (4D2d).");
         check(dirtTanks >= 0, "Choose 0 or more dirt tanks.");
         check(dirtTanks <= maxDirtTanks(p, key), "The Fuel Strip takes at most " + maxDirtTanks(p, key) + " dirt tanks (Wet Mass 32).");
         unanchorNow(g, p, key, dirtTanks, "", discard);
@@ -444,6 +447,7 @@ public final class BernalStack {
         Stack s = p.stacks.get(key);
         boolean home = isHomeOrbit(s.node);
         List<Dirtside> ds = dirtsidesOf(g, p.idx, key);
+        Isobank.onUnanchored(g, p, key, ds); // 4D2h: the isobank moves to a Dirtside
         s.anchored = null;
         if (home) { // 2B6d: the Bank returns to LEO, with the Crew
             for (int i = s.cards.size() - 1; i >= 0; i--) if (s.cards.get(i).crew != null && s.cards.get(i).crew.equals(p.crew)) p.stacks.leo.cards.add(s.cards.remove(i));

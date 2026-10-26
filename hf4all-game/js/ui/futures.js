@@ -62,16 +62,17 @@
       const f = (HF.futures.view() || []).find(x => x.key === key && x.idx === idx);
       if (!f) return;
       const p = G.players[G.current];
-      const cost = HF.actions.finaoCost(G, p);
+      const cost = HF.actions.finaoCost(G, p, true);
+      const unit = HF.actions.finaoUnit();
       const spend = f.items.filter(i => /spent by the attempt|decommissioned by the attempt/.test(i.text)).map(i => '<li>' + esc(i.text) + '</li>').join('');
       UI.modal({
         title: UI.gfx.icon('star-orange.png', '★', 'gico star-ico') + ' ' + esc(f.title), wide: true,
         body: '<div class="fut-card">' + UI.cardThumb({ id: f.card, side: 'p' }, { cls: 'boost-thumb' }) + '<div class="fut-info"><p>' + esc(f.text || '') + '</p>' + F.lines(f) + '</div></div>' +
-          '<p>Epic Hazard: a Human of yours at the card\'s Space risks their life. Roll a die: on a <b>1</b> they are decommissioned and there is no star; the Future card stays unless it is that Colonist. Or pay <b>FINAO</b> (' + cost + ' Aquas) and skip the roll.</p>' +
+          '<p>Epic Hazard: a Human of yours at the card\'s Space risks their life. Roll a die: on a <b>1</b> they are decommissioned and there is no star; the Future card stays unless it is that Colonist. Or pay <b>FINAO</b> (' + cost + ' ' + unit + ') and skip the roll.</p>' +
           (spend ? '<p class="warn small">The attempt spends:</p><ul>' + spend + '</ul>' : '') +
           '<div class="fr-sec">Who takes the risk</div>' + f.units.map((u, i) => '<label class="opt-row"><input type="radio" name="fu" value="' + i + '"' + (i === 0 ? ' checked' : '') + '> ' + esc(u.name) +
             ' <span class="muted small">(' + esc(HF.state.STACK_NAME[u.key] || u.key) + ')</span></label>').join('') +
-          '<label class="chk"><input type="checkbox" class="fu-finao"> <span>Pay FINAO (' + cost + ' Aquas) instead of rolling' + (p.aquas < cost ? ' <span class="bad">(you have ' + p.aquas + ')</span>' : '') + '</span></label>',
+          '<label class="chk"><input type="checkbox" class="fu-finao"> <span>Pay FINAO (' + cost + ' ' + unit + ') instead of rolling' + (HF.actions.finaoPurse(true) < cost ? ' <span class="bad">(you have ' + HF.actions.finaoPurse(true) + ')</span>' : '') + '</span></label>',
         buttons: [{ label: 'Cancel' }, { label: 'Epic Hazard', kind: 'primary', onClick: (c, w) => {
           const u = f.units[+(w.querySelector('input[name=fu]:checked') || { value: 0 }).value];
           if (!u) return UI.toast('No Human of yours is at the card\'s Space.', 'bad');

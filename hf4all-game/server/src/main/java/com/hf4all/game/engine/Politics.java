@@ -124,7 +124,19 @@ public final class Politics {
     }
 
     /** Cubes still in the player's Reserve. */
-    public static int cubesFree(GameState g, int pi) { return CUBES - cubesInUse(g, pi); }
+    public static int cubesFree(GameState g, int pi) { return cubeLimit(g, pi) - cubesInUse(g, pi); }
+
+    /** TW Evaluation Committee (4B2f): the player may use Claim disks as delegates, so the cubes they may have out grow by the Claim disks they have left. */
+    public static int cubeLimit(GameState g, int pi) {
+        if (g.contracts == null || Contracts.has(g, g.players.get(pi), "claimDelegates") == 0) return CUBES;
+        return CUBES + Math.max(0, 9 - StateOps.counts(g, pi).claims());
+    }
+
+    /** Delegates (and other cubes) placed on Claim disks beyond the 7 cubes. */
+    public static int diskDelegates(GameState g, int pi) {
+        if (g.contracts == null || g.assembly == null || Contracts.has(g, g.players.get(pi), "claimDelegates") == 0) return 0;
+        return Math.max(0, cubesInUse(g, pi) - CUBES);
+    }
 
     /** Place a delegate (no tally, no cube limit: the caller checks I7f / discards first). */
     public static void addDelegate(GameState g, int pi, String ideology) {

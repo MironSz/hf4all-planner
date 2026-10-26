@@ -243,7 +243,7 @@
         '<div class="small">' + (home ? '<b class="bank-note">Home Bernal = your Bank</b>: Aquas and Crew are stored here, +1 Aqua each Turn, privilege unlocked' :
           'Dirtsides: ' + (ds.length ? ds.map(d => '<a data-d="goto" data-node="' + d.site + '">' + esc(MAP.name(d.site)) + '</a> (💧' + MAP.node(d.site).water + ')').join(', ') : '<span class="bad">none</span>')) + '</div>' +
         '<div class="thumbs">' + b.cards.map((c, i) => { const st = HF.cards.statusAt(p.idx, k, i); return UI.cardThumb(c, { drag: act, status: st, statusOk: st === 'Operational', attrs: 'data-d="card" data-p="' + p.idx + '" data-key="' + k + '" data-i="' + i + '"' }); }).join('') +
-        UI.ftChip(p.idx, k, b.fts, act) + UI.ftChip(p.idx, k, b.isoFts, act, 'isotope') + (home ? UI.ftChip(p.idx, 'leo', p.aquas, act) : '') + '</div>' +
+        UI.ftChip(p.idx, k, b.fts, act) + UI.ftChip(p.idx, k, b.isoFts, act, 'isotope') + (home ? UI.ftChip(p.idx, 'leo', p.aquas, act) + (HF.app.G.isobank ? UI.ftChip(p.idx, 'leo', p.stacks.leo.isoFts || 0, act, 'isotope') : '') : '') + '</div>' +
         UI.bernalAbilityLine(k) +
         '<div class="ds-btns">' + (moving ? '' : '<button class="btn xs" data-d="unanchor" data-key="' + k + '" data-tip="Free action: take the dome off so this Bernal can move again (a Home Bernal loses the Bank and all Home benefits)">Unanchor…</button>' +
           (home && build.ok ? '<button class="btn xs" data-d="build-bernal" data-tip="Move a Bernal card from your Hand into a new Bernal Stack here for 10 Aquas">🛠 Construct Bernal (10)</button>' : '')) + '</div></section>';

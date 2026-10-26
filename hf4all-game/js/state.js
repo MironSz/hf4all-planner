@@ -149,9 +149,9 @@
       return p.stacks[key] ? p.stacks[key].fts || 0 : 0;
     },
 
-    /** Isotope FTs (gold beads, Module 1) in a stack; LEO holds none. */
+    /** Isotope FTs (gold beads, Module 1) in a stack; the LEO stack's are the Isotopes at the Bank (Module 4, after isotope monetization). */
     stackIsoFts(p, key) {
-      return key !== 'leo' && p.stacks[key] ? p.stacks[key].isoFts || 0 : 0;
+      return p.stacks[key] ? p.stacks[key].isoFts || 0 : 0;
     },
 
     addFts(p, key, n) {

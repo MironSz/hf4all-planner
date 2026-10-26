@@ -359,7 +359,7 @@ public final class Operations {
             check(pi >= 0 && pi < g.players.size(), "No such player.");
             check(canBid(g, pi), g.players.get(pi).name + " exceeds the academia hand limit and cannot bid.");
             check(!limitReached(g.players.get(pi), pd.deck), g.players.get(pi).name + " already owns " + limitText(pd.deck) + " and cannot take part in this research auction (" + limitRule(pd.deck) + ").");
-            check(v >= 0 && v <= g.players.get(pi).aquas, g.players.get(pi).name + " cannot bid " + Fmt.js(v) + " Aquas.");
+            check(v >= 0 && v <= Isobank.funds(g, g.players.get(pi)), g.players.get(pi).name + " cannot bid " + Fmt.js(v) + " Aquas.");
             valid.put(pi, (int) Math.floor(v));
         }
         check(valid.get(init) != null, "The initiator must make the first bid (0 or more).");
@@ -380,8 +380,7 @@ public final class Operations {
             }
         }
         Player w = g.players.get(winner);
-        w.aquas -= high;
-        if (winner != init) g.players.get(init).aquas += high;
+        Isobank.pay(g, w, winner != init ? g.players.get(init) : null, (int) high); // Aquas first, then Isotopes at the Bank (4D1)
         g.decks.get(pd.deck).remove(0);
         w.hand.add(pd.card);
         CardDb.CardDef def = cards().def(pd.card);
@@ -858,6 +857,8 @@ public final class Operations {
     private static void refuel(GameState g, int optIndex, String target, boolean finao, String use, boolean free) {
         if (!free) requireOp(g);
         Player p = me(g);
+        boolean bankMove = target != null && target.endsWith("+bank"); // LIC Scan: the client asks for 1 Isotope to the Bank
+        if (bankMove) target = target.substring(0, target.length() - 5);
         List<RefuelOpt> opts = refuelOptions(g);
         check(optIndex >= 0 && optIndex < opts.size(), "That refuel is not possible.");
         RefuelOpt opt = opts.get(optIndex);
@@ -888,6 +889,13 @@ public final class Operations {
             StateOps.addIsoFts(p, t, bonus);
             StateOps.syncFuelDry(p, t);
             Dice.log(g, p.name + " gains " + bonus + " Isotope at that Factory (Isotope Fueling Station).", p.idx, "good");
+        }
+        if (iso && "factory".equals(opt.kind) && Isobank.enabled(g) && !Isobank.on(g)) Isobank.monetizeFactory(g, p, opt.node, t); // 4D1a: the first Isotope produced
+        if (iso && "factory".equals(opt.kind) && Isobank.on(g) && StateOps.stackIsoFts(p, t) > 0 && Futures.has(g, p, "licScan") && bankMove) { // LIC Scan Future: 1 of them to your Bank
+            StateOps.addIsoFts(p, t, -1);
+            StateOps.syncFuelDry(p, t);
+            Isobank.addBank(p, 1);
+            Dice.log(g, p.name + " moves 1 of the Isotopes to their Bank (LIC Scan).", p.idx, "good");
         }
     }
 
@@ -1141,7 +1149,7 @@ public final class Operations {
             Dice.log(g, map().name(id) + " is Busted.", null, "bad");
             return;
         }
-        if (StateOps.counts(g, p.idx).claims() >= 9) {
+        if (StateOps.claimDisksUsed(g, p.idx) >= 9) {
             String from = null;
             while (from == null && !disks.isEmpty()) {
                 String v = disks.remove(0);
@@ -1216,7 +1224,7 @@ public final class Operations {
         check(optIndex >= 0 && optIndex < opts.size(), "Mine Revival needs an Operational Termite Nest (or a promoted Zombie Wanderers) on a Busted Site of Size 2+.");
         MineRevivalOpt o = opts.get(optIndex);
         List<String> disks = new ArrayList<>(vacate == null ? List.of() : vacate);
-        boolean diskFree = StateOps.counts(g, p.idx).claims() < 9 || disks.stream().anyMatch(v -> {
+        boolean diskFree = StateOps.claimDisksUsed(g, p.idx) < 9 || disks.stream().anyMatch(v -> {
             Site vs = g.sites.get(v);
             return vs != null && vs.claim != null && vs.claim == p.idx && !vs.factory;
         });

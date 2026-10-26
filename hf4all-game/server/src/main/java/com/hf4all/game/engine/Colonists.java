@@ -204,6 +204,27 @@ public final class Colonists {
     /** One exomigration (2A6a): draw until a Human enters space. False when nothing could be drawn (or the player must still choose a queue). */
     public static boolean exomigrate(GameState g, Player p) { return exomigrateFrom(g, p, null) == Ex.DONE; }
 
+    /**
+     * Exomigrate one Colonist straight into the player's stack {@code key} instead of the Bank (Spaceborn Political Rally: "exomigrate to isobank"); the queue is the
+     * only one allowed, or the earthborn one when both are. The new Colonist's uid, or null when nothing could be drawn.
+     */
+    public static Integer exomigrateInto(GameState g, Player p, String key) {
+        if (g.colonists == null) return null;
+        Stack bank = StateOps.bankStack(p);
+        int before = bank.cards.size();
+        String q = null;
+        if (g.spaceborn != null) {
+            List<String> o = options(g, p);
+            if (!o.isEmpty()) q = o.get(0);
+        }
+        Ex r = exomigrateFrom(g, p, q);
+        if (r != Ex.DONE || bank.cards.size() <= before) return null;
+        CardInst c = bank.cards.remove(bank.cards.size() - 1);
+        p.stacks.get(key).cards.add(c);
+        Dice.log(g, p.name + "'s new Colonist " + Cards.stats(c).name + " goes to the isobank (Spaceborn Political Rally).", p.idx, "good");
+        return c.uid;
+    }
+
     /** The result of one exomigration: a Human entered space, nothing could be drawn, or the player must choose a queue first. */
     enum Ex { DONE, NONE, ASK }
 

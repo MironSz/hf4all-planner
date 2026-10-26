@@ -574,8 +574,11 @@ public final class Futures {
             c.req("A promoted TW thruster in the Spacecraft", stackHas(c, "gw", null));
             c.req("A promoted Freighter in the Spacecraft", stackHas(c, "freighter", null));
         });
-        add("M4B265", "tw commander", Kind.COLONIST, 9, "fixed", false, false, false, List.of("delegatesDouble"), c ->
-            c.notYet("Contribute 8+ and more than any opponent to the isototal"));
+        add("M4B265", "tw commander", Kind.COLONIST, 9, "fixed", false, false, false, List.of("delegatesDouble"), c -> {
+            int mine = Isobank.contribution(c.g, c.p), best = 0;
+            for (Player q : c.g.players) if (q != c.p) best = Math.max(best, Isobank.contribution(c.g, q));
+            c.req("You contribute 8+ Isotopes to the isototal and more than any opponent (you " + mine + ", best opponent " + best + ")", mine >= 8 && mine > best);
+        });
         add("M4B266", "exodus", Kind.COLONIST, 12, "fixed", false, true, true, List.of("casusBelli"), c -> {
             exitHere(c);
             c.req("A promoted TW thruster in the Spacecraft", stackHas(c, "gw", null));
@@ -684,7 +687,8 @@ public final class Futures {
         for (Unit u : humans(g, p, StateOps.stackNode(p, key))) if (u.key().equals(unitKey) && u.idx() == unitIdx) unit = u;
         check(unit != null, "Choose a Human of yours at the Future's Space for the Epic Hazard.");
         if (finao) War.requireNoFinao(g);
-        if (finao) check(Actions.finaoPurse(g, p) >= Actions.epicFinaoCost(g, p) + (ch.def.name().equals("uplift") ? 20 : 0) && (!ch.def.name().equals("uplift") || p.aquas >= 20), "FINAO costs " + Actions.epicFinaoCost(g, p) + " Aquas.");
+        boolean uplift = ch.def.name().equals("uplift");
+        if (finao) check(Actions.finaoPurse(g, p, true) >= Actions.epicFinaoCost(g, p) + (uplift && !Isobank.on(g) ? 20 : 0) && (!uplift || p.aquas >= 20), "FINAO costs " + Actions.epicFinaoCost(g, p) + " " + Actions.finaoUnit(g) + "(s)" + (uplift ? " besides the 20 Aquas" : "") + ".");
         final int uid = card.uid;
         Operations.done(g, "epicHazard");
         Dice.log(g, p.name + " attempts the " + ch.def.title() + " (Epic Hazard) with " + unit.name() + ".", p.idx, null);
@@ -695,8 +699,8 @@ public final class Futures {
         boolean failed = false;
         if (finao) {
             int cost = Actions.epicFinaoCost(g, p);
-            Actions.payFinao(g, p, cost);
-            Dice.log(g, p.name + " pays " + cost + " Aquas for FINAO (Epic Hazard).", p.idx, null);
+            Actions.payFinao(g, p, cost, true);
+            Dice.log(g, p.name + " pays " + cost + " " + Actions.finaoUnit(g) + (cost == 1 ? "" : "s") + " for FINAO (Epic Hazard).", p.idx, null);
         } else failed = Dice.d6(g, "Epic Hazard Roll", p.idx) == 1;
         if (failed) {
             Dice.log(g, "Epic Hazard failed! " + unit.name() + " dies and no star is earned.", p.idx, "bad");

@@ -299,6 +299,9 @@
       if (G.pending.type === 'colonistAge') UI.augment.age();
       if (G.pending.type === 'contractChipjack') UI.augment.chipjack();
       if (G.pending.type === 'futureGrant') UI.augment.grant();
+      if (G.pending.type === 'contractSwap') UI.isobank.swap();
+      if (G.pending.type === 'contractDiscard') UI.isobank.discard();
+      if (G.pending.type === 'contractWarden') UI.isobank.warden();
     },
 
     async undo() {
@@ -758,6 +761,7 @@
         case 'elevator-transfer': D.elevatorTransfer(); break;
         case 'home-leo-transfer': UI.colonists.homeLeoTransfer(); break;
         case 'implant-free': UI.augment.implant(); break;
+        case 'isobank': UI.isobank.open(); break;
         case 'elevator-build': D.op_epicHazard(); break;
         case 'op': D.op(b.dataset.op); break;
         case 'auction': App.act(g => g.players.length === 1 ? HF.ops.research(g, b.dataset.deck) : HF.ops.startAuction(g, b.dataset.deck)); break;

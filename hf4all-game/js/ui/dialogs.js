@@ -466,11 +466,11 @@
         title: '⚠ Hazard Roll',
         body: plane + factory + '<p>Moving to <b>' + esc(MAP.name(nodeId)) + '</b> means ' + what + '. Roll 1d6: on a <b>1</b> every card and FT in your Rocket is lost.</p>' +
           (opt.flags.includes('Sails burn up!') ? '<p class="warn">Your Sails are decommissioned on entering the aerobrake regardless of the roll.</p>' : '') +
-          '<p>You may instead pay <b>FINAO</b> (' + cost + ' Aquas, you have ' + me().aquas + ') to succeed automatically.</p>' +
+          '<p>You may instead pay <b>FINAO</b> (' + cost + ' ' + HF.actions.finaoUnit() + ', you have ' + HF.actions.finaoPurse() + ') to succeed automatically.</p>' +
           (opt.tophat ? '<p>🎩 Your <b>tophat</b> contract can pay for this Hazard: no roll and no FINAO (once a Turn).</p>' : ''),
         buttons: [{ label: 'Cancel' },
           ...(opt.tophat ? [{ label: '🎩 Tophat: free', kind: 'primary', onClick: (c, w) => { const ch = choices(w, false, true); if (!ch) return; c(); act(g2 => Mv.step(g2, nodeId, ch)); } }] : []),
-          { label: 'Pay FINAO (' + cost + ')', disabled: me().aquas < cost, onClick: (c, w) => { const ch = choices(w, true); if (!ch) return; c(); act(g2 => Mv.step(g2, nodeId, ch)); } },
+          { label: 'Pay FINAO (' + cost + ')', disabled: HF.actions.finaoPurse() < cost, onClick: (c, w) => { const ch = choices(w, true); if (!ch) return; c(); act(g2 => Mv.step(g2, nodeId, ch)); } },
           { label: 'Roll the die', kind: 'primary', onClick: (c, w) => { const ch = choices(w, false); if (!ch) return; c(); act(g2 => Mv.step(g2, nodeId, ch)); } }]
       });
       return true;
@@ -1002,7 +1002,7 @@
       const o = opts[i];
       UI.modal({
         title: '🌪 Air-eater refuel (free action)', body: '<p>Scoop <b>' + o.fts + ' FTs</b> at ' + esc(MAP.name(o.node)) + ' (a Hazard Roll). Once a Turn.</p>' +
-          '<label class="chk"><input type="checkbox" class="ae-finao"> Pay FINAO (' + A.finaoCost(g, p) + ' Aquas)</label>',
+          '<label class="chk"><input type="checkbox" class="ae-finao"> Pay FINAO (' + A.finaoCost(g, p) + ' ' + HF.actions.finaoUnit() + ')</label>',
         buttons: [{ label: 'Cancel' }, { label: 'Refuel ▸', kind: 'primary', onClick: (c, w) => { const f = sel(w, '.ae-finao').checked; c(); act(g2 => A.airEaterFree(g2, i, o.key, f)); } }]
       });
     },
@@ -1017,14 +1017,16 @@
           opts.map((o, i) => '<label class="opt-row"><input type="radio" name="rf" value="' + i + '" ' + (i === 0 ? 'checked' : '') + '> <b>' + esc(o.label) + '</b> at ' + esc(MAP.name(o.node)) + ' → ' +
             (o.grade === 'isotope' ? UI.goldBead() + ' <b>' + o.fts + ' isotope FT' + (o.fts === 1 ? '' : 's') + '</b>' : '<b>' + o.fts + ' FT</b>') +
             ' · into ' + D.targetSelect(p, o.node, 'rf-t').replace('<select', '<select data-i="' + i + '"') + '</label>' + D.permBox(o, 'rf', i, 'N6')).join('') +
-          (opts.some(o => o.kind === 'airEater') ? '<label class="chk"><input type="checkbox" class="rf-finao"> Pay FINAO for the air-eater Hazard Roll (' + A.finaoCost(G(), p) + ' Aquas)</label>' : ''),
+          (G().isobank && (me().stars || []).some(x => x.card === 'M4B262') ? '<label class="chk"><input type="checkbox" class="rf-bank"> LIC Scan: move 1 of the Isotopes a factory refuel produces to your Bank</label>' : '') +
+          (opts.some(o => o.kind === 'airEater') ? '<label class="chk"><input type="checkbox" class="rf-finao"> Pay FINAO for the air-eater Hazard Roll (' + A.finaoCost(G(), p) + ' ' + HF.actions.finaoUnit() + ')</label>' : ''),
         buttons: [{ label: 'Cancel' }, { label: 'Refuel', kind: 'primary', onClick: (c, w) => {
           const i = +sel(w, 'input[name=rf]:checked').value;
           const t = w.querySelector('.rf-t[data-i="' + i + '"]').value;
           const finao = !!(sel(w, '.rf-finao') && sel(w, '.rf-finao').checked);
+          const bankMove = !!(sel(w, '.rf-bank') && sel(w, '.rf-bank').checked);
           const use = D.permUse(w, 'rf', i);
           if (D.permMissing(opts[i], use)) return;
-          c(); act(g2 => O.refuel(g2, i, t, finao, use));
+          c(); act(g2 => O.refuel(g2, i, bankMove ? (t || '') + '+bank' : t, finao, use));
         } }]
       });
     },
@@ -1297,7 +1299,7 @@
         let h = '<label class="opt-row' + (o.ok ? '' : ' off') + '"><input type="radio" name="anc" value="' + i + '" ' + (i === first ? 'checked' : '') + (o.ok ? '' : ' disabled') + '> ' +
           UI.bernal(o.key, S.color(p), 22) + ' <b>' + esc(name) + '</b> <span class="muted">(' + S.STACK_NAME[o.key] + ')</span> at <b>' + esc(o.place) + '</b>';
         if (!o.ok) return h + '<div class="why">✖ ' + esc(o.reason) + '</div></label>';
-        if (o.epicHazard) h += '<div class="small warn">⚠ Epic Hazard (2B4): anchoring this Bernal in a Home Orbit rolls a die - on a 1 its generator is decommissioned and the anchoring fails (the Operation is spent). <label class="chk"><input type="checkbox" class="anc-finao" data-i="' + i + '"> pay FINAO (' + A.finaoCost(g, p) + ' Aquas) to skip the roll</label></div>';
+        if (o.epicHazard) h += '<div class="small warn">⚠ Epic Hazard (2B4): anchoring this Bernal in a Home Orbit rolls a die - on a 1 its generator is decommissioned and the anchoring fails (the Operation is spent). <label class="chk"><input type="checkbox" class="anc-finao" data-i="' + i + '"> pay FINAO (' + A.finaoCost(g, p, true) + ' ' + HF.actions.finaoUnit() + ') to skip the roll</label></div>';
         h += '<div class="small">' + (o.home ? '<b class="good">Home Orbit: it becomes your Home Bernal</b> - your Bank (Aquas and Crew move there), your faction privilege unlocks, +1 Aqua profit at the start of every Turn, boost straight to it for double cost, and the Dirtside count is 6 hydration (2B3, 2B5).'
           : '<b>Dirtsides:</b> ' + o.dirtsides.map(d => esc(d.name) + ' (hydration ' + d.water + ', ' + (d.owner == null ? 'no owner' : d.owner === p.idx ? 'yours' : esc(g.players[d.owner].name) + '’s') + ')').join(', ') +
             ' - every Factory Adjacent to it becomes a Dirtside (not Luna’s; a Factory already Dirtside stays with the first Bernal).') + '</div>' +
@@ -1418,7 +1420,8 @@
       const g = G();
       const p = me();
       const opts = O.epicOptions();
-      const cost = HF.actions.finaoCost(g, p);
+      const cost = HF.actions.finaoCost(g, p, true);
+      const unit = HF.actions.finaoUnit();
       const rows = [];
       opts.forEach(o => o.units.forEach(u => rows.push({ o, u })));
       const futs = HF.futures.view();
@@ -1427,14 +1430,14 @@
         title: '🗼 Epic Hazard: build a Space Elevator', wide: true,
         body: '<p>A Space Elevator links two Spaces marked with the elevator icon. One of them must be industrialized (a Factory, anyone\'s) and the unit performing the Epic Hazard - your Factory cube, ' +
           'your Freighter\'s big cube or a Mobile Factory - stands at the <b>other</b> end. Roll a die: on a <b>1</b> the elevator is not built and the unit is decommissioned (a Freighter). ' +
-          'Or pay <b>FINAO</b> (' + cost + ' Aquas) and skip the roll. A built elevator Claims its unclaimed Sites (even Busted ones); a Factory it connects counts its stock price double at the end of the game.</p>' +
+          'Or pay <b>FINAO</b> (' + cost + ' ' + unit + ') and skip the roll. A built elevator Claims its unclaimed Sites (even Busted ones); a Factory it connects counts its stock price double at the end of the game.</p>' +
           rows.map((r, i) => '<label class="opt-row"><input type="radio" name="eh" value="' + i + '" ' + (i === 0 ? 'checked' : '') + '> <b>' + esc(r.o.name) + '</b> Space Elevator (' +
             esc(MAP.name(r.o.a)) + ' ↔ ' + esc(MAP.name(r.o.b)) + ') — your ' + esc(r.u.label.toLowerCase()) + ' at <b>' + esc(MAP.name(r.u.node)) + '</b></label>').join('') +
-          '<label class="chk"><input type="checkbox" class="eh-finao"> <span>Pay FINAO (' + cost + ' Aquas) instead of rolling' + (p.aquas < cost ? ' <span class="bad">(you have ' + p.aquas + ')</span>' : '') + '</span></label>',
+          '<label class="chk"><input type="checkbox" class="eh-finao"> <span>Pay FINAO (' + cost + ' ' + unit + ') instead of rolling' + (HF.actions.finaoPurse(true) < cost ? ' <span class="bad">(you have ' + HF.actions.finaoPurse(true) + ')</span>' : '') + '</span></label>',
         buttons: [{ label: 'Cancel' }].concat(futs && futs.length ? [{ label: 'Futures…', onClick: c => { c(); UI.futures.open(); } }] : []).concat([{ label: 'Epic Hazard', kind: 'primary', onClick: (c, w) => {
           const r = rows[+sel(w, 'input[name=eh]:checked').value];
           const finao = sel(w, '.eh-finao').checked;
-          if (finao && p.aquas < cost) return UI.toast('FINAO costs ' + cost + ' Aquas.', 'bad');
+          if (finao && HF.actions.finaoPurse(true) < cost) return UI.toast('FINAO costs ' + cost + ' ' + unit + '.', 'bad');
           c(); act(g2 => O.epicHazard(g2, r.o.elevator, r.u.key, finao));
         } }])
       });

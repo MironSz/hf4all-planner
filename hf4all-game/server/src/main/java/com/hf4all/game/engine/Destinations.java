@@ -102,6 +102,11 @@ public final class Destinations {
         return false;
     }
 
+    /** The Stack is at the Space of the isobank (4D2, Module 4's Exodus destinations "isobank"). */
+    private static boolean atIsobank(Ctx c) {
+        return c.g().isobank != null && c.g().isobank.node != null && c.g().isobank.node.equals(c.node());
+    }
+
     private static final Pred ELEVATOR_SITE = (c, n) -> elevatorSite(n.id);
 
     /** Buggy roads (the yellow dashed lines of the board), one set per road group: identical to the "Buggy Group" column of the planner's docs/rules/sites.csv (Mars three Sites, the other bodies two). */
@@ -359,7 +364,10 @@ public final class Destinations {
         put("M4N246", "r", named(true, "Agamemnon or Aeneas", "588", "513"));
         // ---- Honor-Unity
         put("M4N247", "f", named(false, "Comet Holmes", "403"));
-        put("M4N247", "r", def(false, new Step("the isobank with an augmented Colonist", c -> no("The isobank is founded with Project Exodus."))));
+        put("M4N247", "r", def(false, new Step("the isobank with an augmented Colonist", c -> {
+            if (!atIsobank(c)) return no("The Stack is not at the isobank.");
+            return Contracts.augmentedColonist(c.g(), c.p(), c.stack()) ? YES : no("An augmented Colonist must be in the Stack.");
+        })));
         put("M4N248", "f", one("an unexplored Synodic Site open in season blue in the Ceres zone", UNEXPLORED.and(SYNODIC).and((c, n) -> "blue".equals(n.syn)).and(zone("ceres")), false));
         put("M4N248", "r", def(false, new Step("your augmented Colonist at a Submarine Site", c -> {
             GameMap.Node n = c.here();
@@ -367,9 +375,13 @@ public final class Destinations {
             return Contracts.augmentedColonist(c.g(), c.p(), c.stack()) ? YES : no("An augmented Colonist of yours must be in the Stack.");
         })));
         put("M4N249", "f", def(true, site("a BEO Colony (any player's)", COLONY), siteOther("a different BEO Colony", COLONY)));
-        put("M4N249", "r", def(false, new Step("the isobank with a spaceborn or Promoted Colonist", c -> no("The isobank is founded with Project Exodus."))));
+        put("M4N249", "r", def(false, new Step("the isobank with a spaceborn or Promoted Colonist", c -> {
+            if (!atIsobank(c)) return no("The Stack is not at the isobank.");
+            for (CardInst x : c.stack().cards) if (Colonists.isColonist(x) && (Colonists.isPromoted(x) || Colonists.isSpacebornCard(x))) return YES;
+            return no("A spaceborn or Promoted Colonist must be in the Stack.");
+        })));
         put("M4N250", "f", one("any player's BEO Colony", COLONY, false));
-        put("M4N250", "r", def(false, new Step("the isobank", c -> no("The isobank is founded with Project Exodus."))));
+        put("M4N250", "r", def(false, new Step("the isobank", c -> atIsobank(c) ? YES : no("The Stack is not at the isobank."))));
         put("M4N251", "f", one("any player's BEO Colony", COLONY, false));
         put("M4N251", "r", def(false, new Step("your Colonist Colocated with a target augmented Colonist beyond the Ceres zone", c -> {
             GameMap.Node n = c.here();

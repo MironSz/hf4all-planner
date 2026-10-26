@@ -44,6 +44,14 @@
           '<div class="ng-line">' + UI.pname(a) + ' has <b>' + a.aquas + '</b> Aquas. Pay <input type="number" class="ng-aq" min="1" max="' + a.aquas + '" value="' + Math.min(1, a.aquas) + '"> ' +
           '<button class="btn sm primary" data-ng="aquas"' + (a.aquas ? dis : ' disabled') + '>Pay ' + esc(b.name) + ' ▸</button></div></section>';
 
+        // Module 4 (4D1): Isotopes at the Bank are currency; isovault Isotopes may be moved between isovaults
+        if (g.isobank) {
+          const bank = (a.stacks.leo && a.stacks.leo.isoFts) || 0, vault = HF.isobank.view().vaults[a.idx];
+          h += '<section class="ng-sec"><div class="sec-h">🥇 Isotopes <small class="muted">Currency worth ' + HF.isobank.view().rate + ' Aquas at the Bank; isovault Isotopes stay for the starship</small></div>' +
+            '<div class="ng-line">' + UI.pname(a) + ' has <b>' + bank + '</b> at the Bank. Give <input type="number" class="ng-isob" min="1" max="' + Math.max(1, bank) + '" value="1"> <button class="btn sm primary" data-ng="isobank"' + (bank ? dis : ' disabled') + '>to ' + esc(b.name) + '\'s Bank ▸</button></div>' +
+            '<div class="ng-line">The isovault holds <b>' + vault + '</b>. Move <input type="number" class="ng-isov" min="1" max="' + Math.max(1, vault) + '" value="1"> <button class="btn sm primary" data-ng="vault"' + (vault ? dis : ' disabled') + '>to ' + esc(b.name) + '\'s isovault ▸</button></div></section>';
+        }
+
         // N2 Hand cards
         const after = b.hand.length;
         h += '<section class="ng-sec"><div class="sec-h">🂠 Hand cards <small class="muted">A traded card cannot be traded on before its previous holder’s next Turn</small></div>';
@@ -127,6 +135,8 @@
             switch (d.ng) {
               case 'swap': [st.a, st.b] = [st.b, st.a]; st.key = null; draw(root); break;
               case 'aquas': run(root, g => N.giveAquas(g, st.a, st.b, +val('.ng-aq').value || 0)); break;
+              case 'isobank': run(root, g => N.giveIsotopes(g, st.a, st.b, +val('.ng-isob').value || 0)); break;
+              case 'vault': run(root, g => N.giveVault(g, st.a, st.b, +val('.ng-isov').value || 0)); break;
               case 'hand': run(root, g => N.giveHandCards(g, st.a, st.b, UI.$$('.ng-h:checked', root).map(x => +x.value))); break;
               case 'cargo': {
                 const cards = UI.$$('.ng-c:checked', root).map(x => +x.value);

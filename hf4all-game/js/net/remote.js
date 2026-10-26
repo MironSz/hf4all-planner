@@ -30,7 +30,10 @@
     elevators: () => V().elevators || [],
     dirtRefuelInfo: () => V().dirtRefuel || { ok: false, reason: 'Not available.' },
     murderOptions: () => V().murderOptions || [],
-    finaoCost: (G, p) => (HF.state.privilegeActive(G, p, 'openSourceFinao') ? 3 : 4)
+    /** FINAO for the current player (view.finao: cost, unit, what they can spend); an Epic Hazard's may be halved (Apex Algorithms). After isotope monetization it is 1 Isotope (4D1c). */
+    finaoCost: (G, p, epic) => { const f = V().finao; return f && p === G.players[G.current] ? (epic ? f.epicCost : f.cost) : (HF.state.privilegeActive(G, p, 'openSourceFinao') ? 3 : 4); },
+    finaoUnit: () => (V().finao ? V().finao.unit : 'Aquas'),
+    finaoPurse: epic => { const f = V().finao; return f ? (epic ? f.epicPurse : f.purse) : 0; }
   });
 
   HF.ops = Object.assign(cmds('ops', ['income', 'startAuction', 'resolveAuction', 'sellHand', 'sellBlack', 'boost', 'refuel',
@@ -135,6 +138,9 @@
   });
 
   /** Futures (Module 1, 1D): the Purple-Side Future cards of the current player with their requirement lines (view.futures); null without Futures. */
+  /** Module 4 (4D): isotope monetization - deposits, withdrawals and the exchange at the isobank; view.isobank has the state. */
+  HF.isobank = Object.assign(cmds('isobank', ['deposit', 'withdraw', 'exchange', 'rival']), { view: () => V().isobank || null });
+
   HF.futures = Object.assign(cmds('futures', ['resolveGrant']), {
     view: () => V().futures || null,
     /** Effect lines of a player's Futures ("Future: effect"), view.futureEffects. */
@@ -150,7 +156,7 @@
   });
 
   /** Module 4 - Exodus (contracts): the auction step of a Fundraise, fulfillment and the late fee; view.contracts has what the server worked out. */
-  HF.contracts = Object.assign(cmds('contracts', ['discardTop', 'startAuction', 'resolveAuction', 'abandon', 'fulfill', 'resolveLate', 'resolveInsurance', 'resolveDelegates', 'resolveColonyTax', 'resolveChipjack']), {
+  HF.contracts = Object.assign(cmds('contracts', ['discardTop', 'startAuction', 'resolveAuction', 'abandon', 'fulfill', 'resolveLate', 'resolveInsurance', 'resolveDelegates', 'resolveColonyTax', 'resolveChipjack', 'resolveSwap', 'resolveDiscard', 'resolveWarden']), {
     view: () => V().contracts || null
   });
 
@@ -166,7 +172,7 @@
     endTurnProblems: () => V().endTurnProblems || []
   });
 
-  HF.negotiation = Object.assign(cmds('negotiation', ['giveAquas', 'giveHandCards', 'giveStackItems', 'giveStack', 'giveSite']), {
+  HF.negotiation = Object.assign(cmds('negotiation', ['giveIsotopes', 'giveVault', 'giveAquas', 'giveHandCards', 'giveStackItems', 'giveStack', 'giveSite']), {
     canTrade: () => V().canTrade || { ok: false, reason: 'Not now.' },
     tradeLock: (G, id) => (G.tradeLocks || []).find(l => l.id === id) || null,
     /** Where cards from a stack can go in another player's playmat (same Space, or a free slot there). */

@@ -13,6 +13,7 @@ import com.hf4all.game.engine.Elevators;
 import com.hf4all.game.engine.Events;
 import com.hf4all.game.engine.FuelTrack;
 import com.hf4all.game.engine.Futures;
+import com.hf4all.game.engine.Isobank;
 import com.hf4all.game.engine.MobileFactory;
 import com.hf4all.game.engine.Movement;
 import com.hf4all.game.engine.Nanofacture;
@@ -85,6 +86,11 @@ public final class ViewModel {
     public SpacebornView spaceborn;
     /** Module 4 (4C4): what the Implant dialog needs for the current player (places, Colonists with their chits, the Reserve, the portfolio); null without augmentations. */
     public Augmentations.View implant;
+    /** Module 4 (4D): the isobank, the isovaults, the rate and each Bank's Isotopes; null before isotope monetization. */
+    public Isobank.View isobank;
+    /** FINAO for the current player now: the cost (an Epic Hazard's may be halved), its unit (Aqua, or Isotope after monetization) and what they can spend (4D1c). */
+    public record FinaoView(int cost, int epicCost, String unit, int purse, int epicPurse) {}
+    public FinaoView finao;
 
     /**
      * {@code step} = the contract auction step of the Fundraise the current player just did (null when none); {@code players} = per player;
@@ -278,6 +284,8 @@ public final class ViewModel {
         }
         if (g.contracts != null) v.contracts = contractsView(g);
         if (Augmentations.on(g) && g.gameOver == null) v.implant = Augmentations.view(g);
+        if (g.isobank != null) v.isobank = Isobank.view(g);
+        { Player cp = g.players.get(g.current); v.finao = new FinaoView(Actions.finaoCost(g, cp), Actions.epicFinaoCost(g, cp), Actions.finaoUnit(g) + "s", Actions.finaoPurse(g, cp), Actions.finaoPurse(g, cp, true)); }
         if (g.spaceborn != null) {
             List<Boolean> union = new ArrayList<>(), beo = new ArrayList<>();
             for (Player q : g.players) { union.add(Colonists.isUnionMember(g, q)); beo.add(Colonists.beoSinceTurnStart(g, q)); }

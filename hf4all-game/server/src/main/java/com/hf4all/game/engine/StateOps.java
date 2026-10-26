@@ -158,7 +158,7 @@ public final class StateOps {
         if (g.tradeLocks != null) g.tradeLocks.removeIf(l -> l.owner == pi);
         Player bp = g.players.get(pi);
         if (War.independent(g, pi)) War.unanchorHome(g, bp);   // an Independent's Home Bernal unanchors at the first opportunity
-        if (hasModule(g, "m2") && BernalStack.hasHome(bp) && !War.loyalist(g, pi)) { // 2B3d: profits of the Home Bernal (canceled for Loyalists in a War)
+        if (hasModule(g, "m2") && (BernalStack.hasHome(bp) || Isobank.isobanker(g, bp)) && !War.loyalist(g, pi)) { // 2B3d: profits of the Home Bernal (canceled for Loyalists in a War)
             bp.aquas += 1;
             Dice.log(g, bp.name + " collects 1 Aqua in profits from the Home Bernal (2B3d).", pi, null);
         }
@@ -217,7 +217,7 @@ public final class StateOps {
         // Module 2 (2B4): a Collimator / Pharmaceutics Bernal gives the Powersat / Skunkworks privilege.
         if (hasModule(g, "m2") && (key.equals("powersat") && BernalAbilities.has(g, p, "powersat") || key.equals("skunkworks") && BernalAbilities.has(g, p, "skunkworks"))) return true;
         // Module 2 (2A7a, 2B3b): the privilege listed on the Crew is locked until the player has a Home Bernal anchored.
-        if (hasModule(g, "m2") && !BernalStack.hasHome(p)) return false;
+        if (hasModule(g, "m2") && !BernalStack.hasHome(p) && !Isobank.isobanker(g, p)) return false; // the isobanker keeps the privilege (4D2g)
         return listed(g, p, key);
     }
 
@@ -277,14 +277,13 @@ public final class StateOps {
         RuleError.check(s.fts >= 0, "Not enough FTs in " + STACK_NAME.get(key) + ".");
     }
 
-    /** Isotope FTs (gold beads) in a stack; LEO holds none (its FTs are Aquas, which are water). */
+    /** Isotope FTs (gold beads) in a stack; the LEO stack's are the Isotopes at the Bank (Module 4, after isotope monetization; none before: its FTs are Aquas, water). */
     public static int stackIsoFts(Player p, String key) {
-        Stack s = key.equals("leo") ? null : p.stacks.get(key);
+        Stack s = p.stacks.get(key);
         return s != null ? s.isoFtsOr0() : 0;
     }
 
     public static void addIsoFts(Player p, String key, int n) {
-        RuleError.check(!key.equals("leo"), "Isotope FTs cannot be kept in LEO: its FTs are Aquas, which are water (F4, G1).");
         Stack s = p.stacks.get(key);
         int now = s.isoFtsOr0() + n;
         RuleError.check(now >= 0, "Not enough isotope FTs in " + STACK_NAME.get(key) + ".");
@@ -497,6 +496,9 @@ public final class StateOps {
      * Small cubes the player has on the map against the 7 Factory cubes (I7f): Factories (not the big cube),
      * Mobile Factories off a Claim, cubes carried as Cargo (Module 1). In a core game this is the Factory count.
      */
+    /** Claim disks out of the 9: on Claims, and (TW Evaluation Committee) used as delegates beyond the 7 cubes (4B2f). */
+    public static int claimDisksUsed(GameState g, int pi) { return counts(g, pi).claims() + Politics.diskDelegates(g, pi); }
+
     public static int smallCubesInUse(GameState g, int pi) {
         int n = 0;
         for (String id : siteIds(g)) {

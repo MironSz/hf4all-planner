@@ -48,6 +48,9 @@ public final class Turn {
     public Boolean transport;
     /** Module 4: the free Air-eater refuel of the Refueling Trawler was used this Turn; null until then. */
     public Boolean airEater;
+    /** Module 4 (4D1d): the Blue/Gold exchange of this Turn was used; and the Rival Isobank exchange (4B2f); null until then. */
+    public Boolean exchanged;
+    public Boolean rivalExchanged;
     /** Module 4 (4C2a): the players who owned a BEO Colony when this Turn began (they may exomigrate from the spaceborn queue); null outside Module 4. */
     public List<Integer> beo;
     public boolean mooncable;

@@ -170,15 +170,15 @@ public final class Elevators {
         for (Unit u : opt.units) if (u.key.equals(unitKey)) unit = u;
         check(unit != null, "That cube cannot build the " + e.name() + " Space Elevator: it must stand at one end while the other end is industrialized (1B9).");
         if (finao) War.requireNoFinao(g);
-        if (finao) check(Actions.finaoPurse(g, p) >= Actions.epicFinaoCost(g, p), "FINAO costs " + Actions.epicFinaoCost(g, p) + " Aquas.");
+        if (finao) check(Actions.finaoPurse(g, p, true) >= Actions.epicFinaoCost(g, p), "FINAO costs " + Actions.epicFinaoCost(g, p) + " " + Actions.finaoUnit(g) + "(s).");
         if (!free) Operations.done(g, "epicHazard");
         String where = map().name(e.a()) + " - " + map().name(e.b());
         Dice.log(g, p.name + " attempts the Epic Hazard to build the " + e.name() + " Space Elevator (" + where + ") with a " + unit.label.toLowerCase(java.util.Locale.ROOT) + " at " + map().name(unit.node) + " (1A6).");
         boolean failed = false;
         if (finao) {
             int cost = Actions.epicFinaoCost(g, p);
-            Actions.payFinao(g, p, cost);
-            Dice.log(g, p.name + " pays " + cost + " Aquas for FINAO (Epic Hazard).", p.idx, null);
+            Actions.payFinao(g, p, cost, true);
+            Dice.log(g, p.name + " pays " + cost + " " + Actions.finaoUnit(g) + (cost == 1 ? "" : "s") + " for FINAO (Epic Hazard).", p.idx, null);
         } else {
             failed = Dice.d6(g, "Epic Hazard Roll", p.idx) == 1;
         }
@@ -208,7 +208,7 @@ public final class Elevators {
         if (!map().isSite(end)) return;
         Site s = StateOps.site(g, end);
         if (s.claim != null) return;
-        if (StateOps.counts(g, p.idx).claims() >= 9) {
+        if (StateOps.claimDisksUsed(g, p.idx) >= 9) {
             Dice.log(g, p.name + " has no Claim disk left for " + map().name(end) + " (G4a).", p.idx, null);
             return;
         }

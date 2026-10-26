@@ -8,6 +8,7 @@ import com.hf4all.game.engine.Augmentations;
 import com.hf4all.game.engine.BernalStack;
 import com.hf4all.game.engine.Colonists;
 import com.hf4all.game.engine.Contracts;
+import com.hf4all.game.engine.Isobank;
 import com.hf4all.game.engine.Elevators;
 import com.hf4all.game.engine.Events;
 import com.hf4all.game.engine.Futures;
@@ -277,6 +278,15 @@ public final class Rpc {
         cmd("colonists.resolveAge", (g, a) -> { Augmentations.resolveAge(g, a.str(0)); return null; });
         cmd("futures.resolveGrant", (g, a) -> { Futures.resolveGrant(g, a.str(0)); return null; });
         cmd("contracts.resolveChipjack", (g, a) -> { Contracts.resolveChipjack(g, a.bool(0)); return null; });
+        cmd("isobank.deposit", (g, a) -> { Isobank.deposit(g, a.str(0), a.integer(1, 0)); return null; });
+        cmd("isobank.withdraw", (g, a) -> { Isobank.withdraw(g, a.str(0), a.integer(1, 0)); return null; });
+        cmd("isobank.exchange", (g, a) -> { Isobank.exchange(g, a.str(0)); return null; });
+        cmd("isobank.rival", (g, a) -> { Isobank.rival(g, a.str(0)); return null; });
+        cmd("contracts.resolveSwap", (g, a) -> { Contracts.resolveSwap(g, a.bool(0)); return null; });
+        cmd("contracts.resolveDiscard", (g, a) -> { Contracts.resolveDiscard(g, a.str(0)); return null; });
+        cmd("contracts.resolveWarden", (g, a) -> { Contracts.resolveWarden(g, a.str(0)); return null; });
+        cmd("negotiation.giveIsotopes", (g, a) -> { Negotiation.giveIsotopes(g, a.integer(0, -1), a.integer(1, -1), a.integer(2, 0)); return null; });
+        cmd("negotiation.giveVault", (g, a) -> { Negotiation.giveVault(g, a.integer(0, -1), a.integer(1, -1), a.integer(2, 0)); return null; });
         cmd("colonists.resolveRobots", (g, a) -> { Colonists.resolveRobots(g, a.str(0)); return null; });
         // Abilities: Transport (from, to stack keys, card indices, FTs, isotope FTs, the Space the cargo goes to) and the free Air-eater refuel (option, target stack, FINAO).
         cmd("actions.roadTransfer", (g, a) -> { Actions.transfer(g, a.str(0), a.str(1), a.intList(2), a.integer(3, 0), a.integer(4, 0), "road:" + a.str(5), null); return null; });

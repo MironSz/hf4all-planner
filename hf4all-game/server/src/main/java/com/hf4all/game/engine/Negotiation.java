@@ -54,6 +54,28 @@ public final class Negotiation {
         Dice.log(g, "Deal: " + a.name + " pays " + b.name + " " + Fmt.plural(n, "Aqua") + " (N1).", from, null);
     }
 
+    /** Module 4 (4D1): Isotopes at your Bank are currency worth 10 Aquas: give {@code n} of them to another player's Bank. */
+    public static void giveIsotopes(GameState g, int from, int to, int n) {
+        requireDeal(g, from, to);
+        check(Isobank.on(g), "Isotopes are currency only after isotope monetization (4D1).");
+        Player a = g.players.get(from), b = g.players.get(to);
+        check(n > 0 && Isobank.bank(a) >= n, a.name + " has only " + Isobank.bank(a) + " Isotopes at their Bank.");
+        Isobank.addBank(a, -n);
+        Isobank.addBank(b, n);
+        Dice.log(g, "Deal: " + a.name + " gives " + b.name + " " + Fmt.plural(n, "Isotope") + " at the Bank (4D1).", from, null);
+    }
+
+    /** Module 4 (4A6d, 4D1f): Isotopes in your isovault may be transferred to the isovault of another player in a Negotiation. */
+    public static void giveVault(GameState g, int from, int to, int n) {
+        requireDeal(g, from, to);
+        check(Isobank.on(g), "There are no isovaults before isotope monetization (4D1).");
+        Player a = g.players.get(from), b = g.players.get(to);
+        check(n > 0 && Isobank.vault(g, from) >= n, a.name + "'s isovault holds only " + Isobank.vault(g, from) + " Isotopes.");
+        g.isobank.vaults[from] -= n;
+        g.isobank.vaults[to] += n; // converted to the receiver's isostandard (4D1e)
+        Dice.log(g, "Deal: " + a.name + " moves " + Fmt.plural(n, "Isotope") + " from their isovault to " + b.name + "'s.", from, null);
+    }
+
     /* N2 Hand cards */
     public static GameState.TradeLock tradeLock(GameState g, String cardId) {
         if (g.tradeLocks == null) return null;
@@ -250,7 +272,7 @@ public final class Negotiation {
         Site site = g.sites.get(siteId);
         check(site != null && site.claim != null && site.claim == from, a.name + " does not own that Site.");
         StateOps.Counts c = StateOps.counts(g, to);
-        check(c.claims() < 9, b.name + " has no Claim disk left (G4a, N3b).");
+        check(c.claims() + Politics.diskDelegates(g, to) < 9, b.name + " has no Claim disk left (G4a, N3b).");
         check(!Boolean.TRUE.equals(site.big), "That Factory is " + a.name + "'s big cube (the Freighter Stack's figure): it cannot be handed over (1B6c).");
         check(!site.factory || Politics.cubesInUse(g, to) < Politics.CUBES, b.name + " has no Factory cube left (I7f, N3b).");
         site.claim = to;
