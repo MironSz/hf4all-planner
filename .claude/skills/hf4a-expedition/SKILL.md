@@ -11,6 +11,12 @@ cannot fail. The losers flew weak ships to small Sites and busted 4 prospects ou
 
 ## 1. Target Site - checklist
 Data: `state.sites` (claims, busted, factories), the Site table in the planner guide appendix, the cards digest.
+- [ ] **Purpose beyond the Factory itself** (above all early in the game): a Factory for its own sake is a poor
+      investment. Tie it to the cards you will upgrade there - ET production gives the Black-Side of cards of **that
+      Site's spectral type**. Either you already hold such cards (Hand or ship), or you start looking for them now
+      (research auctions on the decks with that type) and the Factory pays off when they come. Name those cards in
+      your project before you fly. Other valid purposes: a refuel base on a route you fly repeatedly, a contract
+      destination, a unique type that blocks a rival late in the game.
 - [ ] **Free**: no Claim, not Busted (`state.sites[node]`). One player flew to a Site that was already a rival's Factory.
 - [ ] **Size**: prospecting succeeds on d6 <= Size, so **Size 6+ is automatic**; Size 3 = 50%, Size 1-2 = 17-33%.
 - [ ] **Hydration >= your best ISRU** (ISRU 0 best .. 4): otherwise no prospect at all.
@@ -54,6 +60,8 @@ Check the kit with `movement.thrustOptions` / `movement.plan` (queries) **before
 
 ## 4. Choosing between targets
 Compare VP per Turn: (stock VP + Claim 1 + Factory cube 1 + dome 1 + Colony bonus) / (Turns of the round trip).
+In the first half of the game, first compare what each Factory **enables** (which of your cards it upgrades by ET
+production, what it refuels); VP per Turn decides between targets that serve the plan equally well.
 Prefer a chain of targets on one route (Ceres zone, Jupiter moons) served by a refuel base. Size 6+ unique-type Sites
 first; Size 3-5 only with re-rolls (buggy, Nanites, Blink Telescope) or a cheap second chance.
 

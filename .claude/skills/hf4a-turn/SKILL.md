@@ -142,7 +142,7 @@ must pay back before the end.
 | Phase | When | Focus (module) |
 |---|---|---|
 | Opening | years 1-15, or until your Home Bernal is anchored | Home Bernal by ~year 6 (Cycler 91 if free), a generator with no thrust penalty, first contract only if routed, money - **hf4a-opening** |
-| Build-up | until about mid-game | a strong reusable ship (aim for net thrust 9+ to land on Size 6+ Sites), first Factories chosen as bases (refuel, ET production, unique types), useful Colonists, cube budget kept for Factories - **hf4a-expedition**, **hf4a-economy** |
+| Build-up | until about mid-game | a strong reusable ship (aim for net thrust 9+ to land on Size 6+ Sites), first Factories each tied to a purpose - the cards you will upgrade there by ET production (held, or now being researched), or a refuel base - never a Factory for its own sake, useful Colonists, cube budget kept for Factories - **hf4a-expedition**, **hf4a-economy** |
 | Expansion | mid-game until ~12 years before the end | turn the capability into VP: repeated Factory expeditions to Size 6+ Sites of unique spectral types with Colonies, one routed contract at a time - **hf4a-expedition**, **hf4a-contract** |
 | Endgame | last ~12 years | only projects that finish before the end; Colonies, delegates for the final Law, repay debts, form a Rocket figure on your last Turn - **hf4a-endgame** |
 
