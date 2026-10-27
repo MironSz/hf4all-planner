@@ -113,6 +113,11 @@ carry out **your** part with `negotiation.*` and mark it `table.py GAME done ID 
       or a refuel source there). A stranded ship stays useless for decades.
 - [ ] **Bernal fuel**: a Bernal Stack that did not move this Turn forfeits its Fuel.
 - [ ] **Contract**: years left to the deadline >= turns of the planned route; if not, decide now (hf4a-contract).
+- [ ] **Outposts**: at most two at the end of your Turn - a third (from a refuel, a cargo drop, an elevator transfer)
+      must be decommissioned or redesignated before `events.endTurn`.
+- [ ] **Hand in yellow season** (cyclePos 2-5): a **Budget Cuts** event (Sunspot cube on 5 or 6) makes every player
+      discard **one card of their choice** from Hand to the bottom of its deck. A key card alone in Hand is lost
+      then - boost it, or keep a card you can spare next to it. Contracts in Hand are not patents and do not count.
 - [ ] **Unspent Operation**: did you use your Operation? If not, was that deliberate?
 - [ ] **Money for next Turn**: the late fee or the planned boost is affordable.
 

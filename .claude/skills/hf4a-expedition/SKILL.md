@@ -40,6 +40,8 @@ Data: `state.sites` (claims, busted, factories), the Site table in the planner g
       Industrialization ignores radiators.
 - [ ] **Robonaut + refinery** for industrializing (their chains Operational); both are decommissioned **to your
       Hand** when you industrialize - boost them again for the next Factory (that is what makes the kit reusable).
+      While they wait in Hand in **yellow season**, a Budget Cuts event takes one card of your choice from every Hand:
+      keep a card you can spare next to them (hf4a-turn section 3.3).
 - [ ] **Colonists**: an **Industrialist** industrializes as a free action (no Operation); a **Miner** adds a refuel;
       a **Prospector** prospects or promotes for free. Bring one if you can.
 - [ ] **A free cube** for the Factory (7 cubes shared with delegates and the Sunspot Cube): know which delegate you
@@ -55,8 +57,12 @@ Check the kit with `movement.thrustOptions` / `movement.plan` (queries) **before
 4. **Industrialize** next Turn (Operation) or at once with an Industrialist (free) - a Factory cube on your Claim.
 5. **Colony**: decommission a Human there (free action): the **Crew returns to your Bank for free**, a Human Colonist
    goes to the queue and you exomigrate a new one (+ a delegate, Representation). +1 dome VP (+ Site bonus).
+   **A Crew carrying a glory chit must not colonize**: decommissioning a Human with a glory chit is a Tragedy - the
+   chit lands in your Glory space on its **low side** and there is no ticker tape parade (the high side needs the
+   Human back at your Bank). Fly the chit home first, or colonize with a Human that carries none.
 6. **Refuel** at your new Factory (7 FTs; Miners add) and move on - or decommission the kit to your Hand and re-boost it
-   from home. Never leave a ship where it cannot leave.
+   from home. Never leave a ship where it cannot leave. A factory refuel into `targetKey` null / `"new"` creates an
+   **Outpost**: at most two Outposts at the end of your Turn, so free a stack key first (hf4a-movement section 6).
 
 ## 4. Choosing between targets
 Compare VP per Turn: (stock VP + Claim 1 + Factory cube 1 + dome 1 + Colony bonus) / (Turns of the round trip).

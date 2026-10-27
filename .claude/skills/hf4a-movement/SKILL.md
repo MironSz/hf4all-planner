@@ -18,6 +18,10 @@ game, which is the authority on every rule.
   (if any chain card is Solar-Powered) + push (+1) + wrench supports. It is fixed for the whole move.
 - **Burn limit**: Burns + paid Pivots <= net thrust; Bonus Burns do not count. Net < 1 = coasting only.
 - **Jettison** a little fuel first if it buys a lighter class (`view.jettisonToLighterClass`).
+- **Dropping mass creates no fuel.** Decommissioning or dropping cards / FTs lowers the Dry Mass; the Wet chit moves
+  with it along the dashed red line, so the **fuel steps on board stay the same**. The only gain is a lighter weight
+  class (if the Wet chit crosses a class border) - never extra Burns' worth of fuel. Do not plan a leg on fuel you
+  expect to "free" by dropping a card.
 - Dry Mass <= 23 and Wet Mass <= 32 to move.
 - **Mandatory afterburn**: some thrusters are Operational only with the Therm the afterburn gives - then every move
   needs the afterburn (and its fuel).
@@ -62,8 +66,9 @@ game, which is the authority on every rule.
 - **Starship**: net 1, or 2 with an Isotope afterburn; never lands.
 
 ## 6. Stack bookkeeping (things that cost players Turns)
-- One Rocket figure, at most two Outposts at the end of your Turn (`rocket`, `out1`, `out2`); free a key before creating
-  another stack.
+- One Rocket figure, at most **two Outposts at the end of your Turn** (`rocket`, `out1`, `out2`). A factory refuel, a
+  cargo drop or an elevator transfer can create a third; then you must decommission or redesignate one (merge it into
+  another stack, swap it with the Rocket) before `events.endTurn` (E6d). Plan the stack keys before the Operation.
 - `actions.swapRocket` flushes the Rocket's Fuel unless you convert it to FTs first (`actions.fuelToFt [n]` - n = number
   of FTs, each FT is one Mass of Fuel).
 - A stack emptied by transfers disappears **with its Fuel** - convert Fuel to FTs before moving the last card out.

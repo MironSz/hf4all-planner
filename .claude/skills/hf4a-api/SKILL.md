@@ -24,7 +24,7 @@ the rule.
 | Command | Trap |
 |---|---|
 | `ops.industrialize [optionIdx, roboIdx, refIdx]` | `roboIdx` / `refIdx` are **card indices in the stack** - the ones listed in the option's `robos` / `refs` lists (not positions in those lists). `roboIdx` null only for an ARCOLOGY refinery alone |
-| `ops.refuel [optionIdx, targetKey, finao, use]` | `targetKey` null = into the stack of the refuelling card, or a **new Outpost** for a factory refuel; `"new"` also creates an Outpost. `use` = `"permission"` / `"hijack"` at an opponent's Factory |
+| `ops.refuel [optionIdx, targetKey, finao, use]` | `targetKey` null = into the stack of the refuelling card, or a **new Outpost** for a factory refuel; `"new"` also creates an Outpost - but only **two Outposts** may exist at the end of your Turn (a third must be decommissioned or merged before `events.endTurn`). `use` = `"permission"` / `"hijack"` at an opponent's Factory |
 | `actions.fuelToFt [n, stackKey]` | n = number of **FTs** to create (each FT is one Mass of Fuel), not fuel steps. Dirt Fuel cannot become FTs |
 | `actions.loadFuel [fromKey, n, grade, toKey]` | Aquas at your Bank come from `fromKey "leo"` **even when the Bank is your Home Bernal**; only at the Bank's Space |
 | `actions.swapRocket [outKey]` | the Rocket's Fuel is lost - convert it to FTs first |
