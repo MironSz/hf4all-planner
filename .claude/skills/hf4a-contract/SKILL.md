@@ -62,6 +62,10 @@ repaid over 30 years, no contracts until year 43, last place.
   comes back to you, hold or lower only down to your safe deadline from step 3; let others under-bid you only if they
   would then be likely to default.
 - Do not under-bid an opponent below your own safe deadline just to win.
+- **A rival's contract auction is a free contract for you**: winning it costs no Operation (it is their Fundraise), so it
+  saves you a Turn. But it is still your promise - bid only on a contract you can **fulfil**: run the section 2
+  checklist (destination, route, deadline, money) before your first bid, and never go below your safe deadline. You
+  also need a free timepiece.
 - No auctions during Anarchy or War. The deck must share an Ideology with a Law **in force** (a lobbied Law does not
   count; unity's UN General Assembly makes several decks available).
 

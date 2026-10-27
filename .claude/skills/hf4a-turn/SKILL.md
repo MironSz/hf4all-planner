@@ -61,6 +61,10 @@ routes (`PT\routes-seat<SEAT>.json`) and your strategy file.
 ### 2.2 Auctions (bid seat by seat)
 - Research auction: Aquas, highest wins. Contract auction: **years, lowest wins**. `options` lists every legal bid.
 - **The initiator wins ties.** Matching the initiator's bid only makes them pay more; you win only by beating it.
+- **Bidding in a rival's auction costs you no Operation** - it happens on their Turn. Winning a card there saves you
+  the research Operation of your own Turn, **but your bid goes to the initiator** (I2d), not to the Pool: you fund a
+  rival. Bid when the card (plus its bonus supports) is worth both the Aquas and the gift to that player - think twice
+  if they are the leader. Winning a contract there also saves your Turn (see hf4a-contract section 4).
 - A contract bid is a promise: never bid on a contract you have not routed (load **hf4a-contract**).
 - No free timepiece (you hold a contract, or a defaulted one is not repaid) -> you cannot bid at all.
 
