@@ -373,4 +373,48 @@ class MinorRuleFixesTest {
             assertEquals(!helper, s.cards.get(1).isLight(), helper ? "the membrane cools the laser" : "the fountain had to cool the laser");
         }
     }
+
+    /** A plan for a card without a thrust triangle, or past the stack, is a rule error (422), not a server error (game 3, Y23). */
+    @Test
+    void planningANonThrusterIsARuleError() {
+        GameState g = game();
+        stack(g, g.current, "rocket", "497", HALL_EFFECT, MOLI_HEAT_PIPE);
+        assertNotNull(Movement.plan(g, 0, false, null));
+        assertThrows(RuleError.class, () -> Movement.plan(g, 1, false, null));
+        assertThrows(RuleError.class, () -> Movement.plan(g, 5, false, null));
+        assertThrows(RuleError.class, () -> Movement.plan(g, -1, false, null));
+    }
+
+    /** A Rocket able to lift off powered may still choose factory-assist, which ignores the first Crash Hazard (H6, H6c; game 3, Y57 Psyche). */
+    @Test
+    void aPoweredRocketMayStillChooseFactoryAssist() {
+        GameState g = game();
+        Player p = g.players.get(g.current);
+        Site psyche = StateOps.site(g, "377"); // Size 5; its only exit is the Crash Hazard 376
+        psyche.claim = p.idx;
+        psyche.factory = true;
+        psyche.colony = true;
+        Stack r = Stack.at("377");
+        r.cards.add(p.stacks.leo.cards.remove(0)); // the Crew: net thrust > 5 without supports
+        p.stacks.rocket = r;
+        StateOps.syncRocketDry(p);
+        FuelTrack.addFuel(r.fuel, 10, "water");
+        Movement.start(g, 0, false, null);
+        assertTrue(g.move.net > 5, "net " + g.move.net);
+        Movement.MoveOption powered = Movement.options(g).stream().filter(o -> o.to.equals("376")).findFirst().orElseThrow();
+        assertTrue(powered.legal, powered.reason);
+        assertTrue(powered.flags.stream().anyMatch(f -> f.startsWith("Powered liftoff")), powered.flags.toString());
+        assertEquals(Boolean.TRUE, powered.canAssist);
+        assertNotNull(powered.hazard, "a powered liftoff enters the Crash Hazard");
+        Movement.MoveOption assisted = Movement.options(g, true).stream().filter(o -> o.to.equals("376")).findFirst().orElseThrow();
+        assertTrue(assisted.legal, assisted.reason);
+        assertEquals(Boolean.TRUE, assisted.factoryLiftoff);
+        assertEquals(Boolean.FALSE, assisted.hazardRoll, "a colonized Factory: no factory-assist Hazard Roll");
+        assertNull(assisted.hazard, "factory-assist ignores the first Crash Hazard");
+        Movement.StepChoices c = new Movement.StepChoices();
+        c.assist = true;
+        Movement.step(g, "376", c);
+        assertEquals("376", g.move.node);
+        assertNotNull(p.stacks.rocket, "no Hazard Roll, the Rocket is safe");
+    }
 }

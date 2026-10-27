@@ -427,11 +427,22 @@
      * Click on a move option: an opponent's Factory asks for permission or a
      * hijack, hazards ask about FINAO first.
      */
-    stepTo(nodeId) {
+    stepTo(nodeId, powered) {
       const g = G();
       const opt = Mv.options(g).find(o => o.to === nodeId);
       if (!opt) return false;
       if (!opt.legal) { UI.toast('Cannot move to ' + MAP.name(nodeId) + ': ' + opt.reason, 'bad'); return true; }
+      if (opt.canAssist && !powered) { // H6: the thrust allows a powered liftoff, but the player may use the Factory instead (H6c)
+        UI.modal({
+          title: '🏭 Liftoff method',
+          body: '<p>Your thrust lifts you off <b>' + esc(MAP.name(g.move.node)) + '</b> powered. You may use the Factory there instead: a factory-assisted liftoff ' +
+            'ignores a Crash Hazard in the first Space and makes a Hazard Roll unless the Site is colonized or you have Powersat (H6c).</p>',
+          buttons: [{ label: 'Cancel' },
+            { label: 'Powered liftoff ▸', onClick: c => { c(); D.stepTo(nodeId, true); } },
+            { label: 'Factory-assist ▸', kind: 'primary', onClick: c => { c(); act(g2 => Mv.step(g2, nodeId, { assist: true })); } }]
+        });
+        return true;
+      }
       const needsRoll = opt.hazard || ((opt.factoryLiftoff || opt.factoryLanding) && opt.hazardRoll);
       const owner = opt.factoryOwner != null ? g.players[opt.factoryOwner] : null;
       if (!needsRoll && !owner && !opt.rocketplane) { act(g2 => Mv.step(g2, nodeId, {})); return true; }

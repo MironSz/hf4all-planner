@@ -58,6 +58,8 @@ public final class MoveState {
     public Boolean beltSkip;
     /** Module 2 (2B4f, 2B4i): this move began with a factory-assisted liftoff of a player whose Lofstrom / GEO Lab treats lander burns as normal Burn Spaces; null otherwise. */
     public Boolean assisted;
+    /** A step's choice (H6c): lift off with factory-assist although the net thrust would do a powered liftoff; never saved. */
+    public transient boolean assistWanted;
     /**
      * The net-thrust gain of this move's afterburn (1C2: a GW/TW thruster's "+X"); set only when
      * it differs from the MW afterburn's +1, so Rocket MW moves serialize as before.

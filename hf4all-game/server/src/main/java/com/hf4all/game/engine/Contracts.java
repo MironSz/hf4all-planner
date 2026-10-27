@@ -506,6 +506,7 @@ public final class Contracts {
         StateOps.CrewLoc at = locate(p, r.id);
         if (at != null) {
             p.stacks.get(at.key()).cards.remove(at.idx());
+            StateOps.syncFuelDry(p, at.key()); // the card's Mass leaves the stack (F2b)
             p.hand.add(r.id);
             StateOps.cleanupStacks(g, p);
         }
@@ -520,6 +521,7 @@ public final class Contracts {
         StateOps.CrewLoc at = locate(p, r.id);
         if (at != null) {
             p.stacks.get(at.key()).cards.remove(at.idx());
+            StateOps.syncFuelDry(p, at.key()); // the card's Mass leaves the stack (F2b)
             StateOps.cleanupStacks(g, p);
         } else p.hand.remove(r.id);
         p.contract = null;
@@ -647,6 +649,7 @@ public final class Contracts {
     private static void complete(GameState g, Player p, ContractRec r, String key, int idx, String node) {
         CardDb.ContractSide cs = side(r.id, r.side);
         p.stacks.get(key).cards.remove(idx);
+        StateOps.syncFuelDry(p, key); // the card's Mass leaves the stack (F2b)
         Dice.log(g, p.name + " fulfills " + cs.name + (r.isLate() ? " (late)" : "") + ": " + cs.vp + " VP, " + (cs.ability != null ? "Ability " + cs.ability + " " : "") +
                 "and the timepiece is back" + (r.paid > 0 ? "; the " + r.paid + " Aqua" + (r.paid == 1 ? "" : "s") + " of late fees are discarded" : "") + ".", p.idx, "good");
         p.contract = null;

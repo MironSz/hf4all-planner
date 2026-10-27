@@ -85,7 +85,7 @@ movement.deleteEngine	[engineId, craftKey?]	Delete a saved engine.
 movement.startFreighter	[{push?}]	Begin moving the Freighter Stack (1B4; view.freighterPlan).
 movement.startMobile	[cubeKey, {push?}]	Begin moving a Mobile Factory cube (1B6; view.mobileCubes).
 movement.startStarship	[afterburn]	Begin flying the desperation starship (4D3): only its commander, on their Turn; afterburn expends 1 Isotope of their isovault.
-movement.step	[toNodeId, {finao?, tophat?, permission?, hijack?, payer?}?]	Move one step to a Space listed in view.moveOptions with legal=true. finao / payer decide a Hazard Roll (a starship Hazard is skipped by payer = a player who pays 1 Isotope); permission / hijack concern an opponent's Factory.
+movement.step	[toNodeId, {finao?, tophat?, permission?, hijack?, payer?, assist?}?]	Move one step to a Space listed in view.moveOptions with legal=true. finao / payer decide a Hazard Roll (a starship Hazard is skipped by payer = a player who pays 1 Isotope); permission / hijack concern an opponent's Factory; assist lifts off with factory-assist where a move option says canAssist (a powered liftoff is possible, H6c).
 movement.end	[]	End the move at the current Space (view.canEnd.ok).
 movement.cancel	[]	Leave movement mode before the first step.
 movement.engines	[craftKey?]	Query: engines with previews (also view.engines).

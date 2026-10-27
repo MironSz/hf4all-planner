@@ -457,6 +457,7 @@ public final class Colonists {
             Held h = earth.get(i);
             Stack st = p.stacks.get(h.key());
             CardInst c = st.cards.remove(h.idx());
+            StateOps.syncFuelDry(p, h.key()); // the card's Mass leaves the stack (F2b)
             g.colonists.add(c.id);
             Dice.log(g, p.name + " discards the earthborn " + Cards.stats(c).name + " to the bottom of the earthborn queue (joining the Spacer Union, 4C2c).", p.idx, null);
         }
@@ -618,6 +619,7 @@ public final class Colonists {
             order.remove(victim.card().uid);
             Stack s = p.stacks.get(victim.key());
             s.cards.remove(victim.idx());
+            StateOps.syncFuelDry(p, victim.key()); // the card's Mass leaves the stack (F2b)
             if (isHuman(g, victim.card())) queueFor(g, victim.card().id).add(victim.card().id);
             else p.hand.add(victim.card().id);
             Dice.log(g, p.name + " discards the Colonist " + Cards.stats(victim.card()).name + (isHuman(g, victim.card()) ? " to the bottom of the queue" : " to the Hand") + " (over the limit of " + lim + ", 2Ca).", p.idx, null);

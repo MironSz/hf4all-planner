@@ -200,7 +200,9 @@ public final class Movement {
         Player p = me(g);
         Stack r = p.stacks.get(ck);
         String zone = map().zoneOf(r.node);
+        check(idx >= 0 && idx < r.cards.size(), "No card " + idx + " in your " + StateOps.STACK_NAME.getOrDefault(ck, ck) + " (it has " + r.cards.size() + ").");
         CardStats s0 = Cards.stats(r.cards.get(idx));
+        check(s0.thrust != null, "Card " + idx + " (" + s0.name + ") has no thrust triangle: pick a thruster's index.");
         boolean pushed = s0.thrust != null && Boolean.TRUE.equals(s0.thrust.push) && (StateOps.hasPowersat(g, p) || opts.push);
         Cards.Analysis an = Cards.analyze(r.cards, zone, pushed);
         CardStats s = an.st.get(idx);
@@ -830,6 +832,8 @@ public final class Movement {
         public double fuel;
         public List<String> flags = new ArrayList<>();
         public Boolean factoryLiftoff;
+        /** A powered liftoff from a Site with a usable Factory: the step may choose factory-assist instead ({@code assist}, H6c). */
+        public Boolean canAssist;
         /** Acetylene rocketplane liftoff (H6c): the water FTs it costs, else null. */
         public Integer rocketplane;
         public Boolean hazardRoll;
@@ -911,11 +915,17 @@ public final class Movement {
             boolean self = fr && MobileFactory.selfAssist(g, p, X.id) && (X.size <= 5 || (B.land > 0 && X.atmo));
             String frBasis = fr ? freighterPowered(m, X.size, frCard) : null;
             boolean landEq = X.size > 0 && m.net == X.size && Colonists.has(g, p, "landEqual"); // Bubbleopolis / Wisp (M4): Size = net thrust is enough
-            if (landEq && frBasis == null && !MoveRules.poweredLanding(m.net, X.size)) {
+            // The player picks the liftoff method (H6): a Rocket able to lift off powered may still use the Factory, whose
+            // factory-assist ignores the first Crash Hazard and lets Lofstrom / Tsiolkovsky treat lander burns as burns (H6c).
+            boolean factoryHere = (site != null && site.factory) || self;
+            boolean assist = factoryHere && !fr && m.assistWanted;
+            if (!assist && landEq && frBasis == null && !MoveRules.poweredLanding(m.net, X.size)) {
                 o.flags.add("Powered liftoff (thrust " + m.net + " = size " + X.size + ", Colonist ability)");
-            } else if (fr ? frBasis != null : MoveRules.poweredLanding(m.net, X.size)) {
+                if (factoryHere && !fr) o.canAssist = true;
+            } else if (!assist && (fr ? frBasis != null : MoveRules.poweredLanding(m.net, X.size))) {
                 o.flags.add(fr ? (isMobile(m) ? "Mobile Factory liftoff (" : "Freighter liftoff (") + frBasis + ")" : "Powered liftoff (thrust " + m.net + " > size " + X.size + ")");
-            } else if ((site != null && site.factory) || self) {
+                if (factoryHere && !fr) o.canAssist = true;
+            } else if (factoryHere) {
                 if (B.land > 0 && !BernalAbilities.has(g, p, "landerNormal") && !Contracts.landerNormalAt(g, p, X.id)) { // Lofstrom / GEO Lab (2B4f, 2B4i), Tsiolkovsky Elevator Lab (4B2f): lander burns are normal Burn Spaces for factory-assisted liftoffs
                     // High Gravity Limit, except the ACETYLENE ROCKETPLANE: from an Atmospheric Site,
                     // factory-assist may enter one lander burn for water FTs at the Site (H6c).
@@ -1177,10 +1187,14 @@ public final class Movement {
     }
 
     /** Options from the current position: the best option per destination (destinations in id order). */
-    public static List<MoveOption> options(GameState g) {
+    public static List<MoveOption> options(GameState g) { return options(g, false); }
+
+    /** {@link #options(GameState)}; {@code assist} prices a liftoff with factory-assist where a powered one is possible (H6c). */
+    public static List<MoveOption> options(GameState g, boolean assist) {
         if (g.move == null) return new ArrayList<>();
         MoveState m = g.move.copy();
         m.thrusterAlive = thrusterAlive(g);
+        m.assistWanted = assist;
         TreeMap<String, MoveOption> byDest = new TreeMap<>(GameMap::jsKeyOrder);
         for (MoveOption o : optionsFor(g, m, 0)) {
             MoveOption cur = byDest.get(o.to);
@@ -1197,6 +1211,8 @@ public final class Movement {
         public boolean tophat;
         public boolean permission;
         public boolean hijack;
+        /** Lift off with factory-assist although the thrust suffices for a powered liftoff (H6c): see {@link MoveOption#canAssist}. */
+        public boolean assist;
         /** The starship (4D3f): instead of a Hazard Roll, a player pays 1 Isotope at their Bank (the player index; null = the roller). */
         public Integer payer;
     }
@@ -1206,7 +1222,7 @@ public final class Movement {
         check(g.move != null, "Not moving.");
         Player p = me(g);
         MoveOption opt = null;
-        for (MoveOption o : options(g)) if (o.to.equals(to)) { opt = o; break; }
+        for (MoveOption o : options(g, choices.assist)) if (o.to.equals(to)) { opt = o; break; }
         check(opt != null, "That Space is not connected to your position.");
         check(opt.legal, "Illegal move: " + opt.reason + ".");
         Player owner = opt.factoryOwner != null ? g.players.get(opt.factoryOwner) : null;

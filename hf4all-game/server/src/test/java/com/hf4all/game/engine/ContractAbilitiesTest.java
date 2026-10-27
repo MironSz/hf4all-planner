@@ -540,6 +540,21 @@ class ContractAbilitiesTest {
     }
 
     @Test
+    void aFulfilledContractTakesItsMassOffTheFuelStrip() {
+        GameState g = fulfilled("M4N225", "r", "353");
+        Player p = g.players.get(0);
+        p.stacks.rocket.cards.add(CardInst.patent("CT045", "w", Operations.newUid(g)));
+        StateOps.syncRocketDry(p);
+        FuelTrack.addFuel(p.stacks.rocket.fuel, 3, "water");
+        int mass = Cards.massOf(p.stacks.rocket.cards.get(0)), dry0 = p.stacks.rocket.fuel.dry, wet0 = p.stacks.rocket.fuel.wet;
+        assertTrue(mass > 0, "the contract card has Mass");
+        Contracts.fulfill(g, "rocket", 0);
+        assertNull(p.contract);
+        assertEquals(Math.max(1, StateOps.cargoMass(p, "rocket")), p.stacks.rocket.fuel.dry, "the Dry Mass chit moves left (F2b)");
+        assertEquals(FuelTrack.redShift(wet0, p.stacks.rocket.fuel.dry - dry0), p.stacks.rocket.fuel.wet, "the Wet Mass chit moves as far (F2b)");
+    }
+
+    @Test
     void extremeSportsFlipsAGloryChitFaceUp() {
         GameState g = fulfilled("M4N225", "r", "353");
         Player p = g.players.get(0);
