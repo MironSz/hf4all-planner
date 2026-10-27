@@ -1,0 +1,94 @@
+package com.hf4all.game.bot;
+
+import com.hf4all.game.data.GameData;
+import com.hf4all.planner.api.PathNode;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * One planner route cut into Turns, as the bot flies it: per leg the engine, the afterburn and jettison at the Turn
+ * start, the real Spaces entered in order (decorative points skipped) and the fuel left at the end. Built from a
+ * root-to-leaf path of the planner's tree the way {@code PlannerCrossCheck} replays one.
+ */
+public final class RoutePlan {
+
+    /** One Turn of flight. {@code engine} indexes the request's engine list; {@code hazards} counts the Hazard Spaces entered. */
+    public record Leg(int turn, String from, int engine, boolean afterburn, int jettison, List<String> steps, String to, int fuelAfter, int hazards) {
+        public boolean moves() { return !steps.isEmpty(); }
+    }
+
+    public final String start;
+    public final String end;
+    public final int turns;
+    public final int hazards;
+    public final int worstBelt;
+    public final int fuelSpent;
+    public final int fuelLeft;
+    public final List<Leg> legs;
+
+    RoutePlan(String start, String end, int turns, int hazards, int worstBelt, int fuelSpent, int fuelLeft, List<Leg> legs) {
+        this.start = start;
+        this.end = end;
+        this.turns = turns;
+        this.hazards = hazards;
+        this.worstBelt = worstBelt;
+        this.fuelSpent = fuelSpent;
+        this.fuelLeft = fuelLeft;
+        this.legs = legs;
+    }
+
+    /** The route of a root-to-leaf path ({@code path.get(0)} is the start). */
+    static RoutePlan of(List<PathNode> path) {
+        var map = GameData.get().map;
+        List<Leg> legs = new ArrayList<>();
+        int i = 0;
+        int firstTurn = path.get(0).turns();
+        int turn = firstTurn;
+        int hazBefore = 0;
+        while (i < path.size()) {
+            int j = i + 1;
+            while (j < path.size() && path.get(j).turns() == turn) j++;
+            PathNode ts = path.get(i);
+            List<PathNode> moves = path.subList(i + 1, j);
+            int ab = ts.afterburnedHere(), jet = ts.jettisonedHere();
+            // The turn-1 seed may be a separate child carrying afterburn / jettison (same Space, same turn).
+            if (turn == firstTurn && !moves.isEmpty() && moves.get(0).nodeId().equals(ts.nodeId()) && (moves.get(0).afterburnedHere() > 0 || moves.get(0).jettisonedHere() > 0)) {
+                ab = moves.get(0).afterburnedHere();
+                jet = moves.get(0).jettisonedHere();
+            }
+            List<String> steps = new ArrayList<>();
+            String at = ts.nodeId();
+            int engine = -1;
+            for (PathNode n : moves) {
+                if (engine < 0 && n.engineIndex() >= 0 && !n.nodeId().equals(ts.nodeId())) engine = n.engineIndex();
+                if (n.nodeId().equals(at)) continue;
+                var node = map.node(n.nodeId());
+                if (node != null && "decorative".equals(node.t)) { at = n.nodeId(); continue; }
+                steps.add(n.nodeId());
+                at = n.nodeId();
+            }
+            if (engine < 0) engine = moves.stream().filter(n -> n.engineIndex() >= 0).map(PathNode::engineIndex).findFirst().orElse(0);
+            PathNode last = path.get(j - 1);
+            int haz = last.hazards() - hazBefore;
+            hazBefore = last.hazards();
+            legs.add(new Leg(turn - firstTurn + 1, ts.nodeId(), engine, ab > 0, jet, steps, last.nodeId(), last.fuelStepsRemaining(), Math.max(0, haz)));
+            if (j >= path.size()) break;
+            turn = path.get(j).turns();
+            i = j;
+        }
+        PathNode end = path.get(path.size() - 1);
+        int turns = 0;
+        for (Leg l : legs) if (l.moves()) turns = Math.max(turns, l.turn());
+        return new RoutePlan(path.get(0).nodeId(), end.nodeId(), turns, end.hazards(), end.worstRadRoll(), end.fuelSpent(), end.fuelStepsRemaining(), legs);
+    }
+
+    /** The legs that actually move (a leg without steps is a Turn of waiting at the same Space). */
+    public List<Leg> movingLegs() { return legs.stream().filter(Leg::moves).toList(); }
+
+    @Override public String toString() {
+        StringBuilder b = new StringBuilder(start + "->" + end + " T" + turns + " haz" + hazards + " belt" + worstBelt + " fuel-" + fuelSpent + " left" + fuelLeft + ":");
+        for (Leg l : legs) if (l.moves()) b.append(" [T").append(l.turn()).append(l.afterburn() ? "+AB" : "").append(l.jettison() > 0 ? "-J" + l.jettison() : "").append(' ').append(String.join(" ", l.steps())).append(']');
+        return b.toString();
+    }
+}

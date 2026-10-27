@@ -47,6 +47,8 @@
                 <directory>${planner.root}/src/main/resources</directory>
                 <includes>
                     <include>data-hf4-v2.json</include>
+                    <!-- The planner's configuration (planner.search.max.turns ...), needed once the bot runs the Pathfinder in process. -->
+                    <include>config/*.properties</include>
                 </includes>
             </resource>
         </resources>

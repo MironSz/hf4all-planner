@@ -1,0 +1,93 @@
+{
+  "_doc": "Parameters of the deterministic HF4A bot (com.hf4all.game.bot). Starting values follow playtests/2026-10-ai-game-3/WNIOSKI-GRA3.md. Loaded by BotParams.load(); every key maps to a field of the same name.",
+
+  "weights": {
+    "_doc": "Project utility = vp*vp - turns*turn - aquas*aqua - risk*risk (+ continuation for the project already running).",
+    "vp": 1.0,
+    "turn": 0.2,
+    "aqua": 0.08,
+    "risk": 2.0,
+    "continuation": 3.0,
+    "uniqueType": 4.0,
+    "elevator": 6.0,
+    "hydration": 1.0
+  },
+
+  "bernal": {
+    "_doc": "Home Bernal opening (WNIOSKI 1): anchored by maxYear, Cycler 91 or L1 80 first; the project is dropped after abandonAfterYear.",
+    "maxYear": 7,
+    "homeOrbits": ["91", "80", "96", "102", "117", "7", "953", "957"],
+    "priority": 14.0,
+    "estimatedVp": 10.0,
+    "maxResearchTries": 4,
+    "minNetThrust": 1,
+    "abandonAfterYear": 40,
+    "maxFuelTanks": 4
+  },
+
+  "contract": {
+    "_doc": "The contract loop (WNIOSKI 4): only routed contracts; safe deadline = turns + slackYears; the advance is never a loan unless loanAllowed.",
+    "maxTurnsToTarget": 4,
+    "maxTurnsTotal": 7,
+    "slackYears": 2,
+    "maxFuelTanks": 24,
+    "minAdvance": 5,
+    "loanAllowed": false,
+    "boostToHome": true,
+    "maxHazards": 1,
+    "finaoReserve": 4,
+    "candidateNodesPerStep": 12
+  },
+
+  "research": {
+    "_doc": "Aquas the bot bids in research auctions for a card its project wants: its own auctions and a rival's.",
+    "maxBidOwn": 2,
+    "maxBidRival": 1
+  },
+
+  "hazard": {
+    "_doc": "A Hazard Roll (1/6 loses the stack) without FINAO is allowed only when the stack is expendable and this probability is accepted; 0 = never.",
+    "maxPWithoutFinao": 0.0
+  },
+
+  "hand": {
+    "_doc": "WNIOSKI 12: before an even yellow year (Budget Cuts possible) keep at most this many patent cards in the Hand.",
+    "maxCardsYellowEven": 1
+  },
+
+  "landing": {
+    "_doc": "WNIOSKI 5: a landing without a Factory keeps fuel for at least this many burns and needs net thrust above the Site's Size.",
+    "minBurnsReserve": 1
+  },
+
+  "economy": {
+    "_doc": "Aquas never spent on fuel or boosts; spare Hand cards (not wanted by any project) are sold on the Free Market when the Operation is free.",
+    "reserveAquas": 1,
+    "sellSpareCards": true
+  },
+
+  "politics": {
+    "_doc": "WNIOSKI 8, 16: cubes are kept for Factories; a delegate is elected only with this many free cubes, and only when it opens a contract deck.",
+    "enabled": true,
+    "minFreeCubesForDelegate": 5
+  },
+
+  "endgame": {
+    "years": 12
+  },
+
+  "factory": {
+    "_doc": "Stage 2 (expeditions): the smallest Site worth a Factory and the stock projection weights.",
+    "minSize": 6
+  },
+
+  "terawatt": {
+    "_doc": "off | iso-standard | full (WNIOSKI 10); stage 1 ignores GW cards.",
+    "mode": "off"
+  },
+
+  "planner": {
+    "_doc": "In-process route planner: the search depth in Turns (planner.search.max.turns is set to this when the JVM did not set it).",
+    "maxTurns": 6
+  }
+}
