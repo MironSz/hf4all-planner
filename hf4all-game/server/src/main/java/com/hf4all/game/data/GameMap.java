@@ -41,8 +41,8 @@ import java.util.TreeSet;
  * <ul>
  *   <li>site flags the planner does not load (astrobiology, submarine,
  *       atmospheric, push, centaur), read from the same data-hf4-v2.json;</li>
- *   <li>heliocentric zones from data/map.js (the planner has solarMod -4 for
- *       Saturn, Uranus and Neptune alike; the game tells them apart);</li>
+ *   <li>heliocentric zones from data/map.js (built from the planner's
+ *       solarMod, -6 marking the Neptune zone);</li>
  *   <li>routes: decorative bend points collapsed into routes between real
  *       Spaces, with the lane labels at both ends.</li>
  * </ul>

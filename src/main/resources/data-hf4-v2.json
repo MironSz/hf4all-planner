@@ -203,7 +203,7 @@
       "x": 0.7388888888888889,
       "y": 0.8878143133462283,
       "type": "burn",
-      "solarMod": 0
+      "solarMod": 1
     },
     "33": {
       "x": 0.7481481481481481,
@@ -216,7 +216,7 @@
       "x": 0.737037037037037,
       "y": 0.8554849405913235,
       "type": "burn",
-      "solarMod": 0
+      "solarMod": 1
     },
     "35": {
       "x": 0.6846296296296296,
@@ -225,7 +225,7 @@
       "siteName": "Venus Aerostat-Xity",
       "siteSize": "11C",
       "siteWater": "0",
-      "solarMod": 0,
+      "solarMod": 1,
       "push": true,
       "astrobiology": true,
       "atmospheric": true
@@ -234,7 +234,7 @@
       "x": 0.6792592592592592,
       "y": 0.8143133462282398,
       "type": "radhaz",
-      "solarMod": 2
+      "solarMod": 1
     },
     "37": {
       "x": 0.6933333333333334,
@@ -258,7 +258,7 @@
       "x": 0.7375925925925926,
       "y": 0.8637745233489914,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "41": {
       "x": 0.7455555555555555,
@@ -271,14 +271,14 @@
       "y": 0.8756562586349821,
       "type": "lagrange",
       "hazard": true,
-      "solarMod": 0
+      "solarMod": 1
     },
     "43": {
       "x": 0.7375925925925926,
       "y": 0.8709588284056369,
       "type": "lagrange",
       "hazard": true,
-      "solarMod": 0
+      "solarMod": 1
     },
     "44": {
       "x": 0.8712962962962963,
@@ -303,13 +303,13 @@
       "x": 0.6592592592592592,
       "y": 0.7496546007184305,
       "type": "hohmann",
-      "solarMod": 0
+      "solarMod": 1
     },
     "48": {
       "x": 0.657962962962963,
       "y": 0.7786111111111111,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "49": {
       "x": 0.6288888888888889,
@@ -363,13 +363,13 @@
       "x": 0.6474074074074074,
       "y": 0.7125,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "58": {
       "x": 0.6877777777777778,
       "y": 0.6441005802707931,
       "type": "hohmann",
-      "solarMod": 0
+      "solarMod": 1
     },
     "59": {
       "x": 0.7137037037037037,
@@ -429,7 +429,7 @@
       "x": 0.6968518518518518,
       "y": 0.6258634982039237,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "69": {
       "x": 0.6974074074074074,
@@ -483,19 +483,19 @@
       "x": 0.7812962962962963,
       "y": 0.8112738325504283,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "78": {
       "x": 0.7707407407407407,
       "y": 0.8386294556507322,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "79": {
       "x": 0.7609259259259259,
       "y": 0.8563138988670903,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "80": {
       "x": 0.8235185185185185,
@@ -507,13 +507,13 @@
       "x": 0.7903703703703704,
       "y": 0.8383531362254767,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "82": {
       "x": 0.7842592592592592,
       "y": 0.8723404255319149,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "83": {
       "x": 0.5877777777777777,
@@ -918,7 +918,7 @@
       "y": 0.8447084830063554,
       "type": "lagrange",
       "hazard": true,
-      "solarMod": 0
+      "solarMod": 1
     },
     "146": {
       "x": 0.9246296296296296,
@@ -984,7 +984,7 @@
       "x": 0.820925925925926,
       "y": 0.6891406465874551,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "157": {
       "x": 0.8455555555555555,
@@ -1038,19 +1038,19 @@
       "x": 0.797962962962963,
       "y": 0.6225476651008566,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "166": {
       "x": 0.775,
       "y": 0.6175739154462558,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "167": {
       "x": 0.7627777777777778,
       "y": 0.6192318319977894,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "168": {
       "x": 0.7590740740740741,
@@ -1062,13 +1062,13 @@
       "x": 0.7440740740740741,
       "y": 0.610665929814866,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "170": {
       "x": 0.7412962962962963,
       "y": 0.6291793313069909,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "171": {
       "x": 0.789074074074074,
@@ -1086,13 +1086,13 @@
       "x": 0.7833333333333333,
       "y": 0.6333241226858248,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "174": {
       "x": 0.7681481481481481,
       "y": 0.6424426637192595,
       "type": "radhaz",
-      "solarMod": 2
+      "solarMod": 1
     },
     "175": {
       "x": 0.7751851851851852,
@@ -1110,7 +1110,7 @@
       "x": 0.8003703703703704,
       "y": 0.7065487703785576,
       "type": "radhaz",
-      "solarMod": 2
+      "solarMod": 1
     },
     "178": {
       "x": 0.787962962962963,
@@ -1122,13 +1122,13 @@
       "x": 0.8064814814814815,
       "y": 0.6725614810721193,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "180": {
       "x": 0.8075925925925926,
       "y": 0.6935617573915446,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "181": {
       "x": 0.8055555555555556,
@@ -1146,7 +1146,7 @@
       "x": 0.815,
       "y": 0.7433333333333333,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "184": {
       "x": 0.7901851851851852,
@@ -1272,7 +1272,7 @@
       "x": 0.7227777777777777,
       "y": 0.573086487980105,
       "type": "lagrange",
-      "solarMod": 0
+      "solarMod": 1
     },
     "205": {
       "x": 0.7316666666666667,
@@ -1312,7 +1312,7 @@
       "x": 0.7707407407407407,
       "y": 0.8286819563415309,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "211": {
       "x": 0.5481481481481482,
@@ -1790,13 +1790,13 @@
       "x": 0.7335185185185186,
       "y": 0.30422768720641064,
       "type": "burn",
-      "solarMod": 0
+      "solarMod": -1
     },
     "285": {
       "x": 0.7855555555555556,
       "y": 0.3114119922630561,
       "type": "burn",
-      "solarMod": 0
+      "solarMod": -1
     },
     "286": {
       "x": 0.8137037037037037,
@@ -1866,13 +1866,13 @@
       "x": 0.48203703703703704,
       "y": 0.9099198673666758,
       "type": "burn",
-      "solarMod": 0
+      "solarMod": -1
     },
     "297": {
       "x": 0.44462962962962965,
       "y": 0.8220502901353965,
       "type": "burn",
-      "solarMod": 0
+      "solarMod": -1
     },
     "298": {
       "x": 0.49,
@@ -1936,7 +1936,7 @@
       "x": 0.4387037037037037,
       "y": 0.7565625863498204,
       "type": "burn",
-      "solarMod": 0
+      "solarMod": -1
     },
     "308": {
       "x": 0.45166666666666666,
@@ -1982,13 +1982,13 @@
       "x": 0.6325925925925926,
       "y": 0.3293727549046698,
       "type": "burn",
-      "solarMod": 0
+      "solarMod": -1
     },
     "315": {
       "x": 0.5803703703703704,
       "y": 0.3652942801878972,
       "type": "burn",
-      "solarMod": 0
+      "solarMod": -1
     },
     "316": {
       "x": 0.9142592592592592,
@@ -2006,13 +2006,13 @@
       "x": 0.9009259259259259,
       "y": 0.3840840011052777,
       "type": "burn",
-      "solarMod": 0
+      "solarMod": -1
     },
     "319": {
       "x": 0.9281481481481482,
       "y": 0.416689693285438,
       "type": "burn",
-      "solarMod": 0
+      "solarMod": -1
     },
     "320": {
       "x": 0.9331481481481482,
@@ -2072,25 +2072,25 @@
       "x": 0.9825925925925926,
       "y": 0.5161646863774524,
       "type": "burn",
-      "solarMod": 0
+      "solarMod": -1
     },
     "330": {
       "x": 0.5107407407407407,
       "y": 0.4512296214423874,
       "type": "burn",
-      "solarMod": 0
+      "solarMod": -1
     },
     "331": {
       "x": 0.4737037037037037,
       "y": 0.5302569770654877,
       "type": "burn",
-      "solarMod": 0
+      "solarMod": -1
     },
     "332": {
       "x": 0.4462962962962963,
       "y": 0.6369162752141475,
       "type": "burn",
-      "solarMod": 0
+      "solarMod": -1
     },
     "333": {
       "x": 0.7905555555555556,
@@ -2604,13 +2604,13 @@
       "x": 0.8577777777777778,
       "y": 0.19204200055263884,
       "type": "burn",
-      "solarMod": -1
+      "solarMod": -2
     },
     "400": {
       "x": 0.8425925925925926,
       "y": 0.18458137607073777,
       "type": "burn",
-      "solarMod": -1
+      "solarMod": -2
     },
     "401": {
       "x": 0.8698148148148148,
@@ -2641,13 +2641,13 @@
       "x": 0.7466666666666667,
       "y": 0.16109422492401215,
       "type": "burn",
-      "solarMod": -1
+      "solarMod": -2
     },
     "405": {
       "x": 0.6866666666666666,
       "y": 0.1641337386018237,
       "type": "burn",
-      "solarMod": -1
+      "solarMod": -2
     },
     "406": {
       "x": 0.7355555555555555,
@@ -2722,7 +2722,7 @@
       "x": 0.6448148148148148,
       "y": 0.17546283503730312,
       "type": "burn",
-      "solarMod": -1
+      "solarMod": -2
     },
     "417": {
       "x": 0.5727777777777778,
@@ -2734,13 +2734,13 @@
       "x": 0.5885185185185186,
       "y": 0.2003315833103067,
       "type": "burn",
-      "solarMod": -1
+      "solarMod": -2
     },
     "419": {
       "x": 0.5494444444444444,
       "y": 0.22823984526112184,
       "type": "burn",
-      "solarMod": -1
+      "solarMod": -2
     },
     "420": {
       "x": 0.5398148148148149,
@@ -2830,7 +2830,7 @@
       "x": 0.4785185185185185,
       "y": 0.30201713180436585,
       "type": "burn",
-      "solarMod": -1
+      "solarMod": -2
     },
     "432": {
       "x": 0.5133333333333333,
@@ -2922,7 +2922,7 @@
       "x": 0.4577777777777778,
       "y": 0.3307543520309478,
       "type": "burn",
-      "solarMod": -1
+      "solarMod": -2
     },
     "445": {
       "x": 0.6883333333333334,
@@ -2999,7 +2999,7 @@
       "x": 0.3768518518518518,
       "y": 0.5653495440729484,
       "type": "hohmann",
-      "solarMod": -1
+      "solarMod": -2
     },
     "456": {
       "x": 0.42907407407407405,
@@ -3108,7 +3108,7 @@
       "x": 0.40055555555555555,
       "y": 0.9682232660956065,
       "type": "burn",
-      "solarMod": -1
+      "solarMod": -2
     },
     "471": {
       "x": 0.42333333333333334,
@@ -3136,7 +3136,7 @@
       "x": 0.36185185185185187,
       "y": 0.9027355623100304,
       "type": "burn",
-      "solarMod": -1
+      "solarMod": -2
     },
     "475": {
       "x": 0.3585185185185185,
@@ -3152,7 +3152,7 @@
       "x": 0.3464814814814815,
       "y": 0.694667035092567,
       "type": "burn",
-      "solarMod": -1
+      "solarMod": -2
     },
     "477": {
       "x": 0.3638888888888889,
@@ -3227,25 +3227,25 @@
       "x": 0.35388888888888886,
       "y": 0.6150870406189555,
       "type": "burn",
-      "solarMod": -1
+      "solarMod": -2
     },
     "487": {
       "x": 0.8735185185185185,
       "y": 0.17242332135949157,
       "type": "burn",
-      "solarMod": -2
+      "solarMod": -3
     },
     "488": {
       "x": 0.8820370370370371,
       "y": 0.15473887814313347,
       "type": "burn",
-      "solarMod": -2
+      "solarMod": -3
     },
     "489": {
       "x": 0.8874074074074074,
       "y": 0.13954130975407572,
       "type": "hohmann",
-      "solarMod": -2
+      "solarMod": -3
     },
     "490": {
       "x": 0.9011111111111111,
@@ -3254,7 +3254,7 @@
       "siteName": "Elatus",
       "siteSize": "2D",
       "siteWater": "4",
-      "solarMod": -2,
+      "solarMod": -3,
       "astrobiology": true,
       "centaur": true
     },
@@ -3262,14 +3262,14 @@
       "x": 0.8766666666666667,
       "y": 0.07432992539375519,
       "type": "burn",
-      "solarMod": -2
+      "solarMod": -3
     },
     "492": {
       "x": 0.8633333333333333,
       "y": 0.06410610665929815,
       "type": "lagrange",
       "hazard": true,
-      "solarMod": -2
+      "solarMod": -3
     },
     "493": {
       "x": 0.845925925925926,
@@ -3278,7 +3278,7 @@
       "siteName": "Chiron",
       "siteSize": "4C",
       "siteWater": "4",
-      "solarMod": -2,
+      "solarMod": -3,
       "astrobiology": true,
       "centaur": true
     },
@@ -3487,7 +3487,7 @@
       "x": 0.3814814814814815,
       "y": 0.218568665377176,
       "type": "hohmann",
-      "solarMod": -2
+      "solarMod": -3
     },
     "524": {
       "x": 0.36648148148148146,
@@ -3825,7 +3825,7 @@
       "type": "burn",
       "landing": 0.5,
       "thrustRequired": 9,
-      "solarMod": -3
+      "solarMod": -2
     },
     "572": {
       "x": 0.2935185185185185,
@@ -3867,7 +3867,7 @@
       "x": 0.29314814814814816,
       "y": 0.39900525006907983,
       "type": "burn",
-      "solarMod": -2
+      "solarMod": -3
     },
     "579": {
       "x": 0.2688888888888889,
@@ -4038,7 +4038,7 @@
       "x": 0.38796296296296295,
       "y": 0.9709864603481625,
       "type": "decorative",
-      "solarMod": -3
+      "solarMod": -2
     },
     "602": {
       "x": 0.4451851851851852,
@@ -4070,7 +4070,7 @@
       "x": 0.24962962962962962,
       "y": 0.8413926499032882,
       "type": "hohmann",
-      "solarMod": -2
+      "solarMod": -3
     },
     "606": {
       "x": 0.25351851851851853,
@@ -4100,7 +4100,7 @@
       "x": 0.29814814814814816,
       "y": 0.2495164410058027,
       "type": "burn",
-      "solarMod": -3
+      "solarMod": -4
     },
     "611": {
       "x": 0.31796296296296295,
@@ -4163,7 +4163,7 @@
       "x": 0.32796296296296296,
       "y": 0.182370820668693,
       "type": "burn",
-      "solarMod": -3
+      "solarMod": -4
     },
     "619": {
       "x": 0.1875925925925926,
@@ -4191,7 +4191,7 @@
       "x": 0.24074074074074073,
       "y": 0.8151423045040066,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -3
     },
     "622": {
       "x": 0.22407407407407406,
@@ -4483,7 +4483,7 @@
       "x": 0.09259259259259259,
       "y": 0.7001934235976789,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -5
     },
     "662": {
       "x": 0.07796296296296296,
@@ -4492,7 +4492,7 @@
       "siteName": "Chariklo",
       "siteSize": "4D",
       "siteWater": "4",
-      "solarMod": -4,
+      "solarMod": -5,
       "astrobiology": true,
       "centaur": true
     },
@@ -4501,31 +4501,31 @@
       "y": 0.6316662061342913,
       "type": "lagrange",
       "hazard": true,
-      "solarMod": -4
+      "solarMod": -5
     },
     "664": {
       "x": 0.11240740740740741,
       "y": 0.6197844708483007,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -5
     },
     "665": {
       "x": 0.16870370370370372,
       "y": 0.5330201713180437,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -5
     },
     "666": {
       "x": 0.16537037037037036,
       "y": 0.5103619784470849,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -5
     },
     "667": {
       "x": 0.16833333333333333,
       "y": 0.48245371649626967,
       "type": "lagrange",
-      "solarMod": -4
+      "solarMod": -5
     },
     "668": {
       "x": 0.16666666666666666,
@@ -4534,7 +4534,7 @@
       "siteName": "Asbolus",
       "siteSize": "3D",
       "siteWater": "4",
-      "solarMod": -4,
+      "solarMod": -5,
       "synodic": "Blue",
       "astrobiology": true,
       "centaur": true
@@ -4543,19 +4543,19 @@
       "x": 0.17425925925925925,
       "y": 0.3564520585797182,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -5
     },
     "670": {
       "x": 0.16537037037037036,
       "y": 0.3639126830616192,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "671": {
       "x": 0.15981481481481483,
       "y": 0.3799392097264438,
       "type": "lagrange",
-      "solarMod": -4
+      "solarMod": -5
     },
     "672": {
       "x": 0.14333333333333334,
@@ -4564,20 +4564,20 @@
       "siteName": "Hylonome",
       "siteSize": "3D",
       "siteWater": "4",
-      "solarMod": -4,
+      "solarMod": -5,
       "centaur": true
     },
     "673": {
       "x": 0.09166666666666666,
       "y": 0.5034539928156949,
       "type": "radhaz",
-      "solarMod": -4
+      "solarMod": -5
     },
     "674": {
       "x": 0.10722222222222222,
       "y": 0.4926775352307267,
       "type": "radhaz",
-      "solarMod": -4
+      "solarMod": -5
     },
     "675": {
       "x": 0.13944444444444445,
@@ -4586,7 +4586,7 @@
       "siteName": "Miranda",
       "siteSize": "4V",
       "siteWater": "4",
-      "solarMod": -4
+      "solarMod": -5
     },
     "676": {
       "x": 0.1511111111111111,
@@ -4595,7 +4595,7 @@
       "siteName": "Puck",
       "siteSize": "3C",
       "siteWater": "4",
-      "solarMod": -4
+      "solarMod": -5
     },
     "677": {
       "x": 0.15074074074074073,
@@ -4604,7 +4604,7 @@
       "siteName": "Juliet",
       "siteSize": "2V",
       "siteWater": "4",
-      "solarMod": -4,
+      "solarMod": -5,
       "astrobiology": true
     },
     "678": {
@@ -4614,20 +4614,20 @@
       "siteName": "Portia",
       "siteSize": "3V",
       "siteWater": "4",
-      "solarMod": -4,
+      "solarMod": -5,
       "astrobiology": true
     },
     "679": {
       "x": 0.12462962962962963,
       "y": 0.5250069079856314,
       "type": "lagrange",
-      "solarMod": -4
+      "solarMod": -5
     },
     "680": {
       "x": 0.10907407407407407,
       "y": 0.5095330201713181,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -5
     },
     "681": {
       "x": 0.1087037037037037,
@@ -4637,7 +4637,7 @@
       "landing": 1,
       "thrustRequired": 12,
       "complicatedThrustRequirement": 1,
-      "solarMod": -4
+      "solarMod": -5
     },
     "682": {
       "x": 0.11296296296296296,
@@ -4646,7 +4646,7 @@
       "landing": 1,
       "thrustRequired": 12,
       "complicatedThrustRequirement": 1,
-      "solarMod": -4
+      "solarMod": -5
     },
     "683": {
       "x": 0.10481481481481482,
@@ -4655,7 +4655,7 @@
       "landing": 1,
       "thrustRequired": 12,
       "complicatedThrustRequirement": 1,
-      "solarMod": -4
+      "solarMod": -5
     },
     "684": {
       "x": 0.0974074074074074,
@@ -4664,7 +4664,7 @@
       "landing": 1,
       "thrustRequired": 12,
       "complicatedThrustRequirement": 1,
-      "solarMod": -4
+      "solarMod": -5
     },
     "685": {
       "x": 0.07962962962962963,
@@ -4673,7 +4673,7 @@
       "siteName": "Uranus aerostat",
       "siteSize": "11H",
       "siteWater": "1",
-      "solarMod": -4,
+      "solarMod": -5,
       "submarine": true,
       "atmospheric": true,
       "spaceElevator": true
@@ -4682,110 +4682,110 @@
       "x": 0.05407407407407407,
       "y": 0.5620337109698812,
       "type": "radhaz",
-      "solarMod": -4
+      "solarMod": -5
     },
     "687": {
       "x": 0.07814814814814815,
       "y": 0.5446255871787786,
       "type": "flyby",
       "flybyBoost": 2,
-      "solarMod": -4
+      "solarMod": -5
     },
     "688": {
       "x": 0.06944444444444445,
       "y": 0.5208621166067975,
       "type": "lagrange",
       "hazard": true,
-      "solarMod": -4
+      "solarMod": -5
     },
     "689": {
       "x": 0.04574074074074074,
       "y": 0.5462835037303122,
       "type": "lagrange",
       "hazard": true,
-      "solarMod": -4
+      "solarMod": -5
     },
     "690": {
       "x": 0.06685185185185186,
       "y": 0.5037303122409506,
       "type": "lagrange",
       "hazard": true,
-      "solarMod": -4
+      "solarMod": -5
     },
     "691": {
       "x": 0.0687037037037037,
       "y": 0.4871511467256148,
       "type": "radhaz",
-      "solarMod": -4
+      "solarMod": -5
     },
     "692": {
       "x": 0.07425925925925926,
       "y": 0.47278253661232383,
       "type": "lagrange",
       "hazard": true,
-      "solarMod": -4
+      "solarMod": -5
     },
     "693": {
       "x": 0.08907407407407407,
       "y": 0.45592705167173253,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -5
     },
     "694": {
       "x": 0.09722222222222222,
       "y": 0.46642718983144515,
       "type": "lagrange",
-      "solarMod": -4
+      "solarMod": -5
     },
     "695": {
       "x": 0.03796296296296296,
       "y": 0.5623100303951368,
       "type": "radhaz",
-      "solarMod": -4
+      "solarMod": -5
     },
     "696": {
       "x": 0.03,
       "y": 0.5777839182094501,
       "type": "lagrange",
       "hazard": true,
-      "solarMod": -4
+      "solarMod": -5
     },
     "697": {
       "x": 0.016296296296296295,
       "y": 0.5896656534954408,
       "type": "lagrange",
-      "solarMod": -4
+      "solarMod": -5
     },
     "698": {
       "x": 0.012037037037037037,
       "y": 0.5230726720088422,
       "type": "lagrange",
-      "solarMod": -4
+      "solarMod": -5
     },
     "699": {
       "x": 0.028888888888888888,
       "y": 0.5172699640784747,
       "type": "flyby",
       "flybyBoost": 1,
-      "solarMod": -4
+      "solarMod": -5
     },
     "700": {
       "x": 0.018518518518518517,
       "y": 0.49682232660956066,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -5
     },
     "701": {
       "x": 0.027592592592592592,
       "y": 0.4769273279911578,
       "type": "lagrange",
-      "solarMod": -4
+      "solarMod": -5
     },
     "702": {
       "x": 0.03722222222222222,
       "y": 0.4647692732799116,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -5
     },
     "703": {
       "x": 0.020370370370370372,
@@ -4793,7 +4793,7 @@
       "type": "burn",
       "landing": 0.5,
       "thrustRequired": 8,
-      "solarMod": -4
+      "solarMod": -5
     },
     "704": {
       "x": 0.01888888888888889,
@@ -4802,7 +4802,7 @@
       "siteName": "Oberon",
       "siteSize": "7D",
       "siteWater": "4",
-      "solarMod": -4,
+      "solarMod": -5,
       "submarine": true
     },
     "705": {
@@ -4812,7 +4812,7 @@
       "siteName": "Titania",
       "siteSize": "7D",
       "siteWater": "4",
-      "solarMod": -4,
+      "solarMod": -5,
       "submarine": true
     },
     "706": {
@@ -4822,7 +4822,7 @@
       "siteName": "Umbriel",
       "siteSize": "6D",
       "siteWater": "4",
-      "solarMod": -4,
+      "solarMod": -5,
       "astrobiology": true
     },
     "707": {
@@ -4832,7 +4832,7 @@
       "siteName": "Ariel",
       "siteSize": "6V",
       "siteWater": "4",
-      "solarMod": -4,
+      "solarMod": -5,
       "submarine": true
     },
     "708": {
@@ -4841,7 +4841,7 @@
       "type": "burn",
       "landing": 0.5,
       "thrustRequired": 7,
-      "solarMod": -4
+      "solarMod": -5
     },
     "709": {
       "x": 0.08092592592592593,
@@ -4849,7 +4849,7 @@
       "type": "burn",
       "landing": 0.5,
       "thrustRequired": 7,
-      "solarMod": -4
+      "solarMod": -5
     },
     "710": {
       "x": 0.044814814814814814,
@@ -4857,25 +4857,25 @@
       "type": "burn",
       "landing": 0.5,
       "thrustRequired": 8,
-      "solarMod": -4
+      "solarMod": -5
     },
     "711": {
       "x": 0.048518518518518516,
       "y": 0.45592705167173253,
       "type": "lagrange",
-      "solarMod": -4
+      "solarMod": -5
     },
     "712": {
       "x": 0.06166666666666667,
       "y": 0.4509533020171318,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -5
     },
     "713": {
       "x": 0.07592592592592592,
       "y": 0.4509533020171318,
       "type": "lagrange",
-      "solarMod": -4
+      "solarMod": -5
     },
     "714": {
       "x": 0.1238888888888889,
@@ -4884,7 +4884,7 @@
       "siteName": "Belinda",
       "siteSize": "2V",
       "siteWater": "4",
-      "solarMod": -4,
+      "solarMod": -5,
       "astrobiology": true
     },
     "715": {
@@ -4894,7 +4894,7 @@
       "siteName": "Cordelia",
       "siteSize": "1C",
       "siteWater": "4",
-      "solarMod": -4,
+      "solarMod": -5,
       "astrobiology": true,
       "spaceElevator": true
     },
@@ -4905,7 +4905,7 @@
       "siteName": "Setebos",
       "siteSize": "2V",
       "siteWater": "4",
-      "solarMod": -4
+      "solarMod": -5
     },
     "717": {
       "x": 0.07981481481481481,
@@ -4914,7 +4914,7 @@
       "siteName": "Sycorax",
       "siteSize": "3S",
       "siteWater": "4",
-      "solarMod": -4
+      "solarMod": -5
     },
     "718": {
       "x": 0.059444444444444446,
@@ -4923,14 +4923,14 @@
       "siteName": "Prospero",
       "siteSize": "2V",
       "siteWater": "4",
-      "solarMod": -4
+      "solarMod": -5
     },
     "719": {
       "x": 0.04962962962962963,
       "y": 0.6056921801602653,
       "type": "lagrange",
       "hazard": true,
-      "solarMod": -4
+      "solarMod": -5
     },
     "720": {
       "x": 0.21481481481481482,
@@ -4939,7 +4939,7 @@
       "siteName": "Comet Halley",
       "siteSize": "1H",
       "siteWater": "4",
-      "solarMod": -4,
+      "solarMod": -5,
       "synodic": "Red",
       "astrobiology": true
     },
@@ -4948,145 +4948,145 @@
       "y": 0.29566178502348717,
       "type": "burn",
       "hazard": false,
-      "solarMod": -4
+      "solarMod": -5
     },
     "722": {
       "x": 0.25,
       "y": 0.2865432439900525,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -5
     },
     "723": {
       "x": 0.2662962962962963,
       "y": 0.2694114396242056,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -5
     },
     "724": {
       "x": 0.2614814814814815,
       "y": 0.24150317767339044,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -5
     },
     "725": {
       "x": 0.27870370370370373,
       "y": 0.2495164410058027,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -5
     },
     "726": {
       "x": 0.2764814814814815,
       "y": 0.2265819287095883,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -5
     },
     "727": {
       "x": 0.2911111111111111,
       "y": 0.22962144238739984,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -5
     },
     "728": {
       "x": 0.2477777777777778,
       "y": 0.25918762088974856,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -5
     },
     "729": {
       "x": 0.25296296296296295,
       "y": 0.2749378281293175,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "730": {
       "x": 0.30037037037037034,
       "y": 0.19867366675877315,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -5
     },
     "731": {
       "x": 0.2846296296296296,
       "y": 0.2022658192870959,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -5
     },
     "732": {
       "x": 0.2961111111111111,
       "y": 0.1768444321635811,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -5
     },
     "733": {
       "x": 0.2751851851851852,
       "y": 0.18181818181818182,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "734": {
       "x": 0.285,
       "y": 0.15390991986736668,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "735": {
       "x": 0.30907407407407406,
       "y": 0.17960762641613706,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -5
     },
     "736": {
       "x": 0.19240740740740742,
       "y": 0.11936999171041725,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "737": {
       "x": 0.30777777777777776,
       "y": 0.15363360044211108,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -5
     },
     "738": {
       "x": 0.3277777777777778,
       "y": 0.1649626968775905,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -5
     },
     "739": {
       "x": 0.32222222222222224,
       "y": 0.1329096435479414,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -5
     },
     "740": {
       "x": 0.3375925925925926,
       "y": 0.11356728378004974,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -5
     },
     "741": {
       "x": 0.3559259259259259,
       "y": 0.12655429676706273,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -5
     },
     "742": {
       "x": 0.34185185185185185,
       "y": 0.1458966565349544,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -5
     },
     "743": {
       "x": 0.36,
       "y": 0.10058027079303675,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -5
     },
     "744": {
       "x": 0.36777777777777776,
       "y": 0.08759325780602377,
       "type": "lagrange",
-      "solarMod": -4
+      "solarMod": -5
     },
     "745": {
       "x": 0.3851851851851852,
@@ -5095,7 +5095,7 @@
       "siteName": "Pholus",
       "siteSize": "4D",
       "siteWater": "4",
-      "solarMod": -4,
+      "solarMod": -5,
       "synodic": "Red",
       "astrobiology": true,
       "centaur": true
@@ -5104,32 +5104,32 @@
       "x": 0.1674074074074074,
       "y": 0.13180436584691904,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "747": {
       "x": 0.16648148148148148,
       "y": 0.15169936446532192,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "748": {
       "x": 0.18444444444444444,
       "y": 0.14119922630560927,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "749": {
       "x": 0.19407407407407407,
       "y": 0.17767339043934788,
       "type": "lagrange",
       "hazard": true,
-      "solarMod": -4
+      "solarMod": -6
     },
     "750": {
       "x": 0.19962962962962963,
       "y": 0.19646311135672836,
       "type": "lagrange",
-      "solarMod": -4
+      "solarMod": -6
     },
     "751": {
       "x": 0.21444444444444444,
@@ -5138,7 +5138,7 @@
       "hazard": true,
       "landing": 1,
       "thrustRequired": 9,
-      "solarMod": -4
+      "solarMod": -6
     },
     "752": {
       "x": 0.22425925925925927,
@@ -5147,7 +5147,7 @@
       "siteName": "Triton: Mahilani plume",
       "siteSize": "8M",
       "siteWater": "4",
-      "solarMod": -4,
+      "solarMod": -6,
       "submarine": true
     },
     "753": {
@@ -5157,32 +5157,32 @@
       "siteName": "Triton: Tuenela Plantia",
       "siteSize": "8C",
       "siteWater": "4",
-      "solarMod": -4,
+      "solarMod": -6,
       "astrobiology": true
     },
     "754": {
       "x": 0.1874074074074074,
       "y": 0.2003315833103067,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "755": {
       "x": 0.17462962962962963,
       "y": 0.20420005526388504,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "756": {
       "x": 0.16,
       "y": 0.21304227687206412,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "757": {
       "x": 0.18611111111111112,
       "y": 0.22409505388228793,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "758": {
       "x": 0.24537037037037038,
@@ -5191,33 +5191,33 @@
       "siteName": "Proteus",
       "siteSize": "4D",
       "siteWater": "3",
-      "solarMod": -4
+      "solarMod": -6
     },
     "759": {
       "x": 0.21574074074074073,
       "y": 0.22138888888888889,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "760": {
       "x": 0.19314814814814815,
       "y": 0.24205581652390162,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "761": {
       "x": 0.20685185185185184,
       "y": 0.23956894169660128,
       "type": "lagrange",
       "hazard": true,
-      "solarMod": -4
+      "solarMod": -6
     },
     "762": {
       "x": 0.21981481481481482,
       "y": 0.23542415031776734,
       "type": "lagrange",
       "hazard": true,
-      "solarMod": -4
+      "solarMod": -6
     },
     "763": {
       "x": 0.2364814814814815,
@@ -5226,7 +5226,7 @@
       "siteName": "Larissa",
       "siteSize": "3D",
       "siteWater": "3",
-      "solarMod": -4,
+      "solarMod": -6,
       "astrobiology": true
     },
     "764": {
@@ -5236,7 +5236,7 @@
       "siteName": "Galatea",
       "siteSize": "3S",
       "siteWater": "4",
-      "solarMod": -4,
+      "solarMod": -6,
       "astrobiology": true
     },
     "765": {
@@ -5246,14 +5246,14 @@
       "siteName": "Despina",
       "siteSize": "3D",
       "siteWater": "4",
-      "solarMod": -4,
+      "solarMod": -6,
       "spaceElevator": true
     },
     "766": {
       "x": 0.18814814814814815,
       "y": 0.2826747720364742,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "767": {
       "x": 0.18259259259259258,
@@ -5262,7 +5262,7 @@
       "landing": 1,
       "hazard": true,
       "thrustRequired": 12,
-      "solarMod": -4
+      "solarMod": -6
     },
     "768": {
       "x": 0.1748148148148148,
@@ -5270,7 +5270,7 @@
       "type": "burn",
       "landing": 1,
       "thrustRequired": 12,
-      "solarMod": -4
+      "solarMod": -6
     },
     "769": {
       "x": 0.16333333333333333,
@@ -5279,7 +5279,7 @@
       "hazard": false,
       "landing": 1,
       "thrustRequired": 12,
-      "solarMod": -4
+      "solarMod": -6
     },
     "770": {
       "x": 0.155,
@@ -5288,7 +5288,7 @@
       "siteName": "Neptune Aerostat",
       "siteSize": "11H",
       "siteWater": "2",
-      "solarMod": -4,
+      "solarMod": -6,
       "astrobiology": true,
       "atmospheric": true,
       "spaceElevator": true
@@ -5298,71 +5298,71 @@
       "y": 0.26388505111909366,
       "type": "flyby",
       "flybyBoost": 2,
-      "solarMod": -4
+      "solarMod": -6
     },
     "772": {
       "x": 0.12074074074074075,
       "y": 0.2962144238739983,
       "type": "lagrange",
-      "solarMod": -4
+      "solarMod": -6
     },
     "773": {
       "x": 0.11796296296296296,
       "y": 0.2636087316938381,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "774": {
       "x": 0.12833333333333333,
       "y": 0.23404255319148937,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "775": {
       "x": 0.12833333333333333,
       "y": 0.2796352583586626,
       "type": "lagrange",
       "hazard": true,
-      "solarMod": -4
+      "solarMod": -6
     },
     "776": {
       "x": 0.13722222222222222,
       "y": 0.29649074329925396,
       "type": "lagrange",
       "hazard": true,
-      "solarMod": -4
+      "solarMod": -6
     },
     "777": {
       "x": 0.13203703703703704,
       "y": 0.28930643824260843,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "778": {
       "x": 0.165,
       "y": 0.1782260292898591,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "779": {
       "x": 0.1424074074074074,
       "y": 0.20530533296490744,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "780": {
       "x": 0.10611111111111111,
       "y": 0.28460900801326333,
       "type": "lagrange",
       "hazard": true,
-      "solarMod": -4
+      "solarMod": -6
     },
     "781": {
       "x": 0.11092592592592593,
       "y": 0.3304780326056922,
       "type": "burn",
       "hazard": true,
-      "solarMod": -4
+      "solarMod": -6
     },
     "782": {
       "x": 0.1025925925925926,
@@ -5371,7 +5371,7 @@
       "siteName": "Sao",
       "siteSize": "1D",
       "siteWater": "4",
-      "solarMod": -4,
+      "solarMod": -6,
       "astrobiology": true
     },
     "783": {
@@ -5381,69 +5381,69 @@
       "siteName": "Nereid",
       "siteSize": "4S",
       "siteWater": "3",
-      "solarMod": -4
+      "solarMod": -6
     },
     "784": {
       "x": 0.14222222222222222,
       "y": 0.15031776733904392,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "785": {
       "x": 0.14,
       "y": 0.1652390163028461,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "786": {
       "x": 0.11703703703703704,
       "y": 0.1525283227410887,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "787": {
       "x": 0.11314814814814815,
       "y": 0.18458137607073777,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "788": {
       "x": 0.09333333333333334,
       "y": 0.18016026526664825,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "789": {
       "x": 0.09092592592592592,
       "y": 0.21304227687206412,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "790": {
       "x": 0.07962962962962963,
       "y": 0.24758220502901354,
       "type": "burn",
       "hazard": true,
-      "solarMod": -4
+      "solarMod": -6
     },
     "791": {
       "x": 0.06925925925925926,
       "y": 0.27714838353136223,
       "type": "burn",
       "hazard": false,
-      "solarMod": -4
+      "solarMod": -6
     },
     "792": {
       "x": 0.05648148148148148,
       "y": 0.2984249792760431,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "793": {
       "x": 0.04185185185185185,
       "y": 0.31942525559546836,
       "type": "lagrange",
-      "solarMod": -4
+      "solarMod": -6
     },
     "794": {
       "x": 0.054814814814814816,
@@ -5451,7 +5451,7 @@
       "type": "burn",
       "landing": 0.5,
       "thrustRequired": 7,
-      "solarMod": -4
+      "solarMod": -6
     },
     "795": {
       "x": 0.03481481481481481,
@@ -5459,21 +5459,21 @@
       "type": "burn",
       "landing": 0.5,
       "thrustRequired": 8,
-      "solarMod": -4
+      "solarMod": -6
     },
     "796": {
       "x": 0.03037037037037037,
       "y": 0.33710969881182645,
       "type": "lagrange",
       "hazard": true,
-      "solarMod": -4
+      "solarMod": -6
     },
     "797": {
       "x": 0.044814814814814814,
       "y": 0.353136225476651,
       "type": "lagrange",
       "hazard": true,
-      "solarMod": -4
+      "solarMod": -6
     },
     "798": {
       "x": 0.07425925925925926,
@@ -5482,7 +5482,7 @@
       "siteName": "Charon",
       "siteSize": "6D",
       "siteWater": "4",
-      "solarMod": -4,
+      "solarMod": -6,
       "astrobiology": true,
       "spaceElevator": true
     },
@@ -5493,7 +5493,7 @@
       "siteName": "Hydra",
       "siteSize": "2D",
       "siteWater": "4",
-      "solarMod": -4,
+      "solarMod": -6,
       "astrobiology": true
     },
     "800": {
@@ -5503,7 +5503,7 @@
       "siteName": "Nix",
       "siteSize": "2V",
       "siteWater": "4",
-      "solarMod": -4,
+      "solarMod": -6,
       "astrobiology": true
     },
     "801": {
@@ -5513,7 +5513,7 @@
       "siteName": "Pluto",
       "siteSize": "7D",
       "siteWater": "4",
-      "solarMod": -4,
+      "solarMod": -6,
       "submarine": true,
       "spaceElevator": true
     },
@@ -5521,43 +5521,43 @@
       "x": 0.16555555555555557,
       "y": 0.11301464492953854,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "803": {
       "x": 0.1975925925925926,
       "y": 0.09836971539099199,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "804": {
       "x": 0.22166666666666668,
       "y": 0.06797457861287648,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "805": {
       "x": 0.23222222222222222,
       "y": 0.07129041171594364,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "806": {
       "x": 0.2437037037037037,
       "y": 0.07736943907156674,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "807": {
       "x": 0.25462962962962965,
       "y": 0.08344846642718984,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "808": {
       "x": 0.2637037037037037,
       "y": 0.09201436861011329,
       "type": "lagrange",
-      "solarMod": -4
+      "solarMod": -6
     },
     "809": {
       "x": 0.2788888888888889,
@@ -5566,62 +5566,62 @@
       "siteName": "Huya",
       "siteSize": "5M",
       "siteWater": "4",
-      "solarMod": -4,
+      "solarMod": -6,
       "astrobiology": true
     },
     "810": {
       "x": 0.1937037037037037,
       "y": 0.0668693009118541,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "811": {
       "x": 0.20574074074074075,
       "y": 0.05111909367228516,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "812": {
       "x": 0.20833333333333334,
       "y": 0.03813208068527218,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "813": {
       "x": 0.22148148148148147,
       "y": 0.04642166344294004,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "814": {
       "x": 0.23907407407407408,
       "y": 0.04697430229345123,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "815": {
       "x": 0.25981481481481483,
       "y": 0.04725062171870682,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "816": {
       "x": 0.28,
       "y": 0.052777010223818734,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "817": {
       "x": 0.29833333333333334,
       "y": 0.060237634705719814,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "818": {
       "x": 0.31203703703703706,
       "y": 0.07930367504835589,
       "type": "lagrange",
-      "solarMod": -4
+      "solarMod": -6
     },
     "819": {
       "x": 0.3181481481481481,
@@ -5630,7 +5630,7 @@
       "hazard": true,
       "landing": 0.5,
       "thrustRequired": 8,
-      "solarMod": -4
+      "solarMod": -6
     },
     "820": {
       "x": 0.32481481481481483,
@@ -5639,7 +5639,7 @@
       "siteName": "Quaoar",
       "siteSize": "7S",
       "siteWater": "4",
-      "solarMod": -4,
+      "solarMod": -6,
       "submarine": true
     },
     "821": {
@@ -5649,44 +5649,44 @@
       "siteName": "Weywot",
       "siteSize": "3D",
       "siteWater": "4",
-      "solarMod": -4,
+      "solarMod": -6,
       "astrobiology": true
     },
     "822": {
       "x": 0.18333333333333332,
       "y": 0.07488256424426637,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "823": {
       "x": 0.17407407407407408,
       "y": 0.08400110527770102,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "824": {
       "x": 0.1648148148148148,
       "y": 0.09698811826471401,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "825": {
       "x": 0.15685185185185185,
       "y": 0.10748825642442664,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "826": {
       "x": 0.155,
       "y": 0.09422492401215805,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "827": {
       "x": 0.15296296296296297,
       "y": 0.07847471677258912,
       "type": "lagrange",
-      "solarMod": -4
+      "solarMod": -6
     },
     "828": {
       "x": 0.17037037037037037,
@@ -5695,7 +5695,7 @@
       "siteName": "Teharoniawako",
       "siteSize": "4S",
       "siteWater": "4",
-      "solarMod": -4,
+      "solarMod": -6,
       "astrobiology": true
     },
     "829": {
@@ -5705,212 +5705,212 @@
       "siteName": "Sawiakera",
       "siteSize": "3D",
       "siteWater": "4",
-      "solarMod": -4,
+      "solarMod": -6,
       "astrobiology": true
     },
     "830": {
       "x": 0.13333333333333333,
       "y": 0.14783089251174358,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "831": {
       "x": 0.1112962962962963,
       "y": 0.1271069356175739,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "832": {
       "x": 0.10555555555555556,
       "y": 0.16219950262503455,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "833": {
       "x": 0.08814814814814814,
       "y": 0.16938380768168002,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "834": {
       "x": 0.07796296296296296,
       "y": 0.18789720917380492,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "835": {
       "x": 0.06796296296296296,
       "y": 0.208344846642719,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "836": {
       "x": 0.05351851851851852,
       "y": 0.22437137330754353,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "837": {
       "x": 0.04111111111111111,
       "y": 0.22354241503177674,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "838": {
       "x": 0.027592592592592592,
       "y": 0.2064106106659298,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "839": {
       "x": 0.03777777777777778,
       "y": 0.19121304227687205,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "840": {
       "x": 0.05592592592592593,
       "y": 0.19480519480519481,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "841": {
       "x": 0.05240740740740741,
       "y": 0.18071290411715943,
       "type": "lagrange",
-      "solarMod": -4
+      "solarMod": -6
     },
     "842": {
       "x": 0.04777777777777778,
       "y": 0.16302846090080134,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "843": {
       "x": 0.06907407407407408,
       "y": 0.1702127659574468,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "844": {
       "x": 0.06259259259259259,
       "y": 0.14147554573086488,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "845": {
       "x": 0.08314814814814815,
       "y": 0.14727825366123237,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "846": {
       "x": 0.07666666666666666,
       "y": 0.11798839458413926,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "847": {
       "x": 0.09759259259259259,
       "y": 0.1279358938933407,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "848": {
       "x": 0.09388888888888888,
       "y": 0.11135672837800498,
       "type": "radhaz",
-      "solarMod": -4
+      "solarMod": -6
     },
     "849": {
       "x": 0.08944444444444444,
       "y": 0.09643547941420282,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "850": {
       "x": 0.11203703703703703,
       "y": 0.10472506217187068,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "851": {
       "x": 0.10555555555555556,
       "y": 0.07267200884222161,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "852": {
       "x": 0.12777777777777777,
       "y": 0.08455374412821222,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "853": {
       "x": 0.12111111111111111,
       "y": 0.054434926775352305,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "854": {
       "x": 0.14685185185185184,
       "y": 0.04034263608731694,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "855": {
       "x": 0.14,
       "y": 0.027631942525559547,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "856": {
       "x": 0.12518518518518518,
       "y": 0.029013539651837523,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "857": {
       "x": 0.11092592592592593,
       "y": 0.029842497927604312,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "858": {
       "x": 0.0961111111111111,
       "y": 0.030671456203371097,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "859": {
       "x": 0.08148148148148149,
       "y": 0.03177673390439348,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "860": {
       "x": 0.06703703703703703,
       "y": 0.03232937275490467,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "861": {
       "x": 0.052592592592592594,
       "y": 0.03288201160541586,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "862": {
       "x": 0.037592592592592594,
       "y": 0.03371096988118265,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "863": {
       "x": 0.0362962962962963,
       "y": 0.06576402321083172,
       "type": "lagrange",
-      "solarMod": -4
+      "solarMod": -6
     },
     "864": {
       "x": 0.03203703703703704,
@@ -5918,7 +5918,7 @@
       "type": "burn",
       "landing": 0.5,
       "thrustRequired": 7,
-      "solarMod": -4
+      "solarMod": -6
     },
     "865": {
       "x": 0.017037037037037038,
@@ -5927,7 +5927,7 @@
       "siteName": "Sedna",
       "siteSize": "6H",
       "siteWater": "4",
-      "solarMod": -4,
+      "solarMod": -6,
       "submarine": true
     },
     "866": {
@@ -5935,7 +5935,7 @@
       "y": 0.04448742746615087,
       "type": "burn",
       "hazard": false,
-      "solarMod": -4
+      "solarMod": -6
     },
     "867": {
       "x": 0.09111111111111111,
@@ -5944,38 +5944,38 @@
       "siteName": "Comet Mcnaught",
       "siteSize": "1H",
       "siteWater": "4",
-      "solarMod": -4,
+      "solarMod": -6,
       "astrobiology": true
     },
     "868": {
       "x": 0.020185185185185184,
       "y": 0.17491019618679193,
       "type": "lagrange",
-      "solarMod": -4
+      "solarMod": -6
     },
     "869": {
       "x": 0.01925925925925926,
       "y": 0.2011605415860735,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "870": {
       "x": 0.012777777777777779,
       "y": 0.19148936170212766,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "871": {
       "x": 0.03666666666666667,
       "y": 0.24039789997236805,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "872": {
       "x": 0.012777777777777779,
       "y": 0.23459519204200055,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "873": {
       "x": 0.04555555555555556,
@@ -5984,7 +5984,7 @@
       "siteName": "19990Y",
       "siteSize": "2V",
       "siteWater": "4",
-      "solarMod": -4,
+      "solarMod": -6,
       "astrobiology": true
     },
     "874": {
@@ -5994,21 +5994,21 @@
       "siteName": "2002TX",
       "siteSize": "4D",
       "siteWater": "4",
-      "solarMod": -4,
+      "solarMod": -6,
       "astrobiology": true
     },
     "875": {
       "x": 0.028148148148148148,
       "y": 0.14865985078751037,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "876": {
       "x": 0.03833333333333333,
       "y": 0.13152804642166344,
       "type": "lagrange",
       "hazard": true,
-      "solarMod": -4
+      "solarMod": -6
     },
     "877": {
       "x": 0.06425925925925927,
@@ -6017,7 +6017,7 @@
       "siteName": "Hi'iaka",
       "siteSize": "4C",
       "siteWater": "4",
-      "solarMod": -4,
+      "solarMod": -6,
       "astrobiology": true
     },
     "878": {
@@ -6027,7 +6027,7 @@
       "siteName": "Namaka",
       "siteSize": "3C",
       "siteWater": "4",
-      "solarMod": -4,
+      "solarMod": -6,
       "astrobiology": true
     },
     "879": {
@@ -6036,7 +6036,7 @@
       "type": "burn",
       "landing": 0.5,
       "thrustRequired": 8,
-      "solarMod": -4
+      "solarMod": -6
     },
     "880": {
       "x": 0.06185185185185185,
@@ -6045,7 +6045,7 @@
       "siteName": "Haumea",
       "siteSize": "7V",
       "siteWater": "4",
-      "solarMod": -4,
+      "solarMod": -6,
       "astrobiology": true,
       "spaceElevator": true
     },
@@ -6054,7 +6054,7 @@
       "y": 0.32412268582481346,
       "type": "lagrange",
       "hazard": true,
-      "solarMod": -4
+      "solarMod": -6
     },
     "882": {
       "x": 0.7977777777777778,
@@ -6211,13 +6211,13 @@
       "x": 0.7931481481481482,
       "y": 0.46090080132633326,
       "type": "decorative",
-      "solarMod": -1
+      "solarMod": 0
     },
     "908": {
       "x": 0.7988888888888889,
       "y": 0.4874274661508704,
       "type": "decorative",
-      "solarMod": -1
+      "solarMod": 0
     },
     "909": {
       "x": 0.7287037037037037,
@@ -6253,38 +6253,38 @@
       "x": 0.9075925925925926,
       "y": 0.0795799944736115,
       "type": "decorative",
-      "solarMod": -2
+      "solarMod": -3
     },
     "915": {
       "x": 0.9074074074074074,
       "y": 0.10279082619508151,
       "type": "lagrange",
       "hazard": true,
-      "solarMod": -2
+      "solarMod": -3
     },
     "916": {
       "x": 0.8970370370370371,
       "y": 0.1470019342359768,
       "type": "hohmann",
-      "solarMod": -2
+      "solarMod": -3
     },
     "917": {
       "x": 0.9042592592592592,
       "y": 0.12130422768720642,
       "type": "decorative",
-      "solarMod": -2
+      "solarMod": -3
     },
     "918": {
       "x": 0.8777777777777778,
       "y": 0.13235700469743023,
       "type": "hohmann",
-      "solarMod": -2
+      "solarMod": -3
     },
     "919": {
       "x": 0.887962962962963,
       "y": 0.08289582757667864,
       "type": "hohmann",
-      "solarMod": -2
+      "solarMod": -3
     },
     "920": {
       "x": 0.7185185185185186,
@@ -6397,7 +6397,7 @@
       "siteName": "Hathor",
       "siteSize": "1S",
       "siteWater": "1",
-      "solarMod": 0,
+      "solarMod": 1,
       "push": true
     },
     "938": {
@@ -6422,19 +6422,19 @@
       "x": 0.6946296296296296,
       "y": 0.8358662613981763,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "942": {
       "x": 0.6748148148148149,
       "y": 0.8303398728930644,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "943": {
       "x": 0.7192592592592593,
       "y": 0.8491295938104448,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "944": {
       "x": 0.7411111111111112,
@@ -6447,31 +6447,31 @@
       "y": 0.8999723680574745,
       "type": "lagrange",
       "hazard": true,
-      "solarMod": 0
+      "solarMod": 1
     },
     "946": {
       "x": 0.7283333333333334,
       "y": 0.8883669521967394,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "947": {
       "x": 0.6974074074074074,
       "y": 0.8798010500138159,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "948": {
       "x": 0.669074074074074,
       "y": 0.8554849405913235,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "949": {
       "x": 0.6612962962962963,
       "y": 0.8339320254213871,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "950": {
       "x": 0.6648148148148149,
@@ -6526,7 +6526,7 @@
       "x": 0.7724074074074074,
       "y": 0.8593534125449019,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "959": {
       "x": 0.8246296296296296,
@@ -6704,19 +6704,19 @@
       "x": 0.6370370370370371,
       "y": 0.7046145344017685,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "988": {
       "x": 0.6568518518518518,
       "y": 0.6684166896932855,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "989": {
       "x": 0.6703703703703704,
       "y": 0.6540480795799944,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "990": {
       "x": 0.9327777777777778,
@@ -6788,13 +6788,13 @@
       "x": 0.7405555555555555,
       "y": 0.8767615363360044,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "1002": {
       "x": 0.7183333333333334,
       "y": 0.8883669521967394,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "1003": {
       "x": 0.6905555555555556,
@@ -6910,13 +6910,13 @@
       "x": 0.47333333333333333,
       "y": 0.9450124343741365,
       "type": "decorative",
-      "solarMod": -2
+      "solarMod": -1
     },
     "1022": {
       "x": 0.48074074074074075,
       "y": 0.9245647969052224,
       "type": "decorative",
-      "solarMod": -2
+      "solarMod": -1
     },
     "1023": {
       "x": 0.33425925925925926,
@@ -7012,7 +7012,7 @@
       "x": 0.297962962962963,
       "y": 0.42774247029566176,
       "type": "radhaz",
-      "solarMod": -2
+      "solarMod": -3
     },
     "1038": {
       "x": 0.3074074074074074,
@@ -7108,7 +7108,7 @@
       "x": 0.4318518518518519,
       "y": 0.403702680298425,
       "type": "hohmann",
-      "solarMod": -1
+      "solarMod": -2
     },
     "1053": {
       "x": 0.445,
@@ -7161,7 +7161,7 @@
       "x": 0.40370370370370373,
       "y": 0.43222222222222223,
       "type": "decorative",
-      "solarMod": -3
+      "solarMod": -2
     },
     "1061": {
       "x": 0.3662962962962963,
@@ -7186,32 +7186,32 @@
       "x": 0.43851851851851853,
       "y": 0.3641666666666667,
       "type": "decorative",
-      "solarMod": -3
+      "solarMod": -2
     },
     "1065": {
       "x": 0.43907407407407406,
       "y": 0.37027777777777776,
       "type": "decorative",
-      "solarMod": -3
+      "solarMod": -2
     },
     "1066": {
       "x": 0.43444444444444447,
       "y": 0.3786111111111111,
       "type": "lagrange",
       "hazard": true,
-      "solarMod": -3
+      "solarMod": -2
     },
     "1067": {
       "x": 0.4274074074074074,
       "y": 0.3877777777777778,
       "type": "radhaz",
-      "solarMod": -3
+      "solarMod": -2
     },
     "1068": {
       "x": 0.41962962962962963,
       "y": 0.39805555555555555,
       "type": "decorative",
-      "solarMod": -3
+      "solarMod": -2
     },
     "1069": {
       "x": 0.36277777777777775,
@@ -7231,13 +7231,13 @@
       "x": 0.32592592592592595,
       "y": 0.29566178502348717,
       "type": "decorative",
-      "solarMod": -3
+      "solarMod": -4
     },
     "1072": {
       "x": 0.32555555555555554,
       "y": 0.3050566454821774,
       "type": "decorative",
-      "solarMod": -3
+      "solarMod": -4
     },
     "1073": {
       "x": 0.3314814814814815,
@@ -7479,7 +7479,7 @@
       "x": 0.22777777777777777,
       "y": 0.43050566454821776,
       "type": "hohmann",
-      "solarMod": -3
+      "solarMod": -4
     },
     "1110": {
       "x": 0.21296296296296297,
@@ -8223,7 +8223,7 @@
       "x": 0.09481481481481481,
       "y": 0.7612600165791655,
       "type": "hohmann",
-      "solarMod": -3
+      "solarMod": -4
     },
     "1220": {
       "x": 0.09351851851851851,
@@ -8247,13 +8247,13 @@
       "x": 0.0875925925925926,
       "y": 0.719259463940315,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1224": {
       "x": 0.11018518518518519,
       "y": 0.6977065487703785,
       "type": "hohmann",
-      "solarMod": -3
+      "solarMod": -4
     },
     "1225": {
       "x": 0.11018518518518519,
@@ -8337,495 +8337,495 @@
       "x": 0.29055555555555557,
       "y": 0.2196739430781984,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1239": {
       "x": 0.26666666666666666,
       "y": 0.16247582205029013,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1240": {
       "x": 0.2761111111111111,
       "y": 0.1398176291793313,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1241": {
       "x": 0.25981481481481483,
       "y": 0.14534401768444322,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1242": {
       "x": 0.26851851851851855,
       "y": 0.12572533849129594,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1243": {
       "x": 0.25407407407407406,
       "y": 0.1282122133185963,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1244": {
       "x": 0.2614814814814815,
       "y": 0.11246200607902736,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1245": {
       "x": 0.25333333333333335,
       "y": 0.11218568665377177,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1246": {
       "x": 0.24481481481481482,
       "y": 0.10306714562033711,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1247": {
       "x": 0.2338888888888889,
       "y": 0.10168554849405913,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1248": {
       "x": 0.22037037037037038,
       "y": 0.10527770102238188,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1249": {
       "x": 0.2288888888888889,
       "y": 0.3130699088145897,
       "type": "lagrange",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1250": {
       "x": 0.22425925925925927,
       "y": 0.328543796628903,
       "type": "lagrange",
       "hazard": true,
-      "solarMod": -4
+      "solarMod": -5
     },
     "1251": {
       "x": 0.24555555555555555,
       "y": 0.2934512296214424,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1252": {
       "x": 0.18962962962962962,
       "y": 0.3589389334070185,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1253": {
       "x": 0.18814814814814815,
       "y": 0.43658469190384086,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1254": {
       "x": 0.18092592592592593,
       "y": 0.4318872616744957,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1255": {
       "x": 0.16833333333333333,
       "y": 0.4263608731693838,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1256": {
       "x": 0.15685185185185185,
       "y": 0.3904393478861564,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1257": {
       "x": 0.17796296296296296,
       "y": 0.40563691627521414,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1258": {
       "x": 0.1674074074074074,
       "y": 0.39928156949433546,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1259": {
       "x": 0.17759259259259258,
       "y": 0.3898867090356452,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1260": {
       "x": 0.1685185185185185,
       "y": 0.38187344570323295,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1261": {
       "x": 0.17314814814814813,
       "y": 0.4084001105277701,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1262": {
       "x": 0.175,
       "y": 0.36916275214147554,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1263": {
       "x": 0.1937037037037037,
       "y": 0.4318872616744957,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1264": {
       "x": 0.19148148148148147,
       "y": 0.4432163581099751,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1265": {
       "x": 0.19111111111111112,
       "y": 0.46172975960210005,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1266": {
       "x": 0.185,
       "y": 0.4896380215529152,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1267": {
       "x": 0.16555555555555557,
       "y": 0.5250069079856314,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1268": {
       "x": 0.1512962962962963,
       "y": 0.5719812102790827,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1269": {
       "x": 0.1587037037037037,
       "y": 0.5788891959104725,
       "type": "burn",
-      "solarMod": -3
+      "solarMod": -4
     },
     "1270": {
       "x": 0.12666666666666668,
       "y": 0.6197844708483007,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1271": {
       "x": 0.12185185185185185,
       "y": 0.6161923183199779,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1272": {
       "x": 0.0787037037037037,
       "y": 0.7007460624481902,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1273": {
       "x": 0.05925925925925926,
       "y": 0.6841668969328544,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1274": {
       "x": 0.06296296296296296,
       "y": 0.5393755180989224,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1275": {
       "x": 0.05037037037037037,
       "y": 0.5399281569494335,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1276": {
       "x": 0.02722222222222222,
       "y": 0.5015197568389058,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1277": {
       "x": 0.025555555555555557,
       "y": 0.5460071843050567,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1278": {
       "x": 0.03888888888888889,
       "y": 0.6764299530256977,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1279": {
       "x": 0.046296296296296294,
       "y": 0.659850787510362,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1280": {
       "x": 0.046296296296296294,
       "y": 0.5714285714285714,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1281": {
       "x": 0.039074074074074074,
       "y": 0.5907709311964631,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1282": {
       "x": 0.03981481481481482,
       "y": 0.6164686377452335,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1283": {
       "x": 0.049074074074074076,
       "y": 0.6460348162475822,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1284": {
       "x": 0.06111111111111111,
       "y": 0.6695219673943078,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1285": {
       "x": 0.08203703703703703,
       "y": 0.6921801602652666,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1286": {
       "x": 0.10314814814814814,
       "y": 0.4752694114396242,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1287": {
       "x": 0.11574074074074074,
       "y": 0.45592705167173253,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1288": {
       "x": 0.1348148148148148,
       "y": 0.4349267753523073,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1289": {
       "x": 0.15203703703703703,
       "y": 0.4263608731693838,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1290": {
       "x": 0.11722222222222223,
       "y": 0.47637468914064657,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1291": {
       "x": 0.12333333333333334,
       "y": 0.4868748273003592,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1292": {
       "x": 0.13833333333333334,
       "y": 0.5194805194805194,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1293": {
       "x": 0.12944444444444445,
       "y": 0.5418623929262227,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1294": {
       "x": 0.12148148148148148,
       "y": 0.5509809339596574,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1295": {
       "x": 0.12055555555555555,
       "y": 0.5672837800497375,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1296": {
       "x": 0.05,
       "y": 0.4227687206410611,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1297": {
       "x": 0.18666666666666668,
       "y": 0.4136501796076264,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1298": {
       "x": 0.19407407407407407,
       "y": 0.40701851340149214,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1299": {
       "x": 0.18444444444444444,
       "y": 0.39900525006907983,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1300": {
       "x": 0.19555555555555557,
       "y": 0.3937551809892235,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1301": {
       "x": 0.18722222222222223,
       "y": 0.3840840011052777,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1302": {
       "x": 0.19092592592592592,
       "y": 0.37883393202542137,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1303": {
       "x": 0.17351851851851852,
       "y": 0.2318319977894446,
       "type": "flyby",
       "flybyBoost": 1,
-      "solarMod": -4
+      "solarMod": -6
     },
     "1304": {
       "x": 0.1451851851851852,
       "y": 0.21608179054987567,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1305": {
       "x": 0.1451851851851852,
       "y": 0.3470571981210279,
       "type": "lagrange",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1306": {
       "x": 0.13074074074074074,
       "y": 0.33268858800773693,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1307": {
       "x": 0.12962962962962962,
       "y": 0.35230726720088423,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1308": {
       "x": 0.1387037037037037,
       "y": 0.33324122685824814,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1309": {
       "x": 0.13962962962962963,
       "y": 0.31942525559546836,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1310": {
       "x": 0.13648148148148148,
       "y": 0.30947775628626695,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1311": {
       "x": 0.15685185185185185,
       "y": 0.31500414479137884,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1312": {
       "x": 0.15388888888888888,
       "y": 0.30643824260845537,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1313": {
       "x": 0.19444444444444445,
       "y": 0.2605692180160265,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1314": {
       "x": 0.1662962962962963,
       "y": 0.2511743575573363,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1315": {
       "x": 0.1875925925925926,
       "y": 0.25310859353412546,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1316": {
       "x": 0.20425925925925925,
       "y": 0.2680298424979276,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1317": {
       "x": 0.2112962962962963,
       "y": 0.2870958828405637,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1318": {
       "x": 0.2112962962962963,
       "y": 0.30754352030947774,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1319": {
       "x": 0.23462962962962963,
       "y": 0.12351478308925118,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1320": {
       "x": 0.24925925925925926,
@@ -8833,143 +8833,143 @@
       "type": "burn",
       "landing": 0.5,
       "thrustRequired": 9,
-      "solarMod": -4
+      "solarMod": -6
     },
     "1321": {
       "x": 0.2490740740740741,
       "y": 0.15529151699364466,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1322": {
       "x": 0.2461111111111111,
       "y": 0.1641337386018237,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1323": {
       "x": 0.20981481481481482,
       "y": 0.2064106106659298,
       "type": "lagrange",
       "hazard": true,
-      "solarMod": -4
+      "solarMod": -6
     },
     "1324": {
       "x": 0.22685185185185186,
       "y": 0.2017131804365847,
       "type": "lagrange",
       "hazard": true,
-      "solarMod": -4
+      "solarMod": -6
     },
     "1325": {
       "x": 0.21944444444444444,
       "y": 0.208344846642719,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1326": {
       "x": 0.235,
       "y": 0.1829234595192042,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1327": {
       "x": 0.19796296296296295,
       "y": 0.15584415584415584,
       "type": "lagrange",
       "hazard": true,
-      "solarMod": -4
+      "solarMod": -6
     },
     "1328": {
       "x": 0.20277777777777778,
       "y": 0.1389886709035645,
       "type": "lagrange",
       "hazard": true,
-      "solarMod": -4
+      "solarMod": -6
     },
     "1329": {
       "x": 0.215,
       "y": 0.13235700469743023,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1330": {
       "x": 0.20777777777777778,
       "y": 0.1646863774523349,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1331": {
       "x": 0.20962962962962964,
       "y": 0.17905498756562585,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1332": {
       "x": 0.16462962962962963,
       "y": 0.16192318319977894,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1333": {
       "x": 0.15722222222222224,
       "y": 0.1768444321635811,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1334": {
       "x": 0.15203703703703703,
       "y": 0.20696324951644102,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1335": {
       "x": 0.1287037037037037,
       "y": 0.15860735009671179,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1336": {
       "x": 0.12407407407407407,
       "y": 0.18016026526664825,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1337": {
       "x": 0.12555555555555556,
       "y": 0.20392373583862947,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1338": {
       "x": 0.11611111111111111,
       "y": 0.20281845813760707,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1339": {
       "x": 0.10666666666666667,
       "y": 0.2003315833103067,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1340": {
       "x": 0.10481481481481482,
       "y": 0.2135949157225753,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1341": {
       "x": 0.10074074074074074,
       "y": 0.23321359491572258,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1342": {
       "x": 0.0961111111111111,
       "y": 0.25476651008565904,
       "type": "lagrange",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1343": {
       "x": 0.0874074074074074,
@@ -8978,7 +8978,7 @@
       "siteName": "Ultima-Thule",
       "siteSize": "1D",
       "siteWater": "4",
-      "solarMod": -4,
+      "solarMod": -6,
       "astrobiology": true
     },
     "1344": {
@@ -8986,105 +8986,105 @@
       "y": 0.2613981762917933,
       "type": "lagrange",
       "hazard": true,
-      "solarMod": -4
+      "solarMod": -6
     },
     "1345": {
       "x": 0.04296296296296296,
       "y": 0.2743851892788063,
       "type": "lagrange",
       "hazard": true,
-      "solarMod": -4
+      "solarMod": -6
     },
     "1346": {
       "x": 0.03166666666666667,
       "y": 0.27604310583033986,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1347": {
       "x": 0.008888888888888889,
       "y": 0.21304227687206412,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1348": {
       "x": 0.02722222222222222,
       "y": 0.22823984526112184,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1349": {
       "x": 0.09833333333333333,
       "y": 0.1583310306714562,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1350": {
       "x": 0.06666666666666667,
       "y": 0.15667311411992263,
       "type": "lagrange",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1351": {
       "x": 0.10518518518518519,
       "y": 0.057750759878419454,
       "type": "lagrange",
       "hazard": true,
-      "solarMod": -4
+      "solarMod": -6
     },
     "1352": {
       "x": 0.05277777777777778,
       "y": 0.057474440453163855,
       "type": "lagrange",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1353": {
       "x": 0.037037037037037035,
       "y": 0.054434926775352305,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1354": {
       "x": 0.013518518518518518,
       "y": 0.0489085382702404,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1355": {
       "x": 0.013333333333333334,
       "y": 0.03619784470848301,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1356": {
       "x": 0.15203703703703703,
       "y": 0.02735562310030395,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1357": {
       "x": 0.19574074074074074,
       "y": 0.08317214700193423,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1358": {
       "x": 0.2074074074074074,
       "y": 0.07377728654324399,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1359": {
       "x": 0.2101851851851852,
       "y": 0.059684995855208624,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1360": {
       "x": 0.1375925925925926,
       "y": 0.1337386018237082,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1361": {
       "x": 0.2922222222222222,
@@ -9191,7 +9191,7 @@
       "x": 0.5538888888888889,
       "y": 0.6225476651008566,
       "type": "decorative",
-      "solarMod": -1
+      "solarMod": 0
     },
     "1378": {
       "x": 0.5442592592592592,
@@ -9444,19 +9444,19 @@
       "x": 0.20074074074074075,
       "y": 0.4147554573086488,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1420": {
       "x": 0.20592592592592593,
       "y": 0.42442663719259466,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1421": {
       "x": 0.20037037037037037,
       "y": 0.4349267753523073,
       "type": "hohmann",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1422": {
       "x": 0.6862962962962963,
@@ -9474,25 +9474,25 @@
       "x": 0.732037037037037,
       "y": 0.8295109146172976,
       "type": "decorative",
-      "solarMod": 1
+      "solarMod": 2
     },
     "1425": {
       "x": 0.9131481481481482,
       "y": 0.848300635534678,
       "type": "decorative",
-      "solarMod": -1
+      "solarMod": 0
     },
     "1426": {
       "x": 0.67,
       "y": 0.8228792484111633,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "1427": {
       "x": 0.6707407407407407,
       "y": 0.7101409229068804,
       "type": "decorative",
-      "solarMod": 1
+      "solarMod": 2
     },
     "1428": {
       "x": 0.6987037037037037,
@@ -9505,7 +9505,7 @@
       "y": 0.7482730035921525,
       "type": "lagrange",
       "hazard": true,
-      "solarMod": 0
+      "solarMod": 1
     },
     "1430": {
       "x": 0.9566666666666667,
@@ -9517,13 +9517,13 @@
       "x": 0.17462962962962963,
       "y": 0.2133185962973197,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1432": {
       "x": 0.1638888888888889,
       "y": 0.20696324951644102,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1433": {
       "x": 0.3825925925925926,
@@ -9572,7 +9572,7 @@
       "x": 0.4335185185185185,
       "y": 0.1450676982591876,
       "type": "hohmann",
-      "solarMod": -2
+      "solarMod": -3
     },
     "1441": {
       "x": 0.46703703703703703,
@@ -9602,130 +9602,130 @@
       "x": 0.7735185185185185,
       "y": 0.8842221608179055,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "1446": {
       "x": 0.7607407407407407,
       "y": 0.8798010500138159,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "1447": {
       "x": 0.7527777777777778,
       "y": 0.8753799392097265,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "1448": {
       "x": 0.14092592592592593,
       "y": 0.053882287924841114,
       "type": "radhaz",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1449": {
       "x": 0.13111111111111112,
       "y": 0.059408676429953025,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1450": {
       "x": 0.21425925925925926,
       "y": 0.06659298148659851,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1451": {
       "x": 0.2074074074074074,
       "y": 0.2536612323846366,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1452": {
       "x": 0.1812962962962963,
       "y": 0.3116883116883117,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1453": {
       "x": 0.17351851851851852,
       "y": 0.32633324122685825,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1454": {
       "x": 0.16111111111111112,
       "y": 0.32716219950262504,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1455": {
       "x": 0.1474074074074074,
       "y": 0.3166620613429124,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1456": {
       "x": 0.14796296296296296,
       "y": 0.30201713180436585,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1457": {
       "x": 0.17944444444444443,
       "y": 0.16938380768168002,
       "type": "burn",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1458": {
       "x": 0.17925925925925926,
       "y": 0.1572257529704338,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1459": {
       "x": 0.053703703703703705,
       "y": 0.28378004973749654,
       "type": "lagrange",
       "hazard": true,
-      "solarMod": -4
+      "solarMod": -6
     },
     "1460": {
       "x": 0.027407407407407408,
       "y": 0.3235700469743023,
       "type": "lagrange",
       "hazard": true,
-      "solarMod": -4
+      "solarMod": -6
     },
     "1461": {
       "x": 0.02185185185185185,
       "y": 0.3047803260569218,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -6
     },
     "1462": {
       "x": 0.11277777777777778,
       "y": 0.5390991986736667,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1463": {
       "x": 0.10888888888888888,
       "y": 0.547112462006079,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1464": {
       "x": 0.10037037037037037,
       "y": 0.5700469743022935,
       "type": "lagrange",
       "hazard": true,
-      "solarMod": -4
+      "solarMod": -5
     },
     "1465": {
       "x": 0.09,
       "y": 0.5783365570599613,
       "type": "decorative",
-      "solarMod": -4
+      "solarMod": -5
     },
     "1466": {
       "x": 0.13,
@@ -9814,13 +9814,14 @@
     "1480": {
       "x": 0.5955555555555555,
       "y": 0.8286819563415309,
-      "type": "hohmann"
+      "type": "hohmann",
+      "solarMod": 0
     },
     "1481": {
       "x": 0.7235185185185186,
       "y": 0.8712351478308925,
       "type": "lagrange",
-      "solarMod": 0
+      "solarMod": 1
     },
     "1482": {
       "x": 0.7177777777777777,
@@ -9829,7 +9830,7 @@
       "landing": 1,
       "hazard": true,
       "thrustRequired": 12,
-      "solarMod": 0
+      "solarMod": 1
     },
     "1483": {
       "x": 0.7103703703703703,
@@ -9837,7 +9838,7 @@
       "type": "burn",
       "landing": 1,
       "thrustRequired": 12,
-      "solarMod": 0
+      "solarMod": 1
     },
     "1484": {
       "x": 0.7014814814814815,
@@ -9845,13 +9846,13 @@
       "type": "burn",
       "landing": 1,
       "thrustRequired": 12,
-      "solarMod": 0
+      "solarMod": 1
     },
     "1485": {
       "x": 0.725,
       "y": 0.8502348715114673,
       "type": "decorative",
-      "solarMod": 0
+      "solarMod": 1
     },
     "1486": {
       "x": 0.7662037037037037,

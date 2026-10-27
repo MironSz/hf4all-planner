@@ -26,14 +26,16 @@ public final class MoveRules {
 
     /**
      * Solar-powered engines are non-operational where the solar modifier is at
-     * or below this (H3c / J3a: the Neptune zone).
+     * or below this (H3c / J3a: the Neptune zone). The map marks the Neptune
+     * zone -6, the modifier a Powersat push gives there; Uranus' -5 is an
+     * ordinary modifier.
      */
-    public static final int SOLAR_SHUTDOWN_SOLAR_MOD = -5;
+    public static final int SOLAR_SHUTDOWN_SOLAR_MOD = -6;
 
     /**
      * J3a in the planner: a solar-powered engine is shut down at this solar
-     * modifier. (The game reads it from its zones instead: no solar number in
-     * the Neptune zone, while Uranus' -5 is an ordinary modifier there.)
+     * modifier (the planner has no Powersat push). The game reads it from its
+     * zones instead: no solar number in the Neptune zone.
      */
     public static boolean solarShutdown(boolean solarPowered, int solarMod) {
         return solarPowered && solarMod <= SOLAR_SHUTDOWN_SOLAR_MOD;

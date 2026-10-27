@@ -1685,11 +1685,10 @@ public final class Pathfinder {
 
     /**
      * Solar-powered engines become non-operational in zones whose solar
-     * modifier is at or below this threshold (H3c — Neptune J zone). Maps
-     * with deeper-than-Saturn zones should set {@code solarMod ≤ −5} on
-     * those nodes; this guard makes any such zone a hard shutdown rather
-     * than letting a high-base-thrust engine still produce positive net
-     * thrust there.
+     * modifier is at or below this threshold (H3c — Neptune J zone). The
+     * map marks the Neptune zone {@code solarMod = −6}; this guard makes it
+     * a hard shutdown rather than letting a high-base-thrust engine still
+     * produce positive net thrust there.
      */
     private static final int SOLAR_SHUTDOWN_SOLAR_MOD = MoveRules.SOLAR_SHUTDOWN_SOLAR_MOD;
 

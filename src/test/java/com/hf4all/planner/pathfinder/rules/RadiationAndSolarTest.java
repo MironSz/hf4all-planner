@@ -55,6 +55,42 @@ class RadiationAndSolarTest {
     }
 
     /**
+     * J3a — Solar-Powered cards are not Operational in the Neptune zone
+     * (solarMod −6 on the map): however strong, a solar engine starting at
+     * Lagrange "772" pays for no Burn, so it cannot enter the adjacent burn
+     * Spaces 773 / 781. The same engine without the solar icon can.
+     */
+    @Test
+    void solarEngineIsShutDownInTheNeptuneZone() {
+        SolarMap sub = MapSubgraph.extract(fullMap, "772", 3);
+
+        TraverseResponse solar = traverse(sub, "772", new EngineSpec(13, 2, true, 0), FUEL_DEFAULT);
+        assertEquals("ok", solar.status());
+        assertFalse(findNodeByMapId(solar.tree(), "773") != null || findNodeByMapId(solar.tree(), "781") != null,
+                "a solar engine must not burn into 773 / 781 in the Neptune zone");
+
+        TraverseResponse plain = traverse(sub, "772", new EngineSpec(13, 2, false, 0), FUEL_DEFAULT);
+        assertEquals("ok", plain.status());
+        assertTrue(findNodeByMapId(plain.tree(), "773") != null || findNodeByMapId(plain.tree(), "781") != null,
+                "a non-solar engine reaches the adjacent burn Spaces");
+    }
+
+    /**
+     * H3c — the Uranus zone's −5 is an ordinary solar modifier, not the
+     * Neptune shutdown: a strong solar engine at Lagrange "663" still burns
+     * into the adjacent burn Space 664.
+     */
+    @Test
+    void solarEngineStillBurnsInTheUranusZone() {
+        SolarMap sub = MapSubgraph.extract(fullMap, "663", 3);
+
+        TraverseResponse solar = traverse(sub, "663", new EngineSpec(13, 2, true, 0), FUEL_DEFAULT);
+        assertEquals("ok", solar.status());
+        assertNotNull(findNodeByMapId(solar.tree(), "664"),
+                "a solar engine with base 13 burns into 664 in the Uranus zone (solar −5)");
+    }
+
+    /**
      * H3c — a solar-powered engine with base thrust 4 in a sphere7 zone
      * (solarMod = −4) has effective thrust 0 and cannot burn at all. A
      * non-solar engine with the same base thrust is unaffected and reaches

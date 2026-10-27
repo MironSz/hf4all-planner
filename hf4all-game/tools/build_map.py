@@ -1,65 +1,33 @@
 """Generate hf4all-game/data/map.js from the planner's board data.
 
-One-off developer tool. It only READS planner files:
-  ../src/main/resources/data-hf4-v2.json   (node graph)
-  ../src/main/resources/static/img/hf4.jpg (board image; used to split the
-                                            solarMod=-4 region into the
-                                            Saturn / Uranus / Neptune zones)
+One-off developer tool. It only READS the planner's node graph
+  ../src/main/resources/data-hf4-v2.json
 and writes data/map.js inside this game directory.
 
 Run from anywhere:  python hf4all-game/tools/build_map.py
-Requires Pillow (PIL) for the zone colour sampling.
 """
 import collections
 import json
-import math
 import os
-import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GAME = os.path.dirname(HERE)
 REPO = os.path.dirname(GAME)
 SRC_MAP = os.path.join(REPO, 'src', 'main', 'resources', 'data-hf4-v2.json')
-SRC_IMG = os.path.join(REPO, 'src', 'main', 'resources', 'static', 'img', 'hf4.jpg')
 OUT = os.path.join(GAME, 'data', 'map.js')
 
 W, H = 5400, 3619
 
-# solarMod -> zone for the zones the planner data distinguishes.
-ZONE_BY_MOD = {2: 'mercury', 1: 'venus', 0: 'earth', -1: 'mars', -2: 'ceres', -3: 'jupiter'}
-
-# Background colours of the three outer heliocentric bands on the printed map.
-OUTER_PALETTE = {
-    'saturn': (0x30, 0x32, 0x2d),
-    'uranus': (0x2b, 0x2b, 0x47),
-    'neptune': (0x14, 0x09, 0x1a),
-}
-
-
-def classify_outer(im, x, y):
-    votes = collections.Counter()
-    for r in (30, 45, 60, 80):
-        for k in range(16):
-            a = 2 * math.pi * k / 16
-            px = im.getpixel((min(W - 1, max(0, int(x + r * math.cos(a)))),
-                              min(H - 1, max(0, int(y + r * math.sin(a))))))
-            best = min(OUTER_PALETTE, key=lambda n: sum((px[i] - OUTER_PALETTE[n][i]) ** 2 for i in range(3)))
-            if sum((px[i] - OUTER_PALETTE[best][i]) ** 2 for i in range(3)) < 300:
-                votes[best] += 1
-    return votes.most_common(1)[0][0] if votes else 'saturn'
+# solarMod -> heliocentric zone. The planner data marks every zone; the Neptune zone (no solar
+# power, J3a) is -6, the modifier a Powersat push gives there.
+ZONE_BY_MOD = {2: 'mercury', 1: 'venus', 0: 'earth', -1: 'mars', -2: 'ceres', -3: 'jupiter',
+               -4: 'saturn', -5: 'uranus', -6: 'neptune'}
 
 
 def main():
     data = json.load(open(SRC_MAP, encoding='utf-8'))
     points = data['points']
     labels = data.get('edgeLabels', {})
-
-    try:
-        from PIL import Image
-        im = Image.open(SRC_IMG).convert('RGB')
-    except Exception as ex:  # pragma: no cover - dev tool
-        print('Pillow/board image unavailable, outer zones default to saturn:', ex, file=sys.stderr)
-        im = None
 
     adj = collections.defaultdict(set)
     for e in data['edges']:
@@ -78,14 +46,7 @@ def main():
     nodes = {}
     for nid, p in points.items():
         n = {'x': round(p['x'], 6), 'y': round(p['y'], 6), 't': p['type']}
-        mod = p.get('solarMod')
-        if mod is None:
-            zone = 'mercury'
-        elif mod in ZONE_BY_MOD:
-            zone = ZONE_BY_MOD[mod]
-        else:
-            zone = classify_outer(im, p['x'] * W, p['y'] * H) if im else 'saturn'
-        n['z'] = zone
+        n['z'] = ZONE_BY_MOD[p['solarMod']]
         if p.get('siteName'):
             n['name'] = p['siteName']
         if p['type'] == 'site':

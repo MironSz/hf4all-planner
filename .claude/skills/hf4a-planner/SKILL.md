@@ -60,8 +60,11 @@ and the saved planner answers on 2026-10-27.
    the planner still takes the class before the afterburn cost and the game after it - there the planner errs on the
    safe side.
 3. **Solar Oberth bonus** = the printed base (+ afterburn gain), not base + supports (section 1).
-4. **Solar beyond Jupiter** (not yet verified): the planner uses -4 for Saturn/Uranus/Neptune and never switches solar
-   cards off; the game uses Uranus -5 and **solar cards are not Operational in the Neptune zone** (unless pushed).
+4. **Heliocentric zones.** Fixed in the planner and the game on 2026-10-27: every node's zone was re-read from the
+   board (the Venus band, nodes on band edges, Uranus -5, Neptune switches solar cards off). Answers from before that
+   fix used -4 for Saturn/Uranus/Neptune, let solar engines burn in the Neptune zone and put many Venus-band and
+   band-edge nodes one zone off - re-plan stored routes of solar engines. A Powersat push in the Neptune zone (-6) is
+   still not modelled.
 5. **Bernals**: not modelled, and no fixed approximation works (a Bernal with a solar support had net 1 in the Mars zone,
    not ~3). Build its engine from the game's `movement.thrustOptions` for the Bernal's stack key (`base`, `fuelCons`,
    supports, `net`) like any thrust option.

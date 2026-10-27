@@ -265,12 +265,16 @@ class PathfinderTest {
      */
     @Test
     void solarModLoadsFromJson() {
-        assertEquals(-4, map.nodeById("669").solarMod(),
-                "sphere7 node should load with solarMod = −4");
+        assertEquals(-4, map.nodeById("606").solarMod(),
+                "Saturn zone node should load with solarMod = −4");
+        assertEquals(-5, map.nodeById("669").solarMod(),
+                "Uranus zone node should load with solarMod = −5");
+        assertEquals(-6, map.nodeById("772").solarMod(),
+                "Neptune zone node should load with solarMod = −6 (the shutdown marker)");
         assertEquals(+2, map.nodeById("39").solarMod(),
-                "sphere0 node should load with solarMod = +2");
+                "Mercury zone node should load with solarMod = +2");
         assertEquals(0, map.nodeById("90").solarMod(),
-                "Unlabeled node should default to solarMod = 0");
+                "LEO should load with solarMod = 0 (Earth zone)");
     }
 
     @Disabled("Pareto state-space explosion at sphere7 with high thrust/fuel — see Pathfinder interrupt-check TODO")
