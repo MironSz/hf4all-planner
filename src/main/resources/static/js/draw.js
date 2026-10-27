@@ -10,7 +10,8 @@
 // self-perpetuating rAF tick that auto-stops once no route is active.
 import { state } from './state.js';
 import { cfgI, cfgF } from './config.js';
-import { weightClassMod, weightClassName, exactFuelSpentBetween, exactFuelSuffix }
+import { weightClassModForStep, weightClassNameForStep, massToStripStep,
+         exactFuelSpentBetween, exactFuelSuffix }
         from './fuelStrip.js';
 import { getActiveEndpoint, getActiveRouteIndex, getTreeNodeIds, getPathToRoot } from './routeTree.js';
 import { readSiteFilter } from './siteFilter.js';
@@ -220,6 +221,10 @@ function drawInner() {
                 baseThrust:   parseInt(b.querySelector('.e-base-thrust').value) || 0,
                 solarPowered: b.querySelector('.e-solar').checked,
             }));
+            // Weight class is read from the Wet chit's exact strip step
+            // (dry step + fuel steps, H3c), as the planner does: the integer
+            // wetMass label below the chit can sit in a lighter class.
+            const dryStep = massToStripStep(parseInt(document.getElementById('dry-mass').value) || 1);
 
             // Pre-pass: walk the path edges and split them into "blocks":
             //   - 'wait'   = consecutive same-node turn-advancing edges
@@ -330,22 +335,22 @@ function drawInner() {
                     const ei     = pathNodes[i].engineIndex;
                     labelTurn    = pathNodes[i].turns;
                     key          = anchor.nodeId + '|' + ei + '|' + labelTurn;
-                    // Use the post-jettison wet mass when this segment starts a
+                    // Use the post-jettison fuel when this segment starts a
                     // turn that jettisoned fuel — otherwise the segment-start
-                    // mass is just the anchor's mass.
+                    // fuel is just the anchor's.
                     const jettisoned   = pathNodes[i].jettisonedHere || 0;
-                    const wmForSegment = jettisoned > 0 ? pathNodes[i].wetMass : anchor.wetMass;
                     const segStartNode = jettisoned > 0 ? pathNodes[i] : anchor;
+                    const stepForSegment = dryStep + segStartNode.fuelStepsRemaining;
                     const segStartFuelSpent = segStartNode.fuelSpent;
                     const afterburns = pathNodes[i].afterburnedHere || 0;
                     const eng = engineCfgs[ei];
                     let thrustStr = '?';
                     if (eng) {
                         const solarMod = eng.solarPowered ? (p.solarMod || 0) : 0;
-                        thrustStr = String(eng.baseThrust + weightClassMod(wmForSegment) + solarMod + afterburns);
+                        thrustStr = String(eng.baseThrust + weightClassModForStep(stepForSegment) + solarMod + afterburns);
                     }
                     const engineName = (eng && eng.name) || ('Engine ' + (ei + 1));
-                    line1 = labelTurn + '. ' + engineName + ' - ' + weightClassName(wmForSegment) + ' - Thrust ' + thrustStr;
+                    line1 = labelTurn + '. ' + engineName + ' - ' + weightClassNameForStep(stepForSegment) + ' - Thrust ' + thrustStr;
 
                     // Burns within this segment.
                     //   • Standard burn: move into a burn-type node from a

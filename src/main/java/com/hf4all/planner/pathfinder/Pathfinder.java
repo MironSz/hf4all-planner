@@ -1694,9 +1694,9 @@ public final class Pathfinder {
     private static final int SOLAR_SHUTDOWN_SOLAR_MOD = MoveRules.SOLAR_SHUTDOWN_SOLAR_MOD;
 
     /**
-     * Net thrust for an engine at a given node, with Wet Mass derived from
-     * {@code fuelStepsRemaining}: {@code baseThrust + weightClassMod(WM) +
-     * (solar ? node.solarMod : 0)}.
+     * Net thrust for an engine at a given node, with the weight class read
+     * from the Wet chit's strip step ({@code dryStep + fuelStepsRemaining}):
+     * {@code baseThrust + weightClassMod(step) + (solar ? node.solarMod : 0)}.
      *
      * <p>Afterburn (H3a) is intentionally NOT folded in here. By project
      * decision, afterburn is a flat layer on top of the post-weight-class
@@ -1714,8 +1714,9 @@ public final class Pathfinder {
         if (MoveRules.solarShutdown(engine.solarPowered(), node.solarMod())) {
             return 0;
         }
-        int wm = FuelStrip.wetMassAt(dryMass, fuelStepsRemaining);
-        int weightMod = FuelStrip.weightClassModForWetMass(wm);
+        // H3c: the class is the band above the chit's exact strip step, which
+        // can differ from the class of the integer Wet Mass label below it.
+        int weightMod = FuelStrip.weightClassMod(dryMass, fuelStepsRemaining);
         return MoveRules.netThrust(engine.baseThrust(), weightMod, engine.solarPowered() ? node.solarMod() : 0);
     }
 

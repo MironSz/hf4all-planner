@@ -21,8 +21,8 @@ package com.hf4all.planner.model;
  *       interval is exposed via {@link #stepsIntoInterval}).</li>
  * </ul>
  *
- * <p>Weight class is derived from the integer Wet Mass per HF4A rule H3c
- * (see {@link #weightClassMod}). The class snapshot at the start of each
+ * <p>Weight class is derived from the chit's exact strip step per HF4A rule
+ * H3c, not from the integer Wet Mass label (see {@link #weightClassMod}). The class snapshot at the start of each
  * movement determines the engine's net thrust for that movement.
  */
 public final class FuelStrip {

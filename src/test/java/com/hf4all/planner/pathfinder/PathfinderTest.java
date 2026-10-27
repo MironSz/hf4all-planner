@@ -413,6 +413,41 @@ class PathfinderTest {
     }
 
     /**
+     * The search reads the weight class from the chit's exact strip step
+     * (H3c), not from the integer Wet Mass label below it. Dry 3 + 6 steps
+     * sits at step 21 (WM 4+2/3): Scout, like step 22, although the label
+     * below it (WM 4, step 19) is Probe. So with base thrust 9 the Scout
+     * net thrust is 9 and Luna Shackleton (115, 6 hops from LEO) is out of
+     * reach in turn 1 at both steps; at step 20 (last Probe step) the +1
+     * puts it in reach. Radius 10 around LEO keeps the whole approach.
+     */
+    @Test
+    void weightClassReadFromExactStripStepNotIntegerWetMass() {
+        String leo = "90";
+        String shackleton = "115";
+        SolarMap sub = MapSubgraph.extract(map, leo, 10);
+        EngineSpec engine = new EngineSpec(9, 1, 2, false, 0, 0, 0, false, false);
+
+        assertEquals(1, earliestTurn(sub, new TraverseRequest(leo, List.of(engine), 3, 5), shackleton),
+                "step 20 (Probe, net thrust 10) reaches Shackleton in turn 1");
+        assertTrue(earliestTurn(sub, new TraverseRequest(leo, List.of(engine), 3, 6), shackleton) > 1,
+                "step 21 is Scout (net thrust 9): no turn-1 landing on Shackleton");
+        assertTrue(earliestTurn(sub, new TraverseRequest(leo, List.of(engine), 3, 7), shackleton) > 1,
+                "step 22 is Scout (net thrust 9): no turn-1 landing on Shackleton");
+    }
+
+    /** Fewest turns among the routes to {@code target}; MAX_VALUE if none. */
+    private static int earliestTurn(SolarMap sub, TraverseRequest req, String target) {
+        TraverseResponse response = Pathfinder.traverse(sub, req);
+        assertEquals("ok", response.status());
+        int best = Integer.MAX_VALUE;
+        for (int id : response.endpoints().getOrDefault(target, List.of())) {
+            best = Math.min(best, findTreeNode(response.tree(), id).turns());
+        }
+        return best;
+    }
+
+    /**
      * Jettison ladder shape: from a Tug-class state, the only class-changing
      * jettison is the one that drops into Transport (WM ≤ 5). Lower targets
      * (Scout/Probe/Wisp) are unreachable when dryMass > those thresholds.

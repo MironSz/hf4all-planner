@@ -314,7 +314,7 @@ public final class PlannerCrossCheck {
                     Stack rk = p.stacks.rocket;
                     int fuelNow = FuelTrack.fuelSteps(rk.fuel);
                     int plannerWm = com.hf4all.planner.model.FuelStrip.wetMassAt(rk.fuel.dry, fuelNow);
-                    int plannerWc = com.hf4all.planner.model.FuelStrip.weightClassModForWetMass(plannerWm);
+                    int plannerWc = com.hf4all.planner.model.FuelStrip.weightClassMod(rk.fuel.dry, fuelNow);
                     int gameWc = FuelTrack.weightClass(rk.fuel.wet).mod();
                     int solarMod = map.node(ts.nodeId()).planner.solarMod();
                     int plannerSolar = es.solarPowered() ? solarMod : 0;
@@ -334,7 +334,7 @@ public final class PlannerCrossCheck {
                         int wcAfterAb = FuelTrack.weightClass(rk.fuel.wet).mod();
                         String why;
                         if (ab > 0 && wcAfterAb != gameWc) why = "afterburn: planner takes the weight class before the afterburn fuel (H3b: after)";
-                        else if (plannerWc != gameWc) why = "weight class: planner rounds the Wet Mass down (H3b: the chit's band)";
+                        else if (plannerWc != gameWc) why = "weight class: planner class differs from the chit's band (H3c)";
                         else if (es.solarPowered()) why = "solar modifier: planner map " + solarMod + " vs game zone " + map.zoneOf(ts.nodeId());
                         else why = "other";
                         THRUST_DIFF.merge(why, 1, Integer::sum);
