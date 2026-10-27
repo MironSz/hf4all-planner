@@ -54,10 +54,11 @@ The game is the authority. Verify the risky step with the game's queries (`movem
 and the saved planner answers on 2026-10-27.
 1. **A route through a Site.** In the game, entering a Site always ends the move (H2b). Fixed in the planner on
    2026-10-27 (commit 80b36d8); if a route still continues past a Site, cut the leg there.
-2. **Weight class at class borders.** The planner takes the class from the Wet Mass rounded down, the game from the exact
-   strip step: at **step 21 or 30** (also mid-move with fractional fuel) the planner's net thrust is **1 too high**. When a
-   landing / liftoff works only at net = Size + 1, or a burn limit is met exactly, confirm with `movement.plan`. (A
-   powered landing needs net **> Size**, in the weight class of that move.)
+2. **Weight class at class borders** (planner bug). The planner takes the class from the Wet Mass rounded down to a mass
+   label, the game from the exact strip step (H3c). With the Wet chit at **strip step 21 or 30** at the start of a move,
+   the planner's net thrust is **1 too high** (step 21: Scout, not Probe; step 30: Transport, not Scout). At those steps
+   recompute the net or confirm with `movement.plan`; a powered landing needs net **> Size**. With an afterburn the
+   planner takes the class before the afterburn cost and the game after it - there the planner errs on the safe side.
 3. **Solar Oberth bonus** = the printed base (+ afterburn gain), not base + supports (section 1).
 4. **Solar beyond Jupiter** (not yet verified): the planner uses -4 for Saturn/Uranus/Neptune and never switches solar
    cards off; the game uses Uranus -5 and **solar cards are not Operational in the Neptune zone** (unless pushed).
