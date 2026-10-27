@@ -54,7 +54,9 @@ game, which is the authority on every rule.
   End red-season Turns there.
 
 ## 5. Special crafts
-- **Bernal Stack**: dirt rocket 3/3 with its supports' wrenches; only one Bernal Stack moves per Turn; it **loses its
+- **Bernal Stack**: dirt rocket 3/3 with its supports' wrenches, then the weight class and, with a solar support, the
+  zone's solar modifier (one had net 1 in the Mars zone) - read `movement.thrustOptions` for its stack key before
+  planning; only one Bernal Stack moves per Turn; it **loses its
   Fuel at the end of a Turn in which it did not move**; it can be carried as cargo in a Rocket.
 - **Freighter**: net thrust 1 (2 pushed), no Fuel Strip, 1 Burn then coast; Bonus Pivots work.
 - **Starship**: net 1, or 2 with an Isotope afterburn; never lands.

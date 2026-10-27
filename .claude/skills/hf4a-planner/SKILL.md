@@ -20,41 +20,60 @@ in your briefing (`knowledge/planner-guide.md`; request §2-3, response §4-5, S
 | `allowFuelJettison` | `true` |
 
 Sanity check: `baseThrust` + weight class (+ solar) must equal `view.thrustOptions[i].net`. **Never put the afterburn
-into `baseThrust`** - give it with the afterburn fields; otherwise the burn limit in the plan is 1 too high (a player
-got stuck one Space short).
+into `baseThrust`** - give it with the afterburn fields; otherwise the burn limit in the plan is 1 too high whenever you
+start without the afterburn (a player got stuck one Space short).
+
+Supports folded into `baseThrust` inflate the **Solar Oberth** bonus: the game gives Bonus Burns at 1486 = the printed
+`base` (+ the afterburn gain), not base + supports (H8e). For a route through 1486, recount with the printed base.
 
 Cost: one engine and the real fuel = under a second; two engines with lots of fuel = 20-75 s and megabytes. Ask only what
 you need and **never paste the raw stream into your context** - summarise with `routes.py` (it reads stdin:
-`curl ... | python PT\tools\routes.py map.json <turns> <siteId>...`).
+`curl ... | python PT\tools\routes.py map.json <max routes> <nodeId>...`; any Space can be a target).
 
 ## 2. Read the result
-- Each leaf in `addedEndpoints[siteId]` is one Pareto route (turns / fuel left / hazards / worst belt roll).
-- Split it into Turns (`turns` field); skip decorative nodes; a same-node pair with `turns+1` is a Turn boundary; with
-  `afterburnedHere` / `jettisonedHere` it is the turn-start decision; otherwise a Pivot.
+- Each leaf in `addedEndpoints[nodeId]` is one Pareto route (turns / fuel left / hazards / worst belt roll). The keys are
+  **every Space where a move can end**, not only Sites (Cycler 91, L5 152, a Lagrange to wait on) - except **lander burns**
+  (`landing` in `/api/map`, also 1486): the planner lists them, but the game never lets a move end there.
+- Split it into Turns (`turns` field); skip decorative nodes. Two consecutive nodes on the same Space:
+  - `turns` + 1 -> a Turn boundary. **From Turn 2 on, the boundary node itself carries that Turn's `afterburnedHere` /
+    `jettisonedHere`** - read them there;
+  - same `turns` with `afterburnedHere` / `jettisonedHere` -> the turn-start decision (Turn 1, right after the root);
+  - same `turns` otherwise -> a Pivot.
+- **If the route afterburns in a Turn, start that move with `afterburn: true`**, or the route is void (net and burn limit
+  1 lower). In game 1 a ship planned a Mercury landing with afterburn (net 11 > Size 10), started without it and could not
+  land; the old `routes.py` hid the afterburn at Turn boundaries (fixed: it now prints `(turn start) [afterburn +1]`).
+- A route holds only **exactly as planned**: same Spaces, same split into Turns, same engine / afterburn / jettison per
+  Turn. A free direction change exists only at a Turn start; changing lanes on a Hohmann mid-move is a paid Pivot (the
+  planner counts it so too). Deviate or stop elsewhere -> plan again from there.
 - **Truncation is silent**: if the chunk before `done` has `year < maxYear - 1`, the search hit its iteration cap -
   routes arriving later may be missing. Re-ask with fewer engines or less fuel.
 
 ## 3. Known planner/game mismatches - check these in the game before trusting the route
 The game is the authority. Verify the risky step with the game's queries (`movement.plan`, then
-`view.moveOptions` while moving) - they cost nothing. These come from `playtests/PLANNER-ROZJAZDY.md`; some are being
-fixed in the planner, so check that file for the current status.
-1. **A route through a Site.** In the game, entering a Site always ends the move. Fixed in the planner on 2026-10-27
-   (commit 80b36d8); if a route still continues past a Site, cut the leg there.
-2. **Powered landing at net = Size.** The game needs net thrust **greater than** the Size, in the weight class of that
-   move (Transport -1, Tug -2). Recompute the landing move's net yourself (a ship at net 10 in Transport could not land
-   on Mercury, Size 10).
-3. **Free direction change mid-move.** A Hohmann turn is free only if you **stop** there and leave next Turn (loiter);
-   mid-move it is a Pivot (2 Burns, or a Bonus Pivot / Bonus Burns).
-4. **Solar Oberth bonus.** The game gives Bonus Burns = the thruster's **printed base thrust** (+afterburn gain), not
-   base + supports. Recount the burns after 1486 with the printed base.
-5. **Synodic windows** may differ (planner refused 1386-1382 in yellow, the game allowed it): ask the game.
-6. **Solar beyond Jupiter**: the planner uses -4 for Saturn/Uranus/Neptune and never switches solar cards off; the game
-   uses Uranus -5 and **solar cards are not Operational in the Neptune zone** (unless pushed).
+`view.moveOptions` while moving) - they cost nothing. Source: `playtests/PLANNER-ROZJAZDY.md`, verified against the code
+and the saved planner answers on 2026-10-27.
+1. **A route through a Site.** In the game, entering a Site always ends the move (H2b). Fixed in the planner on
+   2026-10-27 (commit 80b36d8); if a route still continues past a Site, cut the leg there.
+2. **Weight class at class borders.** The planner takes the class from the Wet Mass rounded down, the game from the exact
+   strip step: at **step 21 or 30** (also mid-move with fractional fuel) the planner's net thrust is **1 too high**. When a
+   landing / liftoff works only at net = Size + 1, or a burn limit is met exactly, confirm with `movement.plan`. (A
+   powered landing needs net **> Size**, in the weight class of that move.)
+3. **Solar Oberth bonus** = the printed base (+ afterburn gain), not base + supports (section 1).
+4. **Solar beyond Jupiter** (not yet verified): the planner uses -4 for Saturn/Uranus/Neptune and never switches solar
+   cards off; the game uses Uranus -5 and **solar cards are not Operational in the Neptune zone** (unless pushed).
+5. **Bernals**: not modelled, and no fixed approximation works (a Bernal with a solar support had net 1 in the Mars zone,
+   not ~3). Build its engine from the game's `movement.thrustOptions` for the Bernal's stack key (`base`, `fuelCons`,
+   supports, `net`) like any thrust option.
+6. **Mandatory afterburn** (a thruster Operational only when it afterburns, e.g. Dumbo + Pebble Bed): the planner may plan
+   Turns without it. Plan one Turn at a time with `baseThrust` + the gain, `fuelSteps` minus the afterburn cost,
+   `afterburnFuelCost` 0, `afterburnThrustGain` 0, and start with `afterburn: true`.
 7. **Not modelled**: Powersat push (fold +1 into `baseThrust`), factory-assist landing/liftoff, rocketplanes, elevators,
-   Freighters, Mobile Factories, Bernals (approximate a Bernal as a dirt engine 3/3 with its own wrench parts, but check
-   `movement.engines` for the Bernal stack), the starship, Operational status at the destination (Therms, solar), FINAO
-   cost/availability, a **mandatory afterburn** (a thruster that needs the afterburn's Therm to work must afterburn every
-   move - add its fuel to every leg yourself).
+   Freighters, Mobile Factories, the starship, Operational status at the destination (Therms, solar), FINAO
+   cost/availability.
+
+Reported in the AI games but **not confirmed**: a free Hohmann turn mid-move (the planner charges the Pivot like the game)
+and synodic windows (the planner and the game use the same season gate). If you meet such a case, record the exact
+request and the refused command in your journal.
 
 ## 4. Route memory - do not re-plan every Turn
 Store an accepted route in `PT\routes-seat<SEAT>.json` (one record per active route; keep finished ones with
@@ -73,6 +92,9 @@ Store an accepted route in `PT\routes-seat<SEAT>.json` (one record per active ro
     "hazards": [], "belts": [], "flybys": ["44", "105"], "landing": {"site": "353", "size": 6, "needNet": 7}}],
  "nextLeg": 0}
 ```
+
+Fill each leg's `afterburn` / `jettison` from that Turn's start node: the root (or the node after it) for the first leg,
+the Turn-boundary node for every later leg (section 2) - `routes.py` prints them there.
 
 **Each Turn with an active route:**
 1. Read the craft from the state and compare with the record's expectation for `nextLeg`:
@@ -96,5 +118,7 @@ add a refuel stop, or a better target appears. Do not re-plan just because a new
 - **Contract routing** before a bid (hf4a-contract): route from where the contract will be after the boost; turns +
   slack = the safe bid.
 - **Expedition** (hf4a-expedition): target Site + return or onward leg; check landing net > Size and the liftoff.
+- **Fly to a Space and stop** (Cycler 91, L5 152, a staging Lagrange): it is an `addedEndpoints` key like a Site -
+  `routes.py ... 91` prints its routes; no tree walking needed.
 - **Reach scan**: one search answers "which Sites can this ship reach in N Turns" - use `addedEndpoints` keys, filter
   with `state.sites` (free, not busted) and the Site table (size, hydration, type).
