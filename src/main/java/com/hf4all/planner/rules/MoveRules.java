@@ -210,6 +210,15 @@ public final class MoveRules {
         return required <= 0 || netThrust >= required;
     }
 
+    /**
+     * H2b: moving into a Site triggers a landing and ends the movement, so a
+     * Spacecraft that entered a Site this move goes no further; only a move
+     * that starts on the Site leaves it (a liftoff, H6a).
+     */
+    public static boolean movementEndsOn(MapNode n, boolean enteredThisMove) {
+        return enteredThisMove && n.isSite();
+    }
+
     /** A move cannot end on a lander burn (H5e) or a decorative bend point. */
     public static boolean canStop(MapNode n) {
         return n.landing().isZero() && !n.isDecorative();

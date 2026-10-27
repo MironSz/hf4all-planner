@@ -723,8 +723,11 @@ public final class Pathfinder {
             if (sink != null) queuedByTurn[Math.min(current.turn, MAX_TURNS + 1)]--;
             if (!isStillBest(current, bestFound)) continue;
 
-            // Expand to graph neighbors
-            for (Neighbor neighbor : getNeighbors(current)) {
+            // Expand to graph neighbors - unless the move just landed on a Site
+            // (H2b: entering a Site ends the movement; only the wait-turn below
+            // continues from it, and the next turn may lift off).
+            boolean landed = MoveRules.movementEndsOn(current.node, current.turnStart != null);
+            for (Neighbor neighbor : landed ? List.<Neighbor>of() : getNeighbors(current)) {
                 for (SearchState next : expandToNeighbor(current, neighbor)) {
                     if (!isAllowed(current, next)) {
                         // Lazy thrust-boost trigger: if this transition was

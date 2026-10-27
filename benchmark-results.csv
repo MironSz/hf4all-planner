@@ -118,3 +118,7 @@ datetime,duration_ms,tree_nodes,endpoints,description
 2026-10-19T10:36:14,12621,23125,905,pivot-pay A/B canonical new 2
 2026-10-19T10:36:41,12602,20541,899,pivot-pay A/B canonical base 3
 2026-10-19T10:37:05,11459,23125,905,pivot-pay A/B canonical new 3
+2026-10-27T11:38:14,12149,23125,905,H2b site ends move - base 1
+2026-10-27T11:38:44,13657,23125,905,H2b site ends move - base 2
+2026-10-27T11:39:13,12182,24056,905,H2b site ends move - new 1
+2026-10-27T11:39:39,12285,24056,905,H2b site ends move - new 2

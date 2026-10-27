@@ -167,6 +167,44 @@ class LandingRulesTest {
                         + "possible — all tree nodes must stay at 340 (waitTurn only)");
     }
 
+    /**
+     * H2b — moving into a Site triggers a landing and ends the movement.
+     * Europa: subsurface ocean (561) lies between lander burn 560 and the
+     * belt 563 / lander burn 564 towards Conamara chaos (562); with a strong
+     * engine the old search landed on 561 and lifted off again in the same
+     * move. Every arrival at 561 during a move must now continue only as a
+     * wait (the same Site, a later turn); leaving it is a next-turn liftoff.
+     */
+    @Test
+    void enteringASiteEndsTheMovement() {
+        SolarMap sub = MapSubgraph.extract(fullMap, "548", 6);
+
+        // Dry 5 + 20 fuel steps: Tug class, net thrust 11 - enough for lander burn 560 (9),
+        // landing on and lifting off the size-8 Site, so only H2b can stop the move there.
+        TraverseResponse r = Pathfinder.traverse(sub,
+                new TraverseRequest("548", java.util.List.of(ENGINE_HIGH), 5, 20));
+        assertEquals("ok", r.status());
+        assertTrue(reached(r, "561"), "Europa: subsurface ocean must be reachable");
+
+        int arrivals = 0;
+        Deque<PathNode> q = new ArrayDeque<>();
+        q.add(r.tree());
+        while (!q.isEmpty()) {
+            PathNode n = q.poll();
+            for (PathNode c : n.children()) {
+                if ("561".equals(c.nodeId()) && !"561".equals(n.nodeId())) {
+                    arrivals++;
+                    for (PathNode next : c.children()) {
+                        assertEquals("561", next.nodeId(), "a move that entered the Site must end there");
+                        assertTrue(next.turns() > c.turns(), "only a wait (a later turn) may follow the landing");
+                    }
+                }
+                q.add(c);
+            }
+        }
+        assertTrue(arrivals > 0, "the search must land on 561 during a move at least once");
+    }
+
     // --- tree helpers ---------------------------------------------------
 
     /** True if any PathNode matches {@code mapNodeId} with {@code turns ≥ minTurn}. */
