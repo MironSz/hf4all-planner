@@ -33,7 +33,8 @@ bin/
 
 ### IDE / tooling ###
 .idea/
-.claude/
+.claude/*
+!.claude/skills/
 .mvn/wrapper/maven-wrapper.properties
 
 ### Maven wrapper (regenerated locally) ###
