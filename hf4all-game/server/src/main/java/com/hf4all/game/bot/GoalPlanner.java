@@ -27,9 +27,18 @@ import java.util.function.BiFunction;
  *            + continuationBonus for the goal the last real Turn served, on the first planned Turn only
  * </pre>
  * An infinite distance counts as {@link Currency#UNREACHABLE}; an action that does nothing or throws scores −∞. The
- * candidate "nothing" scores 0, so the Turn ends when no action improves the goals.
+ * candidate "nothing" scores 0, so the Turn ends when no action improves the goals - with one exception, "a player never
+ * waits while they can buy cards" ({@code planner.neverWait}): when "nothing" wins with the Operation free and at least
+ * {@code aquas.reserveForResearch} Aquas, the best research candidate ({@link #EV_RESEARCH}) scored above
+ * {@code planner.neverWaitFloor} is taken instead (contribution {@link #NEVER_WAIT}).
  */
 public final class GoalPlanner {
+
+    /** The evidence key that marks a research macro-action (the never-wait rule looks for it). */
+    public static final String EV_RESEARCH = "research";
+
+    /** The contribution that marks a research the never-wait rule took although it scored no more than "nothing". */
+    public static final String NEVER_WAIT = "no better move: research instead of waiting";
 
     /** Actions one planned Turn may take before the Turn is ended anyway (a guard against an action that keeps scoring). */
     static final int MAX_ACTIONS_PER_TURN = 8;
@@ -105,7 +114,7 @@ public final class GoalPlanner {
             for (int k = 0; k < MAX_ACTIONS_PER_TURN; k++) {
                 Decision d = decide(sim, me, goals, t == 0 ? lastGoal : null);
                 decisions.add(d);
-                if (d.chosen().action().isNothing() || d.chosen().score() <= 0) break;
+                if (d.chosen().action().isNothing() || (d.chosen().score() <= 0 && !forced(d.chosen()))) break;
                 if (!apply(sim, d.chosen().action())) { stopped = "the chosen action " + d.chosen().action().label() + " failed on its re-run"; break; }
                 chosen.add(d.chosen());
             }
@@ -138,6 +147,8 @@ public final class GoalPlanner {
         }
         List<Scored> scored = new ArrayList<>();
         scored.add(new Scored(MacroAction.NOTHING, 0, Map.of()));
+        // Read before the trials: a trial changes the live copy.
+        boolean mayResearch = params.planner.neverWait && before.turn.op == null && before.players.get(me).aquas >= params.aquas.reserveForResearch;
         String snap = sim.snapshot();
         GameState frozen = Sim.copy(before); // a trial changes the live copy: the goals' hand scores compare with this one
         for (MacroAction a : proposals) {
@@ -149,8 +160,25 @@ public final class GoalPlanner {
             sim.restore(snap);
         }
         scored.sort(Comparator.comparingDouble(Scored::score).reversed());
-        return new Decision(scored, scored.get(0));
+        Scored best = scored.get(0);
+        if (mayResearch && (best.action().isNothing() || best.score() <= 0)) {
+            for (Scored s : scored) {
+                if (!isResearch(s.action()) || !(s.score() > params.planner.neverWaitFloor)) continue;
+                Map<String, Double> c = new LinkedHashMap<>(s.contributions());
+                c.put(NEVER_WAIT, 0.0);
+                Scored forced = new Scored(s.action(), s.score(), c);
+                scored.set(scored.indexOf(s), forced);
+                return new Decision(scored, forced);
+            }
+        }
+        return new Decision(scored, best);
     }
+
+    /** A research macro-action (marked with {@link #EV_RESEARCH}). */
+    static boolean isResearch(MacroAction a) { return a.evidence() != null && Boolean.TRUE.equals(a.evidence().get(EV_RESEARCH)); }
+
+    /** Taken by the never-wait rule. */
+    static boolean forced(Scored s) { return s.contributions().containsKey(NEVER_WAIT); }
 
     /** Run the action on the simulation and answer the decisions it opened; false when it did nothing or failed. */
     private static boolean apply(Simulator sim, MacroAction a) {

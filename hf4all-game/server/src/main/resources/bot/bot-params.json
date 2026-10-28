@@ -66,7 +66,8 @@
   "economy": {
     "_doc": "Aquas never spent on fuel or boosts; spare Hand cards (not wanted by any project) are sold on the Free Market when the Operation is free.",
     "reserveAquas": 1,
-    "sellSpareCards": true
+    "sellSpareCards": true,
+    "sellPrice": 3
   },
 
   "politics": {
@@ -90,11 +91,13 @@
   },
 
   "aquas": {
-    "_doc": "Money in the Bank: distance = aquas(max(0, target - aquas)); importance = priority below comfort Aquas, priority x aboveFactor above.",
+    "_doc": "Money in the Bank: distance = aquas(max(0, target - aquas - spareCardValue x spare Hand cards)); importance = priority below comfort Aquas, priority x aboveFactor above. A spare card (no goal values it) counts as spareCardValue Aquas (sold for 3, less the Turn of the sale), so a research to sell beats a Fundraise. reserveForResearch: the planner's never-wait rule needs this many Aquas.",
     "target": 30,
     "priority": 1.0,
     "comfort": 15,
-    "aboveFactor": 0.05
+    "aboveFactor": 0.05,
+    "spareCardValue": 1.5,
+    "reserveForResearch": 1
   },
 
   "dirtside": {
@@ -158,14 +161,16 @@
   },
 
   "planner": {
-    "_doc": "maxTurns: in-process route planner search depth in Turns (planner.search.max.turns is set to this when the JVM did not set it). The rest is the goal planner (BOT-KONCEPCJA-2, section 2): horizon in simulated Turns, plan memory, the continuation bonus (importance on the first Turn, 0 = off), the risk weight and the candidate lines logged per planned Turn.",
+    "_doc": "maxTurns: in-process route planner search depth in Turns (planner.search.max.turns is set to this when the JVM did not set it). The rest is the goal planner (BOT-KONCEPCJA-2, section 2): horizon in simulated Turns, plan memory, the continuation bonus (importance on the first Turn, 0 = off), the risk weight, the candidate lines logged per planned Turn, stuckTurns (a goal unchanged and idle this many Turns is stuck) and neverWait (when \"nothing\" wins with the Operation free and aquas.reserveForResearch Aquas, the best research scored above neverWaitFloor is taken instead).",
     "maxTurns": 6,
     "horizon": 10,
     "planMemory": true,
     "continuationBonus": 1.0,
     "riskWeight": 1.0,
     "logCandidates": 8,
-    "stuckTurns": 3
+    "stuckTurns": 3,
+    "neverWait": true,
+    "neverWaitFloor": -1.0
   },
 
   "goals": {

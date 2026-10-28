@@ -101,6 +101,8 @@ public final class BotParams {
     public static final class Economy {
         public int reserveAquas = 1;
         public boolean sellSpareCards = true;
+        /** Aquas a Hand card fetches on the Free Market (I3). */
+        public int sellPrice = 3;
     }
 
     public static final class Politics {
@@ -163,6 +165,13 @@ public final class BotParams {
         /** Above this many Aquas the importance is multiplied by {@code aboveFactor}. */
         public int comfort = 15;
         public double aboveFactor = 0.05;
+        /**
+         * Aquas a spare Hand card (no goal values it) counts as: its sale price less the Turn of the sale (a Fundraise forgone)
+         * with a margin, so that both the research that brings it and its sale beat a plain Fundraise.
+         */
+        public double spareCardValue = 1.5;
+        /** The planner's never-wait rule forces a research only with at least this many Aquas. */
+        public int reserveForResearch = 1;
     }
 
     /** A second Bernal anchored next to our Factories for their hydration (WNIOSKI 9). */
@@ -226,6 +235,10 @@ public final class BotParams {
         public double riskWeight = 1.0;
         /** Real Turns without a change of a goal's distance and without its action before it counts as stuck. */
         public int stuckTurns = 3;
+        /** "A player never waits while they can buy cards": when "nothing" wins with the Operation free, take the best research instead. */
+        public boolean neverWait = true;
+        /** The never-wait rule takes no research scored below this (one that hurts a goal this much is no idle move). */
+        public double neverWaitFloor = -1.0;
         /** Candidate lines per planned Turn in the decision log. */
         public int logCandidates = 8;
     }

@@ -284,7 +284,7 @@ public final class RocketGoal implements Goal {
                 if (g.decks.get(d) != null && !g.decks.get(d).isEmpty() && c.equals(g.decks.get(d).get(0)) && !p.hand.contains(c)) { deck = d; break; }
             }
             if (deck != null && Operations.bidBlock(g, me, deck) == null && g.decks.get(deck) != null && !g.decks.get(deck).isEmpty())
-                out.add(MacroAction.of("research " + GameData.get().cards.def(g.decks.get(deck).get(0)).front().name + " toward the target ship " + tg.text(), this, Cmd.of("ops.startAuction", deck)));
+                out.add(MacroAction.of("research " + GameData.get().cards.def(g.decks.get(deck).get(0)).front().name + " toward the target ship " + tg.text(), this, Cmd.of("ops.startAuction", deck).withEvidence(com.hf4all.game.bot.GoalPlanner.EV_RESEARCH, true)));
         }
         // Research the deck whose visible top card would improve the current ship most.
         record Offer(String deck, double drop) {}
@@ -299,7 +299,7 @@ public final class RocketGoal implements Goal {
         offers.sort(Comparator.comparingDouble(Offer::drop).reversed());
         for (Offer o : offers) {
             String name = GameData.get().cards.def(g.decks.get(o.deck()).get(0)).front().name;
-            out.add(MacroAction.of("research " + name + " for a better rocket", this, Cmd.of("ops.startAuction", o.deck())));
+            out.add(MacroAction.of("research " + name + " for a better rocket", this, Cmd.of("ops.startAuction", o.deck()).withEvidence(com.hf4all.game.bot.GoalPlanner.EV_RESEARCH, true)));
         }
         // Boost the kit's Hand cards to LEO.
         if (now.inHand()) {

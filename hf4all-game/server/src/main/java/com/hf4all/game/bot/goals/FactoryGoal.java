@@ -629,7 +629,7 @@ public final class FactoryGoal implements Goal {
                 if (opFree && d != null && g.decks.get(d) != null && !g.decks.get(d).isEmpty() && Operations.bidBlock(g, me, d) == null
                         && (!a.kit().cycle() || Contracts.patentHand(p) < 3)) {
                     String top = BernalKit.topName(g, d);
-                    out.add(MacroAction.of((a.kit().cycle() ? "cycle the " + d + " deck (research " : "research ") + top + (a.kit().cycle() ? " to sell)" : " for the factory kit"), this, Cmd.of("ops.startAuction", d)));
+                    out.add(MacroAction.of((a.kit().cycle() ? "cycle the " + d + " deck (research " : "research ") + top + (a.kit().cycle() ? " to sell)" : " for the factory kit"), this, Cmd.of("ops.startAuction", d).withEvidence(com.hf4all.game.bot.GoalPlanner.EV_RESEARCH, true)));
                 }
             }
             case 2 -> {

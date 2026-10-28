@@ -212,6 +212,13 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             if (memo.actions == null) memo.actions = turnActions();
             while (memo.next < memo.actions.size()) {
                 MacroAction a = memo.actions.get(memo.next++);
+                // A decision of the rivals (an auction we lost) can change what the plan assumed: check before every action.
+                String why = memo.next > 1 ? a.invalid(channel.state(), pi) : null;
+                if (why != null) {
+                    log.note(channel.state(), pi, "plan invalidated: " + a.label() + ": " + why);
+                    plan = null;
+                    break;
+                }
                 if (!a.run(ops)) {
                     log.note(channel.state(), pi, "plan invalidated: " + a.label() + " failed (" + ops.lastRefusal() + ")");
                     plan = null;

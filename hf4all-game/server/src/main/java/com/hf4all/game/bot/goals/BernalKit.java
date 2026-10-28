@@ -32,10 +32,17 @@ public final class BernalKit {
 
     /** The cheapest set of Hand cards (the Bernal, a generator, radiators / a reactor as needed) whose boosted stack flies, or null. */
     public static Bundle bestBundle(GameState g, int pi) {
+        List<Bundle> all = bundles(g, pi);
+        return all.isEmpty() ? null : all.get(0);
+    }
+
+    /** Every set of Hand cards whose boosted stack flies (net thrust >= 1 empty), the cheapest first (then the fastest). */
+    public static List<Bundle> bundles(GameState g, int pi) {
         Player p = g.players.get(pi);
+        List<Bundle> out = new ArrayList<>();
         CardDb db = GameData.get().cards;
         int bi = handIndex(p, "bernal");
-        if (bi < 0) return null;
+        if (bi < 0) return out;
         List<Integer> gens = new ArrayList<>(), rads = new ArrayList<>(), reactors = new ArrayList<>();
         for (int i = 0; i < p.hand.size(); i++) {
             String deck = Contracts.isContract(p.hand.get(i)) ? "contract" : db.deckOf(p.hand.get(i));
@@ -43,9 +50,8 @@ public final class BernalKit {
             if ("radiator".equals(deck)) rads.add(i);
             if ("reactor".equals(deck)) reactors.add(i);
         }
-        if (BernalStack.freeFigures(p).isEmpty()) return null;
+        if (BernalStack.freeFigures(p).isEmpty()) return out;
         String fig = BernalStack.freeFigures(p).get(0);
-        Bundle best = null;
         List<List<Integer>> tries = new ArrayList<>();
         List<Integer> someRads = rads.size() > 4 ? rads.subList(0, 4) : rads;
         for (int gi : gens) {
@@ -62,9 +68,10 @@ public final class BernalKit {
         }
         for (List<Integer> idxs : tries) {
             Bundle b = tryBundle(g, pi, idxs, fig);
-            if (b != null && (best == null || b.cost < best.cost || (b.cost == best.cost && b.net > best.net))) best = b;
+            if (b != null) out.add(b);
         }
-        return best;
+        out.sort(java.util.Comparator.comparingInt(Bundle::cost).thenComparing(java.util.Comparator.comparingInt(Bundle::net).reversed()));
+        return out;
     }
 
     /** {@link #bestBundle} memoised by what it depends on (the Hand and the free figures). */

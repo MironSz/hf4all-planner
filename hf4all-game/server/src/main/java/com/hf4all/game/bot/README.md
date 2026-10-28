@@ -84,17 +84,33 @@ each goal's status line, the plan (candidates with every goal's contribution), t
 | `EndgameGoal` | endgame | VP now in the last years | VP of open conversions: Colonies, delegates from free cubes, the Rocket figure | `endgame.priority` rising | claims-glory, glitch-repair |
 | `DirtsideBernalGoal` | dirtside-bernal | a second Bernal next to our Factories | research + build at the Home Bernal + flight + anchoring | `dirtside.priority` × hydration / 10 × fade | glitch-repair |
 | `FuturesGoal` | futures | Futures' printed VP | `turns(1)` while a Future is ready (FINAO attempt) | `futures.priority` × VP × rising factor | - |
-| `AquasGoal` | aquas | money in the Bank | `aquas(max(0, target − aquas))` | `aquas.priority`, × `aboveFactor` above `comfort` | - |
+| `AquasGoal` | aquas | money in the Bank | `aquas(max(0, target − aquas − spareCardValue × spare cards))`; proposes the research to sell | `aquas.priority`, × `aboveFactor` above `comfort` | - |
 
 Free actions taken at the start of every Turn (real and simulated, `FreeActions`): contract steps, Glitch repairs with a
 Human present. Every goal adds `Glitches.penalty` for a glitched stack it relies on and boosts `glitch-repair`.
+
+**Write-off instead of "unreachable".** A goal that sees no route for one of its stacks prices giving the stack up
+(`goals.WriteOff`): `turns(2) + aquas(the cards' boost cost + fuel and FTs lost) + the Crew aboard` (`turns(1) +
+writeOff.felony` when a Felony is possible, else `writeOff.strandedCrew`), plus its own stages rebuilt from the Hand. The
+write-off is a real macro-action too: voluntary decommissions to the Hand (the Bernal card last), then the Crew's Suicide
+when a Felony is possible. `Currency.UNREACHABLE` is left for what is impossible in principle (no cube for a Factory).
+
+**Stuck detection** (`GoalBot.stuckCheck`). A goal whose distance stays unchanged with none of its actions run for
+`planner.stuckTurns` real Turns is stuck: it re-targets once (`Goal.retarget`: another Site, orbit or ship); still stuck,
+or with no other target, its write-off actions score `writeOff.stuckBonus` more. The log says "stuck: <goal> since Y…".
+
+**Never wait while you can buy cards.** A spare Hand card (no goal values it) counts as `aquas.spareCardValue` Aquas in
+the Aquas goal and in the Home Bernal's boost money, so a research to sell (`AquasGoal.researchToSell`: the top card and its
+bonus supports, sold on later Turns, a sale being an Operation too) beats a Fundraise. When "nothing" still wins with the
+Operation free and `aquas.reserveForResearch` Aquas, `GoalPlanner` takes the best research candidate scored above
+`planner.neverWaitFloor` (`planner.neverWait`; the plan line shows "no better move: research instead of waiting").
 
 ### Parameters
 
 `bot-params.json`, one section per goal or concern: `weights`, `bernal`, `contract`, `research`, `hazard`, `hand`,
 `landing`, `economy`, `politics`, `endgame`, `factory`, `terawatt`, `planner` (route planner depth and the goal planner:
-`horizon`, `planMemory`, `continuationBonus`, `riskWeight`, `logCandidates`), `goals` (`maxProposals`), `rocket`,
-`claimsGlory`, `competition`, `crewHome`, `flare`, `glitchRepair`, `glitch`, `aquas`, `dirtside`, `futures`. Every key is
+`horizon`, `planMemory`, `continuationBonus`, `riskWeight`, `stuckTurns`, `neverWait`, `logCandidates`), `goals` (`maxProposals`), `rocket`,
+`claimsGlory`, `competition`, `crewHome`, `flare`, `glitchRepair`, `glitch`, `writeOff`, `aquas`, `dirtside`, `futures`. Every key is
 tunable except those listed in `notTunable` (configuration, not strategy): `goals.maxProposals`, `planner.horizon`,
 `planner.logCandidates`, `planner.planMemory`, `claimsGlory.candidates`, `factory.candidates`; `BotParams.isTunable(key)`.
 

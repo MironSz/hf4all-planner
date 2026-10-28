@@ -246,7 +246,7 @@ public final class DirtsideBernalGoal implements Goal {
         if (bi >= 0 && p.aquas >= BernalStack.BUILD_COST && !BernalStack.freeFigures(p).isEmpty())
             out.add(MacroAction.of("construct the second Bernal at the Home Bernal", this, Cmd.of("actions.buildBernal", bi, BernalStack.freeFigures(p).get(0))));
         if (bi < 0 && opFree && g.decks.get("bernal") != null && !g.decks.get("bernal").isEmpty() && Operations.bidBlock(g, me, "bernal") == null)
-            out.add(MacroAction.of("research a second Bernal", this, Cmd.of("ops.startAuction", "bernal")));
+            out.add(MacroAction.of("research a second Bernal", this, Cmd.of("ops.startAuction", "bernal").withEvidence(com.hf4all.game.bot.GoalPlanner.EV_RESEARCH, true)));
         return out;
     }
 

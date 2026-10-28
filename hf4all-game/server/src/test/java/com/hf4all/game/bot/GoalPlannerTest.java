@@ -20,7 +20,7 @@ class GoalPlannerTest {
     static void data() { TestSupport.data(); }
 
     @Test
-    void anAquasGoalPlansTenTurnsOfFundraising() {
+    void anAquasGoalPlansTenTurnsOfIncome() {
         GameState g = FeaturesTest.game();
         int me = g.current;
         BotParams params = BotParams.defaults();
@@ -31,12 +31,14 @@ class GoalPlannerTest {
         GoalPlanner.Plan plan = planner.plan(g, me, List.of(goal), null);
         assertNull(plan.stopped(), "the plan ran its horizon");
         assertEquals(10, plan.turns().size());
-        assertTrue(plan.turns().get(0).macroActions().stream().anyMatch(a -> a.label().equals("fundraise")), "the first Turn fundraises: " + plan.turns().get(0).macroActions());
+        assertTrue(plan.turns().get(0).macroActions().stream().anyMatch(a -> a.label().equals("fundraise") || a.label().contains(" to sell")),
+                "the first Turn takes an income (a Fundraise or a research to sell): " + plan.turns().get(0).macroActions());
         assertTrue(plan.finalDistances().get(goal.id()) < plan.initialDistances().get(goal.id()), "closer to 30 Aquas: " + plan.initialDistances() + " -> " + plan.finalDistances());
         assertEquals(before, Json.write(g), "the real game is untouched");
         String text = log.text();
         assertTrue(text.contains("plan: 10 Turns"), text);
-        assertTrue(text.contains("* 1 fundraise"), "the chosen candidate is marked: " + text);
+        assertTrue(text.contains("* 1 "), "the chosen candidate is marked: " + text);
+        assertTrue(text.contains("fundraise"), "the Fundraise is a candidate: " + text);
         assertTrue(text.contains(goal.id() + " +"), "the goal's contribution is on the candidate line: " + text);
         assertTrue(text.contains("nothing"), "the candidate nothing is logged");
         assertFalse(text.contains("REFUSED"));
