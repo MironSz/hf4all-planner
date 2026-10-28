@@ -62,8 +62,16 @@ public final class Simulator implements GameOps {
         this.params = params;
         this.invariants = new Invariants(params);
         this.startYear = g.year;
-        for (List<String> deck : g.decks.values()) if (deck != null && !deck.isEmpty()) knownTops.add(deck.get(0));
-        if (g.contracts != null) for (List<String> deck : g.contracts.decks.values()) if (deck != null && !deck.isEmpty()) knownTops.add(deck.get(0));
+        knownTops.addAll(visibleTops(g));
+        g.sim.visible.addAll(knownTops);
+    }
+
+    /** The top card of every patent deck and contract deck: the cards a player can see. */
+    public static Set<String> visibleTops(GameState g) {
+        Set<String> out = new java.util.TreeSet<>();
+        for (List<String> deck : g.decks.values()) if (deck != null && !deck.isEmpty()) out.add(deck.get(0));
+        if (g.contracts != null) for (List<String> deck : g.contracts.decks.values()) if (deck != null && !deck.isEmpty()) out.add(deck.get(0));
+        return out;
     }
 
     /** A copy of the game with the simulation hooks on (no Event Rolls, best-outcome dice with the risk record); the real state is untouched. */

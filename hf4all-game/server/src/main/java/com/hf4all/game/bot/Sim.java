@@ -11,14 +11,14 @@ import com.hf4all.game.util.Json;
  * not the current one, and to dry-run a command for its legality. Never for a command that rolls dice (a hazard, a belt,
  * a prospect, an anchoring with an Epic Hazard): the bot must not learn the RNG's answer before the real command.
  */
-final class Sim {
+public final class Sim {
 
     private Sim() {}
 
-    static GameState copy(GameState g) { return Json.read(Json.write(g), GameState.class); }
+    public static GameState copy(GameState g) { return Json.read(Json.write(g), GameState.class); }
 
     /** A copy in which {@code pi} is the current player with a fresh Turn, no move and no decision: the views then read for them. */
-    static GameState asCurrent(GameState g, int pi) {
+    public static GameState asCurrent(GameState g, int pi) {
         GameState c = copy(g);
         c.current = pi;
         c.turn = Turn.fresh();
@@ -28,7 +28,7 @@ final class Sim {
     }
 
     /** Why the engine refuses the command on a copy of the game, or null when it accepts it. */
-    static String refusal(GameState g, Cmd c) {
+    public static String refusal(GameState g, Cmd c) {
         GameState cp = copy(g);
         try {
             Rpc.call(cp, c.cmd(), c.args());

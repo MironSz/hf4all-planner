@@ -1,0 +1,17 @@
+package com.hf4all.game.bot.goals;
+
+import com.hf4all.game.bot.BotParams;
+import com.hf4all.game.bot.Goal;
+
+import java.util.List;
+
+/** The goal sets of the {@code GoalBot} (BOT-KONCEPCJA-2, section 1); more goals join as they are implemented. */
+public final class Goals {
+
+    private Goals() {}
+
+    /** The standard set: the Home Bernal and hand hygiene. */
+    public static List<Goal> standard(BotParams params) {
+        return List.of(new HomeBernalGoal(params), new HandHygieneGoal(params));
+    }
+}

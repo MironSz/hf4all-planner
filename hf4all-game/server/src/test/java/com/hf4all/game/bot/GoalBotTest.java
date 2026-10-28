@@ -39,4 +39,40 @@ class GoalBotTest {
         assertTrue(text.contains("plan memory"), "a stored plan is reused");
         assertTrue(g.year >= 84, "7 cycles were played: year " + g.year);
     }
+
+    /** The year each seat anchored its Home Bernal, read from the accepted ops.anchor commands of the log ("Y12 t3 P1 P1 > ops.anchor"). */
+    static java.util.Map<Integer, Integer> anchoringYears(DecisionLog log) {
+        java.util.Map<Integer, Integer> out = new java.util.TreeMap<>();
+        java.util.regex.Pattern pat = java.util.regex.Pattern.compile("^\\s+Y(\\d+) t\\d+ P\\d+ P(\\d+) > ops\\.anchor ");
+        List<String> lines = log.lines();
+        for (int i = 0; i < lines.size(); i++) {
+            java.util.regex.Matcher m = pat.matcher(lines.get(i));
+            if (!m.find() || lines.get(i).contains("REFUSED")) continue;
+            out.putIfAbsent(Integer.parseInt(m.group(2)), Integer.parseInt(m.group(1)));
+        }
+        return out;
+    }
+
+    @Test
+    void standardGoalsAnchorHomeBernals() {
+        DecisionLog log = new DecisionLog();
+        BotGame.Result r;
+        try {
+            r = BotGame.play(BotGame.Config.standard(7), List.of(BotParams.defaults()), log, 200_000, (seat, params, routes, l) -> {
+                List<Goal> goals = new java.util.ArrayList<>(com.hf4all.game.bot.goals.Goals.standard(params));
+                goals.add(new AquasGoal(30, params));
+                return new GoalBot(seat, params, routes, l, goals);
+            });
+        } finally {
+            log.writeTo(Path.of("target", "goal-bot-standard-7.log"));
+        }
+        GameState g = r.state();
+        assertNotNull(g.gameOver, "the game ended");
+        assertEquals(0, log.refusals(), "no command was refused by the engine (see target/goal-bot-standard-7.log)");
+        assertEquals(0, log.hardViolations(), "no hard invariant was hit");
+        java.util.Map<Integer, Integer> years = anchoringYears(log);
+        System.out.println("Home Bernals anchored (seat -> year): " + years);
+        long early = years.values().stream().filter(y -> y <= 30).count();
+        assertTrue(early >= 2, "at least two Home Bernals anchored by year 30: " + years);
+    }
 }

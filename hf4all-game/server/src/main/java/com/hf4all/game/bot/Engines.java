@@ -17,15 +17,15 @@ import java.util.List;
  * the triangle with the weight class of the fuel on board and the zone's solar modifier; the planner adds both itself,
  * so they are taken out again (as {@code PlannerCrossCheck} does) and the supports' wrench modifiers stay folded in.
  */
-final class Engines {
+public final class Engines {
 
     private Engines() {}
 
     /** One usable thrust triangle: the card's index now, its uid (stable while the card stays), the planner spec and the game's net thrust here. */
-    record Handle(int idx, Integer uid, String name, EngineSpec spec, int net, double fuelCons, boolean canAfterburn, int abSteps) {}
+    public record Handle(int idx, Integer uid, String name, EngineSpec spec, int net, double fuelCons, boolean canAfterburn, int abSteps) {}
 
     /** The usable engines of the current player's stack {@code key} ({@code g} must have that player current, see {@link Sim#asCurrent}). */
-    static List<Handle> of(GameState g, String key) {
+    public static List<Handle> of(GameState g, String key) {
         List<Handle> out = new ArrayList<>();
         Player p = g.players.get(g.current);
         Stack s = p.stacks.get(key);
@@ -60,7 +60,7 @@ final class Engines {
     }
 
     /** The index of the card with {@code uid} in the stack now, or -1. */
-    static int indexOf(Stack s, Integer uid) {
+    public static int indexOf(Stack s, Integer uid) {
         if (s == null || uid == null) return -1;
         for (int i = 0; i < s.cards.size(); i++) if (uid.equals(s.cards.get(i).uid)) return i;
         return -1;

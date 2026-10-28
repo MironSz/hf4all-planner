@@ -21,10 +21,15 @@ public final class SimHooks {
     public boolean skipEventRolls;
     /** The source of the dice (null: the RNG as usual). */
     public DiceOverride dice;
+    /** The cards the player could see when the simulation started (the top card of every deck): a goal may judge only these by their face. */
+    public java.util.Set<String> visible = new java.util.HashSet<>();
     /** The rolls of the simulation with their risk, in order. */
     public final List<RiskEntry> risks = new ArrayList<>();
 
     /** The probability that every recorded roll succeeds: the product of {@code 1 - pFail}. */
+    /** May the player judge this card by its face: always in the real game, in a simulation only a card visible at its start. */
+    public static boolean visible(GameState g, String cardId) { return g.sim == null || g.sim.visible.contains(cardId); }
+
     public double pSuccessAll() {
         double p = 1;
         for (RiskEntry r : risks) p *= 1 - r.pFail();

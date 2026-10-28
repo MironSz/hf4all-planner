@@ -9,23 +9,34 @@ import com.hf4all.game.model.Stack;
 import java.util.Map;
 
 /**
- * Flies one leg of a {@link RoutePlan} in the game: jettison and afterburn as planned, then every Space of the leg with
+ * Flies one leg of a {@link RoutePlan} in the game or a simulation ({@link GameOps}): jettison and afterburn as planned, then every Space of the leg with
  * FINAO on each Hazard, and the end of the move. Each step is checked against the engine's move options before it is
  * sent; a step the game refuses ends the leg where the craft is (the project re-plans from there next Turn).
  */
-final class Flight {
+public final class Flight {
 
     private Flight() {}
 
-    enum Outcome { FLOWN, STOPPED_EARLY, NOT_STARTED, LOST }
+    public enum Outcome { FLOWN, STOPPED_EARLY, NOT_STARTED, LOST }
+
+    /** The stage-1 entry: the project context as a {@link GameOps}. */
+    static Outcome fly(Bot.Ctx ctx, String key, RoutePlan.Leg leg, Integer engineUid) {
+        GameOps ops = new GameOps() {
+            @Override public GameState state() { return ctx.g(); }
+            @Override public int me() { return ctx.pi; }
+            @Override public boolean exec(Cmd c) { return ctx.exec(c); }
+            @Override public String lastRefusal() { return null; }
+        };
+        return fly(ops, ctx.log, key, leg, engineUid);
+    }
 
     /**
-     * Fly {@code leg} with the stack {@code key} of the current player using the engine card {@code engineUid}.
-     * Returns where it ended; {@link Outcome#LOST} when the stack is gone.
+     * Fly {@code leg} with the stack {@code key} of the seat {@code ops.me()} using the engine card {@code engineUid}, on the
+     * real game or a simulation alike. Returns where it ended; {@link Outcome#LOST} when the stack is gone. {@code log} may be null.
      */
-    static Outcome fly(Bot.Ctx ctx, String key, RoutePlan.Leg leg, Integer engineUid) {
-        GameState g = ctx.g();
-        Player p = g.players.get(ctx.pi);
+    public static Outcome fly(GameOps ctx, DecisionLog log, String key, RoutePlan.Leg leg, Integer engineUid) {
+        GameState g = ctx.state();
+        Player p = g.players.get(ctx.me());
         Stack s = p.stacks.get(key);
         if (s == null || !leg.from().equals(s.node)) return Outcome.NOT_STARTED;
         int idx = Engines.indexOf(s, engineUid);
@@ -40,12 +51,12 @@ final class Flight {
         if (!ctx.exec(start.labeled("leg " + leg.turn() + " " + String.join(" ", leg.steps())))) return Outcome.NOT_STARTED;
         boolean all = true;
         for (String to : leg.steps()) {
-            g = ctx.g();
+            g = ctx.state();
             if (g.move == null) { all = false; break; } // landed, or the craft is gone
             Movement.MoveOption opt = null;
             for (Movement.MoveOption o : Movement.options(g)) if (o.to.equals(to)) { opt = o; break; }
             if (opt == null || !opt.legal) {
-                ctx.log.note(g, ctx.pi, "step to " + to + " is not legal now" + (opt != null ? ": " + opt.reason : "") + " - the leg ends here");
+                if (log != null) log.note(g, ctx.me(), "step to " + to + " is not legal now" + (opt != null ? ": " + opt.reason : "") + " - the leg ends here");
                 all = false;
                 break;
             }
@@ -53,8 +64,8 @@ final class Flight {
             Cmd step = Cmd.of("movement.step", to, finao ? Map.of("finao", true) : Map.of());
             if (!ctx.exec(step)) { all = false; break; }
         }
-        g = ctx.g();
-        p = g.players.get(ctx.pi);
+        g = ctx.state();
+        p = g.players.get(ctx.me());
         if (p.stacks.get(key) == null) return Outcome.LOST;
         if (g.move != null) {
             if (g.move.path.size() == 1) ctx.exec(Cmd.of("movement.cancel").labeled("nothing flown"));
@@ -65,11 +76,11 @@ final class Flight {
                     boolean finao = o.hazard != null || Boolean.TRUE.equals(o.hazardRoll);
                     if (ctx.exec(Cmd.of("movement.step", o.to, finao ? Map.of("finao", true) : Map.of()).labeled("leave the lander burn"))) break;
                 }
-                if (ctx.g().move != null && Movement.canEnd(ctx.g()).ok) ctx.exec(Cmd.of("movement.end"));
+                if (ctx.state().move != null && Movement.canEnd(ctx.state()).ok) ctx.exec(Cmd.of("movement.end"));
             }
         }
-        g = ctx.g();
-        p = g.players.get(ctx.pi);
+        g = ctx.state();
+        p = g.players.get(ctx.me());
         if (p.stacks.get(key) == null) return Outcome.LOST;
         return all && leg.to().equals(p.stacks.get(key).node) ? Outcome.FLOWN : Outcome.STOPPED_EARLY;
     }

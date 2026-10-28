@@ -48,6 +48,8 @@ public final class BotParams {
         public int maxResearchTries = 4;
         public int minNetThrust = 1;
         public int abandonAfterYear = 40;
+        /** The Home Bernal goal's time factor at {@code abandonAfterYear} (1.0 up to {@code maxYear}, linear in between). */
+        public double importanceAtAbandon = 0.3;
         public int maxFuelTanks = 4;
     }
 
@@ -65,6 +67,8 @@ public final class BotParams {
     }
 
     public static final class Research {
+        /** Aquas a research of our own is assumed to cost when a goal prices a missing card (we open our auctions at 0). */
+        public int assumedCost = 0;
         public int maxBidOwn = 2;
         public int maxBidRival = 1;
     }
@@ -74,6 +78,8 @@ public final class BotParams {
     }
 
     public static final class Hand {
+        /** Importance of the hand hygiene goal. */
+        public double priority = 1.0;
         public int maxCardsYellowEven = 1;
     }
 

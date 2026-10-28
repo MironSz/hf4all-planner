@@ -50,8 +50,9 @@ public final class GoalPlanner {
     }
 
     /** A plan: the Turns, the goals' distances at the start and at the end, the risks taken and the time it took. */
+    /** {@code visibleTops}: the deck tops the plan was made with (a plan made before new cards showed is stale). */
     public record Plan(List<TurnPlan> turns, Map<String, Double> initialDistances, Map<String, Double> finalDistances,
-                       List<SimHooks.RiskEntry> risks, long millis, String stopped) {}
+                       List<SimHooks.RiskEntry> risks, long millis, String stopped, java.util.Set<String> visibleTops) {}
 
     private final BotParams params;
     private final Currency currency;
@@ -68,6 +69,13 @@ public final class GoalPlanner {
 
     public GoalContext context() { return ctx; }
 
+    /** A fresh memo, the goals known to the context and every goal bound to it. */
+    public void begin(List<Goal> goals) {
+        ctx.memo().clear();
+        ctx.setGoals(goals);
+        for (Goal g : goals) g.begin(ctx);
+    }
+
     /** Who answers our own decisions inside the simulation (the bot's decision tables); null = the Simulator's default. */
     public void setDecider(BiFunction<GameState, Pendings.View, Cmd> decider) { this.decider = decider; }
 
@@ -76,6 +84,7 @@ public final class GoalPlanner {
     /** Plan {@code params.planner.horizon} Turns for seat {@code me} from the real position (never changed). */
     public Plan plan(GameState real, int me, List<Goal> goals, Goal lastGoal) {
         long t0 = System.currentTimeMillis();
+        begin(goals);
         Simulator sim = new Simulator(real, me, params);
         if (decider != null) sim.setDecider(pv -> decider.apply(sim.state(), pv));
         Map<String, Double> initial = distances(sim.state(), me, goals);
@@ -103,7 +112,7 @@ public final class GoalPlanner {
             }
             if (sim.state().gameOver != null) stopped = "game over";
         }
-        Plan plan = new Plan(turns, initial, distances(sim.state(), me, goals), new ArrayList<>(sim.risks()), System.currentTimeMillis() - t0, stopped);
+        Plan plan = new Plan(turns, initial, distances(sim.state(), me, goals), new ArrayList<>(sim.risks()), System.currentTimeMillis() - t0, stopped, Simulator.visibleTops(real));
         if (log != null) log.plan(real, me, plan, params.planner.logCandidates);
         return plan;
     }

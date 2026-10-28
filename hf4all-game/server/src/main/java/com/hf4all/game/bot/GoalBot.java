@@ -17,7 +17,7 @@ import java.util.List;
 /**
  * The goal-driven player (BOT-KONCEPCJA-2): every Turn it executes the first Turn of a plan from the {@link GoalPlanner}.
  * With {@code params.planner.planMemory} a stored plan is kept while its next Turn still validates (each action checked
- * and dry-run in order on a simulation copy); any failure re-plans. Decisions outside the Turn go through the stage-1
+ * and dry-run in order on a simulation copy) and no new card showed on top of a deck; any failure re-plans. Decisions outside the Turn go through the stage-1
  * {@link OutOfTurn} tables, advised by the goals. Like {@link Bot}, {@link #act} does one unit of work and keeps a memo of
  * the Turn in progress, so a decision opened mid-Turn (an auction) resumes the Turn where it stopped.
  */
@@ -87,6 +87,11 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
     private Goal lastGoal;
     private int plans;
 
+    /** A bot with the standard goals ({@link com.hf4all.game.bot.goals.Goals#standard}). */
+    public GoalBot(int pi, BotParams params, RoutePlanner routes, DecisionLog log) {
+        this(pi, params, routes, log, com.hf4all.game.bot.goals.Goals.standard(params));
+    }
+
     public GoalBot(int pi, BotParams params, RoutePlanner routes, DecisionLog log, List<Goal> goals) {
         this.pi = pi;
         this.params = params;
@@ -151,6 +156,12 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             memo = new TurnMemo(key);
             evaluator.reset();
             log.turn(g, pi, Features.of(g, pi).summary());
+            planner.begin(goals);
+            for (Goal goal : goals) {
+                if (!goal.active(g, pi)) continue;
+                String st = goal.status(g, pi);
+                if (st != null) log.note(g, pi, goal.id() + ": " + st);
+            }
         }
         if (memo.stage == 0) { // contract steps first: they free the timepiece
             fulfilContract();
@@ -189,7 +200,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
     private List<MacroAction> turnActions() {
         GameState g = channel.state();
         if (plan != null && planTurn < plan.turns().size() && params.planner.planMemory) {
-            String why = invalid(plan.turns().get(planTurn));
+            String why = Simulator.visibleTops(g).equals(plan.visibleTops()) ? invalid(plan.turns().get(planTurn)) : "new cards are visible on the decks (planned without them)";
             if (why == null) {
                 log.note(g, pi, "plan memory: Turn " + (planTurn + 1) + " of the stored plan is still valid");
                 return take();

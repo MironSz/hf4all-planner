@@ -22,6 +22,7 @@
     "maxResearchTries": 4,
     "minNetThrust": 1,
     "abandonAfterYear": 40,
+    "importanceAtAbandon": 0.3,
     "maxFuelTanks": 4
   },
 
@@ -40,7 +41,8 @@
   },
 
   "research": {
-    "_doc": "Aquas the bot bids in research auctions for a card its project wants: its own auctions and a rival's.",
+    "_doc": "Aquas the bot bids in research auctions for a card its project wants: its own auctions and a rival's; assumedCost = what a goal assumes its own research costs.",
+    "assumedCost": 0,
     "maxBidOwn": 2,
     "maxBidRival": 1
   },
@@ -52,7 +54,8 @@
 
   "hand": {
     "_doc": "WNIOSKI 12: before an even yellow year (Budget Cuts possible) keep at most this many patent cards in the Hand.",
-    "maxCardsYellowEven": 1
+    "maxCardsYellowEven": 1,
+    "priority": 1.0
   },
 
   "landing": {

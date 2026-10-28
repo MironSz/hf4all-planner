@@ -15,6 +15,9 @@ public interface Goal {
 
     String id();
 
+    /** Called by the planner before every plan (and by the bot before it uses the goal outside a plan): the context with the memo. */
+    default void begin(GoalContext ctx) {}
+
     /** Worth considering at all in this position (a goal already achieved for good, or impossible, is not). */
     boolean active(GameState g, int me);
 
@@ -35,6 +38,9 @@ public interface Goal {
 
     /** Importance this goal adds to other goals, by id: a dependency that carries a concrete need. */
     default Map<String, Double> boosts(GameState g, int me) { return Map.of(); }
+
+    /** A short reading of where the goal stands, for the decision log at the start of a Turn (null = nothing to say). */
+    default String status(GameState g, int me) { return null; }
 
     /** How much the goal values keeping this card (0 = not needed; the bot then may sell it, and does not bid for it). */
     default double cardValue(GameState g, int me, String cardId) { return 0; }
