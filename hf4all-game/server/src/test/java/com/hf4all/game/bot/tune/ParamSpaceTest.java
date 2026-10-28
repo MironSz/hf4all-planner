@@ -37,7 +37,7 @@ class ParamSpaceTest {
         TreeSet<String> tunable = new TreeSet<>();
         for (String k : numericKeys(d)) if (d.isTunable(k)) tunable.add(k);
         assertEquals(tunable, new TreeSet<>(space.keys()), "the _tune section covers exactly the tunable numeric keys");
-        assertEquals(90, space.keys().size());
+        assertEquals(91, space.keys().size());
         for (String k : space.keys()) {
             ParamSpace.Range r = space.range(k);
             double v = space.get(d, k);

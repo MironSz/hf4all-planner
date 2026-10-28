@@ -150,6 +150,60 @@ our research auctions at 0, and keeps a route cache by season in `GoalContext`.
 - The safest-route proposal outside the Home Bernal goal (the other flights take the fastest safe route).
 - Budget Cuts and other events inside the simulation (hand hygiene prices them instead).
 
+## Tuning harness (`bot.tune`)
+
+Plan: `playtests/BOT-TUNING.md`. Everything runs from `hf4all-game/server` after `mvn -q -B -o compile`, with the class path
+`target/classes;target/gson.jar` (copy `gson-2.11.0.jar` from `~/.m2` to `target/gson.jar`) and `-Dgame.root=<repo>/hf4all-game`.
+
+| Class | Role |
+|---|---|
+| `TuneGame` | one game: the candidate's `GoalBot` on one seat, the opponents on the others, a wall-clock limit -> `GameMetrics`; `main(seedsCsv, candidate.json, seat, opponent.json..., out.json)` plays in its own JVM |
+| `GameMetrics` | per game: setup, commit, pool and parameter hashes, per-seat VP and metrics, costs, `truncated` / `error` |
+| `ParamSpace` | the `_tune` section of `bot-params.json`: ranges, `get` / `with` (through the JSON tree), `clamp`, `encode` / `decode` to the unit cube, `hash` |
+| `Evaluator` | `J` over (seed x seat), racing, `results.csv` append and cache; the games through a `GameRunner` |
+| `ProcessGameRunner` | the `GameRunner` of the real runs: one JVM per game, `tune.parallel` at a time |
+| `Tune` | the command line |
+
+**Commands** (`java ... com.hf4all.game.bot.tune.Tune <command>`):
+
+- `determinism <seed>`: the same game twice in one process; the two decision logs are compared with every `<n> ms` replaced
+  (the plan timings) and the first differing entry is printed; both logs go to `tuning/determinism-<seed>-{a,b}.log`.
+  `TuneTest.theSameGameTwiceGivesTheSameLog` does the same on a 2-cycle game.
+- `baseline <seedsCsv>`: `BotParams.defaults()` as the candidate against a pool of the defaults, every seat of every seed,
+  through the process pool; prints the per-game table, `J`, its SE and games per hour.
+
+**System properties**: `tune.dir` (default `tuning`, git-ignored: `results.csv`, the work directory `games/` with the parameter
+files and each game's console output), `tune.parallel` (default 3/4 of the logical cores), `tune.timeLimit` (600 s: the time
+penalty starts), `tune.hardLimit` (default twice the time limit: the game is stopped and marked `truncated`), `tune.cycles`
+(7; a shorter game is played without Futures, which always last 7 cycles), `tune.childJvmArgs` (e.g. `-Xmx2g`: a game's JVM
+takes about 1.6 GB, 12 of them nearly filled the 32 GB laptop), `tune.commit`.
+
+**Objective** (BOT-TUNING section 1), per game, averaged into `J` with SE = sd / sqrt(n):
+`VP(candidate) - mean VP(opponents) + 0.2 x VP(candidate) - 100 x (the candidate's engine refusals + hard invariant hits +
+1 for a truncated or failed game) - 1.0 x minutes over tune.timeLimit`. Racing: batches of 4 seeds x all seats; after each
+batch a candidate with `J < bestJ - 2 sqrt(2) SE(J)` is dropped.
+
+**Metrics** come from counters, not from the log text: `DecisionLog` counts per seat the refusals, hard / soft invariant hits,
+the real Turns `GoalBot` decided and the **frozen Turns** among them (the chosen actions were only the plain Fundraise of
+`AquasGoal.FUNDRAISE`, or nothing; a Fundraise that elects a delegate is not frozen), and the year the seat's first Home
+Bernal stood (recorded by `BotGame` after every act, with the year before the act). VP, Claims, Factories and Colonies come
+from `gameOver.scores` (the live `Events.score` of a truncated game), parades = glory chits brought home, Aquas from the
+final state, route searches and their milliseconds from each seat's `InProcessRoutePlanner`.
+
+**`results.csv`**: one row per game, the header once; lists hold one value per seat joined by `;`. Columns: `commit`
+(`git rev-parse HEAD`, plus `+<sha1>` of the uncommitted diff and untracked sources when the tree is dirty), `poolHash`,
+`candidateHash`, `seed`, `seat`, `cycles`, `modules`, `futures`, `score` (the game's objective), `candidateVp`,
+`opponentsMeanVp`, `truncated`, `error`, `millis`, `commands`, `vp`, `paramsHash`, `homeBernalYear` (-1 = never),
+`frozenTurns`, `turns`, `aquas`, `factories`, `colonies`, `parades`, `claims`, `refusals`, `hardViolations`, `softViolations`,
+`routeSearches`, `routeMillis`. The cache key is (candidate hash, seed, seat, pool hash, commit, cycles): a game in the file is
+never replayed, results of another commit are never mixed in.
+
+**`_tune`** (in `bot-params.json`, ignored by `BotParams` like every `_` key): `"section.key": {"min", "max", "scale"}` for every
+tunable numeric key (`ParamSpaceTest` checks the coverage, that the defaults lie inside and that exactly the `int` fields
+have the `int` scale). `log` for weights, priorities and values (relative steps, min > 0), `lin` for probabilities, factors
+and values that may be 0 or negative, `int` for counts and years. The parameter hash covers every value `isTunable` allows,
+numeric or not, in a canonical form, and ignores `_doc`, `_tune` and the `notTunable` keys.
+
 ## Stage 2 and later
 
 Factory expeditions with the route cache, the harness with seeds and the golden-decision tests, elevators, second
