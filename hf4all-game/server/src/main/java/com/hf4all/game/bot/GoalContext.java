@@ -20,6 +20,13 @@ public final class GoalContext {
     private final ContractEvaluator evaluator;
     private final DecisionLog log;
     private final Map<Object, Object> memo = new HashMap<>();
+    /** Route searches by query, kept across plans (a route depends only on the query): the least recently used go first. */
+    private final Map<RoutePlanner.Query, Routes> routeCache = new java.util.LinkedHashMap<>(256, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<RoutePlanner.Query, Routes> e) { return size() > ROUTE_CACHE_SIZE; }
+    };
+
+    /** Route searches kept by {@link #routes(RoutePlanner.Query)}. */
+    public static final int ROUTE_CACHE_SIZE = 3000;
     private List<Goal> goals = List.of();
 
     public GoalContext(GoalPlanner planner, BotParams params, Currency currency, RoutePlanner routes, ContractEvaluator evaluator, DecisionLog log) {
@@ -39,6 +46,27 @@ public final class GoalContext {
     public ContractEvaluator evaluator() { return evaluator; }
     /** The decision log (may be null). */
     public DecisionLog log() { return log; }
+
+    /**
+     * The routes of a query, from the cache kept across plans, else searched (null without a route planner). The search runs
+     * for the first year of the query's season (the cache is keyed by season, BOT-KONCEPCJA-2 section 3): a leg flown later is
+     * checked Space by Space by {@link Flight} anyway.
+     */
+    public Routes routes(RoutePlanner.Query q) {
+        if (routes == null) return null;
+        RoutePlanner.Query k = new RoutePlanner.Query(q.startNode(), q.engines(), q.dryMass(), q.fuelSteps(), seasonStart(q.cyclePos()));
+        Routes r = routeCache.get(k);
+        if (r == null) { r = routes.routes(k); routeCache.put(k, r); }
+        return r;
+    }
+
+    /** The first Sunspot space of the season {@code cyclePos} lies in. */
+    static int seasonStart(int cyclePos) {
+        var rules = com.hf4all.game.data.GameData.get().rules;
+        int p = ((cyclePos % 12) + 12) % 12;
+        for (int i = 0; i < 11 && rules.seasonAt((p + 11) % 12).equals(rules.seasonAt(p)); i++) p = (p + 11) % 12;
+        return p;
+    }
 
     /** Answers kept for the current plan; keys carry everything the answer depends on. */
     public Map<Object, Object> memo() { return memo; }

@@ -10,8 +10,8 @@ public final class Goals {
 
     private Goals() {}
 
-    /** The standard set: the Home Bernal and hand hygiene. */
+    /** The standard set: the Home Bernal, hand hygiene, a better rocket, claims and glory. */
     public static List<Goal> standard(BotParams params) {
-        return List.of(new HomeBernalGoal(params), new HandHygieneGoal(params));
+        return List.of(new HomeBernalGoal(params), new HandHygieneGoal(params), new RocketGoal(params), new ClaimsGloryGoal(params));
     }
 }

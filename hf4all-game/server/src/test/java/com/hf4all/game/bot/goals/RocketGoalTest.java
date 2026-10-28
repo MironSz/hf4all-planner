@@ -1,0 +1,98 @@
+package com.hf4all.game.bot.goals;
+
+import com.hf4all.game.TestSupport;
+import com.hf4all.game.api.Rpc;
+import com.hf4all.game.bot.BotParams;
+import com.hf4all.game.bot.Cmd;
+import com.hf4all.game.bot.GoalPlanner;
+import com.hf4all.game.data.CardDb;
+import com.hf4all.game.data.GameData;
+import com.hf4all.game.model.GameState;
+import com.hf4all.game.model.Player;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** The better-rocket goal: a better thruster and its support lower the distance, boosting lowers it again, the deck top is valued. */
+class RocketGoalTest {
+
+    @BeforeAll
+    static void data() { TestSupport.data(); }
+
+    private static final BotParams PARAMS = BotParams.defaults();
+
+    private static RocketGoal goal() {
+        RocketGoal goal = new RocketGoal(PARAMS);
+        GoalPlanner planner = new GoalPlanner(PARAMS, null, null, null);
+        planner.begin(List.of(goal));
+        return goal;
+    }
+
+    /** The thruster (and at most one support) that improves the Crew's ship most when held in the Hand; ids, or null. */
+    private static List<String> bestPair(RocketGoal goal, GameState g, int me) {
+        Player p = g.players.get(me);
+        double base = goal.distance(g, me);
+        List<String> best = null;
+        double bestD = base;
+        List<String> supports = new ArrayList<>();
+        supports.add(null);
+        for (String d : RocketGoal.SUPPORTS) supports.addAll(g.decks.get(d));
+        for (String t : g.decks.get("thruster")) {
+            for (String s : supports) {
+                List<String> ids = s == null ? List.of(t) : List.of(t, s);
+                p.hand.addAll(ids);
+                double d = goal.distance(g, me);
+                p.hand.removeAll(ids);
+                if (d < bestD - 1e-9) { bestD = d; best = ids; }
+            }
+        }
+        return best;
+    }
+
+    @Test
+    void aBetterThrusterLowersTheDistanceAndBoostingLowersItAgain() {
+        RocketGoal goal = goal();
+        GameState g = HomeBernalGoalTest.game();
+        int me = g.current;
+        Player p = g.players.get(me);
+        p.aquas = 40;
+        double crewOnly = goal.distance(g, me);
+        List<String> pair = bestPair(goal, g, me);
+        assertNotNull(pair, "some thruster (with a support) beats the Crew's engine");
+        for (String id : pair) { g.decks.get(GameData.get().cards.deckOf(id)).remove(id); p.hand.add(id); }
+        double inHand = goal.distance(g, me);
+        assertTrue(inHand < crewOnly, inHand + " < " + crewOnly);
+        RocketGoal.Kit kit = goal.bestKit(g, me, List.of());
+        assertEquals(pair.get(0), kit.thrusterId());
+        List<Map<String, Integer>> items = new ArrayList<>();
+        for (int i : kit.handIdxs()) items.add(Map.of("handIdx", i));
+        Rpc.call(g, "ops.boost", Cmd.of("ops.boost", items).args());
+        double boosted = goal.distance(g, me);
+        assertTrue(boosted < inHand, boosted + " < " + inHand);
+
+        CardDb.CardDef def = GameData.get().cards.def(pair.get(0));
+        assertEquals(def.b.spec, goal.wantedFactoryType(g, me));
+    }
+
+    @Test
+    void aBetterThrusterOnTheDeckIsValued() {
+        RocketGoal goal = goal();
+        GameState g = HomeBernalGoalTest.game();
+        int me = g.current;
+        Player p = g.players.get(me);
+        List<String> pair = bestPair(goal, g, me);
+        assertNotNull(pair);
+        // The support in the Hand, the thruster on top of its deck.
+        if (pair.size() > 1) { g.decks.get(GameData.get().cards.deckOf(pair.get(1))).remove(pair.get(1)); p.hand.add(pair.get(1)); }
+        g.decks.get("thruster").remove(pair.get(0));
+        g.decks.get("thruster").add(0, pair.get(0));
+        assertTrue(goal.cardValue(g, me, pair.get(0)) > 0, "the thruster is worth bidding for");
+    }
+}

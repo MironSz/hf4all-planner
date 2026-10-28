@@ -57,8 +57,10 @@ class GoalBotTest {
     void standardGoalsAnchorHomeBernals() {
         DecisionLog log = new DecisionLog();
         BotGame.Result r;
+        List<RoutePlanner> planners = new java.util.ArrayList<>();
         try {
             r = BotGame.play(BotGame.Config.standard(7), List.of(BotParams.defaults()), log, 200_000, (seat, params, routes, l) -> {
+                planners.add(routes);
                 List<Goal> goals = new java.util.ArrayList<>(com.hf4all.game.bot.goals.Goals.standard(params));
                 goals.add(new AquasGoal(30, params));
                 return new GoalBot(seat, params, routes, l, goals);
@@ -73,6 +75,24 @@ class GoalBotTest {
         java.util.Map<Integer, Integer> years = anchoringYears(log);
         System.out.println("Home Bernals anchored (seat -> year): " + years);
         long early = years.values().stream().filter(y -> y <= 30).count();
+        for (RoutePlanner rp : planners) if (rp instanceof InProcessRoutePlanner ip) System.out.println("route searches " + ip.searches() + " in " + ip.millis() + " ms");
+        System.out.println("game " + r.millis() + " ms, " + r.commands() + " commands");
+        List<String> vp = vpEvents(log);
+        vp.forEach(System.out::println);
         assertTrue(early >= 2, "at least two Home Bernals anchored by year 30: " + years);
+        assertTrue(vp.stream().anyMatch(x -> x.contains("glory chit") || x.contains(" claims ")), "a glory chit or a Claim was taken: " + vp);
+    }
+
+    /** The glory chits taken and the Claims placed, with the year ("Y26 P0: ... takes the Jupiter glory chit!"). */
+    static List<String> vpEvents(DecisionLog log) {
+        List<String> out = new java.util.ArrayList<>();
+        String where = "";
+        for (String line : log.lines()) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("^\\s+(Y\\d+) t\\d+ P\\d+ (P\\d+) > ").matcher(line);
+            if (m.find()) where = m.group(1) + " " + m.group(2);
+            String t = line.trim();
+            if (t.startsWith("~ ") && (t.contains("glory chit!") || t.contains("Ticker tape parade") || (t.contains(" claims ") && t.endsWith("!")))) out.add(where + ": " + t.substring(2));
+        }
+        return out;
     }
 }

@@ -33,8 +33,10 @@ public final class BotParams {
     public Terawatt terawatt = new Terawatt();
     public Planner planner = new Planner();
     public Goals goals = new Goals();
+    public Rocket rocket = new Rocket();
+    public ClaimsGlory claimsGlory = new ClaimsGlory();
     /** Dotted keys ({@code "planner.horizon"}) a tuning harness must leave alone: configuration, not strategy. */
-    public List<String> notTunable = List.of("goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory");
+    public List<String> notTunable = List.of("goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "claimsGlory.candidates");
 
     public static final class Weights {
         public double vp = 1.0, turn = 0.2, aqua = 0.08, risk = 2.0, continuation = 3.0, uniqueType = 4.0, elevator = 6.0, hydration = 1.0;
@@ -122,6 +124,38 @@ public final class BotParams {
         public double riskWeight = 1.0;
         /** Candidate lines per planned Turn in the decision log. */
         public int logCandidates = 8;
+    }
+
+    /** The "better rocket" goal (WNIOSKI 7): one reusable ship, net thrust 9 or more, low fuel per Burn. */
+    public static final class Rocket {
+        /** The goal is active while at least this many years are left. */
+        public int minYearsLeft = 15;
+        /** The net thrust a good ship has. */
+        public int targetNet = 9;
+        /** VP-equivalent per point of net thrust short of {@code targetNet}. */
+        public double wNet = 0.2;
+        /** VP-equivalent per fuel step a Burn costs. */
+        public double wFuel = 0.1;
+        /** VP-equivalent per point of the ship's Dry Mass. */
+        public double wMass = 0.02;
+        public double priority = 3.0;
+        /** Years over which the importance falls from 1 to 0 as {@code yearsLeft} approaches {@code minYearsLeft}. */
+        public int fadeYears = 30;
+        /** Importance the goal adds to the first-factory goal (the factory that ET-produces the thruster's Black-Side). */
+        public double factoryBoost = 0.5;
+    }
+
+    /** The "claims and glory" goal (WNIOSKI 6, 18): the Crew's Rocket lands for a glory chit or a Claim and comes home. */
+    public static final class ClaimsGlory {
+        public double priority = 1.0;
+        /** VP of a Claim (the importance of a Claim target). */
+        public double claimVp = 1.0;
+        /** Inactive in the last years of the game. */
+        public int minYearsLeft = 3;
+        /** Tanks the route search assumes the Rocket may load at the Bank (the money is counted separately). */
+        public int maxFuelTanks = 12;
+        /** Candidate Sites (nearest first) priced with a full round trip. */
+        public int candidates = 6;
     }
 
     public static final class Goals {

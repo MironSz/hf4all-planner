@@ -414,14 +414,7 @@ public final class HomeBernalGoal implements Goal {
         for (int tanks : options) {
             int steps = fuelSteps + (FuelTrack.massToStep(wetMass + tanks) - wetStep);
             if (steps <= 0) continue;
-            Object mk = List.of("route", s.node, eng.spec().toString(), dry, steps, g.cyclePos);
-            Map<Object, Object> m = memo();
-            Routes routes;
-            if (m != null && m.containsKey(mk)) routes = (Routes) m.get(mk);
-            else {
-                routes = planner.routes(new RoutePlanner.Query(s.node, List.of(eng.spec()), dry, steps, g.cyclePos));
-                if (m != null) m.put(mk, routes);
-            }
+            Routes routes = ctx.routes(new RoutePlanner.Query(s.node, List.of(eng.spec()), dry, steps, g.cyclePos % 12));
             for (String orbit : params.bernal.homeOrbits) {
                 if (!BernalStack.isHomeOrbit(orbit) || taken(g, orbit, me)) continue;
                 RoutePlan r = routes.best(orbit);

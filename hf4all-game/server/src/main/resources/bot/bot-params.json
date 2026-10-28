@@ -104,5 +104,26 @@
     "maxProposals": 3
   },
 
-  "notTunable": ["goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory"]
+  "rocket": {
+    "_doc": "Better rocket (WNIOSKI 7): distance = max(0, targetNet - net) x wNet + fuel per Burn x wFuel + Dry Mass x wMass of the best ship from the owned cards, plus the boost of its Hand cards; importance = priority x a factor falling from 1 to 0 over fadeYears down to minYearsLeft.",
+    "minYearsLeft": 15,
+    "targetNet": 9,
+    "wNet": 0.2,
+    "wFuel": 0.1,
+    "wMass": 0.02,
+    "priority": 3.0,
+    "fadeYears": 30,
+    "factoryBoost": 0.5
+  },
+
+  "claimsGlory": {
+    "_doc": "Claims and glory (WNIOSKI 6, 18): the Crew's Rocket flies a round trip to a Site for a glory chit or a Claim; importance = priority x the target's VP (glory VP of the zone, claimVp); route search with maxFuelTanks, the nearest candidates Sites priced with the way back.",
+    "priority": 1.0,
+    "claimVp": 1.0,
+    "minYearsLeft": 3,
+    "maxFuelTanks": 12,
+    "candidates": 6
+  },
+
+  "notTunable": ["goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "claimsGlory.candidates"]
 }
