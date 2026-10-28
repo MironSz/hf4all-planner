@@ -6,6 +6,10 @@ import com.hf4all.game.bot.BotParams;
 import com.hf4all.game.bot.DecisionLog;
 import com.hf4all.game.data.GameData;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -19,6 +23,12 @@ import java.util.regex.Pattern;
  *       timings; prints the first differing line.</li>
  *   <li>{@code baseline <seedsCsv>}: the bundled defaults evaluated against a pool of the defaults with the process pool;
  *       prints J, SE, the games and games per hour.</li>
+ *   <li>{@code screen <seedsCsv> [keys]}, {@code ascent <seedsCsv> <keys.csv|top:N|k1,k2> [--passes 2]},
+ *       {@code es <seedsCsv> <keys> [--lambda 8] [--sigma 0.3] [--maxGen 1000] [--stall 5]}: the {@link Optimizer}'s searches,
+ *       resumable through {@code state.json}.</li>
+ *   <li>{@code gate <candidate.json>}, {@code promote <candidate.json>}, {@code league}: the {@link League}'s held-out gate,
+ *       the promotion to {@code bot-params.json} and the pool (gate, the JUnit suite with the candidate installed, then the
+ *       pool and {@code league.md}), the cross-play of the pool versions.</li>
  * </ul>
  * System properties: {@code tune.dir} (default {@code tuning}: {@code results.csv} and the work directory {@code games/}),
  * {@code tune.parallel}, {@code tune.timeLimit} (seconds, default 600), {@code tune.hardLimit} (seconds, default twice the
@@ -42,19 +52,122 @@ public final class Tune {
     }
 
     public static void main(String[] args) {
-        if (args.length < 2) {
-            System.err.println("usage: Tune determinism <seed> | Tune baseline <seedsCsv>");
+        if (args.length < 1 || (args.length < 2 && !"league".equals(args[0]))) {
+            System.err.println("usage: Tune determinism <seed> | baseline <seeds> | screen <seeds> [keys] | ascent <seeds> <keys> [--passes N]"
+                    + " | es <seeds> <keys> [--lambda N] [--sigma S] [--maxGen N] [--stall N] | gate <candidate.json> | promote <candidate.json> | league");
             System.exit(2);
         }
         GameData.load(Main.gameRoot());
         switch (args[0]) {
             case "determinism" -> determinism(Long.parseLong(args[1]));
             case "baseline" -> baseline(seeds(args[1]));
+            case "screen" -> optimizer(seeds(args[1])).screen(Optimizer.keys(args.length > 2 ? args[2] : null, dir(), ParamSpace.bundled()));
+            case "ascent" -> {
+                Optimizer.Outcome o = optimizer(seeds(args[1])).ascent(Optimizer.keys(arg(args, 2), dir(), ParamSpace.bundled()), (int) option(args, "--passes", 2));
+                System.out.println(String.format(Locale.ROOT, "ascent done: J %.3f (SE %.3f) after %d trials; best.json %s", o.j(), o.se(), o.trials(), ParamSpace.hash(o.best())));
+            }
+            case "gate" -> System.exit(gate(BotParams.load(Path.of(args[1]))).passed() ? 0 : 1);
+            case "promote" -> System.exit(promote(Path.of(args[1])) ? 0 : 1);
+            case "league" -> System.out.println(new League(dir()).crossPlay(evaluator(TuneGame.baseConfig()), League.heldOut()));
+            case "es" -> {
+                Optimizer.Outcome o = optimizer(seeds(args[1])).es(Optimizer.keys(arg(args, 2), dir(), ParamSpace.bundled()), (int) option(args, "--lambda", 8),
+                        option(args, "--sigma", 0.3), (int) option(args, "--maxGen", 1000), (int) option(args, "--stall", 5));
+                System.out.println(String.format(Locale.ROOT, "es done: J %.3f (SE %.3f) after %d generations%s", o.j(), o.se(), o.generations(), o.stalled() ? " (stalled)" : ""));
+            }
             default -> {
                 System.err.println("unknown sub-command " + args[0]);
                 System.exit(2);
             }
         }
+    }
+
+    private static String arg(String[] args, int i) {
+        if (args.length <= i || args[i].startsWith("--")) throw new IllegalArgumentException("missing argument " + (i + 1));
+        return args[i];
+    }
+
+    /** The number after {@code name} in the arguments, else {@code dflt}. */
+    static double option(String[] args, String name, double dflt) {
+        for (int i = 0; i + 1 < args.length; i++) if (args[i].equals(name)) return Double.parseDouble(args[i + 1]);
+        return dflt;
+    }
+
+    static Path dir() { return Path.of(System.getProperty("tune.dir", "tuning")); }
+
+    static long timeLimitSeconds() { return Long.getLong("tune.timeLimit", 600); }
+
+    /** The evaluator of the real runs: the process pool, {@code results.csv} in the tuning directory. */
+    static Evaluator evaluator(BotGame.Config base) {
+        String commit = TuneGame.commit();
+        ProcessGameRunner runner = new ProcessGameRunner(ProcessGameRunner.defaultParallel(), dir().resolve("games"), base, commit,
+                Long.getLong("tune.hardLimit", 2 * timeLimitSeconds()));
+        System.out.println(base.cycles() + " cycles, " + runner.parallel() + " processes, commit " + commit);
+        return new Evaluator(runner, base, dir().resolve("results.csv"), commit, timeLimitSeconds() * 1000);
+    }
+
+    private static Optimizer optimizer(List<Long> seeds) {
+        BotParams d = BotParams.defaults();
+        return new Optimizer(evaluator(TuneGame.baseConfig()), ParamSpace.bundled(), dir(), seeds, new League(dir()).pool(), System.out);
+    }
+
+    private static League.Gate gate(BotParams candidate) {
+        League league = new League(dir());
+        League.Gate g = League.gate(evaluator(TuneGame.baseConfig()), candidate, League.heldOut(), league.pool());
+        System.out.println(String.format(Locale.ROOT, "gate on held-out seeds %s against %d pool versions: margin %+.3f (SE %.3f), %d faults in %d games: %s",
+                League.heldOut(), league.pool().size(), g.margin(), g.se(), g.faults(), g.games(), g.passed() ? "PASSED" : "FAILED"));
+        return g;
+    }
+
+    /**
+     * The gate, then the JUnit suite ({@code mvn -o -q test}, {@code tune.mvn}) with the candidate's values written into
+     * {@code bot-params.json}; the file is restored when the suite fails, else the candidate joins the pool and {@code league.md}.
+     */
+    private static boolean promote(Path candidateFile) {
+        BotParams candidate = BotParams.load(candidateFile);
+        League.Gate g = gate(candidate);
+        if (!g.passed()) return false;
+        Path server = Main.gameRoot().resolve("server");
+        Path params = server.resolve("src/main/resources/bot/bot-params.json");
+        try {
+            String original = Files.readString(params, StandardCharsets.UTF_8);
+            Files.writeString(params, League.install(original, candidate, ParamSpace.bundled()), StandardCharsets.UTF_8);
+            Path log = dir().resolve("promote-test.log");
+            Files.createDirectories(dir());
+            System.out.println("promote: running the test suite with the candidate installed (log " + log.toAbsolutePath() + ")");
+            Process p = new ProcessBuilder(mvn(), "-o", "-q", "-B", "test").directory(server.toFile()).redirectErrorStream(true).redirectOutput(log.toFile()).start();
+            if (p.waitFor() != 0) {
+                Files.writeString(params, original, StandardCharsets.UTF_8);
+                System.out.println("promote: the test suite FAILED; bot-params.json restored");
+                return false;
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+        League league = new League(dir());
+        String v = league.addToPool(candidate);
+        league.recordPromotion(v, candidate, g, TuneGame.commit());
+        System.out.println("promote: bot-params.json updated, the candidate is pool version " + v);
+        return true;
+    }
+
+    /** {@code tune.mvn}, else the Maven 3.9.9 distribution of the wrapper in {@code ~/.m2} (mvnw is broken here), else {@code mvn}. */
+    static String mvn() {
+        String prop = System.getProperty("tune.mvn");
+        if (prop != null) return prop;
+        Path dists = Path.of(System.getProperty("user.home"), ".m2", "wrapper", "dists", "apache-maven-3.9.9-bin");
+        boolean win = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
+        try (var dirs = Files.list(dists)) {
+            for (Path d : dirs.toList()) {
+                Path bin = d.resolve("apache-maven-3.9.9").resolve("bin").resolve(win ? "mvn.cmd" : "mvn");
+                if (Files.isRegularFile(bin)) return bin.toString();
+            }
+        } catch (IOException e) {
+            // no wrapper distribution: Maven from the PATH
+        }
+        return win ? "mvn.cmd" : "mvn";
     }
 
     static List<Long> seeds(String csv) {
@@ -69,7 +182,7 @@ public final class Tune {
         long limit = Long.MAX_VALUE / 4;
         TuneGame.Played a = TuneGame.run(seed, d, 0, List.of(d, d), base, limit);
         TuneGame.Played b = TuneGame.run(seed, d, 0, List.of(d, d), base, limit);
-        Path dir = Path.of(System.getProperty("tune.dir", "tuning"));
+        Path dir = dir();
         a.log().writeTo(dir.resolve("determinism-" + seed + "-a.log"));
         b.log().writeTo(dir.resolve("determinism-" + seed + "-b.log"));
         int i = firstDifference(a.log(), b.log());
@@ -88,13 +201,9 @@ public final class Tune {
     private static void baseline(List<Long> seeds) {
         BotParams d = BotParams.defaults();
         BotGame.Config base = TuneGame.baseConfig();
-        Path dir = Path.of(System.getProperty("tune.dir", "tuning"));
-        long timeLimit = Long.getLong("tune.timeLimit", 600);
-        long hardLimit = Long.getLong("tune.hardLimit", 2 * timeLimit);
-        String commit = TuneGame.commit();
-        ProcessGameRunner runner = new ProcessGameRunner(ProcessGameRunner.defaultParallel(), dir.resolve("games"), base, commit, hardLimit);
-        Evaluator ev = new Evaluator(runner, base, dir.resolve("results.csv"), commit, timeLimit * 1000);
-        System.out.println("baseline: seeds " + seeds + ", " + base.cycles() + " cycles, " + runner.parallel() + " processes, commit " + commit);
+        long timeLimit = timeLimitSeconds();
+        System.out.print("baseline: seeds " + seeds + ", ");
+        Evaluator ev = evaluator(base);
         long t0 = System.currentTimeMillis();
         Evaluator.Evaluation e = ev.evaluate(d, seeds, List.of(d), Double.NaN);
         long wall = System.currentTimeMillis() - t0;
@@ -115,6 +224,7 @@ public final class Tune {
         System.out.println(String.format(Locale.ROOT, "J = %.3f  SE = %.3f  (games %d, played now %d; mean candidate VP %.2f, lambda_abs x mean VP = %.3f)",
                 e.j(), e.se(), e.games(), e.played(), meanVp, Evaluator.LAMBDA_ABS * meanVp));
         System.out.println(String.format(Locale.ROOT, "wall %.1f s, %.1f games/hour with %d processes", wall / 1000.0,
-                e.played() == 0 ? 0 : e.played() * 3_600_000.0 / wall, runner.parallel()));
+                e.played() == 0 ? 0 : e.played() * 3_600_000.0 / wall, ProcessGameRunner.defaultParallel()));
+        System.out.println(String.format(Locale.ROOT, "between-seed SE %.3f", Evaluator.seedSe(e.metrics(), timeLimit * 1000)));
     }
 }

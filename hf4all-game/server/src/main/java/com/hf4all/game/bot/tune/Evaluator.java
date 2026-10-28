@@ -15,12 +15,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Random;
 import java.util.function.Function;
 
 /**
  * Evaluates a candidate (BOT-TUNING sections 1 and 3.2-3.3): it plays every seat of every seed against opponents drawn
- * from a pool, scores each game by {@link #gameScore} and averages them into {@code J}. Every game is appended to a CSV
+ * from a pool by rotation ({@link #opponents}), scores each game by {@link #gameScore} and averages them into {@code J}. Every game is appended to a CSV
  * file (one row, the header once) and served from it again for the same (parameters hash, seed, seat, pool hash, commit,
  * cycles), so no game is replayed. Racing: the seeds go in batches of {@link #BATCH_SEEDS}; after each batch a candidate
  * whose {@code J} is below {@code bestJ - 2 SE(diff)} is dropped.
@@ -87,6 +86,28 @@ public final class Evaluator {
         return new double[] {mean, se};
     }
 
+    /**
+     * The between-seed standard error: the SE over seeds of each seed's mean game score (all its seats), the noise line of
+     * the screen (a seat's advantage averages out within a seed).
+     */
+    public static double seedSe(List<GameMetrics> games, long timeLimitMillis) {
+        Map<Long, double[]> bySeed = new LinkedHashMap<>();
+        for (GameMetrics m : games) {
+            double[] a = bySeed.computeIfAbsent(m.seed(), k -> new double[2]);
+            a[0] += gameScore(m, timeLimitMillis);
+            a[1]++;
+        }
+        int n = bySeed.size();
+        if (n < 2) return Double.POSITIVE_INFINITY;
+        double sum = 0, sq = 0;
+        for (double[] a : bySeed.values()) sum += a[0] / a[1];
+        double mean = sum / n;
+        for (double[] a : bySeed.values()) { double d = a[0] / a[1] - mean; sq += d * d; }
+        return Math.sqrt(sq / (n - 1) / n);
+    }
+
+    public long timeLimitMillis() { return timeLimitMillis; }
+
     /** The pool's id: the SHA-1 of its members' parameter hashes in order. */
     public static String poolHash(List<BotParams> pool) {
         StringBuilder b = new StringBuilder();
@@ -94,11 +115,14 @@ public final class Evaluator {
         return ParamSpace.sha1(b.toString());
     }
 
-    /** The opponents of one game: drawn from the pool with a generator seeded by the seed and the seat (reproducible). */
+    /**
+     * The opponents of one game, a rotation over the pool: the {@code i}-th opponent of seat {@code seat} on seed {@code seed}
+     * is {@code pool[(seed + seat + i) mod size]}, so over the seats of a seed every version plays equally often and the
+     * seed shifts which one starts.
+     */
     static List<BotParams> opponents(List<BotParams> pool, long seed, int seat, int count) {
-        Random rnd = new Random(seed * 1_000_003L + seat);
         List<BotParams> out = new ArrayList<>();
-        for (int i = 0; i < count; i++) out.add(pool.get(pool.size() == 1 ? 0 : rnd.nextInt(pool.size())));
+        for (int i = 0; i < count; i++) out.add(pool.get((int) Math.floorMod(seed + seat + i, (long) pool.size())));
         return out;
     }
 

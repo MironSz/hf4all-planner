@@ -22,7 +22,7 @@ import java.util.concurrent.Future;
  * Plays every game in its own JVM ({@link TuneGame#main}), {@code parallel} at a time: separate processes because the
  * engine's and the planner's static caches carry no proof of thread safety. The parameter files and each game's console
  * output go to a work directory ({@code <name>.log} next to {@code <name>.json}); the child inherits this JVM's class path,
- * {@code game.root} and {@code tune.childJvmArgs} (space separated, e.g. {@code -Xmx2g}).
+ * {@code game.root} and {@code tune.childJvmArgs} (default {@code -Xmx2g}).
  */
 public final class ProcessGameRunner implements Evaluator.GameRunner {
 
@@ -40,8 +40,14 @@ public final class ProcessGameRunner implements Evaluator.GameRunner {
         this.hardLimitSeconds = hardLimitSeconds;
     }
 
-    /** {@code tune.parallel}, default three quarters of the logical cores (12 of 16 on the development laptop). */
-    public static int defaultParallel() { return Integer.getInteger("tune.parallel", Math.max(1, Runtime.getRuntime().availableProcessors() * 3 / 4)); }
+    /**
+     * {@code tune.parallel}, default 8 (at most the logical cores): memory, not cores, is the limit - a game's JVM takes about
+     * 1.6 GB, and 12 of them nearly filled the 34 GB development laptop.
+     */
+    public static int defaultParallel() { return Integer.getInteger("tune.parallel", Math.min(8, Runtime.getRuntime().availableProcessors())); }
+
+    /** The child JVM's options: {@code tune.childJvmArgs}, space separated, default a 2 GB heap. */
+    static String childJvmArgs() { return System.getProperty("tune.childJvmArgs", "-Xmx2g"); }
 
     public int parallel() { return parallel; }
 
@@ -67,8 +73,7 @@ public final class ProcessGameRunner implements Evaluator.GameRunner {
         Files.createDirectories(work);
         List<String> cmd = new ArrayList<>();
         cmd.add(Path.of(System.getProperty("java.home"), "bin", "java").toString());
-        String extra = System.getProperty("tune.childJvmArgs", "");
-        for (String a : extra.trim().split("\\s+")) if (!a.isEmpty()) cmd.add(a);
+        for (String a : childJvmArgs().trim().split("\\s+")) if (!a.isEmpty()) cmd.add(a);
         cmd.add("-Dgame.root=" + Main.gameRoot());
         cmd.add("-Dtune.commit=" + commit);
         cmd.add("-Dtune.cycles=" + base.cycles());

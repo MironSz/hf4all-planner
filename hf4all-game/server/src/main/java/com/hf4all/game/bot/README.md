@@ -162,6 +162,8 @@ Plan: `playtests/BOT-TUNING.md`. Everything runs from `hf4all-game/server` after
 | `ParamSpace` | the `_tune` section of `bot-params.json`: ranges, `get` / `with` (through the JSON tree), `clamp`, `encode` / `decode` to the unit cube, `hash` |
 | `Evaluator` | `J` over (seed x seat), racing, `results.csv` append and cache; the games through a `GameRunner` |
 | `ProcessGameRunner` | the `GameRunner` of the real runs: one JVM per game, `tune.parallel` at a time |
+| `Optimizer` | screen, coordinate ascent, (1+λ)-ES on an `Evaluator`; `TuneState` (`state.json`) makes each resumable |
+| `League` | the opponent pool `tuning/pool/v<N>.json`, the held-out gate, the promotion to `bot-params.json`, the cross-play |
 | `Tune` | the command line |
 
 **Commands** (`java ... com.hf4all.game.bot.tune.Tune <command>`):
@@ -170,13 +172,41 @@ Plan: `playtests/BOT-TUNING.md`. Everything runs from `hf4all-game/server` after
   (the plan timings) and the first differing entry is printed; both logs go to `tuning/determinism-<seed>-{a,b}.log`.
   `TuneTest.theSameGameTwiceGivesTheSameLog` does the same on a 2-cycle game.
 - `baseline <seedsCsv>`: `BotParams.defaults()` as the candidate against a pool of the defaults, every seat of every seed,
-  through the process pool; prints the per-game table, `J`, its SE and games per hour.
+  through the process pool; prints the per-game table, `J`, its SE, the between-seed SE and games per hour.
+- `screen <seeds> [k1,k2,...]`: per key (default all) two probes - log x0.5 / x2, lin the range's bounds, int -/+ max(1, 25 %),
+  clamped - each raced against the parent; `tuning/screen.csv` (`key,lowValue,lowJ,highValue,highJ,deltaJ,games`, sorted by
+  `deltaJ` = the larger |ΔJ|) and a ranking with the parent's between-seed SE as the noise line.
+- `ascent <seeds> <keys.csv | top:N | k1,k2> [--passes 2]`: coordinate ascent; per key x0.7 / x1.4 (log), -/+ 20 % of the
+  range (lin), -/+ 1 (int); the first trial whose `J` beats the parent's by more than its SE is the new parent.
+- `es <seeds> <keys> [--lambda 8] [--sigma 0.3] [--maxGen 1000] [--stall 5]`: (1+λ)-ES in the unit cube of the keys
+  (`ParamSpace.encode`; a Gaussian step there is log-normal in a log key, int keys rounded by the decoding), the best child
+  replaces the parent when its `J` is higher, sigma by the 1/5 success rule (x/÷ 1.22 within 0.01-0.5), stop after `--stall`
+  generations without a gain of 0.5.
+- `gate <candidate.json>`: the candidate on every seat of the held-out seeds (`tune.heldOut`, default
+  `101,103,107,109,113,127`) against the pool; passes with margin >= 0 and no refusal, hard invariant hit or truncated game.
+- `promote <candidate.json>`: the gate, then `mvn -o -q -B test` (`tune.mvn`, default the wrapper's Maven 3.9.9) with the
+  candidate's numbers written into `bot-params.json` in place (`League.install`: docs, `_tune` and layout kept); a failed suite
+  restores the file, a green one adds the candidate to the pool as the next `vN.json` and a row to `tuning/league.md`.
+- `league`: every pool version against every other on the held-out seeds (A on each seat, both rivals B); the table replaces
+  the `## Cross-play` section of `tuning/league.md` (the promotion rows stay).
+
+The parent of every search is `tuning/best.json` when present, else the defaults; `best.json` is written on every
+improvement, every trial is a line of `tuning/generations.log`. The pool is `tuning/pool/` (`v0.json` = the defaults, created
+when missing); the opponents of a game are a rotation over it, `pool[(seed + seat + i) mod size]` for the `i`-th opponent.
+A killed command resumes: `state.json` holds the command, its arguments, the next key / pass / generation, sigma and the
+parent's hash, and every game already in `results.csv` comes back without being played.
+
+**The night script** `hf4all-game/server/tune-night.sh` (Git Bash): `./tune-night.sh [--hours 10] [--seeds <12 training
+seeds>] [--screen-seeds 7,11,19,23] [--top 20] [--dry-run]` compiles, then runs `screen` (on the screen seeds) -> `ascent
+top:N` -> `es top:N` (on the training seeds), each phase only while the budget lasts (checked between phases), and ends with
+the `gate` of `best.json`; the log goes to `tuning/night-<date>.log`, `--dry-run` only prints the commands, `TUNE_OPTS` passes
+JVM options (`-Dtune.parallel=6`) to the driver.
 
 **System properties**: `tune.dir` (default `tuning`, git-ignored: `results.csv`, the work directory `games/` with the parameter
-files and each game's console output), `tune.parallel` (default 3/4 of the logical cores), `tune.timeLimit` (600 s: the time
+files and each game's console output), `tune.parallel` (default 8), `tune.timeLimit` (600 s: the time
 penalty starts), `tune.hardLimit` (default twice the time limit: the game is stopped and marked `truncated`), `tune.cycles`
-(7; a shorter game is played without Futures, which always last 7 cycles), `tune.childJvmArgs` (e.g. `-Xmx2g`: a game's JVM
-takes about 1.6 GB, 12 of them nearly filled the 32 GB laptop), `tune.commit`.
+(7; a shorter game is played without Futures, which always last 7 cycles), `tune.childJvmArgs` (default `-Xmx2g`; memory is the
+limit, not cores: a game's JVM takes about 1.6 GB, and 12 of them nearly filled the 34 GB laptop), `tune.commit`.
 
 **Objective** (BOT-TUNING section 1), per game, averaged into `J` with SE = sd / sqrt(n):
 `VP(candidate) - mean VP(opponents) + 0.2 x VP(candidate) - 100 x (the candidate's engine refusals + hard invariant hits +

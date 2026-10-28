@@ -114,7 +114,7 @@ public final class TuneGame {
     /**
      * The id of the code that plays: {@code tune.commit}, else {@code git rev-parse HEAD} with {@code +<sha1 prefix>} of the
      * uncommitted changes (tracked diff and untracked sources) when the tree is dirty, so a cached result never outlives an
-     * edit. Read once per JVM.
+     * edit; fails when git cannot tell. Read once per JVM.
      */
     public static String commit() {
         if (commit != null) return commit;
@@ -132,13 +132,14 @@ public final class TuneGame {
             String top = git(root, "rev-parse", "--show-toplevel").trim();
             String head = git(root, "rev-parse", "HEAD").trim();
             StringBuilder dirty = new StringBuilder(git(root, "diff", "HEAD"));
-            for (String f : git(root, "ls-files", "-o", "--exclude-standard", "--", top + "/hf4all-game/server/src", top + "/src/main").split("\n")) {
+            for (String f : git(root, "ls-files", "--full-name", "-o", "--exclude-standard", "--", top + "/hf4all-game/server/src", top + "/src/main").split("\n")) {
                 if (f.isBlank()) continue;
                 dirty.append("\n+++ ").append(f).append('\n').append(Files.readString(Path.of(top).resolve(f.trim()), StandardCharsets.UTF_8));
             }
             return dirty.isEmpty() ? head : head + "+" + ParamSpace.sha1(dirty.toString()).substring(0, 10);
         } catch (IOException | RuntimeException e) {
-            return "unknown";
+            // Without a code id the cache would mix results of different code: refuse rather than guess.
+            throw new IllegalStateException("Cannot read the git commit (" + e.getMessage() + "); pass -Dtune.commit=<id>", e);
         }
     }
 
