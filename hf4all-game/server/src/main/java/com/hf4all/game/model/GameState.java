@@ -78,6 +78,8 @@ public final class GameState {
     public StarshipState starship;
     /** Test hook of Module 4 (Part 1): contract ids whose destination counts as reached ({@code Contracts.destinationMet}); never part of the state JSON. */
     public transient java.util.Set<String> forcedDestinations;
+    /** A bot's dry simulation on a copy of the game ({@link SimHooks}): skipped Event Rolls, chosen dice; null on every real game, never part of the state JSON. */
+    public transient SimHooks sim;
     /** Sunspot event to show once (cleared by the client after display). */
     public EventInfo lastEvent;
     /**

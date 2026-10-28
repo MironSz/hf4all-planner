@@ -89,7 +89,10 @@ public final class Events {
         g.year++;
         Contracts.yearAdvanced(g); // Module 4: the Sunspot Cube left a year: timepieces flip to deadbeat (4A6a)
         StateOps.beginTurn(g, g.firstPlayer);
-        if (rules().cycle.get(g.cyclePos).event()) eventRoll(g);
+        if (rules().cycle.get(g.cyclePos).event()) {
+            if (g.sim != null && g.sim.skipEventRolls) Dice.log(g, "Event Roll skipped (simulation).", null, "system");
+            else eventRoll(g);
+        }
         Dice.log(g, "Year " + g.year + " begins.", null, "system");
     }
 

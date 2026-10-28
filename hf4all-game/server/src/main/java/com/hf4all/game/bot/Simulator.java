@@ -1,0 +1,275 @@
+package com.hf4all.game.bot;
+
+import com.hf4all.game.api.Pendings;
+import com.hf4all.game.api.Rpc;
+import com.hf4all.game.engine.CardStats;
+import com.hf4all.game.engine.Cards;
+import com.hf4all.game.engine.Contracts;
+import com.hf4all.game.engine.Movement;
+import com.hf4all.game.engine.RuleError;
+import com.hf4all.game.engine.StateOps;
+import com.hf4all.game.model.CardInst;
+import com.hf4all.game.model.GameState;
+import com.hf4all.game.model.MoveState;
+import com.hf4all.game.model.Player;
+import com.hf4all.game.model.SimHooks;
+import com.hf4all.game.model.Stack;
+import com.hf4all.game.util.Json;
+import com.hf4all.planner.model.Season;
+import com.hf4all.planner.rules.MoveRules;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * A dry run of the game for one seat: the real engine on a copy of the state with {@link SimHooks} switched on. No Event
+ * Rolls (the calendar, seasons and seniority still run), every die takes its best outcome and records the risk it hid,
+ * rivals are frozen (they only end their Turns and answer decisions with the first valid choice, passing every auction),
+ * and our own research auctions are won at 0. The real state is never touched.
+ */
+public final class Simulator {
+
+    /** Commands one {@link #endTurn} may send before the run is taken for a loop. */
+    static final int MAX_COMMANDS_PER_END_TURN = 200;
+
+    private static final Pattern NEED = Pattern.compile("\\(need <= (\\d+)\\)");
+
+    private GameState g;
+    private final int me;
+    private final BotParams params;
+    private final int startYear;
+    private int turns;
+    private String lastRefusal;
+    /** The top card of every patent deck and contract deck at the start: the cards the player can see. */
+    private final Set<String> knownTops = new HashSet<>();
+    /** Every card that entered our Hand during the simulation. */
+    private final Set<String> acquired = new LinkedHashSet<>();
+    private Function<Pendings.View, Cmd> decider = this::defaultDecision;
+
+    public Simulator(GameState real, int me, BotParams params) {
+        this.g = copyFor(real, me);
+        this.me = me;
+        this.params = params;
+        this.startYear = g.year;
+        for (List<String> deck : g.decks.values()) if (deck != null && !deck.isEmpty()) knownTops.add(deck.get(0));
+        if (g.contracts != null) for (List<String> deck : g.contracts.decks.values()) if (deck != null && !deck.isEmpty()) knownTops.add(deck.get(0));
+    }
+
+    /** A copy of the game with the simulation hooks on (no Event Rolls, best-outcome dice with the risk record); the real state is untouched. */
+    public static GameState copyFor(GameState real, int me) {
+        GameState c = Sim.copy(real);
+        c.sim = hooks();
+        return c;
+    }
+
+    private static SimHooks hooks() {
+        SimHooks h = new SimHooks();
+        h.skipEventRolls = true;
+        h.dice = Simulator::bestOutcome;
+        return h;
+    }
+
+    public GameState state() { return g; }
+
+    public int me() { return me; }
+
+    public BotParams params() { return params; }
+
+    /** Why the last refused command was refused (null when the last command was accepted). */
+    public String lastRefusal() { return lastRefusal; }
+
+    /** Our Turns ended in the simulation. */
+    public int turnsElapsed() { return turns; }
+
+    /** Years the simulation advanced. */
+    public int yearsElapsed() { return g.year - startYear; }
+
+    /** Who answers our own decisions in {@link #endTurn} and {@link #resolvePending}; null restores the default. */
+    public void setDecider(Function<Pendings.View, Cmd> decider) { this.decider = decider != null ? decider : this::defaultDecision; }
+
+    /** A card we acquired in the simulation that was not a visible top card: a goal treats it as a generic card (sold for 3, no support value). */
+    public boolean isGeneric(String cardId) { return acquired.contains(cardId) && !knownTops.contains(cardId); }
+
+    /** The rolls the simulation passed with the best outcome, with their risk. */
+    public List<SimHooks.RiskEntry> risks() { return g.sim.risks; }
+
+    /** The probability that every recorded roll succeeds. */
+    public double pSuccess() { return g.sim.pSuccessAll(); }
+
+    /**
+     * Run one command on the copy, as {@code InProcessChannel.send} does: a refused command rolls the copy back to its
+     * snapshot (the hooks survive, the risks of the refused command are dropped), an engine whose card left the Rocket is pruned.
+     */
+    public boolean exec(Cmd c) {
+        SimHooks hooks = g.sim;
+        String snap = Json.write(g);
+        List<String> handBefore = new ArrayList<>(g.players.get(me).hand);
+        int risksBefore = hooks.risks.size();
+        try {
+            Rpc.call(g, c.cmd(), c.args());
+            Movement.pruneEngines(g);
+            lastRefusal = null;
+        } catch (RuleError ex) {
+            g = Json.read(snap, GameState.class);
+            g.sim = hooks;
+            while (hooks.risks.size() > risksBefore) hooks.risks.remove(hooks.risks.size() - 1);
+            lastRefusal = ex.getMessage();
+            return false;
+        }
+        List<String> rest = new ArrayList<>(handBefore);
+        for (String id : g.players.get(me).hand) if (!rest.remove(id)) acquired.add(id);
+        return true;
+    }
+
+    /**
+     * End our Turn and advance the copy until it is our Turn again with no open decision: rivals only end their Turns,
+     * open decisions are answered ({@link #resolvePending}). Throws IllegalStateException on a refused command or a loop.
+     */
+    public void endTurn() {
+        int sent = 0;
+        if (g.pending != null) sent += resolvePending(MAX_COMMANDS_PER_END_TURN);
+        must(Cmd.of("events.endTurn"));
+        sent++;
+        turns++;
+        while (g.gameOver == null && !(g.current == me && g.pending == null)) {
+            if (sent >= MAX_COMMANDS_PER_END_TURN) throw loop();
+            if (g.pending != null) { sent += resolvePending(MAX_COMMANDS_PER_END_TURN - sent); continue; }
+            must(Cmd.of("events.endTurn"));
+            sent++;
+        }
+    }
+
+    /** Answer every open decision (ours by the decider, rivals' as a frozen rival); returns the commands sent. */
+    public int resolvePending() { return resolvePending(MAX_COMMANDS_PER_END_TURN); }
+
+    private int resolvePending(int budget) {
+        int sent = 0;
+        while (g.pending != null && g.gameOver == null) {
+            if (sent >= budget) throw loop();
+            Pendings.View pv = Pendings.of(g);
+            Cmd c = pv.seat() == me ? decider.apply(pv) : rivalDecision(pv);
+            must(c);
+            sent++;
+        }
+        return sent;
+    }
+
+    private void must(Cmd c) {
+        if (!exec(c)) throw new IllegalStateException("Simulation: " + c + " refused in year " + g.year + " (seat " + Pendings.seat(g) + "): " + lastRefusal);
+    }
+
+    private IllegalStateException loop() {
+        return new IllegalStateException("Simulation does not reach seat " + me + "'s Turn: year " + g.year + ", current " + g.current
+                + ", pending " + (g.pending != null ? g.pending.type : null) + " after " + MAX_COMMANDS_PER_END_TURN + " commands.");
+    }
+
+    /** A frozen rival: passes every auction, else the first valid choice. */
+    private static Cmd rivalDecision(Pendings.View pv) {
+        if (pv.auction() != null && pv.auction().tied() == null) {
+            String pass = "contractAuction".equals(pv.type()) ? "contracts.pass" : "ops.pass";
+            for (Pendings.Choice ch : pv.choices()) if (ch.cmd().equals(pass)) return Cmd.of(pass).labeled("frozen rival passes");
+        }
+        return first(pv);
+    }
+
+    /** Our default: our own research auction opened (and held) at 0, a tie won by ourselves, else the first valid choice. */
+    private Cmd defaultDecision(Pendings.View pv) {
+        Pendings.AuctionView a = pv.auction();
+        if (a != null && "auction".equals(pv.type()) && a.initiator() == me) {
+            if (a.tied() != null) return Cmd.of(pv.cmd(), a.tied().contains(me) ? me : a.tied().get(0)).labeled("tie");
+            if (a.best() < 0) return Cmd.of("ops.bid", 0).labeled("open at 0 (assumed research cost)");
+            return Cmd.of("ops.bid", a.best()).labeled("hold");
+        }
+        return first(pv);
+    }
+
+    private static Cmd first(Pendings.View pv) {
+        Pendings.Choice ch = pv.choices().get(0);
+        return new Cmd(ch.cmd(), Json.GSON.toJsonTree(ch.args()).getAsJsonArray(), "first valid choice", null);
+    }
+
+    /* ---------------------------------------------------------------- the dice */
+
+    /** The die the simulation takes for a roll: the best outcome by the roll's label, with its risk recorded. */
+    static int bestOutcome(GameState g, String label, Integer player) {
+        String l = label == null ? "" : label;
+        List<SimHooks.RiskEntry> risks = g.sim.risks;
+        if (l.startsWith("Hazard Roll")) { // H7: a 1 loses the stack
+            risks.add(new SimHooks.RiskEntry(l, 1.0 / 6, g.move != null && g.move.craft != null ? g.move.craft : "stack"));
+            return 6;
+        }
+        if (l.startsWith("Epic Hazard Roll")) { // a 1 fails the anchoring / elevator / Future
+            risks.add(new SimHooks.RiskEntry(l, 1.0 / 6, l));
+            return 6;
+        }
+        if (l.equals("Belt Roll")) { beltRisk(g, l, player); return 1; } // H10: 1 is the mildest severity
+        if (l.startsWith("Size Roll") || l.startsWith("Buggy re-roll") || l.startsWith("Nanites re-roll")
+                || l.startsWith("Blink Telescope re-roll") || l.startsWith("Beehive")) { // a low roll succeeds: need <= size
+            Matcher m = NEED.matcher(l);
+            double pFail = m.find() ? Math.max(0, (6 - Integer.parseInt(m.group(1))) / 6.0) : 0.5;
+            risks.add(new SimHooks.RiskEntry(l, pFail, "prospect"));
+            return 1;
+        }
+        if (l.startsWith("Glitch Roll")) return glitch(g, l, player);
+        if (l.startsWith("CME Roll") || l.startsWith("Purge Roll") || l.startsWith("Event Roll")) return 1; // never with the Event Rolls skipped
+        risks.add(new SimHooks.RiskEntry(l, 0, "unclassified roll"));
+        return 6;
+    }
+
+    /** H10: the chance that at least one card of the moving stack fails the Belt Roll (severity above its rad-hardness). */
+    private static void beltRisk(GameState g, String label, Integer player) {
+        MoveState m = g.move;
+        Player p = g.players.get(player != null ? player : g.current);
+        Stack s = m != null && m.craft != null ? p.stacks.get(m.craft) : null;
+        if (s == null) { g.sim.risks.add(new SimHooks.RiskEntry(label, 0, "no moving stack")); return; }
+        Season season = Season.valueOf(StateOps.season(g).toUpperCase(Locale.ROOT));
+        int shield = Contracts.shieldedBy(g, p); // Shielded: -2 per copy (4B2f), as in Movement.step
+        int failing = 0;
+        Set<String> atRisk = new TreeSet<>();
+        for (int roll = 1; roll <= 6; roll++) {
+            int sev = MoveRules.beltSeverity(roll, Math.max(0, m.net), season);
+            if (shield > 0) sev = Math.max(0, sev - shield);
+            boolean any = false;
+            for (CardInst c : s.cards) {
+                CardStats st = Cards.stats(c);
+                if (st.ab("beltImmune")) continue;
+                if (st.radOr0() < sev) { any = true; atRisk.add(st.name != null ? st.name : c.id); }
+            }
+            if (any) failing++;
+        }
+        g.sim.risks.add(new SimHooks.RiskEntry(label, failing / 6.0, atRisk.isEmpty() ? "nothing" : String.join(", ", atRisk)));
+    }
+
+    /**
+     * Glitch Roll: every card Colocated with the glitched stack whose rad-hardness equals the roll is decommissioned
+     * ({@code Actions.glitchRoll}). The harmless value is one no such card has; the risk is the share of values that hit one.
+     */
+    private static int glitch(GameState g, String label, Integer player) {
+        Player p = g.players.get(player != null ? player : g.current);
+        Set<String> nodes = new HashSet<>();
+        for (String k : StateOps.STACKS) { Stack s = p.stacks.get(k); if (s != null && s.glitch) nodes.add(StateOps.stackNode(p, k)); }
+        Set<Integer> hit = new HashSet<>();
+        Set<String> atRisk = new TreeSet<>();
+        for (String k : StateOps.STACKS) {
+            Stack s = p.stacks.get(k);
+            if (s == null || !nodes.contains(StateOps.stackNode(p, k))) continue;
+            for (CardInst c : s.cards) {
+                if (k.equals("leo") && c.crew != null) continue; // as in Actions.glitchRoll
+                CardStats st = Cards.stats(c);
+                if (st.rad != null && st.rad >= 1 && st.rad <= 6) { hit.add(st.rad); atRisk.add(st.name != null ? st.name : c.id); }
+            }
+        }
+        int v = 6;
+        while (v > 1 && hit.contains(v)) v--;
+        g.sim.risks.add(new SimHooks.RiskEntry(label, hit.size() / 6.0, atRisk.isEmpty() ? "nothing" : String.join(", ", atRisk)));
+        return v;
+    }
+}

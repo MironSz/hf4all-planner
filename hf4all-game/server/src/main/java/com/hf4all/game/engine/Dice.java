@@ -38,11 +38,12 @@ public final class Dice {
 
     /** Roll 1d6 (logged, shown, undo becomes final). */
     public static int d6(GameState g, String label, Integer player) {
-        int v = 1 + nextInt(g, 6);
+        boolean simulated = g.sim != null && g.sim.dice != null; // a bot's dry simulation chooses the die and leaves the RNG alone
+        int v = simulated ? g.sim.dice.d6(g, label, player) : 1 + nextInt(g, 6);
         g.rollSeq = (g.rollSeq == null ? 0 : g.rollSeq) + 1;
         g.rolls.add(new Roll(label, v, player, g.rollSeq));
         g.diceLocked = true;
-        log(g, (label == null || label.isEmpty() ? "Roll" : label) + ": rolled " + v, player, "dice");
+        log(g, (label == null || label.isEmpty() ? "Roll" : label) + ": rolled " + v + (simulated ? " (simulated)" : ""), player, "dice");
         return v;
     }
 
