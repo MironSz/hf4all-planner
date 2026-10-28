@@ -83,6 +83,27 @@ public final class RoutePlan {
         return new RoutePlan(path.get(0).nodeId(), end.nodeId(), turns, end.hazards(), end.worstRadRoll(), end.fuelSpent(), end.fuelStepsRemaining(), legs);
     }
 
+    /**
+     * The rest of the route once its first moving leg is flown: it starts where that leg ends, with the Turns, Hazards and fuel
+     * still ahead (the worst Belt Roll is kept: the planner gives it for the whole route). Null when nothing is left to fly.
+     */
+    public RoutePlan rest() {
+        int first = -1;
+        for (int i = 0; i < legs.size(); i++) if (legs.get(i).moves()) { first = i; break; }
+        if (first < 0) return null;
+        Leg flown = legs.get(first);
+        List<Leg> rest = new ArrayList<>();
+        int turns = 0, hazards = 0;
+        for (int i = first + 1; i < legs.size(); i++) {
+            Leg l = legs.get(i);
+            Leg r = new Leg(l.turn() - flown.turn(), l.from(), l.engine(), l.afterburn(), l.jettison(), l.steps(), l.to(), l.fuelAfter(), l.hazards());
+            rest.add(r);
+            if (r.moves()) { turns = Math.max(turns, r.turn()); hazards += r.hazards(); }
+        }
+        if (rest.stream().noneMatch(Leg::moves)) return null;
+        return new RoutePlan(flown.to(), end, turns, hazards, worstBelt, Math.max(0, flown.fuelAfter() - fuelLeft), fuelLeft, rest);
+    }
+
     /** The legs that actually move (a leg without steps is a Turn of waiting at the same Space). */
     public List<Leg> movingLegs() { return legs.stream().filter(Leg::moves).toList(); }
 

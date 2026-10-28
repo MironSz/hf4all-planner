@@ -68,6 +68,8 @@ public final class BotParams {
         public double maxBeltLossP = 0.1;
         /** The Home Orbit a Bernal card prefers (by card name); the other free orbits only when it is taken or out of reach. */
         public java.util.Map<String, String> cardOrbits = java.util.Map.of("L1 Climate Control Bernal", "80", "GEO Elevator Bernal", "96");
+        /** Remote Home Orbits (L3): a home only when the Crew reaches a Site from there within {@code planner.maxTurns} (7 P1 on 957: no target from Y57). */
+        public List<String> remoteOrbits = List.of("953", "957");
     }
 
     public static final class Contract {
@@ -124,6 +126,8 @@ public final class BotParams {
         public double priority = 4.0;
         /** Importance added to the claims-and-glory goal in the endgame. */
         public double claimsBoost = 2.0;
+        /** From this many years left, Hand cards no goal values are sold, one a Turn, when the Operation is idle (Aquas for the last conversions). */
+        public int conversionYears = 12;
     }
 
     /** The first-factory goal: a Factory of the type we need for ET production, or a refuel base. */
@@ -188,7 +192,7 @@ public final class BotParams {
     /** A second Bernal anchored next to our Factories for their hydration (WNIOSKI 9). */
     public static final class Dirtside {
         /** The goal is active while at least this many years are left. */
-        public int minYearsLeft = 20;
+        public int minYearsLeft = 4;
         /** Years over which the importance falls to 0 as {@code yearsLeft} approaches {@code minYearsLeft}. */
         public int fadeYears = 20;
         public double priority = 3.0;

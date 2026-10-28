@@ -167,8 +167,10 @@ public final class BernalAbilities {
         for (int pi : StateOps.order(g)) if (has(g, g.players.get(pi), "alwaysFirst")) { first = pi; break; }
         if (first != null) {
             if (g.firstBase == null) g.firstBase = g.firstPlayer;
+            if (g.yearFirst == null && first != g.firstPlayer) g.yearFirst = g.firstPlayer; // the year's Turn order stays (D)
             g.firstPlayer = first;
         } else if (g.firstBase != null) {
+            if (g.yearFirst == null && !g.firstBase.equals(g.firstPlayer)) g.yearFirst = g.firstPlayer;
             g.firstPlayer = g.firstBase;
             g.firstBase = null;
         }

@@ -25,6 +25,34 @@ public final class GoalContext {
         @Override protected boolean removeEldestEntry(Map.Entry<RoutePlanner.Query, Routes> e) { return size() > ROUTE_CACHE_SIZE; }
     };
 
+    /**
+     * Route memory, kept across plans and real Turns: a multi-Turn flight continues on the route it was chosen on (the rest after
+     * each flown leg), keyed by the stack, the Space it stands on and its fuel; valid in the Turn it was stored and the next
+     * one (the season of the route). A stop without a continuation (7 P0 on 482 for 25 years) is not re-searched from scratch.
+     */
+    private final Map<String, Object[]> routeMemory = new java.util.LinkedHashMap<>(64, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, Object[]> e) { return size() > ROUTE_CACHE_SIZE; }
+    };
+
+    /** Remember the rest of a route after a leg: stack {@code key} now at {@code node} with {@code fuel} steps, in season position {@code cyclePos}. */
+    public void remember(String key, String node, int fuel, int cyclePos, RoutePlan rest) {
+        if (rest == null || !node.equals(rest.start)) return;
+        routeMemory.put(key + "@" + node + "/" + fuel, new Object[] {rest, cyclePos});
+    }
+
+    /** Forget the remembered route of stack {@code key} at {@code node} with {@code fuel} steps (the engine refused its next leg). */
+    public void forget(String key, String node, int fuel) { routeMemory.remove(key + "@" + node + "/" + fuel); }
+
+    /** The remembered rest of a route for stack {@code key} at {@code node} with {@code fuel} steps toward {@code dest} (null = any), or null. */
+    public RoutePlan remembered(String key, String node, int fuel, int cyclePos, String dest) {
+        Object[] e = routeMemory.get(key + "@" + node + "/" + fuel);
+        if (e == null) return null;
+        RoutePlan r = (RoutePlan) e[0];
+        int c = (Integer) e[1];
+        if (cyclePos % 12 != c % 12 && cyclePos % 12 != (c + 1) % 12) return null;
+        return dest == null || dest.equals(r.end) ? r : null;
+    }
+
     /** Route searches kept by {@link #routes(RoutePlanner.Query)}. */
     public static final int ROUTE_CACHE_SIZE = 3000;
     private List<Goal> goals = List.of();

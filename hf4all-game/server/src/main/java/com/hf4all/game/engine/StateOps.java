@@ -543,8 +543,15 @@ public final class StateOps {
         return out;
     }
 
+    /**
+     * The player after the current one in this year's Turn order (D: from the 1st Player the year began with, clockwise), or
+     * null at the end of the year. A 1st Player who changes during the year (2B4c) leads from the next year on.
+     */
     public static Integer nextPlayer(GameState g) {
-        List<Integer> ord = order(g);
+        int n = g.players.size();
+        int start = g.yearFirst != null ? g.yearFirst : g.firstPlayer;
+        List<Integer> ord = new ArrayList<>();
+        for (int k = 0; k < n; k++) ord.add((start + k) % n);
         int k = ord.indexOf(g.current);
         return k + 1 < ord.size() ? ord.get(k + 1) : null;
     }

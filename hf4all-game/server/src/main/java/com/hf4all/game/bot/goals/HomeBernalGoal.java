@@ -922,6 +922,8 @@ public final class HomeBernalGoal implements Goal {
         List<Integer> uids = crew == null ? java.util.Collections.singletonList(eng.uid()) : java.util.Arrays.asList(eng.uid(), crew.uid());
         boolean crewAboard = s.cards.stream().anyMatch(c -> c.crew != null);
         String preferred = preferredOrbit(s);
+        lastGame = g;
+        lastMe = me;
         double bestCost = Double.MAX_VALUE;
         String refused = null;
         for (int tanks : options) {
@@ -978,9 +980,41 @@ public final class HomeBernalGoal implements Goal {
     private List<String> orbits(String preferred) {
         List<String> out = new ArrayList<>();
         if (preferred != null) out.add(preferred);
-        for (String o : params.bernal.homeOrbits) if (!o.equals(preferred)) out.add(o);
+        for (String o : params.bernal.homeOrbits) if (!o.equals(preferred) && (!params.bernal.remoteOrbits.contains(o) || sitesInReach(o))) out.add(o);
         return out;
     }
+
+    /**
+     * From a remote orbit, does the Crew's own engine (fuel loaded at the Bank) reach some Site within {@code planner.maxTurns}?
+     * A Home there with no target in reach leaves the Crew idle (7 P1 on 957). Memoised per plan.
+     */
+    private boolean sitesInReach(String orbit) {
+        if (ctx == null || ctx.routes() == null || lastGame == null) return true;
+        GameState g = lastGame;
+        int me = lastMe;
+        Map<Object, Object> m = memo();
+        Object mk = List.of("sitesInReach", me, orbit, g.cyclePos);
+        if (m != null && m.containsKey(mk)) return (Boolean) m.get(mk);
+        boolean ok = false;
+        RocketKit.EngineInfo crew = RocketKit.crewOnly(g, me, ctx);
+        if (crew != null) {
+            int fuel = RocketKit.stepsAfter(0, FuelTrack.massToStep(crew.dry()), params.claimsGlory.maxFuelTanks);
+            RocketKit.Ship ship = new RocketKit.Ship("rocket", orbit, crew.engine(), crew.dry(), fuel, FuelTrack.massToStep(crew.dry()), true);
+            com.hf4all.game.bot.Routes rt = RocketKit.routes(ctx, ship, orbit, fuel, g.cyclePos);
+            if (rt != null) for (String n : rt.reachable()) {
+                com.hf4all.game.data.GameMap.Node node = GameData.get().map.node(n);
+                if (node == null || !node.isSite()) continue;
+                RoutePlan r = rt.best(n);
+                if (r != null && r.turns <= params.planner.maxTurns) { ok = true; break; }
+            }
+        }
+        if (m != null) m.put(mk, ok);
+        return ok;
+    }
+
+    /** The position {@link #homeRoute} prices (for {@link #sitesInReach}). */
+    private GameState lastGame;
+    private int lastMe;
 
     /** An orbit with an Anchored Bernal, or with a rival's Bernal Stack that will anchor there first. */
     private static boolean taken(GameState g, String orbit, int me) {

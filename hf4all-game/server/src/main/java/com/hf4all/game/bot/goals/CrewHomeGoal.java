@@ -86,15 +86,9 @@ public final class CrewHomeGoal implements Goal {
         if (g.current != me || g.move != null || g.pending != null) return out;
         RocketKit.Ship ship = away(g, me);
         if (ship == null) return out;
-        // A sure fuel source where the Rocket stands (our Factory, an ISRU card on a watered Site): refuel.
-        if (g.turn.op == null) {
-            List<com.hf4all.game.engine.Operations.RefuelOpt> opts = com.hf4all.game.engine.Operations.refuelOptions(g);
-            for (int i = 0; i < opts.size(); i++) {
-                if (!"rocket".equals(opts.get(i).key)) continue;
-                out.add(MacroAction.of("refuel the Rocket at " + ship.node() + " (" + opts.get(i).kind + ")", this, com.hf4all.game.bot.Cmd.of("ops.refuel", i, "rocket", false, null)));
-                break;
-            }
-        }
+        // A sure fuel source where the Rocket stands (our Factory, an ISRU card on a watered Site): every refuel option, each scored by
+        // the planner as the difference of the way home without and with its fuel (the route search with the tanks it gives).
+        out.addAll(RocketKit.refuels(this, g, me));
         if (RocketKit.returnHome(g, me, ctx, ship) == null) { // no way home: the write-off is the alternative
             MacroAction w = WriteOff.action(g, me, "rocket", this, "no way home");
             if (w != null) out.add(w);
@@ -109,7 +103,7 @@ public final class CrewHomeGoal implements Goal {
             RocketKit.Ship s = away(ops.state(), me);
             if (s == null) return false;
             RoutePlan back = RocketKit.returnHome(ops.state(), me, this.ctx, s);
-            return RocketKit.flyTo(ops, this.ctx == null ? null : this.ctx.log(), "rocket", back, s.engine()) != Flight.Outcome.NOT_STARTED;
+            return RocketKit.flyTo(ops, this.ctx, "rocket", back, s.engine()) != Flight.Outcome.NOT_STARTED;
         }, RocketKit.legValidity("rocket", from, ship.engine().uid()), null));
         return out;
     }

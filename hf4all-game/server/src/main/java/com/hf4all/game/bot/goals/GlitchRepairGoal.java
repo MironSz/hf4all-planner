@@ -83,7 +83,7 @@ public final class GlitchRepairGoal implements Goal {
         if (g.current != me || g.move != null || g.pending != null) return out;
         StateOps.CrewLoc loc = RocketKit.crew(g, me);
         Player p = g.players.get(me);
-        if (loc == null || !StateOps.bankNode(p).equals(loc.node()) || (p.stacks.rocket != null && StateOps.hasMoved(g, "rocket"))) return out;
+        if (loc == null || !StateOps.bankNode(p).equals(loc.node()) || (StateOps.hasMoved(g, "rocket"))) return out;
         for (String key : FreeActions.glitched(g, me)) {
             if (!FreeActions.needsVisit(g, me, key)) continue;
             Visit v = visit(g, me, key);

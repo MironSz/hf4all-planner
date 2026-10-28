@@ -103,6 +103,20 @@ a goal that had proposals counts (a goal with nothing to do is not stuck). A stu
 "write off the Crew" (Suicide when a Felony is possible: the Crew returns to the Bank, a glory chit aboard scores its low side,
 priced as a loss); a kit is not boosted again while the Crew cannot reach a Bank.
 
+**Route memory.** A multi-Turn flight (crew-home, claims-glory, the factory kit, the Colony trip, the second Bernal) continues on
+the route it was chosen on: `RocketKit.flyTo(ops, ctx, …)` stores the rest of the route after each flown leg in
+`GoalContext.remember` (by stack, Space and fuel, valid that Turn and the next), and the goals read it before a new search; a leg
+the engine refuses drops it. The way home prefers a one-leg route when one is no riskier. A refuel macro-action also turns the
+FTs into Fuel, so the planner scores it by the way home it opens.
+
+**Endgame and second Bernal.** From `endgame.conversionYears` left, spare cards are sold one a Turn and the Colony trip uses the
+stored route; the second Bernal's distance includes what it still has to score (figure, dome, hydration, delegate), its supports
+are boosted into it in one macro-action, and `dirtside` runs into the last years (`minYearsLeft` 4).
+
+**One kit per card.** The rocket kit is boosted only with the Crew at the Bank, when it beats the Crew's engine by
+`rocket.switchMargin`, and never with a card of the factory kit; a factory kit goes to LEO only with the Crew there. The remote
+Home Orbits (`bernal.remoteOrbits`, L3) are homes only when the Crew reaches a Site from there within `planner.maxTurns`.
+
 **Never wait while you can buy cards.** A spare Hand card (no goal values it, never a Bernal card) counts as
 `aquas.spareCardValue` Aquas, for at most `aquas.spareCardsValued` cards, in the Aquas goal and in the Home Bernal's boost money, so a research to sell (`AquasGoal.researchToSell`: the top card and its
 bonus supports, sold on later Turns, a sale being an Operation too) beats a Fundraise. When "nothing" still wins with the

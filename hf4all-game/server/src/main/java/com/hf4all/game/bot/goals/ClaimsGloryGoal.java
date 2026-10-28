@@ -228,8 +228,9 @@ public final class ClaimsGloryGoal implements Goal {
                 boolean glory = !visited && Boolean.TRUE.equals(g.glory.get(n.z));
                 boolean claim = claimable(g, me, node, isru);
                 if (!glory && !claim) continue;
-                RoutePlan plan = null;
-                for (RoutePlan c : rt.all(node)) {
+                RoutePlan plan = ctx == null ? null : ctx.remembered(ship.key(), ship.node(), ship.fuelSteps(), g.cyclePos, node); // the flight in progress
+                if (plan != null && plan.fuelLeft < reserve) plan = null;
+                if (plan == null) for (RoutePlan c : rt.all(node)) {
                     if (c.fuelLeft < reserve) continue; // WNIOSKI 5: fuel for the liftoff
                     if (plan == null || Routes.SAFEST_FASTEST.compare(c, plan) < 0) plan = c;
                 }
@@ -306,7 +307,7 @@ public final class ClaimsGloryGoal implements Goal {
         }
         Cmd prospect = prospectCmd(g, me, loc.node());
         if (prospect != null) out.add(MacroAction.of("prospect " + GameData.get().map.name(loc.node()) + " for a Claim", this, prospect));
-        boolean moved = p.stacks.rocket != null && StateOps.hasMoved(g, "rocket");
+        boolean moved = StateOps.hasMoved(g, "rocket");
         if (!moved) {
             for (Target t : targets(g, me)) {
                 if (out.size() >= ctx.maxProposals()) break;
@@ -318,7 +319,7 @@ public final class ClaimsGloryGoal implements Goal {
                 out.add(new MacroAction(label, this, ops -> go(ops, node, t.kind()), (gg, pi) -> {
                     StateOps.CrewLoc l = RocketKit.crew(gg, pi);
                     if (l == null || !l.node().equals(from)) return "the Crew is not at " + from;
-                    if (gg.players.get(pi).stacks.rocket != null && StateOps.hasMoved(gg, "rocket")) return "the Rocket moved this Turn";
+                    if (StateOps.hasMoved(gg, "rocket")) return "the Rocket moved this Turn";
                     return null;
                 }, null));
             }
@@ -362,7 +363,7 @@ public final class ClaimsGloryGoal implements Goal {
             if (!RocketKit.loadFuel(ops, "rocket", load)) return did;
             did = true;
         }
-        Flight.Outcome res = RocketKit.flyTo(ops, log, "rocket", t.out(), ship.engine());
+        Flight.Outcome res = RocketKit.flyTo(ops, ctx, "rocket", t.out(), ship.engine());
         if (log != null && ops.state().sim == null) log.note(ops.state(), me, ID + ": flight " + res + " toward " + GameData.get().map.name(node) + " (" + kind + ")");
         if (res == Flight.Outcome.NOT_STARTED) return did;
         did = true;

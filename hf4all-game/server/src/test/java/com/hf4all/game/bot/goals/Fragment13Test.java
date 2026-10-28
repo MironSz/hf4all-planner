@@ -1,0 +1,100 @@
+package com.hf4all.game.bot.goals;
+
+import com.hf4all.game.TestSupport;
+import com.hf4all.game.bot.BotParams;
+import com.hf4all.game.bot.GoalPlanner;
+import com.hf4all.game.bot.InProcessRoutePlanner;
+import com.hf4all.game.bot.MacroAction;
+import com.hf4all.game.data.GameData;
+import com.hf4all.game.engine.StateOps;
+import com.hf4all.game.model.GameState;
+import com.hf4all.game.model.Player;
+import com.hf4all.game.model.Site;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** Fragment 13: the endgame's conversions, one kit per card. */
+class Fragment13Test {
+
+    @BeforeAll
+    static void data() { TestSupport.data(); }
+
+    private static final BotParams PARAMS = BotParams.defaults();
+
+    @Test
+    void theEndgameConvertsAquasAndCards() {
+        EndgameGoal endgame = new EndgameGoal(PARAMS);
+        DirtsideBernalGoal dirtside = new DirtsideBernalGoal(PARAMS);
+        GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
+        planner.begin(List.of(endgame, dirtside, new AquasGoal(PARAMS)));
+        GameState g = HomeBernalGoalTest.game();
+        int me = g.current;
+        Player p = g.players.get(me);
+        ClaimsGloryGoalTest.anchorHome(g, me);
+        g.year = g.config.cycles * 12 - 10; // 10 years left
+        p.aquas = 25;
+        p.hand.clear();
+        // Our Factory on Luna without a Colony, a spare card and a second Bernal in the Hand.
+        Site s = StateOps.site(g, "260"); // Phobos: Mars orbits around it are anchorages (Luna's are never, 2A5a)
+        s.claim = me;
+        s.factory = true;
+        p.hand.add(g.decks.get("thruster").remove(0));
+        String bernal = null;
+        for (String id : new ArrayList<>(g.decks.get("bernal"))) if (BernalKitTestSupport.notSpecial(id)) { bernal = id; break; }
+        assertNotNull(bernal);
+        g.decks.get("bernal").remove(bernal);
+        p.hand.add(bernal);
+        planner.begin(List.of(endgame, dirtside, new AquasGoal(PARAMS)));
+        List<MacroAction> ps = endgame.propose(g, me, planner.context());
+        assertTrue(ps.stream().anyMatch(a -> a.label().contains("endgame: cards into Aquas")), "a sale: " + ps);
+        assertTrue(ps.stream().anyMatch(a -> a.label().startsWith("fly the Crew to") && a.label().endsWith("for a Colony")), "the Colony trip: " + ps);
+        assertTrue(dirtside.active(g, me), "the second Bernal is pursued in the endgame");
+        List<MacroAction> ds = dirtside.propose(g, me, planner.context());
+        assertTrue(ds.stream().anyMatch(a -> a.label().startsWith("construct the second Bernal")), "the second Bernal: " + ds);
+    }
+
+    @Test
+    void aFactoryKitCardIsNotBoostedInTheRocketKit() {
+        FactoryGoal factory = new FactoryGoal(PARAMS);
+        RocketGoal rocket = new RocketGoal(PARAMS);
+        GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
+        planner.begin(List.of(new HomeBernalGoal(PARAMS), rocket, factory));
+        GameState g = HomeBernalGoalTest.game();
+        int me = g.current;
+        Player p = g.players.get(me);
+        ClaimsGloryGoalTest.anchorHome(g, me);
+        p.hand.clear();
+        p.aquas = 40;
+        // The factory kit's cards in the Hand, then every thruster in turn: a rocket kit that takes one of them is never boosted.
+        for (String d : List.of("robonaut", "refinery", "generator", "reactor", "radiator")) p.hand.addAll(g.decks.get(d));
+        FactoryGoal.Kit kit = factory.kit(g, me);
+        List<String> ids = new ArrayList<>();
+        for (RocketGoal.Owned o : kit.cards()) ids.add(o.card().id);
+        p.hand.clear();
+        for (String id : ids) { g.decks.get(GameData.get().cards.deckOf(id)).remove(id); p.hand.add(id); }
+        planner.begin(List.of(new HomeBernalGoal(PARAMS), rocket, factory));
+        FactoryGoal.Kit fk = factory.kit(g, me);
+        RocketGoal.Owned shared = fk.cards().stream().filter(o -> o.handIdx() >= 0).findFirst().orElseThrow();
+        // A rocket kit with that card (7 P1: Cermet NERVA in both kits) is not boosted; one with a card of its own is.
+        RocketGoal.Kit withShared = new RocketGoal.Kit(List.of(shared), null, 0, 0, true, 0, null);
+        assertTrue(rocket.sharesFactoryKit(g, me, withShared), "the factory kit's " + shared.card().id + " stays out of the rocket kit");
+        p.hand.add(g.decks.get("thruster").remove(0));
+        RocketGoal.Owned own = new RocketGoal.Owned(com.hf4all.game.model.CardInst.patent(p.hand.get(p.hand.size() - 1), "w", 990400), p.hand.size() - 1, "thruster");
+        assertFalse(rocket.sharesFactoryKit(g, me, new RocketGoal.Kit(List.of(own), null, 0, 0, true, 0, null)), "a card of its own is boosted");
+    }
+
+    /** Bernal cards without a special anchoring (no Epic Hazard). */
+    static final class BernalKitTestSupport {
+        static boolean notSpecial(String id) {
+            String n = GameData.get().cards.def(id).front().name;
+            return !n.contains("Lofstrom") && !n.contains("GEO Elevator");
+        }
+    }
+}

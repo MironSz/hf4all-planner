@@ -66,6 +66,11 @@ public final class GameState {
     public Boolean unionDissolved;
     /** Module 2 (2B4c): the 1st Player before the Climate Control Bernal overrode it (restored when it stops); null otherwise. */
     public Integer firstBase;
+    /**
+     * The 1st Player the year started with, kept when the 1st Player changes during the year (2B4c: an Anchored Climate Control
+     * Bernal at L1): the year's Turn order stays (D: each player takes one Turn a year); null otherwise. Cleared when a year begins.
+     */
+    public Integer yearFirst;
     /** Quick Start (Appendix V1): the phase in progress, "draft" or "bonus" ({@code QuickStart}); null otherwise and after it. */
     public String quickStart;
     /** Module 0 (O): the Political Assembly (Active Law, delegates, legacy disks); null unless Module 0 is in play. */

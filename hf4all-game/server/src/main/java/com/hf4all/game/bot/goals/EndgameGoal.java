@@ -69,6 +69,8 @@ public final class EndgameGoal implements Goal {
         if (node.equals(loc.node())) return 0;
         RocketKit.Ship ship = RocketKit.crewShip(g, me, ctx);
         if (ship == null) return -1;
+        com.hf4all.game.bot.RoutePlan m = ctx == null ? null : ctx.remembered(ship.key(), ship.node(), ship.fuelSteps(), g.cyclePos, node);
+        if (m != null) return m.turns; // the trip in progress
         int fuel = ship.atBank() ? RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), params.claimsGlory.maxFuelTanks) : ship.fuelSteps();
         com.hf4all.game.bot.Routes rt = RocketKit.routes(ctx, ship, ship.node(), fuel, g.cyclePos);
         com.hf4all.game.bot.RoutePlan r = rt == null ? null : rt.best(node);
@@ -148,7 +150,7 @@ public final class EndgameGoal implements Goal {
             }
         }
         // The Crew's flight to our nearest Factory without a Colony (when it is free at the Bank or in its Rocket).
-        if (loc != null && !bareFactories(g, me).contains(loc.node()) && (p.stacks.rocket == null || !StateOps.hasMoved(g, "rocket"))) {
+        if (loc != null && !bareFactories(g, me).contains(loc.node()) && !StateOps.hasMoved(g, "rocket")) {
             String best = null;
             int bestT = Integer.MAX_VALUE;
             for (String id : bareFactories(g, me)) { int t = crewTurnsTo(g, me, id); if (t > 0 && t < bestT) { bestT = t; best = id; } }
@@ -162,16 +164,27 @@ public final class EndgameGoal implements Goal {
                     RocketKit.Ship ship = RocketKit.shipOf(ops.state(), me, "rocket", ctx);
                     if (ship == null) return did;
                     int fuel = ship.atBank() ? RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), params.claimsGlory.maxFuelTanks) : ship.fuelSteps();
-                    com.hf4all.game.bot.Routes rt = RocketKit.routes(ctx, ship, ship.node(), fuel, ops.state().cyclePos);
-                    com.hf4all.game.bot.RoutePlan r = rt == null ? null : rt.best(node);
+                    com.hf4all.game.bot.RoutePlan r = ctx == null ? null : ctx.remembered(ship.key(), ship.node(), ship.fuelSteps(), ops.state().cyclePos, node);
+                    if (r == null) {
+                        com.hf4all.game.bot.Routes rt = RocketKit.routes(ctx, ship, ship.node(), fuel, ops.state().cyclePos);
+                        r = rt == null ? null : rt.best(node);
+                    }
                     if (r == null) return did;
                     int tanks = ship.atBank() && r.fuelSpent > ship.fuelSteps() ? RocketKit.tanksFor(ship.dry(), ship.wetMass(), r.fuelSpent) : 0;
                     if (tanks > 0) {
                         if (ops.state().players.get(me).aquas - params.economy.reserveAquas < tanks || !RocketKit.loadFuel(ops, "rocket", tanks)) return did;
                         did = true;
                     }
-                    return RocketKit.flyTo(ops, ctx == null ? null : ctx.log(), "rocket", r, ship.engine()) != com.hf4all.game.bot.Flight.Outcome.NOT_STARTED || did;
+                    return RocketKit.flyTo(ops, ctx, "rocket", r, ship.engine()) != com.hf4all.game.bot.Flight.Outcome.NOT_STARTED || did;
                 }, null, null));
+            }
+        }
+        // Hand cards no goal values into Aquas for the last conversions, one a Turn when the Operation is idle.
+        if (g.turn.op == null && left <= params.endgame.conversionYears) {
+            List<Integer> spare = AquasGoal.spareCards(g, me, ctx);
+            if (!spare.isEmpty()) {
+                int i = spare.get(0);
+                out.add(MacroAction.of("sell " + GameData.get().cards.def(p.hand.get(i)).front().name + " (endgame: cards into Aquas)", this, Cmd.of("ops.sellHand", i)));
             }
         }
         if (left <= 0 && p.stacks.rocket == null && loc != null && StateOps.bankNode(p).equals(loc.node())) {

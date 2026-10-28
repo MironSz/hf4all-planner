@@ -281,6 +281,7 @@ class LegacyTest {
         assertEquals(Integer.valueOf(0), g.firstBase);
         g.pending = null;           // the Bernal's exomigration offered a Representation: not the point here
         g.assembly.queue = null;
+        g.yearFirst = null;         // C was already first when this year began (a change during the year waits for the next, D)
         g.current = 1;
         // the effective 1st Player (C) places the disk and passes the baton
         rpc(g, "events.endTurn", "[]");

@@ -87,6 +87,7 @@ public final class Events {
     static void continueYear(GameState g) {
         g.year++;
         Contracts.yearAdvanced(g); // Module 4: the Sunspot Cube left a year: timepieces flip to deadbeat (4A6a)
+        g.yearFirst = null; // a 1st Player who changed during the last year leads from now on (D, 2B4c)
         StateOps.beginTurn(g, g.firstPlayer);
         if (rules().cycle.get(g.cyclePos).event()) {
             if (g.sim != null && g.sim.skipEventRolls) Dice.log(g, "Event Roll skipped (simulation).", null, "system");
