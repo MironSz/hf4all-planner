@@ -29,10 +29,12 @@ import java.util.regex.Pattern;
  *   <li>{@code gate <candidate.json>}, {@code promote <candidate.json>}, {@code league}: the {@link League}'s held-out gate,
  *       the promotion to {@code bot-params.json} and the pool (gate, the JUnit suite with the candidate installed, then the
  *       pool and {@code league.md}), the cross-play of the pool versions.</li>
+ *   <li>{@code diff <candidate.json>}: the tunable numbers that differ from the defaults, {@code key: old -> new}.</li>
  * </ul>
  * System properties: {@code tune.dir} (default {@code tuning}: {@code results.csv} and the work directory {@code games/}),
- * {@code tune.parallel}, {@code tune.timeLimit} (seconds, default 600), {@code tune.hardLimit} (seconds, default twice the
- * time limit: the game is stopped and counted as a fault), {@code tune.cycles}, {@code tune.childJvmArgs}.
+ * {@code tune.parallel}, {@code tune.timeLimit} (seconds, default 900: above a game's time on a loaded machine, so the load
+ * does not reach the penalty), {@code tune.hardLimit} (seconds, default twice the time limit: the game is stopped and counted
+ * as a fault), {@code tune.cycles}, {@code tune.childJvmArgs}.
  */
 public final class Tune {
 
@@ -54,7 +56,7 @@ public final class Tune {
     public static void main(String[] args) {
         if (args.length < 1 || (args.length < 2 && !"league".equals(args[0]))) {
             System.err.println("usage: Tune determinism <seed> | baseline <seeds> | screen <seeds> [keys] | ascent <seeds> <keys> [--passes N]"
-                    + " | es <seeds> <keys> [--lambda N] [--sigma S] [--maxGen N] [--stall N] | gate <candidate.json> | promote <candidate.json> | league");
+                    + " | es <seeds> <keys> [--lambda N] [--sigma S] [--maxGen N] [--stall N] | gate <candidate.json> | promote <candidate.json> | league | diff <candidate.json>");
             System.exit(2);
         }
         GameData.load(Main.gameRoot());
@@ -69,6 +71,7 @@ public final class Tune {
             case "gate" -> System.exit(gate(BotParams.load(Path.of(args[1]))).passed() ? 0 : 1);
             case "promote" -> System.exit(promote(Path.of(args[1])) ? 0 : 1);
             case "league" -> System.out.println(new League(dir()).crossPlay(evaluator(TuneGame.baseConfig()), League.heldOut()));
+            case "diff" -> diff(BotParams.load(Path.of(args[1])), BotParams.defaults()).forEach(System.out::println);
             case "es" -> {
                 Optimizer.Outcome o = optimizer(seeds(args[1])).es(Optimizer.keys(arg(args, 2), dir(), ParamSpace.bundled()), (int) option(args, "--lambda", 8),
                         option(args, "--sigma", 0.3), (int) option(args, "--maxGen", 1000), (int) option(args, "--stall", 5));
@@ -94,7 +97,7 @@ public final class Tune {
 
     static Path dir() { return Path.of(System.getProperty("tune.dir", "tuning")); }
 
-    static long timeLimitSeconds() { return Long.getLong("tune.timeLimit", 600); }
+    static long timeLimitSeconds() { return Long.getLong("tune.timeLimit", 900); }
 
     /** The evaluator of the real runs: the process pool, {@code results.csv} in the tuning directory. */
     static Evaluator evaluator(BotGame.Config base) {
@@ -169,6 +172,20 @@ public final class Tune {
         }
         return win ? "mvn.cmd" : "mvn";
     }
+
+    /** The tunable numbers of {@code p} that differ from {@code base}, one {@code key: old -> new} line each. */
+    static List<String> diff(BotParams p, BotParams base) {
+        ParamSpace space = ParamSpace.bundled();
+        List<String> out = new ArrayList<>();
+        for (String k : space.keys()) {
+            double a = space.get(base, k), b = space.get(p, k);
+            if (a != b) out.add(k + ": " + fmt(a) + " -> " + fmt(b));
+        }
+        if (out.isEmpty()) out.add("(no tunable number differs from the defaults)");
+        return out;
+    }
+
+    private static String fmt(double v) { return new java.math.BigDecimal(String.format(Locale.ROOT, "%.6g", v)).stripTrailingZeros().toPlainString(); }
 
     static List<Long> seeds(String csv) {
         List<Long> out = new ArrayList<>();

@@ -22,7 +22,7 @@ import java.util.concurrent.Future;
  * Plays every game in its own JVM ({@link TuneGame#main}), {@code parallel} at a time: separate processes because the
  * engine's and the planner's static caches carry no proof of thread safety. The parameter files and each game's console
  * output go to a work directory ({@code <name>.log} next to {@code <name>.json}); the child inherits this JVM's class path,
- * {@code game.root} and {@code tune.childJvmArgs} (default {@code -Xmx2g}).
+ * {@code game.root} and {@code tune.childJvmArgs} (default {@code -Xmx2g -XX:+UseParallelGC}).
  */
 public final class ProcessGameRunner implements Evaluator.GameRunner {
 
@@ -41,13 +41,14 @@ public final class ProcessGameRunner implements Evaluator.GameRunner {
     }
 
     /**
-     * {@code tune.parallel}, default 8 (at most the logical cores): memory, not cores, is the limit - a game's JVM takes about
-     * 1.6 GB, and 12 of them nearly filled the 34 GB development laptop.
+     * {@code tune.parallel}, default 6 (at most the logical cores). Measured 2026-10-28 on the 16-thread laptop: 6 games with
+     * a 3 GB G1 heap took 386 s each (55 games/h), 6 with a 2 GB ParallelGC heap 348 s (62/h); 8 at a time slowed each game
+     * to 560-630 s (45/h), and 12 nearly filled the 34 GB of memory (a game's JVM takes about 1.6 GB).
      */
-    public static int defaultParallel() { return Integer.getInteger("tune.parallel", Math.min(8, Runtime.getRuntime().availableProcessors())); }
+    public static int defaultParallel() { return Integer.getInteger("tune.parallel", Math.min(6, Runtime.getRuntime().availableProcessors())); }
 
-    /** The child JVM's options: {@code tune.childJvmArgs}, space separated, default a 2 GB heap. */
-    static String childJvmArgs() { return System.getProperty("tune.childJvmArgs", "-Xmx2g"); }
+    /** The child JVM's options: {@code tune.childJvmArgs}, space separated, default a 2 GB heap with the parallel collector (the fastest measured). */
+    static String childJvmArgs() { return System.getProperty("tune.childJvmArgs", "-Xmx2g -XX:+UseParallelGC"); }
 
     public int parallel() { return parallel; }
 

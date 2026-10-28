@@ -4,7 +4,10 @@
 # Every phase resumes from tuning/state.json and replays nothing that tuning/results.csv already holds, so a killed night
 # continues where it stopped. Run from hf4all-game/server in Git Bash:
 #
-#   ./tune-night.sh [--hours 10] [--seeds 7,11,...] [--screen-seeds 7,11,19,23] [--top 20] [--dry-run]
+#   ./tune-night.sh [--hours 10] [--seeds 7,11,...] [--screen-seeds 7,11,19,23] [--keys k1,k2,...] [--top 20] [--skip-es] [--dry-run]
+#
+# --keys limits the screen to those keys (default: all tunable keys); ascent and es take the top --top keys of screen.csv.
+# At the end the script prints how tuning/best.json differs from the defaults (key: old -> new).
 #
 # Extra JVM options for the driver go in TUNE_OPTS (e.g. TUNE_OPTS="-Dtune.parallel=6").
 set -euo pipefail
@@ -13,6 +16,8 @@ HOURS=10
 SEEDS="7,11,19,23,29,31,37,41,43,47,53,59"
 SCREEN_SEEDS="7,11,19,23"
 TOP=20
+KEYS=""
+SKIP_ES=0
 DRY=0
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -20,6 +25,8 @@ while [ $# -gt 0 ]; do
     --seeds) SEEDS="$2"; shift 2 ;;
     --screen-seeds) SCREEN_SEEDS="$2"; shift 2 ;;
     --top) TOP="$2"; shift 2 ;;
+    --keys) KEYS="$2"; shift 2 ;;
+    --skip-es) SKIP_ES=1; shift ;;
     --dry-run) DRY=1; shift ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
@@ -56,20 +63,22 @@ phase() { # phase <name> <command...>: run while the budget lasts
   run "$@"
 }
 
-say "night run: $HOURS h, seeds $SEEDS, screen seeds $SCREEN_SEEDS, top $TOP"
+say "night run: $HOURS h, seeds $SEEDS, screen seeds $SCREEN_SEEDS, screen keys ${KEYS:-all}, top $TOP$([ "$SKIP_ES" = 1 ] && echo ', no es')"
 run "$MVN" -o -q -B compile
 if [ ! -f target/gson.jar ]; then run cp "$HOME/.m2/repository/com/google/code/gson/gson/2.11.0/gson-2.11.0.jar" target/gson.jar; fi
 
-phase screen "${JAVA[@]}" screen "$SCREEN_SEEDS"
+if [ -n "$KEYS" ]; then phase screen "${JAVA[@]}" screen "$SCREEN_SEEDS" "$KEYS"; else phase screen "${JAVA[@]}" screen "$SCREEN_SEEDS"; fi
 phase ascent "${JAVA[@]}" ascent "$SEEDS" "top:$TOP"
-phase es "${JAVA[@]}" es "$SEEDS" "top:$TOP"
+if [ "$SKIP_ES" = 1 ]; then say "es skipped (--skip-es)"; else phase es "${JAVA[@]}" es "$SEEDS" "top:$TOP"; fi
 
 if [ "$DRY" = 1 ]; then
+  echo "[dry-run] ${JAVA[*]} diff tuning/best.json"
   echo "[dry-run] ${JAVA[*]} gate tuning/best.json"
   exit 0
 fi
 if [ -f tuning/best.json ]; then
-  say "best candidate: tuning/best.json"
+  say "best candidate: tuning/best.json, against the defaults:"
+  run "${JAVA[@]}" diff tuning/best.json
   if run "${JAVA[@]}" gate tuning/best.json; then say "gate PASSED: promote with Tune promote tuning/best.json"; else say "gate FAILED"; fi
 else
   say "no candidate beat the parent: tuning/best.json was not written"

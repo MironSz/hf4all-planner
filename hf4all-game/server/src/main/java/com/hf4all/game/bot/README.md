@@ -197,16 +197,22 @@ A killed command resumes: `state.json` holds the command, its arguments, the nex
 parent's hash, and every game already in `results.csv` comes back without being played.
 
 **The night script** `hf4all-game/server/tune-night.sh` (Git Bash): `./tune-night.sh [--hours 10] [--seeds <12 training
-seeds>] [--screen-seeds 7,11,19,23] [--top 20] [--dry-run]` compiles, then runs `screen` (on the screen seeds) -> `ascent
-top:N` -> `es top:N` (on the training seeds), each phase only while the budget lasts (checked between phases), and ends with
-the `gate` of `best.json`; the log goes to `tuning/night-<date>.log`, `--dry-run` only prints the commands, `TUNE_OPTS` passes
+seeds>] [--screen-seeds 7,11,19,23] [--keys k1,k2,...] [--top 20] [--skip-es] [--dry-run]` compiles, then runs `screen`
+(on the screen seeds, only the `--keys` when given) -> `ascent top:N` -> `es top:N` (on the training seeds; not with
+`--skip-es`), each phase only while the budget lasts (checked between phases), and ends with `Tune diff best.json` (the
+numbers that differ from the defaults, `key: old -> new`) and the `gate` of `best.json`; the log goes to `tuning/night-<date>.log`, `--dry-run` only prints the commands, `TUNE_OPTS` passes
 JVM options (`-Dtune.parallel=6`) to the driver.
 
 **System properties**: `tune.dir` (default `tuning`, git-ignored: `results.csv`, the work directory `games/` with the parameter
-files and each game's console output), `tune.parallel` (default 8), `tune.timeLimit` (600 s: the time
-penalty starts), `tune.hardLimit` (default twice the time limit: the game is stopped and marked `truncated`), `tune.cycles`
-(7; a shorter game is played without Futures, which always last 7 cycles), `tune.childJvmArgs` (default `-Xmx2g`; memory is the
-limit, not cores: a game's JVM takes about 1.6 GB, and 12 of them nearly filled the 34 GB laptop), `tune.commit`.
+files and each game's console output), `tune.parallel` (default 6), `tune.timeLimit` (900 s: the time penalty starts; above
+a game's 350-650 s on a loaded machine, so the load does not reach the penalty), `tune.hardLimit` (default twice the time
+limit: the game is stopped and marked `truncated`), `tune.cycles` (7; a shorter game is played without Futures, which always
+last 7 cycles), `tune.childJvmArgs` (default `-Xmx2g -XX:+UseParallelGC`), `tune.commit`.
+
+Throughput (2026-10-28, mains power, 16 logical cores, 34 GB): a game alone takes 270-310 s; 6 at a time with
+`-Xmx3g` (G1) 386 s each = 55 games/h, 6 with `-Xmx2g -XX:+UseParallelGC` 348 s = 62 games/h, 8 with `-Xmx2g` (G1) 560-630 s =
+45 games/h; 12 at a time nearly filled the memory (a game's JVM takes about 1.6 GB). Memory and the 8 physical cores are the
+limit, not the 16 threads.
 
 **Objective** (BOT-TUNING section 1), per game, averaged into `J` with SE = sd / sqrt(n):
 `VP(candidate) - mean VP(opponents) + 0.2 x VP(candidate) - 100 x (the candidate's engine refusals + hard invariant hits +
