@@ -51,28 +51,68 @@ invariant hit; `BotGame` is the runner.
 Concept: `playtests/BOT-KONCEPCJA-2.md`. `GoalBot` replaces the projects with `Goal`s: each has an importance, a
 distance in the VP-equivalent of `Currency` and proposes `MacroAction`s. `GoalPlanner` tries every proposal on a
 `Simulator` (the real engine on a copy: no Event Rolls, best-outcome dice with a risk record, frozen rivals), keeps the
-best by `Σ importance × Δdistance − risk`, and plans `planner.horizon` Turns; the real game executes the first Turn
-(kept while it validates with `planner.planMemory`). `BotGame.play(..., BotFactory)` runs either bot; the default is
-still the stage-1 `Bot`. Both run against `GameOps` (the channel or the simulator), both check the `Invariants`.
+best by `Σ importance × Δdistance + hand scores − riskWeight × ΔP(all rolls succeed) × Σ importance × distance of the
+goals served`, and plans `planner.horizon` Turns; the real game executes the first Turn (kept while it validates and no new
+card showed on a deck top, `planner.planMemory`). Both bots run against `GameOps` (the channel or the simulator), both
+check the `Invariants`.
 
-The standard goals (`goals.Goals.standard`; each class's Javadoc holds its distance formula):
+### Run GoalBot games
 
-| Goal | Id | What it pursues | Boosts |
-|---|---|---|---|
-| `HomeBernalGoal` | home-bernal | research, supports, boost, flight (the Crew aboard), anchoring; the ferry of a support to a Bernal away from LEO | glitch-repair |
-| `HandHygieneGoal` | hand-hygiene | at most `hand.maxCardsYellowEven` patents before Budget Cuts, under the academia limit | - |
-| `RocketGoal` | better-rocket | the best ship from the owned cards (net thrust, fuel per Burn, mass) | first-factory, glitch-repair |
-| `ClaimsGloryGoal` | claims-glory | glory chits and Claims by round trips of the Crew's Rocket | glitch-repair |
-| `FactoryGoal` | first-factory | a Factory of the type the best thruster's Black-Side needs (or any) | glitch-repair |
-| `CrewHomeGoal` | crew-home | the Crew back at the Bank | glitch-repair |
-| `GlitchRepairGoal` | glitch-repair | the Crew's trip to a glitched stack with no Human there | - |
-| `FlareGoal` | flare | stacks in open space into shelter before a red-season Event Roll | glitch-repair |
-| `EndgameGoal` | endgame | Colonies, delegates from free cubes, the Rocket figure | claims-glory, glitch-repair |
+`BotGame.play(config, params, log, maxActs, factory)` takes a `BotFactory`; the default overload still plays the stage-1
+`Bot`. A game of three goal bots with the standard goals:
 
-Glitches: a Glitch with a Human of ours on the stack's Space is repaired at once, as a free action at the start of every
-Turn (`FreeActions.glitchRepairs`, real and simulated). Every goal adds `Glitches.penalty` (`turns(glitch.penalty)` per
-glitched stack it relies on) to its distance and boosts `glitch-repair` by its own importance x `glitch.dependencyFactor`
-per such stack, so the repair trip is worth as much as the goals it unblocks.
+```java
+BotGame.play(BotGame.Config.standard(7), List.of(BotParams.defaults()), log, 200_000,
+        (seat, params, routes, l) -> new GoalBot(seat, params, routes, l));
+```
+
+`GoalBotTest.standardGoalsAnchorHomeBernals` plays seed 7 this way and writes `target/goal-bot-standard-7.log`: per Turn
+each goal's status line, the plan (candidates with every goal's contribution), the commands and the engine's log lines.
+
+### The standard goals (`goals.Goals.standard`; each class's Javadoc holds the full formula)
+
+| Goal | Id | Purpose | Distance (one line) | Importance | Boosts |
+|---|---|---|---|---|---|
+| `HomeBernalGoal` | home-bernal | the Home Bernal anchored | research + missing-support chain + boost (with the route's fuel money) + flight (risk-aware, the Crew aboard coasts belts) + anchoring; ferries of a support or of fuel to a stranded Bernal | `bernal.priority` × time factor | glitch-repair |
+| `HandHygieneGoal` | hand-hygiene | no losses to Budget Cuts / the academia limit | `aquas(3)` per patent over `hand.maxCardsYellowEven` before a yellow Event Roll, `turns(1)` at 4+ patents | `hand.priority` | - |
+| `RocketGoal` | better-rocket | one reusable ship, net ≥ 9, low fuel per Burn | min(current ship, target ship + steps ahead: research of the thruster, supports (bonus supports free for a deck top), boost); ET-produced Black-Sides | `rocket.priority` × fade | first-factory (the Black-Side gain), glitch-repair |
+| `ClaimsGloryGoal` | claims-glory | glory chits and Claims by round trips | the cheapest target: `turns(out + back (+1)) + aquas(tanks + FINAO + short)` (+ Size Rolls for a Claim) | `claimsGlory.priority` × target VP | glitch-repair |
+| `FactoryGoal` | first-factory | a Factory of the wanted type (ET production) or a refuel base | kit research + boost + Site (route, tanks, type and size penalties) + prospect + industrialize | `factory.priority` × time factor | glitch-repair |
+| `CrewHomeGoal` | crew-home | the Crew back at the Bank | `turns(back) + aquas(FINAO)` | `crewHome.priority` | glitch-repair |
+| `GlitchRepairGoal` | glitch-repair | a glitched stack with no Human there | `turns(route + 1) + aquas(tanks)` per such stack | `glitchRepair.priority` + boosts | - |
+| `FlareGoal` | flare | stacks into shelter before a red Event Roll | `aquas(flare.cardValue)` per exposed card | `flare.priority` | glitch-repair |
+| `EndgameGoal` | endgame | VP now in the last years | VP of open conversions: Colonies, delegates from free cubes, the Rocket figure | `endgame.priority` rising | claims-glory, glitch-repair |
+| `DirtsideBernalGoal` | dirtside-bernal | a second Bernal next to our Factories | research + build at the Home Bernal + flight + anchoring | `dirtside.priority` × hydration / 10 × fade | glitch-repair |
+| `FuturesGoal` | futures | Futures' printed VP | `turns(1)` while a Future is ready (FINAO attempt) | `futures.priority` × VP × rising factor | - |
+| `AquasGoal` | aquas | money in the Bank | `aquas(max(0, target − aquas))` | `aquas.priority`, × `aboveFactor` above `comfort` | - |
+
+Free actions taken at the start of every Turn (real and simulated, `FreeActions`): contract steps, Glitch repairs with a
+Human present. Every goal adds `Glitches.penalty` for a glitched stack it relies on and boosts `glitch-repair`.
+
+### Parameters
+
+`bot-params.json`, one section per goal or concern: `weights`, `bernal`, `contract`, `research`, `hazard`, `hand`,
+`landing`, `economy`, `politics`, `endgame`, `factory`, `terawatt`, `planner` (route planner depth and the goal planner:
+`horizon`, `planMemory`, `continuationBonus`, `riskWeight`, `logCandidates`), `goals` (`maxProposals`), `rocket`,
+`claimsGlory`, `competition`, `crewHome`, `flare`, `glitchRepair`, `glitch`, `aquas`, `dirtside`, `futures`. Every key is
+tunable except those listed in `notTunable` (configuration, not strategy): `goals.maxProposals`, `planner.horizon`,
+`planner.logCandidates`, `planner.planMemory`, `claimsGlory.candidates`, `factory.candidates`; `BotParams.isTunable(key)`.
+
+### The Simulator's hooks
+
+`GameState.sim` (`model.SimHooks`, transient): `skipEventRolls` (no Event Roll; seasons, the Sunspot Cube and seniority
+run), `dice` (the best outcome of every roll, with `RiskEntry(label, pFail, what)`), `visible` (the deck tops the player
+could see; a card drawn from below is a generic card). `Simulator` runs commands through `Rpc.call` with snapshot
+rollback and the invariants, freezes the rivals (they end their Turns, pass auctions, take the first valid choice), wins
+our research auctions at 0, and keeps a route cache by season in `GoalContext`.
+
+### Not modelled yet
+
+- Rivals' decisions in the simulation (they are frozen) and their competition beyond a light Site penalty.
+- Module 4 goals (contracts), the isobank and isotopes, elevators, Colonists as goals.
+- Futures' requirements: only Futures the engine reports ready are attempted.
+- The safest-route proposal outside the Home Bernal goal (the other flights take the fastest safe route).
+- Budget Cuts and other events inside the simulation (hand hygiene prices them instead).
 
 ## Stage 2 and later
 

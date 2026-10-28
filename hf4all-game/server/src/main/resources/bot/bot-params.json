@@ -89,6 +89,14 @@
     "safeRad": 6
   },
 
+  "aquas": {
+    "_doc": "Money in the Bank: distance = aquas(max(0, target - aquas)); importance = priority below comfort Aquas, priority x aboveFactor above.",
+    "target": 30,
+    "priority": 1.0,
+    "comfort": 15,
+    "aboveFactor": 0.05
+  },
+
   "dirtside": {
     "_doc": "A second Bernal anchored next to our Factories (WNIOSKI 9): importance = priority x hydration of the future Dirtsides / 10, falling to 0 over fadeYears down to minYearsLeft.",
     "minYearsLeft": 20,
@@ -166,7 +174,9 @@
     "wMass": 0.02,
     "priority": 3.0,
     "fadeYears": 30,
-    "factoryBoost": 0.5
+    "factoryBoost": 0.5,
+    "assumedSupportMass": 2,
+    "switchMargin": 0.3
   },
 
   "claimsGlory": {

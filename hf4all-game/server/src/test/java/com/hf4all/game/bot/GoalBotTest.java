@@ -24,7 +24,7 @@ class GoalBotTest {
         BotGame.Result r;
         try {
             r = BotGame.play(BotGame.Config.standard(7), List.of(BotParams.defaults()), log, 200_000,
-                    (seat, params, routes, l) -> new GoalBot(seat, params, routes, l, List.of(new AquasGoal(30, params))));
+                    (seat, params, routes, l) -> new GoalBot(seat, params, routes, l, List.of(new com.hf4all.game.bot.goals.AquasGoal(30, params))));
         } finally {
             log.writeTo(Path.of("target", "goal-bot-game-7.log"));
         }
@@ -62,7 +62,6 @@ class GoalBotTest {
             r = BotGame.play(BotGame.Config.standard(7), List.of(BotParams.defaults()), log, 200_000, (seat, params, routes, l) -> {
                 planners.add(routes);
                 List<Goal> goals = new java.util.ArrayList<>(com.hf4all.game.bot.goals.Goals.standard(params));
-                goals.add(new AquasGoal(30, params));
                 return new GoalBot(seat, params, routes, l, goals);
             });
         } finally {

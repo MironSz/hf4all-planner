@@ -187,7 +187,8 @@ public final class ClaimsGloryGoal implements Goal {
         Routes rt = RocketKit.routes(ctx, ship, ship.node(), fuel, g.cyclePos);
         CardStats crewStats = Cards.stats(crew);
         int isru = crewStats.isru == null ? 99 : crewStats.isru.r;
-        int reserve = (int) Math.ceil(ship.engine().fuelCons() - 1e-9) * params.landing.minBurnsReserve;
+        // The liftoff reserve the fuel-for-return invariant asks (WNIOSKI 5), plus one Burn of margin: the planner and the game may count a step differently.
+        int reserve = (int) Math.ceil(ship.engine().fuelCons() - 1e-9) * (params.landing.minBurnsReserve + 1);
         // Standing on a Site that can be claimed: the prospect is the next step.
         if (map.isSite(ship.node()) && claimable(g, me, ship.node(), isru)) {
             RoutePlan back = RocketKit.returnHome(g, me, ctx, ship);

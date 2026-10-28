@@ -26,7 +26,7 @@ class GoalPlannerTest {
         BotParams params = BotParams.defaults();
         String before = Json.write(g);
         DecisionLog log = new DecisionLog();
-        AquasGoal goal = new AquasGoal(30, params);
+        com.hf4all.game.bot.goals.AquasGoal goal = new com.hf4all.game.bot.goals.AquasGoal(30, params);
         GoalPlanner planner = new GoalPlanner(params, null, null, log);
         GoalPlanner.Plan plan = planner.plan(g, me, List.of(goal), null);
         assertNull(plan.stopped(), "the plan ran its horizon");
@@ -46,7 +46,7 @@ class GoalPlannerTest {
     void theContinuationBonusRaisesTheLastGoal() {
         BotParams params = BotParams.defaults();
         GameState g = FeaturesTest.game();
-        AquasGoal goal = new AquasGoal(30, params);
+        com.hf4all.game.bot.goals.AquasGoal goal = new com.hf4all.game.bot.goals.AquasGoal(30, params);
         GoalPlanner planner = new GoalPlanner(params, null, null, null);
         assertEquals(1 + params.planner.continuationBonus, planner.importances(g, 0, List.of(goal), goal).get(goal.id()), 1e-9);
         assertEquals(1, planner.importances(g, 0, List.of(goal), null).get(goal.id()), 1e-9);

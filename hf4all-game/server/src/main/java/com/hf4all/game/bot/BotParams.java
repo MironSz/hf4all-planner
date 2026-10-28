@@ -38,6 +38,7 @@ public final class BotParams {
     public GlitchRepair glitchRepair = new GlitchRepair();
     public Glitch glitch = new Glitch();
     public Dirtside dirtside = new Dirtside();
+    public Aquas aquas = new Aquas();
     public FuturesP futures = new FuturesP();
     public CrewHome crewHome = new CrewHome();
     public Rocket rocket = new Rocket();
@@ -154,6 +155,15 @@ public final class BotParams {
         public int safeRad = 6;
     }
 
+    /** Money in the Bank: the Aquas goal, with a drastic cut of its importance above a comfort level. */
+    public static final class Aquas {
+        public int target = 30;
+        public double priority = 1.0;
+        /** Above this many Aquas the importance is multiplied by {@code aboveFactor}. */
+        public int comfort = 15;
+        public double aboveFactor = 0.05;
+    }
+
     /** A second Bernal anchored next to our Factories for their hydration (WNIOSKI 9). */
     public static final class Dirtside {
         /** The goal is active while at least this many years are left. */
@@ -224,6 +234,10 @@ public final class BotParams {
         public int fadeYears = 30;
         /** Importance the goal adds to the first-factory goal (the factory that ET-produces the thruster's Black-Side). */
         public double factoryBoost = 0.5;
+        /** Mass assumed for a support no visible card provides. */
+        public int assumedSupportMass = 2;
+        /** The target ship changes only for a candidate better by more than this (VP-equivalent). */
+        public double switchMargin = 0.3;
     }
 
     /** The "claims and glory" goal (WNIOSKI 6, 18): the Crew's Rocket lands for a glory chit or a Claim and comes home. */

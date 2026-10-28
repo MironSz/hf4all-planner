@@ -95,4 +95,45 @@ class RocketGoalTest {
         g.decks.get("thruster").add(0, pair.get(0));
         assertTrue(goal.cardValue(g, me, pair.get(0)) > 0, "the thruster is worth bidding for");
     }
+
+    @Test
+    void aTopThrusterWithItsGeneratorLowersTheDistanceWhenWonAndAgainWhenBoosted() {
+        // The best thruster + support pair (as in the tests above), both on top of their decks.
+        GameState probe = HomeBernalGoalTest.game();
+        List<String> pair = bestPair(goal(), probe, probe.current);
+        assertNotNull(pair);
+        assertEquals(2, pair.size(), "a thruster that needs a support: " + pair);
+        RocketGoal goal = goal();
+        GameState g = HomeBernalGoalTest.game();
+        int me = g.current;
+        Player p = g.players.get(me);
+        p.aquas = 40;
+        for (String id : pair) {
+            List<String> deck = g.decks.get(GameData.get().cards.deckOf(id));
+            deck.remove(id);
+            deck.add(0, id);
+        }
+        double before = goal.distance(g, me);
+        RocketGoal.Target tg = goal.target(g, me);
+        assertEquals(pair.get(0), tg.thrusterId(), "the target is the top thruster: " + tg);
+        assertTrue(tg.chain().contains(pair.get(1)), "its support is the top of its deck: " + tg);
+        // The research auction won: the thruster and its bonus support in the Hand (I2g).
+        for (String id : pair) { g.decks.get(GameData.get().cards.deckOf(id)).remove(id); p.hand.add(id); }
+        double won = goal.distance(g, me);
+        assertTrue(won < before, won + " < " + before);
+        List<Map<String, Integer>> items = new ArrayList<>();
+        for (int i = 0; i < p.hand.size(); i++) items.add(Map.of("handIdx", i));
+        Rpc.call(g, "ops.boost", Cmd.of("ops.boost", items).args());
+        double boosted = goal.distance(g, me);
+        assertTrue(boosted < won, boosted + " < " + won);
+    }
+
+    @Test
+    void theTargetIsKeptForAMarginallyBetterCandidate() {
+        RocketGoal.Target a = new RocketGoal.Target("A", true, false, List.of(), 1.0, 0.0, 1.0, "A");
+        RocketGoal.Target b = new RocketGoal.Target("B", true, false, List.of(), 0.8, 0.0, 0.8, "B");
+        RocketGoal.Target c = new RocketGoal.Target("C", true, false, List.of(), 0.6, 0.0, 0.6, "C");
+        assertEquals("A", RocketGoal.keep(a, b, PARAMS.rocket.switchMargin).thrusterId(), "0.2 better: kept");
+        assertEquals("C", RocketGoal.keep(a, c, PARAMS.rocket.switchMargin).thrusterId(), "0.4 better: switched");
+    }
 }

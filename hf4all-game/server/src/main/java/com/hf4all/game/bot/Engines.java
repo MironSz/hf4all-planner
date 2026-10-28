@@ -63,7 +63,7 @@ public final class Engines {
     }
 
     /** The modifier of a weight-class band by its playmat name ("Wisp" +2 ... "Tug" -2). */
-    static int classMod(String name) {
+    public static int classMod(String name) {
         for (FuelTrack.WeightClass c : FuelTrack.CLASSES) if (c.name().equals(name)) return c.mod();
         return 0;
     }

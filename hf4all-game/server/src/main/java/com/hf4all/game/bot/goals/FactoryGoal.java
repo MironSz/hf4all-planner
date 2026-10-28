@@ -156,6 +156,17 @@ public final class FactoryGoal implements Goal {
         return null;
     }
 
+    /** The net thrust the kit's ship needs to land on the best Site (Size + 1), 0 when none is known; memoised per position. */
+    public int requiredNet(GameState g, int me) {
+        Map<Object, Object> m = memo();
+        Object mk = List.of("requiredNet", RocketKit.stateKey(g, me));
+        if (m != null && m.containsKey(mk)) return (Integer) m.get(mk);
+        Assessment a = assess(g, me);
+        int need = a.site() == null ? 0 : GameData.get().map.node(a.site().node()).size + 1;
+        if (m != null) m.put(mk, need);
+        return need;
+    }
+
     @Override public double distance(GameState g, int me) { return raw(g, me) + Glitches.penalty(g, me, cur, params, "rocket"); }
 
     /** The dependency on the Glitch repair for the stacks this goal relies on ({@link Glitches#boost}). */
@@ -459,13 +470,15 @@ public final class FactoryGoal implements Goal {
         int fuel = ship.atBank() ? RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), params.factory.maxFuelTanks) : ship.fuelSteps();
         Routes rt = RocketKit.routes(ctx, ship, ship.node(), fuel, g.cyclePos);
         if (rt == null) return List.of();
+        int landingReserve = (int) Math.ceil(ship.engine().fuelCons() - 1e-9) * params.landing.minBurnsReserve;
         record Cand(String node, RoutePlan plan) {}
         List<Cand> cands = new ArrayList<>();
         for (String node : rt.reachable()) {
             GameMap.Node n = map.node(node);
             if (n == null || !n.isSite() || !claimable(g, me, node, kit.isru()) || n.size >= ship.engine().net()) continue;
             RoutePlan plan = null;
-            for (RoutePlan c : rt.all(node)) { // the Crew's way home (checked below) needs the fuel left; the kit stays
+            for (RoutePlan c : rt.all(node)) { // the landing keeps the liftoff reserve of the invariant (WNIOSKI 5); the way home is checked below
+                if (c.fuelLeft < landingReserve) continue;
                 if (plan == null || Routes.SAFEST_FASTEST.compare(c, plan) < 0) plan = c;
             }
             if (plan != null) cands.add(new Cand(node, plan));
