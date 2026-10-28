@@ -165,6 +165,24 @@ public final class RocketKit {
      * cards there would make (synthesized on a copy). Null when the Crew is lost, away without the Rocket, or nothing flies.
      */
     public static Ship crewShip(GameState g, int me, GoalContext ctx) {
+        Map<Object, Object> memo = ctx == null ? null : ctx.memo();
+        Object sk = memo == null ? null : List.of("crewShipOf", stateKey(g, me));
+        if (memo != null && memo.containsKey(sk)) return (Ship) memo.get(sk);
+        Ship s = crewShipNow(g, me, ctx);
+        if (memo != null) memo.put(sk, s);
+        return s;
+    }
+
+    /**
+     * A cheap identity of the player's position for the per-plan memo: the year, the Turn, the player's stacks (hash of their
+     * JSON), Aquas, the Operation and the move. The goals ask for the same ship many times per planner decision.
+     */
+    public static Object stateKey(GameState g, int me) {
+        Player p = g.players.get(me);
+        return List.of(g.year, g.turnNo, me, Json.write(p.stacks).hashCode(), p.aquas, String.valueOf(g.turn == null ? null : g.turn.op), g.move == null);
+    }
+
+    private static Ship crewShipNow(GameState g, int me, GoalContext ctx) {
         StateOps.CrewLoc loc = crew(g, me);
         if (loc == null) return null;
         Player p = g.players.get(me);
@@ -207,6 +225,15 @@ public final class RocketKit {
 
     /** Stack {@code key} as a {@link Ship}, or null when it does not fly. */
     public static Ship shipOf(GameState g, int me, String key, GoalContext ctx) {
+        Map<Object, Object> memo = ctx == null ? null : ctx.memo();
+        Object sk = memo == null ? null : List.of("shipOf", key, stateKey(g, me));
+        if (memo != null && memo.containsKey(sk)) return (Ship) memo.get(sk);
+        Ship s = shipOfNow(g, me, key, ctx);
+        if (memo != null) memo.put(sk, s);
+        return s;
+    }
+
+    private static Ship shipOfNow(GameState g, int me, String key, GoalContext ctx) {
         Player p = g.players.get(me);
         Stack s = p.stacks.get(key);
         if (s == null) return null;

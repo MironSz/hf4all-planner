@@ -89,6 +89,19 @@
     "safeRad": 6
   },
 
+  "dirtside": {
+    "_doc": "A second Bernal anchored next to our Factories (WNIOSKI 9): importance = priority x hydration of the future Dirtsides / 10, falling to 0 over fadeYears down to minYearsLeft.",
+    "minYearsLeft": 20,
+    "fadeYears": 20,
+    "priority": 3.0
+  },
+
+  "futures": {
+    "_doc": "Futures (1D): only Futures whose requirements the engine reports met are attempted (Epic Hazard with FINAO); importance = priority x printed VP x a factor rising from 0 at startYear to 1 when 12 years are left.",
+    "priority": 2.0,
+    "startYear": 25
+  },
+
   "glitch": {
     "_doc": "Every goal adds turns(penalty) per glitched stack it relies on (cards at risk at every transfer, flyby and anchoring), and boosts glitch-repair by its own importance x dependencyFactor per such stack.",
     "penalty": 1.0,
@@ -162,7 +175,7 @@
     "claimVp": 1.0,
     "minYearsLeft": 3,
     "maxFuelTanks": 12,
-    "candidates": 6
+    "candidates": 4
   },
 
   "notTunable": ["goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "claimsGlory.candidates", "factory.candidates"]

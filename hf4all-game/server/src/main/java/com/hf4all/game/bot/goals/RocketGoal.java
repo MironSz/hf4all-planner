@@ -149,7 +149,7 @@ public final class RocketGoal implements Goal {
         int n = g.players.get(me).hand.size();
         for (String id : extraIds) own.add(new Owned(CardInst.patent(id, "w", 810000 + own.size()), n++, db.deckOf(id)));
         List<String> sig = new ArrayList<>();
-        for (Owned o : own) sig.add(o.card().id + (o.handIdx() >= 0 ? "@h" : "@s"));
+        for (Owned o : own) sig.add(o.card().id + (o.handIdx() >= 0 ? "@h" + o.handIdx() : "@s")); // the Hand index too: the kit keeps indices
         Object mk = List.of("rocketKit", me, sig, StateOps.bankNode(g.players.get(me)));
         Map<Object, Object> m = memo();
         if (m != null && m.containsKey(mk)) return (Kit) m.get(mk);

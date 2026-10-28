@@ -276,20 +276,13 @@ public final class Simulator implements GameOps {
         if (s == null) { g.sim.risks.add(new SimHooks.RiskEntry(label, 0, "no moving stack")); return; }
         Season season = Season.valueOf(StateOps.season(g).toUpperCase(Locale.ROOT));
         int shield = Contracts.shieldedBy(g, p); // Shielded: -2 per copy (4B2f), as in Movement.step
-        int failing = 0;
         Set<String> atRisk = new TreeSet<>();
-        for (int roll = 1; roll <= 6; roll++) {
-            int sev = MoveRules.beltSeverity(roll, Math.max(0, m.net), season);
-            if (shield > 0) sev = Math.max(0, sev - shield);
-            boolean any = false;
-            for (CardInst c : s.cards) {
-                CardStats st = Cards.stats(c);
-                if (st.ab("beltImmune")) continue;
-                if (st.radOr0() < sev) { any = true; atRisk.add(st.name != null ? st.name : c.id); }
-            }
-            if (any) failing++;
-        }
-        g.sim.risks.add(new SimHooks.RiskEntry(label, failing / 6.0, atRisk.isEmpty() ? "nothing" : String.join(", ", atRisk)));
+        int net = Math.max(0, m.net);
+        double pFail = BeltRisk.pFail(s.cards, roll -> {
+            int sev = MoveRules.beltSeverity(roll, net, season);
+            return shield > 0 ? Math.max(0, sev - shield) : sev;
+        }, atRisk);
+        g.sim.risks.add(new SimHooks.RiskEntry(label, pFail, atRisk.isEmpty() ? "nothing" : String.join(", ", atRisk)));
     }
 
     /**

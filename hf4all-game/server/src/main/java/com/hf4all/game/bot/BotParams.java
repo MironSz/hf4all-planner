@@ -37,6 +37,8 @@ public final class BotParams {
     public Flare flare = new Flare();
     public GlitchRepair glitchRepair = new GlitchRepair();
     public Glitch glitch = new Glitch();
+    public Dirtside dirtside = new Dirtside();
+    public FuturesP futures = new FuturesP();
     public CrewHome crewHome = new CrewHome();
     public Rocket rocket = new Rocket();
     public ClaimsGlory claimsGlory = new ClaimsGlory();
@@ -152,6 +154,22 @@ public final class BotParams {
         public int safeRad = 6;
     }
 
+    /** A second Bernal anchored next to our Factories for their hydration (WNIOSKI 9). */
+    public static final class Dirtside {
+        /** The goal is active while at least this many years are left. */
+        public int minYearsLeft = 20;
+        /** Years over which the importance falls to 0 as {@code yearsLeft} approaches {@code minYearsLeft}. */
+        public int fadeYears = 20;
+        public double priority = 3.0;
+    }
+
+    /** Futures (1D): Epic Hazard Operations for the printed VP, nothing early, everything late. */
+    public static final class FuturesP {
+        public double priority = 2.0;
+        /** The importance rises from 0 at this year to 1 when 12 years are left. */
+        public int startYear = 25;
+    }
+
     /** The Glitch penalty every goal adds for a glitched stack it relies on. */
     public static final class Glitch {
         /** Turns-equivalent per glitched stack. */
@@ -218,7 +236,7 @@ public final class BotParams {
         /** Tanks the route search assumes the Rocket may load at the Bank (the money is counted separately). */
         public int maxFuelTanks = 12;
         /** Candidate Sites (nearest first) priced with a full round trip. */
-        public int candidates = 6;
+        public int candidates = 4;
     }
 
     public static final class Goals {

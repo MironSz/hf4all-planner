@@ -25,12 +25,15 @@ final class AquasGoal implements Goal {
     @Override public double distance(GameState g, int me) { return currency.aquas(Math.max(0, target - g.players.get(me).aquas)); }
 
     @Override public List<MacroAction> propose(GameState g, int me, GoalContext ctx) {
+        // Built directly (no LegalActions dry runs: the planner refuses what the engine refuses).
         List<MacroAction> out = new ArrayList<>();
-        for (LegalActions.Action a : LegalActions.list(g)) {
-            Cmd c = a.cmd();
-            boolean fundraise = c.cmd().equals("ops.fundraise") && c.str(0) == null;
-            boolean sell = c.cmd().equals("ops.sellHand") && ctx.cardValue(g, me, g.players.get(me).hand.get(Integer.parseInt(c.str(0)))) <= 0; // never a card another goal needs
-            if ((fundraise || sell) && out.size() < ctx.maxProposals()) out.add(MacroAction.of(fundraise ? "fundraise" : "sell hand " + c.str(0), this, c));
+        if (g.current != me || g.move != null || g.pending != null || g.turn.op != null) return out;
+        out.add(MacroAction.of("fundraise", this, Cmd.of("ops.fundraise", (Object) null)));
+        List<String> hand = g.players.get(me).hand;
+        for (int i = 0; i < hand.size() && out.size() < ctx.maxProposals(); i++) {
+            String id = hand.get(i);
+            if (com.hf4all.game.engine.Contracts.isContract(id) || com.hf4all.game.engine.Operations.freeMarketBlock(com.hf4all.game.data.GameData.get().cards.def(id)) != null) continue;
+            if (ctx.cardValue(g, me, id) <= 0) out.add(MacroAction.of("sell hand " + i, this, Cmd.of("ops.sellHand", i))); // never a card another goal needs
         }
         return out;
     }

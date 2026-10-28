@@ -162,4 +162,30 @@ class HomeBernalGoalTest {
         List<MacroAction> ps = goal.propose(g, me, ctx);
         assertTrue(ps.stream().anyMatch(a -> a.label().equals("boost a generator and transfer it into the Bernal")), "proposals: " + ps);
     }
+
+    @Test
+    void aBernalWithAnEmptyTankAwayFromTheBankGetsFuelByFerry() {
+        HomeBernalGoal goal = goal();
+        var ctx = goalContextOf(goal);
+        GameState g = game();
+        int me = g.current;
+        Player p = g.players.get(me);
+        BernalKit.Bundle b = ClaimsGloryGoalTest.bundleInHand(g, me);
+        String fig = BernalStack.freeFigures(p).get(0);
+        List<Map<String, Integer>> items = new ArrayList<>();
+        for (int i : b.handIdxs()) items.add(Map.of("handIdx", i));
+        run(g, Cmd.of("ops.boost", items, fig));
+        // Stranded in the 93 belt Space with an empty tank (957 itself would be a Home Orbit to anchor in at once).
+        Stack s = p.stacks.get(fig);
+        s.node = "93";
+        s.fuel = com.hf4all.game.engine.FuelTrack.create(Math.max(1, StateOps.cargoMass(p, fig)));
+        p.aquas = 20;
+        g.turn = Turn.fresh();
+        HomeBernalGoal.Assessment a = goal.assess(g, me);
+        assertEquals(4, a.stage(), a.detail());
+        assertEquals(HomeBernalGoal.FUEL, a.missingDeck(), a.detail());
+        assertTrue(a.distance() < com.hf4all.game.bot.Currency.UNREACHABLE, a.detail());
+        List<MacroAction> ps = goal.propose(g, me, ctx);
+        assertTrue(ps.stream().anyMatch(x -> x.label().equals("ferry fuel to the Bernal")), "proposals: " + ps);
+    }
 }

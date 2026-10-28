@@ -200,7 +200,7 @@ public final class FactoryGoal implements Goal {
     public Kit kit(GameState g, int me) {
         List<RocketGoal.Owned> own = owned(g, me);
         List<String> sig = new ArrayList<>();
-        for (RocketGoal.Owned o : own) sig.add(o.card().id + (o.handIdx() >= 0 ? "@h" : "@s" + o.card().uid));
+        for (RocketGoal.Owned o : own) sig.add(o.card().id + (o.handIdx() >= 0 ? "@h" + o.handIdx() : "@s" + o.card().uid));
         List<String> tops = new ArrayList<>();
         for (String d : List.of("robonaut", "refinery", "generator", "reactor", "radiator")) {
             List<String> deck = g.decks.get(d);

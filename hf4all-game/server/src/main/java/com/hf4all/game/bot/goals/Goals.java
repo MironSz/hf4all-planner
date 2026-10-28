@@ -10,9 +10,10 @@ public final class Goals {
 
     private Goals() {}
 
-    /** The standard set: the Home Bernal, hand hygiene, a better rocket, claims and glory, the first factory, the Crew home, Glitch repair, the flare, the endgame. */
+    /** The standard set: the Home Bernal, hand hygiene, a better rocket, claims and glory, the first factory, the Crew home, Glitch repair, the flare, the endgame, the Dirtside Bernal, Futures. */
     public static List<Goal> standard(BotParams params) {
         return List.of(new HomeBernalGoal(params), new HandHygieneGoal(params), new RocketGoal(params), new ClaimsGloryGoal(params),
-                new FactoryGoal(params), new CrewHomeGoal(params), new GlitchRepairGoal(params), new FlareGoal(params), new EndgameGoal(params));
+                new FactoryGoal(params), new CrewHomeGoal(params), new GlitchRepairGoal(params), new FlareGoal(params), new EndgameGoal(params),
+                new DirtsideBernalGoal(params), new FuturesGoal(params));
     }
 }

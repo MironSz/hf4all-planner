@@ -53,6 +53,15 @@ public final class Engines {
         return out;
     }
 
+    /**
+     * A coast-only copy of an engine for the route planner: its real base thrust (the Belt Roll's severity depends on it) and a
+     * fuel cost per Burn no tank can pay, so the planner only coasts with it - a Crew's triangle crossing a radiation belt
+     * aboard a stack whose fuel grade it cannot burn (H10, entering a belt without a Burn costs no fuel).
+     */
+    public static EngineSpec coastOnly(EngineSpec s) {
+        return new EngineSpec(s.baseThrust(), EngineSpec.MAX_FUEL_CONSUMPTION, 1, s.solarPowered(), s.bonusPivots(), 0, 0, s.magSail(), s.decommissionsOnAerobrake());
+    }
+
     /** The modifier of a weight-class band by its playmat name ("Wisp" +2 ... "Tug" -2). */
     static int classMod(String name) {
         for (FuelTrack.WeightClass c : FuelTrack.CLASSES) if (c.name().equals(name)) return c.mod();
