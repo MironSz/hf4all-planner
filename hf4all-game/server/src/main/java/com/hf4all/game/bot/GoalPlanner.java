@@ -59,9 +59,13 @@ public final class GoalPlanner {
     }
 
     /** A plan: the Turns, the goals' distances at the start and at the end, the risks taken and the time it took. */
-    /** {@code visibleTops}: the deck tops the plan was made with (a plan made before new cards showed is stale). */
+    /**
+     * {@code visibleTops}: the deck tops the plan was made with; {@code usedDecks}: the decks its actions research (with the support
+     * decks their bonus cards come from) - a new top on one of them makes the plan stale.
+     */
     public record Plan(List<TurnPlan> turns, Map<String, Double> initialDistances, Map<String, Double> finalDistances,
-                       List<SimHooks.RiskEntry> risks, long millis, String stopped, java.util.Set<String> visibleTops) {}
+                       List<SimHooks.RiskEntry> risks, long millis, String stopped, java.util.Set<String> visibleTops,
+                       java.util.Set<String> usedDecks) {}
 
     private final BotParams params;
     private final Currency currency;
@@ -78,10 +82,22 @@ public final class GoalPlanner {
 
     public GoalContext context() { return ctx; }
 
-    /** The ids of the goals the bot found stuck: their write-off macro-actions get {@code writeOff.stuckBonus}. */
+    /** The ids of the goals whose write-off macro-actions get {@code writeOff.stuckBonus}. */
     private final java.util.Set<String> stuck = new java.util.HashSet<>();
+    /** The ids of the goals the bot found stuck ({@code planner.stuckTurns} Turns): they may propose their escapes. */
+    private final java.util.Set<String> stuckGoals = new java.util.HashSet<>();
 
-    public void setStuck(java.util.Set<String> ids) { stuck.clear(); stuck.addAll(ids); }
+    public void setStuck(java.util.Set<String> bonus) { setStuck(bonus, bonus); }
+
+    public void setStuck(java.util.Set<String> stuckIds, java.util.Set<String> bonus) {
+        stuckGoals.clear();
+        stuckGoals.addAll(stuckIds);
+        stuck.clear();
+        stuck.addAll(bonus);
+    }
+
+    /** Is goal {@code id} stuck (its distance unchanged with proposals that all scored no more than "nothing")? */
+    public boolean isStuck(String id) { return stuckGoals.contains(id); }
 
     /** A fresh memo, the goals known to the context and every goal bound to it. */
     public void begin(List<Goal> goals) {
@@ -104,6 +120,7 @@ public final class GoalPlanner {
         Map<String, Double> initial = distances(sim.state(), me, goals);
         List<TurnPlan> turns = new ArrayList<>();
         String stopped = null;
+        java.util.Set<String> used = new java.util.TreeSet<>();
         for (int t = 0; t < params.planner.horizon && stopped == null; t++) {
             GameState start = sim.state();
             if (start.gameOver != null) { stopped = "game over"; break; }
@@ -115,7 +132,9 @@ public final class GoalPlanner {
                 Decision d = decide(sim, me, goals, t == 0 ? lastGoal : null);
                 decisions.add(d);
                 if (d.chosen().action().isNothing() || (d.chosen().score() <= 0 && !forced(d.chosen()))) break;
+                int mark = sim.executed().size();
                 if (!apply(sim, d.chosen().action())) { stopped = "the chosen action " + d.chosen().action().label() + " failed on its re-run"; break; }
+                for (java.util.Set<String> ds : sim.executed().subList(mark, sim.executed().size())) used.addAll(ds);
                 chosen.add(d.chosen());
             }
             turns.add(new TurnPlan(year, chosen, decisions));
@@ -127,7 +146,7 @@ public final class GoalPlanner {
             }
             if (sim.state().gameOver != null) stopped = "game over";
         }
-        Plan plan = new Plan(turns, initial, distances(sim.state(), me, goals), new ArrayList<>(sim.risks()), System.currentTimeMillis() - t0, stopped, Simulator.visibleTops(real));
+        Plan plan = new Plan(turns, initial, distances(sim.state(), me, goals), new ArrayList<>(sim.risks()), System.currentTimeMillis() - t0, stopped, Simulator.visibleTops(real), used);
         if (log != null) log.plan(real, me, plan, params.planner.logCandidates);
         return plan;
     }

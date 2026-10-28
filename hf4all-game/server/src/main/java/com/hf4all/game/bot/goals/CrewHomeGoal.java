@@ -99,6 +99,10 @@ public final class CrewHomeGoal implements Goal {
             MacroAction w = WriteOff.action(g, me, "rocket", this, "no way home");
             if (w != null) out.add(w);
         }
+        if (ctx.stuck(ID)) { // stuck: the way home it sees is no usable one - the Crew's Suicide brings it to the Bank
+            MacroAction w = WriteOff.crewAction(g, me, this, "crew-home stuck");
+            if (w != null) out.add(w);
+        }
         if (StateOps.hasMoved(g, "rocket")) return out;
         String from = ship.node();
         out.add(new MacroAction("fly the Crew home from " + from, this, ops -> {

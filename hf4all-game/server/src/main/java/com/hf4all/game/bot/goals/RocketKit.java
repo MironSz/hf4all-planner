@@ -296,6 +296,18 @@ public final class RocketKit {
     }
 
     /** The fastest safe way back to the Bank (or LEO) for {@code ship} with the fuel aboard, or null. */
+    /**
+     * Can the Crew collect a kit boosted now (to LEO or the Home Bernal): it stands at a Bank or its ship has a way back to one.
+     * A kit written off while the Crew is stranded is not boosted again (11 P2 Y70).
+     */
+    public static boolean crewCanCollect(GameState g, int me, GoalContext ctx) {
+        StateOps.CrewLoc loc = crew(g, me);
+        if (loc == null) return false;
+        if (StateOps.atBank(g.players.get(me), loc.node())) return true;
+        Ship ship = crewShip(g, me, ctx);
+        return ship != null && returnHome(g, me, ctx, ship) != null;
+    }
+
     public static RoutePlan returnHome(GameState g, int me, GoalContext ctx, Ship ship) {
         Player p = g.players.get(me);
         Routes rt = routes(ctx, ship, ship.node(), ship.fuelSteps(), g.cyclePos);

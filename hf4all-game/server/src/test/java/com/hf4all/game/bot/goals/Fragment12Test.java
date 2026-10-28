@@ -1,0 +1,178 @@
+package com.hf4all.game.bot.goals;
+
+import com.hf4all.game.TestSupport;
+import com.hf4all.game.api.Rpc;
+import com.hf4all.game.bot.BotParams;
+import com.hf4all.game.bot.Cmd;
+import com.hf4all.game.bot.Currency;
+import com.hf4all.game.bot.GoalPlanner;
+import com.hf4all.game.bot.InProcessRoutePlanner;
+import com.hf4all.game.bot.MacroAction;
+import com.hf4all.game.data.GameData;
+import com.hf4all.game.engine.FuelTrack;
+import com.hf4all.game.engine.StateOps;
+import com.hf4all.game.model.CardInst;
+import com.hf4all.game.model.GameState;
+import com.hf4all.game.model.Player;
+import com.hf4all.game.model.Site;
+import com.hf4all.game.model.Stack;
+import com.hf4all.game.model.Turn;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** Fragment 12: the Crew's write-off once stuck, no re-boost while the Crew is stranded, any Factory, the spare-card cap. */
+class Fragment12Test {
+
+    @BeforeAll
+    static void data() { TestSupport.data(); }
+
+    private static final BotParams PARAMS = BotParams.defaults();
+    private static final Currency CUR = new Currency(PARAMS);
+    private static final String MARS = "342";
+
+    /** The Crew in a Rocket without fuel on Mars (Hellas): no way home. */
+    private static void strand(GameState g, int me) {
+        Player p = g.players.get(me);
+        StateOps.CrewLoc loc = StateOps.crewLocation(g, p);
+        CardInst crew = p.stacks.get(loc.key()).cards.remove(loc.idx());
+        Stack r = Stack.at(MARS);
+        r.cards.add(crew);
+        p.stacks.rocket = r;
+        StateOps.syncRocketDry(p);
+    }
+
+    @Test
+    void aStuckCrewHomeProposesTheCrewsWriteOff() {
+        CrewHomeGoal goal = new CrewHomeGoal(PARAMS);
+        GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
+        planner.begin(List.of(goal));
+        GameState g = HomeBernalGoalTest.game();
+        int me = g.current;
+        strand(g, me);
+        g.anarchy = true; // a Felony is possible
+        assertTrue(goal.propose(g, me, planner.context()).stream().noneMatch(a -> a.label().startsWith("write off the Crew")), "not before it is stuck");
+        planner.setStuck(Set.of(CrewHomeGoal.ID), Set.of());
+        List<MacroAction> ps = goal.propose(g, me, planner.context());
+        assertTrue(ps.stream().anyMatch(a -> a.label().startsWith("write off the Crew")), "proposals: " + ps);
+        g.anarchy = false;
+        assertTrue(goal.propose(g, me, planner.context()).stream().noneMatch(a -> a.label().startsWith("write off the Crew")), "no Felony: no Suicide");
+    }
+
+    /** Every robonaut, refinery and support card into the Hand, then only the kit's: the kit in the Hand (stage 2). */
+    private static void kitInHand(FactoryGoal goal, GameState g, int me) {
+        Player p = g.players.get(me);
+        for (String d : List.of("robonaut", "refinery", "generator", "reactor", "radiator")) p.hand.addAll(g.decks.get(d));
+        FactoryGoal.Kit kit = goal.kit(g, me);
+        assertTrue(kit.complete());
+        List<String> ids = new ArrayList<>();
+        for (RocketGoal.Owned o : kit.cards()) ids.add(o.card().id);
+        p.hand.clear();
+        for (String id : ids) { g.decks.get(GameData.get().cards.deckOf(id)).remove(id); p.hand.add(id); }
+    }
+
+    @Test
+    void aKitIsNotBoostedWhileTheCrewIsStranded() {
+        FactoryGoal goal = new FactoryGoal(PARAMS);
+        GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
+        planner.begin(List.of(new HomeBernalGoal(PARAMS), goal));
+        GameState g = HomeBernalGoalTest.game();
+        int me = g.current;
+        ClaimsGloryGoalTest.anchorHome(g, me);
+        g.players.get(me).hand.clear();
+        kitInHand(goal, g, me);
+        g.players.get(me).aquas = 40;
+        assertEquals(2, goal.assess(g, me).stage(), goal.assess(g, me).detail());
+        assertTrue(goal.propose(g, me, planner.context()).stream().anyMatch(a -> a.label().startsWith("boost the factory kit")), "the Crew at home: boosted");
+
+        strand(g, me);
+        planner.begin(List.of(new HomeBernalGoal(PARAMS), goal));
+        List<MacroAction> ps = goal.propose(g, me, planner.context());
+        assertTrue(ps.stream().noneMatch(a -> a.label().startsWith("boost the factory kit")), "the Crew stranded: not boosted: " + ps);
+    }
+
+    @Test
+    void industrializingASiteOfAnotherTypeIsProgress() {
+        FactoryGoal goal = new FactoryGoal(PARAMS);
+        GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
+        planner.begin(List.of(goal));
+        GameState g = HomeBernalGoalTest.game();
+        int me = g.current;
+        Player p = g.players.get(me);
+        ClaimsGloryGoalTest.anchorHome(g, me);
+        p.hand.clear();
+        kitInHand(goal, g, me);
+        // A claimed Size-9 Site of another type than the wanted one (any other than "M" when nothing is wanted).
+        String wanted = goal.wantedType(g, me);
+        String site = null;
+        for (var n : GameData.get().map.sites()) {
+            if (n.size >= 9 && !n.spec.equals(wanted == null ? "M" : wanted)) { site = n.id; break; }
+        }
+        assertNotNull(site, "a Size-9 Site");
+        Site s = StateOps.site(g, site);
+        s.claim = me;
+        // The Crew and the kit in the Rocket there, with fuel.
+        StateOps.CrewLoc loc = StateOps.crewLocation(g, p);
+        CardInst crew = p.stacks.get(loc.key()).cards.remove(loc.idx());
+        Stack r = Stack.at(site);
+        r.cards.add(crew);
+        int uid = 990200;
+        for (String id : new ArrayList<>(p.hand)) r.cards.add(CardInst.patent(id, "w", uid++));
+        p.hand.clear();
+        p.stacks.rocket = r;
+        StateOps.syncRocketDry(p);
+        FuelTrack.addFuel(r.fuel, 4, "water");
+        g.turn = Turn.fresh();
+        FactoryGoal.Assessment a = goal.assess(g, me);
+        assertEquals(5, a.stage(), a.detail());
+        GoalPlanner.Plan plan = planner.plan(g, me, List.of(goal), null);
+        GoalPlanner.Decision first = plan.turns().get(0).decisions().get(0);
+        GoalPlanner.Scored ind = first.candidates().stream().filter(c -> c.action().label().startsWith("industrialize")).findFirst().orElse(null);
+        assertNotNull(ind, "an industrialize proposal: " + first.candidates());
+        assertTrue(ind.score() > 0, "a Factory of any type completes the goal: " + ind);
+    }
+
+    @Test
+    void theSpareCardValueIsCapped() {
+        AquasGoal goal = new AquasGoal(PARAMS);
+        GoalPlanner planner = new GoalPlanner(PARAMS, null, null, null);
+        planner.begin(List.of(goal));
+        GameState g = HomeBernalGoalTest.game();
+        int me = g.current;
+        Player p = g.players.get(me);
+        p.hand.clear();
+        p.aquas = 2;
+        for (int i = 0; i < 6; i++) p.hand.add(g.decks.get("thruster").remove(0));
+        assertEquals(6, AquasGoal.spareCount(g, me, planner.context()));
+        double d = goal.distance(g, me);
+        assertEquals(CUR.aquas(PARAMS.aquas.target - 2 - PARAMS.aquas.spareCardValue * PARAMS.aquas.spareCardsValued), d, 1e-9, "only " + PARAMS.aquas.spareCardsValued + " cards count");
+        // A Bernal card is never spare.
+        p.hand.add(g.decks.get("bernal").remove(0));
+        planner.begin(List.of(goal));
+        assertEquals(6, AquasGoal.spareCount(g, me, planner.context()));
+    }
+
+    @Test
+    void researchToSellOnlyWhileAGoalWaitsOrBelowComfort() {
+        AquasGoal goal = new AquasGoal(PARAMS);
+        GoalPlanner planner = new GoalPlanner(PARAMS, null, null, null);
+        planner.begin(List.of(goal));
+        GameState g = HomeBernalGoalTest.game();
+        int me = g.current;
+        Player p = g.players.get(me);
+        p.hand.clear();
+        p.aquas = 2;
+        assertTrue(goal.propose(g, me, planner.context()).stream().anyMatch(a -> a.label().contains(" to sell")), "below comfort");
+        p.aquas = PARAMS.aquas.comfort + 5;
+        assertFalse(goal.propose(g, me, planner.context()).stream().anyMatch(a -> a.label().contains(" to sell")), "nothing waits for Aquas");
+    }
+}

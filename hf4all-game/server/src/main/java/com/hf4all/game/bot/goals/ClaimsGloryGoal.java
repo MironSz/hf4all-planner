@@ -103,9 +103,17 @@ public final class ClaimsGloryGoal implements Goal {
         return t == null ? cur.turns(params.planner.horizon) : t.distance(); // no target within reach: bounded (the horizon)
     }
 
-    /** A completed target (a glory parade, a new Claim): the jump of the distance to the next target is not a loss. */
+    /**
+     * A completed target (a glory parade, a new Claim): the jump of the distance to the next target is not a loss. A Crew that
+     * died with a glory chit (a write-off) scored its low side: the VP lost, {@code vp(full - 1)}, is a loss.
+     */
     @Override public double manualScore(GameState before, GameState after, MacroAction a, int me) {
         Player pb = before.players.get(me), pa = after.players.get(me);
+        CardInst crewBefore = RocketKit.crewCard(pb);
+        if (crewBefore != null && crewBefore.glory != null && pa.glories.size() > pb.glories.size() && pa.glories.get(pa.glories.size() - 1).vp <= 1) {
+            int full = GameData.get().rules.zone(crewBefore.glory).gloryVp();
+            return -cur.vp(Math.max(0, full - 1));
+        }
         boolean done = pa.glories.size() > pb.glories.size() || StateOps.counts(after, me).claims() > StateOps.counts(before, me).claims();
         if (!done) return 0;
         return Math.min(10, Currency.capped(distance(after, me)));
@@ -291,6 +299,10 @@ public final class ClaimsGloryGoal implements Goal {
         if (g.turn.gloryEligible != null && g.turn.gloryEligible.equals(loc.node()) && RocketKit.crewCard(p).glory == null
                 && Boolean.TRUE.equals(g.glory.get(GameData.get().map.zoneOf(loc.node())))) {
             out.add(MacroAction.of("take the glory chit at " + GameData.get().map.name(loc.node()), this, Cmd.of("actions.loadGlory")));
+        }
+        if (ctx.stuck(ID) && !StateOps.atBank(p, loc.node())) { // stuck away from the Bank: the Crew's write-off (Suicide, E7c)
+            MacroAction w = WriteOff.crewAction(g, me, this, "claims-glory stuck");
+            if (w != null) out.add(w);
         }
         Cmd prospect = prospectCmd(g, me, loc.node());
         if (prospect != null) out.add(MacroAction.of("prospect " + GameData.get().map.name(loc.node()) + " for a Claim", this, prospect));

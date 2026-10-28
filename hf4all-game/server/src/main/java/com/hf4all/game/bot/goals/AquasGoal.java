@@ -21,14 +21,16 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Money in the Bank: {@code aquas(max(0, target - aquas - spareCardValue x spare cards))} with {@code aquas.target} (30). A
- * spare card is a sellable Hand card no goal values ({@link GoalContext#cardValue} 0); it counts as {@code aquas.spareCardValue}
- * (1.5) Aquas: 3 at the sale ({@code economy.sellPrice}) less the Turn the sale takes (a Fundraise forgone) and a margin.
+ * Money in the Bank: {@code aquas(max(0, target - aquas - spareCardValue x min(spare cards, spareCardsValued)))} with
+ * {@code aquas.target} (30). A spare card is a sellable Hand card no goal values ({@link GoalContext#cardValue} 0), never a
+ * Bernal card; it counts as {@code aquas.spareCardValue} (1.5) Aquas: 3 at the sale ({@code economy.sellPrice}) less the Turn
+ * the sale takes (a Fundraise forgone) and a margin - for at most {@code aquas.spareCardsValued} cards (one sale per Operation:
+ * no hoarding).
  * So the cards a research brings are income (WNIOSKI: research and sell the bonus supports, about 2 Aquas a Turn against
  * the Fundraise's 1), and their sale beats a Fundraise too. The importance is {@code aquas.priority} while fewer than
  * {@code aquas.comfort} (15) Aquas are held, and drops drastically to {@code priority x aquas.aboveFactor} above it: money
- * is a means, the other goals spend it. Proposals: the Fundraise, the research to sell ({@link #researchToSell}), the sale
- * of a spare card.
+ * is a means, the other goals spend it. Proposals: the Fundraise, the research to sell ({@link #researchToSell}) while below
+ * {@code aquas.comfort} or while a goal waits for Aquas ({@link Goal#aquasShort}), the sale of a spare card.
  */
 public final class AquasGoal implements Goal {
 
@@ -60,7 +62,7 @@ public final class AquasGoal implements Goal {
     }
 
     @Override public double distance(GameState g, int me) {
-        return cur.aquas(Math.max(0, target - g.players.get(me).aquas - params.aquas.spareCardValue * spareCount(g, me, ctx)));
+        return cur.aquas(Math.max(0, target - g.players.get(me).aquas - params.aquas.spareCardValue * Math.min(spareCount(g, me, ctx), params.aquas.spareCardsValued)));
     }
 
     /* ---------------------------------------------------------------- spare cards */
@@ -81,7 +83,7 @@ public final class AquasGoal implements Goal {
         try {
             for (int i = 0; i < p.hand.size(); i++) {
                 String id = p.hand.get(i);
-                if (Contracts.isContract(id) || Operations.freeMarketBlock(GameData.get().cards.def(id)) != null) continue;
+                if (neverSpare(id) || Operations.freeMarketBlock(GameData.get().cards.def(id)) != null) continue;
                 if (ctx == null || ctx.cardValue(g, me, id) <= 0) out.add(i);
             }
         } finally {
@@ -93,6 +95,18 @@ public final class AquasGoal implements Goal {
 
     public static int spareCount(GameState g, int me, GoalContext ctx) { return spareCards(g, me, ctx).size(); }
 
+    /** A contract, or a Bernal card (a second Bernal is always worth more than its sale): never spare. */
+    public static boolean neverSpare(String cardId) {
+        return Contracts.isContract(cardId) || "bernal".equals(GameData.get().cards.deckOf(cardId));
+    }
+
+    /** Does some goal wait for Aquas ({@link Goal#aquasShort})? */
+    static boolean someGoalWaits(GameState g, int me, GoalContext ctx) {
+        if (ctx == null) return false;
+        for (Goal goal : ctx.goals()) if (goal.active(g, me) && goal.aquasShort(g, me) > 0) return true;
+        return false;
+    }
+
     /* ---------------------------------------------------------------- proposals */
 
     @Override public List<MacroAction> propose(GameState g, int me, GoalContext ctx) {
@@ -100,7 +114,7 @@ public final class AquasGoal implements Goal {
         List<MacroAction> out = new ArrayList<>();
         if (g.current != me || g.move != null || g.pending != null || g.turn.op != null) return out;
         out.add(MacroAction.of("fundraise", this, Cmd.of("ops.fundraise", (Object) null)));
-        out.addAll(researchToSell(this, g, me, ctx, params, 2));
+        if (g.players.get(me).aquas < params.aquas.comfort || someGoalWaits(g, me, ctx)) out.addAll(researchToSell(this, g, me, ctx, params, 2));
         List<String> hand = g.players.get(me).hand;
         for (int i : spareCards(g, me, ctx)) {
             if (out.size() >= ctx.maxProposals()) break;
@@ -114,8 +128,9 @@ public final class AquasGoal implements Goal {
 
     /**
      * The decks whose research brings cards to sell, the most cards first: the top card must be sellable on the Free Market and
-     * the research allowed (the academia limit, the Module card limits). None before a yellow-season Event Roll when the cards
-     * would push the Hand over {@code hand.maxCardsYellowEven} (Budget Cuts would take one back at a loss).
+     * the research allowed (the academia limit, the Module card limits). Before a yellow-season Event Roll (Budget Cuts) the
+     * Hand must be down to {@code hand.maxCardsYellowEven} by our last Turn before it: none whose cards could not all be sold
+     * in the Turns left (one sale a Turn).
      */
     public static List<SaleResearch> saleResearches(GameState g, int me, BotParams params) {
         List<SaleResearch> out = new ArrayList<>();
@@ -127,7 +142,8 @@ public final class AquasGoal implements Goal {
             String top = deck.get(0);
             if (Operations.freeMarketBlock(db.def(top)) != null) continue;
             int cards = 1 + bonusCards(g, top);
-            if (HandHygieneGoal.budgetCutsNextYear(g) && Contracts.patentHand(p) + cards > params.hand.maxCardsYellowEven) continue;
+            int turns = HandHygieneGoal.turnsBeforeBudgetCuts(g); // our Turns after this one before the roll
+            if (turns >= 0 && Contracts.patentHand(p) + cards - turns > params.hand.maxCardsYellowEven) continue;
             out.add(new SaleResearch(d, top, cards));
         }
         out.sort(Comparator.comparingInt(SaleResearch::cards).reversed());

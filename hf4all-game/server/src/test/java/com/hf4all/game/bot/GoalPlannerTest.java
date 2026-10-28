@@ -53,4 +53,33 @@ class GoalPlannerTest {
         assertEquals(1 + params.planner.continuationBonus, planner.importances(g, 0, List.of(goal), goal).get(goal.id()), 1e-9);
         assertEquals(1, planner.importances(g, 0, List.of(goal), null).get(goal.id()), 1e-9);
     }
+
+    /** The deck tops after the top card of {@code deck} went to the bottom (a new card shows). */
+    private static java.util.Set<String> withNewTop(GameState g, String deck) {
+        GameState c = com.hf4all.game.bot.Sim.copy(g);
+        List<String> d = c.decks.get(deck);
+        d.add(d.remove(0));
+        return Simulator.visibleTops(c);
+    }
+
+    @Test
+    void aStoredPlanSurvivesANewTopOnADeckItDoesNotUse() {
+        GameState g = FeaturesTest.game();
+        int me = g.current;
+        g.players.get(me).hand.clear();
+        g.players.get(me).aquas = 2;
+        BotParams params = BotParams.defaults();
+        GoalPlanner.Plan plan = new GoalPlanner(params, null, null, null).plan(g, me, List.of(new com.hf4all.game.bot.goals.AquasGoal(params)), null);
+        assertFalse(plan.usedDecks().isEmpty(), "the plan researches: " + plan.turns().get(0).macroActions());
+        String used = plan.usedDecks().iterator().next();
+        String unused = null;
+        for (String d : com.hf4all.game.engine.StateOps.patentDecks(g)) if (!plan.usedDecks().contains(d) && g.decks.get(d) != null && g.decks.get(d).size() > 1) { unused = d; break; }
+        java.util.Set<String> a = GoalBot.changedDecks(plan.visibleTops(), withNewTop(g, unused));
+        assertEquals(java.util.Set.of(unused), a);
+        a.retainAll(plan.usedDecks());
+        assertTrue(a.isEmpty(), "a new top on " + unused + " keeps the plan");
+        java.util.Set<String> b = GoalBot.changedDecks(plan.visibleTops(), withNewTop(g, used));
+        b.retainAll(plan.usedDecks());
+        assertEquals(java.util.Set.of(used), b, "a new top on " + used + " drops it");
+    }
 }

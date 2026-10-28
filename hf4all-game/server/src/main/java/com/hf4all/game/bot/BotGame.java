@@ -25,9 +25,12 @@ import java.util.List;
  */
 public final class BotGame {
 
-    /** The game's setup: 7 cycles with every module and Futures unless told otherwise. */
+    /**
+     * The game's setup. The standard test game: 7 cycles, Modules 0-2 and Futures (1D); no Module 4 (contracts, the isobank and
+     * Isotope monetization are not modelled by the bots, decided 2026-10-28).
+     */
     public record Config(long seed, int cycles, List<String> crews, List<String> modules, boolean futures) {
-        public static Config standard(long seed) { return new Config(seed, 7, List.of("CW", "CY", "CP"), List.of("m0", "m1", "m2", "m4"), true); }
+        public static Config standard(long seed) { return new Config(seed, 7, List.of("CW", "CY", "CP"), List.of("m0", "m1", "m2"), true); }
     }
 
     /** The outcome: the final state, the scores, the decision log and some counters. */

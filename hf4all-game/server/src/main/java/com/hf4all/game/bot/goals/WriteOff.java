@@ -96,6 +96,22 @@ public final class WriteOff {
         }, null, Map.of(EVIDENCE, true));
     }
 
+    /**
+     * Write off the Crew alone: Murder/Suicide of our Crew where it stands (a Felony, E7c: it returns to the Bank; a glory chit
+     * aboard scores its low side). Null when no Felony is possible or the Crew is at the Bank.
+     */
+    public static MacroAction crewAction(GameState g, int me, Goal source, String why) {
+        Player p = g.players.get(me);
+        StateOps.CrewLoc loc = StateOps.crewLocation(g, p);
+        if (loc == null || loc.pi() != me || StateOps.atBank(p, loc.node()) || !StateOps.canFelony(g, p)) return null;
+        return new MacroAction("write off the Crew (" + why + ")", source, ops -> {
+            Player q = ops.state().players.get(me);
+            StateOps.CrewLoc l = StateOps.crewLocation(ops.state(), q);
+            if (l == null || l.pi() != me || StateOps.atBank(q, l.node())) return false;
+            return ops.exec(Cmd.of("actions.murder", me, l.key(), l.idx()).labeled("write-off: Suicide of the Crew (it returns to the Bank)"));
+        }, null, Map.of(EVIDENCE, true));
+    }
+
     /** The write-off actions of several stacks (the ones that exist). */
     public static List<MacroAction> actions(GameState g, int me, Goal source, String why, String... keys) {
         List<MacroAction> out = new ArrayList<>();

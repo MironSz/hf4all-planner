@@ -45,6 +45,12 @@ public interface Goal {
      */
     default boolean retarget(GameState g, int me, GoalContext ctx) { return false; }
 
+    /**
+     * The Aquas the goal waits for to take its next step (a boost it cannot pay yet), 0 when it waits for none: the research to
+     * sell is proposed only while some goal waits ({@link com.hf4all.game.bot.goals.AquasGoal}).
+     */
+    default int aquasShort(GameState g, int me) { return 0; }
+
     /** A short reading of where the goal stands, for the decision log at the start of a Turn (null = nothing to say). */
     default String status(GameState g, int me) { return null; }
 

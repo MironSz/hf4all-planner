@@ -53,7 +53,7 @@ distance in the VP-equivalent of `Currency` and proposes `MacroAction`s. `GoalPl
 `Simulator` (the real engine on a copy: no Event Rolls, best-outcome dice with a risk record, frozen rivals), keeps the
 best by `Σ importance × Δdistance + hand scores − riskWeight × ΔP(all rolls succeed) × Σ importance × distance of the
 goals served`, and plans `planner.horizon` Turns; the real game executes the first Turn (kept while it validates and no new
-card showed on a deck top, `planner.planMemory`). Both bots run against `GameOps` (the channel or the simulator), both
+card showed on the top of a deck the plan researches, `planner.planMemory`). Both bots run against `GameOps` (the channel or the simulator), both
 check the `Invariants`.
 
 ### Run GoalBot games
@@ -66,7 +66,8 @@ BotGame.play(BotGame.Config.standard(7), List.of(BotParams.defaults()), log, 200
         (seat, params, routes, l) -> new GoalBot(seat, params, routes, l));
 ```
 
-`GoalBotTest.standardGoalsAnchorHomeBernals` plays seed 7 this way and writes `target/goal-bot-standard-7.log`: per Turn
+`BotGame.Config.standard` is 7 cycles with Modules 0-2 and Futures (no Module 4: contracts and Isotope monetization are not
+modelled by the bots). `GoalBotTest.standardGoalsAnchorHomeBernals` plays seed 7 this way and writes `target/goal-bot-standard-7.log`: per Turn
 each goal's status line, the plan (candidates with every goal's contribution), the commands and the engine's log lines.
 
 ### The standard goals (`goals.Goals.standard`; each class's Javadoc holds the full formula)
@@ -97,13 +98,18 @@ when a Felony is possible. `Currency.UNREACHABLE` is left for what is impossible
 
 **Stuck detection** (`GoalBot.stuckCheck`). A goal whose distance stays unchanged with none of its actions run for
 `planner.stuckTurns` real Turns is stuck: it re-targets once (`Goal.retarget`: another Site, orbit or ship); still stuck,
-or with no other target, its write-off actions score `writeOff.stuckBonus` more. The log says "stuck: <goal> since Y…".
+or with no other target, its write-off actions score `writeOff.stuckBonus` more. The log says "stuck: <goal> since Y…". Only
+a goal that had proposals counts (a goal with nothing to do is not stuck). A stuck crew-home or claims-glory goal proposes
+"write off the Crew" (Suicide when a Felony is possible: the Crew returns to the Bank, a glory chit aboard scores its low side,
+priced as a loss); a kit is not boosted again while the Crew cannot reach a Bank.
 
-**Never wait while you can buy cards.** A spare Hand card (no goal values it) counts as `aquas.spareCardValue` Aquas in
-the Aquas goal and in the Home Bernal's boost money, so a research to sell (`AquasGoal.researchToSell`: the top card and its
+**Never wait while you can buy cards.** A spare Hand card (no goal values it, never a Bernal card) counts as
+`aquas.spareCardValue` Aquas, for at most `aquas.spareCardsValued` cards, in the Aquas goal and in the Home Bernal's boost money, so a research to sell (`AquasGoal.researchToSell`: the top card and its
 bonus supports, sold on later Turns, a sale being an Operation too) beats a Fundraise. When "nothing" still wins with the
 Operation free and `aquas.reserveForResearch` Aquas, `GoalPlanner` takes the best research candidate scored above
-`planner.neverWaitFloor` (`planner.neverWait`; the plan line shows "no better move: research instead of waiting").
+`planner.neverWaitFloor` (`planner.neverWait`; the plan line shows "no better move: research instead of waiting"). The
+research to sell is proposed only below `aquas.comfort` or while a goal waits for Aquas (`Goal.aquasShort`), and never when
+its cards could not all be sold before a yellow Event Roll (Budget Cuts); the hand hygiene sells, it never discards.
 
 ### Parameters
 

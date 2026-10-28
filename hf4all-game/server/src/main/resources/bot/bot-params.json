@@ -14,7 +14,7 @@
   },
 
   "bernal": {
-    "_doc": "Home Bernal opening (WNIOSKI 1): anchored by maxYear, Cycler 91 or L1 80 first; the project is dropped after abandonAfterYear.",
+    "_doc": "Home Bernal opening (WNIOSKI 1): anchored by maxYear, Cycler 91 or L1 80 first (cardOrbits: the orbit a card prefers); the project is dropped after abandonAfterYear. The home flight is risk-priced: riskWeight x P(belt loss) x homeValue; with the Crew aboard no route with P(belt loss) >= maxBeltLossP (the Crew's triangle coasts the belts, else the Bernal waits).",
     "maxYear": 7,
     "homeOrbits": ["91", "80", "96", "102", "117", "7", "953", "957"],
     "priority": 14.0,
@@ -23,7 +23,10 @@
     "minNetThrust": 1,
     "abandonAfterYear": 40,
     "importanceAtAbandon": 0.3,
-    "maxFuelTanks": 4
+    "maxFuelTanks": 4,
+    "homeValue": 10.0,
+    "maxBeltLossP": 0.1,
+    "cardOrbits": {"L1 Climate Control Bernal": "80", "GEO Elevator Bernal": "96"}
   },
 
   "contract": {
@@ -91,12 +94,13 @@
   },
 
   "aquas": {
-    "_doc": "Money in the Bank: distance = aquas(max(0, target - aquas - spareCardValue x spare Hand cards)); importance = priority below comfort Aquas, priority x aboveFactor above. A spare card (no goal values it) counts as spareCardValue Aquas (sold for 3, less the Turn of the sale), so a research to sell beats a Fundraise. reserveForResearch: the planner's never-wait rule needs this many Aquas.",
+    "_doc": "Money in the Bank: distance = aquas(max(0, target - aquas - spareCardValue x spare Hand cards)); importance = priority below comfort Aquas, priority x aboveFactor above. A spare card (no goal values it, never a Bernal) counts as spareCardValue Aquas (sold for 3, less the Turn of the sale) for at most spareCardsValued cards, so a research to sell beats a Fundraise; research to sell only while a goal waits for Aquas or below comfort. reserveForResearch: the planner's never-wait rule needs this many Aquas.",
     "target": 30,
     "priority": 1.0,
     "comfort": 15,
     "aboveFactor": 0.05,
     "spareCardValue": 1.5,
+    "spareCardsValued": 4,
     "reserveForResearch": 1
   },
 
@@ -132,12 +136,12 @@
   },
 
   "factory": {
-    "_doc": "First factory under ET production: a Factory of the wanted spectral type (the best thruster's Black-Side) or any (a refuel base). Distance = kit research + boost + the best Site (route, tanks, FINAO, otherTypePenalty, smallSizePenalty below minSize) + prospect + industrialize, + cubePenaltyPerMissing per stage and cube short of 3; importance = priority, full above fullYearsLeft, 0 at minYearsLeft.",
+    "_doc": "First factory under ET production: a Factory of the wanted spectral type (the best thruster's Black-Side) or any (a refuel base): a Factory of any type completes the goal. Distance = kit research + boost + the best Site (route, tanks, FINAO, wantedTypeBonus for a Site of another type, smallSizePenalty below minSize; Size <= 2 only with a way back, and none after a Bust) + prospect + industrialize, + cubePenaltyPerMissing per stage and cube short of 3; importance = priority, full above fullYearsLeft, 0 at minYearsLeft.",
     "minSize": 6,
     "minYearsLeft": 12,
     "fullYearsLeft": 24,
     "priority": 6.0,
-    "otherTypePenalty": 2.0,
+    "wantedTypeBonus": 1.0,
     "smallSizePenalty": 3.0,
     "candidates": 6,
     "maxFuelTanks": 24,

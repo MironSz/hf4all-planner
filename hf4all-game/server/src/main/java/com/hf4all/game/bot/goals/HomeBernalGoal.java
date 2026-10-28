@@ -78,7 +78,8 @@ public final class HomeBernalGoal implements Goal {
     public record Assessment(int stage, double distance, String detail, String missingDeck, String key) {}
 
     /** The best route of the Bernal Stack to a free Home Orbit with the tanks it needs. */
-    record HomeRoute(String orbit, RoutePlan plan, int load, Engines.Handle engine, List<Integer> uids) {
+    /** {@code pLoss}: the probability that a Belt Roll of the route takes a card of the stack ({@link com.hf4all.game.bot.BeltRisk}). */
+    record HomeRoute(String orbit, RoutePlan plan, int load, Engines.Handle engine, List<Integer> uids, double pLoss) {
         /** The card uid of the engine a leg activates ({@code RoutePlan.Leg.engine} indexes the request's engines). */
         Integer uidOf(RoutePlan.Leg leg) { return leg.engine() >= 0 && leg.engine() < uids.size() ? uids.get(leg.engine()) : engine.uid(); }
     }
@@ -180,10 +181,14 @@ public final class HomeBernalGoal implements Goal {
             if (eng != null && eng.net() >= params.bernal.minNetThrust) {
                 if (BernalStack.isHomeOrbit(s.node) && BernalStack.anchorOpt(g, p, key, false).ok) return new Assessment(5, anchor, "at " + s.node + ", anchor", null, key);
                 HomeRoute r = homeRoute(g, me, key, eng);
+                String refused = lastRefusal;
+                if (r == null && refused != null) // a safe route may come with another season or another free orbit: wait with the fuel (house rule)
+                    return new Assessment(4, cur.turns(FLIGHT_TURNS) + cur.aquas(FLIGHT_TANKS) + anchor, "waiting: every route to a free Home Orbit crosses a belt (" + refused + ")", null, key);
                 if (r == null && FuelTrack.fuelSteps(s.fuel) == 0 && !StateOps.atBank(p, s.node)) return fuelFerryAssessment(g, me, s, key, eng, anchor);
                 if (r == null) return new Assessment(4, rebuild(g, me, key), "no free Home Orbit reachable from " + s.node + ": write-off", null, key);
                 int shortBy = Math.max(0, r.load() - (p.aquas - params.economy.reserveAquas));
-                return new Assessment(4, cur.turns(r.plan().turns) + cur.aquas(r.load() + shortBy) + anchor, "fly " + s.node + " -> " + r.orbit() + " in " + r.plan().turns + " Turns, load " + r.load(), null, key);
+                return new Assessment(4, cur.turns(r.plan().turns) + cur.aquas(r.load() + shortBy) + beltRisk(r.pLoss()) + anchor, "fly " + s.node + " -> " + r.orbit() + " in " + r.plan().turns + " Turns, load " + r.load()
+                        + (r.pLoss() > 0 ? String.format(java.util.Locale.ROOT, ", belt loss p=%.2f", r.pLoss()) : ""), null, key);
             }
             // Not Operational (or too weak): the missing support, boosted to LEO and transferred into the stack.
             String deck = missingInStack(g, p, s);
@@ -347,7 +352,7 @@ public final class HomeBernalGoal implements Goal {
         Player p = g.players.get(me);
         for (int i = 0; i < p.hand.size(); i++) {
             String id = p.hand.get(i);
-            if (Contracts.isContract(id) || Operations.freeMarketBlock(GameData.get().cards.def(id)) != null) continue;
+            if (AquasGoal.neverSpare(id) || Operations.freeMarketBlock(GameData.get().cards.def(id)) != null) continue;
             if (ctx == null || ctx.cardValue(g, me, id) <= 0) return i;
         }
         return -1;
@@ -424,6 +429,13 @@ public final class HomeBernalGoal implements Goal {
         Stack s = g.players.get(me).stacks.get(key);
         if (s != null && s.cards.stream().anyMatch(c -> c.crew != null)) crew = WriteOff.crewCost(g, g.players.get(me), cur, params);
         return WriteOff.cost(g, me, key, cur, params) - crew + cur.turns(FLIGHT_TURNS) + cur.aquas(FLIGHT_TANKS) + cur.turns(1);
+    }
+
+    /** The Aquas the bundle's boost and its flight wait for (stage 3), 0 otherwise. */
+    @Override public int aquasShort(GameState g, int me) {
+        if (!active(g, me) || BernalKit.bernalStack(g.players.get(me)) != null || BernalKit.handIndex(g.players.get(me), "bernal") < 0) return 0;
+        BernalKit.Bundle b = bundle(g, me);
+        return b == null ? 0 : Math.max(0, b.cost() + fuelMoney(g, me, b) - g.players.get(me).aquas);
     }
 
     /** Sets already logged as rejected (each once per game). */
@@ -908,36 +920,66 @@ public final class HomeBernalGoal implements Goal {
         Engines.Handle crew = crewEngine(g, me, key);
         List<com.hf4all.planner.api.EngineSpec> specs = crew == null ? List.of(eng.spec()) : List.of(eng.spec(), Engines.coastOnly(crew.spec()));
         List<Integer> uids = crew == null ? java.util.Collections.singletonList(eng.uid()) : java.util.Arrays.asList(eng.uid(), crew.uid());
-        java.util.Comparator<RoutePlan> order = safe ? com.hf4all.game.bot.BeltRisk.riskAware(s.cards, params) : Routes.SAFEST_FASTEST;
+        boolean crewAboard = s.cards.stream().anyMatch(c -> c.crew != null);
+        String preferred = preferredOrbit(s);
+        double bestCost = Double.MAX_VALUE;
+        String refused = null;
         for (int tanks : options) {
             int steps = fuelSteps + (FuelTrack.massToStep(wetMass + tanks) - wetStep);
             if (steps <= 0) continue;
             Routes routes = ctx.routes(new RoutePlanner.Query(s.node, specs, dry, steps, g.cyclePos % 12));
-            for (String orbit : params.bernal.homeOrbits) {
+            for (String orbit : orbits(preferred)) {
                 if (!BernalStack.isHomeOrbit(orbit) || taken(g, orbit, me)) continue;
-                RoutePlan r = routes.best(orbit, order);
-                if (r == null) continue;
-                RoutePlan.Leg leg = r.movingLegs().isEmpty() ? null : r.movingLegs().get(0);
-                int need = Math.max(1, r.fuelSpent + (leg != null && leg.afterburn() ? eng.abSteps() : 0));
-                int load = 0;
-                if (need > fuelSteps) {
-                    if (!atBank) continue;
-                    Integer wet = FuelTrack.requiredWet(dry, need);
-                    load = wet == null ? tanks : Math.min(tanks, Math.max(1, wet - wetMass));
+                for (RoutePlan r : routes.all(orbit)) {
+                    double pLoss = com.hf4all.game.bot.BeltRisk.pFailOfWorst(s.cards, r.worstBelt);
+                    if (crewAboard && pLoss >= params.bernal.maxBeltLossP) { // never gamble the Home Bernal with the Crew aboard
+                        if (refused == null) refused = "home flight to " + orbit + " via a belt refused: belt loss p=" + String.format(java.util.Locale.ROOT, "%.2f", pLoss);
+                        continue;
+                    }
+                    RoutePlan.Leg leg = r.movingLegs().isEmpty() ? null : r.movingLegs().get(0);
+                    int need = Math.max(1, r.fuelSpent + (leg != null && leg.afterburn() ? eng.abSteps() : 0));
+                    int load = 0;
+                    if (need > fuelSteps) {
+                        if (!atBank) continue;
+                        Integer wet = FuelTrack.requiredWet(dry, need);
+                        load = wet == null ? tanks : Math.min(tanks, Math.max(1, wet - wetMass));
+                    }
+                    // The price: Turns, tanks, the belt risk to the whole Home; the card's own orbit first (a Turn's worth).
+                    double cost = cur.turns(r.turns) + cur.aquas(load) + beltRisk(pLoss) + (orbit.equals(preferred) ? -cur.turns(1) : 0)
+                            + (safe ? beltRisk(pLoss) : 0);
+                    if (best == null || cost < bestCost - 1e-9 || (Math.abs(cost - bestCost) < 1e-9 && Routes.SAFEST_FASTEST.compare(r, best.plan()) < 0)) {
+                        best = new HomeRoute(orbit, r, load, eng, uids, pLoss);
+                        bestCost = cost;
+                    }
                 }
-                if (best == null || (safe ? order.compare(r, best.plan()) < 0 || (order.compare(r, best.plan()) == 0 && load < best.load()) : better(r, load, best)))
-                    best = new HomeRoute(orbit, r, load, eng, uids);
             }
         }
+        lastRefusal = best == null ? refused : null;
         return best;
     }
 
-    /** A route without a radiation belt first (a Belt Roll can take the whole Bernal Stack), then the fewest Turns, then the fewest tanks. */
-    private static boolean better(RoutePlan r, int load, HomeRoute best) {
-        boolean belt = r.worstBelt > 0, bestBelt = best.plan().worstBelt > 0;
-        if (belt != bestBelt) return !belt;
-        if (r.turns != best.plan().turns) return r.turns < best.plan().turns;
-        return load < best.load();
+    /** Why the last {@link #homeRoute} found nothing although routes exist (every one crosses a belt too risky with the Crew aboard), or null. */
+    private String lastRefusal;
+
+    /** The belt risk of a home flight: {@code riskWeight x P(loss) x bernal.homeValue} (the whole Home is at stake). */
+    double beltRisk(double pLoss) { return params.planner.riskWeight * pLoss * cur.vp(params.bernal.homeValue); }
+
+    /** The Home Orbit the stack's Bernal card prefers ({@code bernal.cardOrbits}), or null. */
+    private String preferredOrbit(Stack s) {
+        for (CardInst c : s.cards) {
+            if (!BernalStack.isBernalCard(c)) continue;
+            String name = GameData.get().cards.def(c.id).front().name;
+            return params.bernal.cardOrbits == null ? null : params.bernal.cardOrbits.get(name);
+        }
+        return null;
+    }
+
+    /** {@code bernal.homeOrbits}, the preferred one first. */
+    private List<String> orbits(String preferred) {
+        List<String> out = new ArrayList<>();
+        if (preferred != null) out.add(preferred);
+        for (String o : params.bernal.homeOrbits) if (!o.equals(preferred)) out.add(o);
+        return out;
     }
 
     /** An orbit with an Anchored Bernal, or with a rival's Bernal Stack that will anchor there first. */

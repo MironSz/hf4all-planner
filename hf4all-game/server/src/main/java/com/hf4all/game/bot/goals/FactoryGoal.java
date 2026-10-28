@@ -51,8 +51,10 @@ import java.util.Set;
  *       from one use to the other;</li>
  *   <li>the Site: the best of the {@code factory.candidates} nearest free Sites the kit can prospect (Hydration at least the
  *       robonaut's ISRU) and land on (Size below the kit ship's net thrust), from which the Crew alone can get home with the
- *       fuel left: {@code turns(out) + aquas(tanks + FINAO x Hazards + Aquas short) + turns(otherTypePenalty)} for another
- *       type than the wanted one {@code + turns(smallSizePenalty)} below {@code minSize} {@code + turns(competition.weight)}
+ *       fuel left: {@code turns(out) + aquas(tanks + FINAO x Hazards + Aquas short) + vp(wantedTypeBonus)} for another
+ *       type than the wanted one {@code + turns(smallSizePenalty)} below {@code minSize} {@code + turns(competition.weight)};
+ *       a Site of Size 2 or less only when the Crew alone still gets home from it, and none once one of our prospects Busted
+ *       (re-targeting does not walk through the small Sites)
  *       with a rival's stack at or next to it; before the kit is on the map the Site is priced for the kit as it will be (its
  *       Hand cards and the deck tops assumed taken), {@link #FLIGHT_TURNS} Turns, {@code factory.maxFuelTanks} tanks (and the Aquas short
  *       of them and the boost) and {@link #EST_TRIES} Size Rolls when no kit
@@ -62,7 +64,9 @@ import java.util.Set;
  * </ol>
  * Inactive while the Home Bernal goal is active (WNIOSKI 1: the Bernal first; it also keeps the Crew home in its stages 3-5),
  * without the Crew, without a free cube, and in the last {@code factory.minYearsLeft} years.
- * Every stage still ahead adds {@code cubePenaltyPerMissing x max(0, 3 - free cubes)}. A Factory of the wanted type owned = 0.
+ * Every stage still ahead adds {@code cubePenaltyPerMissing x max(0, 3 - free cubes)}. A Factory of any type owned = 0 (the
+ * wanted type is a bonus in the Site's price, not a condition). The supports aboard our flying Bernal count as Hand cards
+ * (anchoring decommissions them to the Hand): anchoring does not move the distance.
  * Importance: {@code factory.priority} x 1 while more than {@code fullYearsLeft} years are left, falling linearly to 0 at
  * {@code minYearsLeft} (plus the boost of the rocket goal, added by the planner).
  */
@@ -167,6 +171,14 @@ public final class FactoryGoal implements Goal {
         return need;
     }
 
+    /** The Aquas the kit's boost waits for (stage 2), 0 otherwise. */
+    @Override public int aquasShort(GameState g, int me) {
+        if (!active(g, me)) return 0;
+        Assessment a = assess(g, me);
+        if (a.stage() != 2 || a.kit() == null) return 0;
+        return Math.max(0, quote(g, me, a.kit(), 0) - g.players.get(me).aquas);
+    }
+
     /** The cubes this goal still plans to place: 1 while a Factory is pursued and not built, else 0. */
     public int plannedCubes(GameState g, int me) {
         if (!active(g, me)) return 0;
@@ -198,6 +210,16 @@ public final class FactoryGoal implements Goal {
             if (Contracts.isContract(id)) continue;
             String deck = db.deckOf(id);
             if (kitDeck(deck)) out.add(new RocketGoal.Owned(CardInst.patent(id, "w", 700000 + i), i, deck));
+        }
+        int virtual = p.hand.size(); // the flying Bernal's supports: Hand cards to be (anchoring decommissions them to the Hand)
+        for (String k : List.of(BernalStack.KALPANA, BernalStack.STANFORD)) {
+            Stack s = p.stacks.get(k);
+            if (s == null || BernalStack.isAnchored(s)) continue;
+            for (CardInst c : s.cards) {
+                if (c.crew != null || BernalStack.isBernalCard(c) || Contracts.isContractCard(c)) continue;
+                String deck = db.deckOf(c.id);
+                if (kitDeck(deck)) out.add(new RocketGoal.Owned(CardInst.patent(c.id, "w", 700000 + virtual), virtual++, deck));
+            }
         }
         for (String k : List.of("rocket", "leo", BernalStack.KALPANA, BernalStack.STANFORD)) {
             Stack s = p.stacks.get(k);
@@ -349,11 +371,49 @@ public final class FactoryGoal implements Goal {
 
     private double prospectShare(double tries) { return cur.turns(1) + cur.turns(tries - 1); }
 
-    /** The position read stage by stage. */
-    public Assessment assess(GameState g, int me) {
+    /**
+     * The position read stage by stage. While the Crew rides in our flying Bernal, the position is read as the Home Bernal goal
+     * will leave it ({@link #anchoredView}): anchoring (or the flight home) does not move this distance (7 P2 Y8-Y10).
+     */
+    public Assessment assess(GameState g, int me) { return assessNow(anchoredView(g, me), me); }
+
+    /**
+     * {@code g} when the Crew is not aboard an unanchored Bernal Stack of ours; else a copy where that Bernal anchored (its
+     * supports decommissioned to the Hand, the Crew at the new Bank), or - when it cannot anchor where it stands - where the
+     * Crew stands in LEO. Memoised per plan.
+     */
+    GameState anchoredView(GameState g, int me) {
+        StateOps.CrewLoc loc = RocketKit.crew(g, me);
+        Player p = g.players.get(me);
+        if (loc == null || !BernalStack.isKey(loc.key())) return g;
+        Stack b = p.stacks.get(loc.key());
+        if (b == null || BernalStack.isAnchored(b)) return g;
+        Map<Object, Object> m = memo();
+        Object mk = List.of("anchoredView", RocketKit.stateKey(g, me), List.copyOf(p.hand));
+        if (m != null && m.containsKey(mk)) return (GameState) m.get(mk);
+        GameState c = com.hf4all.game.bot.Sim.asCurrent(g, me);
+        try {
+            BernalStack.anchor(c, loc.key(), false);
+            c.pending = null;
+        } catch (RuntimeException e) {
+            c = com.hf4all.game.bot.Sim.asCurrent(g, me);
+            Player cp = c.players.get(me);
+            StateOps.CrewLoc cl = StateOps.crewLocation(c, cp);
+            CardInst crew = cp.stacks.get(cl.key()).cards.remove(cl.idx());
+            if (cp.stacks.leo == null) cp.stacks.leo = Stack.at(GameData.get().map.leo);
+            cp.stacks.leo.cards.add(crew);
+            StateOps.syncFuelDry(cp, cl.key());
+        }
+        c.turn = com.hf4all.game.model.Turn.fresh();
+        c.current = g.current;
+        if (m != null) m.put(mk, c);
+        return c;
+    }
+
+    private Assessment assessNow(GameState g, int me) {
         Player p = g.players.get(me);
         String type = wantedType(g, me);
-        String done = ownsFactory(g, me, type);
+        String done = ownsFactory(g, me, null); // any type completes the goal
         if (done != null) return new Assessment(0, 0, "a Factory at " + GameData.get().map.name(done), null, null);
         GameMap map = GameData.get().map;
         StateOps.CrewLoc loc = RocketKit.crew(g, me);
@@ -538,9 +598,11 @@ public final class FactoryGoal implements Goal {
         int landingReserve = (int) Math.ceil(ship.engine().fuelCons() - 1e-9) * params.landing.minBurnsReserve;
         record Cand(String node, RoutePlan plan) {}
         List<Cand> cands = new ArrayList<>();
+        boolean busted = bustedOnce(g, me);
         for (String node : rt.reachable()) {
             GameMap.Node n = map.node(node);
             if (n == null || !n.isSite() || !claimable(g, me, node, kit.isru()) || n.size >= ship.engine().net()) continue;
+            if (busted && n.size <= SMALL_SIZE) continue; // a Bust taught us: no walk through the other small Sites
             RoutePlan plan = null;
             for (RoutePlan c : rt.all(node)) { // the landing keeps the liftoff reserve of the invariant (WNIOSKI 5); the way home is checked below
                 if (c.fuelLeft < landingReserve) continue;
@@ -572,7 +634,7 @@ public final class FactoryGoal implements Goal {
             int money = tanks + finao * c.plan().hazards;
             GameMap.Node n = map.node(c.node());
             double score = cur.turns(c.plan().turns) + cur.aquas(money + Math.max(0, money - purse));
-            if (type != null && !type.equals(n.spec)) score += cur.turns(params.factory.otherTypePenalty);
+            if (type != null && !type.equals(n.spec)) score += cur.vp(params.factory.wantedTypeBonus);
             if (n.size < params.factory.minSize) score += cur.turns(params.factory.smallSizePenalty);
             if (rivalNear(g, me, c.node())) score += cur.turns(1) * params.competition.weight;
             double tries = tries(c.node());
@@ -580,6 +642,15 @@ public final class FactoryGoal implements Goal {
         }
         out.sort(Comparator.comparingDouble((SiteChoice s) -> s.score() + cur.turns(s.tries() - 1)));
         return out;
+    }
+
+    /** Sites of this Size or less are targets only with a sure way back, and none after a Bust. */
+    static final int SMALL_SIZE = 2;
+
+    /** Has a prospect of ours Busted a Site (a Site marked busted that our Human visited)? */
+    static boolean bustedOnce(GameState g, int me) {
+        for (Site s : g.sites.values()) if (s != null && s.busted && s.visited != null && s.visited.contains(me)) return true;
+        return false;
     }
 
     /** A rival's stack at the Site or on a Space next to it (the competition feature). */
@@ -637,7 +708,12 @@ public final class FactoryGoal implements Goal {
                 for (RocketGoal.Owned o : a.kit().cards()) if (o.handIdx() >= 0) idxs.add(o.handIdx());
                 int quote = quote(g, me, a.kit(), 0);
                 boolean toHome = BernalStack.hasHome(p);
-                if (!industrializes(g, me, a.kit())) {
+                boolean inHandNow = idxs.stream().allMatch(i -> i < p.hand.size()); // the flying Bernal's supports reach the Hand at its anchoring
+                if (!inHandNow) {
+                    // wait for the Bernal's anchoring
+                } else if (!RocketKit.crewCanCollect(g, me, ctx)) {
+                    if (ctx.log() != null && g.sim == null) ctx.log().note(g, me, ID + ": the Crew cannot reach a Bank: the kit is not boosted");
+                } else if (!industrializes(g, me, a.kit())) {
                     if (ctx.log() != null && g.sim == null) ctx.log().note(g, me, ID + ": the kit " + names(a.kit()) + " would not industrialize (dry run): not boosted");
                 } else if (opFree && p.aquas >= quote) {
                     List<Map<String, Integer>> items = new ArrayList<>();

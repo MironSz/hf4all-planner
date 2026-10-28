@@ -89,6 +89,8 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
     private final java.util.Map<String, Double> lastDistance = new java.util.HashMap<>();
     private final java.util.Map<String, Integer> still = new java.util.HashMap<>();
     private final java.util.Map<String, Integer> stuckSince = new java.util.HashMap<>();
+    /** The goals that proposed something in the first decision of the last Turn. */
+    private final java.util.Set<String> proposedLastTurn = new java.util.HashSet<>();
     /** The goals whose actions the last Turn executed. */
     private final java.util.Set<String> actedLastTurn = new java.util.HashSet<>();
     private final java.util.Set<String> noOtherTarget = new java.util.HashSet<>();
@@ -98,14 +100,15 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
      * re-targets once; still stuck after as many Turns again, its write-off actions get {@code writeOff.stuckBonus}.
      */
     private void stuckCheck(GameState g) {
-        java.util.Set<String> bonus = new java.util.HashSet<>();
+        java.util.Set<String> bonus = new java.util.HashSet<>(), stuckIds = new java.util.HashSet<>();
         int n = Math.max(1, params.planner.stuckTurns);
         for (Goal goal : goals) {
             String id = goal.id();
             if (!goal.active(g, pi)) { still.remove(id); stuckSince.remove(id); lastDistance.remove(id); continue; }
             double d = goal.distance(g, pi);
             Double prev = lastDistance.put(id, d);
-            boolean same = prev != null && Math.abs(prev - d) < 1e-9 && !actedLastTurn.contains(id) && d > 0;
+            // Stuck only with proposals that all scored no more than "nothing" (a goal with nothing to do is not stuck).
+            boolean same = prev != null && Math.abs(prev - d) < 1e-9 && !actedLastTurn.contains(id) && proposedLastTurn.contains(id) && d > 0;
             int k = same ? still.getOrDefault(id, 0) + 1 : 0;
             still.put(id, k);
             if (k == 0) { stuckSince.remove(id); noOtherTarget.remove(id); continue; }
@@ -115,13 +118,15 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 if (!changed) noOtherTarget.add(id);
                 log.note(g, pi, "stuck: " + id + " since Y" + (g.year - n) + (changed ? " - re-targeted" : " - no other target: its write-off gets the stuck bonus"));
             }
+            if (k >= n) stuckIds.add(id);
             if (k >= 2 * n || (k >= n && noOtherTarget.contains(id))) {
                 bonus.add(id);
                 if (k == 2 * n) log.note(g, pi, "stuck: " + id + " since Y" + stuckSince.get(id) + " - its write-off gets the stuck bonus");
             }
         }
-        planner.setStuck(bonus);
+        planner.setStuck(stuckIds, bonus);
         actedLastTurn.clear();
+        proposedLastTurn.clear();
     }
     private int plans;
 
@@ -247,7 +252,9 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
     private List<MacroAction> turnActions() {
         GameState g = channel.state();
         if (plan != null && planTurn < plan.turns().size() && params.planner.planMemory) {
-            String why = Simulator.visibleTops(g).equals(plan.visibleTops()) ? invalid(plan.turns().get(planTurn)) : "new cards are visible on the decks (planned without them)";
+            java.util.Set<String> changed = changedDecks(plan.visibleTops(), Simulator.visibleTops(g));
+            changed.retainAll(plan.usedDecks());
+            String why = changed.isEmpty() ? invalid(plan.turns().get(planTurn)) : "new cards are visible on the decks " + changed + " (planned without them)";
             if (why == null) {
                 log.note(g, pi, "plan memory: Turn " + (planTurn + 1) + " of the stored plan is still valid");
                 return take();
@@ -260,6 +267,21 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         return take();
     }
 
+    /** The decks whose visible top differs between two readings of {@link Simulator#visibleTops}. */
+    static java.util.Set<String> changedDecks(java.util.Set<String> before, java.util.Set<String> now) {
+        java.util.Set<String> out = new java.util.TreeSet<>();
+        java.util.Set<String> diff = new java.util.HashSet<>(before);
+        diff.addAll(now);
+        java.util.Set<String> both = new java.util.HashSet<>(before);
+        both.retainAll(now);
+        diff.removeAll(both);
+        for (String id : diff) {
+            String deck = com.hf4all.game.data.GameData.get().cards.deckOf(id);
+            out.add(deck == null ? "contract" : deck);
+        }
+        return out;
+    }
+
     /** The stored plan's next Turn; remembers the goal it served most for the continuation bonus. */
     private List<MacroAction> take() {
         if (plan.turns().isEmpty()) { plan = null; return List.of(); }
@@ -269,6 +291,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         lastGoal = best == null ? null : best.action().source();
         List<MacroAction> out = tp.macroActions();
         for (MacroAction a : out) if (a.source() != null) actedLastTurn.add(a.source().id());
+        if (!tp.decisions().isEmpty()) for (GoalPlanner.Scored s : tp.decisions().get(0).candidates()) if (s.action().source() != null) proposedLastTurn.add(s.action().source().id());
         if (!params.planner.planMemory || planTurn >= plan.turns().size()) plan = null;
         return out;
     }

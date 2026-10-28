@@ -62,6 +62,12 @@ public final class BotParams {
         /** The Home Bernal goal's time factor at {@code abandonAfterYear} (1.0 up to {@code maxYear}, linear in between). */
         public double importanceAtAbandon = 0.3;
         public int maxFuelTanks = 4;
+        /** VP-equivalent of the Home Bernal a Belt Roll can take (Home, the Crew aboard, the privilege, the income). */
+        public double homeValue = 10.0;
+        /** With the Crew aboard, no home flight whose Belt Rolls take a card with this probability or more. */
+        public double maxBeltLossP = 0.1;
+        /** The Home Orbit a Bernal card prefers (by card name); the other free orbits only when it is taken or out of reach. */
+        public java.util.Map<String, String> cardOrbits = java.util.Map.of("L1 Climate Control Bernal", "80", "GEO Elevator Bernal", "96");
     }
 
     public static final class Contract {
@@ -129,8 +135,11 @@ public final class BotParams {
         /** The importance is full while more years than this are left, then falls linearly to 0 at {@code minYearsLeft}. */
         public int fullYearsLeft = 24;
         public double priority = 6.0;
-        /** Turns-equivalent added for a Site of another spectral type than the wanted one. */
-        public double otherTypePenalty = 2.0;
+        /**
+         * VP-equivalent a Site of the wanted spectral type is worth more than another (a bonus, not a condition: a Factory of any
+         * type completes the goal).
+         */
+        public double wantedTypeBonus = 1.0;
         /** Turns-equivalent added for a Site below {@code minSize}. */
         public double smallSizePenalty = 3.0;
         /** Candidate Sites (nearest first) priced with the Crew's way home. */
@@ -170,6 +179,8 @@ public final class BotParams {
          * with a margin, so that both the research that brings it and its sale beat a plain Fundraise.
          */
         public double spareCardValue = 1.5;
+        /** The spare-card value counts for at most this many spare cards (no hoarding: one sale per Operation). */
+        public int spareCardsValued = 4;
         /** The planner's never-wait rule forces a research only with at least this many Aquas. */
         public int reserveForResearch = 1;
     }

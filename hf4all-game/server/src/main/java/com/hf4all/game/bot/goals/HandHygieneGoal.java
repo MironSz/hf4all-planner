@@ -20,7 +20,7 @@ import java.util.List;
  * Keeps the Hand out of trouble: at most {@code hand.maxCardsYellowEven} patent cards before an Event Roll in the yellow
  * season (Budget Cuts, WNIOSKI 12) and fewer than 4 patents (the academia limit blocks research, I2a). Distance:
  * {@code aquas(3) x max(0, patents - maxCardsYellowEven)} when next year's Event Roll is a yellow one, plus {@code turns(1)}
- * with 4+ patents. It sells (or with the Operation used discards) the card the goals value least; a card some goal values
+ * with 4+ patents. It sells the card the goals value least (never a Bernal card, never a discard); a card some goal values
  * only at the academia limit. An action that makes the player academia-exempt (a Skunkworks source gained) scores the maximum
  * {@code +10}; an exempt player has no use for the goal (Budget Cuts still hit, the design accepts that).
  */
@@ -41,6 +41,19 @@ public final class HandHygieneGoal implements Goal {
     @Override public boolean active(GameState g, int me) { return !StateOps.academiaExempt(g, g.players.get(me)); }
 
     @Override public double importance(GameState g, int me) { return params.hand.priority; }
+
+    /**
+     * Our Turns after this one before the next yellow-season Event Roll (Budget Cuts), one a year: 0 when next year's space
+     * has it, -1 when none comes within the cycle.
+     */
+    static int turnsBeforeBudgetCuts(GameState g) {
+        var rules = GameData.get().rules;
+        for (int d = 1; d <= 12; d++) {
+            int pos = (g.cyclePos + d) % 12;
+            if (rules.cycle.get(pos).event() && "yellow".equals(rules.seasonAt(pos))) return d - 1;
+        }
+        return -1;
+    }
 
     /** Next year's Sunspot space has an Event Roll in the yellow season: Budget Cuts are possible. */
     static boolean budgetCutsNextYear(GameState g) {
@@ -68,18 +81,20 @@ public final class HandHygieneGoal implements Goal {
         return d > 0 ? Contracts.patentHand(g.players.get(me)) + " patents" + (budgetCutsNextYear(g) ? " before a yellow Event Roll" : "") + String.format(java.util.Locale.ROOT, " (distance %.2f)", d) : null;
     }
 
-    /** Sell (or, with the Operation used, discard) the Hand card the goals value least; a valued card only when nothing else is left. */
+    /**
+     * Sell the Hand card the goals value least (a spare one first); a valued card only when nothing else is left; never a Bernal
+     * card, never a discard for nothing (Budget Cuts take one card of our choice anyway: a discard only loses it earlier).
+     */
     @Override public List<MacroAction> propose(GameState g, int me, GoalContext ctx) {
         List<MacroAction> out = new ArrayList<>();
-        if (g.current != me || g.move != null || g.pending != null || distance(g, me) <= 0) return out;
+        if (g.current != me || g.move != null || g.pending != null || g.turn.op != null || distance(g, me) <= 0) return out;
         Player p = g.players.get(me);
         boolean opFree = g.turn.op == null;
         int best = -1;
         double bestValue = Double.MAX_VALUE;
         for (int i = 0; i < p.hand.size(); i++) {
             String id = p.hand.get(i);
-            if (Contracts.isContract(id)) continue;
-            if (opFree && Operations.freeMarketBlock(GameData.get().cards.def(id)) != null) continue;
+            if (AquasGoal.neverSpare(id) || Operations.freeMarketBlock(GameData.get().cards.def(id)) != null) continue;
             double v = ctx == null ? 0 : ctx.cardValue(g, me, id);
             if (v < bestValue) { bestValue = v; best = i; }
         }
@@ -89,7 +104,6 @@ public final class HandHygieneGoal implements Goal {
         if (bestValue > 0 && Contracts.patentHand(p) < 4) return out;
         String name = GameData.get().cards.def(p.hand.get(best)).front().name;
         if (opFree) out.add(MacroAction.of("sell " + name + " (hand hygiene)", this, Cmd.of("ops.sellHand", best)));
-        else out.add(MacroAction.of("discard " + name + " (hand hygiene)", this, Cmd.of("actions.discardHand", best)));
         return out;
     }
 }

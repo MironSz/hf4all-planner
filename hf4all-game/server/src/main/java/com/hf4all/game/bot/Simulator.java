@@ -67,6 +67,31 @@ public final class Simulator implements GameOps {
     }
 
     /** The top card of every patent deck and contract deck: the cards a player can see. */
+    /**
+     * Per command of ours the engine accepted on this copy, in order (trials included: the planner marks where a run starts), the
+     * decks it took cards from ({@link #decksOf}).
+     */
+    private final List<Set<String>> executed = new ArrayList<>();
+
+    public List<Set<String>> executed() { return executed; }
+
+    /**
+     * The decks command {@code c} takes cards from in position {@code g}: a research's deck and the support decks the bonus
+     * supports of its top card come from (I2g); empty for every other command.
+     */
+    public static Set<String> decksOf(GameState g, Cmd c) {
+        Set<String> out = new java.util.TreeSet<>();
+        if (!"ops.startAuction".equals(c.cmd()) && !"ops.research".equals(c.cmd())) return out;
+        String deck = c.str(0);
+        List<String> d = deck == null ? null : g.decks.get(deck);
+        if (d == null || d.isEmpty()) return out;
+        out.add(deck);
+        com.hf4all.game.data.CardDb.CardSide f = com.hf4all.game.data.GameData.get().cards.def(d.get(0)).front();
+        if (f.req != null && f.req.gen != null && !f.req.gen.isEmpty()) out.add("generator");
+        if (f.req != null && f.req.reactor != null && !f.req.reactor.isEmpty()) out.add("reactor");
+        return out;
+    }
+
     public static Set<String> visibleTops(GameState g) {
         Set<String> out = new java.util.TreeSet<>();
         for (List<String> deck : g.decks.values()) if (deck != null && !deck.isEmpty()) out.add(deck.get(0));
@@ -141,14 +166,18 @@ public final class Simulator implements GameOps {
      * A command of ours (our Turn or our decision) passes the invariants first; a hard violation refuses it.
      */
     @Override public boolean exec(Cmd c) {
-        if (Pendings.seat(g) == me) {
+        boolean ours = Pendings.seat(g) == me;
+        if (ours) {
             for (Invariants.Violation v : invariants.check(g, me, c, c.evidence())) {
                 if (!v.hard()) continue;
                 lastRefusal = "invariant " + v.rule() + ": " + v.message();
                 return false;
             }
         }
-        return run(c);
+        Set<String> decks = ours ? decksOf(g, c) : Set.of();
+        boolean ok = run(c);
+        if (ok && ours) executed.add(decks);
+        return ok;
     }
 
     /** The command on the copy without the invariants (a frozen rival's). */

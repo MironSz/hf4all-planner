@@ -302,7 +302,7 @@ public final class RocketGoal implements Goal {
             out.add(MacroAction.of("research " + name + " for a better rocket", this, Cmd.of("ops.startAuction", o.deck()).withEvidence(com.hf4all.game.bot.GoalPlanner.EV_RESEARCH, true)));
         }
         // Boost the kit's Hand cards to LEO.
-        if (now.inHand()) {
+        if (now.inHand() && RocketKit.crewCanCollect(g, me, ctx)) { // never boosted while the Crew is stranded away from the Bank
             if (p.aquas >= now.boostCost()) {
                 List<Map<String, Integer>> items = new ArrayList<>();
                 List<String> names = new ArrayList<>();

@@ -145,7 +145,7 @@ class FactoryGoalTest {
         FactoryGoal.SiteChoice a = any.get(0);
         String own = spec(a);
         String other = own.equals("C") ? "S" : "C";
-        double pen = new com.hf4all.game.bot.Currency(PARAMS).turns(PARAMS.factory.otherTypePenalty);
+        double pen = new com.hf4all.game.bot.Currency(PARAMS).vp(PARAMS.factory.wantedTypeBonus);
         double asWanted = goal.sites(g, me, kit, own).stream().filter(x -> x.node().equals(a.node())).findFirst().orElseThrow().score();
         double asOther = goal.sites(g, me, kit, other).stream().filter(x -> x.node().equals(a.node())).findFirst().orElseThrow().score();
         assertEquals(a.score(), asWanted, 1e-9, "the wanted type pays no penalty");

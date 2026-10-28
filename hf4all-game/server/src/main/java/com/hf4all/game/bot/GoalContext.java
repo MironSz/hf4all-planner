@@ -39,6 +39,9 @@ public final class GoalContext {
     }
 
     public GoalPlanner planner() { return planner; }
+
+    /** Is goal {@code id} stuck ({@link GoalPlanner#isStuck}): it may propose its escapes (a write-off). */
+    public boolean stuck(String id) { return planner != null && planner.isStuck(id); }
     public BotParams params() { return params; }
     public Currency currency() { return currency; }
     /** The route planner (null in tests that need none). */
