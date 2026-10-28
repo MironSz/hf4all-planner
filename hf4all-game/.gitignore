@@ -6,3 +6,5 @@ assets/gfx/
 # Game server build output and saved games.
 server/target/
 server/games/
+# Bot tuning results and work files (bot.tune: results.csv, games/).
+server/tuning/

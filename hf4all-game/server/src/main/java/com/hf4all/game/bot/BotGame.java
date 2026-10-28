@@ -33,8 +33,11 @@ public final class BotGame {
         public static Config standard(long seed) { return new Config(seed, 7, List.of("CW", "CY", "CP"), List.of("m0", "m1", "m2"), true); }
     }
 
-    /** The outcome: the final state, the scores, the decision log and some counters. */
-    public record Result(GameState state, List<Score> scores, DecisionLog log, int commands, int acts, long millis) {
+    /**
+     * The outcome: the final state, the scores, the decision log and some counters; {@code truncated}: the act limit or the
+     * deadline stopped the game before {@code gameOver} (no scores then).
+     */
+    public record Result(GameState state, List<Score> scores, DecisionLog log, int commands, int acts, long millis, boolean truncated) {
         public int winner() { return state.gameOver == null ? -1 : state.gameOver.ranking.get(0); }
     }
 
@@ -47,6 +50,15 @@ public final class BotGame {
 
     /** Play one game with the bots the factory builds (one per seat, in seat order). */
     public static Result play(Config cfg, List<BotParams> params, DecisionLog log, int maxActs, BotFactory factory) {
+        return play(cfg, params, log, maxActs, Long.MAX_VALUE, factory);
+    }
+
+    /**
+     * Play one game with the bots the factory builds, stopped (and marked truncated) after {@code maxActs} acts or once the
+     * wall clock passes {@code deadlineMillis} ({@link System#currentTimeMillis}; checked between acts, so the game never
+     * stops in the middle of a bot's unit of work).
+     */
+    public static Result play(Config cfg, List<BotParams> params, DecisionLog log, int maxActs, long deadlineMillis, BotFactory factory) {
         GameData.load(Main.gameRoot());
         List<StateOps.PlayerConfig> ps = new ArrayList<>();
         for (String c : cfg.crews()) ps.add(new StateOps.PlayerConfig(null, c, 0));
@@ -60,12 +72,15 @@ public final class BotGame {
         long t0 = System.currentTimeMillis();
         int acts = 0;
         int idle = 0;
-        while (channel.state().gameOver == null && acts < maxActs) {
+        while (channel.state().gameOver == null && acts < maxActs && System.currentTimeMillis() < deadlineMillis) {
             GameState s = channel.state();
             int seat = s.pending != null ? Pendings.seat(s) : s.current;
             int before = channel.commands();
+            int year = s.year;
             bots.get(seat).act(channel);
             acts++;
+            // The year before the act: an act that anchors may also end the Turn and the year.
+            log.homeBernals(channel.state(), year);
             if (channel.commands() == before) {
                 idle++;
                 if (idle > 3) {
@@ -77,7 +92,7 @@ public final class BotGame {
         }
         GameState end = channel.state();
         log.result(end);
-        return new Result(end, end.gameOver == null ? List.of() : end.gameOver.scores, log, channel.commands(), acts, System.currentTimeMillis() - t0);
+        return new Result(end, end.gameOver == null ? List.of() : end.gameOver.scores, log, channel.commands(), acts, System.currentTimeMillis() - t0, end.gameOver == null);
     }
 
     public static Result play(long seed, BotParams params, DecisionLog log) {
