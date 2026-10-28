@@ -12,7 +12,7 @@ mvn -q -B compile
 java -cp "target/classes;%USERPROFILE%\.m2\repository\com\google\code\gson\gson\2.11.0\gson-2.11.0.jar" com.hf4all.game.bot.BotGame 7 target/bot-game-7.log
 ```
 
-Arguments: `[seed] [log file] [params file]`. The game is the standard one of the playtests: 3 players (CW, CY, CP), 7 cycles,
+Arguments: `[seed] [log file] [params file]`; `-Dbot.kind=goal` plays the version-2 `GoalBot` (default: the stage-1 `Bot`). The game is the standard one of the playtests: 3 players (CW, CY, CP), 7 cycles,
 Modules 0, 1, 2, 4 and Futures (`BotGame.Config.standard`). The run prints the scores; the decision log goes to the file.
 `BotGameTest` plays the same game (seed 7) under JUnit and writes `target/bot-game-7.log`.
 

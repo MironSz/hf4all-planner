@@ -86,7 +86,9 @@ public final class BotGame {
         Path out = Path.of(args.length > 1 ? args[1] : "target/bot-game-" + seed + ".log");
         BotParams params = args.length > 2 ? BotParams.load(Path.of(args[2])) : BotParams.defaults();
         DecisionLog log = new DecisionLog(false);
-        Result r = play(seed, params, log);
+        // -Dbot.kind=goal plays the version-2 GoalBot (the goals of Goals.standard); the default is the stage-1 Bot.
+        BotFactory factory = "goal".equalsIgnoreCase(System.getProperty("bot.kind", "")) ? GoalBot::new : Bot::new;
+        Result r = play(Config.standard(seed), List.of(params), log, 200_000, factory);
         log.writeTo(out);
         System.out.println("seed " + seed + ": " + r.commands() + " commands in " + r.millis() + " ms; log " + out.toAbsolutePath());
         for (Score s : r.scores()) System.out.println("  P" + s.player + " " + r.state().players.get(s.player).name + ": " + s.total + " VP");
