@@ -137,6 +137,16 @@ public final class RocketKit {
         return out;
     }
 
+    /** The Crew's Rocket with nothing else aboard (memoised per plan): its best engine and Dry Mass, or null. */
+    public static EngineInfo crewOnly(GameState g, int me, GoalContext ctx) {
+        Map<Object, Object> m = ctx == null ? null : ctx.memo();
+        Object mk = List.of("crewOnly", me, String.valueOf(crewCard(g.players.get(me)) == null ? null : crewCard(g.players.get(me)).id));
+        if (m != null && m.containsKey(mk)) return (EngineInfo) m.get(mk);
+        EngineInfo e = bestEngineOf(g, me, List.of());
+        if (m != null) m.put(mk, e);
+        return e;
+    }
+
     /** The best thrust option (highest net thrust) of the hypothetical Rocket, or null. */
     public static EngineInfo bestEngineOf(GameState g, int me, List<CardInst> cards) {
         EngineInfo best = null;

@@ -80,8 +80,27 @@
   },
 
   "factory": {
-    "_doc": "Stage 2 (expeditions): the smallest Site worth a Factory and the stock projection weights.",
-    "minSize": 6
+    "_doc": "First factory under ET production: a Factory of the wanted spectral type (the best thruster's Black-Side) or any (a refuel base). Distance = kit research + boost + the best Site (route, tanks, FINAO, otherTypePenalty, smallSizePenalty below minSize) + prospect + industrialize, + cubePenaltyPerMissing per stage and cube short of 3; importance = priority, full above fullYearsLeft, 0 at minYearsLeft.",
+    "minSize": 6,
+    "minYearsLeft": 12,
+    "fullYearsLeft": 24,
+    "priority": 6.0,
+    "otherTypePenalty": 2.0,
+    "smallSizePenalty": 1.0,
+    "candidates": 6,
+    "maxFuelTanks": 24,
+    "cubePenalty": 1000,
+    "cubePenaltyPerMissing": 0.1
+  },
+
+  "competition": {
+    "_doc": "Rivals' positions as a light distance penalty: weight = turns-equivalent for a target Site a rival's stack stands at or next to.",
+    "weight": 0.05
+  },
+
+  "crewHome": {
+    "_doc": "Bring the Crew home when its Rocket is away from the Bank: importance priority.",
+    "priority": 2.0
   },
 
   "terawatt": {
@@ -125,5 +144,5 @@
     "candidates": 6
   },
 
-  "notTunable": ["goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "claimsGlory.candidates"]
+  "notTunable": ["goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "claimsGlory.candidates", "factory.candidates"]
 }

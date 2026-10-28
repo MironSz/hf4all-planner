@@ -91,7 +91,7 @@ class GoalBotTest {
             java.util.regex.Matcher m = java.util.regex.Pattern.compile("^\\s+(Y\\d+) t\\d+ P\\d+ (P\\d+) > ").matcher(line);
             if (m.find()) where = m.group(1) + " " + m.group(2);
             String t = line.trim();
-            if (t.startsWith("~ ") && (t.contains("glory chit!") || t.contains("Ticker tape parade") || (t.contains(" claims ") && t.endsWith("!")))) out.add(where + ": " + t.substring(2));
+            if (t.startsWith("~ ") && (t.contains("glory chit!") || t.contains("Ticker tape parade") || (t.contains(" claims ") && t.endsWith("!")) || t.contains("builds a Factory"))) out.add(where + ": " + t.substring(2));
         }
         return out;
     }

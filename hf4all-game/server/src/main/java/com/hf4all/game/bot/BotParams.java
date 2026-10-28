@@ -33,10 +33,12 @@ public final class BotParams {
     public Terawatt terawatt = new Terawatt();
     public Planner planner = new Planner();
     public Goals goals = new Goals();
+    public Competition competition = new Competition();
+    public CrewHome crewHome = new CrewHome();
     public Rocket rocket = new Rocket();
     public ClaimsGlory claimsGlory = new ClaimsGlory();
     /** Dotted keys ({@code "planner.horizon"}) a tuning harness must leave alone: configuration, not strategy. */
-    public List<String> notTunable = List.of("goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "claimsGlory.candidates");
+    public List<String> notTunable = List.of("goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "claimsGlory.candidates", "factory.candidates");
 
     public static final class Weights {
         public double vp = 1.0, turn = 0.2, aqua = 0.08, risk = 2.0, continuation = 3.0, uniqueType = 4.0, elevator = 6.0, hydration = 1.0;
@@ -103,8 +105,38 @@ public final class BotParams {
         public int years = 12;
     }
 
+    /** The first-factory goal: a Factory of the type we need for ET production, or a refuel base. */
     public static final class Factory {
+        /** A Site below this Size adds {@code smallSizePenalty} (prospecting can fail). */
         public int minSize = 6;
+        /** The goal is active while at least this many years are left. */
+        public int minYearsLeft = 12;
+        /** The importance is full while more years than this are left, then falls linearly to 0 at {@code minYearsLeft}. */
+        public int fullYearsLeft = 24;
+        public double priority = 6.0;
+        /** Turns-equivalent added for a Site of another spectral type than the wanted one. */
+        public double otherTypePenalty = 2.0;
+        /** Turns-equivalent added for a Site below {@code minSize}. */
+        public double smallSizePenalty = 1.0;
+        /** Candidate Sites (nearest first) priced with the Crew's way home. */
+        public int candidates = 6;
+        /** Tanks the route search assumes the kit's ship may load at the Bank (the money is counted separately); a kit is heavy. */
+        public int maxFuelTanks = 24;
+        /** VP-equivalent when no cube is free (a delegate or a Factory would have to go): unreachable for now. */
+        public double cubePenalty = 1000;
+        /** VP-equivalent per stage still ahead and per cube short of 3 free: the goal gets dearer as cubes run out. */
+        public double cubePenaltyPerMissing = 0.1;
+    }
+
+    /** Competition features (rivals' positions) as a light penalty in the distances. */
+    public static final class Competition {
+        /** Turns-equivalent for a target Site a rival's stack stands at or next to. */
+        public double weight = 0.05;
+    }
+
+    /** The "bring the Crew home" goal. */
+    public static final class CrewHome {
+        public double priority = 2.0;
     }
 
     public static final class Terawatt {

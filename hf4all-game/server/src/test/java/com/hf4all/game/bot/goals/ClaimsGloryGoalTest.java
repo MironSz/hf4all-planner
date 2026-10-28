@@ -50,7 +50,7 @@ class ClaimsGloryGoalTest {
     private static void run(GameState g, Cmd c) { Rpc.call(g, c.cmd(), c.args()); }
 
     /** Bernal and a generator that makes it fly into the Hand, with 40 Aquas: stage 3 of the Home Bernal goal. */
-    private static BernalKit.Bundle bundleInHand(GameState g, int me) {
+    static BernalKit.Bundle bundleInHand(GameState g, int me) {
         Player p = g.players.get(me);
         p.aquas = 40;
         String bernal = g.decks.get("bernal").remove(0);
@@ -67,7 +67,7 @@ class ClaimsGloryGoalTest {
     }
 
     /** The Home Bernal anchored at 91, 30 Aquas at the Bank. */
-    private static void anchorHome(GameState g, int me) {
+    static void anchorHome(GameState g, int me) {
         Player p = g.players.get(me);
         BernalKit.Bundle b = bundleInHand(g, me);
         String fig = BernalStack.freeFigures(p).get(0);

@@ -1,0 +1,161 @@
+package com.hf4all.game.bot.goals;
+
+import com.hf4all.game.TestSupport;
+import com.hf4all.game.api.Rpc;
+import com.hf4all.game.bot.BotParams;
+import com.hf4all.game.bot.Cmd;
+import com.hf4all.game.bot.GoalPlanner;
+import com.hf4all.game.bot.InProcessRoutePlanner;
+import com.hf4all.game.bot.MacroAction;
+import com.hf4all.game.data.GameData;
+import com.hf4all.game.engine.FuelTrack;
+import com.hf4all.game.engine.StateOps;
+import com.hf4all.game.model.CardInst;
+import com.hf4all.game.model.GameState;
+import com.hf4all.game.model.Player;
+import com.hf4all.game.model.Site;
+import com.hf4all.game.model.Stack;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** The first factory: the distance falls stage by stage, the kit research comes first, the wanted type beats another at the same price. */
+class FactoryGoalTest {
+
+    @BeforeAll
+    static void data() { TestSupport.data(); }
+
+    private static final BotParams PARAMS = BotParams.defaults();
+
+    private static FactoryGoal goal() {
+        FactoryGoal goal = new FactoryGoal(PARAMS);
+        GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
+        planner.begin(List.of(new HomeBernalGoal(PARAMS), goal));
+        return goal;
+    }
+
+    /** The Home Bernal anchored, the Crew at home, 30 Aquas, an empty Hand. */
+    private static GameState home() {
+        GameState g = HomeBernalGoalTest.game();
+        int me = g.current;
+        ClaimsGloryGoalTest.anchorHome(g, me);
+        g.players.get(me).hand.clear();
+        return g;
+    }
+
+    /** Put the cards of a working kit into the Hand: every robonaut, refinery and support card, then only the kit's cards. */
+    private static List<String> kitInHand(FactoryGoal goal, GameState g, int me) {
+        Player p = g.players.get(me);
+        for (String d : List.of("robonaut", "refinery", "generator", "reactor", "radiator")) p.hand.addAll(g.decks.get(d));
+        FactoryGoal.Kit kit = goal.kit(g, me);
+        assertTrue(kit.complete(), "some robonaut + refinery pair works");
+        List<String> ids = new ArrayList<>();
+        for (RocketGoal.Owned o : kit.cards()) ids.add(o.card().id);
+        p.hand.clear();
+        for (String id : ids) { g.decks.get(GameData.get().cards.deckOf(id)).remove(id); p.hand.add(id); }
+        return ids;
+    }
+
+    @Test
+    void theDistanceFallsStageByStage() {
+        FactoryGoal goal = goal();
+        GameState g = home();
+        int me = g.current;
+        Player p = g.players.get(me);
+        assertTrue(goal.active(g, me));
+        double none = goal.distance(g, me);
+        assertEquals(1, goal.assess(g, me).stage(), goal.assess(g, me).detail());
+
+        kitInHand(goal, g, me);
+        double inHand = goal.distance(g, me);
+        assertEquals(2, goal.assess(g, me).stage(), goal.assess(g, me).detail());
+
+        List<Map<String, Integer>> items = new ArrayList<>();
+        for (int i = 0; i < p.hand.size(); i++) items.add(Map.of("handIdx", i));
+        p.aquas = 40;
+        Rpc.call(g, "ops.boost", Cmd.of("ops.boost", items, null, true).args());
+        p.aquas = 30;
+        g.turn = com.hf4all.game.model.Turn.fresh();
+        FactoryGoal.Assessment boosted = goal.assess(g, me);
+        assertEquals(3, boosted.stage(), boosted.detail());
+        assertNotNull(boosted.site(), boosted.detail());
+
+        // The Crew and the kit in the Rocket on the chosen Site: first unclaimed (prospect), then claimed (industrialize).
+        String site = boosted.site().node();
+        Stack home = p.stacks.get(StateOps.crewLocation(g, p).key());
+        Stack r = Stack.at(site);
+        for (int i = home.cards.size() - 1; i >= 0; i--) {
+            CardInst c = home.cards.get(i);
+            if (c.crew != null || !com.hf4all.game.engine.BernalStack.isBernalCard(c)) r.cards.add(0, home.cards.remove(i));
+        }
+        p.stacks.rocket = r;
+        StateOps.syncRocketDry(p);
+        FuelTrack.addFuel(r.fuel, 4, "water");
+        FactoryGoal.Assessment atSite = goal.assess(g, me);
+        assertEquals(4, atSite.stage(), atSite.detail());
+        StateOps.site(g, site).claim = me;
+        FactoryGoal.Assessment claimed = goal.assess(g, me);
+        assertEquals(5, claimed.stage(), claimed.detail());
+        Site s = g.sites.get(site);
+        s.factory = true;
+        double built = goal.distance(g, me);
+
+        assertTrue(none > inHand, none + " > " + inHand);
+        assertTrue(inHand > boosted.distance(), inHand + " > " + boosted.distance() + " " + boosted.detail() + " score " + boosted.site().score());
+        assertTrue(boosted.distance() > atSite.distance(), boosted.distance() + " > " + atSite.distance());
+        assertTrue(atSite.distance() > claimed.distance(), atSite.distance() + " > " + claimed.distance());
+        assertEquals(0, built);
+    }
+
+    @Test
+    void theKitResearchComesFirst() {
+        FactoryGoal goal = goal();
+        GameState g = home();
+        int me = g.current;
+        GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
+        planner.begin(List.of(new HomeBernalGoal(PARAMS), goal));
+        List<MacroAction> ps = goal.propose(g, me, planner.context());
+        assertFalse(ps.isEmpty());
+        assertTrue(ps.get(0).label().startsWith("research ") || ps.get(0).label().startsWith("cycle "), "proposals: " + ps);
+    }
+
+    @Test
+    void theWantedTypeBeatsAnotherAtTheSamePrice() {
+        FactoryGoal goal = goal();
+        GameState g = home();
+        int me = g.current;
+        Player p = g.players.get(me);
+        kitInHand(goal, g, me);
+        List<Map<String, Integer>> items = new ArrayList<>();
+        for (int i = 0; i < p.hand.size(); i++) items.add(Map.of("handIdx", i));
+        p.aquas = 40;
+        Rpc.call(g, "ops.boost", Cmd.of("ops.boost", items, null, true).args());
+        p.aquas = 30;
+        FactoryGoal.Kit kit = goal.kit(g, me);
+        List<FactoryGoal.SiteChoice> any = goal.sites(g, me, kit, null);
+        assertFalse(any.isEmpty(), "a Site for the kit");
+        FactoryGoal.SiteChoice a = any.get(0);
+        String own = spec(a);
+        String other = own.equals("C") ? "S" : "C";
+        double pen = new com.hf4all.game.bot.Currency(PARAMS).turns(PARAMS.factory.otherTypePenalty);
+        double asWanted = goal.sites(g, me, kit, own).stream().filter(x -> x.node().equals(a.node())).findFirst().orElseThrow().score();
+        double asOther = goal.sites(g, me, kit, other).stream().filter(x -> x.node().equals(a.node())).findFirst().orElseThrow().score();
+        assertEquals(a.score(), asWanted, 1e-9, "the wanted type pays no penalty");
+        assertEquals(a.score() + pen, asOther, 1e-9, "another type pays the penalty");
+        // Two Sites of different types at the same price: the wanted one ranks first.
+        for (FactoryGoal.SiteChoice b : any) {
+            if (spec(b).equals(own) || Math.abs(b.score() - a.score()) > 1e-9 || Math.abs(b.tries() - a.tries()) > 1e-9) continue;
+            assertEquals(b.node(), goal.sites(g, me, kit, spec(b)).get(0).node(), "at the same price the wanted type wins");
+        }
+    }
+
+    private static String spec(FactoryGoal.SiteChoice s) { return GameData.get().map.node(s.node()).spec; }
+}
