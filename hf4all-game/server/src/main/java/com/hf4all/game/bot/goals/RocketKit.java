@@ -272,6 +272,47 @@ public final class RocketKit {
      * Fly the next leg of {@code plan} with the Rocket (FINAO on every Hazard, see {@link Flight}). The plan must start where
      * the Rocket stands. Returns the outcome.
      */
+    /**
+     * The Rocket's refuels where it stands (our Factory, an ISRU card on a watered Site), one macro-action per option: the refuel
+     * puts FTs into the stack as cargo (I5b), so the same macro-action turns them into Fuel (G2a). The planner scores each by the
+     * difference of the goals' distances without and with that fuel (the route search sees the new Fuel).
+     */
+    public static List<com.hf4all.game.bot.MacroAction> refuels(com.hf4all.game.bot.Goal source, GameState g, int me) {
+        List<com.hf4all.game.bot.MacroAction> out = new ArrayList<>();
+        if (g.turn.op != null || g.current != me || g.move != null || g.pending != null) return out;
+        Stack r = g.players.get(me).stacks.rocket;
+        if (r == null) return out;
+        List<com.hf4all.game.engine.Operations.RefuelOpt> opts = com.hf4all.game.engine.Operations.refuelOptions(g);
+        for (int i = 0; i < opts.size(); i++) {
+            com.hf4all.game.engine.Operations.RefuelOpt o = opts.get(i);
+            if (!"rocket".equals(o.key)) continue;
+            int idx = i;
+            boolean iso = "isotope".equals(o.grade);
+            out.add(new com.hf4all.game.bot.MacroAction("refuel the Rocket at " + r.node + " (" + o.kind + ")", source, ops -> {
+                if (!ops.exec(com.hf4all.game.bot.Cmd.of("ops.refuel", idx, "rocket", false, null).labeled("refuel the Rocket (" + o.kind + ")"))) return false;
+                Stack s = ops.state().players.get(me).stacks.rocket;
+                int n = s == null ? 0 : (iso ? s.isoFtsOr0() : s.ftsOr0());
+                if (n > 0) ops.exec(com.hf4all.game.bot.Cmd.of("actions.ftToFuel", n, iso ? "isotope" : "water", "rocket").labeled("the FTs become the Rocket's Fuel"));
+                return true;
+            }, null, null));
+        }
+        return out;
+    }
+
+    /** {@link #flyTo(GameOps, DecisionLog, String, RoutePlan, Engines.Handle)}, remembering the rest of the route ({@link GoalContext#remember}). */
+    public static Flight.Outcome flyTo(GameOps ops, GoalContext ctx, String key, RoutePlan plan, Engines.Handle engine) {
+        Stack before = ops.state().players.get(ops.me()).stacks.get(key);
+        String from = before == null ? null : before.node;
+        int fuelBefore = before == null ? 0 : FuelTrack.fuelSteps(before.fuel);
+        Flight.Outcome o = flyTo(ops, ctx == null ? null : ctx.log(), key, plan, engine);
+        if (ctx != null && o == Flight.Outcome.NOT_STARTED && from != null) ctx.forget(key, from, fuelBefore); // re-search next time
+        if (ctx != null && o == Flight.Outcome.FLOWN) {
+            Stack s = ops.state().players.get(ops.me()).stacks.get(key);
+            if (s != null) ctx.remember(key, s.node, FuelTrack.fuelSteps(s.fuel), ops.state().cyclePos, plan.rest());
+        }
+        return o;
+    }
+
     public static Flight.Outcome flyTo(GameOps ops, DecisionLog log, String key, RoutePlan plan, Engines.Handle engine) {
         if (plan == null || plan.movingLegs().isEmpty()) return Flight.Outcome.NOT_STARTED;
         RoutePlan.Leg leg = plan.movingLegs().get(0);
@@ -310,13 +351,25 @@ public final class RocketKit {
 
     public static RoutePlan returnHome(GameState g, int me, GoalContext ctx, Ship ship) {
         Player p = g.players.get(me);
+        List<String> banks = List.of(StateOps.bankNode(p), GameData.get().map.leo);
+        if (ctx != null) for (String node : banks) { // the route the flight home was chosen on, continued
+            RoutePlan m = ctx.remembered(ship.key(), ship.node(), ship.fuelSteps(), g.cyclePos, node);
+            if (m != null) return m;
+        }
         Routes rt = routes(ctx, ship, ship.node(), ship.fuelSteps(), g.cyclePos);
         if (rt == null) return null;
         RoutePlan back = null;
-        for (String node : List.of(StateOps.bankNode(p), GameData.get().map.leo)) {
+        for (String node : banks) {
             RoutePlan r = rt.best(node);
             if (r != null && (back == null || Routes.SAFEST_FASTEST.compare(r, back) < 0)) back = r;
         }
-        return back;
+        if (back == null || back.movingLegs().size() <= 1) return back;
+        // A one-leg route home, when there is one no riskier: no stop from which nothing continues (7 P0 Y71: 482 -> 80 in one Burn).
+        RoutePlan one = null;
+        for (String node : banks) for (RoutePlan r : rt.all(node)) {
+            if (r.movingLegs().size() != 1 || r.hazards > back.hazards || r.worstBelt > back.worstBelt) continue;
+            if (one == null || Routes.SAFEST_FASTEST.compare(r, one) < 0) one = r;
+        }
+        return one != null ? one : back;
     }
 }

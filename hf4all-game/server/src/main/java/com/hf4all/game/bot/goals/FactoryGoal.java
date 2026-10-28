@@ -375,7 +375,44 @@ public final class FactoryGoal implements Goal {
      * The position read stage by stage. While the Crew rides in our flying Bernal, the position is read as the Home Bernal goal
      * will leave it ({@link #anchoredView}): anchoring (or the flight home) does not move this distance (7 P2 Y8-Y10).
      */
-    public Assessment assess(GameState g, int me) { return assessNow(anchoredView(g, me), me); }
+    public Assessment assess(GameState g, int me) {
+        Assessment a = assessNow(anchoredView(g, me), me);
+        if (a.stage() >= 4) return a; // the kit at its Site: the prospect and the industrialization are the way on
+        GameState home = strandedView(g, me);
+        if (home == null) return a;
+        // The Crew stranded with the kit: no better than the Crew at the Bank with the kit written off (its write-off is no loss here).
+        Assessment b = assessNow(home, me);
+        return b.distance() > a.distance() ? new Assessment(a.stage(), b.distance(), a.detail() + " (stranded: priced as from the Bank)", a.kit(), a.site()) : a;
+    }
+
+    /**
+     * When the Crew's Rocket stands away from the Bank with no way home: a copy where the Crew stands in LEO and the Rocket's
+     * other cards are in the Hand (the Crew's and the kit's write-off), else null. Memoised per plan.
+     */
+    GameState strandedView(GameState g, int me) {
+        StateOps.CrewLoc loc = RocketKit.crew(g, me);
+        Player p = g.players.get(me);
+        if (loc == null || !"rocket".equals(loc.key()) || StateOps.atBank(p, loc.node())) return null;
+        Map<Object, Object> m = memo();
+        Object mk = List.of("strandedView", RocketKit.stateKey(g, me), List.copyOf(p.hand));
+        if (m != null && m.containsKey(mk)) { Object v = m.get(mk); return v instanceof GameState s ? s : null; }
+        RocketKit.Ship ship = RocketKit.shipOf(g, me, "rocket", ctx);
+        GameState out = null;
+        if (ship == null || RocketKit.returnHome(g, me, ctx, ship) == null) {
+            out = com.hf4all.game.bot.Sim.asCurrent(g, me);
+            Player cp = out.players.get(me);
+            Stack r = cp.stacks.rocket;
+            for (int i = r.cards.size() - 1; i >= 0; i--) {
+                CardInst c = r.cards.get(i);
+                if (c.crew != null) { cp.stacks.leo.cards.add(c); r.cards.remove(i); }
+                else if (!Contracts.isContractCard(c)) { cp.hand.add(c.id); r.cards.remove(i); }
+            }
+            cp.stacks.rocket = null;
+            out.current = g.current;
+        }
+        if (m != null) m.put(mk, out == null ? "none" : out);
+        return out;
+    }
 
     /**
      * {@code g} when the Crew is not aboard an unanchored Bernal Stack of ours; else a copy where that Bernal anchored (its
@@ -694,6 +731,8 @@ public final class FactoryGoal implements Goal {
         boolean opFree = g.turn.op == null;
         Assessment a = assess(g, me);
         GameMap map = GameData.get().map;
+        StateOps.CrewLoc cl = RocketKit.crew(g, me);
+        if (cl != null && "rocket".equals(cl.key()) && !StateOps.atBank(p, cl.node())) out.addAll(RocketKit.refuels(this, g, me)); // a Site's fuel for the kit's flight
         switch (a.stage()) {
             case 1 -> {
                 String d = a.kit().missing().isEmpty() ? null : a.kit().missing().get(0);
@@ -711,7 +750,7 @@ public final class FactoryGoal implements Goal {
                 boolean inHandNow = idxs.stream().allMatch(i -> i < p.hand.size()); // the flying Bernal's supports reach the Hand at its anchoring
                 if (!inHandNow) {
                     // wait for the Bernal's anchoring
-                } else if (!RocketKit.crewCanCollect(g, me, ctx)) {
+                } else if (!RocketKit.crewCanCollect(g, me, ctx) || (!toHome && !RocketGoal.crewAtBank(g, me))) { // nothing waits in LEO for a Pad Explosion
                     if (ctx.log() != null && g.sim == null) ctx.log().note(g, me, ID + ": the Crew cannot reach a Bank: the kit is not boosted");
                 } else if (!industrializes(g, me, a.kit())) {
                     if (ctx.log() != null && g.sim == null) ctx.log().note(g, me, ID + ": the kit " + names(a.kit()) + " would not industrialize (dry run): not boosted");
@@ -730,13 +769,13 @@ public final class FactoryGoal implements Goal {
                     MacroAction w = WriteOff.action(g, me, "rocket", this, "no Site for the kit", false);
                     if (w != null) out.add(w);
                 }
-                if (a.site() == null || (p.stacks.rocket != null && StateOps.hasMoved(g, "rocket"))) break;
+                if (a.site() == null || (StateOps.hasMoved(g, "rocket"))) break;
                 String node = a.site().node();
                 String from = RocketKit.crew(g, me).node();
                 out.add(new MacroAction("fly the factory kit to " + map.name(node), this, ops -> go(ops, node), (gg, pi) -> {
                     StateOps.CrewLoc l = RocketKit.crew(gg, pi);
                     if (l == null || !l.node().equals(from)) return "the Crew is not at " + from;
-                    if (gg.players.get(pi).stacks.rocket != null && StateOps.hasMoved(gg, "rocket")) return "the Rocket moved this Turn";
+                    if (StateOps.hasMoved(gg, "rocket")) return "the Rocket moved this Turn";
                     return null;
                 }, null));
             }
@@ -785,7 +824,7 @@ public final class FactoryGoal implements Goal {
             if (!RocketKit.loadFuel(ops, "rocket", s.tanks())) return did;
             did = true;
         }
-        Flight.Outcome res = RocketKit.flyTo(ops, log, "rocket", s.out(), ship.engine());
+        Flight.Outcome res = RocketKit.flyTo(ops, ctx, "rocket", s.out(), ship.engine());
         if (log != null && ops.state().sim == null) log.note(ops.state(), me, ID + ": flight " + res + " toward " + GameData.get().map.name(node));
         if (res == Flight.Outcome.NOT_STARTED) return did;
         Cmd prospect = prospectCmd(ops.state(), me);

@@ -41,6 +41,9 @@ import java.util.Map;
  *       exists;</li>
  *   <li>the anchoring: {@code turns(1)}.</li>
  * </ol>
+ * Plus {@code vp(what the second Bernal still has to score)}: its figure (1 token VP, 2D2) until it is built, then its dome (2), the
+ * hydration of its Dirtsides (2B5) and the delegate its anchoring places (Representation, 1): building and anchoring lower the
+ * distance (the construction scored 0.000 before, 7 P2 Y64).
  * Importance: {@code dirtside.priority x (hydration of the Factories that would become Dirtsides) / 10}, falling to 0 over
  * {@code dirtside.fadeYears} down to {@code minYearsLeft}.
  */
@@ -128,7 +131,16 @@ public final class DirtsideBernalGoal implements Goal {
     @Override public double distance(GameState g, int me) {
         Player pl = g.players.get(me);
         Stack bs = BernalKit.bernalStack(pl);
-        return raw(g, me) + (bs == null ? 0 : Glitches.penalty(g, me, cur, params, BernalKit.keyOf(pl, bs)));
+        return raw(g, me) + toScore(g, me) + (bs == null ? 0 : Glitches.penalty(g, me, cur, params, BernalKit.keyOf(pl, bs)));
+    }
+
+    /** The VP the second Bernal still has to score: its figure until built, then its dome, the Dirtsides' hydration, the delegate. */
+    double toScore(GameState g, int me) {
+        List<Anchorage> as = anchorages(g, me);
+        int hyd = as.isEmpty() ? 0 : as.get(0).hydration();
+        double vp = 2 + hyd + 1;
+        if (BernalKit.bernalStack(g.players.get(me)) == null) vp += 1;
+        return cur.vp(vp);
     }
 
     /** The distance without the Glitch penalty of the second Bernal's stack. */
@@ -140,7 +152,10 @@ public final class DirtsideBernalGoal implements Goal {
             String key = BernalKit.keyOf(p, s);
             for (Anchorage a : anchorages(g, me)) if (a.node().equals(s.node) && BernalStack.anchorOpt(g, p, key, false).ok) return anchor;
             Engines.Handle e = RocketKit.bestEngine(g, me, key, ctx);
-            if (e == null || e.net() < params.bernal.minNetThrust) return supportsShare(g, p) + fly + anchor;
+            if (e == null || e.net() < params.bernal.minNetThrust) { // a support each: the generator first, then what it still lacks
+                boolean gen = s.cards.stream().anyMatch(c -> c.crew == null && "generator".equals(GameData.get().cards.deckOf(c.id)));
+                return (gen ? 1 : 2) * supportsShare(g, p) + fly + anchor;
+            }
             RoutePlan r = route(g, me, key);
             return r == null ? WriteOff.cost(g, me, key, cur, params) + fly + anchor : cur.turns(r.turns) + anchor;
         }
@@ -173,6 +188,10 @@ public final class DirtsideBernalGoal implements Goal {
     RoutePlan route(GameState g, int me, String key) {
         RocketKit.Ship ship = RocketKit.shipOf(g, me, key, ctx);
         if (ship == null) return null;
+        if (ctx != null) for (Anchorage a : anchorages(g, me)) { // the flight in progress continues on its route
+            RoutePlan m = ctx.remembered(key, ship.node(), ship.fuelSteps(), g.cyclePos, a.node());
+            if (m != null) return m;
+        }
         int fuel = ship.atBank() ? RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), 2 * params.bernal.maxFuelTanks) : ship.fuelSteps();
         Routes rt = RocketKit.routes(ctx, ship, ship.node(), fuel, g.cyclePos);
         if (rt == null) return null;
@@ -213,12 +232,22 @@ public final class DirtsideBernalGoal implements Goal {
                     }
                     if (!idxs.isEmpty()) out.add(MacroAction.of("supports from the Home Bernal into the second Bernal", this, Cmd.of("actions.transfer", home, key, idxs, 0, 0)));
                 }
-                if (opFree) for (int i = 0; i < p.hand.size(); i++) {
+                // A support boosted to the Home Bernal and moved into the second Bernal in the same macro-action (the boost alone moves
+                // no distance: it scored nothing, 7 P2 Y50-Y84).
+                if (opFree && hs != null && hs.node.equals(s.node)) for (int i = 0; i < p.hand.size(); i++) {
                     String id = p.hand.get(i);
                     if (Contracts.isContract(id)) continue;
                     String d = db.deckOf(id);
                     if (("generator".equals(d) && BernalKit.goodGenerator(g, p, id)) || "reactor".equals(d) || "radiator".equals(d)) {
-                        out.add(MacroAction.of("boost a " + d + " to the Home Bernal for the second Bernal", this, Cmd.of("ops.boost", List.of(Map.of("handIdx", i)), null, true)));
+                        int hi = i;
+                        out.add(new MacroAction("boost a " + d + " into the second Bernal", this, ops -> {
+                            if (!ops.exec(Cmd.of("ops.boost", List.of(Map.of("handIdx", hi)), null, true).labeled("boost a " + d + " to the Home Bernal for the second Bernal"))) return false;
+                            Stack h = ops.state().players.get(me).stacks.get(home);
+                            int at = -1;
+                            if (h != null) for (int k = h.cards.size() - 1; k >= 0; k--) if (id.equals(h.cards.get(k).id)) { at = k; break; }
+                            if (at >= 0) ops.exec(Cmd.of("actions.transfer", home, key, List.of(at), 0, 0).labeled("the " + d + " into the second Bernal"));
+                            return true;
+                        }, null, null));
                         break;
                     }
                 }
@@ -236,7 +265,7 @@ public final class DirtsideBernalGoal implements Goal {
                             did = true;
                         }
                     }
-                    Flight.Outcome o = RocketKit.flyTo(ops, this.ctx == null ? null : this.ctx.log(), key, plan, ship.engine());
+                    Flight.Outcome o = RocketKit.flyTo(ops, this.ctx, key, plan, ship.engine());
                     return did || o != Flight.Outcome.NOT_STARTED;
                 }, RocketKit.legValidity(key, s.node, null), null));
             }

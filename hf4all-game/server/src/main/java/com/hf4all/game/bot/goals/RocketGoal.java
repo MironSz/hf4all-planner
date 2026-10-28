@@ -301,8 +301,9 @@ public final class RocketGoal implements Goal {
             String name = GameData.get().cards.def(g.decks.get(o.deck()).get(0)).front().name;
             out.add(MacroAction.of("research " + name + " for a better rocket", this, Cmd.of("ops.startAuction", o.deck()).withEvidence(com.hf4all.game.bot.GoalPlanner.EV_RESEARCH, true)));
         }
-        // Boost the kit's Hand cards to LEO.
-        if (now.inHand() && RocketKit.crewCanCollect(g, me, ctx)) { // never boosted while the Crew is stranded away from the Bank
+        // Boost the kit's Hand cards to LEO - only to be flown at once (the Crew at the Bank: nothing waits in LEO for a Pad Explosion),
+        // only when it beats the Crew's own engine by rocket.switchMargin, and never with a card the factory kit counts on (one kit per card).
+        if (now.inHand() && crewAtBank(g, me) && beatsCrew(g, me, now) && !sharesFactoryKit(g, me, now)) {
             if (p.aquas >= now.boostCost()) {
                 List<Map<String, Integer>> items = new ArrayList<>();
                 List<String> names = new ArrayList<>();
@@ -314,6 +315,31 @@ public final class RocketGoal implements Goal {
             }
         }
         return out.size() > ctx.maxProposals() ? new ArrayList<>(out.subList(0, ctx.maxProposals())) : out;
+    }
+
+    /** The Crew stands at the Bank (it collects what is boosted the same Turn). */
+    static boolean crewAtBank(GameState g, int me) {
+        StateOps.CrewLoc loc = RocketKit.crew(g, me);
+        return loc != null && StateOps.atBank(g.players.get(me), loc.node());
+    }
+
+    /** The kit is better than the Crew's own engine by more than {@code rocket.switchMargin}. */
+    private boolean beatsCrew(GameState g, int me, Kit kit) {
+        RocketKit.EngineInfo crew = crewOnly(g, me);
+        if (crew == null) return true;
+        return quality(crew) - kit.quality() > params.rocket.switchMargin;
+    }
+
+    /** Does the kit's Hand card belong to the factory kit while the first factory is pursued (one kit per card)? */
+    boolean sharesFactoryKit(GameState g, int me, Kit kit) {
+        if (ctx == null) return false;
+        for (Goal goal : ctx.goals()) {
+            if (!(goal instanceof FactoryGoal fg) || !fg.active(g, me)) continue;
+            Set<Integer> theirs = new java.util.HashSet<>();
+            for (Owned o : fg.kit(g, me).cards()) if (o.handIdx() >= 0) theirs.add(o.handIdx());
+            for (int i : kit.handIdxs()) if (theirs.contains(i)) return true;
+        }
+        return false;
     }
 
     /* ---------------------------------------------------------------- the target ship (the chain of stages toward it) */
