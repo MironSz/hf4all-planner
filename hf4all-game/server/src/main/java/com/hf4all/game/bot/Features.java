@@ -52,6 +52,8 @@ public final class Features {
     public final String season;
     /** Next year's Sunspot space has an Event Roll in the yellow season: Budget Cuts are possible (WNIOSKI 12). */
     public final boolean budgetCutsNextYear;
+    /** Next year's Sunspot space has an Event Roll in the red season: a Solar Flare is possible (K2d). */
+    public final boolean flareNextYear;
     public final boolean endgame;
     public final int aquas;
     public final int isotopesAtBank;
@@ -97,6 +99,7 @@ public final class Features {
         season = StateOps.season(g);
         int next = (g.cyclePos + 1) % 12;
         budgetCutsNextYear = data.rules.cycle.get(next).event() && "yellow".equals(data.rules.seasonAt(next));
+        flareNextYear = flareNextYear(g);
         endgame = yearsLeft <= 12;
         aquas = p.aquas;
         isotopesAtBank = Isobank.bank(p);
@@ -184,6 +187,13 @@ public final class Features {
     }
 
     public static Features of(GameState g, int pi) { return new Features(g, pi); }
+
+    /** Does next year's Sunspot space have an Event Roll in the red season (a Solar Flare is possible, K2)? */
+    public static boolean flareNextYear(GameState g) {
+        var rules = GameData.get().rules;
+        int next = (g.cyclePos + 1) % 12;
+        return rules.cycle.get(next).event() && "red".equals(rules.seasonAt(next));
+    }
 
     public Ship ship(String key) {
         for (Ship s : ships) if (s.key().equals(key)) return s;

@@ -156,7 +156,13 @@ public final class FactoryGoal implements Goal {
         return null;
     }
 
-    @Override public double distance(GameState g, int me) { return assess(g, me).distance(); }
+    @Override public double distance(GameState g, int me) { return raw(g, me) + Glitches.penalty(g, me, cur, params, "rocket"); }
+
+    /** The dependency on the Glitch repair for the stacks this goal relies on ({@link Glitches#boost}). */
+    @Override public java.util.Map<String, Double> boosts(GameState g, int me) { return Glitches.boost(g, me, () -> importance(g, me), params, "rocket"); }
+
+    /** The distance without the Glitch penalty of the stacks the goal relies on ({@link Glitches}). */
+    double raw(GameState g, int me) { return assess(g, me).distance(); }
 
     @Override public String status(GameState g, int me) {
         Assessment a = assess(g, me);

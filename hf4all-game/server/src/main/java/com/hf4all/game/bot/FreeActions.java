@@ -1,0 +1,48 @@
+package com.hf4all.game.bot;
+
+import com.hf4all.game.engine.StateOps;
+import com.hf4all.game.model.GameState;
+import com.hf4all.game.model.Player;
+import com.hf4all.game.model.Stack;
+
+import java.util.List;
+
+/**
+ * Free actions the bot always takes at the start of a Turn, before any plan, on the real game ({@link GoalBot}) and in the
+ * simulation ({@link GoalPlanner}) alike: they cost nothing and never compete in the scoring.
+ */
+public final class FreeActions {
+
+    private FreeActions() {}
+
+    /**
+     * G7: repair every Glitch of ours where a Human of ours stands on the stack's Space (the Crew aboard or Colocated); sent
+     * through {@link GameOps#exec} so the invariants and the log see it. Returns the repairs made.
+     */
+    public static int glitchRepairs(GameOps ops) {
+        int n = 0;
+        for (String key : StateOps.STACKS) {
+            GameState g = ops.state();
+            if (g.current != ops.me() || g.move != null || g.pending != null) return n;
+            Player p = g.players.get(ops.me());
+            Stack s = p.stacks.get(key);
+            if (s == null || !s.glitch) continue;
+            if (!StateOps.humansAt(g, StateOps.stackNode(p, key)).contains(ops.me())) continue;
+            if (ops.exec(Cmd.of("actions.glitchRepair", key).labeled("repair the Glitch (free)"))) n++;
+        }
+        return n;
+    }
+
+    /** Is {@code key} a glitched stack of ours with no Human of ours on its Space? */
+    public static boolean needsVisit(GameState g, int me, String key) {
+        Player p = g.players.get(me);
+        Stack s = p.stacks.get(key);
+        return s != null && s.glitch && !StateOps.humansAt(g, StateOps.stackNode(p, key)).contains(me);
+    }
+
+    /** The keys of our glitched stacks. */
+    public static List<String> glitched(GameState g, int me) {
+        Player p = g.players.get(me);
+        return StateOps.STACKS.stream().filter(k -> p.stacks.get(k) != null && p.stacks.get(k).glitch).toList();
+    }
+}

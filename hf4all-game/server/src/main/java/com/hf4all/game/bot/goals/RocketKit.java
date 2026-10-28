@@ -105,7 +105,11 @@ public final class RocketKit {
         Stack cs = c.players.get(me).stacks.get(key);
         withFuel(c.players.get(me), key, cs);
         Engines.Handle best = null;
-        for (Engines.Handle h : Engines.of(c, key)) if (best == null || h.net() > best.net()) best = h;
+        for (Engines.Handle h : Engines.of(c, key)) {
+            // A Bernal Stack flies on the Bernal card's triangle (the dirt rocket), never on a Crew riding along.
+            if (BernalStack.isKey(key) && (h.idx() >= cs.cards.size() || !BernalStack.isBernalCard(cs.cards.get(h.idx())))) continue;
+            if (best == null || h.net() > best.net()) best = h;
+        }
         if (m != null) m.put(mk, best);
         return best;
     }

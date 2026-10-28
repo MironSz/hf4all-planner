@@ -55,6 +55,25 @@ best by `Σ importance × Δdistance − risk`, and plans `planner.horizon` Turn
 (kept while it validates with `planner.planMemory`). `BotGame.play(..., BotFactory)` runs either bot; the default is
 still the stage-1 `Bot`. Both run against `GameOps` (the channel or the simulator), both check the `Invariants`.
 
+The standard goals (`goals.Goals.standard`; each class's Javadoc holds its distance formula):
+
+| Goal | Id | What it pursues | Boosts |
+|---|---|---|---|
+| `HomeBernalGoal` | home-bernal | research, supports, boost, flight (the Crew aboard), anchoring; the ferry of a support to a Bernal away from LEO | glitch-repair |
+| `HandHygieneGoal` | hand-hygiene | at most `hand.maxCardsYellowEven` patents before Budget Cuts, under the academia limit | - |
+| `RocketGoal` | better-rocket | the best ship from the owned cards (net thrust, fuel per Burn, mass) | first-factory, glitch-repair |
+| `ClaimsGloryGoal` | claims-glory | glory chits and Claims by round trips of the Crew's Rocket | glitch-repair |
+| `FactoryGoal` | first-factory | a Factory of the type the best thruster's Black-Side needs (or any) | glitch-repair |
+| `CrewHomeGoal` | crew-home | the Crew back at the Bank | glitch-repair |
+| `GlitchRepairGoal` | glitch-repair | the Crew's trip to a glitched stack with no Human there | - |
+| `FlareGoal` | flare | stacks in open space into shelter before a red-season Event Roll | glitch-repair |
+| `EndgameGoal` | endgame | Colonies, delegates from free cubes, the Rocket figure | claims-glory, glitch-repair |
+
+Glitches: a Glitch with a Human of ours on the stack's Space is repaired at once, as a free action at the start of every
+Turn (`FreeActions.glitchRepairs`, real and simulated). Every goal adds `Glitches.penalty` (`turns(glitch.penalty)` per
+glitched stack it relies on) to its distance and boosts `glitch-repair` by its own importance x `glitch.dependencyFactor`
+per such stack, so the repair trip is worth as much as the goals it unblocks.
+
 ## Stage 2 and later
 
 Factory expeditions with the route cache, the harness with seeds and the golden-decision tests, elevators, second

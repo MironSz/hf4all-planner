@@ -163,8 +163,9 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 if (st != null) log.note(g, pi, goal.id() + ": " + st);
             }
         }
-        if (memo.stage == 0) { // contract steps first: they free the timepiece
+        if (memo.stage == 0) { // contract steps first: they free the timepiece; Glitch repairs (free, always)
             fulfilContract();
+            FreeActions.glitchRepairs(ops);
             memo.stage = 1;
             if (channel.state().pending != null) return true;
         }

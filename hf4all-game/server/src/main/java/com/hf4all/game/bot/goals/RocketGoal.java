@@ -92,7 +92,10 @@ public final class RocketGoal implements Goal {
         return Math.max(0, params.rocket.targetNet - e.net()) * params.rocket.wNet + e.fuelPerBurn() * params.rocket.wFuel + e.dry() * params.rocket.wMass;
     }
 
-    @Override public double distance(GameState g, int me) {
+    @Override public double distance(GameState g, int me) { return raw(g, me) + Glitches.penalty(g, me, cur, params, "rocket"); }
+
+    /** The distance without the Glitch penalty of the stacks the goal relies on ({@link Glitches}). */
+    double raw(GameState g, int me) {
         Kit k = bestKit(g, me, List.of());
         return k == null ? quality(null) : k.distance();
     }
@@ -217,7 +220,9 @@ public final class RocketGoal implements Goal {
         return black.spec;
     }
 
-    @Override public Map<String, Double> boosts(GameState g, int me) { return Map.of("first-factory", params.rocket.factoryBoost); }
+    @Override public Map<String, Double> boosts(GameState g, int me) {
+        return Glitches.merge(Map.of("first-factory", params.rocket.factoryBoost), Glitches.boost(g, me, () -> importance(g, me), params, "rocket"));
+    }
 
     /* ---------------------------------------------------------------- card values */
 

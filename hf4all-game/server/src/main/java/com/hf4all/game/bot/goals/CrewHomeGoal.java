@@ -8,6 +8,8 @@ import com.hf4all.game.bot.GoalContext;
 import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.bot.RoutePlan;
 import com.hf4all.game.engine.Actions;
+import com.hf4all.game.engine.BernalStack;
+import com.hf4all.game.model.Stack;
 import com.hf4all.game.engine.StateOps;
 import com.hf4all.game.model.GameState;
 import com.hf4all.game.model.Player;
@@ -52,9 +54,17 @@ public final class CrewHomeGoal implements Goal {
         return RocketKit.shipOf(g, me, "rocket", ctx);
     }
 
-    @Override public double distance(GameState g, int me) {
+    @Override public double distance(GameState g, int me) { return raw(g, me) + Glitches.penalty(g, me, cur, params, "rocket"); }
+
+    /** The dependency on the Glitch repair for the stacks this goal relies on ({@link Glitches#boost}). */
+    @Override public java.util.Map<String, Double> boosts(GameState g, int me) { return Glitches.boost(g, me, () -> importance(g, me), params, "rocket"); }
+
+    /** The distance without the Glitch penalty of the stacks the goal relies on ({@link Glitches}). */
+    double raw(GameState g, int me) {
         StateOps.CrewLoc loc = RocketKit.crew(g, me);
         if (loc == null || StateOps.bankNode(g.players.get(me)).equals(loc.node())) return 0;
+        Stack held = g.players.get(me).stacks.get(loc.key());
+        if (BernalStack.isKey(loc.key()) && !BernalStack.isAnchored(held)) return 0; // riding in the Bernal Stack: the Home Bernal goal brings it home
         RocketKit.Ship ship = away(g, me);
         if (ship == null) return Currency.UNREACHABLE;
         // The Crew alone with the fuel aboard: a kit that stays at a Factory is left behind (dropping cargo keeps the fuel steps, F2b).

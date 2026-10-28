@@ -76,7 +76,28 @@
   },
 
   "endgame": {
-    "years": 12
+    "_doc": "VP now (WNIOSKI 17) in the last years: distance = VP of the conversions still open (a Colony on each Factory without one, a delegate per free cube in the last 2 years, the Rocket figure in the last year); importance = priority x (years - yearsLeft + 1) / years; claimsBoost goes to claims-glory.",
+    "years": 12,
+    "priority": 4.0,
+    "claimsBoost": 2.0
+  },
+
+  "flare": {
+    "_doc": "Avoid the Solar Flare before a red-season Event Roll: distance = aquas(cardValue) per card with rad-hardness below safeRad in a stack in open space; importance = priority then, else 0.",
+    "priority": 2.0,
+    "cardValue": 3,
+    "safeRad": 6
+  },
+
+  "glitch": {
+    "_doc": "Every goal adds turns(penalty) per glitched stack it relies on (cards at risk at every transfer, flyby and anchoring), and boosts glitch-repair by its own importance x dependencyFactor per such stack.",
+    "penalty": 1.0,
+    "dependencyFactor": 1.0
+  },
+
+  "glitchRepair": {
+    "_doc": "A glitched stack with no Human of ours on its Space: the Crew flies there (with a Human there the repair is a free action taken at the start of every Turn).",
+    "priority": 3.0
   },
 
   "factory": {

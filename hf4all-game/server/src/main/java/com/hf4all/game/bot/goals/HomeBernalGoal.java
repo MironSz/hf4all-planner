@@ -1,5 +1,6 @@
 package com.hf4all.game.bot.goals;
 
+import com.hf4all.game.api.Rpc;
 import com.hf4all.game.bot.BotParams;
 import com.hf4all.game.bot.Cmd;
 import com.hf4all.game.bot.Currency;
@@ -52,7 +53,7 @@ import java.util.Map;
  *   <li>the anchoring: {@code turns(1)}.</li>
  * </ol>
  * A Bernal Stack that is not Operational (an event took a support) counts the missing support like stages 2-3 while it
- * stands at the Bank in LEO; away from LEO the ferry is not modelled yet (unreachable). Importance: {@code bernal.priority}
+ * stands at the Bank in LEO; away from LEO the Crew's Rocket ferries it ({@link #ferryAssessment}). The Crew rides in the Bernal Stack from LEO (no Glitch event can target it) when the route has no radiation belt; a glitched stack adds {@link Glitches#penalty}. Importance: {@code bernal.priority}
  * x a time factor of 1.0 up to {@code bernal.maxYear}, falling linearly to {@code bernal.importanceAtAbandon} at
  * {@code bernal.abandonAfterYear}.
  */
@@ -103,7 +104,18 @@ public final class HomeBernalGoal implements Goal {
         return 1.0 - (1.0 - b.importanceAtAbandon) * (year - b.maxYear) / (double) (b.abandonAfterYear - b.maxYear);
     }
 
-    @Override public double distance(GameState g, int me) { return assess(g, me).distance(); }
+    /** The dependency on the Glitch repair for the Bernal Stack (and the Crew's Rocket during a ferry, {@link Glitches#boost}). */
+    @Override public Map<String, Double> boosts(GameState g, int me) {
+        if (com.hf4all.game.bot.FreeActions.glitched(g, me).isEmpty()) return Map.of();
+        Assessment a = assess(g, me);
+        return Glitches.boost(g, me, () -> importance(g, me), params, a.key(), a.stage() == -1 ? "rocket" : null);
+    }
+
+    /** The stage's distance plus the Glitch penalty of the Bernal Stack (and of the Crew's Rocket during a ferry, {@link Glitches}). */
+    @Override public double distance(GameState g, int me) {
+        Assessment a = assess(g, me);
+        return a.distance() + Glitches.penalty(g, me, cur, params, a.key(), a.stage() == -1 ? "rocket" : null);
+    }
 
     /* ---------------------------------------------------------------- the stages */
 
@@ -165,7 +177,7 @@ public final class HomeBernalGoal implements Goal {
             }
             // Not Operational (or too weak): the missing support, boosted to LEO and transferred into the stack.
             String deck = missingInStack(g, p, s);
-            if (!StateOps.atBank(p, s.node)) return new Assessment(-1, Currency.UNREACHABLE, "the Bernal at " + s.node + " lacks a " + deck + " away from LEO (ferry not modelled)", deck, key);
+            if (!StateOps.atBank(p, s.node)) return ferryAssessment(g, me, s, key, deck, anchor);
             int hi = supportInHand(g, p, deck);
             if (hi >= 0) return new Assessment(-1, boostShare(p, quote(g, me, List.of(hi))) + fly + anchor, "boost a " + deck + " into the Bernal at LEO", deck, key);
             return new Assessment(-1, researchShare(g, p, deck) + boostShare(p, SUPPORT_COST) + fly + anchor, "research a " + deck + " for the Bernal at LEO", deck, key);
@@ -269,7 +281,11 @@ public final class HomeBernalGoal implements Goal {
                     break;
                 }
                 int hi = supportInHand(g, p, a.missingDeck());
-                if (opFree && hi >= 0) out.add(repair(me, a.key(), a.missingDeck()));
+                Stack bs = p.stacks.get(a.key());
+                boolean away = bs != null && !StateOps.atBank(p, bs.node);
+                boolean underway = ferried(g, me, a.missingDeck()) != null;
+                if (away && (hi >= 0 || underway)) out.add(ferry(me, a.key(), a.missingDeck()));
+                else if (opFree && hi >= 0) out.add(repair(me, a.key(), a.missingDeck()));
                 else if (opFree && hi < 0 && researchable(g, me, a.missingDeck())) out.add(research(me, a.missingDeck(), "research a " + a.missingDeck() + " for the Bernal"));
             }
             default -> { }
@@ -367,6 +383,156 @@ public final class HomeBernalGoal implements Goal {
         }, null);
     }
 
+    /* ---------------------------------------------------------------- the ferry: a support to a Bernal Stack away from LEO */
+
+    /** Where a support card of {@code deck} for the Bernal waits outside the Hand: the Crew's Rocket ("rocket") or LEO ("leo"), else null. */
+    private static String ferried(GameState g, int me, String deck) {
+        Player p = g.players.get(me);
+        for (String k : List.of("rocket", "leo")) {
+            Stack st = p.stacks.get(k);
+            if (st != null && supportIn(g, p, st, deck) >= 0) return k;
+        }
+        return null;
+    }
+
+    /** The index of a usable support card of {@code deck} in the stack, or -1. */
+    private static int supportIn(GameState g, Player p, Stack st, String deck) {
+        CardDb db = GameData.get().cards;
+        for (int i = 0; i < st.cards.size(); i++) {
+            CardInst c = st.cards.get(i);
+            if (c.crew != null || !deck.equals(db.deckOf(c.id))) continue;
+            if ("generator".equals(deck) && !BernalKit.goodGenerator(g, p, c.id)) continue;
+            return i;
+        }
+        return -1;
+    }
+
+    /**
+     * The ferry's distance: {@code turns(1) + aquas(boost)} while the card is in the Hand, then the Crew's Rocket to LEO (when
+     * it is elsewhere) and from LEO to the Bernal's Space, {@code turns(there + back) + aquas(tanks)}, and the anchoring.
+     * Unreachable when the Crew cannot fly (lost, or away from the Bank without a Rocket and fuel).
+     */
+    private Assessment ferryAssessment(GameState g, int me, Stack s, String key, String deck, double anchor) {
+        Player p = g.players.get(me);
+        String where = ferried(g, me, deck);
+        int hi = supportInHand(g, p, deck);
+        RocketKit.Ship ship = RocketKit.crewShip(g, me, ctx);
+        if (ship == null) return new Assessment(-1, Currency.UNREACHABLE, "the Bernal at " + s.node + " lacks a " + deck + " and the Crew cannot fly to fetch one", deck, key);
+        String leo = GameData.get().map.leo;
+        double d = anchor;
+        String text;
+        StateOps.CrewLoc loc = RocketKit.crew(g, me);
+        if ("rocket".equals(where) && loc != null && "rocket".equals(loc.key())) {
+            RoutePlan r = ship.node().equals(s.node) ? null : route(g, ship, ship.node(), s.node, ship.fuelSteps());
+            if (r == null && !ship.node().equals(s.node)) return new Assessment(-1, Currency.UNREACHABLE, "the " + deck + " is aboard but the Rocket cannot reach " + s.node, deck, key);
+            d += r == null ? 0 : cur.turns(r.turns);
+            text = "deliver the " + deck + " to the Bernal at " + s.node;
+        } else {
+            double toLeo = 0;
+            if (!ship.node().equals(leo)) {
+                RoutePlan r = route(g, ship, ship.node(), leo, ship.fuelSteps());
+                if (r == null) return new Assessment(-1, Currency.UNREACHABLE, "the Crew cannot fly to LEO to fetch the " + deck, deck, key);
+                toLeo = cur.turns(r.turns);
+            }
+            int full = RocketKit.stepsAfter(0, FuelTrack.massToStep(ship.dry()), params.claimsGlory.maxFuelTanks);
+            RoutePlan out = route(g, ship, leo, s.node, full);
+            if (out == null) return new Assessment(-1, Currency.UNREACHABLE, "the Crew's Rocket cannot reach the Bernal at " + s.node, deck, key);
+            int tanks = RocketKit.tanksFor(ship.dry(), FuelTrack.stepToPos(FuelTrack.massToStep(ship.dry())).mass(), out.fuelSpent);
+            d += toLeo + cur.turns(out.turns) + cur.aquas(tanks + Math.max(0, tanks - (p.aquas - params.economy.reserveAquas)));
+            if (where == null) {
+                if (hi < 0) return new Assessment(-1, researchShare(g, p, deck) + cur.turns(1) + cur.aquas(SUPPORT_COST) + d, "research a " + deck + " to ferry to the Bernal at " + s.node, deck, key);
+                d += cur.turns(1) + cur.aquas(quote(g, me, List.of(hi)));
+            }
+            text = "ferry a " + deck + " from " + (where == null ? "the Hand" : where) + " to the Bernal at " + s.node;
+        }
+        return new Assessment(-1, d, text, deck, key);
+    }
+
+    private RoutePlan route(GameState g, RocketKit.Ship ship, String from, String to, int fuel) {
+        Routes rt = RocketKit.routes(ctx, ship, from, fuel, g.cyclePos);
+        return rt == null ? null : rt.best(to);
+    }
+
+    /**
+     * The ferry, as far as the Turn allows: the Crew comes to LEO when it is elsewhere, the support is boosted to LEO
+     * (Operation), the Crew's Rocket takes it there with the fuel of the trip, flies to the Bernal's Space and transfers it into
+     * the Bernal Stack; then anchors.
+     */
+    private MacroAction ferry(int me, String key, String deck) {
+        return new MacroAction("ferry a " + deck + " to the Bernal", this, ops -> {
+            boolean did = false;
+            GameState g = ops.state();
+            Player p = g.players.get(me);
+            String leo = GameData.get().map.leo;
+            Stack bs = p.stacks.get(key);
+            if (bs == null) return false;
+            DecisionLog log = ctx == null ? null : ctx.log();
+            StateOps.CrewLoc loc = RocketKit.crew(g, me);
+            if (loc == null) return false;
+            // The Crew elsewhere without the card: fly it to LEO first.
+            if (!leo.equals(loc.node()) && !"rocket".equals(ferried(g, me, deck))) {
+                RocketKit.Ship ship = RocketKit.crewShip(g, me, ctx);
+                if (ship == null || ship.key() == null || StateOps.hasMoved(g, "rocket")) return false;
+                return RocketKit.flyTo(ops, log, "rocket", route(g, ship, ship.node(), leo, ship.fuelSteps()), ship.engine()) != Flight.Outcome.NOT_STARTED;
+            }
+            // The card from the Hand to LEO.
+            if (ferried(g, me, deck) == null) {
+                int hi = supportInHand(g, p, deck);
+                if (hi < 0 || g.turn.op != null) return false;
+                if (!ops.exec(Cmd.of("ops.boost", List.of(Map.of("handIdx", hi))).labeled("boost the " + deck + " to LEO for the Bernal at " + bs.node))) return false;
+                did = true;
+            }
+            // At LEO: the Crew and the card into the Rocket, the fuel of the trip.
+            g = ops.state();
+            p = g.players.get(me);
+            if ("leo".equals(ferried(g, me, deck))) {
+                Stack leoStack = p.stacks.get("leo");
+                String cardId = leoStack.cards.get(supportIn(g, p, leoStack, deck)).id;
+                boolean[] taken = new boolean[1];
+                if (RocketKit.assemble(ops, c -> {
+                    if (!taken[0] && c.id.equals(cardId)) { taken[0] = true; return true; }
+                    return false;
+                })) did = true;
+                g = ops.state();
+                p = g.players.get(me);
+                RocketKit.Ship ship = RocketKit.shipOf(g, me, "rocket", ctx);
+                if (ship == null) return did;
+                RoutePlan out = route(g, ship, ship.node(), bs.node, RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), params.claimsGlory.maxFuelTanks));
+                if (out == null) return did;
+                int tanks = out.fuelSpent > ship.fuelSteps() ? RocketKit.tanksFor(ship.dry(), ship.wetMass(), out.fuelSpent) : 0;
+                if (tanks > 0 && ship.atBank()) {
+                    if (p.aquas - params.economy.reserveAquas < tanks) return did;
+                    if (!RocketKit.loadFuel(ops, "rocket", tanks)) return did;
+                    did = true;
+                }
+            }
+            // The Rocket with the card flies to the Bernal and hands it over.
+            g = ops.state();
+            RocketKit.Ship ship = RocketKit.shipOf(g, me, "rocket", ctx);
+            if (ship == null || !"rocket".equals(ferried(g, me, deck))) return did;
+            Stack target = g.players.get(me).stacks.get(key);
+            if (!ship.node().equals(target.node) && !StateOps.hasMoved(g, "rocket")) {
+                Flight.Outcome o = RocketKit.flyTo(ops, log, "rocket", route(g, ship, ship.node(), target.node, ship.fuelSteps()), ship.engine());
+                if (o != Flight.Outcome.NOT_STARTED) did = true;
+            }
+            g = ops.state();
+            p = g.players.get(me);
+            Stack r = p.stacks.rocket;
+            Stack b = p.stacks.get(key);
+            if (r != null && b != null && r.node.equals(b.node) && g.move == null) {
+                int idx = supportIn(g, p, r, deck);
+                if (idx >= 0 && ops.exec(Cmd.of("actions.transfer", "rocket", key, List.of(idx), 0, 0).labeled("hand the " + deck + " to the Bernal"))) {
+                    did = true;
+                    g = ops.state();
+                    p = g.players.get(me);
+                    if (g.turn.op == null && BernalStack.isHomeOrbit(b.node) && BernalStack.anchorOpt(g, p, key, false).ok)
+                        ops.exec(Cmd.of("ops.anchor", key, Map.of(), false, false).labeled("anchor the Home Bernal at " + GameData.get().map.name(b.node)));
+                }
+            }
+            return did;
+        }, null, null);
+    }
+
     /** The flight and the anchoring, on the real game or the simulation; true when any command was accepted. */
     boolean flyAndAnchor(GameOps ops, String key) {
         GameState g = ops.state();
@@ -375,17 +541,20 @@ public final class HomeBernalGoal implements Goal {
         Stack s = p.stacks.get(key);
         DecisionLog log = ctx == null ? null : ctx.log();
         if (s == null || g.current != me || g.move != null || g.pending != null) return false;
-        boolean did = false;
+        boolean did = boardCrew(ops, key);
+        g = ops.state();
+        p = g.players.get(me);
+        s = p.stacks.get(key);
         if (!BernalStack.isHomeOrbit(s.node) || !BernalStack.anchorOpt(g, p, key, false).ok) {
-            if (StateOps.hasMoved(g, key)) return false;
+            if (StateOps.hasMoved(g, key)) return did;
             Engines.Handle eng = bestEngine(g, me, key);
-            if (eng == null || eng.net() < params.bernal.minNetThrust) return false;
+            if (eng == null || eng.net() < params.bernal.minNetThrust) return did;
             HomeRoute r = homeRoute(g, me, key, eng, true);
-            if (r == null) { if (log != null && g.sim == null) log.note(g, me, ID + ": no free Home Orbit reachable from " + s.node); return false; }
+            if (r == null) { if (log != null && g.sim == null) log.note(g, me, ID + ": no free Home Orbit reachable from " + s.node); return did; }
             RoutePlan.Leg leg = r.plan().movingLegs().isEmpty() ? null : r.plan().movingLegs().get(0);
-            if (leg == null) return false;
+            if (leg == null) return did;
             if (r.load() > 0) {
-                if (!ops.exec(Cmd.of("actions.loadFuel", "leo", r.load(), "water", key).labeled("dirt fuel for the Bernal: " + r.load() + " tanks"))) return false;
+                if (!ops.exec(Cmd.of("actions.loadFuel", "leo", r.load(), "water", key).labeled("dirt fuel for the Bernal: " + r.load() + " tanks"))) return did;
                 did = true;
             }
             Flight.Outcome out = Flight.fly(ops, log, key, leg, eng.uid());
@@ -403,9 +572,36 @@ public final class HomeBernalGoal implements Goal {
         return did;
     }
 
+    /**
+     * The Crew boards the Bernal Stack when both stand in LEO and the Crew is in the Bank stack: a stack with a Colocated Human
+     * is never the target of a Glitch event (K2b), the Crew repairs a Glitch on the same Space (G7), and anchoring in a Home
+     * Orbit takes it into the Home Bernal anyway. Only when the Bernal still flies with the Crew's mass aboard on a route without a radiation belt.
+     */
+    private boolean boardCrew(GameOps ops, String key) {
+        GameState g = ops.state();
+        int me = ops.me();
+        Player p = g.players.get(me);
+        Stack s = p.stacks.get(key);
+        StateOps.CrewLoc loc = RocketKit.crew(g, me);
+        if (s == null || loc == null || !"leo".equals(loc.key()) || !GameData.get().map.leo.equals(s.node) || StateOps.hasMoved(g, key)) return false;
+        GameState trial = Sim.asCurrent(g, me);
+        try {
+            Rpc.call(trial, "actions.transfer", Cmd.of("actions.transfer", "leo", key, List.of(loc.idx()), 0, 0).args());
+            Engines.Handle e = bestEngine(trial, me, key);
+            HomeRoute r = e == null || e.net() < params.bernal.minNetThrust ? null : homeRoute(trial, me, key, e, true);
+            if (r == null || r.plan().worstBelt > 0) return false; // the Crew's mass lowers the net thrust: never through a belt
+        } catch (RuntimeException ex) {
+            return false;
+        }
+        return ops.exec(Cmd.of("actions.transfer", "leo", key, List.of(loc.idx()), 0, 0).labeled("the Crew boards the Bernal Stack"));
+    }
+
     /* ---------------------------------------------------------------- engines and routes */
 
-    /** The engine with the best net thrust of the Bernal Stack, read on a copy where we are current with a fresh Turn and some fuel (memoised). */
+    /**
+     * The Bernal card's engine (never the triangle of a Crew riding in the stack), read on a copy where we are current with a fresh
+     * Turn and some fuel (memoised).
+     */
     Engines.Handle bestEngine(GameState g, int me, String key) {
         Player p = g.players.get(me);
         Stack s = p.stacks.get(key);
@@ -420,7 +616,11 @@ public final class HomeBernalGoal implements Goal {
             FuelTrack.addFuel(cs.fuel, 1, "dirt");
         }
         Engines.Handle best = null;
-        for (Engines.Handle h : Engines.of(c, key)) if (best == null || h.net() > best.net()) best = h;
+        for (Engines.Handle h : Engines.of(c, key)) {
+            // The Bernal card's triangle is the dirt rocket; a Crew riding along has its own, never the one activated here.
+            if (h.idx() >= cs.cards.size() || !BernalStack.isBernalCard(cs.cards.get(h.idx()))) continue;
+            if (best == null || h.net() > best.net()) best = h;
+        }
         if (m != null) m.put(mk, best);
         return best;
     }
@@ -464,10 +664,18 @@ public final class HomeBernalGoal implements Goal {
                     Integer wet = FuelTrack.requiredWet(dry, need);
                     load = wet == null ? tanks : Math.min(tanks, Math.max(1, wet - wetMass));
                 }
-                if (best == null || r.turns < best.plan().turns || (r.turns == best.plan().turns && load < best.load())) best = new HomeRoute(orbit, r, load, eng);
+                if (best == null || better(r, load, best)) best = new HomeRoute(orbit, r, load, eng);
             }
         }
         return best;
+    }
+
+    /** A route without a radiation belt first (a Belt Roll can take the whole Bernal Stack), then the fewest Turns, then the fewest tanks. */
+    private static boolean better(RoutePlan r, int load, HomeRoute best) {
+        boolean belt = r.worstBelt > 0, bestBelt = best.plan().worstBelt > 0;
+        if (belt != bestBelt) return !belt;
+        if (r.turns != best.plan().turns) return r.turns < best.plan().turns;
+        return load < best.load();
     }
 
     /** An orbit with an Anchored Bernal, or with a rival's Bernal Stack that will anchor there first. */

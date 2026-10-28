@@ -22,7 +22,7 @@ import java.util.function.BiFunction;
  *   score(a) = Σ_g imp_g × (dist_g(s) − dist_g(s'))            the distance each active goal gained
  *            + Σ_g imp_g × manual_g(s, s', a)                  hand scores of goals without a distance
  *            − riskWeight × (P(s) − P(s')) × stake              P = Π(1 − pFail) of the simulated rolls so far
- *   stake    = Σ dist_g(s) over the goals whose distance dropped (what the risky path is worth)
+ *   stake    = Σ imp_g × dist_g(s) over the goals whose distance dropped (what the risky path is worth, weighted like the gains)
  *   imp_g    = importance_g(s) + Σ boosts of the other active goals for g
  *            + continuationBonus for the goal the last real Turn served, on the first planned Turn only
  * </pre>
@@ -96,6 +96,7 @@ public final class GoalPlanner {
             List<Scored> chosen = new ArrayList<>();
             List<Decision> decisions = new ArrayList<>();
             int year = start.year;
+            FreeActions.glitchRepairs(sim); // free and always taken, as in the real Turn
             for (int k = 0; k < MAX_ACTIONS_PER_TURN; k++) {
                 Decision d = decide(sim, me, goals, t == 0 ? lastGoal : null);
                 decisions.add(d);
@@ -166,7 +167,7 @@ public final class GoalPlanner {
             double af = Currency.capped(g.distance(after, me));
             double i = imp.get(g.id());
             double c = i * (b - af) + i * g.manualScore(before, after, a, me);
-            if (af < b) stake += b;
+            if (af < b) stake += i * b; // what the risky path is worth to the goals it serves, weighted as their gains are
             if (c != 0) contrib.put(g.id(), c);
             total += c;
         }

@@ -34,6 +34,9 @@ public final class BotParams {
     public Planner planner = new Planner();
     public Goals goals = new Goals();
     public Competition competition = new Competition();
+    public Flare flare = new Flare();
+    public GlitchRepair glitchRepair = new GlitchRepair();
+    public Glitch glitch = new Glitch();
     public CrewHome crewHome = new CrewHome();
     public Rocket rocket = new Rocket();
     public ClaimsGlory claimsGlory = new ClaimsGlory();
@@ -101,8 +104,14 @@ public final class BotParams {
         public int minFreeCubesForDelegate = 5;
     }
 
+    /** "VP now" in the last years (WNIOSKI 17): colonies, delegates from free cubes, the Rocket figure. */
     public static final class Endgame {
+        /** The goal is active in the last this many years. */
         public int years = 12;
+        /** Importance, rising linearly to this on the last year. */
+        public double priority = 4.0;
+        /** Importance added to the claims-and-glory goal in the endgame. */
+        public double claimsBoost = 2.0;
     }
 
     /** The first-factory goal: a Factory of the type we need for ET production, or a refuel base. */
@@ -132,6 +141,28 @@ public final class BotParams {
     public static final class Competition {
         /** Turns-equivalent for a target Site a rival's stack stands at or next to. */
         public double weight = 0.05;
+    }
+
+    /** Avoid the Solar Flare: before a red-season Event Roll, stacks in open space go to a shelter. */
+    public static final class Flare {
+        public double priority = 2.0;
+        /** Aquas a card exposed to a flare is priced at. */
+        public int cardValue = 3;
+        /** Cards with rad-hardness at least this are taken as safe. */
+        public int safeRad = 6;
+    }
+
+    /** The Glitch penalty every goal adds for a glitched stack it relies on. */
+    public static final class Glitch {
+        /** Turns-equivalent per glitched stack. */
+        public double penalty = 1.0;
+        /** A goal relying on a glitched stack boosts the Glitch repair goal by its own importance x this, per glitched stack. */
+        public double dependencyFactor = 1.0;
+    }
+
+    /** Glitch repair: a glitched stack with no Human of ours on its Space is visited by the Crew. */
+    public static final class GlitchRepair {
+        public double priority = 3.0;
     }
 
     /** The "bring the Crew home" goal. */
