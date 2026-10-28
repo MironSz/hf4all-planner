@@ -1,0 +1,187 @@
+package com.hf4all.game.bot;
+
+import com.hf4all.game.api.Pendings;
+import com.hf4all.game.model.GameState;
+import com.hf4all.game.model.SimHooks;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.BiFunction;
+
+/**
+ * The greedy goal planner (BOT-KONCEPCJA-2, section 2). On a {@link Simulator} copy of the game, Turn after Turn up to
+ * {@code params.planner.horizon}: every active goal proposes macro-actions, each is tried on the simulation and scored,
+ * the best is kept and the Turn goes on until "nothing" wins; then the simulation ends the Turn (rivals frozen) and the
+ * next Turn is planned. The real game executes the first Turn of the plan.
+ *
+ * <p>The score of a macro-action {@code a} in the position {@code s} (the result {@code s'}):
+ * <pre>
+ *   score(a) = Σ_g imp_g × (dist_g(s) − dist_g(s'))            the distance each active goal gained
+ *            + Σ_g imp_g × manual_g(s, s', a)                  hand scores of goals without a distance
+ *            − riskWeight × (P(s) − P(s')) × stake              P = Π(1 − pFail) of the simulated rolls so far
+ *   stake    = Σ dist_g(s) over the goals whose distance dropped (what the risky path is worth)
+ *   imp_g    = importance_g(s) + Σ boosts of the other active goals for g
+ *            + continuationBonus for the goal the last real Turn served, on the first planned Turn only
+ * </pre>
+ * An infinite distance counts as {@link Currency#UNREACHABLE}; an action that does nothing or throws scores −∞. The
+ * candidate "nothing" scores 0, so the Turn ends when no action improves the goals.
+ */
+public final class GoalPlanner {
+
+    /** Actions one planned Turn may take before the Turn is ended anyway (a guard against an action that keeps scoring). */
+    static final int MAX_ACTIONS_PER_TURN = 8;
+
+    /** One scored candidate: the action, its score, the contribution of every goal (and "risk"). */
+    public record Scored(MacroAction action, double score, Map<String, Double> contributions) {}
+
+    /** One decision inside a planned Turn: every candidate, best first, and the chosen one. */
+    public record Decision(List<Scored> candidates, Scored chosen) {}
+
+    /** One planned Turn: the year, the actions chosen in order and the decisions behind them. */
+    public record TurnPlan(int year, List<Scored> actions, List<Decision> decisions) {
+        public List<MacroAction> macroActions() {
+            List<MacroAction> out = new ArrayList<>();
+            for (Scored s : actions) out.add(s.action());
+            return out;
+        }
+    }
+
+    /** A plan: the Turns, the goals' distances at the start and at the end, the risks taken and the time it took. */
+    public record Plan(List<TurnPlan> turns, Map<String, Double> initialDistances, Map<String, Double> finalDistances,
+                       List<SimHooks.RiskEntry> risks, long millis, String stopped) {}
+
+    private final BotParams params;
+    private final Currency currency;
+    private final GoalContext ctx;
+    private final DecisionLog log;
+    private BiFunction<GameState, Pendings.View, Cmd> decider;
+
+    public GoalPlanner(BotParams params, RoutePlanner routes, ContractEvaluator evaluator, DecisionLog log) {
+        this.params = params;
+        this.currency = new Currency(params);
+        this.log = log;
+        this.ctx = new GoalContext(this, params, currency, routes, evaluator, log);
+    }
+
+    public GoalContext context() { return ctx; }
+
+    /** Who answers our own decisions inside the simulation (the bot's decision tables); null = the Simulator's default. */
+    public void setDecider(BiFunction<GameState, Pendings.View, Cmd> decider) { this.decider = decider; }
+
+    public Currency currency() { return currency; }
+
+    /** Plan {@code params.planner.horizon} Turns for seat {@code me} from the real position (never changed). */
+    public Plan plan(GameState real, int me, List<Goal> goals, Goal lastGoal) {
+        long t0 = System.currentTimeMillis();
+        Simulator sim = new Simulator(real, me, params);
+        if (decider != null) sim.setDecider(pv -> decider.apply(sim.state(), pv));
+        Map<String, Double> initial = distances(sim.state(), me, goals);
+        List<TurnPlan> turns = new ArrayList<>();
+        String stopped = null;
+        for (int t = 0; t < params.planner.horizon && stopped == null; t++) {
+            GameState start = sim.state();
+            if (start.gameOver != null) { stopped = "game over"; break; }
+            List<Scored> chosen = new ArrayList<>();
+            List<Decision> decisions = new ArrayList<>();
+            int year = start.year;
+            for (int k = 0; k < MAX_ACTIONS_PER_TURN; k++) {
+                Decision d = decide(sim, me, goals, t == 0 ? lastGoal : null);
+                decisions.add(d);
+                if (d.chosen().action().isNothing() || d.chosen().score() <= 0) break;
+                if (!apply(sim, d.chosen().action())) { stopped = "the chosen action " + d.chosen().action().label() + " failed on its re-run"; break; }
+                chosen.add(d.chosen());
+            }
+            turns.add(new TurnPlan(year, chosen, decisions));
+            if (stopped != null) break;
+            try {
+                sim.endTurn();
+            } catch (IllegalStateException e) {
+                stopped = "the simulation cannot end the Turn: " + e.getMessage();
+            }
+            if (sim.state().gameOver != null) stopped = "game over";
+        }
+        Plan plan = new Plan(turns, initial, distances(sim.state(), me, goals), new ArrayList<>(sim.risks()), System.currentTimeMillis() - t0, stopped);
+        if (log != null) log.plan(real, me, plan, params.planner.logCandidates);
+        return plan;
+    }
+
+    /** Score every proposal of the active goals (and "nothing") in the simulation's position; the best first. */
+    Decision decide(Simulator sim, int me, List<Goal> goals, Goal lastGoal) {
+        GameState before = sim.state();
+        List<Goal> active = new ArrayList<>();
+        for (Goal g : goals) if (g.active(before, me)) active.add(g);
+        Map<String, Double> imp = importances(before, me, active, lastGoal);
+        Map<String, Double> distBefore = distances(before, me, active);
+        double pBefore = sim.pSuccess();
+        List<MacroAction> proposals = new ArrayList<>();
+        for (Goal g : active) {
+            List<MacroAction> mine = g.propose(before, me, ctx);
+            for (int i = 0; i < mine.size() && i < params.goals.maxProposals; i++) proposals.add(mine.get(i));
+        }
+        List<Scored> scored = new ArrayList<>();
+        scored.add(new Scored(MacroAction.NOTHING, 0, Map.of()));
+        String snap = sim.snapshot();
+        GameState frozen = Sim.copy(before); // a trial changes the live copy: the goals' hand scores compare with this one
+        for (MacroAction a : proposals) {
+            if (!apply(sim, a)) {
+                scored.add(new Scored(a, Double.NEGATIVE_INFINITY, Map.of("refused", 0.0)));
+            } else {
+                scored.add(score(a, frozen, sim.state(), me, active, imp, distBefore, pBefore, sim.pSuccess()));
+            }
+            sim.restore(snap);
+        }
+        scored.sort(Comparator.comparingDouble(Scored::score).reversed());
+        return new Decision(scored, scored.get(0));
+    }
+
+    /** Run the action on the simulation and answer the decisions it opened; false when it did nothing or failed. */
+    private static boolean apply(Simulator sim, MacroAction a) {
+        try {
+            if (!a.run(sim)) return false;
+            sim.resolvePending();
+            return true;
+        } catch (IllegalStateException e) {
+            return false;
+        }
+    }
+
+    private Scored score(MacroAction a, GameState before, GameState after, int me, List<Goal> active, Map<String, Double> imp,
+                         Map<String, Double> distBefore, double pBefore, double pAfter) {
+        Map<String, Double> contrib = new LinkedHashMap<>();
+        double total = 0, stake = 0;
+        for (Goal g : active) {
+            double b = Currency.capped(distBefore.get(g.id()));
+            double af = Currency.capped(g.distance(after, me));
+            double i = imp.get(g.id());
+            double c = i * (b - af) + i * g.manualScore(before, after, a, me);
+            if (af < b) stake += b;
+            if (c != 0) contrib.put(g.id(), c);
+            total += c;
+        }
+        double risk = params.planner.riskWeight * Math.max(0, pBefore - pAfter) * stake;
+        if (risk != 0) contrib.put("risk", -risk);
+        return new Scored(a, total - risk, contrib);
+    }
+
+    /** importance + the boosts of the other active goals + the continuation bonus for {@code lastGoal}. */
+    Map<String, Double> importances(GameState g, int me, List<Goal> active, Goal lastGoal) {
+        Map<String, Double> imp = new LinkedHashMap<>();
+        for (Goal goal : active) imp.put(goal.id(), Math.max(0, goal.importance(g, me)));
+        for (Goal goal : active) {
+            for (Map.Entry<String, Double> e : goal.boosts(g, me).entrySet()) {
+                if (!e.getKey().equals(goal.id()) && imp.containsKey(e.getKey())) imp.put(e.getKey(), imp.get(e.getKey()) + e.getValue());
+            }
+        }
+        if (lastGoal != null && params.planner.continuationBonus > 0 && imp.containsKey(lastGoal.id())) imp.put(lastGoal.id(), imp.get(lastGoal.id()) + params.planner.continuationBonus);
+        return imp;
+    }
+
+    private static Map<String, Double> distances(GameState g, int me, List<Goal> goals) {
+        Map<String, Double> out = new LinkedHashMap<>();
+        for (Goal goal : goals) out.put(goal.id(), goal.distance(g, me));
+        return out;
+    }
+}

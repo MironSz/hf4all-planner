@@ -87,7 +87,19 @@
   },
 
   "planner": {
-    "_doc": "In-process route planner: the search depth in Turns (planner.search.max.turns is set to this when the JVM did not set it).",
-    "maxTurns": 6
-  }
+    "_doc": "maxTurns: in-process route planner search depth in Turns (planner.search.max.turns is set to this when the JVM did not set it). The rest is the goal planner (BOT-KONCEPCJA-2, section 2): horizon in simulated Turns, plan memory, the continuation bonus (importance on the first Turn, 0 = off), the risk weight and the candidate lines logged per planned Turn.",
+    "maxTurns": 6,
+    "horizon": 10,
+    "planMemory": true,
+    "continuationBonus": 1.0,
+    "riskWeight": 1.0,
+    "logCandidates": 8
+  },
+
+  "goals": {
+    "_doc": "Goals of the goal planner: maxProposals = macro-actions one goal proposes per decision (not tuned).",
+    "maxProposals": 3
+  },
+
+  "notTunable": ["goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory"]
 }

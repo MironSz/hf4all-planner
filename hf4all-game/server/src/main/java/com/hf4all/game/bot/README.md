@@ -46,6 +46,15 @@ invariant hit; `BotGame` is the runner.
 - The route planner is behind `RoutePlanner`; a cache (targets x hubs x weight class x season) is a wrapper to add.
 - `Bot.act` does one unit of work and keeps a memo of the Turn in progress, so an auction opened mid-Turn resumes the Turn.
 
+## Version 2: goals and the dry simulation
+
+Concept: `playtests/BOT-KONCEPCJA-2.md`. `GoalBot` replaces the projects with `Goal`s: each has an importance, a
+distance in the VP-equivalent of `Currency` and proposes `MacroAction`s. `GoalPlanner` tries every proposal on a
+`Simulator` (the real engine on a copy: no Event Rolls, best-outcome dice with a risk record, frozen rivals), keeps the
+best by `Σ importance × Δdistance − risk`, and plans `planner.horizon` Turns; the real game executes the first Turn
+(kept while it validates with `planner.planMemory`). `BotGame.play(..., BotFactory)` runs either bot; the default is
+still the stage-1 `Bot`. Both run against `GameOps` (the channel or the simulator), both check the `Invariants`.
+
 ## Stage 2 and later
 
 Factory expeditions with the route cache, the harness with seeds and the golden-decision tests, elevators, second

@@ -32,4 +32,14 @@ class BotParamsTest {
         BotParams back = BotParams.parse(p.toJson());
         assertEquals(2, back.contract.maxTurnsToTarget);
     }
+
+    @Test
+    void configurationKeysAreNotTunable() {
+        BotParams p = BotParams.defaults();
+        assertFalse(p.isTunable("planner.horizon"));
+        assertFalse(p.isTunable("goals.maxProposals"));
+        assertTrue(p.isTunable("weights.turn"));
+        assertEquals(10, p.planner.horizon);
+        assertEquals(3, p.goals.maxProposals);
+    }
 }

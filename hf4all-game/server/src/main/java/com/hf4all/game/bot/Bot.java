@@ -19,7 +19,7 @@ import java.util.List;
  * end of the Turn). It keeps no reference to the game between calls; its memory is the projects' state and a memo of
  * the Turn in progress, so a decision opened in the middle of a Turn (an auction) resumes where it left off.
  */
-public final class Bot {
+public final class Bot implements BotPlayer, OutOfTurn.Advisor {
 
     /** What a project step sees and uses: the position, the features, the executor with the invariants and the log. */
     final class Ctx {
@@ -108,7 +108,7 @@ public final class Bot {
         ctx = new Ctx(); // after the fields it copies
     }
 
-    public int seat() { return pi; }
+    @Override public int seat() { return pi; }
 
     /** The project chosen in the current or last Turn (for tests and the log). */
     public Project current() { return current; }
@@ -116,7 +116,7 @@ public final class Bot {
     /* ------------------------------------------------------------------ the entry point */
 
     /** One unit of work: a decision for this seat, or the next part of this player's Turn. Returns whether anything was sent. */
-    public boolean act(GameChannel channel) {
+    @Override public boolean act(GameChannel channel) {
         this.channel = channel;
         GameState g = channel.state();
         if (g.gameOver != null) return false;
@@ -271,26 +271,26 @@ public final class Bot {
 
     /* ------------------------------------------------------------------ what the decision tables ask the projects */
 
-    boolean wantsCard(GameState g, String cardId, String deck) {
+    @Override public boolean wantsCard(GameState g, String cardId, String deck) {
         for (Project p : projects) if (p.wantsCard(g, cardId, deck)) return true;
         return false;
     }
 
-    String wantedIdeology(GameState g) {
+    @Override public String wantedIdeology(GameState g) {
         for (Project p : projects) { String w = p.wantedIdeology(g); if (w != null) return w; }
         return com.hf4all.game.engine.Politics.factionIdeology(g.players.get(pi));
     }
 
-    double cardValue(GameState g, String cardId) {
+    @Override public double cardValue(GameState g, String cardId) {
         double v = 0;
         for (Project p : projects) v = Math.max(v, p.cardValue(g, cardId));
         return v;
     }
 
-    boolean timepieceBusy(GameState g, int seat) { return g.contracts != null && g.players.get(seat).contract != null; }
+    @Override public boolean timepieceBusy(GameState g, int seat) { return g.contracts != null && g.players.get(seat).contract != null; }
 
     /** Price a contract seen in an auction for this seat (the home Bernal still to anchor delays the flight). */
-    ContractEvaluator.Eval contractEval(GameState g, String cardId, String side, int maxYears) {
+    @Override public ContractEvaluator.Eval contractEval(GameState g, String cardId, String side, int maxYears) {
         return evaluator.evaluate(g, pi, cardId, side, maxYears, homeBernal.turnsBeforeFree(g, pi), homeBernal.reservedAquas(g, pi));
     }
 }

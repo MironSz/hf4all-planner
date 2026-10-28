@@ -37,17 +37,22 @@ public final class BotGame {
 
     private BotGame() {}
 
-    /** Play one game with these bots (one per seat, in seat order). */
+    /** Play one game of stage-1 bots (one per seat, in seat order). */
     public static Result play(Config cfg, List<BotParams> params, DecisionLog log, int maxActs) {
+        return play(cfg, params, log, maxActs, Bot::new);
+    }
+
+    /** Play one game with the bots the factory builds (one per seat, in seat order). */
+    public static Result play(Config cfg, List<BotParams> params, DecisionLog log, int maxActs, BotFactory factory) {
         GameData.load(Main.gameRoot());
         List<StateOps.PlayerConfig> ps = new ArrayList<>();
         for (String c : cfg.crews()) ps.add(new StateOps.PlayerConfig(null, c, 0));
         GameState g = StateOps.newGame(cfg.seed(), cfg.cycles(), ps, cfg.modules(), false, cfg.futures());
         InProcessChannel channel = new InProcessChannel(g);
-        List<Bot> bots = new ArrayList<>();
+        List<BotPlayer> bots = new ArrayList<>();
         for (int i = 0; i < ps.size(); i++) {
             BotParams bp = params.get(Math.min(i, params.size() - 1));
-            bots.add(new Bot(i, bp, new InProcessRoutePlanner(bp), log));
+            bots.add(factory.create(i, bp, new InProcessRoutePlanner(bp), log));
         }
         long t0 = System.currentTimeMillis();
         int acts = 0;

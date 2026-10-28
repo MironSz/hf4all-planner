@@ -32,6 +32,9 @@ public final class BotParams {
     public Factory factory = new Factory();
     public Terawatt terawatt = new Terawatt();
     public Planner planner = new Planner();
+    public Goals goals = new Goals();
+    /** Dotted keys ({@code "planner.horizon"}) a tuning harness must leave alone: configuration, not strategy. */
+    public List<String> notTunable = List.of("goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory");
 
     public static final class Weights {
         public double vp = 1.0, turn = 0.2, aqua = 0.08, risk = 2.0, continuation = 3.0, uniqueType = 4.0, elevator = 6.0, hydration = 1.0;
@@ -101,7 +104,23 @@ public final class BotParams {
     }
 
     public static final class Planner {
+        /** The in-process route planner's search depth in Turns. */
         public int maxTurns = 6;
+        /** The goal planner (BOT-KONCEPCJA-2, section 2): simulated Turns per plan. */
+        public int horizon = 10;
+        /** Keep executing the stored plan while its next Turn validates, instead of planning every Turn. */
+        public boolean planMemory = true;
+        /** Importance added on the first planned Turn to the goal the last executed Turn served (0 = off). */
+        public double continuationBonus = 1.0;
+        /** Weight of the risk penalty: riskWeight x (drop of P(all rolls succeed)) x the stake. */
+        public double riskWeight = 1.0;
+        /** Candidate lines per planned Turn in the decision log. */
+        public int logCandidates = 8;
+    }
+
+    public static final class Goals {
+        /** Macro-actions one goal may propose per decision (configuration, not tuned). */
+        public int maxProposals = 3;
     }
 
     /** The bundled defaults. */
@@ -128,6 +147,9 @@ public final class BotParams {
         if (p == null) throw new IllegalStateException("Empty bot parameters.");
         return p;
     }
+
+    /** May a tuning harness change the parameter at this dotted key ({@code "weights.turn"})? */
+    public boolean isTunable(String dottedKey) { return notTunable == null || !notTunable.contains(dottedKey); }
 
     public String toJson() { return Json.GSON.toJson(this); }
 }

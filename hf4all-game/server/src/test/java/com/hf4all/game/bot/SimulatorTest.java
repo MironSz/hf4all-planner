@@ -62,6 +62,8 @@ class SimulatorTest {
         Simulator sim = null;
         Movement.MoveOption hazard = null;
         int me = 0;
+        BotParams gambler = BotParams.defaults();
+        gambler.hazard.maxPWithoutFinao = 1.0; // the Simulator checks the invariants: allow the roll without FINAO
         for (String start : GameData.get().map.adj("98")) {
             g = FeaturesTest.game();
             me = g.current;
@@ -71,7 +73,7 @@ class SimulatorTest {
             p.stacks.rocket = r;
             StateOps.syncRocketDry(p);
             FuelTrack.addFuel(r.fuel, 10, "water");
-            sim = new Simulator(g, me, BotParams.defaults());
+            sim = new Simulator(g, me, gambler);
             if (!sim.exec(Cmd.of("movement.start", 0, false))) continue;
             for (Movement.MoveOption o : Movement.options(sim.state())) if (o.legal && o.hazard != null) { hazard = o; break; }
             if (hazard != null) break;

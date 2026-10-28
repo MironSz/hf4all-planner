@@ -1,0 +1,267 @@
+package com.hf4all.game.bot;
+
+import com.hf4all.game.api.Pendings;
+import com.hf4all.game.api.ViewModel;
+import com.hf4all.game.engine.Contracts;
+import com.hf4all.game.engine.Events;
+import com.hf4all.game.engine.Movement;
+import com.hf4all.game.engine.Politics;
+import com.hf4all.game.model.GameState;
+import com.hf4all.game.model.LogEntry;
+import com.hf4all.game.model.Player;
+import com.hf4all.game.util.Json;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The goal-driven player (BOT-KONCEPCJA-2): every Turn it executes the first Turn of a plan from the {@link GoalPlanner}.
+ * With {@code params.planner.planMemory} a stored plan is kept while its next Turn still validates (each action checked
+ * and dry-run in order on a simulation copy); any failure re-plans. Decisions outside the Turn go through the stage-1
+ * {@link OutOfTurn} tables, advised by the goals. Like {@link Bot}, {@link #act} does one unit of work and keeps a memo of
+ * the Turn in progress, so a decision opened mid-Turn (an auction) resumes the Turn where it stopped.
+ */
+public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
+
+    /** The real game as a {@link GameOps}: invariants, the channel, the decision log and the engine's log lines. */
+    private final class RealOps implements GameOps {
+        private String lastRefusal;
+
+        @Override public GameState state() { return channel.state(); }
+
+        @Override public int me() { return pi; }
+
+        @Override public String lastRefusal() { return lastRefusal; }
+
+        @Override public boolean exec(Cmd c) {
+            GameState g = channel.state();
+            if (g.pending != null && Pendings.seat(g) != pi) {
+                lastRefusal = "a decision of seat " + Pendings.seat(g) + " (" + g.pending.type + ") is open";
+                return false;
+            }
+            boolean hard = false;
+            for (Invariants.Violation v : invariants.check(g, pi, c, c.evidence())) {
+                log.violation(g, pi, v, c);
+                if (v.hard()) { hard = true; lastRefusal = "invariant " + v.rule() + ": " + v.message(); }
+            }
+            if (hard) return false;
+            LogEntry last = g.log.isEmpty() ? null : g.log.get(g.log.size() - 1);
+            GameChannel.Result r = channel.send(pi, c);
+            log.command(g, pi, c, r.refusal());
+            lastRefusal = r.refusal();
+            if (r.ok()) engineLines(channel.state(), last);
+            return r.ok();
+        }
+
+        /** The engine's log entries after {@code last} (by identity; the log keeps its last 800 entries). */
+        private void engineLines(GameState g, LogEntry last) {
+            int from = 0;
+            if (last != null) for (int i = g.log.size() - 1; i >= 0; i--) if (g.log.get(i) == last) { from = i + 1; break; }
+            for (int i = from; i < g.log.size(); i++) log.engine(g.log.get(i).text);
+        }
+    }
+
+    /** The Turn in progress: the stage it reached and the planned actions left. */
+    private static final class TurnMemo {
+        final String key;
+        int stage;
+        List<MacroAction> actions;
+        int next;
+        TurnMemo(String key) { this.key = key; }
+    }
+
+    final int pi;
+    final BotParams params;
+    final DecisionLog log;
+    final RoutePlanner routes;
+    final ContractEvaluator evaluator;
+    final Invariants invariants;
+    final OutOfTurn outOfTurn;
+    final GoalPlanner planner;
+    final List<Goal> goals;
+    private final RealOps ops = new RealOps();
+    private GameChannel channel;
+    private TurnMemo memo = new TurnMemo("");
+    private GoalPlanner.Plan plan;
+    private int planTurn;
+    private Goal lastGoal;
+    private int plans;
+
+    public GoalBot(int pi, BotParams params, RoutePlanner routes, DecisionLog log, List<Goal> goals) {
+        this.pi = pi;
+        this.params = params;
+        this.log = log;
+        this.routes = routes;
+        this.evaluator = new ContractEvaluator(params, routes);
+        this.invariants = new Invariants(params);
+        this.outOfTurn = new OutOfTurn(params);
+        this.planner = new GoalPlanner(params, routes, evaluator, log);
+        planner.setDecider((g, pv) -> outOfTurn.decide(g, pi, pv, this, new ArrayList<>())); // our decisions in the simulation as in the game
+        this.goals = List.copyOf(goals);
+    }
+
+    @Override public int seat() { return pi; }
+
+    /** Plans made so far (a stored plan that keeps validating is not re-made). */
+    public int plansMade() { return plans; }
+
+    /** The stored plan (null when none is kept). */
+    public GoalPlanner.Plan plan() { return plan; }
+
+    /* ------------------------------------------------------------------ the entry point */
+
+    @Override public boolean act(GameChannel channel) {
+        this.channel = channel;
+        GameState g = channel.state();
+        if (g.gameOver != null) return false;
+        if (g.pending != null) {
+            if (Pendings.seat(g) != pi) return false;
+            return decide();
+        }
+        if (g.current != pi) return false;
+        if (g.move != null) { // a move of ours left open (never by design): close it
+            if (g.move.path.size() == 1) return ops.exec(Cmd.of("movement.cancel").labeled("stray move"));
+            if (Movement.canEnd(g).ok) return ops.exec(Cmd.of("movement.end").labeled("stray move"));
+            log.note(g, pi, "a move is open and cannot end at " + g.move.node);
+            return false;
+        }
+        return turn();
+    }
+
+    /* ------------------------------------------------------------------ decisions outside the Turn */
+
+    private boolean decide() {
+        GameState g = channel.state();
+        Pendings.View pv = ViewModel.of(g).pending;
+        if (pv == null || pv.cmd() == null) return false;
+        List<DecisionLog.Candidate> why = new ArrayList<>();
+        Cmd c = outOfTurn.decide(g, pi, pv, this, why);
+        log.choice(g, pi, "decision " + pv.type(), why, c.label() == null ? c.cmd() : c.label());
+        if (ops.exec(c)) return true;
+        Pendings.Choice first = pv.choices().get(0);
+        return ops.exec(new Cmd(first.cmd(), Json.GSON.toJsonTree(first.args()).getAsJsonArray(), "fallback: first valid choice", null));
+    }
+
+    /* ------------------------------------------------------------------ the Turn */
+
+    private boolean turn() {
+        GameState g = channel.state();
+        String key = g.year + ":" + g.turnNo + ":" + g.current;
+        if (!memo.key.equals(key)) {
+            memo = new TurnMemo(key);
+            evaluator.reset();
+            log.turn(g, pi, Features.of(g, pi).summary());
+        }
+        if (memo.stage == 0) { // contract steps first: they free the timepiece
+            fulfilContract();
+            memo.stage = 1;
+            if (channel.state().pending != null) return true;
+        }
+        if (memo.stage == 1) {
+            if (memo.actions == null) memo.actions = turnActions();
+            while (memo.next < memo.actions.size()) {
+                MacroAction a = memo.actions.get(memo.next++);
+                if (!a.run(ops)) {
+                    log.note(channel.state(), pi, "plan invalidated: " + a.label() + " failed (" + ops.lastRefusal() + ")");
+                    plan = null;
+                    break;
+                }
+                if (channel.state().pending != null) return true; // a decision opened: resume with the next action
+            }
+            memo.stage = 2;
+        }
+        if (memo.stage == 2) {
+            fulfilContract(); // a flight this Turn may have reached the destination
+            if (channel.state().pending != null) return true;
+            GameState now = channel.state();
+            if (!Events.endTurnProblems(now).isEmpty()) {
+                log.note(now, pi, "cannot end the Turn: " + Events.endTurnProblems(now));
+                return false;
+            }
+            boolean ok = ops.exec(Cmd.of("events.endTurn"));
+            memo.stage = 3;
+            return ok;
+        }
+        return false;
+    }
+
+    /** This Turn's actions: the stored plan's next Turn while it validates, else a new plan's first Turn. */
+    private List<MacroAction> turnActions() {
+        GameState g = channel.state();
+        if (plan != null && planTurn < plan.turns().size() && params.planner.planMemory) {
+            String why = invalid(plan.turns().get(planTurn));
+            if (why == null) {
+                log.note(g, pi, "plan memory: Turn " + (planTurn + 1) + " of the stored plan is still valid");
+                return take();
+            }
+            log.note(g, pi, "plan invalidated: " + why);
+        }
+        plan = planner.plan(g, pi, goals, lastGoal);
+        plans++;
+        planTurn = 0;
+        return take();
+    }
+
+    /** The stored plan's next Turn; remembers the goal it served most for the continuation bonus. */
+    private List<MacroAction> take() {
+        if (plan.turns().isEmpty()) { plan = null; return List.of(); }
+        GoalPlanner.TurnPlan tp = plan.turns().get(planTurn++);
+        GoalPlanner.Scored best = null;
+        for (GoalPlanner.Scored s : tp.actions()) if (best == null || s.score() > best.score()) best = s;
+        lastGoal = best == null ? null : best.action().source();
+        List<MacroAction> out = tp.macroActions();
+        if (!params.planner.planMemory || planTurn >= plan.turns().size()) plan = null;
+        return out;
+    }
+
+    /** Why the planned Turn cannot be executed now (each action validated, then dry-run, in order), or null. */
+    private String invalid(GoalPlanner.TurnPlan tp) {
+        Simulator sim = new Simulator(channel.state(), pi, params);
+        sim.setDecider(pv -> outOfTurn.decide(sim.state(), pi, pv, this, new ArrayList<>()));
+        for (MacroAction a : tp.macroActions()) {
+            String why = a.invalid(sim.state(), pi);
+            if (why != null) return a.label() + ": " + why;
+            try {
+                if (!a.run(sim)) return a.label() + " refused in the dry run: " + sim.lastRefusal();
+                sim.resolvePending();
+            } catch (IllegalStateException e) {
+                return a.label() + ": " + e.getMessage();
+            }
+        }
+        return null;
+    }
+
+    /** Announce / fulfil the contract whenever the engine says the step is reached (a free action). */
+    private void fulfilContract() {
+        for (int guard = 0; guard < 4; guard++) {
+            GameState g = channel.state();
+            if (g.contracts == null || g.pending != null || g.move != null) return;
+            Player p = g.players.get(pi);
+            boolean did = false;
+            for (Contracts.FulfillOpt f : Contracts.fulfillOptions(g, p)) {
+                if (!f.ok()) continue;
+                if (ops.exec(Cmd.of("contracts.fulfill", f.key(), f.idx()).labeled("announce step " + (f.step() + 1) + "/" + f.steps() + (f.reached() ? " (back at the Bank)" : "")))) did = true;
+                break;
+            }
+            if (!did) return;
+        }
+    }
+
+    /* ------------------------------------------------------------------ what the decision tables ask the goals */
+
+    @Override public double cardValue(GameState g, String cardId) {
+        double v = 0;
+        for (Goal goal : goals) v = Math.max(v, goal.cardValue(g, pi, cardId));
+        return v;
+    }
+
+    @Override public boolean wantsCard(GameState g, String cardId, String deck) { return cardValue(g, cardId) > 0; }
+
+    @Override public String wantedIdeology(GameState g) { return Politics.factionIdeology(g.players.get(pi)); }
+
+    @Override public boolean timepieceBusy(GameState g, int seat) { return g.contracts != null && g.players.get(seat).contract != null; }
+
+    @Override public ContractEvaluator.Eval contractEval(GameState g, String cardId, String side, int maxYears) {
+        return evaluator.evaluate(g, pi, cardId, side, maxYears, 0, 0);
+    }
+}

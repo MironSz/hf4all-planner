@@ -22,13 +22,31 @@ final class OutOfTurn {
 
     OutOfTurn(BotParams params) { this.params = params; }
 
+    /** What the decision tables ask the bot that owns them: its goals' or projects' wishes (implemented by {@link Bot} and {@link GoalBot}). */
+    interface Advisor {
+        /** Is this card (seen in a research auction) wanted? */
+        boolean wantsCard(GameState g, String cardId, String deck);
+
+        /** The Ideology whose Law the bot would like active. */
+        String wantedIdeology(GameState g);
+
+        /** How much the bot values keeping this Hand card (0 = spare). */
+        double cardValue(GameState g, String cardId);
+
+        /** Does the seat hold a contract already (its timepiece is busy)? */
+        boolean timepieceBusy(GameState g, int seat);
+
+        /** Price a contract seen in an auction for this seat. */
+        ContractEvaluator.Eval contractEval(GameState g, String cardId, String side, int maxYears);
+    }
+
     /** An offer from another player (a deal at the table). Stage 1 rejects every offer. */
     record Offer(int from, String text) {}
 
     boolean acceptOffer(GameState g, int seat, Offer offer) { return false; }
 
     /** The command that answers the open decision for {@code seat}; always one of the view's valid choices. */
-    Cmd decide(GameState g, int seat, Pendings.View pv, Bot bot, List<DecisionLog.Candidate> why) {
+    Cmd decide(GameState g, int seat, Pendings.View pv, Advisor bot, List<DecisionLog.Candidate> why) {
         Player p = g.players.get(seat);
         String type = pv.type();
         switch (type) {
@@ -119,7 +137,7 @@ final class OutOfTurn {
 
     /* ---------------------------------------------------------------- research auction (I2) */
 
-    private Cmd researchAuction(GameState g, int seat, Pendings.View pv, Bot bot, List<DecisionLog.Candidate> why) {
+    private Cmd researchAuction(GameState g, int seat, Pendings.View pv, Advisor bot, List<DecisionLog.Candidate> why) {
         Pendings.AuctionView a = pv.auction();
         if (a.tied() != null) { // the initiator breaks a tie: themselves when tied, else the lowest-scoring rival
             int pick = a.tied().contains(seat) ? seat : a.tied().get(0);
@@ -141,7 +159,7 @@ final class OutOfTurn {
 
     /* ---------------------------------------------------------------- contract auction (4B3): the lowest bid in years wins */
 
-    private Cmd contractAuction(GameState g, int seat, Pendings.View pv, Bot bot, List<DecisionLog.Candidate> why) {
+    private Cmd contractAuction(GameState g, int seat, Pendings.View pv, Advisor bot, List<DecisionLog.Candidate> why) {
         Pendings.AuctionView a = pv.auction();
         if (a.tied() != null) {
             int pick = a.tied().contains(seat) ? seat : a.tied().get(0);

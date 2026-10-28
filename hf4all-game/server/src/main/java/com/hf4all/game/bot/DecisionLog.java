@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * The bot's decision log: for every choice the candidates with their scores and the one taken, every command sent with
@@ -65,6 +66,49 @@ public final class DecisionLog {
     public void violation(GameState g, int pi, Invariants.Violation v, Cmd c) {
         if (v.hard()) hardViolations++; else softViolations++;
         add("   " + where(g) + " P" + pi + (v.hard() ? " !! INVARIANT " : " ! warning ") + v.rule() + ": " + v.message() + "  [" + c + "]");
+    }
+
+    /** A line of the engine's own game log, written after the command that produced it. */
+    public void engine(String text) { add("      ~ " + text); }
+
+    /**
+     * A goal plan: per planned Turn the chosen actions, then the candidates of its decisions with every goal's contribution
+     * (best first within a decision, at most {@code maxLines} candidate lines per Turn), then the goals' distances at the
+     * start and the end and the risks the plan took.
+     */
+    public void plan(GameState g, int pi, GoalPlanner.Plan plan, int maxLines) {
+        StringBuilder b = new StringBuilder("   " + where(g) + " P" + pi + " plan: " + plan.turns().size() + " Turns in " + plan.millis() + " ms"
+                + (plan.stopped() != null ? " (stopped: " + plan.stopped() + ")" : ""));
+        int t = 0;
+        for (GoalPlanner.TurnPlan tp : plan.turns()) {
+            t++;
+            List<String> chosen = new ArrayList<>();
+            for (GoalPlanner.Scored s : tp.actions()) chosen.add(s.action().label());
+            b.append("\n      T").append(t).append(" Y").append(tp.year()).append(": ").append(chosen.isEmpty() ? "nothing" : String.join(" -> ", chosen));
+            int lines = 0;
+            int d = 0;
+            for (GoalPlanner.Decision dec : tp.decisions()) {
+                d++;
+                for (GoalPlanner.Scored s : dec.candidates()) {
+                    if (lines >= maxLines) break;
+                    lines++;
+                    b.append("\n         ").append(s == dec.chosen() ? "* " : "  ").append(d).append(" ")
+                            .append(String.format(Locale.ROOT, "%-34s %8.3f", s.action().label(), s.score()));
+                    for (Map.Entry<String, Double> e : s.contributions().entrySet()) b.append(String.format(Locale.ROOT, "  %s %+.3f", e.getKey(), e.getValue()));
+                }
+            }
+        }
+        b.append("\n      distances:");
+        for (Map.Entry<String, Double> e : plan.finalDistances().entrySet()) {
+            b.append(String.format(Locale.ROOT, "  %s %.3f -> %.3f", e.getKey(), plan.initialDistances().getOrDefault(e.getKey(), Double.NaN), e.getValue()));
+        }
+        if (!plan.risks().isEmpty()) {
+            double p = 1;
+            for (var r : plan.risks()) p *= 1 - r.pFail();
+            b.append(String.format(Locale.ROOT, "\n      risks: P(all succeed) %.3f", p));
+            for (var r : plan.risks()) b.append(String.format(Locale.ROOT, "\n         %s  p=%.3f  %s", r.label(), r.pFail(), r.what()));
+        }
+        add(b.toString());
     }
 
     public void result(GameState g) {

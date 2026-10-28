@@ -1,0 +1,54 @@
+package com.hf4all.game.bot;
+
+import com.hf4all.game.TestSupport;
+import com.hf4all.game.model.GameState;
+import com.hf4all.game.util.Json;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** The greedy goal planner on a dry simulation: a 10-Turn plan, scored by the goals' distances, the real game untouched. */
+class GoalPlannerTest {
+
+    @BeforeAll
+    static void data() { TestSupport.data(); }
+
+    @Test
+    void anAquasGoalPlansTenTurnsOfFundraising() {
+        GameState g = FeaturesTest.game();
+        int me = g.current;
+        BotParams params = BotParams.defaults();
+        String before = Json.write(g);
+        DecisionLog log = new DecisionLog();
+        AquasGoal goal = new AquasGoal(30, params);
+        GoalPlanner planner = new GoalPlanner(params, null, null, log);
+        GoalPlanner.Plan plan = planner.plan(g, me, List.of(goal), null);
+        assertNull(plan.stopped(), "the plan ran its horizon");
+        assertEquals(10, plan.turns().size());
+        assertTrue(plan.turns().get(0).macroActions().stream().anyMatch(a -> a.label().equals("fundraise")), "the first Turn fundraises: " + plan.turns().get(0).macroActions());
+        assertTrue(plan.finalDistances().get(goal.id()) < plan.initialDistances().get(goal.id()), "closer to 30 Aquas: " + plan.initialDistances() + " -> " + plan.finalDistances());
+        assertEquals(before, Json.write(g), "the real game is untouched");
+        String text = log.text();
+        assertTrue(text.contains("plan: 10 Turns"), text);
+        assertTrue(text.contains("* 1 fundraise"), "the chosen candidate is marked: " + text);
+        assertTrue(text.contains(goal.id() + " +"), "the goal's contribution is on the candidate line: " + text);
+        assertTrue(text.contains("nothing"), "the candidate nothing is logged");
+        assertFalse(text.contains("REFUSED"));
+    }
+
+    @Test
+    void theContinuationBonusRaisesTheLastGoal() {
+        BotParams params = BotParams.defaults();
+        GameState g = FeaturesTest.game();
+        AquasGoal goal = new AquasGoal(30, params);
+        GoalPlanner planner = new GoalPlanner(params, null, null, null);
+        assertEquals(1 + params.planner.continuationBonus, planner.importances(g, 0, List.of(goal), goal).get(goal.id()), 1e-9);
+        assertEquals(1, planner.importances(g, 0, List.of(goal), null).get(goal.id()), 1e-9);
+    }
+}

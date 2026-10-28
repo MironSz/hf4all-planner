@@ -33,9 +33,10 @@ import java.util.regex.Pattern;
  * A dry run of the game for one seat: the real engine on a copy of the state with {@link SimHooks} switched on. No Event
  * Rolls (the calendar, seasons and seniority still run), every die takes its best outcome and records the risk it hid,
  * rivals are frozen (they only end their Turns and answer decisions with the first valid choice, passing every auction),
- * and our own research auctions are won at 0. The real state is never touched.
+ * and our own research auctions are won at 0. Our own commands pass the {@link Invariants} first (a hard violation
+ * refuses them, as on the real channel). The real state is never touched.
  */
-public final class Simulator {
+public final class Simulator implements GameOps {
 
     /** Commands one {@link #endTurn} may send before the run is taken for a loop. */
     static final int MAX_COMMANDS_PER_END_TURN = 200;
@@ -45,6 +46,7 @@ public final class Simulator {
     private GameState g;
     private final int me;
     private final BotParams params;
+    private final Invariants invariants;
     private final int startYear;
     private int turns;
     private String lastRefusal;
@@ -58,6 +60,7 @@ public final class Simulator {
         this.g = copyFor(real, me);
         this.me = me;
         this.params = params;
+        this.invariants = new Invariants(params);
         this.startYear = g.year;
         for (List<String> deck : g.decks.values()) if (deck != null && !deck.isEmpty()) knownTops.add(deck.get(0));
         if (g.contracts != null) for (List<String> deck : g.contracts.decks.values()) if (deck != null && !deck.isEmpty()) knownTops.add(deck.get(0));
@@ -77,14 +80,34 @@ public final class Simulator {
         return h;
     }
 
-    public GameState state() { return g; }
+    @Override public GameState state() { return g; }
 
-    public int me() { return me; }
+    @Override public int me() { return me; }
 
     public BotParams params() { return params; }
 
     /** Why the last refused command was refused (null when the last command was accepted). */
-    public String lastRefusal() { return lastRefusal; }
+    @Override public String lastRefusal() { return lastRefusal; }
+
+    /** What {@link #snapshot} keeps: the copy, the risk record, the acquired cards and the Turn count. */
+    private record Snap(GameState state, List<SimHooks.RiskEntry> risks, List<String> acquired, int turns) {}
+
+    /** The whole simulation as text, to {@link #restore} after a trial (the planner tries every candidate this way). */
+    public String snapshot() { return Json.GSON.toJson(new Snap(g, new ArrayList<>(g.sim.risks), new ArrayList<>(acquired), turns)); }
+
+    /** Back to a {@link #snapshot}; the hooks stay the same object. */
+    public void restore(String snapshot) {
+        Snap s = Json.GSON.fromJson(snapshot, Snap.class);
+        SimHooks hooks = g.sim;
+        g = s.state();
+        g.sim = hooks;
+        hooks.risks.clear();
+        hooks.risks.addAll(s.risks());
+        acquired.clear();
+        acquired.addAll(s.acquired());
+        turns = s.turns();
+        lastRefusal = null;
+    }
 
     /** Our Turns ended in the simulation. */
     public int turnsElapsed() { return turns; }
@@ -107,8 +130,21 @@ public final class Simulator {
     /**
      * Run one command on the copy, as {@code InProcessChannel.send} does: a refused command rolls the copy back to its
      * snapshot (the hooks survive, the risks of the refused command are dropped), an engine whose card left the Rocket is pruned.
+     * A command of ours (our Turn or our decision) passes the invariants first; a hard violation refuses it.
      */
-    public boolean exec(Cmd c) {
+    @Override public boolean exec(Cmd c) {
+        if (Pendings.seat(g) == me) {
+            for (Invariants.Violation v : invariants.check(g, me, c, c.evidence())) {
+                if (!v.hard()) continue;
+                lastRefusal = "invariant " + v.rule() + ": " + v.message();
+                return false;
+            }
+        }
+        return run(c);
+    }
+
+    /** The command on the copy without the invariants (a frozen rival's). */
+    private boolean run(Cmd c) {
         SimHooks hooks = g.sim;
         String snap = Json.write(g);
         List<String> handBefore = new ArrayList<>(g.players.get(me).hand);
@@ -163,7 +199,7 @@ public final class Simulator {
     }
 
     private void must(Cmd c) {
-        if (!exec(c)) throw new IllegalStateException("Simulation: " + c + " refused in year " + g.year + " (seat " + Pendings.seat(g) + "): " + lastRefusal);
+        if (!(Pendings.seat(g) == me ? exec(c) : run(c))) throw new IllegalStateException("Simulation: " + c + " refused in year " + g.year + " (seat " + Pendings.seat(g) + "): " + lastRefusal);
     }
 
     private IllegalStateException loop() {
