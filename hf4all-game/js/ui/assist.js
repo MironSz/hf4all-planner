@@ -56,7 +56,7 @@
         const fp = HF.movement.freighterPlan(G);
         if (fp && fp.ok) add('📦', 'Move your Freighter Stack: net thrust ' + fp.net + ', no Fuel' + (fp.pivots ? ', ' + fp.pivots + ' Bonus Pivot' + (fp.pivots === 1 ? '' : 's') : '') + '.', 'move-freighter', '', 'info');
       }
-      // Module 2 (2B2): a Bernal Stack is a Rocket of its own; one Bernal Stack per Turn, and unused Bernal Fuel is forfeited at the end of the Turn (2B2d).
+      // Module 2 (2B2): a Bernal Stack is a Rocket of its own; one Bernal Stack per Turn (2B2d); house rule: a Bernal keeps its Fuel while it is the flying one - moving another Bernal forfeits it.
       if (!G.turn.bernal) {
         for (const bk of S.BERNALS) {
           const bv = p.stacks[bk] && HF.movement.bernals()[bk];

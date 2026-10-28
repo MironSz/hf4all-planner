@@ -53,8 +53,7 @@ import java.util.Map;
  *   <li>the flight: {@code turns(route Turns to the best free Home Orbit) + aquas(tanks still to load + tanks the Aquas above
  *       the reserve do not pay for)} once the stack is
  *       on the map ({@link #FLIGHT_TURNS} Turns and the bundle's fuel money, or {@link #FLIGHT_TANKS} tanks before a bundle is known,
- *       as the estimate before); no route = the write-off of the stack and its rebuild ({@link #rebuild}, {@link WriteOff});
-       while the stack has fuel and has not moved this Turn, the forfeit of that fuel (2B2d) is added ({@link #forfeit});</li>
+ *       as the estimate before); no route = the write-off of the stack and its rebuild ({@link #rebuild}, {@link WriteOff});</li>
  *   <li>the anchoring: {@code turns(1)}.</li>
  * </ol>
  * A Bernal Stack that is not Operational (an event took a support) counts the missing support like stages 2-3 while it
@@ -184,10 +183,7 @@ public final class HomeBernalGoal implements Goal {
                 if (r == null && FuelTrack.fuelSteps(s.fuel) == 0 && !StateOps.atBank(p, s.node)) return fuelFerryAssessment(g, me, s, key, eng, anchor);
                 if (r == null) return new Assessment(4, rebuild(g, me, key), "no free Home Orbit reachable from " + s.node + ": write-off", null, key);
                 int shortBy = Math.max(0, r.load() - (p.aquas - params.economy.reserveAquas));
-                double d = cur.turns(r.plan().turns) + cur.aquas(r.load() + shortBy) + anchor;
-                double forfeit = forfeit(g, me, s, key, eng, anchor, d);
-                return new Assessment(4, d + forfeit, "fly " + s.node + " -> " + r.orbit() + " in " + r.plan().turns + " Turns, load " + r.load()
-                        + (forfeit > 0 ? String.format(java.util.Locale.ROOT, " (%.2f more if it does not move this Turn: the fuel is forfeited)", forfeit) : ""), null, key);
+                return new Assessment(4, cur.turns(r.plan().turns) + cur.aquas(r.load() + shortBy) + anchor, "fly " + s.node + " -> " + r.orbit() + " in " + r.plan().turns + " Turns, load " + r.load(), null, key);
             }
             // Not Operational (or too weak): the missing support, boosted to LEO and transferred into the stack.
             String deck = missingInStack(g, p, s);
@@ -428,30 +424,6 @@ public final class HomeBernalGoal implements Goal {
         Stack s = g.players.get(me).stacks.get(key);
         if (s != null && s.cards.stream().anyMatch(c -> c.crew != null)) crew = WriteOff.crewCost(g, g.players.get(me), cur, params);
         return WriteOff.cost(g, me, key, cur, params) - crew + cur.turns(FLIGHT_TURNS) + cur.aquas(FLIGHT_TANKS) + cur.turns(1);
-    }
-
-    /**
-     * 2B2d: a Bernal Stack away from the Bank that does not move this Turn loses its fuel at the end of the Turn. The planner
-     * measures a Turn's actions before the Turn ends, so the loss is priced while it is pending: the distance of the same position
-     * with an empty tank less the distance {@code d} with the fuel (0 once the stack moved, or without fuel). Memoised per plan.
-     */
-    private double forfeit(GameState g, int me, Stack s, String key, Engines.Handle eng, double anchor, double d) {
-        Player p = g.players.get(me);
-        if (FuelTrack.fuelSteps(s.fuel) == 0 || StateOps.hasMoved(g, key) || StateOps.atBank(p, s.node)) return 0;
-        Object mk = List.of("forfeit", me, key, Json.write(s), g.cyclePos, p.aquas);
-        Map<Object, Object> m = memo();
-        if (m != null && m.containsKey(mk)) return (Double) m.get(mk);
-        double out = 0;
-        try {
-            GameState c = Sim.asCurrent(g, me);
-            Stack cs = c.players.get(me).stacks.get(key);
-            cs.fuel = null;
-            out = Math.max(0, fuelFerryAssessment(c, me, cs, key, eng, anchor).distance() - d);
-        } catch (RuntimeException e) {
-            // no estimate: no term
-        }
-        if (m != null) m.put(mk, out);
-        return out;
     }
 
     /** Sets already logged as rejected (each once per game). */

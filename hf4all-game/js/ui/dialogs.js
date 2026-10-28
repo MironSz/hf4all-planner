@@ -628,7 +628,7 @@
         title: 'Load fuel' + (ck ? ' · ' + S.STACK_NAME[ck] : ''),
         body: '<div class="form-row"><label>From</label><select class="lf-src">' + srcs.map((x, i) => '<option value="' + i + '">' + esc(label(x)) + '</option>').join('') + '</select></div>' +
           '<div class="form-row"><label>Tanks</label><input type="number" class="lf-n" min="1" value="1"></div><p class="hint">Each tank moves the Wet Mass chit one step right along the red line; room left on the strip: ' + room + ' tanks. ' +
-          (ck ? 'A Bernal is a dirt rocket: every FT you load becomes dirt Fuel. A Bernal that does not move this Turn forfeits its Fuel at the end of the Turn (2B2d).' : 'Gold (isotope) FTs give isotope Fuel, the only grade a GW/TW thruster burns; Fuel of two grades mixes down to the lower one.') + '</p>' +
+          (ck ? 'A Bernal is a dirt rocket: every FT you load becomes dirt Fuel. A Bernal keeps its Fuel across Turns while it is your flying Bernal; moving another Bernal forfeits it (house rule, 2B2d).' : 'Gold (isotope) FTs give isotope Fuel, the only grade a GW/TW thruster burns; Fuel of two grades mixes down to the lower one.') + '</p>' +
           '<div class="lf-preview"></div>',
         buttons: [{ label: 'Cancel' }, { label: 'Load', kind: 'primary', onClick: (c, w) => {
           const x = srcs[+sel(w, '.lf-src').value], n = +sel(w, '.lf-n').value;

@@ -183,7 +183,7 @@
             : (thr.length ? thr.map(o => '<button class="thr-chip" data-d="move-bernal" data-key="' + k + '" data-tip="' + esc('<b>' + esc(o.engineName || o.name) + '</b><br>net thrust ' + o.net + ' (= burn limit) · ' + HF.fmtNum(o.fuelCons) + ' fuel steps per burn') + '"><span class="tc-n">' + esc(o.name) + '</span><b>' + o.net + '</b><span class="tc-b">' + (o.fuelCons > 0 ? Math.floor(o.fuelAvail / o.fuelCons) + '×' : '∞') + '</span></button>').join('') +
                 '<button class="btn primary xs" data-d="move-bernal" data-key="' + k + '" data-tip="Move this Bernal Stack (only one Bernal Stack per Turn)">Move Bernal ▸</button>'
                 : '<span class="muted small">no engine can fire</span>')) +
-          (moving ? '' : '<button class="btn xs" data-d="load-bernal" data-key="' + k + '" data-tip="Load FTs / Aquas as dirt fuel; Fuel not used this Turn is forfeited at its end (2B2d)">Load fuel</button>' +
+          (moving ? '' : '<button class="btn xs" data-d="load-bernal" data-key="' + k + '" data-tip="Load FTs / Aquas as dirt fuel; it stays while this is your flying Bernal (moving another Bernal forfeits it, house rule)">Load fuel</button>' +
             '<button class="btn xs" data-d="engines-bernal" data-key="' + k + '" data-tip="Engine builder for this Bernal">🔧</button>') + '</div></section>';
       }
       // Other own stacks on the same Space (where cargo can move to/from)

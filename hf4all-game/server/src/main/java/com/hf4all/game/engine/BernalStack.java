@@ -26,9 +26,10 @@ import static com.hf4all.game.engine.RuleError.check;
  * the supports in the stack, or another thruster of the stack, on its own Fuel Strip. Every Bernal Stack is a dirt rocket: any FTs loaded
  * into it become dirt Fuel (F4d). Only ONE Bernal Stack of a player may activate and use its Fuel Strip in a Turn (2B2d, {@code Turn.bernal}).
  *
- * <p>Fuel Strip (interpretation of G2b / 2B2d): a Bernal that is not used for movement keeps no Fuel. At the end of its owner's Turn the Fuel
- * Strip of every Bernal Stack that did not move that Turn is emptied ({@link #forfeitUnused}); when the Bernal card becomes Cargo (the stack
- * dissolves) the Fuel is lost with it. So Fuel is loaded and used in the same Turn; what a Bernal that moved has left stays for the next.
+ * <p>Fuel Strip (house rule replacing the forfeit of 2B2d, decided 2026-10-28): a Bernal Stack keeps its Fuel across Turns as long as it
+ * is the player's flying Bernal. The Fuel is lost only when the player starts a move with another Bernal Stack (every other Bernal Stack of
+ * the player that holds Fuel forfeits it, {@link #forfeitOthers}), when the Bernal anchors (an Anchored Bernal keeps no Fuel Strip) or when
+ * the Bernal card becomes Cargo (the stack dissolves).
  */
 public final class BernalStack {
 
@@ -79,13 +80,14 @@ public final class BernalStack {
     }
 
     /**
-     * 2B1 / 2B2d: Fuel of a Bernal Stack that did not move this Turn is forfeited at the end of its owner's Turn (see the class comment).
+     * House rule (2B2d): Bernal Stack {@code flying} starts a move, so every other Bernal Stack of {@code p} that holds Fuel is no longer
+     * the flying one and forfeits its Fuel (see the class comment).
      */
-    public static void forfeitUnused(GameState g, Player p) {
+    public static void forfeitOthers(GameState g, Player p, String flying) {
         for (String k : KEYS) {
             Stack s = p.stacks.get(k);
-            if (s == null || s.fuel == null || StateOps.hasMoved(g, k)) continue;
-            if (FuelTrack.fuelSteps(s.fuel) > 0) Dice.log(g, p.name + "'s " + figureName(k) + " Bernal did not move this Turn: its Fuel is forfeited (2B2d).", p.idx, null);
+            if (k.equals(flying) || s == null || s.fuel == null || FuelTrack.fuelSteps(s.fuel) == 0) continue;
+            Dice.log(g, p.name + "'s " + figureName(k) + " Bernal is no longer the flying one: its Fuel is forfeited (house rule, 2B2d).", p.idx, null);
             s.fuel = null;
         }
     }

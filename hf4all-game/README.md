@@ -135,7 +135,9 @@ Tests: `mvn test` in `server/`:
   for the smaller ones (Neptune push, Powersat in Anarchy, the Luna Felony, the kreutz
   sungrazer's Claim, Claim disks and Factory cubes, raygun range, pad explosion ties,
   Nanites re-roll choice, heroism timing, selling from the Bank, ET production into a
-  glitched Rocket, Fogg's heavy radiators, Heatsink Fountains in Operations);
+  glitched Rocket, Fogg's heavy radiators, Heatsink Fountains in Operations); one **house rule**
+  replaces a printed one: a Bernal keeps its Fuel across Turns while it is the player's flying Bernal
+  (2B2d forfeits it at the end of the Turn; here moving another Bernal or anchoring does, `RuleFixesTest`);
 - **card Abilities** (`CardAbilitiesTest`): the review of every printed Ability - Mine
   Revival, Jellybots, the Magnetoshell's industrialization ban, flare / belt immunity
   only while Operational, Divining Nubots and Scoop on Colocated ISRU cards, the
@@ -810,9 +812,9 @@ as Cargo in any stack (no limit) and is immune to Pad Explosions. A Bernal Stack
 A Bernal Stack **moves like a Rocket** (`Movement.CRAFT`, craft key = the stack key): its 3 > 3 dirt thrust triangle with the supports in the stack, on its **own Fuel Strip**
 (`Stack.fuel`; the fuel and free-action code is keyed: `actions.loadFuel(from, n, grade, to)`, `ftToFuel(n, grade, key)`, `jettisonFuel(steps, key)`, `StateOps.isFueled`,
 `syncFuelDry`). A Bernal is a dirt rocket: every FT loaded into it becomes dirt Fuel. Only **one** Bernal Stack may be used per Turn (`Turn.bernal`, 2B2d); the Rocket and
-the Freighter are unaffected, and a Rocket move is bit-identical to before (golden traces). *Interpretation (2B2d / G2b):* a Bernal that does not move keeps no Fuel -
-at the end of its owner's Turn the Fuel Strip of every Bernal Stack that did not move that Turn is emptied (`BernalStack.forfeitUnused`), and Fuel is lost when the stack
-dissolves (the card becomes Cargo). The **Home Orbits** (GEO, Cycler, SSO, L3, L4, L5, Sun-Earth L1, L2) are in `data/rules.js` (`homeOrbits`, `Rules.homeOrbits`) and
+the Freighter are unaffected, and a Rocket move is bit-identical to before (golden traces). *House rule (replaces the forfeit of 2B2d, 2026-10-28):* a Bernal keeps its Fuel across
+Turns as long as it is the player's flying Bernal; starting a move with another Bernal Stack forfeits the Fuel of every other Bernal Stack of the player
+(`BernalStack.forfeitOthers`), anchoring clears the Fuel Strip, and Fuel is lost when the stack dissolves (the card becomes Cargo). The **Home Orbits** (GEO, Cycler, SSO, L3, L4, L5, Sun-Earth L1, L2) are in `data/rules.js` (`homeOrbits`, `Rules.homeOrbits`) and
 marked with stars on the map in a Module 2 game; anchoring on them follows with the Dirtsides. Client: Bernal figures on the board, a dock section and playmat slots with
 their Fuel Strips, "Move Bernal", a Figure chooser in the Boost dialog. Scenario `m2-bernal`; tests `BernalStackTest`.
 

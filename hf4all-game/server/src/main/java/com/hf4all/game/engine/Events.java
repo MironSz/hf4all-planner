@@ -40,7 +40,6 @@ public final class Events {
         check(probs.isEmpty(), probs.isEmpty() ? null : probs.get(0));
         Player p = g.players.get(g.current);
         StateOps.cleanupStacks(g, p);
-        BernalStack.forfeitUnused(g, p); // 2B2d: Fuel of a Bernal that did not move this Turn
         Elevators.destroyUnsupported(g); // 1B9f: at the end of a Turn
         Dice.log(g, p.name + " ends the turn.", null, "system");
         Starship.turnEnded(g, p); // 4D3g: the Turns at the solar oberth

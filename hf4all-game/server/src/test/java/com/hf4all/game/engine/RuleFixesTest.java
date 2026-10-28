@@ -303,4 +303,43 @@ class RuleFixesTest {
         assertTrue(direct.ok, direct.reason);
         assertTrue(direct.parts.stream().anyMatch(pt -> pt.label.startsWith("Solar power") && pt.value == 2), "a generator the thruster needs keeps its solar modifier");
     }
+
+    /* ---------------------------------------------------------------- house rule: the flying Bernal keeps its Fuel (2B2d) */
+
+    /** A Bernal Stack of the current player at {@code node}: Bernal, an electric generator and a radiator, with 4 steps of dirt Fuel. */
+    private Stack fueledBernal(GameState g, String key, String bernalId, String node) {
+        Player p = g.players.get(g.current);
+        Stack s = Stack.at(node);
+        s.cards.add(CardInst.patent(bernalId, "w", uid++));
+        s.cards.add(CardInst.patent("CG105", "b", uid++)); // Solar Stirling's b side: electric, no requirement
+        s.cards.add(CardInst.patent("CD092", "w", uid++)); // Bubble Membrane
+        p.stacks.set(key, s);
+        StateOps.syncFuelDry(p, key);
+        FuelTrack.addFuel(s.fuel, 4, "dirt");
+        return s;
+    }
+
+    @Test
+    void theFlyingBernalKeepsItsFuelUntilAnotherFliesOrItAnchors() {
+        List<CardDb.Crew> crews = GameData.get().cards.crews();
+        GameState g = StateOps.newGame(11, 4, List.of(new StateOps.PlayerConfig("A", crews.get(0).id, 0), new StateOps.PlayerConfig("B", crews.get(1).id, 0)), List.of("m2"));
+        int me = g.current;
+        Player p = g.players.get(me);
+        fueledBernal(g, "kalpana", "M2B170", map().leo);
+        Events.endTurn(g);
+        assertEquals(4, FuelTrack.fuelSteps(p.stacks.kalpana.fuel), "kept over the end of a Turn without a move (2B2d would forfeit it)");
+
+        g.current = me;
+        g.turn = com.hf4all.game.model.Turn.fresh();
+        fueledBernal(g, "stanford", "M2B171", map().leo);
+        Movement.start(g, 0, false, null, "stanford");
+        assertNull(p.stacks.kalpana.fuel, "another Bernal flies: the first one's Fuel is forfeited");
+        assertTrue(g.log.stream().anyMatch(e -> e.text != null && e.text.contains("no longer the flying one")), "logged");
+        Movement.end(g);
+
+        g.turn = com.hf4all.game.model.Turn.fresh();
+        Stack k = fueledBernal(g, "kalpana", "M2B170", "91"); // at the Cycler, a Home Orbit
+        BernalStack.anchor(g, "kalpana", false);
+        assertNull(k.fuel, "anchoring clears the Fuel Strip");
+    }
 }

@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Bernal Stacks (Module 2, 2B, 2B1, 2B2): creation, Fuel, movement once per Turn, Fuel forfeiture, Home Orbits data. */
+/** Bernal Stacks (Module 2, 2B, 2B1, 2B2): creation, Fuel, movement once per Turn, Fuel kept by the flying Bernal (house rule), Home Orbits data. */
 class BernalStackTest {
 
     private static final String BERNAL = "M2B170";
@@ -173,20 +173,25 @@ class BernalStackTest {
     }
 
     @Test
-    void unusedBernalFuelIsForfeitedAtTheEndOfTheTurn() {
+    void theFlyingBernalKeepsItsFuelAndTheOtherForfeitsIt() {
         GameState g = game(List.of("m2"));
         Player p = cur(g);
         bernal(g, "kalpana", BERNAL);
         bernal(g, "stanford", BERNAL2);
         FuelTrack.addFuel(p.stacks.kalpana.fuel, 4, "dirt");
         FuelTrack.addFuel(p.stacks.stanford.fuel, 4, "dirt");
-        Movement.start(g, 0, false, null, "kalpana");
-        Movement.end(g);
         int me = g.current;
         Events.endTurn(g);
         Player q = g.players.get(me);
-        assertNotNull(q.stacks.kalpana.fuel, "the Bernal that moved keeps its Fuel");
-        assertNull(q.stacks.stanford.fuel, "the one that did not loses it (2B2d)");
+        assertNotNull(q.stacks.kalpana.fuel, "no forfeit at the end of the Turn (house rule)");
+        assertNotNull(q.stacks.stanford.fuel);
+        g.current = me;
+        g.turn = com.hf4all.game.model.Turn.fresh();
+        Movement.start(g, 0, false, null, "kalpana");
+        assertNull(q.stacks.stanford.fuel, "the Bernal that is no longer the flying one loses its Fuel (house rule, 2B2d)");
+        Movement.end(g);
+        Events.endTurn(g);
+        assertNotNull(q.stacks.kalpana.fuel, "the flying Bernal keeps what it has left");
     }
 
     @Test

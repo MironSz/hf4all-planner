@@ -386,7 +386,7 @@ public final class Scenarios {
 
         add("m2-bernal", "Movement", "Module 2: Bernal Stacks - boosting a Bernal, its Fuel and its move (2B, 2B1, 2B2)",
                 "A Module 2 game. Amelia's Kalpana Bernal Stack waits in LEO with its supports and 6 steps of dirt Fuel: Move Bernal (turn panel or dock) with its 3 ▸ 3 thrust triangle, one Burn takes it to the Cycler Space. " +
-                "Her Stanford Bernal is also in LEO with Fuel, but only ONE Bernal Stack may be used per Turn (2B2d) - and a Bernal that did not move forfeits its Fuel at the end of the Turn. " +
+                "Her Stanford Bernal is also in LEO with Fuel, but only ONE Bernal Stack may be used per Turn (2B2d) - and a Bernal keeps its Fuel only while it is the flying one: moving the other Bernal forfeits its Fuel (house rule). " +
                 "Another Bernal card is in her Hand: Boost it (the dialog asks which Figure) and it arrives in LEO as a new Bernal Stack when a Figure is free; otherwise it travels as Cargo. The Home Orbits are marked with stars on the map.",
                 () -> {
                     GameState g = DemoFactory.build();

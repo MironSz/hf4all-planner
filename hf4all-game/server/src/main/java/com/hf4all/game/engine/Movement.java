@@ -529,7 +529,10 @@ public final class Movement {
         if (pl.thermsNeeded != 0) Actions.useCooling(g, p, ck, pl.thermsNeeded, afterburn ? 1 : 0, pl.pushed);
         MoveState m = new MoveState();
         if (!ck.equals(ROCKET)) m.craft = ck; // stays null for the Rocket
-        if (BernalStack.isKey(ck)) g.turn.bernal = ck; // 2B2d: this Bernal Stack is the Turn's one
+        if (BernalStack.isKey(ck)) {
+            g.turn.bernal = ck; // 2B2d: this Bernal Stack is the Turn's one
+            BernalStack.forfeitOthers(g, p, ck); // house rule: the other Bernal Stacks are no longer the flying one
+        }
         if (opts != null && opts.beltSkip) {
             check(BernalAbilities.has(g, p, "beltSkip") || BernalAbilities.hasOpponent(g, p, "beltSkip"), "No Tourism Cycler Home Bernal can designate this Spacecraft (2B4j).");
             m.beltSkip = true;
