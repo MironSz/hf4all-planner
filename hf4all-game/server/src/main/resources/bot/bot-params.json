@@ -110,6 +110,13 @@
     "startYear": 25
   },
 
+  "writeOff": {
+    "_doc": "Write-off of a stack that sees no route (instead of an unreachable distance): turns(2) + aquas(boost again + fuel and FTs lost) + the Crew aboard (felony when a Felony is possible, else strandedCrew); stuckBonus is added to a stuck goal's write-off actions.",
+    "felony": 1.0,
+    "strandedCrew": 6.0,
+    "stuckBonus": 0.5
+  },
+
   "glitch": {
     "_doc": "Every goal adds turns(penalty) per glitched stack it relies on (cards at risk at every transfer, flyby and anchoring), and boosts glitch-repair by its own importance x dependencyFactor per such stack.",
     "penalty": 1.0,
@@ -128,7 +135,7 @@
     "fullYearsLeft": 24,
     "priority": 6.0,
     "otherTypePenalty": 2.0,
-    "smallSizePenalty": 1.0,
+    "smallSizePenalty": 3.0,
     "candidates": 6,
     "maxFuelTanks": 24,
     "cubePenalty": 1000,
@@ -157,7 +164,8 @@
     "planMemory": true,
     "continuationBonus": 1.0,
     "riskWeight": 1.0,
-    "logCandidates": 8
+    "logCandidates": 8,
+    "stuckTurns": 3
   },
 
   "goals": {

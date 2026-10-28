@@ -400,7 +400,7 @@ public final class RocketGoal implements Goal {
             int dry = 1 + (def.b.mass == null ? 0 : def.b.mass);
             double q = estimated(def.b, dry, net);
             String factory = FactoryGoal.ownsFactory(g, me, def.b.spec);
-            double cost = factory == null ? Currency.UNREACHABLE : cur.turns(1) + cur.turns(2);
+            double cost = factory == null ? cur.turns(params.planner.horizon) : cur.turns(1) + cur.turns(2); // no Factory of the type yet: beyond the horizon
             out.add(new Target(o.card().id, true, true, List.of(), q, cost, q + cost, "ET-produce " + def.b.name + " at a " + def.b.spec + " Factory"));
         }
         return out;
@@ -465,6 +465,13 @@ public final class RocketGoal implements Goal {
 
     /** The committed target (real game only; the planner's simulations read it). */
     private String committed;
+
+    /** Stuck: drop the commitment so the best candidate is taken afresh. */
+    @Override public boolean retarget(GameState g, int me, GoalContext ctx) {
+        boolean had = committed != null;
+        committed = null;
+        return had;
+    }
 
     /** Keep {@code current} unless {@code best} is better by more than {@code margin}. */
     static Target keep(Target current, Target best, double margin) {

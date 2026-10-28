@@ -52,7 +52,7 @@ public final class GlitchRepairGoal implements Goal {
         for (String key : FreeActions.glitched(g, me)) {
             if (!FreeActions.needsVisit(g, me, key)) continue; // repaired at once by the free action
             Visit v = visit(g, me, key);
-            if (v == null) return Currency.UNREACHABLE;
+            if (v == null) { d += WriteOff.cost(g, me, key, cur, params); continue; } // the Crew cannot get there: the stack is written off
             d += cur.turns(v.plan().turns + 1) + cur.aquas(v.tanks());
         }
         return d;

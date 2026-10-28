@@ -38,6 +38,7 @@ public final class EndgameGoal implements Goal {
 
     private final BotParams params;
     private final Currency cur;
+    private GoalContext ctx;
 
     public EndgameGoal(BotParams params) {
         this.params = params;
@@ -45,6 +46,34 @@ public final class EndgameGoal implements Goal {
     }
 
     @Override public String id() { return ID; }
+
+    @Override public void begin(GoalContext ctx) { this.ctx = ctx; }
+
+    /** The cubes free for delegates: free cubes less those the factory goal still plans to place. */
+    int freeForDelegates(GameState g, int me) {
+        int planned = 0;
+        if (ctx != null) for (Goal goal : ctx.goals()) if (goal instanceof FactoryGoal fg) planned = fg.plannedCubes(g, me);
+        return Math.max(0, Politics.cubesFree(g, me) - planned);
+    }
+
+    /** The delegates' window: once {@code yearsLeft <= free cubes + 2} (one Fundraise a Turn), every free cube is a delegate (1 VP). */
+    boolean delegateTime(GameState g, int me) {
+        int free = freeForDelegates(g, me);
+        return free > 0 && yearsLeft(g) <= free + 2 && !Politics.electable(g, me).isEmpty();
+    }
+
+    /** The Turns of the Crew's flight to Site {@code node} (0 when it stands there), or -1 when it cannot get there now. */
+    int crewTurnsTo(GameState g, int me, String node) {
+        StateOps.CrewLoc loc = RocketKit.crew(g, me);
+        if (loc == null) return -1;
+        if (node.equals(loc.node())) return 0;
+        RocketKit.Ship ship = RocketKit.crewShip(g, me, ctx);
+        if (ship == null) return -1;
+        int fuel = ship.atBank() ? RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), params.claimsGlory.maxFuelTanks) : ship.fuelSteps();
+        com.hf4all.game.bot.Routes rt = RocketKit.routes(ctx, ship, ship.node(), fuel, g.cyclePos);
+        com.hf4all.game.bot.RoutePlan r = rt == null ? null : rt.best(node);
+        return r == null ? -1 : r.turns;
+    }
 
     private static int yearsLeft(GameState g) { return g.config.cycles * 12 - g.year; }
 
@@ -81,11 +110,16 @@ public final class EndgameGoal implements Goal {
     double raw(GameState g, int me) {
         Player p = g.players.get(me);
         double vp = 0;
-        for (String id : bareFactories(g, me)) vp += colonyVp(id);
+        double trip = 0;
+        for (String id : bareFactories(g, me)) {
+            vp += colonyVp(id);
+            int t = crewTurnsTo(g, me, id); // the Crew's trip there: the distance falls as it flies (the Crew returns home for free)
+            trip = Math.max(trip, t < 0 ? params.planner.horizon : t);
+        }
         int left = yearsLeft(g);
-        if (left <= 1 && !Politics.electable(g, me).isEmpty()) vp += Math.max(0, Politics.cubesFree(g, me));
+        if (delegateTime(g, me)) vp += freeForDelegates(g, me);
         if (left <= 0 && p.stacks.rocket == null) vp += 1;
-        return cur.vp(vp);
+        return cur.vp(vp) + (bareFactories(g, me).isEmpty() ? 0 : cur.turns(trip));
     }
 
     @Override public String status(GameState g, int me) {
@@ -105,12 +139,39 @@ public final class EndgameGoal implements Goal {
             if (crew != null && crew.glory == null) out.add(MacroAction.of("build a Colony at " + GameData.get().map.name(loc.node()), this, Cmd.of("actions.buildColony")));
         }
         int left = yearsLeft(g);
-        if (left <= 1 && g.turn.op == null && Politics.cubesFree(g, me) > 0) {
+        if (g.turn.op == null && delegateTime(g, me)) {
             List<String> el = Politics.electable(g, me);
             if (!el.isEmpty()) {
                 String own = Politics.factionIdeology(p);
                 String pick = el.contains(own) ? own : el.get(0);
                 out.add(MacroAction.of("Fundraise with a delegate into " + pick + " (endgame)", this, Cmd.of("ops.fundraise", pick)));
+            }
+        }
+        // The Crew's flight to our nearest Factory without a Colony (when it is free at the Bank or in its Rocket).
+        if (loc != null && !bareFactories(g, me).contains(loc.node()) && (p.stacks.rocket == null || !StateOps.hasMoved(g, "rocket"))) {
+            String best = null;
+            int bestT = Integer.MAX_VALUE;
+            for (String id : bareFactories(g, me)) { int t = crewTurnsTo(g, me, id); if (t > 0 && t < bestT) { bestT = t; best = id; } }
+            if (best != null) {
+                String node = best;
+                out.add(new MacroAction("fly the Crew to " + GameData.get().map.name(node) + " for a Colony", this, ops -> {
+                    boolean did = false;
+                    StateOps.CrewLoc l = RocketKit.crew(ops.state(), me);
+                    if (l == null) return false;
+                    if (!"rocket".equals(l.key())) { if (!RocketKit.assemble(ops, c -> false)) return false; did = true; }
+                    RocketKit.Ship ship = RocketKit.shipOf(ops.state(), me, "rocket", ctx);
+                    if (ship == null) return did;
+                    int fuel = ship.atBank() ? RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), params.claimsGlory.maxFuelTanks) : ship.fuelSteps();
+                    com.hf4all.game.bot.Routes rt = RocketKit.routes(ctx, ship, ship.node(), fuel, ops.state().cyclePos);
+                    com.hf4all.game.bot.RoutePlan r = rt == null ? null : rt.best(node);
+                    if (r == null) return did;
+                    int tanks = ship.atBank() && r.fuelSpent > ship.fuelSteps() ? RocketKit.tanksFor(ship.dry(), ship.wetMass(), r.fuelSpent) : 0;
+                    if (tanks > 0) {
+                        if (ops.state().players.get(me).aquas - params.economy.reserveAquas < tanks || !RocketKit.loadFuel(ops, "rocket", tanks)) return did;
+                        did = true;
+                    }
+                    return RocketKit.flyTo(ops, ctx == null ? null : ctx.log(), "rocket", r, ship.engine()) != com.hf4all.game.bot.Flight.Outcome.NOT_STARTED || did;
+                }, null, null));
             }
         }
         if (left <= 0 && p.stacks.rocket == null && loc != null && StateOps.bankNode(p).equals(loc.node())) {

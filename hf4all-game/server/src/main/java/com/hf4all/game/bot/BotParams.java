@@ -37,6 +37,7 @@ public final class BotParams {
     public Flare flare = new Flare();
     public GlitchRepair glitchRepair = new GlitchRepair();
     public Glitch glitch = new Glitch();
+    public WriteOffP writeOff = new WriteOffP();
     public Dirtside dirtside = new Dirtside();
     public Aquas aquas = new Aquas();
     public FuturesP futures = new FuturesP();
@@ -129,7 +130,7 @@ public final class BotParams {
         /** Turns-equivalent added for a Site of another spectral type than the wanted one. */
         public double otherTypePenalty = 2.0;
         /** Turns-equivalent added for a Site below {@code minSize}. */
-        public double smallSizePenalty = 1.0;
+        public double smallSizePenalty = 3.0;
         /** Candidate Sites (nearest first) priced with the Crew's way home. */
         public int candidates = 6;
         /** Tanks the route search assumes the kit's ship may load at the Bank (the money is counted separately); a kit is heavy. */
@@ -180,6 +181,16 @@ public final class BotParams {
         public int startYear = 25;
     }
 
+    /** The write-off of a stack that sees no route (goals.WriteOff): its Crew, and the bonus once a goal is stuck. */
+    public static final class WriteOffP {
+        /** VP-equivalent of Murder/Suicide of our own Crew (a Felony; it returns to the Bank). */
+        public double felony = 1.0;
+        /** VP-equivalent of a Crew stranded without a Felony to bring it home. */
+        public double strandedCrew = 6.0;
+        /** Added to the score of a stuck goal's write-off macro-actions. */
+        public double stuckBonus = 0.5;
+    }
+
     /** The Glitch penalty every goal adds for a glitched stack it relies on. */
     public static final class Glitch {
         /** Turns-equivalent per glitched stack. */
@@ -213,6 +224,8 @@ public final class BotParams {
         public double continuationBonus = 1.0;
         /** Weight of the risk penalty: riskWeight x (drop of P(all rolls succeed)) x the stake. */
         public double riskWeight = 1.0;
+        /** Real Turns without a change of a goal's distance and without its action before it counts as stuck. */
+        public int stuckTurns = 3;
         /** Candidate lines per planned Turn in the decision log. */
         public int logCandidates = 8;
     }

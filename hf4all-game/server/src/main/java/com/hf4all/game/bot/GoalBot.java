@@ -85,6 +85,44 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
     private GoalPlanner.Plan plan;
     private int planTurn;
     private Goal lastGoal;
+    /** Per goal: its distance at the start of the last Turn, the Turns it stood still, the year it got stuck. */
+    private final java.util.Map<String, Double> lastDistance = new java.util.HashMap<>();
+    private final java.util.Map<String, Integer> still = new java.util.HashMap<>();
+    private final java.util.Map<String, Integer> stuckSince = new java.util.HashMap<>();
+    /** The goals whose actions the last Turn executed. */
+    private final java.util.Set<String> actedLastTurn = new java.util.HashSet<>();
+    private final java.util.Set<String> noOtherTarget = new java.util.HashSet<>();
+
+    /**
+     * Stuck detection: a goal whose distance did not change and none of whose actions ran for {@code planner.stuckTurns} Turns
+     * re-targets once; still stuck after as many Turns again, its write-off actions get {@code writeOff.stuckBonus}.
+     */
+    private void stuckCheck(GameState g) {
+        java.util.Set<String> bonus = new java.util.HashSet<>();
+        int n = Math.max(1, params.planner.stuckTurns);
+        for (Goal goal : goals) {
+            String id = goal.id();
+            if (!goal.active(g, pi)) { still.remove(id); stuckSince.remove(id); lastDistance.remove(id); continue; }
+            double d = goal.distance(g, pi);
+            Double prev = lastDistance.put(id, d);
+            boolean same = prev != null && Math.abs(prev - d) < 1e-9 && !actedLastTurn.contains(id) && d > 0;
+            int k = same ? still.getOrDefault(id, 0) + 1 : 0;
+            still.put(id, k);
+            if (k == 0) { stuckSince.remove(id); noOtherTarget.remove(id); continue; }
+            if (k == n) {
+                stuckSince.put(id, g.year - n);
+                boolean changed = goal.retarget(g, pi, planner.context());
+                if (!changed) noOtherTarget.add(id);
+                log.note(g, pi, "stuck: " + id + " since Y" + (g.year - n) + (changed ? " - re-targeted" : " - no other target: its write-off gets the stuck bonus"));
+            }
+            if (k >= 2 * n || (k >= n && noOtherTarget.contains(id))) {
+                bonus.add(id);
+                if (k == 2 * n) log.note(g, pi, "stuck: " + id + " since Y" + stuckSince.get(id) + " - its write-off gets the stuck bonus");
+            }
+        }
+        planner.setStuck(bonus);
+        actedLastTurn.clear();
+    }
     private int plans;
 
     /** A bot with the standard goals ({@link com.hf4all.game.bot.goals.Goals#standard}). */
@@ -162,6 +200,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 String st = goal.status(g, pi);
                 if (st != null) log.note(g, pi, goal.id() + ": " + st);
             }
+            stuckCheck(g);
         }
         if (memo.stage == 0) { // contract steps first: they free the timepiece; Glitch repairs (free, always)
             fulfilContract();
@@ -222,6 +261,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         for (GoalPlanner.Scored s : tp.actions()) if (best == null || s.score() > best.score()) best = s;
         lastGoal = best == null ? null : best.action().source();
         List<MacroAction> out = tp.macroActions();
+        for (MacroAction a : out) if (a.source() != null) actedLastTurn.add(a.source().id());
         if (!params.planner.planMemory || planTurn >= plan.turns().size()) plan = null;
         return out;
     }

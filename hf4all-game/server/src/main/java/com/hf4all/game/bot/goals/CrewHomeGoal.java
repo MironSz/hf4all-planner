@@ -66,13 +66,13 @@ public final class CrewHomeGoal implements Goal {
         Stack held = g.players.get(me).stacks.get(loc.key());
         if (BernalStack.isKey(loc.key()) && !BernalStack.isAnchored(held)) return 0; // riding in the Bernal Stack: the Home Bernal goal brings it home
         RocketKit.Ship ship = away(g, me);
-        if (ship == null) return Currency.UNREACHABLE;
+        if (ship == null) return WriteOff.cost(g, me, loc.key(), cur, params);
         // The Crew alone with the fuel aboard: a kit that stays at a Factory is left behind (dropping cargo keeps the fuel steps, F2b).
         RocketKit.EngineInfo crewOnly = RocketKit.crewOnly(g, me, ctx);
         RoutePlan back = RocketKit.returnHome(g, me, ctx, ship);
         if (back == null && crewOnly != null)
             back = RocketKit.returnHome(g, me, ctx, new RocketKit.Ship("rocket", ship.node(), crewOnly.engine(), crewOnly.dry(), ship.fuelSteps(), ship.wetStep(), false));
-        if (back == null) return Currency.UNREACHABLE;
+        if (back == null) return WriteOff.cost(g, me, "rocket", cur, params); // stranded: the price of giving the Rocket up
         return cur.turns(back.turns) + cur.aquas(back.hazards * Actions.finaoCost(g, g.players.get(me)));
     }
 
@@ -85,7 +85,21 @@ public final class CrewHomeGoal implements Goal {
         List<MacroAction> out = new ArrayList<>();
         if (g.current != me || g.move != null || g.pending != null) return out;
         RocketKit.Ship ship = away(g, me);
-        if (ship == null || StateOps.hasMoved(g, "rocket")) return out;
+        if (ship == null) return out;
+        // A sure fuel source where the Rocket stands (our Factory, an ISRU card on a watered Site): refuel.
+        if (g.turn.op == null) {
+            List<com.hf4all.game.engine.Operations.RefuelOpt> opts = com.hf4all.game.engine.Operations.refuelOptions(g);
+            for (int i = 0; i < opts.size(); i++) {
+                if (!"rocket".equals(opts.get(i).key)) continue;
+                out.add(MacroAction.of("refuel the Rocket at " + ship.node() + " (" + opts.get(i).kind + ")", this, com.hf4all.game.bot.Cmd.of("ops.refuel", i, "rocket", false, null)));
+                break;
+            }
+        }
+        if (RocketKit.returnHome(g, me, ctx, ship) == null) { // no way home: the write-off is the alternative
+            MacroAction w = WriteOff.action(g, me, "rocket", this, "no way home");
+            if (w != null) out.add(w);
+        }
+        if (StateOps.hasMoved(g, "rocket")) return out;
         String from = ship.node();
         out.add(new MacroAction("fly the Crew home from " + from, this, ops -> {
             RocketKit.Ship s = away(ops.state(), me);

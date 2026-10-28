@@ -178,9 +178,12 @@ public final class HomeBernalGoal implements Goal {
                 if (BernalStack.isHomeOrbit(s.node) && BernalStack.anchorOpt(g, p, key, false).ok) return new Assessment(5, anchor, "at " + s.node + ", anchor", null, key);
                 HomeRoute r = homeRoute(g, me, key, eng);
                 if (r == null && FuelTrack.fuelSteps(s.fuel) == 0 && !StateOps.atBank(p, s.node)) return fuelFerryAssessment(g, me, s, key, eng, anchor);
-                if (r == null) return new Assessment(4, Currency.UNREACHABLE, "no free Home Orbit reachable from " + s.node, null, key);
+                if (r == null) return new Assessment(4, rebuild(g, me, key), "no free Home Orbit reachable from " + s.node + ": write-off", null, key);
                 int shortBy = Math.max(0, r.load() - (p.aquas - params.economy.reserveAquas));
-                return new Assessment(4, cur.turns(r.plan().turns) + cur.aquas(r.load() + shortBy) + anchor, "fly " + s.node + " -> " + r.orbit() + " in " + r.plan().turns + " Turns, load " + r.load(), null, key);
+                double d = cur.turns(r.plan().turns) + cur.aquas(r.load() + shortBy) + anchor;
+                double forfeit = forfeit(g, me, s, key, eng, anchor, d);
+                return new Assessment(4, d + forfeit, "fly " + s.node + " -> " + r.orbit() + " in " + r.plan().turns + " Turns, load " + r.load()
+                        + (forfeit > 0 ? String.format(java.util.Locale.ROOT, " (%.2f more if it does not move this Turn: the fuel is forfeited)", forfeit) : ""), null, key);
             }
             // Not Operational (or too weak): the missing support, boosted to LEO and transferred into the stack.
             String deck = missingInStack(g, p, s);
@@ -277,6 +280,10 @@ public final class HomeBernalGoal implements Goal {
                 if (opFree && b != null && p.aquas < b.cost() + fm) addSale(g, me, out, "money for the Bernal boost");
             }
             case 4 -> {
+                if (a.detail().contains("write-off") || a.distance() >= rebuild(g, me, a.key()) - 1e-9) { // no route: the write-off is the alternative
+                    MacroAction w = WriteOff.action(g, me, a.key(), this, a.detail());
+                    if (w != null) out.add(w);
+                }
                 if (FUEL.equals(a.missingDeck())) {
                     out.add(fuelFerry(me, a.key()));
                     break;
@@ -294,10 +301,8 @@ public final class HomeBernalGoal implements Goal {
                 if (opFree) out.add(MacroAction.of("anchor the Home Bernal at " + BernalKit.bernalStack(p).node, this, Cmd.of("ops.anchor", a.key(), Map.of(), false, false)));
             }
             case -1 -> {
-                if (a.distance() >= Currency.UNREACHABLE) {
-                    if (ctx.log() != null && g.sim == null) ctx.log().note(g, me, ID + ": " + a.detail());
-                    break;
-                }
+                MacroAction w = WriteOff.action(g, me, a.key(), this, a.detail());
+                if (w != null) out.add(w); // the alternative to every ferry: give the stack up and rebuild
                 int hi = supportInHand(g, p, a.missingDeck());
                 Stack bs = p.stacks.get(a.key());
                 boolean away = bs != null && !StateOps.atBank(p, bs.node);
@@ -404,6 +409,41 @@ public final class HomeBernalGoal implements Goal {
         }, null);
     }
 
+    /**
+     * The write-off of the Bernal Stack {@code key} and the rebuild from the Hand: boost again, the flight estimate, the anchoring.
+     * Without the Crew aboard: its fate is the crew-home goal's (counted twice it made the write-off look like a gain here).
+     */
+    double rebuild(GameState g, int me, String key) {
+        double crew = 0;
+        Stack s = g.players.get(me).stacks.get(key);
+        if (s != null && s.cards.stream().anyMatch(c -> c.crew != null)) crew = WriteOff.crewCost(g, g.players.get(me), cur, params);
+        return WriteOff.cost(g, me, key, cur, params) - crew + cur.turns(FLIGHT_TURNS) + cur.aquas(FLIGHT_TANKS) + cur.turns(1);
+    }
+
+    /**
+     * 2B2d: a Bernal Stack away from the Bank that does not move this Turn loses its fuel at the end of the Turn. The planner
+     * measures a Turn's actions before the Turn ends, so the loss is priced while it is pending: the distance of the same position
+     * with an empty tank less the distance {@code d} with the fuel (0 once the stack moved, or without fuel). Memoised per plan.
+     */
+    private double forfeit(GameState g, int me, Stack s, String key, Engines.Handle eng, double anchor, double d) {
+        Player p = g.players.get(me);
+        if (FuelTrack.fuelSteps(s.fuel) == 0 || StateOps.hasMoved(g, key) || StateOps.atBank(p, s.node)) return 0;
+        Object mk = List.of("forfeit", me, key, Json.write(s), g.cyclePos, p.aquas);
+        Map<Object, Object> m = memo();
+        if (m != null && m.containsKey(mk)) return (Double) m.get(mk);
+        double out = 0;
+        try {
+            GameState c = Sim.asCurrent(g, me);
+            Stack cs = c.players.get(me).stacks.get(key);
+            cs.fuel = null;
+            out = Math.max(0, fuelFerryAssessment(c, me, cs, key, eng, anchor).distance() - d);
+        } catch (RuntimeException e) {
+            // no estimate: no term
+        }
+        if (m != null) m.put(mk, out);
+        return out;
+    }
+
     /* ---------------------------------------------------------------- the fuel ferry: water FTs to a Bernal Stack with an empty tank */
 
     /** The {@code missingDeck} marker of an Assessment whose Bernal Stack waits for fuel by ferry. */
@@ -443,30 +483,30 @@ public final class HomeBernalGoal implements Goal {
     private Assessment fuelFerryAssessment(GameState g, int me, Stack s, String key, Engines.Handle eng, double anchor) {
         Player p = g.players.get(me);
         FuelNeed need = fuelNeed(g, me, key, eng);
-        if (need == null) return new Assessment(4, Currency.UNREACHABLE, "the Bernal at " + s.node + " has an empty tank and no amount of fuel reaches a free Home Orbit", FUEL, key);
+        if (need == null) return new Assessment(4, rebuild(g, me, key), "the Bernal at " + s.node + " has an empty tank and no amount of fuel reaches a free Home Orbit", FUEL, key);
         RocketKit.Ship ship = RocketKit.crewShip(g, me, ctx);
-        if (ship == null) return new Assessment(4, Currency.UNREACHABLE, "the Bernal at " + s.node + " has an empty tank and the Crew cannot fly to it", FUEL, key);
+        if (ship == null) return new Assessment(4, rebuild(g, me, key), "the Bernal at " + s.node + " has an empty tank and the Crew cannot fly to it", FUEL, key);
         String leo = GameData.get().map.leo;
         Stack rocket = p.stacks.rocket;
         int aboard = rocket != null && "rocket".equals(ship.key()) ? rocket.ftsOr0() : 0;
         double d = anchor + cur.turns(need.route().plan().turns);
         if (aboard >= need.fts()) {
             RoutePlan r = ship.node().equals(s.node) ? null : route(g, ship, ship.node(), s.node, ship.fuelSteps());
-            if (r == null && !ship.node().equals(s.node)) return new Assessment(4, Currency.UNREACHABLE, "the fuel is aboard but the Rocket cannot reach " + s.node, FUEL, key);
+            if (r == null && !ship.node().equals(s.node)) return new Assessment(4, rebuild(g, me, key), "the fuel is aboard but the Rocket cannot reach " + s.node, FUEL, key);
             d += r == null ? 0 : cur.turns(r.turns);
             return new Assessment(4, d, "deliver " + need.fts() + " FTs to the Bernal at " + s.node, FUEL, key);
         }
         double toLeo = 0;
         if (!ship.node().equals(leo)) {
             RoutePlan r = route(g, ship, ship.node(), leo, ship.fuelSteps());
-            if (r == null) return new Assessment(4, Currency.UNREACHABLE, "the Crew cannot fly to LEO to fetch fuel for the Bernal", FUEL, key);
+            if (r == null) return new Assessment(4, rebuild(g, me, key), "the Crew cannot fly to LEO to fetch fuel for the Bernal", FUEL, key);
             toLeo = cur.turns(r.turns);
         }
         int dry = ship.dry() + need.fts(); // FTs ride as cargo (their mass counts)
         RocketKit.Ship loaded = new RocketKit.Ship(ship.key(), leo, ship.engine(), dry, 0, FuelTrack.massToStep(dry), true);
         int full = RocketKit.stepsAfter(0, loaded.wetStep(), params.claimsGlory.maxFuelTanks);
         RoutePlan out = route(g, loaded, leo, s.node, full);
-        if (out == null) return new Assessment(4, Currency.UNREACHABLE, "the Crew's Rocket with " + need.fts() + " FTs cannot reach the Bernal at " + s.node, FUEL, key);
+        if (out == null) return new Assessment(4, rebuild(g, me, key), "the Crew's Rocket with " + need.fts() + " FTs cannot reach the Bernal at " + s.node, FUEL, key);
         int tanks = RocketKit.tanksFor(dry, FuelTrack.stepToPos(loaded.wetStep()).mass(), out.fuelSpent);
         int money = need.fts() + tanks;
         d += toLeo + cur.turns(out.turns) + cur.aquas(money + Math.max(0, money - (p.aquas - params.economy.reserveAquas)));
@@ -567,26 +607,26 @@ public final class HomeBernalGoal implements Goal {
         String where = ferried(g, me, deck);
         int hi = supportInHand(g, p, deck);
         RocketKit.Ship ship = RocketKit.crewShip(g, me, ctx);
-        if (ship == null) return new Assessment(-1, Currency.UNREACHABLE, "the Bernal at " + s.node + " lacks a " + deck + " and the Crew cannot fly to fetch one", deck, key);
+        if (ship == null) return new Assessment(-1, rebuild(g, me, key), "the Bernal at " + s.node + " lacks a " + deck + " and the Crew cannot fly to fetch one", deck, key);
         String leo = GameData.get().map.leo;
         double d = anchor;
         String text;
         StateOps.CrewLoc loc = RocketKit.crew(g, me);
         if ("rocket".equals(where) && loc != null && "rocket".equals(loc.key())) {
             RoutePlan r = ship.node().equals(s.node) ? null : route(g, ship, ship.node(), s.node, ship.fuelSteps());
-            if (r == null && !ship.node().equals(s.node)) return new Assessment(-1, Currency.UNREACHABLE, "the " + deck + " is aboard but the Rocket cannot reach " + s.node, deck, key);
+            if (r == null && !ship.node().equals(s.node)) return new Assessment(-1, rebuild(g, me, key), "the " + deck + " is aboard but the Rocket cannot reach " + s.node, deck, key);
             d += r == null ? 0 : cur.turns(r.turns);
             text = "deliver the " + deck + " to the Bernal at " + s.node;
         } else {
             double toLeo = 0;
             if (!ship.node().equals(leo)) {
                 RoutePlan r = route(g, ship, ship.node(), leo, ship.fuelSteps());
-                if (r == null) return new Assessment(-1, Currency.UNREACHABLE, "the Crew cannot fly to LEO to fetch the " + deck, deck, key);
+                if (r == null) return new Assessment(-1, rebuild(g, me, key), "the Crew cannot fly to LEO to fetch the " + deck, deck, key);
                 toLeo = cur.turns(r.turns);
             }
             int full = RocketKit.stepsAfter(0, FuelTrack.massToStep(ship.dry()), params.claimsGlory.maxFuelTanks);
             RoutePlan out = route(g, ship, leo, s.node, full);
-            if (out == null) return new Assessment(-1, Currency.UNREACHABLE, "the Crew's Rocket cannot reach the Bernal at " + s.node, deck, key);
+            if (out == null) return new Assessment(-1, rebuild(g, me, key), "the Crew's Rocket cannot reach the Bernal at " + s.node, deck, key);
             int tanks = RocketKit.tanksFor(ship.dry(), FuelTrack.stepToPos(FuelTrack.massToStep(ship.dry())).mass(), out.fuelSpent);
             d += toLeo + cur.turns(out.turns) + cur.aquas(tanks + Math.max(0, tanks - (p.aquas - params.economy.reserveAquas)));
             if (where == null) {

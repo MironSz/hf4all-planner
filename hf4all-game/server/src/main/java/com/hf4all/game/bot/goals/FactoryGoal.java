@@ -167,6 +167,12 @@ public final class FactoryGoal implements Goal {
         return need;
     }
 
+    /** The cubes this goal still plans to place: 1 while a Factory is pursued and not built, else 0. */
+    public int plannedCubes(GameState g, int me) {
+        if (!active(g, me)) return 0;
+        return assess(g, me).stage() == 0 ? 0 : 1;
+    }
+
     @Override public double distance(GameState g, int me) { return raw(g, me) + Glitches.penalty(g, me, cur, params, "rocket"); }
 
     /** The dependency on the Glitch repair for the stacks this goal relies on ({@link Glitches#boost}). */
@@ -277,7 +283,43 @@ public final class FactoryGoal implements Goal {
         cards.add(crew);
         for (RocketGoal.Owned o : kit) cards.add(o.card());
         Cards.Analysis an = Cards.analyze(cards, zone);
-        return Cards.operational(an, 1) && an.supported[2];
+        if (!Cards.operational(an, 1) || !an.supported[2]) return false;
+        // Industrialization as the engine sees it (Operations.forIndustrialization): a card with ab:noIndustrialize supports nothing then.
+        List<CardInst> ind = new ArrayList<>();
+        for (CardInst c : cards) {
+            if (!Cards.stats(c).ab("noIndustrialize")) { ind.add(c); continue; }
+            CardInst x = com.hf4all.game.util.Json.read(com.hf4all.game.util.Json.write(c), CardInst.class);
+            x.nonOp = true;
+            ind.add(x);
+        }
+        Cards.Analysis ai = Cards.analyze(ind, zone);
+        return ai.supported[1] && ai.supported[2];
+    }
+
+    /**
+     * The dry run before the boost: the Crew and the kit in a Rocket on a Site of ours (the Claim synthesized on a simulation
+     * copy); true when {@code Operations.industrializeOptions} offers the industrialization there.
+     */
+    static boolean industrializes(GameState g, int me, Kit kit) {
+        try {
+            GameState c = com.hf4all.game.bot.Sim.asCurrent(g, me);
+            Player p = c.players.get(me);
+            String site = null;
+            for (GameMap.Node n : GameData.get().map.sites()) { Site st = c.sites.get(n.id); if (st == null || (st.claim == null && !st.factory)) { site = n.id; break; } }
+            if (site == null) return true;
+            Site st = StateOps.site(c, site);
+            st.claim = me;
+            st.factory = false;
+            Stack r = Stack.at(site);
+            CardInst crew = RocketKit.crewCard(p);
+            if (crew != null) r.cards.add(com.hf4all.game.util.Json.read(com.hf4all.game.util.Json.write(crew), CardInst.class));
+            for (RocketGoal.Owned o : kit.cards()) r.cards.add(com.hf4all.game.util.Json.read(com.hf4all.game.util.Json.write(o.card()), CardInst.class));
+            p.stacks.rocket = r;
+            for (Operations.IndustrializeOpt o : Operations.industrializeOptions(c)) if (o.node.equals(site) && !o.robos.isEmpty() && !o.refs.isEmpty()) return true;
+            return false;
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     /** The deck the kit needs next: a robonaut, a refinery, or the support its pair lacks. */
@@ -315,7 +357,7 @@ public final class FactoryGoal implements Goal {
         if (done != null) return new Assessment(0, 0, "a Factory at " + GameData.get().map.name(done), null, null);
         GameMap map = GameData.get().map;
         StateOps.CrewLoc loc = RocketKit.crew(g, me);
-        if (loc == null) return new Assessment(-1, Currency.UNREACHABLE, "no Crew", null, null);
+        if (loc == null) return new Assessment(-1, cur.turns(params.planner.horizon), "no Crew", null, null);
         String typeText = type == null ? "any type" : "type " + type;
         // The kit aboard the Crew's Rocket on a Site.
         if ("rocket".equals(loc.key()) && map.isSite(loc.node())) {
@@ -337,7 +379,10 @@ public final class FactoryGoal implements Goal {
             if (kitShip(g, me, kit) == null) // the Crew is away (another trip): the kit waits for it at the Bank
                 return new Assessment(3, cur.turns(2) + estFlight + tail + cubeExtra(g, me, 3), "the kit waits for the Crew (" + typeText + ")", kit, null);
             SiteChoice s = bestSite(g, me, kit, type);
-            if (s == null) return new Assessment(3, Currency.UNREACHABLE, "no Site for the kit (" + typeText + ")", kit, null);
+            if (s == null) { // no Site in reach: the kit is written off (decommissioned to the Hand) and boosted again
+                double w = kitWriteOff(kit);
+                return new Assessment(3, w + estFlight + tail + cubeExtra(g, me, 3), "no Site for the kit (" + typeText + "): write-off " + String.format(java.util.Locale.ROOT, "%.2f", w), kit, null);
+            }
             return new Assessment(3, s.score() + prospectShare(s.tries()) + industrializeShare(g, me) + cubeExtra(g, me, 3),
                     "fly the kit to " + map.name(s.node()) + " (" + map.node(s.node()).spec + ", Size " + map.node(s.node()).size + ", " + typeText + ", out " + s.out().turns + " Turns, " + s.tanks() + " tanks)", kit, s);
         }
@@ -358,6 +403,13 @@ public final class FactoryGoal implements Goal {
         if (kit.cycle()) research += cur.turns(1);
         return new Assessment(1, research + cur.turns(1) + ahead + cubeExtra(g, me, 5),
                 "missing " + kit.missing() + (kit.cycle() ? " (cycle a useless top)" : "") + ", " + typeText, kit, null);
+    }
+
+    /** The kit given up and boosted again: {@code turns(2) + aquas(its boost cost)} (WriteOff without the Crew: it flies home). */
+    private double kitWriteOff(Kit kit) {
+        int mass = 0;
+        for (RocketGoal.Owned o : kit.cards()) mass += Cards.massOf(o.card());
+        return cur.turns(2) + cur.aquas(mass);
     }
 
     private static String names(Kit kit) {
@@ -420,6 +472,18 @@ public final class FactoryGoal implements Goal {
 
     /* ---------------------------------------------------------------- the Site */
 
+    /** Sites a stuck goal gave up (re-target). */
+    private final java.util.Set<String> banned = new java.util.HashSet<>();
+
+    /** Stuck: give up the chosen Site and price the next one. */
+    @Override public boolean retarget(GameState g, int me, GoalContext ctx) {
+        Assessment a = assess(g, me);
+        if (a.site() == null) return false;
+        banned.add(a.site().node());
+        if (ctx != null) ctx.memo().clear();
+        return true;
+    }
+
     /**
      * The best Site for the kit from where it is: the {@code factory.candidates} nearest prospectable Sites it can land on, each
      * with the Crew alone able to get home from there with the fuel left; ranked by the stage-3 price plus the expected tries.
@@ -428,7 +492,8 @@ public final class FactoryGoal implements Goal {
 
     /** {@code pending}: Aquas the kit's boost still takes from the purse before the trip. */
     public SiteChoice bestSite(GameState g, int me, Kit kit, String type, int pending) {
-        List<SiteChoice> all = sites(g, me, kit, type, pending);
+        List<SiteChoice> all = new ArrayList<>(sites(g, me, kit, type, pending));
+        all.removeIf(x -> banned.contains(x.node()));
         return all.isEmpty() ? null : all.get(0);
     }
 
@@ -572,7 +637,9 @@ public final class FactoryGoal implements Goal {
                 for (RocketGoal.Owned o : a.kit().cards()) if (o.handIdx() >= 0) idxs.add(o.handIdx());
                 int quote = quote(g, me, a.kit(), 0);
                 boolean toHome = BernalStack.hasHome(p);
-                if (opFree && p.aquas >= quote) {
+                if (!industrializes(g, me, a.kit())) {
+                    if (ctx.log() != null && g.sim == null) ctx.log().note(g, me, ID + ": the kit " + names(a.kit()) + " would not industrialize (dry run): not boosted");
+                } else if (opFree && p.aquas >= quote) {
                     List<Map<String, Integer>> items = new ArrayList<>();
                     for (int i : idxs) items.add(Map.of("handIdx", i));
                     out.add(MacroAction.of("boost the factory kit " + names(a.kit()) + (toHome ? " to the Home Bernal" : " to LEO") + " for " + quote, this,
@@ -583,6 +650,10 @@ public final class FactoryGoal implements Goal {
                 }
             }
             case 3 -> {
+                if (a.site() == null && kitIn(g, me, p.stacks.rocket, GameData.get().map.zoneOf(RocketKit.crew(g, me).node())) != null) {
+                    MacroAction w = WriteOff.action(g, me, "rocket", this, "no Site for the kit", false);
+                    if (w != null) out.add(w);
+                }
                 if (a.site() == null || (p.stacks.rocket != null && StateOps.hasMoved(g, "rocket"))) break;
                 String node = a.site().node();
                 String from = RocketKit.crew(g, me).node();

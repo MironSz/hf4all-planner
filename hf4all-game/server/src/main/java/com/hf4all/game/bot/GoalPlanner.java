@@ -69,6 +69,11 @@ public final class GoalPlanner {
 
     public GoalContext context() { return ctx; }
 
+    /** The ids of the goals the bot found stuck: their write-off macro-actions get {@code writeOff.stuckBonus}. */
+    private final java.util.Set<String> stuck = new java.util.HashSet<>();
+
+    public void setStuck(java.util.Set<String> ids) { stuck.clear(); stuck.addAll(ids); }
+
     /** A fresh memo, the goals known to the context and every goal bound to it. */
     public void begin(List<Goal> goals) {
         ctx.memo().clear();
@@ -173,6 +178,11 @@ public final class GoalPlanner {
         }
         double risk = params.planner.riskWeight * Math.max(0, pBefore - pAfter) * stake;
         if (risk != 0) contrib.put("risk", -risk);
+        // A stuck goal's write-off: the bonus that frees the asset instead of freezing it.
+        if (a.evidence() != null && a.evidence().containsKey(com.hf4all.game.bot.goals.WriteOff.EVIDENCE) && a.source() != null && stuck.contains(a.source().id())) {
+            contrib.put("stuck", params.writeOff.stuckBonus);
+            total += params.writeOff.stuckBonus;
+        }
         return new Scored(a, total - risk, contrib);
     }
 

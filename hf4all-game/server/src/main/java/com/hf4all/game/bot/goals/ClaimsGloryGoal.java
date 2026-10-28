@@ -100,7 +100,7 @@ public final class ClaimsGloryGoal implements Goal {
     /** The distance without the Glitch penalty of the stacks the goal relies on ({@link Glitches}). */
     double raw(GameState g, int me) {
         Target t = chase(g, me);
-        return t == null ? Currency.UNREACHABLE : t.distance();
+        return t == null ? cur.turns(params.planner.horizon) : t.distance(); // no target within reach: bounded (the horizon)
     }
 
     /** A completed target (a glory parade, a new Claim): the jump of the distance to the next target is not a loss. */
@@ -117,6 +117,18 @@ public final class ClaimsGloryGoal implements Goal {
     }
 
     /* ---------------------------------------------------------------- the targets */
+
+    /** Sites a stuck goal gave up (re-target). */
+    private final java.util.Set<String> banned = new java.util.HashSet<>();
+
+    /** Stuck: give up the chased Site and chase the next one. */
+    @Override public boolean retarget(GameState g, int me, GoalContext ctx) {
+        Target t = chase(g, me);
+        if (t == null || "home".equals(t.kind())) return false;
+        banned.add(t.node());
+        if (ctx != null) ctx.memo().clear();
+        return true;
+    }
 
     /** The cheapest target now (memoised per position of the Crew's craft), or null. */
     public Target chase(GameState g, int me) {
@@ -136,7 +148,8 @@ public final class ClaimsGloryGoal implements Goal {
             @SuppressWarnings("unchecked") List<Target> hit = (List<Target>) m.get(mk);
             return hit;
         }
-        List<Target> out = compute(g, me, ship, null);
+        List<Target> out = new ArrayList<>(compute(g, me, ship, null));
+        out.removeIf(t -> banned.contains(t.node()) && !"home".equals(t.kind()));
         out.sort(Comparator.comparingDouble(Target::distance));
         if (m != null) m.put(mk, out);
         return out;
@@ -173,7 +186,7 @@ public final class ClaimsGloryGoal implements Goal {
             double vp = GameData.get().rules.zone(crew.glory).gloryVp();
             if (ship.atBank()) { out.add(new Target(ship.node(), "home", vp, 0, null, null, 0)); return out; }
             RoutePlan back = RocketKit.returnHome(g, me, ctx, ship);
-            if (back == null) { out.add(new Target(ship.node(), "home", vp, Currency.UNREACHABLE, null, null, 0)); return out; }
+            if (back == null) { out.add(new Target(ship.node(), "home", vp, WriteOff.cost(g, me, ship.key(), cur, params), null, null, 0)); return out; }
             out.add(new Target(back.end, "home", vp, cur.turns(back.turns + 1) + cur.aquas(back.hazards * finao), back, null, 0));
             return out;
         }
@@ -181,7 +194,7 @@ public final class ClaimsGloryGoal implements Goal {
         if (g.turn.gloryEligible != null && g.turn.gloryEligible.equals(ship.node()) && Boolean.TRUE.equals(g.glory.get(map.zoneOf(ship.node())))) {
             RoutePlan back = RocketKit.returnHome(g, me, ctx, ship);
             double vp = GameData.get().rules.zone(map.zoneOf(ship.node())).gloryVp();
-            out.add(new Target(ship.node(), "glory", vp, cur.turns(1) + (back == null ? Currency.UNREACHABLE : cur.turns(back.turns + 1) + cur.aquas(back.hazards * finao)), null, back, 0));
+            out.add(new Target(ship.node(), "glory", vp, cur.turns(1) + (back == null ? WriteOff.cost(g, me, ship.key(), cur, params) : cur.turns(back.turns + 1) + cur.aquas(back.hazards * finao)), null, back, 0));
         }
         int fuel = ship.atBank() ? RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), params.claimsGlory.maxFuelTanks) : ship.fuelSteps();
         Routes rt = RocketKit.routes(ctx, ship, ship.node(), fuel, g.cyclePos);
@@ -194,7 +207,7 @@ public final class ClaimsGloryGoal implements Goal {
             RoutePlan back = RocketKit.returnHome(g, me, ctx, ship);
             int size = Math.max(1, map.node(ship.node()).size);
             double tries = size >= 6 ? 1 : 6.0 / size;
-            out.add(new Target(ship.node(), "claim", params.claimsGlory.claimVp, cur.turns(tries) + (back == null ? Currency.UNREACHABLE : cur.turns(back.turns) + cur.aquas(back.hazards * finao)), null, back, 0));
+            out.add(new Target(ship.node(), "claim", params.claimsGlory.claimVp, cur.turns(tries) + (back == null ? WriteOff.cost(g, me, ship.key(), cur, params) : cur.turns(back.turns) + cur.aquas(back.hazards * finao)), null, back, 0));
         }
         if (rt != null) {
             record Cand(String node, String kind, RoutePlan plan) {}
@@ -224,17 +237,20 @@ public final class ClaimsGloryGoal implements Goal {
                     RoutePlan r = home.best(node);
                     if (r != null && (back == null || Routes.SAFEST_FASTEST.compare(r, back) < 0)) back = r;
                 }
-                if (back == null) continue;
-                int spent = c.plan().fuelSpent + back.fuelSpent;
+                Site there = g.sites.get(c.node());
+                boolean ownFactory = there != null && there.factory && there.claim != null && there.claim == me; // a sure fuel source (a factory refuel)
+                double stranded = 0;
+                if (back == null && !ownFactory) stranded = WriteOff.cost(g, me, "rocket", cur, params) + WriteOff.crewCost(g, p, cur, params); // never "for free"
+                int spent = c.plan().fuelSpent + (back == null ? 0 : back.fuelSpent);
                 int tanks = 0;
                 if (spent > ship.fuelSteps()) {
                     if (!ship.atBank()) continue;
                     tanks = RocketKit.tanksFor(ship.dry(), ship.wetMass(), spent);
                     if (tanks > params.claimsGlory.maxFuelTanks) continue;
                 }
-                int money = tanks + finao * (c.plan().hazards + back.hazards);
+                int money = tanks + finao * (c.plan().hazards + (back == null ? 0 : back.hazards));
                 int shortBy = Math.max(0, money - purse);
-                double base = cur.turns(c.plan().turns + back.turns) + cur.aquas(money + shortBy);
+                double base = cur.turns(c.plan().turns + (back == null ? 0 : back.turns)) + cur.aquas(money + shortBy) + stranded;
                 if (c.kind().equals("glory")) {
                     double vp = GameData.get().rules.zone(map.zoneOf(c.node())).gloryVp();
                     out.add(new Target(c.node(), "glory", vp, base + cur.turns(1), c.plan(), back, tanks));
@@ -248,7 +264,7 @@ public final class ClaimsGloryGoal implements Goal {
         // Nothing to do out there: the way home.
         if (out.isEmpty() && !ship.atBank()) {
             RoutePlan back = RocketKit.returnHome(g, me, ctx, ship);
-            out.add(new Target(back == null ? ship.node() : back.end, "home", 0, back == null ? Currency.UNREACHABLE : cur.turns(back.turns) + cur.aquas(back.hazards * finao), back, null, 0));
+            out.add(new Target(back == null ? ship.node() : back.end, "home", 0, back == null ? WriteOff.cost(g, me, ship.key(), cur, params) : cur.turns(back.turns) + cur.aquas(back.hazards * finao), back, null, 0));
         }
         return out;
     }
@@ -282,7 +298,7 @@ public final class ClaimsGloryGoal implements Goal {
         if (!moved) {
             for (Target t : targets(g, me)) {
                 if (out.size() >= ctx.maxProposals()) break;
-                if (t.distance() >= Currency.UNREACHABLE || (t.out() == null && !"home".equals(t.kind()))) continue;
+                if (t.out() == null && !"home".equals(t.kind())) continue;
                 if ("home".equals(t.kind()) && t.out() == null) continue;
                 String node = t.node();
                 String label = ("home".equals(t.kind()) ? "fly the Crew home" : "fly the Crew to " + GameData.get().map.name(node) + " for " + t.kind());

@@ -142,7 +142,7 @@ public final class DirtsideBernalGoal implements Goal {
             Engines.Handle e = RocketKit.bestEngine(g, me, key, ctx);
             if (e == null || e.net() < params.bernal.minNetThrust) return supportsShare(g, p) + fly + anchor;
             RoutePlan r = route(g, me, key);
-            return r == null ? Currency.UNREACHABLE : cur.turns(r.turns) + anchor;
+            return r == null ? WriteOff.cost(g, me, key, cur, params) + fly + anchor : cur.turns(r.turns) + anchor;
         }
         int bi = BernalKit.handIndex(p, "bernal");
         double research = 0;

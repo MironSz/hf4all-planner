@@ -39,6 +39,12 @@ public interface Goal {
     /** Importance this goal adds to other goals, by id: a dependency that carries a concrete need. */
     default Map<String, Double> boosts(GameState g, int me) { return Map.of(); }
 
+    /**
+     * The goal is stuck (its distance unchanged and none of its actions taken for {@code planner.stuckTurns} Turns): choose
+     * another target (Site, orbit, ship) if it keeps one. Returns whether anything changed.
+     */
+    default boolean retarget(GameState g, int me, GoalContext ctx) { return false; }
+
     /** A short reading of where the goal stands, for the decision log at the start of a Turn (null = nothing to say). */
     default String status(GameState g, int me) { return null; }
 
