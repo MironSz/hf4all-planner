@@ -134,6 +134,7 @@ public final class RocketKit {
         r.cards.add(Json.read(Json.write(crew), CardInst.class));
         for (CardInst x : cards) r.cards.add(Json.read(Json.write(x), CardInst.class));
         p.stacks.rocket = r;
+        if (StateOps.cargoMass(p, "rocket") >= FuelTrack.MAX_MASS) return out; // no room on the Fuel Strip for the kit and a tank (F2a, F3a): nothing flies
         StateOps.syncRocketDry(p);
         withFuel(p, "rocket", r);
         int dry = r.fuel.dry;

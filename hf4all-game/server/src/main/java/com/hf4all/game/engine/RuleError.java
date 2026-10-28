@@ -7,7 +7,7 @@ package com.hf4all.game.engine;
 public final class RuleError extends RuntimeException {
 
     public RuleError(String message) {
-        super(message, null, false, false);
+        super(message, null, false, Boolean.getBoolean("ruleerror.trace"));
     }
 
     public static void check(boolean cond, String message) {
