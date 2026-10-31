@@ -80,7 +80,7 @@
       const best = p.idx === G.current && r && !G.gameOver ? UI.dock.bestThrust(G) : null;
       const net = moving ? G.move.net : best ? best.net : null;
       const cap = r ? UI.fuelSummary(fuel) + (net != null ? ' · net thrust <b>' + net + '</b>' + (best && !moving ? ' (' + esc(best.name) + ')' : '') : '') : 'No Rocket - the chits wait in Chit Storage.';
-      const inner = '<div class="pm-strip-orig ds-gauge">' + UI.fuelStrip(fuel, { color: S.color(p), pending: moving ? G.move.spent : 0 }) + '</div>';
+      const inner = '<div class="pm-strip-orig ds-gauge">' + UI.fuelStrip(fuel, { color: S.color(p), pending: moving ? G.move.spent : 0, jet: dnd && !!r }) + '</div>';
       return '<section class="pm-strip' + (dnd && r ? ' dnd-zone' : '') + '" data-key="rocket" data-fuel="1" data-only="ft">' + inner +
         '<div class="pm-cap">' + cap + (dnd && r ? ' · <span class="muted">drop FT beads here to load fuel</span>' : '') + '</div></section>';
     },
@@ -231,7 +231,7 @@
       }
       const fuel = s.fuel || FS.create(Math.max(1, S.cargoMass(p, k)));
       const moving = G.move && p.idx === G.current && G.move.craft === k;
-      return (p.idx === G.current ? UI.bernalAbilityLine(k) : '') + '<div class="pm-bfuel ds-gauge' + (dnd ? ' dnd-zone' : '') + '" data-key="' + k + '" data-fuel="1" data-only="ft">' + UI.fuelStrip(fuel, { color: S.color(p), pending: moving ? G.move.spent : 0 }) + '</div>' +
+      return (p.idx === G.current ? UI.bernalAbilityLine(k) : '') + '<div class="pm-bfuel ds-gauge' + (dnd ? ' dnd-zone' : '') + '" data-key="' + k + '" data-fuel="1" data-only="ft">' + UI.fuelStrip(fuel, { color: S.color(p), pending: moving ? G.move.spent : 0, jet: dnd }) + '</div>' +
         '<div class="pm-bfuel-cap">' + UI.fuelSummary(fuel) + (dnd ? ' · <span class="muted">drop FT beads on the strip: dirt Fuel</span>' : '') + '</div>';
     },
 

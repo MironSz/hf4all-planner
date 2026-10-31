@@ -39,8 +39,13 @@ Contents: [Endpoints](#endpoints) - [The response](#the-response) - [Seats, vers
 { id, version, canUndo,
   state,   // the whole game position (see State)
   view,    // what the rules say about this position: options, costs, reasons, scores, the open decision (see View)
-  events } // commands only: { rolls: [{seq, label, values...}], lastEvent: {roll, name, text}|null, booms: [...] } - what happened because of this step
+  events,  // commands only: { rolls: [{seq, label, values...}], lastEvent: {roll, name, text}|null, booms: [...] } - what happened because of this step
+  lossSeq, losses } // the human seats' cards lost against their will, in any step (the bot's too): [{seq, player, key, node, card, why, inst}], the last 100
 ```
+
+`booms` and `losses` list a lost card as `{player, key, node, card, why, inst}`: the stack, its Space, the card's name, the cause (`"hazard"`, `"solar flare"`...)
+and `inst`, the card as it was (null for a lost Factory cube). `losses` are numbered by `seq` up to `lossSeq` (kept in the server's memory only, from 1 again
+after a restart): a client shows those above the last `lossSeq` it saw.
 
 `version` starts at 1 and grows with every accepted command, undo and import. `state` is everything that is stored; `view` is derived from it by the server on
 every response - **a client needs nothing but `state` and `view`** (and the static data) to choose its next command.

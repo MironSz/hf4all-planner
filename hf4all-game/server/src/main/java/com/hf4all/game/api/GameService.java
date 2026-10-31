@@ -85,7 +85,15 @@ public final class GameService {
         volatile boolean botRerun;
         volatile String botError;
         volatile boolean closed;
+        /**
+         * The cards of the human seats lost against their will ({@link GameState#booms}), numbered by {@link #lossSeq}, for the client's
+         * list of losses - also those of a bot's step, which has no response of its own. In memory only, the last {@link #LOSSES_KEPT}.
+         */
+        final Deque<JsonObject> losses = new ArrayDeque<>();
+        int lossSeq;
     }
+
+    private static final int LOSSES_KEPT = 100;
 
     private final GameStore store;
     private final Map<String, Session> sessions = new HashMap<>();
@@ -431,6 +439,13 @@ public final class GameService {
         JsonObject events = new JsonObject();
         // Cards lost in this batch, for the explosion effects (never stored).
         events.add("booms", Json.GSON.toJsonTree(g.booms == null ? List.of() : g.booms));
+        if (g.booms != null) for (GameState.Boom b : g.booms) {
+            if (s.botKinds.containsKey(b.player())) continue; // only a human sees the list of their losses
+            JsonObject o = Json.GSON.toJsonTree(b).getAsJsonObject();
+            o.addProperty("seq", ++s.lossSeq);
+            s.losses.addLast(o);
+            while (s.losses.size() > LOSSES_KEPT) s.losses.removeFirst();
+        }
         g.booms = null;
         List<Roll> rolls = new ArrayList<>();
         for (Roll r : g.rolls) if (r.seq > rollBefore) rolls.add(r);
@@ -586,6 +601,10 @@ public final class GameService {
         o.add("state", Json.GSON.toJsonTree(s.state));
         o.add("view", Json.GSON.toJsonTree(ViewModel.of(s.state)));
         if (events != null) o.add("events", events);
+        o.addProperty("lossSeq", s.lossSeq);
+        JsonArray losses = new JsonArray();
+        for (JsonObject l : s.losses) losses.add(l);
+        o.add("losses", losses);
         if (!s.botKinds.isEmpty()) {
             o.add("bots", botsJson(s));
             o.addProperty("botBusy", s.botRunning.get());

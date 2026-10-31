@@ -10,7 +10,8 @@
    * The original Fuel Strip (cut out of the rulebook; image and the position of
    * every black-line step come from the planner, tools/build_fuelstrip.py) with
    * the Dry and Wet Mass chits. fuel: Rocket fuel object; opts: { color (player
-   * colour), pending: fractional steps about to be spent (ghost Wet chit) }.
+   * colour), pending: fractional steps about to be spent (ghost Wet chit), jet:
+   * the Wet chit can be dragged left to jettison Fuel (G1f, see UI.dnd) }.
    * The strip image is the first element of the one SVG, so the step positions
    * (fractions of the image) and the chits drawn on them can never drift apart,
    * whatever size the strip is shown at.
@@ -50,10 +51,33 @@
         const [gx, gy] = at(ghost);
         s += chit(gx, gy, wetImg, GRADE[fuel.grade] || GRADE.water, 'WET', 'Wet Mass after this move: ' + FS.label(ghost), ' ghost');
       }
+      const jet = opts.jet && FS.fuelSteps(fuel) > 0;
       s += chit(wx, wy - (same ? 16 : 0), wetImg, GRADE[fuel.grade] || GRADE.water, 'WET',
-        'Wet Mass chit: ' + FS.label(fuel.wet) + ' (' + FS.fuelSteps(fuel) + ' fuel steps, ' + (fuel.grade ? HF.cards.gradeName(fuel.grade) : 'empty') + ')', ' wet');
+        'Wet Mass chit: ' + FS.label(fuel.wet) + ' (' + FS.fuelSteps(fuel) + ' fuel steps, ' + (fuel.grade ? HF.cards.gradeName(fuel.grade) : 'empty') + ')' +
+        (jet ? '<br>Drag it left along the black line to jettison Fuel' : ''), ' wet' + (jet ? ' jet' : ''));
     }
     return s + '</svg>';
+  };
+
+  /** The position of black-line step st in the image pixels of a UI.fuelStrip SVG (its viewBox). */
+  UI.fuelStepXY = function (st) {
+    const D = window.HF_FUEL_STRIP;
+    const p = D.steps[Math.max(0, Math.min(FS.MAX_STEP, st))];
+    return [p[0] * D.w, p[1] * D.h];
+  };
+
+  /** The black-line step from min to max nearest to the screen point (cx, cy) on the UI.fuelStrip SVG svg. */
+  UI.fuelStepAt = function (svg, cx, cy, min, max) {
+    const pt = svg.createSVGPoint();
+    pt.x = cx; pt.y = cy;
+    const q = pt.matrixTransform(svg.getScreenCTM().inverse());
+    let best = max, bd = Infinity;
+    for (let st = min; st <= max; st++) {
+      const [x, y] = UI.fuelStepXY(st);
+      const d = (x - q.x) * (x - q.x) + (y - q.y) * (y - q.y);
+      if (d < bd) { bd = d; best = st; }
+    }
+    return best;
   };
 
   /** Drawn Fuel Strip (fallback when data/fuelstrip.js is missing). */

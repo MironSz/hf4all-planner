@@ -627,7 +627,7 @@
       UI.modal({
         title: 'Load fuel' + (ck ? ' · ' + S.STACK_NAME[ck] : ''),
         body: '<div class="form-row"><label>From</label><select class="lf-src">' + srcs.map((x, i) => '<option value="' + i + '">' + esc(label(x)) + '</option>').join('') + '</select></div>' +
-          '<div class="form-row"><label>Tanks</label><input type="number" class="lf-n" min="1" value="1"></div><p class="hint">Each tank moves the Wet Mass chit one step right along the red line; room left on the strip: ' + room + ' tanks. ' +
+          '<div class="form-row"><label>Tanks</label><input type="number" class="lf-n" min="1" value="1"></div><p class="hint">' +
           (ck ? 'A Bernal is a dirt rocket: every FT you load becomes dirt Fuel. A Bernal keeps its Fuel across Turns while it is your flying Bernal; moving another Bernal forfeits it (house rule, 2B2d).' : 'Gold (isotope) FTs give isotope Fuel, the only grade a GW/TW thruster burns; Fuel of two grades mixes down to the lower one.') + '</p>' +
           '<div class="lf-preview"></div>',
         buttons: [{ label: 'Cancel' }, { label: 'Load', kind: 'primary', onClick: (c, w) => {
@@ -638,10 +638,21 @@
           const upd = () => {
             const n = +sel(root, '.lf-n').value || 0;
             const x = srcs[+sel(root, '.lf-src').value];
-            const f = Object.assign({}, r.fuel || FS.create(Math.max(1, S.cargoMass(p, tk))));
+            const f0 = r.fuel || FS.create(Math.max(1, S.cargoMass(p, tk)));
+            const f = Object.assign({}, f0);
+            const own = x.k === tk;
             try {
-              FS.addFuel(f, n, ck ? 'dirt' : x.g);
-              sel(root, '.lf-preview').innerHTML = (ck ? '' : D.mixNote(r.fuel, x.g)) + UI.fuelStrip(f, { color: S.color(p) }) + '<p>' + UI.fuelSummary(f) + '</p>';
+              if (n > x.n) throw new Error('Only ' + x.n + (own ? ' FTs are carried as Cargo.' : x.k === 'leo' ? ' Aquas are there.' : ' FTs are there.'));
+              if (own) { // the craft's own Cargo FTs (G2a): they leave the Cargo - the Dry chit drops, the Wet chit stays
+                const had = FS.fuelSteps(f) > 0;
+                FS.setDry(f, Math.max(1, f.dry - n), 'fixed');
+                f.grade = ck ? 'dirt' : had ? FS.lowerGrade(f.grade, x.g) : x.g;
+              } else FS.addFuel(f, n, ck ? 'dirt' : x.g); // G1b: Fuel is not Cargo - only the Wet chit moves
+              sel(root, '.lf-preview').innerHTML = (ck ? '' : D.mixNote(r.fuel, x.g)) + UI.fuelStrip(f, { color: S.color(p) }) +
+                '<p>Dry <b>' + f0.dry + ' → ' + f.dry + '</b> · Wet <b>' + FS.label(f0.wet) + ' → ' + FS.label(f.wet) + '</b> · ' +
+                (own ? 'Cargo FTs become Fuel: the Dry Mass drops, the Wet Mass stays (G2a).'
+                  : 'Fuel is not Cargo: each tank moves only the Wet Mass chit one Mass right along the red line (G1b); room left on the strip: ' + room + ' tanks.') + '</p>' +
+                '<p>' + UI.fuelSummary(f) + '</p>';
             } catch (e) { sel(root, '.lf-preview').innerHTML = '<p class="bad">' + esc(e.message) + '</p>'; }
           };
           sel(root, '.lf-n').addEventListener('input', upd);
@@ -672,15 +683,17 @@
       UI.askNumber('Fuel → FT', '<p>Turn fuel into ' + (gold ? 'gold (isotope) ' : '') + 'FT beads carried as cargo (not possible with dirt fuel).</p>', 1, max, max, 'Convert', n => act(g2 => A.fuelToFt(g2, n, ck)));
     },
 
-    jettisonFuel(craft) {
+    /** G1f: dump Fuel steps to space; n = the steps first proposed (the Wet Mass chit dragged on the strip), default 1. */
+    jettisonFuel(craft, n) {
       const ck = craft && craft !== 'rocket' ? craft : null;
       const r = me().stacks[ck || 'rocket'];
       if (!r) return UI.toast('You have no ' + S.STACK_NAME[ck || 'rocket'] + '.', 'bad');
       const steps = FS.fuelSteps(r.fuel);
       if (!steps) return UI.toast('No fuel to jettison.', 'bad');
+      const n0 = Math.max(1, Math.min(steps, Math.round(+n || 1)));
       UI.modal({
-        title: 'Jettison fuel', body: '<p>Dump fuel steps to space, e.g. to reach a lighter weight class before moving.</p>' +
-          '<div class="num-row"><input type="range" min="1" max="' + steps + '" value="1" class="num-range"><input type="number" min="1" max="' + steps + '" value="1" class="num-input"></div><div class="jf-prev"></div>',
+        title: 'Jettison fuel' + (ck ? ' · ' + S.STACK_NAME[ck] : ''), body: '<p>Dump fuel steps to space, e.g. to reach a lighter weight class before moving.</p>' +
+          '<div class="num-row"><input type="range" min="1" max="' + steps + '" value="' + n0 + '" class="num-range"><input type="number" min="1" max="' + steps + '" value="' + n0 + '" class="num-input"></div><div class="jf-prev"></div>',
         buttons: [{ label: 'Cancel' }, { label: 'Jettison', kind: 'danger', onClick: (c, w) => { const n = +sel(w, '.num-input').value; c(); act(g2 => A.jettisonFuel(g2, n, ck)); } }],
         onMount(root) {
           const rng = sel(root, '.num-range'), num = sel(root, '.num-input');
@@ -785,7 +798,10 @@
       // One row of patent decks, one of the three support decks, one of the Module 1 decks when in play.
       // A deck the player may not auction for (1A4: they already own its card) shows why instead of a button.
       // Solitaire: no auctions - the top card and its bonus supports for 1 Aqua per card (Marketeer: 3+ cards one less).
+      // When the Operation is not possible now the dialog only shows the decks: every button is disabled.
       const solo = g.players.length === 1, me = g.players[g.current];
+      const av = UI.panels.opAvailability().auction;
+      const peek = !av.ok;
       const row = decks => '<div class="card-grid deck-row">' + decks.filter(d => (g.decks[d] || []).length).map(d => {
         const grants = !!((HF.politics.view() || {}).grants); // Module 0, Research Grants (O5e)
         let why = O.bidBlock(g, g.current, d);
@@ -799,15 +815,15 @@
         const label = g.war ? 'War grant · free' : grants ? 'Research grant · 1 Aqua' : sub ? 'Subsidized research · free' : offer ? 'Research · ' + offer.cost + ' Aqua' + (offer.cost === 1 ? '' : 's') : 'Auction this';
         return '<div class="deck-col pick" data-deck="' + d + '">' + UI.cardFull(HF.cards.front(g.decks[d][0]), { footer: '<div class="card-actions">' +
           (why ? '<span class="muted small">' + esc(why) + '</span>' : takes) +
-          '<button class="btn xs primary" data-deck="' + d + '"' + (why ? ' disabled' : '') + '>' + label + '</button></div>' }) + '</div>';
+          '<button class="btn xs primary" data-deck="' + d + '"' + (why || peek ? ' disabled' : '') + '>' + label + '</button></div>' }) + '</div>';
       }).join('') + '</div>';
       const moduleDecks = HF.cards.decksIn(g).filter(d => HF.cards.isModuleDeck(d));
-      const insight = g.war || (HF.politics.view() || {}).grants ? 0 : ((HF.contracts.view() || {}).insight || 0);
+      const insight = peek || g.war || (HF.politics.view() || {}).grants ? 0 : ((HF.contracts.view() || {}).insight || 0);
       const insightHtml = insight ? '<div class="insight-box"><b>Insight</b> (a fulfilled contract): before the auction you may move the top card of ' + (insight === 1 ? 'one patent deck' : 'up to ' + insight + ' patent decks') + ' to the bottom.' +
         Array.from({ length: insight }, (_, k) => ' <select class="insight-deck"><option value="">no deck</option>' + HF.cards.decksIn(g).map(d => '<option value="' + d + '">' + esc(HF.cards.DECK_INFO[d].name) + '</option>').join('') + '</select>').join('') + '</div>' : '';
       UI.modal({
-        title: g.war ? 'War grant: choose a deck' : (HF.politics.view() || {}).grants ? 'Research grant: choose a deck' : solo ? 'Research: choose a deck' : 'Research auction: choose a deck', wide: true,
-        body: (g.war ? '<p class="hint"><b>War of Independence</b>: no auction. Take the top card of a deck for free - no bonus supports.</p>' : '') + ((HF.politics.view() || {}).grants && !g.war ? '<p class="hint"><b>Research Grants</b> are in force: no auction. Pay 1 Aqua and take the top card of a deck - no bonus supports, no academia hand limit.</p>' : '') + (solo && (HF.politics.view() || {}).subsidized ? '<p class="hint"><b>Subsidized Research</b> (solitaire Equality Law): the top card and one bonus support are free; tick a second bonus support for 2 Aquas.</p>' : '') + (solo && !(HF.politics.view() || {}).grants && !(HF.politics.view() || {}).subsidized ? '<p class="hint">Solitaire: no auctions. Take the top card of a deck together with its bonus supports, for 1 Aqua per card taken' +
+        title: peek ? 'Research: the decks on offer' : g.war ? 'War grant: choose a deck' : (HF.politics.view() || {}).grants ? 'Research grant: choose a deck' : solo ? 'Research: choose a deck' : 'Research auction: choose a deck', wide: true,
+        body: (peek ? '<p class="warn">You cannot research now: ' + esc((av.why || 'not available').replace(/[.\s]*$/, '')) + '. You can only look at the decks.</p>' : '') + (g.war ? '<p class="hint"><b>War of Independence</b>: no auction. Take the top card of a deck for free - no bonus supports.</p>' : '') + ((HF.politics.view() || {}).grants && !g.war ? '<p class="hint"><b>Research Grants</b> are in force: no auction. Pay 1 Aqua and take the top card of a deck - no bonus supports, no academia hand limit.</p>' : '') + (solo && (HF.politics.view() || {}).subsidized ? '<p class="hint"><b>Subsidized Research</b> (solitaire Equality Law): the top card and one bonus support are free; tick a second bonus support for 2 Aquas.</p>' : '') + (solo && !(HF.politics.view() || {}).grants && !(HF.politics.view() || {}).subsidized ? '<p class="hint">Solitaire: no auctions. Take the top card of a deck together with its bonus supports, for 1 Aqua per card taken' +
             (HF.state.privilegeActive(g, me, 'marketeer') ? ' (Marketeer: 3 or more cards cost 1 Aqua less)' : '') + '.</p>' : '') +
           insightHtml + row(['thruster', 'robonaut', 'refinery']) + row(['generator', 'reactor', 'radiator']) + (moduleDecks.length ? row(moduleDecks) : ''),
         onMount(root, close) {
@@ -1753,6 +1769,32 @@
             if (b.dataset.unload) { close(); act(g2 => HF.actions.unloadCube(g2, b.dataset.unload)); }
           });
         }
+      });
+    },
+
+    /**
+     * What a human seat lost against its will (the server's losses: {seq, player, key, node, card, why, inst}), one row per player with the
+     * picture of every lost card (a cube for a lost Factory cube). Only OK closes it.
+     */
+    losses(list, after) {
+      const g = G();
+      const groups = [];
+      for (const l of list) {
+        let gr = groups.find(x => x.player === l.player);
+        if (!gr) groups.push(gr = { player: l.player, items: [] });
+        gr.items.push(l);
+      }
+      const item = (p, l) => '<div class="loss-item">' + (l.inst ? UI.cardThumb(l.inst, {}) : '<span class="loss-cube">' + UI.smallCube(S.color(p), 34) + '</span>') +
+        '<div class="loss-txt"><b>' + esc(l.card) + '</b><span class="muted small">' + esc(HF.cap(l.why || 'lost')) + ' · ' + esc(S.STACK_NAME[l.key] || 'Factory') +
+        (l.node ? ' at ' + esc(HF.map.name(l.node)) : '') + '</span></div></div>';
+      const n = list.length;
+      UI.modal({
+        title: '💥 ' + (groups.length === 1 ? esc(g.players[groups[0].player].name) + ' lost ' : 'Lost: ') + n + ' card' + (n === 1 ? '' : 's'), cls: 'losses-modal', dismissable: false,
+        body: groups.map(gr => {
+          const p = g.players[gr.player];
+          return (groups.length > 1 ? '<h3 class="loss-who">' + UI.pname(p) + '</h3>' : '') + '<div class="loss-list">' + gr.items.map(l => item(p, l)).join('') + '</div>';
+        }).join(''),
+        buttons: [{ label: 'OK', kind: 'primary' }], onClose: after
       });
     },
 

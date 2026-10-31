@@ -104,7 +104,7 @@
           // The original Fuel Strip, large: drop FTs / Aquas on it to load them as fuel. The Rocket's
           // numbers, engines and buttons fill the empty corner under the strip's curve.
           '<div class="ds-gauge ds-strip" data-tip="' + (act ? 'Fuel Strip: drop FTs or Aquas here to load them as fuel' : 'Fuel Strip') + '">' +
-          UI.fuelStrip(fuel, { color: S.color(p), pending: rocketMoving ? m.spent : 0 }) +
+          UI.fuelStrip(fuel, { color: S.color(p), pending: rocketMoving ? m.spent : 0, jet: act }) +
           '<div class="ds-over">' +
           '<div class="ds-row"><b class="wc wc-' + wc.name.toLowerCase() + '">' + wc.name + ' ' + (wc.mod > 0 ? '+' : '') + wc.mod + '</b>' +
           '<span class="ds-k">Dry</span><b>' + fuel.dry + '</b><span class="ds-k">Wet</span><b>' + FS.label(fuel.wet) + '</b>' +
@@ -119,6 +119,7 @@
           '<div class="ds-btns">' +
           (moving ? '' : (!G.turn.moved ? '<button class="btn primary xs" data-d="move" data-tip="Choose an engine and move (M)">Move ▸</button>' : '<span class="state done">✓ moved</span>') +
             '<button class="btn xs" data-d="load" data-tip="Load FTs / Aquas as fuel">Load fuel</button>' +
+            (FS.fuelSteps(fuel) ? '<button class="btn xs" data-d="jettison" data-tip="Jettison Fuel to space (free action, G1f), e.g. to reach a lighter weight class - or drag the Wet Mass chit left">Jettison</button>' : '') +
             '<button class="btn xs" data-d="engines" data-tip="Engine builder: a thrust triangle with the supports you choose">🔧</button>') +
           '<button class="btn xs" data-d="mat" data-tip="Your playmat as on the table (P)">Playmat ▸</button></div></div></div></section>';
       } else {
@@ -172,7 +173,7 @@
         h += '<section class="dock-bernal dnd-zone" data-key="' + k + '"' + (act ? ' data-fuel="1"' : '') + '><div class="dk-h">' + UI.bernal(k, S.color(p), 20) + ' ' + S.STACK_NAME[k] +
           ' <span class="muted">at <a data-d="goto" data-fk="' + p.idx + ':' + k + '" data-node="' + b.node + '">' + esc(MAP.name(b.node)) + '</a> · mass ' + S.cargoMass(p, k) + ' · ❄' + sv.therms + '</span>' +
           (b.glitch ? ' <span class="glitch">GLITCH</span>' : '') + '</div>' +
-          '<div class="ds-gauge" data-tip="' + (act ? 'Bernal Fuel Strip (dirt Fuel only): drop FTs or Aquas here to load them' : 'Fuel Strip') + '">' + UI.fuelStrip(fuel, { color: S.color(p), pending: thisMoving ? G.move.spent : 0 }) + '</div>' +
+          '<div class="ds-gauge" data-tip="' + (act ? 'Bernal Fuel Strip (dirt Fuel only): drop FTs or Aquas here to load them' : 'Fuel Strip') + '">' + UI.fuelStrip(fuel, { color: S.color(p), pending: thisMoving ? G.move.spent : 0, jet: act }) + '</div>' +
           '<div class="ds-row"><b class="wc wc-' + wc.name.toLowerCase() + '">' + wc.name + ' ' + (wc.mod > 0 ? '+' : '') + wc.mod + '</b><span class="ds-fuel"><b>' + FS.fuelSteps(fuel) + '</b> steps ' + (FS.fuelSteps(fuel) ? 'dirt' : '') + '</span></div>' +
           '<div class="thumbs">' + b.cards.map((c, i) => { const st = HF.cards.statusAt(p.idx, k, i); return UI.cardThumb(c, { drag: act, status: st, statusOk: st === 'Operational', attrs: 'data-d="card" data-p="' + p.idx + '" data-key="' + k + '" data-i="' + i + '"' }); }).join('') +
           UI.ftChip(p.idx, k, b.fts, act) + '</div>' +
@@ -184,6 +185,7 @@
                 '<button class="btn primary xs" data-d="move-bernal" data-key="' + k + '" data-tip="Move this Bernal Stack (only one Bernal Stack per Turn)">Move Bernal ▸</button>'
                 : '<span class="muted small">no engine can fire</span>')) +
           (moving ? '' : '<button class="btn xs" data-d="load-bernal" data-key="' + k + '" data-tip="Load FTs / Aquas as dirt fuel; it stays while this is your flying Bernal (moving another Bernal forfeits it, house rule)">Load fuel</button>' +
+            (FS.fuelSteps(fuel) ? '<button class="btn xs" data-d="jettison-bernal" data-key="' + k + '" data-tip="Jettison Fuel to space (free action, G1f) - or drag the Wet Mass chit left">Jettison</button>' : '') +
             '<button class="btn xs" data-d="engines-bernal" data-key="' + k + '" data-tip="Engine builder for this Bernal">🔧</button>') + '</div></section>';
       }
       // Other own stacks on the same Space (where cargo can move to/from)
@@ -278,6 +280,8 @@
       if (d === 'move-cube') UI.dialogs.moveFreighter(b.dataset.key);
       if (d === 'swap-big-cube') UI.dialogs.swapBigCube();
       if (d === 'load') UI.dialogs.loadFuel();
+      if (d === 'jettison') UI.dialogs.jettisonFuel();
+      if (d === 'jettison-bernal') UI.dialogs.jettisonFuel(b.dataset.key);
       if (d === 'engines') UI.dialogs.engineBuilder(false);
       if (d === 'mat') UI.playmat.open();
       if (d === 'hand') { App.ui.tab = 'hand'; App.render(); }
@@ -292,6 +296,44 @@
     src: null,
 
     bind(root) {
+      // Jettison Fuel (G1f) by hand: drag the Wet Mass chit left along the black line; the jettison dialog opens with the steps chosen.
+      root.addEventListener('pointerdown', e => {
+        const chit = e.target.closest('.fs-chit.jet');
+        if (!chit || e.button !== 0) return;
+        const svg = chit.closest('svg.fs-orig'), zone = chit.closest('[data-key]');
+        const G = HF.app.G;
+        const st = zone && G.players[G.current].stacks[zone.dataset.key];
+        if (!svg || !st || !st.fuel || G.move || G.pending || G.gameOver) return;
+        e.preventDefault();
+        UI.tip(null);
+        const min = FS.massToStep(st.fuel.dry), wet = st.fuel.wet;
+        const [x0, y0] = UI.fuelStepXY(wet);
+        const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        label.setAttribute('class', 'fs-jet-txt');
+        svg.appendChild(label);
+        chit.classList.add('dragging');
+        let to = wet;
+        const move = ev => {
+          to = UI.fuelStepAt(svg, ev.clientX, ev.clientY, min, wet);
+          const [x, y] = UI.fuelStepXY(to);
+          chit.setAttribute('transform', 'translate(' + (x - x0).toFixed(1) + ' ' + (y - y0).toFixed(1) + ')');
+          label.setAttribute('x', x.toFixed(1));
+          label.setAttribute('y', (y - 34).toFixed(1));
+          label.textContent = to < wet ? '−' + (wet - to) : '';
+        };
+        const up = () => {
+          window.removeEventListener('pointermove', move);
+          window.removeEventListener('pointerup', up);
+          window.removeEventListener('pointercancel', up);
+          chit.classList.remove('dragging');
+          chit.removeAttribute('transform');
+          label.remove();
+          if (to < wet) UI.dialogs.jettisonFuel(zone.dataset.key, wet - to);
+        };
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', up);
+        window.addEventListener('pointercancel', up);
+      });
       root.addEventListener('dragstart', e => {
         const c = e.target.closest('.dnd-card, .dnd-ft, .dnd-hand');
         if (!c) return;
@@ -407,7 +449,8 @@
             n => App.act(g => (src.key === to ? A.ftToFuel(g, n, src.grade, bern ? to : null) : A.loadFuel(g, src.key, n, src.grade, bern ? to : null))));
         }
         if (to === src.key) return;
-        return UI.askNumber('Move FTs', '<p>Move ' + what + ' from ' + S.STACK_NAME[src.key] + ' to ' + S.STACK_NAME[to] + ' as cargo.</p>', 1, max, max, 'Move',
+        return UI.askNumber('Move FTs', '<p>Move ' + what + ' from ' + S.STACK_NAME[src.key] + ' to ' + S.STACK_NAME[to] + ' as cargo.</p>' +
+          (S.isFueled(to) && p.stacks[to] ? '<p class="muted small">Cargo has Mass: each FT moves both the Dry and the Wet Mass chit one Mass right (G1a). To load them as Fuel instead, drop them on the Fuel Strip.</p>' : ''), 1, max, max, 'Move',
           n => App.act(g => (gold ? A.transfer(g, src.key, to, [], 0, n) : A.transfer(g, src.key, to, [], n))));
       }
       if (to === src.key) return;

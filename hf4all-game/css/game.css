@@ -220,6 +220,7 @@ i.aqua { display: inline-block; width: 11px; height: 11px; border-radius: 50%; b
 .op-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; background: var(--panel2); border: 1px solid var(--line2); border-radius: 9px; color: var(--text); cursor: pointer; font-size: 12px; font-weight: 600; text-align: center; }
 .op-btn:hover { border-color: var(--accent); }
 .op-btn.off { opacity: .38; }
+.op-btn.peek { opacity: .66; }
 .op-ic { font-size: 20px; }
 .free-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .end-turn { width: 100%; justify-content: center; margin-top: 14px; padding: 12px; font-size: 15px; background: linear-gradient(#2a7a4b, #1d5c38); border-color: #3fa86a; }
@@ -450,6 +451,12 @@ table.score tr.winner { background: rgba(255, 181, 71, .12); }
 .ho-name { font-size: 24px; font-weight: 800; }
 .ho-fac { color: var(--muted); }
 .event-box { display: flex; gap: 18px; align-items: center; }
+.loss-who { margin: 10px 0 6px; font-size: 14px; }
+.loss-list { display: flex; flex-wrap: wrap; gap: 10px 16px; }
+.loss-item { display: flex; align-items: center; gap: 10px; min-width: 210px; }
+.loss-item .thumb { cursor: default; }
+.loss-txt { display: flex; flex-direction: column; gap: 2px; }
+.loss-cube { display: inline-flex; width: 60px; justify-content: center; }
 
 /* dice */
 .rolls { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
@@ -855,6 +862,10 @@ body.flip::after { content: "Other side of every card (Alt)"; position: fixed; t
 .fs-chit.ghost .fs-halo { stroke: #fff; stroke-dasharray: 10 8; }
 .fs-chit-txt { font: 800 17px var(--font); text-anchor: middle; fill: #111; }
 .fs-chit.wet .fs-chit-txt, .fs-chit.ghost .fs-chit-txt { fill: #fff; }
+.fs-chit.jet { cursor: grab; touch-action: none; }
+.fs-chit.jet.dragging { cursor: grabbing; }
+.fs-chit.jet.dragging .fs-halo { stroke: var(--bad, #ff6b6b); stroke-dasharray: 10 8; }
+.fs-jet-txt { font: 800 34px var(--font); text-anchor: middle; fill: var(--bad, #ff6b6b); paint-order: stroke; stroke: #000; stroke-width: 6px; pointer-events: none; }
 
 /* Glitch event tie: one button per tied stack (K2b) */
 .btn-col { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }

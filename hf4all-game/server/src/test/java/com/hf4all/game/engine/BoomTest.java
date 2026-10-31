@@ -39,7 +39,11 @@ class BoomTest {
     void anInvoluntaryLossIsReportedWithItsStackPlaceAndCause() {
         GameState g = game();
         Actions.decommission(g, g.current, "rocket", 1, Actions.Decom.of(true, false, "solar flare"));
-        assertEquals(List.of(new GameState.Boom(g.current, "rocket", GameData.get().map.leo, "Flywheel Compulsator", "solar flare")), g.booms);
+        assertEquals(1, g.booms.size());
+        GameState.Boom b = g.booms.get(0);
+        assertEquals(new GameState.Boom(g.current, "rocket", GameData.get().map.leo, "Flywheel Compulsator", "solar flare"), new GameState.Boom(b.player(), b.key(), b.node(), b.card(), b.why()));
+        assertEquals("CG111", b.inst().id, "the card as it was, for its picture in the list of losses");
+        assertEquals("w", b.inst().side);
         assertFalse(Json.write(g).contains("booms"), "never part of the state JSON");
     }
 

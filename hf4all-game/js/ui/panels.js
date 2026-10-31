@@ -166,7 +166,8 @@
         const av = P.opAvailability(G);
         h += '<div class="op-grid">' + HF_RULES.operations.filter(o => (!(o.card || o.module) && (o.id !== 'income' || ((HF.app.V && HF.app.V.ops) || {}).income)) || ((HF.app.V && HF.app.V.ops) || {})[o.id]).map(o => {
           const a = av[o.id];
-          return '<button class="op-btn' + (a.ok ? '' : ' off') + '" data-act="op" data-op="' + o.id + '" data-tip="' + esc('<b>' + o.name + '</b><br>' + o.text + (a.ok ? '' : '<br><i>' + a.why + '</i>')) + '">' +
+          // Research stays clickable when not possible: it opens the decks to look at, nothing can be bought.
+          return '<button class="op-btn' + (a.ok ? '' : o.id === 'auction' ? ' peek' : ' off') + '" data-act="op" data-op="' + o.id + '" data-tip="' + esc('<b>' + o.name + '</b><br>' + o.text + (a.ok ? '' : '<br><i>' + a.why + '</i>')) + '">' +
             '<span class="op-ic">' + P.opIcon(o.id) + '</span><span>' + o.name + '</span></button>';
         }).join('') + '</div>';
       }

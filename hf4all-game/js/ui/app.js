@@ -91,6 +91,11 @@
       App.bots = res.bots || null;       // seat -> bot kind, in a game against the server's bot
       App.botBusy = !!res.botBusy;
       App.botError = res.botError || null;
+      // The human seats' losses, numbered by the server: those of a game just opened are old news; a lower count means the server restarted.
+      App.losses = res.losses || [];
+      App.lossSeq = res.lossSeq || 0;
+      if (App.lossGame !== res.id) { App.lossGame = res.id; App.seenLoss = App.lossSeq; }
+      else if (App.lossSeq < App.seenLoss) App.seenLoss = 0;
       App.setHash(res.id);
     },
 
@@ -427,6 +432,10 @@
       }
       // Cards lost against their owner's will blow up on the map.
       if (events && events.booms && events.booms.length) steps.push(next => UI.fx.booms(events.booms, next));
+      // ...and the human seats get the list of what they lost, also in the bot's steps (numbered by the server).
+      const losses = (App.losses || []).filter(l => l.seq > App.seenLoss);
+      App.seenLoss = Math.max(App.seenLoss, App.lossSeq || 0);
+      if (losses.length) steps.push(next => UI.dialogs.losses(losses, next));
       if (G.gameOver) steps.push(() => UI.dialogs.gameOver());
       else if (App.botTurn()) steps.push(next => { App.watchBot(); next(); }); // the bot's seat is up: follow it until a human seat is
       else {

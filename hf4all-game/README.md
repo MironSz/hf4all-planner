@@ -144,6 +144,8 @@ Tests: `mvn test` in `server/`:
   Atmospheric Scoop's Adjacent Sites, Scavenging on ISRU and Factory refuels, Project
   Valkyrie's Felony, the Magnetocaloric
   Refrigerator cooling its own generator;
+- **water as Cargo and as Fuel** (`WaterMassTest`): Aquas as Cargo move both chits, as Fuel only the
+  Wet chit, Cargo FTs <-> Fuel only the Dry chit, a jettison only the Wet chit;
 - **isotope fuel and GW/TW thrusters** (`IsotopeTest`): gold FTs as cargo (transfer, load, jettison,
   Fuel <-> FT, mass), fuel mixing, the iso-standard, isotope factory refuel, the additive refuel
   count, the GW afterburn "+X" and its Oberth bonus, no movement-modifying supports, TW Synodic
@@ -367,7 +369,9 @@ Spacecraft can never stop on them and the drawn path follows the printed curves.
      flare, glitch, pad explosion, sail burn-up, ...) blow up on the map in a comic-book burst
      at their stack's Space - a shouted word by cause (KABOOM!, ZAP!, FRZZT!, BZZT!), debris,
      smoke, a shaking map and a caption naming the lost cards (`HF.ui.fx.demo('hazard')` in
-     the console shows one).
+     the console shows one). Then a human seat gets the **list of its losses** (each card's
+     picture, the cause, the stack and Space) with only an OK button - also for the losses of
+     the bot's steps (the server numbers them: `losses` / `lossSeq` in every response).
    - **Playmat** (`P`, the dock, the player chips or the **Mat** button of the side panel) -
      a view over the whole map column (the side panel stays) of a
      player's mat as on the table, with the original graphics: the rulebook's Fuel Strip with
@@ -379,7 +383,8 @@ Spacecraft can never stop on them and the drawn path follows the printed curves.
      transfer, free action), onto an empty slot to create it (a Freighter slot, with Module 1: the Freighter card only), onto the Fuel Strip to load
      fuel, or a stack card onto the Hand to decommission it; drag a Hand card onto LEO to
      boost it, onto *Sell* (Free Market) or *Discard*; click a Hand card for Boost / Sell /
-     Discard / both sides; click FT beads to jettison them. Hovering a card shows it large
+     Discard / both sides; click FT beads to jettison them; drag the Wet Mass chit left along
+     the black line to jettison Fuel (the dock's strip too). Hovering a card shows it large
      with its Operational status. Other players' mats are read-only (player chips at the
      top). It also opens during a movement, read-only (no free actions mid-move, H1c), with
      the movement's numbers and a ghost Wet chit for the fuel the move will burn. `Esc`
@@ -405,7 +410,8 @@ Spacecraft can never stop on them and the drawn path follows the printed curves.
      - *Turn* - player header (privilege, Aquas, hand, VP), clickable **Next steps** hints
        computed from the position (move with which thruster, empty tanks, jettison to a
        lighter class, site Operations possible here, glory, glitches, flare exposure), the turn checklist: Movement,
-       the nine Operations (each greyed out with the reason when impossible), contextual
+       the nine Operations (each greyed out with the reason when impossible; Research only
+       lightly, it still opens the decks to look at, nothing can be bought), contextual
        free actions (take glory, build colony, claim jump, Murder/Suicide, dirt refuel,
        Mooncable, glitch repair, heroism vote), End turn, recent log.
      - *Mat* - not a tab: the button opens the playmat (above), as do `2` and `P`.
