@@ -5,11 +5,15 @@ import com.hf4all.game.bot.BotParams;
 import com.hf4all.game.bot.Goal;
 import com.hf4all.game.bot.GoalId;
 import com.hf4all.game.bot.goals.leaf.AcquireCardLeaf;
+import com.hf4all.game.bot.goals.leaf.AnchorLeaf;
 import com.hf4all.game.bot.goals.leaf.AquasLeaf;
 import com.hf4all.game.bot.goals.leaf.BoostLeaf;
+import com.hf4all.game.bot.goals.leaf.ClaimLeaf;
+import com.hf4all.game.bot.goals.leaf.ColonyLeaf;
 import com.hf4all.game.bot.goals.leaf.CubesLeaf;
 import com.hf4all.game.bot.goals.leaf.DiscardCardLeaf;
 import com.hf4all.game.bot.goals.leaf.FlightLeaf;
+import com.hf4all.game.bot.goals.leaf.IndustrializeLeaf;
 import com.hf4all.game.bot.goals.leaf.RefuelLeaf;
 import com.hf4all.game.bot.goals.leaf.WriteOffLeaf;
 
@@ -83,6 +87,26 @@ final class Asks {
     /** Delegates: {@code n} of ours in the Assembly. */
     static Boost delegates(Goal from, BotParams params, int n, String label) {
         return ask(from, params, CubesLeaf.NAME, Map.of("n", String.valueOf(n)), label);
+    }
+
+    /** The anchoring of Bernal Stack {@code stack} at {@code at}. */
+    static Boost anchor(Goal from, BotParams params, String stack, String at, String label) {
+        return ask(from, params, AnchorLeaf.NAME, AnchorLeaf.args(stack, at), label);
+    }
+
+    /** A Claim on {@code site} by our stack {@code stack} standing there (its prospect). */
+    static Boost claim(Goal from, BotParams params, String stack, String site, String label) {
+        return ask(from, params, ClaimLeaf.NAME, ClaimLeaf.args(stack, site), label);
+    }
+
+    /** A Factory on {@code site}. */
+    static Boost industrialize(Goal from, BotParams params, String site, String label) {
+        return ask(from, params, IndustrializeLeaf.NAME, Map.of("site", site), label);
+    }
+
+    /** A Colony on our Factory at {@code site}. */
+    static Boost colony(Goal from, BotParams params, String site, String label) {
+        return ask(from, params, ColonyLeaf.NAME, Map.of("site", site), label);
     }
 
     /** The Aquas the booster needs in the Bank ({@code amount}), with no importance (the v2 adapter of {@code aquasShort}). */

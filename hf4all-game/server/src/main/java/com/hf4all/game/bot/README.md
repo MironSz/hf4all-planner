@@ -185,11 +185,23 @@ and the stuck write-off bonus):
 | `DiscardCardLeaf` | `discard[card, discard]` (+ `n`) | `turns(1) × min(n, cards of the kind in the Hand)` | the sale (two with the Free Trade Act), a discard only with `discard=yes` |
 | `CubesLeaf` | `cubes` (+ `n`) | `turns(1) × (n − delegates)` | a Fundraise that elects a delegate |
 | `WriteOffLeaf` | `write-off[stack \| crew, cards]` | 0 (the boosters score it) | the decommissions, the Crew's Suicide |
+| `AnchorLeaf` | `anchor[stack, at]` | 0 anchored or ready there, else `turns(1)` | `ops.anchor` (no push) |
+| `ClaimLeaf` | `claim[stack, site]` | 0 claimed or a prospect possible there, else `turns(1)` | the prospect (lowest ISRU option, Luna only as 1st Player), the Claim Jump where legal |
+| `IndustrializeLeaf` | `industrialize[site]` | 0 our Factory or possible there, else `turns(1)` | `ops.industrialize` (v2's pair without an engine clash), `ops.nanofacture` |
+| `ColonyLeaf` | `colony[site]` | 0 with the Colony or a founder there, else `turns(1)` | the Colony by the Crew (no glory chit aboard) or a Human Colonist, Homesteading |
+| `PromoteLeaf` | `promote[card=uid, at]` | 0 promoted or possible there, else `turns(1)` | `ops.promote` at our Colony / Lab |
+| `ElevatorLeaf` | `elevator[site]` | 0 built or possible, else `turns(1)` | `ops.epicHazard` with the first cube offered |
+| `EtProduceLeaf` | `et-produce[site, card \| deck]` | 0 produced or possible, else `turns(1)` | `ops.etProduce` with one extra card per Engineer (2C1d), `ops.deliver` without Module 1 |
+
+The Colonists (2C1, `goals.ColonistUse`): a Colocated Industrialist with its free action unused makes the anchoring, the
+industrialization and the nanofacture free actions, a Prospector the prospect and the promotion - the leaves send the free flag
+and propose them with the Operation used too. A free prospect always runs: `FreeActions.freeProspects` at the start of every
+Turn (real and simulated), outside the scoring, like the Glitch repairs.
 
 The v2 goals ask the leaves (`goals.Asks`, edge strength `dag.edges` / `dag.defaultStrength`) for every research, auction,
-boost, flight, refuel, sale, delegate and write-off; they still propose the Operations on the spot (anchoring, prospecting,
-industrializing, a Colony, the Rocket figure, a Future) and the transfers (the supports into the second Bernal, a ferried
-support handed over). `Goal.aquasShort` is gone: the money a goal waits for is a FIXED boost of no importance
+boost, flight, refuel, sale, delegate, write-off, anchoring, prospect, industrialization and Colony; they still propose the
+Rocket figure, the Future attempt, the glory chit and the transfers (the supports into the second Bernal, a ferried support
+handed over). `Goal.aquasShort` is gone: the money a goal waits for is a FIXED boost of no importance
 `aquas[amount]`.
 
 ## Stage 2 and later

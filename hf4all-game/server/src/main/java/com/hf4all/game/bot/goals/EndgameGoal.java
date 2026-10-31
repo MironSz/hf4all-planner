@@ -8,6 +8,7 @@ import com.hf4all.game.bot.Goal;
 import com.hf4all.game.bot.GoalContext;
 import com.hf4all.game.bot.GoalId;
 import com.hf4all.game.bot.MacroAction;
+import com.hf4all.game.bot.goals.leaf.ColonyLeaf;
 import com.hf4all.game.bot.goals.leaf.CubesLeaf;
 import com.hf4all.game.bot.goals.leaf.DiscardCardLeaf;
 import com.hf4all.game.bot.goals.leaf.FlightLeaf;
@@ -16,7 +17,6 @@ import com.hf4all.game.data.GameMap;
 import com.hf4all.game.engine.BernalStack;
 import com.hf4all.game.engine.Politics;
 import com.hf4all.game.engine.StateOps;
-import com.hf4all.game.model.CardInst;
 import com.hf4all.game.model.GameState;
 import com.hf4all.game.model.Player;
 import com.hf4all.game.model.Site;
@@ -140,10 +140,10 @@ public final class EndgameGoal implements Goal {
         return String.format(java.util.Locale.ROOT, "%d Factories without a Colony%s (distance %.2f)", bareFactories(g, me).size(), aquas, distance(g, me));
     }
 
-    @Override public java.util.Set<String> boostsTo() { return java.util.Set.of(CubesLeaf.NAME, FlightLeaf.NAME, DiscardCardLeaf.NAME); }
+    @Override public java.util.Set<String> boostsTo() { return java.util.Set.of(CubesLeaf.NAME, FlightLeaf.NAME, DiscardCardLeaf.NAME, ColonyLeaf.NAME); }
 
     /**
-     * The asks (each a v2 proposal): in the delegates' window a delegate for every free cube ({@code cubes[n]}), the Crew's flight
+     * The asks (each a v2 proposal): a Colony on each of our Factories without one (founded by the Crew there), in the delegates' window a delegate for every free cube ({@code cubes[n]}), the Crew's flight
      * to our nearest Factory without a Colony, and in the last {@code endgame.conversionYears} the sale of the spare cards, one a
      * Turn.
      */
@@ -151,6 +151,7 @@ public final class EndgameGoal implements Goal {
         List<Boost> out = new ArrayList<>();
         if (g.current != me || g.move != null || g.pending != null) return out;
         StateOps.CrewLoc loc = RocketKit.crew(g, me);
+        for (String id : bareFactories(g, me)) out.add(Asks.colony(this, params, id, "build a Colony at " + GameData.get().map.name(id)));
         if (delegateTime(g, me)) out.add(Asks.delegates(this, params, Politics.delegates(g, me) + freeForDelegates(g, me), "Fundraise with a delegate (endgame)"));
         if (loc != null && !bareFactories(g, me).contains(loc.node()) && !StateOps.hasMoved(g, "rocket")) {
             String best = null;
@@ -162,17 +163,12 @@ public final class EndgameGoal implements Goal {
         return out;
     }
 
-    /** What stays a proposal of this goal: a Colony where the Crew stands on our Factory, the Rocket figure on the last Turn. */
+    /** What stays a proposal of this goal: the Rocket figure on the last Turn. */
     @Override public List<MacroAction> propose(GameState g, int me, GoalContext ctx) {
         List<MacroAction> out = new ArrayList<>();
         if (g.current != me || g.move != null || g.pending != null) return out;
         Player p = g.players.get(me);
         StateOps.CrewLoc loc = RocketKit.crew(g, me);
-        // A Colony where the Crew stands on our Factory - never with a glory chit aboard (the parade first, WNIOSKI 6).
-        if (loc != null && bareFactories(g, me).contains(loc.node())) {
-            CardInst crew = RocketKit.crewCard(p);
-            if (crew != null && crew.glory == null) out.add(MacroAction.of("build a Colony at " + GameData.get().map.name(loc.node()), this, Cmd.of("actions.buildColony")));
-        }
         if (yearsLeft(g) <= 0 && p.stacks.rocket == null && loc != null && StateOps.bankNode(p).equals(loc.node())) {
             String bankKey = BernalStack.homeKey(p) != null ? BernalStack.homeKey(p) : "leo";
             if (bankKey.equals(loc.key())) out.add(MacroAction.of("the Rocket figure on the map (the Crew into a Rocket at the Bank)", this,

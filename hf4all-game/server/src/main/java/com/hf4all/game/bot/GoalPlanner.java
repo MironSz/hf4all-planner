@@ -145,6 +145,8 @@ public final class GoalPlanner {
             List<Decision> decisions = new ArrayList<>();
             int year = start.year;
             FreeActions.glitchRepairs(sim); // free and always taken, as in the real Turn
+            FreeActions.freeProspects(sim);
+            if (sim.state().pending != null) sim.resolvePending();
             for (int k = 0; k < MAX_ACTIONS_PER_TURN; k++) {
                 Decision d = decide(sim, me, goals, t == 0 ? lastGoal : null);
                 decisions.add(d);

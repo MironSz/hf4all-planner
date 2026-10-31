@@ -16,6 +16,7 @@ import com.hf4all.game.bot.RoutePlanner;
 import com.hf4all.game.bot.Routes;
 import com.hf4all.game.bot.Sim;
 import com.hf4all.game.bot.goals.leaf.AcquireCardLeaf;
+import com.hf4all.game.bot.goals.leaf.AnchorLeaf;
 import com.hf4all.game.bot.goals.leaf.AquasLeaf;
 import com.hf4all.game.bot.goals.leaf.BoostLeaf;
 import com.hf4all.game.bot.goals.leaf.DiscardCardLeaf;
@@ -268,7 +269,7 @@ public final class HomeBernalGoal implements Goal {
 
     /** The leaves this goal asks: research, sales, the bundle's boost, the flights and ferries, the FT hand-over, the write-off. */
     @Override public Set<String> boostsTo() {
-        return Set.of(AcquireCardLeaf.NAME, DiscardCardLeaf.NAME, BoostLeaf.NAME, FlightLeaf.NAME, RefuelLeaf.NAME, WriteOffLeaf.NAME);
+        return Set.of(AcquireCardLeaf.NAME, DiscardCardLeaf.NAME, BoostLeaf.NAME, FlightLeaf.NAME, RefuelLeaf.NAME, WriteOffLeaf.NAME, AnchorLeaf.NAME);
     }
 
     /**
@@ -279,7 +280,7 @@ public final class HomeBernalGoal implements Goal {
      *   <li>the bundle's money ({@code aquas[amount]}), its boost to a free figure with the flight's fuel money kept, or a sale;</li>
      *   <li>the flight to a free Home Orbit on the fastest and (when it differs) the safest route, the Crew boarding when its
      *       triangle helps; the fuel ferry; the write-off when nothing reaches a Home Orbit;</li>
-     *   <li>(the anchoring stays a proposal of this goal);</li>
+     *   <li>the anchoring in the Home Orbit;</li>
      * </ol>
      * and for a stack that is not Operational (-1) the write-off, the ferry of the support, its boost into the stack at LEO, or
      * its research.
@@ -342,6 +343,7 @@ public final class HomeBernalGoal implements Goal {
                 else if (hi >= 0 && bs != null) out.add(Asks.boost(this, params, List.of(p.hand.get(hi)), "leo", a.key(), 0, "boost a " + d + " and transfer it into the Bernal"));
                 else if (AcquireCardLeaf.researchable(g, me, d)) out.add(Asks.research(this, params, d, false, "research a " + d + " for the Bernal"));
             }
+            case 5 -> out.add(Asks.anchor(this, params, a.key(), BernalKit.bernalStack(p).node, "anchor the Home Bernal at " + BernalKit.bernalStack(p).node));
             default -> { }
         }
         return out;
@@ -353,13 +355,12 @@ public final class HomeBernalGoal implements Goal {
         return out;
     }
 
-    /** What stays a proposal of this goal: the anchoring in a Home Orbit (5) and the hand-over of a ferried support (-1). */
+    /** What stays a proposal of this goal: the hand-over of a ferried support (-1). */
     @Override public List<MacroAction> propose(GameState g, int me, GoalContext ctx) {
         List<MacroAction> out = new ArrayList<>();
         if (g.current != me || g.move != null || g.pending != null) return out;
         Player p = g.players.get(me);
         Assessment a = assess(g, me);
-        if (a.stage() == 5 && g.turn.op == null) out.add(MacroAction.of("anchor the Home Bernal at " + BernalKit.bernalStack(p).node, this, Cmd.of("ops.anchor", a.key(), Map.of(), false, false)));
         if (a.stage() == -1) {
             Stack r = p.stacks.rocket, b = p.stacks.get(a.key());
             int idx = r == null ? -1 : supportIn(g, p, r, a.missingDeck());

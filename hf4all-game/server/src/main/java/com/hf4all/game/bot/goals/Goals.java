@@ -5,11 +5,18 @@ import com.hf4all.game.bot.Goal;
 import com.hf4all.game.bot.GoalFactory;
 import com.hf4all.game.bot.GoalPlanner;
 import com.hf4all.game.bot.goals.leaf.AcquireCardLeaf;
+import com.hf4all.game.bot.goals.leaf.AnchorLeaf;
 import com.hf4all.game.bot.goals.leaf.AquasLeaf;
 import com.hf4all.game.bot.goals.leaf.BoostLeaf;
+import com.hf4all.game.bot.goals.leaf.ClaimLeaf;
+import com.hf4all.game.bot.goals.leaf.ColonyLeaf;
 import com.hf4all.game.bot.goals.leaf.CubesLeaf;
 import com.hf4all.game.bot.goals.leaf.DiscardCardLeaf;
+import com.hf4all.game.bot.goals.leaf.ElevatorLeaf;
+import com.hf4all.game.bot.goals.leaf.EtProduceLeaf;
 import com.hf4all.game.bot.goals.leaf.FlightLeaf;
+import com.hf4all.game.bot.goals.leaf.IndustrializeLeaf;
+import com.hf4all.game.bot.goals.leaf.PromoteLeaf;
 import com.hf4all.game.bot.goals.leaf.RefuelLeaf;
 import com.hf4all.game.bot.goals.leaf.WriteOffLeaf;
 
@@ -30,10 +37,12 @@ public final class Goals {
                 new DirtsideBernalGoal(params), new FuturesGoal(params), new AquasLeaf(params));
     }
 
-    /** The factories of the eight leaves (BOT-KONCEPCJA-3, section 3, layer 3). */
+    /** The factories of the leaves (BOT-KONCEPCJA-3, section 3, layer 3): the eight of fragment 2 and the seven Operations on the spot. */
     public static List<GoalFactory> leaves(BotParams params) {
         return List.of(AcquireCardLeaf.factory(params), AquasLeaf.factory(params), BoostLeaf.factory(params), FlightLeaf.factory(params),
-                RefuelLeaf.factory(params), DiscardCardLeaf.factory(params), CubesLeaf.factory(params), WriteOffLeaf.factory(params));
+                RefuelLeaf.factory(params), DiscardCardLeaf.factory(params), CubesLeaf.factory(params), WriteOffLeaf.factory(params),
+                AnchorLeaf.factory(params), ClaimLeaf.factory(params), IndustrializeLeaf.factory(params), ColonyLeaf.factory(params),
+                PromoteLeaf.factory(params), ElevatorLeaf.factory(params), EtProduceLeaf.factory(params));
     }
 
     /** Register the leaves' factories with the planner's registry (the bot does it; tests that plan with v2 goals too). */

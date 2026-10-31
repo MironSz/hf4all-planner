@@ -2,19 +2,18 @@ package com.hf4all.game.bot.goals;
 
 import com.hf4all.game.bot.Boost;
 import com.hf4all.game.bot.BotParams;
-import com.hf4all.game.bot.Cmd;
 import com.hf4all.game.bot.Currency;
-import com.hf4all.game.bot.Engines;
 import com.hf4all.game.bot.Goal;
 import com.hf4all.game.bot.GoalContext;
-import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.bot.RoutePlan;
 import com.hf4all.game.bot.Routes;
 import com.hf4all.game.bot.Sim;
 import com.hf4all.game.bot.goals.leaf.AcquireCardLeaf;
 import com.hf4all.game.bot.goals.leaf.BoostLeaf;
+import com.hf4all.game.bot.goals.leaf.ClaimLeaf;
 import com.hf4all.game.bot.goals.leaf.DiscardCardLeaf;
 import com.hf4all.game.bot.goals.leaf.FlightLeaf;
+import com.hf4all.game.bot.goals.leaf.IndustrializeLeaf;
 import com.hf4all.game.bot.goals.leaf.RefuelLeaf;
 import com.hf4all.game.bot.goals.leaf.WriteOffLeaf;
 import com.hf4all.game.data.CardDb;
@@ -719,10 +718,10 @@ public final class FactoryGoal implements Goal {
         return new RocketKit.Ship(null, loc.node(), e.engine(), e.dry(), 0, com.hf4all.game.engine.FuelTrack.massToStep(e.dry()), true);
     }
 
-    /* ---------------------------------------------------------------- the asks to the leaves and the proposals */
+    /* ---------------------------------------------------------------- the asks to the leaves */
 
     @Override public Set<String> boostsTo() {
-        return Set.of(RefuelLeaf.NAME, AcquireCardLeaf.NAME, BoostLeaf.NAME, DiscardCardLeaf.NAME, WriteOffLeaf.NAME, FlightLeaf.NAME);
+        return Set.of(RefuelLeaf.NAME, AcquireCardLeaf.NAME, BoostLeaf.NAME, DiscardCardLeaf.NAME, WriteOffLeaf.NAME, FlightLeaf.NAME, ClaimLeaf.NAME, IndustrializeLeaf.NAME);
     }
 
     /**
@@ -731,7 +730,8 @@ public final class FactoryGoal implements Goal {
      * kit's missing deck (a cycle of a useless top with fewer than 3 patents); (2) the kit's money ({@code aquas[amount]}) and
      * its boost to the Home Bernal or LEO - only with the Crew able to collect it and a dry-run industrialization that works -
      * or a sale for the money; (3) the write-off of the kit's cards with no Site for it, the flight to the Site (the kit
-     * assembled into the Crew's Rocket and the tanks loaded at the Bank first).
+     * assembled into the Crew's Rocket and the tanks loaded at the Bank first); (4) the Claim of the Site the Crew stands on; (5) the
+     * Factory there.
      */
     @Override public List<Boost> boosts(GameState g, int me, GoalContext c) {
         List<Boost> out = new ArrayList<>(Glitches.boost(g, me, this, () -> importance(g, me), params, "rocket"));
@@ -777,68 +777,15 @@ public final class FactoryGoal implements Goal {
                 FlightLeaf.Plan plan = FlightLeaf.Plan.of(a.site().out(), a.site().tanks(), x -> x.uid != null && uids.contains(x.uid));
                 out.add(Asks.flight(this, params, "rocket", a.site().node(), null, plan, "fly the factory kit to " + GameData.get().map.name(a.site().node())));
             }
+            case 4 -> {
+                if (cl != null && GameData.get().map.isSite(cl.node())) out.add(Asks.claim(this, params, cl.key(), cl.node(), "prospect " + GameData.get().map.name(cl.node()) + " for the Factory"));
+            }
+            case 5 -> {
+                if (cl != null) out.add(Asks.industrialize(this, params, cl.node(), "industrialize " + GameData.get().map.name(cl.node())));
+            }
             default -> { }
         }
         return out;
-    }
-
-    /** What stays a proposal of this goal: the prospect (4) and the industrialization (5) on the Site. */
-    @Override public List<MacroAction> propose(GameState g, int me, GoalContext ctx) {
-        List<MacroAction> out = new ArrayList<>();
-        if (g.current != me || g.move != null || g.pending != null) return out;
-        Assessment a = assess(g, me);
-        GameMap map = GameData.get().map;
-        if (a.stage() == 4) {
-            Cmd c = prospectCmd(g, me);
-            if (c != null) out.add(MacroAction.of("prospect " + map.name(RocketKit.crew(g, me).node()) + " for the Factory", this, c));
-        } else if (a.stage() == 5) {
-            Cmd c = industrializeCmd(g, me);
-            if (c != null) out.add(MacroAction.of("industrialize " + map.name(RocketKit.crew(g, me).node()), this, c));
-        }
-        return out;
-    }
-
-    /** The prospect of the Site the Crew's Rocket stands on with the best ISRU of the stack, or null. */
-    private Cmd prospectCmd(GameState g, int me) {
-        StateOps.CrewLoc loc = RocketKit.crew(g, me);
-        if (loc == null || g.turn.op != null || !GameData.get().map.isSite(loc.node()) || g.move != null) return null;
-        if (Operations.isLuna(loc.node()) && g.firstPlayer != me) return null;
-        List<Operations.ProspectOpt> opts = Operations.prospectOptions(g);
-        int best = -1;
-        for (int i = 0; i < opts.size(); i++) {
-            Operations.ProspectOpt o = opts.get(i);
-            if (!o.targets.contains(loc.node())) continue;
-            if (best < 0 || o.isru < opts.get(best).isru) best = i;
-        }
-        return best < 0 ? null : Cmd.of("ops.prospect", best, List.of(loc.node()), false);
-    }
-
-    /**
-     * The industrialization at the Crew's Site: the option there and a robonaut / refinery pair (card indices in the stack) whose
-     * support chains do not take the generator or reactor the Rocket's engine needs when the Crew's own engine cannot fly it home.
-     */
-    private Cmd industrializeCmd(GameState g, int me) {
-        StateOps.CrewLoc loc = RocketKit.crew(g, me);
-        if (loc == null || g.turn.op != null || g.move != null) return null;
-        List<Operations.IndustrializeOpt> opts = Operations.industrializeOptions(g);
-        boolean crewFlies = RocketKit.crewOnly(g, me, ctx) != null;
-        for (int i = 0; i < opts.size(); i++) {
-            Operations.IndustrializeOpt o = opts.get(i);
-            if (!o.node.equals(loc.node())) continue;
-            Set<Integer> engineChain = new HashSet<>();
-            if (!crewFlies) {
-                Engines.Handle e = RocketKit.bestEngine(g, me, o.key, ctx);
-                if (e != null) engineChain.addAll(Cards.chain(o.an, e.idx(), null));
-            }
-            for (int r : o.robos) for (int f : o.refs) {
-                Set<Integer> used = new HashSet<>(Cards.chain(o.an, r, null));
-                used.addAll(Cards.chain(o.an, f, null));
-                boolean clash = false;
-                for (int u : used) if (engineChain.contains(u) && !"radiator".equals(o.an.st.get(u).deck)) clash = true;
-                if (!clash) return Cmd.of("ops.industrialize", i, r, f);
-            }
-        }
-        return null;
     }
 
     /* ---------------------------------------------------------------- card values */

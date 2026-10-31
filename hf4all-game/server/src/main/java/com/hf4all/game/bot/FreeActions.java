@@ -1,15 +1,20 @@
 package com.hf4all.game.bot;
 
+import com.hf4all.game.data.GameData;
+import com.hf4all.game.engine.Colonists;
+import com.hf4all.game.engine.Operations;
 import com.hf4all.game.engine.StateOps;
 import com.hf4all.game.model.GameState;
 import com.hf4all.game.model.Player;
+import com.hf4all.game.model.Site;
 import com.hf4all.game.model.Stack;
 
 import java.util.List;
 
 /**
  * Free actions the bot always takes at the start of a Turn, before any plan, on the real game ({@link GoalBot}) and in the
- * simulation ({@link GoalPlanner}) alike: they cost nothing and never compete in the scoring.
+ * simulation ({@link GoalPlanner}) alike: they cost nothing and never compete in the scoring - the Glitch repairs and the
+ * Prospectors' free prospects.
  */
 public final class FreeActions {
 
@@ -31,6 +36,45 @@ public final class FreeActions {
             if (ops.exec(Cmd.of("actions.glitchRepair", key).labeled("repair the Glitch (free)"))) n++;
         }
         return n;
+    }
+
+    /**
+     * 2C1b, "a free prospect always" (the user's rule): for every stack of ours on an unclaimed Site with a Colocated Prospector whose
+     * free action is unused this Turn, the free prospect of that Site when the engine allows it ({@link #prospectOption}). Returns
+     * the prospects made; the commands carry the label for the log.
+     */
+    public static int freeProspects(GameOps ops) {
+        int n = 0;
+        for (String key : StateOps.STACKS) {
+            GameState g = ops.state();
+            if (g.current != ops.me() || g.move != null || g.pending != null) return n;
+            Player p = g.players.get(ops.me());
+            String node = p.stacks.get(key) == null ? null : StateOps.stackNode(p, key);
+            if (node == null || Colonists.freeUnused(g, p, node, "prospector") == null) continue;
+            Site s = g.sites.get(node);
+            if (s != null && (s.claim != null || s.busted)) continue;
+            Integer opt = prospectOption(g, ops.me(), node);
+            if (opt == null) continue;
+            Cmd c = Cmd.of("ops.prospect", opt, List.of(node), false, null, null, true).labeled("the Prospector's free prospect of " + GameData.get().map.name(node) + " (2C1b)");
+            if (ops.exec(c)) n++;
+        }
+        return n;
+    }
+
+    /**
+     * The prospect option with the lowest (best) ISRU reading that targets Site {@code site}, or null: none, or Luna while we are
+     * not the 1st Player (WNIOSKI 18).
+     */
+    public static Integer prospectOption(GameState g, int me, String site) {
+        if (site == null || !GameData.get().map.isSite(site) || (Operations.isLuna(site) && g.firstPlayer != me)) return null;
+        List<Operations.ProspectOpt> opts = Operations.prospectOptions(g);
+        Integer best = null;
+        for (int i = 0; i < opts.size(); i++) {
+            Operations.ProspectOpt o = opts.get(i);
+            if (!o.targets.contains(site)) continue;
+            if (best == null || o.isru < opts.get(best).isru) best = i;
+        }
+        return best;
     }
 
     /** Is {@code key} a glitched stack of ours with no Human of ours on its Space? */

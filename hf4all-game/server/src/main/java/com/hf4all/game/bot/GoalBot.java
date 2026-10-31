@@ -209,9 +209,10 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             }
             stuckCheck(g);
         }
-        if (memo.stage == 0) { // contract steps first: they free the timepiece; Glitch repairs (free, always)
+        if (memo.stage == 0) { // contract steps first: they free the timepiece; Glitch repairs and the Prospectors' prospects (free, always)
             fulfilContract();
             FreeActions.glitchRepairs(ops);
+            FreeActions.freeProspects(ops);
             memo.stage = 1;
             if (channel.state().pending != null) return true;
         }

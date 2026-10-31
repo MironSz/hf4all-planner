@@ -11,6 +11,7 @@ import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.bot.RoutePlan;
 import com.hf4all.game.bot.Routes;
 import com.hf4all.game.bot.goals.leaf.AcquireCardLeaf;
+import com.hf4all.game.bot.goals.leaf.AnchorLeaf;
 import com.hf4all.game.bot.goals.leaf.BoostLeaf;
 import com.hf4all.game.bot.goals.leaf.FlightLeaf;
 import com.hf4all.game.data.CardDb;
@@ -29,7 +30,6 @@ import com.hf4all.game.model.Stack;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 /**
  * A second Bernal anchored next to our Factories (WNIOSKI 9, 2A5a): the Factories Adjacent to its Space become its Dirtsides and
@@ -210,10 +210,10 @@ public final class DirtsideBernalGoal implements Goal {
 
     /* ---------------------------------------------------------------- the asks to the leaves and the proposals */
 
-    @Override public java.util.Set<String> boostsTo() { return java.util.Set.of(BoostLeaf.NAME, FlightLeaf.NAME, AcquireCardLeaf.NAME); }
+    @Override public java.util.Set<String> boostsTo() { return java.util.Set.of(BoostLeaf.NAME, FlightLeaf.NAME, AcquireCardLeaf.NAME, AnchorLeaf.NAME); }
 
     /**
-     * The asks (each a v2 proposal): for the second Bernal's stack without a usable engine a support boosted to the Home Bernal
+     * The asks (each a v2 proposal): its anchoring at an anchorage it stands on; for the second Bernal's stack without a usable engine a support boosted to the Home Bernal
      * and moved into it in the same macro-action (the boost alone moves no distance: it scored nothing, 7 P2 Y50-Y84); for a
      * stack that flies the flight toward the richest anchorage it reaches (the tanks loaded at the Bank first); without a Bernal
      * card the research of one.
@@ -227,6 +227,7 @@ public final class DirtsideBernalGoal implements Goal {
         CardDb db = GameData.get().cards;
         if (s != null) {
             String key = BernalKit.keyOf(p, s);
+            for (Anchorage a : anchorages(g, me)) if (a.node().equals(s.node)) out.add(Asks.anchor(this, params, key, s.node, "anchor the second Bernal at " + GameData.get().map.name(s.node)));
             Engines.Handle e = RocketKit.bestEngine(g, me, key, ctx);
             Stack hs = home == null ? null : p.stacks.get(home);
             if (e == null || e.net() < params.bernal.minNetThrust) {
@@ -252,19 +253,16 @@ public final class DirtsideBernalGoal implements Goal {
         return out;
     }
 
-    /** What stays a proposal of this goal: the anchoring, the supports from the Home Bernal into the stack, the construction. */
+    /** What stays a proposal of this goal: the supports from the Home Bernal into the stack, the construction. */
     @Override public List<MacroAction> propose(GameState g, int me, GoalContext ctx) {
         List<MacroAction> out = new ArrayList<>();
         if (g.current != me || g.move != null || g.pending != null) return out;
         Player p = g.players.get(me);
-        boolean opFree = g.turn.op == null;
         Stack s = BernalKit.bernalStack(p);
         String home = BernalStack.homeKey(p);
         CardDb db = GameData.get().cards;
         if (s != null) {
             String key = BernalKit.keyOf(p, s);
-            for (Anchorage a : anchorages(g, me)) if (a.node().equals(s.node) && opFree && BernalStack.anchorOpt(g, p, key, false).ok)
-                out.add(MacroAction.of("anchor the second Bernal at " + GameData.get().map.name(s.node), this, Cmd.of("ops.anchor", key, Map.of(), false, false)));
             Engines.Handle e = RocketKit.bestEngine(g, me, key, ctx);
             Stack hs = home == null ? null : p.stacks.get(home);
             if ((e == null || e.net() < params.bernal.minNetThrust) && hs != null && hs.node.equals(s.node)) {

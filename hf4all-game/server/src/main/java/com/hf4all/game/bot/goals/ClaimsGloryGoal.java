@@ -9,6 +9,7 @@ import com.hf4all.game.bot.GoalContext;
 import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.bot.RoutePlan;
 import com.hf4all.game.bot.Routes;
+import com.hf4all.game.bot.goals.leaf.ClaimLeaf;
 import com.hf4all.game.bot.goals.leaf.FlightLeaf;
 import com.hf4all.game.bot.goals.leaf.WriteOffLeaf;
 import com.hf4all.game.data.GameData;
@@ -97,11 +98,11 @@ public final class ClaimsGloryGoal implements Goal {
 
     @Override public double distance(GameState g, int me) { return raw(g, me) + Glitches.penalty(g, me, cur, params, "rocket"); }
 
-    @Override public java.util.Set<String> boostsTo() { return java.util.Set.of(WriteOffLeaf.NAME, FlightLeaf.NAME); }
+    @Override public java.util.Set<String> boostsTo() { return java.util.Set.of(WriteOffLeaf.NAME, FlightLeaf.NAME, ClaimLeaf.NAME); }
 
     /**
      * The dependency on the Glitch repair for the stacks this goal relies on ({@link Glitches#boost}), and the asks: the Crew's
-     * write-off when the goal is stuck away from the Bank (Suicide, E7c), the flight toward each of the cheapest targets on its
+     * write-off when the goal is stuck away from the Bank (Suicide, E7c), the Claim of the unclaimed Site it stands on, the flight toward each of the cheapest targets on its
      * priced route (the Crew boards the Rocket and the round trip's tanks are loaded at the Bank first).
      */
     @Override public List<Boost> boosts(GameState g, int me, GoalContext c) {
@@ -111,6 +112,9 @@ public final class ClaimsGloryGoal implements Goal {
         StateOps.CrewLoc loc = RocketKit.crew(g, me);
         if (loc == null) return out;
         if (ctx != null && ctx.stuck(ID) && !StateOps.atBank(p, loc.node())) out.add(Asks.writeOffCrew(this, params, "claims-glory stuck"));
+        Site here = g.sites.get(loc.node());
+        if (GameData.get().map.isSite(loc.node()) && (here == null || here.claim == null))
+            out.add(Asks.claim(this, params, loc.key(), loc.node(), "prospect " + GameData.get().map.name(loc.node()) + " for a Claim"));
         if (StateOps.hasMoved(g, "rocket")) return out;
         int n = 0;
         java.util.function.Predicate<CardInst> board = "rocket".equals(loc.key()) ? null : x -> false;
@@ -322,22 +326,11 @@ public final class ClaimsGloryGoal implements Goal {
         Player p = g.players.get(me);
         StateOps.CrewLoc loc = RocketKit.crew(g, me);
         if (loc == null) return out;
-        // At the Site: the free glory chit, the prospect.
+        // At the Site: the free glory chit.
         if (g.turn.gloryEligible != null && g.turn.gloryEligible.equals(loc.node()) && RocketKit.crewCard(p).glory == null
                 && Boolean.TRUE.equals(g.glory.get(GameData.get().map.zoneOf(loc.node())))) {
             out.add(MacroAction.of("take the glory chit at " + GameData.get().map.name(loc.node()), this, Cmd.of("actions.loadGlory")));
         }
-        Cmd prospect = prospectCmd(g, me, loc.node());
-        if (prospect != null) out.add(MacroAction.of("prospect " + GameData.get().map.name(loc.node()) + " for a Claim", this, prospect));
         return out;
-    }
-
-    /** The prospect of the Site the Crew stands on, when it is claimable and the Operation is free; null otherwise. */
-    private Cmd prospectCmd(GameState g, int me, String node) {
-        if (g.turn.op != null || !GameData.get().map.isSite(node)) return null;
-        if (Operations.isLuna(node) && g.firstPlayer != me) return null;
-        List<Operations.ProspectOpt> opts = Operations.prospectOptions(g);
-        for (int i = 0; i < opts.size(); i++) if (opts.get(i).targets.contains(node)) return Cmd.of("ops.prospect", i, List.of(node), false);
-        return null;
     }
 }
