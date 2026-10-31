@@ -77,7 +77,7 @@
       if (moving && !Dock.wasMoving) Dock.moveCollapsed = true;
       Dock.wasMoving = moving;
       const collapsed = Dock.isCollapsed(G);
-      const act = !moving && !G.pending;
+      const act = !moving && !G.pending && !HF.app.othersTurn(); // another player's Turn: their stacks are only shown
       const p = G.players[G.current];
       const frMove = !!G.move && (G.move.craft === 'freighter' || /^mf:/.test(G.move.craft || ''));    // the Freighter Stack or a Mobile Factory is the Spacecraft moving (Module 1, 1B4, 1B6)
       const rocketMoving = moving && !frMove;
@@ -119,6 +119,7 @@
           '<div class="ds-btns">' +
           (moving ? '' : (!G.turn.moved ? '<button class="btn primary xs" data-d="move" data-tip="Choose an engine and move (M)">Move ▸</button>' : '<span class="state done">✓ moved</span>') +
             '<button class="btn xs" data-d="load" data-tip="Load FTs / Aquas as fuel">Load fuel</button>' +
+            (fuel.grade !== 'dirt' && fuel.dry < FS.MAX_MASS && fuel.wet >= FS.massToStep(fuel.dry + 1) ? '<button class="btn xs" data-d="unload" data-tip="Unload fuel: pump Fuel back into FT beads carried as Cargo (G2b) - nothing is jettisoned">Unload</button>' : '') +
             (FS.fuelSteps(fuel) ? '<button class="btn xs" data-d="jettison" data-tip="Jettison Fuel to space (free action, G1f), e.g. to reach a lighter weight class - or drag the Wet Mass chit left">Jettison</button>' : '') +
             '<button class="btn xs" data-d="engines" data-tip="Engine builder: a thrust triangle with the supports you choose">🔧</button>') +
           '<button class="btn xs" data-d="mat" data-tip="Your playmat as on the table (P)">Playmat ▸</button></div></div></div></section>';
@@ -188,13 +189,16 @@
             (FS.fuelSteps(fuel) ? '<button class="btn xs" data-d="jettison-bernal" data-key="' + k + '" data-tip="Jettison Fuel to space (free action, G1f) - or drag the Wet Mass chit left">Jettison</button>' : '') +
             '<button class="btn xs" data-d="engines-bernal" data-key="' + k + '" data-tip="Engine builder for this Bernal">🔧</button>') + '</div></section>';
       }
-      // Other own stacks on the same Space (where cargo can move to/from)
-      for (const k of S.ownStackKeysAt(p, node)) {
-        if (k === 'rocket' || S.isBernal(k)) continue;
+      // The player's other stacks, wherever they are: those on the Rocket's Space take cargo, the others say where they are.
+      // LEO with a Home Bernal holds only cards (the Aquas are in the Bank there, 2B3a): shown when it has some.
+      for (const k of ['leo', 'out1', 'out2', 'freighter']) {
         const s = p.stacks[k];
+        if (!s || (k === 'leo' && S.homeKey(p) && !s.cards.length && !S.stackIsoFts(p, k))) continue;
+        const sn = S.stackNode(p, k);
         const fl = k === 'freighter' ? S.freighterLoad(p) : null; // Module 1: Load used / limit, no Fuel Strip (1B3)
         h += '<section class="dock-stack dnd-zone" data-key="' + k + '"><div class="dk-h">' + (fl ? UI.bigCube(S.color(p), 18) + ' Freighter Stack' : S.STACK_NAME[k]) +
-          ' <span class="muted">here' + (fl ? ' · <b data-tip="Load-limit: the Mass carried besides the Freighter card, FTs included">Load ' + fl.used + '/' + fl.limit + '</b>' +
+          ' <span class="muted">' + (sn === node ? 'here' : 'at <a data-d="goto"' + (k === 'leo' ? '' : ' data-fk="' + p.idx + ':' + k + '"') + ' data-node="' + sn + '">' + esc(MAP.name(sn)) + '</a>') +
+          (fl ? ' · <b data-tip="Load-limit: the Mass carried besides the Freighter card, FTs included">Load ' + fl.used + '/' + fl.limit + '</b>' +
             (fl.factoryOnly ? ' · <span data-tip="Cards can be added only at a Factory; taking them out is allowed anywhere">Factory loading only</span>' : '') : '') + '</span></div><div class="thumbs">' +
           s.cards.map((c, i) => { const st = HF.cards.statusAt(p.idx, k, i); return UI.cardThumb(c, { drag: act, status: st, statusOk: st === 'Operational', attrs: 'data-d="card" data-p="' + p.idx + '" data-key="' + k + '" data-i="' + i + '"' }); }).join('') +
           UI.ftChip(p.idx, k, k === 'leo' && S.homeKey(p) ? 0 : S.stackFts(p, k), act) + UI.ftChip(p.idx, k, S.stackIsoFts(p, k), act, 'isotope') +
@@ -268,6 +272,7 @@
       if (!b) return;
       const d = b.dataset.d;
       const App = HF.app;
+      if (!['toggle', 'goto', 'mat', 'hand'].includes(d) && App.refuseOthers()) return; // another player's Turn: only looking
       if (d === 'toggle') Dock.toggle();
       if (d === 'goto') UI.board.focus(b.dataset.node, b.dataset.fk);
       if (d === 'move') UI.dialogs.movePrep();
@@ -281,6 +286,7 @@
       if (d === 'swap-big-cube') UI.dialogs.swapBigCube();
       if (d === 'load') UI.dialogs.loadFuel();
       if (d === 'jettison') UI.dialogs.jettisonFuel();
+      if (d === 'unload') UI.dialogs.fuelToFt();
       if (d === 'jettison-bernal') UI.dialogs.jettisonFuel(b.dataset.key);
       if (d === 'engines') UI.dialogs.engineBuilder(false);
       if (d === 'mat') UI.playmat.open();
@@ -303,7 +309,7 @@
         const svg = chit.closest('svg.fs-orig'), zone = chit.closest('[data-key]');
         const G = HF.app.G;
         const st = zone && G.players[G.current].stacks[zone.dataset.key];
-        if (!svg || !st || !st.fuel || G.move || G.pending || G.gameOver) return;
+        if (!svg || !st || !st.fuel || G.move || G.pending || G.gameOver || HF.app.othersTurn()) return;
         e.preventDefault();
         UI.tip(null);
         const min = FS.massToStep(st.fuel.dry), wet = st.fuel.wet;
@@ -338,7 +344,7 @@
         const c = e.target.closest('.dnd-card, .dnd-ft, .dnd-hand');
         if (!c) return;
         const G = HF.app.G;
-        if (+c.dataset.p !== G.current || G.move || G.pending || G.gameOver) { e.preventDefault(); return; }
+        if (+c.dataset.p !== G.current || G.move || G.pending || G.gameOver || HF.app.othersTurn()) { e.preventDefault(); return; }
         DnD.src = c.classList.contains('dnd-hand') ? { hand: true, i: +c.dataset.hi }
           : { key: c.dataset.key, i: c.dataset.i != null ? +c.dataset.i : null, n: c.dataset.n != null ? +c.dataset.n : 0, ft: c.classList.contains('dnd-ft'), grade: c.dataset.g || 'water' };
         e.dataTransfer.effectAllowed = 'move';

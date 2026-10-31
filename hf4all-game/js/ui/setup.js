@@ -122,7 +122,7 @@
         '<div><label>Variant</label><label class="chk" data-tip="Appendix V1, for 2+ players and games of 4+ cycles: the first 12 years are a draft - each Turn take the top card of a patent deck into your Hand (no bonus supports, no academia hand limit). Then a bonus round: sell any Hand cards for 1 Aqua each. Then the first Seniority Disk is discarded and the game goes on as normal. Everyone starts with 0 Aquas.">' +
           '<input type="checkbox" class="qs" ' + (SU.qsOk() ? '' : 'disabled ') + (st.qs && SU.qsOk() ? 'checked' : '') + '> Quick Start' + (SU.qsOk() ? '' : ' <span class="muted small">(2+ players, 4+ cycles)</span>') + '</label></div>' +
         '<div><label>Seed</label><input class="seed" type="number" value="' + st.seed + '"></div>' +
-        (st.rows.slice(0, st.n).some(r => r.bot) ? '' : '<div><label class="chk"><input type="checkbox" class="ho" ' + (st.handover ? 'checked' : '') + '> "Pass the device" screen between turns</label></div>') + '</div>' +
+        (st.rows.slice(0, st.n).some(r => r.bot) ? '' : '<div><label class="chk"><input type="checkbox" class="ho" ' + (st.handover ? 'checked' : '') + '> Turn report and "pass the device" screen between turns</label></div>') + '</div>' +
         '<div class="setup-help">Each player is dealt a Crew card and secretly picks one of its two factions. Crew lives in LEO, starts with ' + (st.qs && SU.qsOk() ? '0 Aquas (Quick Start).' : '6 Aquas ' +
         '(+2 for Secretary-General).') + ' The best clout becomes 1st Player: <b>' + esc(HF.cards.crew(st.rows[first.i].crew).sides[st.rows[first.i].face].faction) + '</b>.' +
         (st.n >= 3 ? ' Heroism chits are in play.' : ' Heroism chits are not used with fewer than 3 players.') + '</div>' +

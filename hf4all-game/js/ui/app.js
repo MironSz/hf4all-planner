@@ -14,6 +14,8 @@
   const MAP = HF.map;
   const esc = HF.escape;
   const SETTINGS_KEY = 'hf4a-hotseat-settings-v1';
+  /** Side-panel actions that only look (or negotiate, allowed at any time): open during another player's Turn. */
+  const VIEW_ACTS = ['tab', 'goto', 'mat-player', 'playmat', 'card-detail', 'hints-off', 'log-filter', 'negotiate', 'assembly', 'rules-summary', 'final-scores', 'new-game'];
 
   const App = {
     G: null,
@@ -116,6 +118,19 @@
     botTurn() { return !!App.G && !App.G.gameOver && App.isBot(App.actor()); },
 
     /**
+     * It is a bot seat's Turn (even while a human answers one of its decisions - a bid, an offer): the Turn's buttons, the dock and the
+     * playmat belong to that player, so they are read-only here. Looking around (tabs, map, mats, log) and negotiating stay open.
+     */
+    othersTurn() { return !!App.G && !App.G.gameOver && App.isBot(App.G.current); },
+
+    /** Refuse an action of the player whose Turn it is when that is not this screen's seat; true when refused. */
+    refuseOthers() {
+      if (!App.othersTurn()) return false;
+      UI.toast('It is ' + App.G.players[App.G.current].name + '’s Turn: wait for yours.', 'info');
+      return true;
+    },
+
+    /**
      * While the bot plays, keep the screen current: ask the server for the game until a human seat is up (the request waits
      * while the bot thinks, so this is a long poll), then show what happened (dice, the hand-over) and open the human's decision.
      */
@@ -147,7 +162,7 @@
       App.lastTurnKey = App.turnKey();
       if (turnChanged) { App.ui.selectedNode = null; App.ui.tab = 'turn'; UI.playmat.pi = null; }
       App.render();
-      App.afterEffects(false, null, {});
+      App.afterEffects(turnChanged, null, {}); // the human's Turn begins: the turn report
     },
 
     /** The "bot is playing" banner over the board (and the bot's failure, when it stopped). */
@@ -435,11 +450,13 @@
       // ...and the human seats get the list of what they lost, also in the bot's steps (numbered by the server).
       const losses = (App.losses || []).filter(l => l.seq > App.seenLoss);
       App.seenLoss = Math.max(App.seenLoss, App.lossSeq || 0);
-      if (losses.length) steps.push(next => UI.dialogs.losses(losses, next));
+      // A human seat's Turn begins (after the bot's, or the hand-over in a hot-seat game): the turn report, which lists the losses too.
+      const report = turnChanged && !G.gameOver && !App.botTurn() && (App.bots || App.settings.handover);
+      if (losses.length && !report) steps.push(next => UI.dialogs.losses(losses, next));
       if (G.gameOver) steps.push(() => UI.dialogs.gameOver());
       else if (App.botTurn()) steps.push(next => { App.watchBot(); next(); }); // the bot's seat is up: follow it until a human seat is
       else {
-        if (turnChanged && App.settings.handover && !App.bots) steps.push(next => UI.dialogs.handover(G, next));
+        if (report) steps.push(next => UI.dialogs.handover(G, next, losses));
         if (G.pending) steps.push(() => App.openPending());
         else if (App.ui.contractOffer && !G.move) steps.push(next => UI.contracts.offer(next)); // Module 4: the contract auction ends a Fundraise
       }
@@ -528,6 +545,7 @@
     render() {
       if (App.screen !== 'game' || !App.G) return;
       const G = App.G;
+      document.body.classList.toggle('others-turn', App.othersTurn()); // another player's Turn: their buttons are dimmed and refused
       App.renderTop(G);
       UI.panels.render(G);
       UI.board.render(G);
@@ -799,6 +817,7 @@
       const lk = k.toLowerCase();
       if (lk === 'z') App.undo();
       else if (lk === 'p') UI.playmat.toggle();
+      else if ((lk === 'm' || lk === 'e') && App.refuseOthers()) return;
       else if (lk === 'm' && !G.move && !G.pending) { UI.playmat.close(); UI.dialogs.movePrep(); }
       else if (lk === 'e' && !G.move && !G.pending) UI.assist.guardEndTurn(G, () => App.act(g => HF.events.endTurn(g)));
       else if (lk === 'd') UI.dock.toggle();
@@ -831,7 +850,7 @@
           '<button class="btn" data-m="save">💾 Save game to file</button>' +
           '<button class="btn" data-m="trace">📜 Download move trace (every command of every seat' + (App.bots ? ', the bot\'s too' : '') + ')</button>' +
           '<button class="btn" data-m="load">📂 Load game file…</button>' +
-          (App.bots ? '' : '<label class="chk"><input type="checkbox" data-m="handover" ' + (App.settings.handover ? 'checked' : '') + '> "Pass the device" screen between turns</label>') +
+          (App.bots ? '' : '<label class="chk"><input type="checkbox" data-m="handover" ' + (App.settings.handover ? 'checked' : '') + '> Turn report and "pass the device" screen between turns</label>') +
           '<label class="chk"><input type="checkbox" data-m="hints" ' + (App.settings.hints !== false ? 'checked' : '') + '> "Next steps" hints in the Turn tab</label>' +
           '<label class="chk"><input type="checkbox" data-m="confirmEnd" ' + (App.settings.confirmEnd !== false ? 'checked' : '') + '> Ask before ending a turn with the move or Operation unused</label>' +
           '<label class="chk"><input type="checkbox" data-m="cardArt" ' + (App.settings.cardArt !== false ? 'checked' : '') + '> Original game graphics: cards, playmat, chits, pieces (from assets/; drawn otherwise)</label>' +
@@ -918,6 +937,8 @@
         return;
       }
       const a = b.dataset.act;
+      // Another player's Turn: only looking around and negotiating (N, at any time).
+      if (!VIEW_ACTS.includes(a) && App.refuseOthers()) return;
       const D = UI.dialogs;
       const A = HF.actions;
       const ui = App.ui;

@@ -55,7 +55,7 @@
       const pi = PM.pi != null && G.players[PM.pi] ? PM.pi : G.current;
       const p = G.players[pi];
       const mine = pi === G.current && !G.gameOver;
-      const dnd = mine && !G.pending && !G.move;
+      const dnd = mine && !G.pending && !G.move && !HF.app.othersTurn(); // not on another player's Turn: their mat is only shown
       el.className = 'pm' + (UI.gfx.on() ? ' pm-gfx' : '');
       el.style.setProperty('--pc', S.color(p));
       const keep = el.querySelector('.pm-preview') ? el.querySelector('.pm-preview').innerHTML : '';
@@ -311,6 +311,7 @@
       if (a === 'close') return PM.close();
       if (a === 'player') { PM.pi = +t.dataset.p; return App.render(); }
       if (a === 'goto') { PM.close(); UI.board.focus(t.dataset.node, t.dataset.fk); App.ui.selectedNode = t.dataset.node; return App.render(); }
+      if (a !== 'card-detail' && App.refuseOthers()) return; // another player's Turn: their mat is only shown
       if (a === 'move') { PM.close(); return D.movePrep(); }
       if (a === 'move-bernal') { PM.close(); return D.movePrep(t.dataset.key); }
       if (a === 'unanchor') return D.unanchor(t.dataset.key);

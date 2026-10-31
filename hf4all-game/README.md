@@ -144,6 +144,9 @@ Tests: `mvn test` in `server/`:
   Atmospheric Scoop's Adjacent Sites, Scavenging on ISRU and Factory refuels, Project
   Valkyrie's Felony, the Magnetocaloric
   Refrigerator cooling its own generator;
+- **the player's choices** (`PlayerChoicesTest`): the supports decommissioned with an industrialization
+  are picked (a pick that cannot support is refused), an ET production offers the cards of the stacks
+  (decommissioned to the Hand first);
 - **water as Cargo and as Fuel** (`WaterMassTest`): Aquas as Cargo move both chits, as Fuel only the
   Wet chit, Cargo FTs <-> Fuel only the Dry chit, a jettison only the Wet chit;
 - **isotope fuel and GW/TW thrusters** (`IsotopeTest`): gold FTs as cargo (transfer, load, jettison,
@@ -393,9 +396,14 @@ Spacecraft can never stop on them and the drawn path follows the printed curves.
      Strip (large, with the Dry and Wet chits) and, in the empty corner under its curve, the
      weight class, Dry/Wet mass, fuel steps, the engines that can fire (net thrust, burns of
      fuel; "🔧 Build an engine" while a thruster needing supports has none) and the Move /
-     Load fuel / engine builder / Playmat buttons; card-art thumbnails with Operational dots,
-     the other own stacks on the same Space, a "New outpost" slot and the Hand. Cards and FT
-     chips are **dragged** between stacks; FTs dropped on the Fuel Strip are loaded as fuel.
+     Load fuel / Unload (Fuel -> FT Cargo) / Jettison / engine builder / Playmat buttons; card-art
+     thumbnails with Operational dots, **every own stack wherever it is** (those away from the Rocket
+     say where), a "New outpost" slot and the Hand. The sections wrap onto more lines instead of
+     scrolling sideways; a stack shows at most 5 cards in a row and 3 rows, then scrolls down.
+     Cards and FT chips are **dragged** between stacks; FTs dropped on the Fuel Strip are loaded as fuel.
+     On a bot seat's Turn the side panel's Turn buttons, the dock and the playmat show that player's
+     position read-only: their buttons are dimmed and a click says whose Turn it is (looking around,
+     the log and negotiating stay open).
      Collapsible (`D`). During a movement it stays available, collapsed by default and
      read-only (the movement HUD sits above it).
    - **Site inspector** - click a Site: size, spectral type, hydration, flags, landing and
@@ -426,8 +434,9 @@ Spacecraft can never stop on them and the drawn path follows the printed curves.
    - **Other side of every card** - hold `Alt`: every card on the screen (Hand, stacks,
      dock, playmat, tooltips, dialogs) shows its other side (White ↔ Black, Crew faction
      sides) until the key is released.
-   - **Dialogs** - movement preparation (only the player's **engines**, each with a full
-     net-thrust breakdown, afterburn and the negotiated push; a 🗑 deletes a built engine),
+   - **Dialogs** - movement preparation (only the player's **engines**, one line each: name, net
+     thrust, fuel per burn, burns, what is special - the thrust breakdown and the supports are in
+     tooltips - afterburn and the negotiated push; a 🗑 deletes a built engine),
      the **engine builder** (pick a thrust-triangle card of the Rocket and one support per
      requirement, recursively - J1c; the player adds every support: the stack's cards stand next to the engine, those that can meet the current requirement are highlighted, a click or a drag onto the requirement adds one, a wrong drop says why, ✕ takes one out; nothing fills itself; the
      engine is saved with the Rocket until one of its cards leaves it; thrust triangles that
@@ -435,11 +444,14 @@ Spacecraft can never stop on them and the drawn path follows the printed curves.
      building), another player's **permission** as an orange tick box that starts unticked
      every time (an opponent's Factory, prospecting Luna, a Powersat push; a Factory Hijack
      is the alternative tick) and FINAO-or-roll before using an opponent's Factory or
-     entering hazards, cargo transfer, fuel loading with a live Fuel Strip
-     preview, jettison preview, the nine operations (auction with every player's bid and
+     entering hazards; a liftoff with too little thrust from a Site with a Factory asks first
+     ("Thrust too low: factory-assisted liftoff?", with its cost and risk); cargo transfer, fuel
+     loading with a live Fuel Strip preview and a "Load all" button (from the Home Bernal's Bank
+     when there is one), jettison preview, the nine operations (auction with every player's bid and
      tie-break, free market, boost with radiator orientation and running cost, site refuel,
-     prospect with success odds, industrialize with a preview of what is decommissioned,
-     ET production, delivery - refuel and ET production also at an opponent's Factory with
+     prospect with success odds, industrialize with the supports to decommission picked by the
+     player and a preview of what is decommissioned, ET production (Hand cards and the cards of
+     every own stack - decommissioned to the Hand first - up to 1 + the Engineers present), delivery - refuel and ET production also at an opponent's Factory with
      permission or a hijack), Murder/Suicide, budget cuts, sunspot events, dice, heroism
      vote, card details, card library, final scores.
    - **Negotiation screen (N)** - pick a giver and a receiver (any two players, on anyone's
@@ -457,9 +469,11 @@ Spacecraft can never stop on them and the drawn path follows the printed curves.
      `Z`/`Ctrl+Z` undo, `1`-`7` tabs, `D` dock, arrows pan (Shift: farther), `F` fit, `C` centre,
      `+`/`-` zoom, `N` deal, `?` Help tab,
      hold `Alt` for the other side of every card.
-4. **Hand-over** - "Year 5 · Yellow season - pass the device to Bo" between turns, with the
-   player's Aquas / Hand / VP / Rocket and **"Since your last turn"**: everything that
-   happened since they last ended a turn.
+4. **Turn report** - when a human seat's Turn begins (after the bot's Turn, or between turns of a
+   hot-seat game, where it also says "pass the device to Bo"): the player's Aquas / Hand / VP / Rocket,
+   the events since their last Turn, the cards they lost (pictures), the Glitches they got, and per
+   other player only the main action and its effects (Operations and Colonists' free actions,
+   claims, Factories, purchases - no movement, bids or cargo).
 5. **Game over** - ranking with the full M2 breakdown (claims, factories, colonies, rocket,
    stock price, colony bonus, glory, heroism, Aqua tiebreak).
 

@@ -61,6 +61,20 @@ class TraceReplayTest {
             "fuzz-4p-anarchy.json.gz", Map.of(940, PAD),
             "smoke.json.gz", Map.of(51, CYCLER, 115, LANDER));
 
+    /**
+     * Fields added to a call's result after the recording - new information for the client, no rule change: not compared.
+     * ops.etOptions: the cards of the player's stacks an ET production can take after a voluntary decommission, the Engineers present.
+     */
+    static final Map<String, List<String>> ADDED_FIELDS = Map.of("ops.etOptions", List.of("stackCards", "engineers"));
+
+    /** Drop {@code fields} from a result object, or from every object of a result array. */
+    private static JsonElement without(JsonElement result, List<String> fields) {
+        if (fields == null || result == null) return result;
+        if (result.isJsonArray()) for (JsonElement e : result.getAsJsonArray()) without(e, fields);
+        else if (result.isJsonObject()) for (String f : fields) result.getAsJsonObject().remove(f);
+        return result;
+    }
+
     @TestFactory
     Stream<DynamicTest> traces() throws IOException, URISyntaxException {
         Path dir = Path.of(TraceReplayTest.class.getResource("/fixtures/traces").toURI());
@@ -123,7 +137,7 @@ class TraceReplayTest {
                     JsonElement expected = rec.get("after").isJsonPrimitive() ? before : rec.get("after");
                     for (String d : TestSupport.diff(expected, Json.GSON.toJsonTree(g), 8)) failures.add(where + " state " + d);
                     if (rec.has("result")) {
-                        for (String d : TestSupport.diff(rec.get("result"), Json.GSON.toJsonTree(result), 8)) failures.add(where + " result " + d);
+                        for (String d : TestSupport.diff(rec.get("result"), without(Json.GSON.toJsonTree(result), ADDED_FIELDS.get(fn)), 8)) failures.add(where + " result " + d);
                     }
                 }
             } catch (RuleError e) {

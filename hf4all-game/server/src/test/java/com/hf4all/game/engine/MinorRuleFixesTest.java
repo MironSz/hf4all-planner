@@ -417,4 +417,26 @@ class MinorRuleFixesTest {
         assertEquals("376", g.move.node);
         assertNotNull(p.stacks.rocket, "no Hazard Roll, the Rocket is safe");
     }
+
+    /** A thruster too weak for the Site cannot lift off powered (H6a); only a Factory there lets it leave, with factory-assist and its Hazard Roll (H6c). */
+    @Test
+    void aWeakThrusterLiftsOffOnlyWithFactoryAssist() {
+        GameState g = game();
+        Player p = g.players.get(g.current);
+        Stack r = stack(g, g.current, "rocket", "377", RE_SOLAR_MOTH); // Psyche, Size 5
+        FuelTrack.addFuel(r.fuel, 10, "water");
+        Movement.start(g, 0, false, null);
+        assertTrue(g.move.net <= 5, "net " + g.move.net);
+        Movement.MoveOption up = Movement.options(g).stream().filter(o -> o.to.equals("376")).findFirst().orElseThrow();
+        assertFalse(up.legal);
+        assertTrue(up.reason.contains("liftoff needs net thrust > 5"), up.reason);
+
+        Site psyche = StateOps.site(g, "377");
+        psyche.claim = p.idx;
+        psyche.factory = true;
+        Movement.MoveOption assisted = Movement.options(g).stream().filter(o -> o.to.equals("376")).findFirst().orElseThrow();
+        assertTrue(assisted.legal, assisted.reason);
+        assertEquals(Boolean.TRUE, assisted.factoryLiftoff);
+        assertEquals(Boolean.TRUE, assisted.hazardRoll, "not colonized, no Powersat: a Hazard Roll");
+    }
 }
