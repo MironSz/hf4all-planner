@@ -35,7 +35,8 @@ import java.util.Set;
  * works ({@link #industrializes}). Satisfied once the kit is on the map. The type names the instance (the Factory network's wanted
  * type); the kit itself is of any type, as in v2.
  * <pre>
- *   distance = (missing decks) x card(1 Turn, research.assumedCost) + turns(1) to cycle a useless top + turns(1) for the boost
+ *   distance = (missing decks but the robonaut) x card(1 Turn, research.assumedCost) + turns(1) to cycle a useless top + turns(1) for the boost
+ *              (the robonaut deck is the robonaut goal's to price: one owner per deck)
  *              turns(1) + aquas(quote) with the kit complete in the Hand; 0 on the map
  * </pre>
  * The quote is the boost's cost, not the Aquas short of it: the money in hand is the Aquas leaf's to price (one owner per cost).
@@ -61,7 +62,8 @@ public final class FactoryKitGoal extends Capability {
         Kit kit = kit(g, me, ctx);
         if (kit.onMap()) return 0;
         if (kit.complete()) return cur.turns(1) + cur.aquas(quote(g, me, kit, 0, ctx));
-        return kit.missing().size() * cur.card(1, params.research.assumedCost) + (kit.cycle() ? cur.turns(1) : 0) + cur.turns(1);
+        long decks = kit.missing().stream().filter(d -> !"robonaut".equals(d)).count();
+        return decks * cur.card(1, params.research.assumedCost) + (kit.cycle() ? cur.turns(1) : 0) + cur.turns(1);
     }
 
     @Override public String status(GameState g, int me) {
@@ -94,8 +96,8 @@ public final class FactoryKitGoal extends Capability {
         }
         int quote = quote(g, me, kit, 0, ctx);
         boolean toHome = BernalStack.hasHome(p);
-        if (!RocketKit.crewCanCollect(g, me, ctx) || (!toHome && !GoodRocketGoal.crewAtBank(g, me))) { // nothing waits in LEO for a Pad Explosion
-            if (ctx != null && ctx.log() != null && g.sim == null) ctx.log().note(g, me, FactoryNetworkGoal.ID + ": the Crew cannot reach a Bank: the kit is not boosted");
+        if (!FactoryNetworkGoal.crewAtBankNode(g, me)) { // the kit stays in the Hand until the Crew is back (the transport's rendezvous)
+            if (ctx != null && ctx.log() != null && g.sim == null) ctx.log().note(g, me, FactoryNetworkGoal.ID + ": the Crew is away from the Bank: the kit waits in the Hand");
         } else if (!industrializes(g, me, kit)) {
             if (ctx != null && ctx.log() != null && g.sim == null) ctx.log().note(g, me, FactoryNetworkGoal.ID + ": the kit " + names(kit) + " would not industrialize (dry run): not boosted");
         } else if (p.aquas >= quote) {

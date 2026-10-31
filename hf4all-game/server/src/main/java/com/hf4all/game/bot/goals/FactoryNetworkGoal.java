@@ -147,8 +147,27 @@ public final class FactoryNetworkGoal implements Goal {
         return f.priority * t;
     }
 
-    /** The spectral type wanted: the best thruster's Black-Side, else the most frequent Black-Side type of the cards the rocket goal values; null = any. */
+    /** The other strategic goals' wishes (BOT-KONCEPCJA-3, fragment 6): the Powersat factor, a Factory type; read from the boosts received. */
+    private boolean powersatAsked;
+    private String typeAsked;
+
+    /** The boosts of the other strategic goals: {@code powersat=yes} (the Powersat goal), {@code type=X} (GW rocket, promotions). */
+    @Override public void receive(GameState g, int me, List<Boost> boosts) {
+        powersatAsked = false;
+        typeAsked = null;
+        for (Boost b : boosts) {
+            if ("yes".equals(b.params().get("powersat"))) powersatAsked = true;
+            if (b.params().get("type") != null && typeAsked == null) typeAsked = b.params().get("type");
+        }
+    }
+
+    /** The spectral type wanted: the best thruster's Black-Side, else the most frequent Black-Side type of the cards the rocket goal values, else a type another goal asks for; null = any. */
     public String wantedType(GameState g, int me) {
+        String own = ownWantedType(g, me);
+        return own != null ? own : typeAsked;
+    }
+
+    private String ownWantedType(GameState g, int me) {
         if (ctx == null) return null;
         for (Goal goal : ctx.goals()) {
             if (!(goal instanceof GoodRocketGoal rg)) continue;
@@ -513,6 +532,16 @@ public final class FactoryNetworkGoal implements Goal {
 
     /* ---------------------------------------------------------------- the site map (spec section 4) */
 
+    /** The inner zones a Powersat beams into (the site map's {@code wPowersat} factor). */
+    public static final Set<String> POWERSAT_ZONES = Set.of("mercury", "venus", "earth");
+
+    /** The Sites the Powersat factor raises (the inner zones), for the Powersat goal. */
+    public static List<String> powersatSites() {
+        List<String> out = new ArrayList<>();
+        for (GameMap.Node n : GameData.get().map.sites()) if (POWERSAT_ZONES.contains(n.z)) out.add(n.id);
+        return out;
+    }
+
     /** The zones beyond the belt: wanted only as the good rocket's reach grows. */
     static final Set<String> FAR = Set.of("jupiter", "saturn", "uranus", "neptune");
 
@@ -524,7 +553,7 @@ public final class FactoryNetworkGoal implements Goal {
      *   x zone      far zones: wZone + (1 - wZone) x min(1, best net / goodRocket.targetNet), else 1
      *   x hydration with a robonaut of ours: 1 + wHydration (x2 operational) when the Site's water reaches its ISRU, else 1 / (1 + wHydration)
      *   x cards     1 + wCards x our cards whose Black-Side has the Site's type
-     *   x powersat  1 + wPowersat with the Powersat privilege in the inner zones
+     *   x powersat  1 + wPowersat in the inner zones with the Powersat privilege, or when the Powersat goal asks (factory-network[powersat=yes])
      *   x rivals    1 / (1 + wCompetition) with a rival's stack at or next to it
      *   x safety    wSafety for Size 2 or less
      * </pre>
@@ -538,7 +567,7 @@ public final class FactoryNetworkGoal implements Goal {
         Map<Object, Object> m = memo();
         StringBuilder others = new StringBuilder();
         for (Player q : g.players) if (q.idx != me) for (String k : StateOps.STACKS) if (q.stacks.get(k) != null) others.append(StateOps.stackNode(q, k)).append(',');
-        Object mk = List.of("siteMap", me, String.valueOf(type), claimsSignature(g), List.copyOf(p.hand), Json.write(p.stacks).hashCode(), others.toString(), g.firstPlayer, String.valueOf(p.powersat));
+        Object mk = List.of("siteMap", me, String.valueOf(type), claimsSignature(g), List.copyOf(p.hand), Json.write(p.stacks).hashCode(), others.toString(), g.firstPlayer, String.valueOf(p.powersat), powersatAsked);
         if (m != null && m.containsKey(mk)) {
             @SuppressWarnings("unchecked") Map<String, Double> hit = (Map<String, Double>) m.get(mk);
             return hit;
@@ -574,7 +603,7 @@ public final class FactoryNetworkGoal implements Goal {
             if (FAR.contains(n.z)) v *= w.wZone + (1 - w.wZone) * Math.min(1, net / (double) Math.max(1, params.goodRocket.targetNet));
             if (bestIsru < 99) v *= Operations.siteWater(g, p, n.id) >= bestIsru ? 1 + w.wHydration * (operational ? 2 : 1) : 1 / (1 + w.wHydration);
             v *= 1 + w.wCards * specCards.getOrDefault(n.spec, 0);
-            if (Boolean.TRUE.equals(p.powersat) && List.of("mercury", "venus", "earth").contains(n.z)) v *= 1 + w.wPowersat;
+            if ((Boolean.TRUE.equals(p.powersat) || powersatAsked) && POWERSAT_ZONES.contains(n.z)) v *= 1 + w.wPowersat;
             if (rivalNear(g, me, n.id)) v /= 1 + w.wCompetition;
             if (n.size <= SMALL_SIZE) v *= w.wSafety;
             rows.add(Map.entry(n.id, v));
@@ -671,10 +700,16 @@ public final class FactoryNetworkGoal implements Goal {
                 String type = wantedType(g, me);
                 out.add(Asks.factoryKit(this, params, type == null ? "any" : type, "the factory kit"));
                 if (a.stage() == 2) out.add(Asks.aquas(this, params, FactoryKitGoal.quote(g, me, a.kit(), 0, ctx), g.year, "the factory kit's boost"));
+                if (a.stage() == 2 && !crewAtBankNode(g, me)) // the kit waits in the Hand: the transport brings the Crew home first
+                    out.add(Asks.transport(this, params, TransportGoal.args("kit", "rocket", StateOps.bankNode(p), null), null, "the factory kit waits for the Crew"));
                 out.addAll(frontAsks(g, me));
             }
             case 3 -> {
                 if (a.site() == null && FactoryKitGoal.kitIn(g, me, p.stacks.rocket, GameData.get().map.zoneOf(cl.node())) != null) out.add(Asks.writeOff(this, params, "rocket", false, "no Site for the kit"));
+                if (!crewAtBankNode(g, me) && a.detail().startsWith("the kit waits for the Crew")) { // the rendezvous: the boosted kit waits at the Bank for the Crew
+                    out.add(Asks.transport(this, params, TransportGoal.args("kit", "rocket", StateOps.bankNode(p), null), null, "the factory kit waits for the Crew at the Bank"));
+                    if (kitWaited(g) > params.transport.maxWaitTurns) out.addAll(kitWriteOffs(g, me, a.kit()));
+                }
                 if (a.site() == null || StateOps.hasMoved(g, "rocket") || a.site().out() == null) break;
                 Set<Integer> uids = new HashSet<>();
                 for (GoodRocketGoal.Owned o : a.kit().cards()) if (o.card().uid != null) uids.add(o.card().uid);
@@ -696,6 +731,7 @@ public final class FactoryNetworkGoal implements Goal {
             default -> { }
         }
         out.addAll(engineerAsks(g, me));
+        out.add(Asks.to(this, params, GoodRocketGoal.NAME, Map.of(), "a better rocket for the network")); // the standing good rocket (no longer listed)
         return out;
     }
 
@@ -717,6 +753,41 @@ public final class FactoryNetworkGoal implements Goal {
         if (names.isEmpty()) return out;
         out.add(Asks.to(this, params, RobonautGoal.NAME, Map.of("isru", String.valueOf(isru)), "a robonaut for " + String.join(", ", names)));
         out.add(Asks.to(this, params, GoodRocketGoal.NAME, Map.of("net", String.valueOf(net)), "a ship that lands on " + String.join(", ", names)));
+        return out;
+    }
+
+    /** Is the Crew on the player's Bank node ({@link StateOps#bankNode}: the anchored Home Bernal, else LEO)? */
+    public static boolean crewAtBankNode(GameState g, int me) {
+        StateOps.CrewLoc loc = RocketKit.crew(g, me);
+        return loc != null && StateOps.bankNode(g.players.get(me)).equals(loc.node());
+    }
+
+    /** The year a boosted kit started to wait at the Bank for the Crew (real Turns only, {@link #realTurn}), or null. */
+    private Integer kitWaitSince;
+
+    /** Count the real Turns a boosted kit waits at the Bank with the Crew away (the transport's {@code maxWaitTurns}). */
+    @Override public void realTurn(GameState g, int me) {
+        boolean waits = active(g, me) && assess(g, me).detail().startsWith("the kit waits for the Crew");
+        if (!waits) kitWaitSince = null;
+        else if (kitWaitSince == null) kitWaitSince = g.year;
+    }
+
+    /** Real Turns (years) the kit has waited, 0 when it does not. */
+    int kitWaited(GameState g) { return kitWaitSince == null ? 0 : g.year - kitWaitSince; }
+
+    /** The write-off of the waiting kit's cards to the Hand (free decommissions), one ask per stack holding them. */
+    private List<Boost> kitWriteOffs(GameState g, int me, FactoryKitGoal.Kit kit) {
+        List<Boost> out = new ArrayList<>();
+        Player p = g.players.get(me);
+        Set<Integer> uids = new HashSet<>();
+        if (kit != null) for (GoodRocketGoal.Owned o : kit.cards()) if (o.card().uid != null) uids.add(o.card().uid);
+        for (String k : StateOps.STACKS) {
+            Stack s = p.stacks.get(k);
+            if (s == null) continue;
+            List<Integer> here = new ArrayList<>();
+            for (CardInst c : s.cards) if (c.uid != null && uids.contains(c.uid)) here.add(c.uid);
+            if (!here.isEmpty()) out.add(Asks.writeOffCards(this, params, k, here, "the kit waited " + kitWaited(g) + " Turns for the Crew"));
+        }
         return out;
     }
 

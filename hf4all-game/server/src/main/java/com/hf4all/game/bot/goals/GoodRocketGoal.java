@@ -113,12 +113,25 @@ public final class GoodRocketGoal implements Goal {
     }
 
     @Override public boolean satisfies(GameState g, int me, Map<String, String> p) {
+        if ("yes".equals(p.get("gw"))) return ownsGw(g, me);
         if (p.containsKey("net")) return bestNet(g, me) >= Integer.parseInt(p.get("net"));
         if (p.containsKey("mass")) return crewOnly(g, me) != null;
         return false;
     }
 
     @Override public void begin(GoalContext ctx) { this.ctx = ctx; }
+
+    /** Do we own a GW thruster card (Module 1; Hand or a stack)? */
+    static boolean ownsGw(GameState g, int me) {
+        Player p = g.players.get(me);
+        CardDb db = GameData.get().cards;
+        for (String id : p.hand) if (!Contracts.isContract(id) && "gw".equals(db.deckOf(id))) return true;
+        for (String k : StateOps.STACKS) {
+            Stack s = p.stacks.get(k);
+            if (s != null) for (CardInst c : s.cards) if (c.crew == null && "gw".equals(db.deckOf(c.id))) return true;
+        }
+        return false;
+    }
 
     private Map<Object, Object> memo() { return ctx == null ? null : ctx.memo(); }
 
@@ -146,6 +159,7 @@ public final class GoodRocketGoal implements Goal {
     @Override public double distance(GameState g, int me) {
         if (!args.isEmpty()) {
             if (satisfies(g, me, args)) return 0;
+            if (args.containsKey("gw")) return cur.card(1, params.research.assumedCost); // a GW thruster to research
             return args.containsKey("net") ? Math.max(0, Integer.parseInt(args.get("net")) - bestNet(g, me)) * params.goodRocket.wNet : cur.turns(1);
         }
         return raw(g, me) + Glitches.penalty(g, me, cur, params, "rocket");
@@ -286,6 +300,7 @@ public final class GoodRocketGoal implements Goal {
      * Black-Side went up the DAG: the factory network's site map weighs the wanted type instead.)
      */
     @Override public List<Boost> boosts(GameState g, int me, GoalContext ctx) {
+        if (args.containsKey("gw")) return satisfies(g, me, args) || !AcquireCardLeaf.researchable(g, me, "gw") ? List.of() : List.of(Asks.research(this, params, "gw", false, "research a GW thruster"));
         if (!args.isEmpty()) return satisfies(g, me, args) ? List.of() : asks(g, me);
         List<Boost> out = new ArrayList<>(Glitches.boost(g, me, this, params, "rocket"));
         out.addAll(asks(g, me));

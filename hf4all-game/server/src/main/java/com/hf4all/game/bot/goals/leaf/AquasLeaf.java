@@ -19,7 +19,8 @@ import java.util.Map;
 /**
  * Money in the Bank, the leaf {@code aquas} (BOT-KONCEPCJA-3, section 3; v2's AquasGoal). One instance, standing in the goal
  * list with a small own importance (the never-wait rule stays in the planner): {@code aquas.priority} while fewer than
- * {@code aquas.comfort} Aquas are held, {@code priority x aquas.aboveFactor} above. The boosts carry the demand: {@code amount}
+ * {@code aquas.comfort} Aquas are held, {@code priority x aquas.aboveFactor} above, 0 above comfort plus the open demands
+ * (no hoarding: the boosters' importance alone then asks for money). The boosts carry the demand: {@code amount}
  * (the Aquas a booster needs in the Bank, summed over the boosters) and {@code by} (a deadline year, the nearest one shown).
  * <pre>
  *   distance = aquas(max(0, max(aquas.target, demand) - aquas - spareCardValue x min(spare cards, spareCardsValued)))
@@ -48,7 +49,9 @@ public final class AquasLeaf extends Leaf {
     public static GoalFactory factory(BotParams params) { return factory(NAME, p -> Map.of(), p -> new AquasLeaf(params)); }
 
     @Override public double importance(GameState g, int me) {
-        return g.players.get(me).aquas < params.aquas.comfort ? params.aquas.priority : params.aquas.priority * params.aquas.aboveFactor;
+        int have = g.players.get(me).aquas;
+        if (have < params.aquas.comfort) return params.aquas.priority;
+        return have < params.aquas.comfort + demand() ? params.aquas.priority * params.aquas.aboveFactor : 0; // no hoarding: above comfort and the open demands
     }
 
     /** The Aquas the boosters ask for in the Bank, summed. */

@@ -81,6 +81,13 @@ final class Asks {
     }
 
     /** The write-off of the Crew alone (its Suicide where it stands). */
+    /** The write-off of only these cards of stack {@code stack} (decommissioned to the Hand). */
+    static Boost writeOffCards(Goal from, BotParams params, String stack, java.util.Collection<Integer> uids, String why) {
+        List<String> u = new java.util.ArrayList<>();
+        for (Integer x : new java.util.TreeSet<>(uids)) u.add(String.valueOf(x));
+        return ask(from, params, WriteOffLeaf.NAME, Map.of("stack", stack, "cards", "only", "uids", String.join(",", u)), why);
+    }
+
     static Boost writeOffCrew(Goal from, BotParams params, String why) {
         return ask(from, params, WriteOffLeaf.NAME, Map.of("crew", "yes"), why);
     }

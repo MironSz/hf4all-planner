@@ -35,6 +35,8 @@ import java.util.Set;
  * </pre>
  * Boosts: the boost of the cards ({@code boost} MID), the flight ({@code flight} HIGH), the hand-over or the fuel
  * ({@code refuel} MID), the Glitch repair of the stack ({@code glitch-repair} MID), a ship for the mass ({@code good-rocket} MID).
+ * The factory kit's rendezvous ({@code cargo=kit}): while the Crew is away from the Bank node the kit waits (in the Hand, or
+ * boosted at the Bank) and the transport asks {@code crew-home} HIGH first; the kit flies with the Crew once it is back.
  */
 public final class TransportGoal extends Capability {
 
@@ -61,7 +63,7 @@ public final class TransportGoal extends Capability {
 
     public TransportGoal(Map<String, String> args, BotParams params) { super(NAME, args, params); }
 
-    private static final Set<String> EDGES = Set.of(BoostLeaf.NAME, FlightLeaf.NAME, RefuelLeaf.NAME, GlitchRepairGoal.ID, GoodRocketGoal.NAME);
+    private static final Set<String> EDGES = Set.of(BoostLeaf.NAME, FlightLeaf.NAME, RefuelLeaf.NAME, GlitchRepairGoal.ID, GoodRocketGoal.NAME, CrewHomeGoal.ID);
 
     public static GoalFactory factory(BotParams params) {
         return factory(NAME, EDGES, p -> {
@@ -130,6 +132,10 @@ public final class TransportGoal extends Capability {
         for (Boost b : incoming) if (b.note() != null) { note = b.note(); break; }
         List<String> hand = inHand(g, me, plan);
         Player p = g.players.get(me);
+        if ("kit".equals(arg("cargo", null)) && !FactoryNetworkGoal.crewAtBankNode(g, me)) { // the rendezvous: the Crew comes home first
+            out.add(ask(CrewHomeGoal.ID, Map.of(), Boost.Strength.HIGH, "the Crew home to fly the factory kit"));
+            return out;
+        }
         if (!hand.isEmpty()) {
             Map<String, String> m = BoostLeaf.args(plan.cards(), plan.boostTo(), plan.into());
             if (plan.reserve() > 0) m.put("reserve", String.valueOf(plan.reserve()));

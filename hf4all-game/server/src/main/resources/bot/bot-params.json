@@ -58,9 +58,8 @@
   },
 
   "hand": {
-    "_doc": "WNIOSKI 12: before an even yellow year (Budget Cuts possible) keep at most this many patent cards in the Hand.",
-    "maxCardsYellowEven": 1,
-    "priority": 1.0
+    "_doc": "WNIOSKI 12: before an even yellow year (Budget Cuts possible) keep at most this many patent cards in the Hand (a research filter in the acquire-card leaf and a soft invariant; v2 hand hygiene goal removed).",
+    "maxCardsYellowEven": 1
   },
 
   "landing": {
@@ -90,9 +89,7 @@
   },
 
   "flare": {
-    "_doc": "Avoid the Solar Flare before a red-season Event Roll: distance = aquas(cardValue) per card with rad-hardness below safeRad in a stack in open space; importance = priority then, else 0.",
-    "priority": 2.0,
-    "cardValue": 3,
+    "_doc": "The Solar Flare shelter before a red-season Event Roll (v2's flare goal, now a filter): no flight leg leaves a sheltered stack in open space with a card of rad-hardness below safeRad, and the soft invariant flare-exposed warns at the end of a Turn.",
     "safeRad": 6
   },
 
@@ -228,6 +225,41 @@
     "candidates": 4
   },
 
+  "freighter": {
+    "_doc": "A Freighter working for our Factories (Module 1, layer 1): active with a Factory of ours and a freighter card to be had; importance = priority; distance (coarse) = vp(stageValue) of the stages not done: card (a freighter card owned) 0.5, boosted (the Freighter Stack on the map) 0.5, working (at a Factory of ours) 1 - the Freighter's worth is the Factory production it carries; boosts acquire-card[freighter], boost of the card, et-produce[freighter] at our Factory (MID).",
+    "priority": 2.0,
+    "stageValue": {"card": 0.5, "boosted": 0.5, "working": 1.0}
+  },
+
+  "elevator": {
+    "_doc": "A Space Elevator at a Factory of ours (Module 1, 1B9): importance = priority per Factory at an elevator end not built yet; distance = vp(the Factory's stock price) per such Site (1B9d: the stock counts double); boosts elevator[site] HIGH, cubes[1] LOW.",
+    "priority": 2.0
+  },
+
+  "powersatGoal": {
+    "_doc": "Powersat (Module 1): a solar-powered engine (the Crew's or the good rocket's) wants Factories in the Powersat zones; importance = priority / net thrust of that engine; distance = vp(value) until a Factory of ours stands in a Powersat zone; its one boost is factory-network[powersat=yes]: the site map applies wPowersat.",
+    "priority": 6.0,
+    "value": 1.0
+  },
+
+  "gwRocket": {
+    "_doc": "A GW rocket (Module 1): active while a GW thruster is in the deck and we have an isotope source (the isobank, isotope FTs) or an H Factory; importance = priority; distance (coarse) = vp(stageValue): card (a GW thruster owned) 1, isotopes (isotopes FTs held) 1; boosts good-rocket[gw=yes] HIGH, isotopes[n] MID, factory-network[type=H] LOW.",
+    "priority": 2.0,
+    "isotopes": 4,
+    "stageValue": {"card": 1.0, "isotopes": 1.0}
+  },
+
+  "promotions": {
+    "_doc": "Promotions (Module 1/2): per card of ours that can be promoted (the engine's ops.promote options) importance = priority; distance = vp(value) per such card; boosts promote[card, at] HIGH and factory-network[type=the card's type] MID for a promotable card not at a Colony of its type yet.",
+    "priority": 2.0,
+    "value": 1.0
+  },
+
+  "transport": {
+    "_doc": "The transport capability: a factory kit waits in the Hand until the Crew is at the Bank node (the transport asks crew-home first); a kit boosted at the Bank that waits more than maxWaitTurns real Turns with no flight planned is written off to the Hand (free decommission) and boosted again with the Crew.",
+    "maxWaitTurns": 3
+  },
+
   "dag": {
     "_doc": "The goal DAG (BOT-KONCEPCJA-3, sections 2 and 7): importance = own + min(boostCap, sum over the source goals of strength x the source's importance), boosts of one source merged by max; strength.low / mid / high = the share of the source's importance a LOW / MID / HIGH boost carries; instanceTtlTurns = real Turns a parameterized goal instance (name[params]) survives without a boost; edges = the strength of an edge by \"from->to\" (goal names), defaultStrength = the strength of the edges it does not name.",
     "boostCap": 15.0,
@@ -266,7 +298,7 @@
       "endgame->colonies": "low",
       "endgame->dirtside-bernal": "low",
       "endgame->claims-glory": "mid",
-      "endgame->rocket-figure": "high",
+      "endgame->rocket-figure": "high", "endgame->build-bernal": "mid",
       "futures->future-attempt": "high",
       "politics->cubes": "mid",
       "good-rocket->glitch-repair": "high",

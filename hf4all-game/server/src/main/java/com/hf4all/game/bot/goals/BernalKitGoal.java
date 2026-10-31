@@ -24,12 +24,16 @@ import java.util.Set;
  * of HomeBernalGoal): every flyable set of the Bernal card {@code ID} and the Hand's supports ({@link BernalKit#bundles}), cheapest
  * first, validated by its route - the set boosted on a copy must reach a free Home Orbit with the fuel its flight loads, after
  * the weight class ({@link HomeRoutes#homeRoute}). Satisfied while such a bundle is in the Hand (or the Bernal is in space).
+ * One owner per cost (fragment 6): the support decks of the chain are priced by {@code support-chain[card=ID]} alone; this goal
+ * prices the Bernal card, the generator that makes a supported Bernal fly (when every supported set is rejected by its route)
+ * and the boost's cost with the flight's fuel money:
  * <pre>
- *   distance = card(1 Turn, research.assumedCost) per support deck of the missing chain ({@link HomeBernalGoal#missingChain}),
- *              a Turn more to cycle a useless first top; 0 with a valid bundle
+ *   distance = card(1) without the Bernal card
+ *            + card(1) (+ turns(1) to cycle a useless top) for the generator that makes it fly
+ *            + aquas(BERNAL_COST + fuel money)                                  0 with a valid bundle
  * </pre>
- * Boosts: a generator that makes the Bernal fly ({@code acquire-card[generator]} MID, a cycle of a useless top), the reactor or
- * radiator chain ({@code support-chain[card=ID]} HIGH). The money of the boost stays the Home Bernal's ask until fragment 5.
+ * Boosts: the support chain ({@code support-chain[card=ID]} HIGH) while a support is missing, else the generator that makes it
+ * fly ({@code acquire-card[generator]} MID, a cycle of a useless top).
  */
 public final class BernalKitGoal extends Capability {
 
@@ -75,10 +79,21 @@ public final class BernalKitGoal extends Capability {
         if (satisfies(g, me, params())) return 0;
         Player p = g.players.get(me);
         int bi = handIdx(g, me);
-        if (bi < 0) return cur.card(1, params.research.assumedCost);
-        List<String> missing = BernalKit.bestBundle(g, me, memo()) != null ? List.of("generator") : HomeBernalGoal.missingChain(g, p, p.hand, bi);
-        double d = missing.size() * cur.card(1, params.research.assumedCost);
-        return d + (BernalKit.uselessTop(g, p, missing.get(0)) ? cur.turns(1) : 0);
+        double boost = cur.aquas(HomeBernalGoal.BERNAL_COST + fuelMoney(params));
+        if (bi < 0) return cur.card(1, params.research.assumedCost) + boost;
+        if (!ownDeck(g, me)) return boost; // a support is missing: the support chain prices it
+        String d = missingDeck(g, me);
+        return cur.card(1, params.research.assumedCost) + (d != null && BernalKit.uselessTop(g, p, d) ? cur.turns(1) : 0) + boost;
+    }
+
+    /**
+     * Is the next deck this goal's own (a generator that makes a supported Bernal fly, or a deck the engine's support analysis
+     * does not see missing), rather than the support chain's?
+     */
+    private boolean ownDeck(GameState g, int me) {
+        if (BernalKit.bestBundle(g, me, memo()) != null) return true;
+        SupportChainGoal chain = new SupportChainGoal(Map.of("card", arg("card", null)), params);
+        return chain.satisfies(g, me, chain.params());
     }
 
     @Override public String status(GameState g, int me) {
@@ -92,7 +107,7 @@ public final class BernalKitGoal extends Capability {
         Player p = g.players.get(me);
         String d = missingDeck(g, me);
         if (d == null || !AcquireCardLeaf.researchable(g, me, d)) return out;
-        if ("generator".equals(d)) {
+        if (ownDeck(g, me)) { // supported, but no set flies home: the deck the Bernal needs (a generator that makes it fly)
             if (!BernalKit.uselessTop(g, p, d)) out.add(ask(AcquireCardLeaf.NAME, Map.of("deck", d), Boost.Strength.MID, "research a " + d + " for the Bernal"));
             else if (Contracts.patentHand(p) < 3) out.add(ask(AcquireCardLeaf.NAME, Map.of("deck", d, "cycle", "yes"), Boost.Strength.MID, "cycle the " + d + " deck (research the useless " + BernalKit.topName(g, d) + " to sell)"));
         } else {

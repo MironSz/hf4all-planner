@@ -154,11 +154,13 @@ class StrategicTest {
         List<Boost> bs = goal.boosts(g, me, null);
         assertEquals(1, to(bs, FactoryKitGoal.NAME).size(), "the kit: " + bs);
         assertEquals(1, to(bs, RobonautGoal.NAME).size(), "one robonaut for the front Sites: " + bs);
-        assertEquals(1, to(bs, GoodRocketGoal.NAME).size(), "one ship for the front Sites: " + bs);
+        List<Boost> ships = to(bs, GoodRocketGoal.NAME).stream().filter(b -> b.params().containsKey("net")).toList();
+        assertEquals(1, ships.size(), "one ship for the front Sites: " + bs);
+        assertTrue(to(bs, GoodRocketGoal.NAME).stream().anyMatch(b -> b.params().isEmpty()), "the standing good rocket: " + bs);
         int net = 0;
         for (String s : new ArrayList<>(goal.siteMap(g, me).keySet()).subList(0, PARAMS.factoryNetwork.targets)) net = Math.max(net, GameData.get().map.node(s).size + 1);
-        assertEquals(String.valueOf(net), to(bs, GoodRocketGoal.NAME).get(0).params().get("net"));
-        for (Boost b : to(bs, GoodRocketGoal.NAME)) assertEquals(Boost.Strength.HIGH, b.strength());
+        assertEquals(String.valueOf(net), ships.get(0).params().get("net"));
+        for (Boost b : ships) assertEquals(Boost.Strength.HIGH, b.strength());
     }
 
     /* ---------------------------------------------------------------- the other strategic goals */

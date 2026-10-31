@@ -1,6 +1,7 @@
 package com.hf4all.game.bot.goals;
 
 import com.hf4all.game.TestSupport;
+import com.hf4all.game.data.GameData;
 import com.hf4all.game.bot.BotParams;
 import com.hf4all.game.bot.Currency;
 import com.hf4all.game.bot.Features;
@@ -95,20 +96,14 @@ class SmallGoalsTest {
     }
 
     @Test
-    void aRocketInOpenSpaceBeforeARedEventRollSeeksShelter() {
-        FlareGoal goal = new FlareGoal(PARAMS);
-        GoalPlanner planner = planner(goal);
+    void aRocketInOpenSpaceBeforeARedEventRollIsExposed() {
         GameState g = beforeRed();
         int me = g.current;
-        crewRocketAt(g, me, "116");
-        assertTrue(goal.active(g, me));
-        assertTrue(goal.distance(g, me) > 0);
-        List<MacroAction> ps = Proposals.of(goal, g, me, planner.context());
-        assertTrue(ps.stream().anyMatch(a -> a.label().contains("into shelter")), "proposals: " + ps);
-
-        GameState h = beforeRed();
-        crewRocketAt(h, me, "91"); // the cycler Space
-        assertEquals(0, goal.distance(h, me), 1e-9);
+        Stack r = crewRocketAt(g, me, "116");
+        assertTrue(FlareShelter.flareComing(g, me));
+        assertTrue(FlareShelter.exposed(g.players.get(me), r.cards, "116", PARAMS.flare.safeRad) > 0, "open space");
+        assertEquals(0, FlareShelter.exposed(g.players.get(me), r.cards, "91", PARAMS.flare.safeRad), "the cycler Space is a shelter");
+        assertTrue(FlareShelter.sheltered(g.players.get(me), GameData.get().map.leo));
     }
 
     @Test

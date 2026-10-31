@@ -41,7 +41,7 @@ class HomeBernalGoalTest {
         HomeBernalGoal goal = new HomeBernalGoal(PARAMS);
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
         Goals.registerFactories(planner, PARAMS);
-        planner.begin(List.of(goal, new HandHygieneGoal(PARAMS)));
+        planner.begin(List.of(goal));
         return goal;
     }
 
@@ -119,7 +119,7 @@ class HomeBernalGoalTest {
     private static com.hf4all.game.bot.GoalContext goalContextOf(HomeBernalGoal goal) {
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
         Goals.registerFactories(planner, PARAMS);
-        planner.begin(List.of(goal, new HandHygieneGoal(PARAMS)));
+        planner.begin(List.of(goal));
         return planner.context();
     }
 

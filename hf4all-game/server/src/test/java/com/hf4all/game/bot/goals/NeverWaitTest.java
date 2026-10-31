@@ -96,7 +96,7 @@ class NeverWaitTest {
         HomeBernalGoal goal = new HomeBernalGoal(PARAMS);
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
         Goals.registerFactories(planner, PARAMS);
-        planner.begin(List.of(goal, new HandHygieneGoal(PARAMS)));
+        planner.begin(List.of(goal));
         return goal;
     }
 

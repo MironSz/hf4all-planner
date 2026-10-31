@@ -12,6 +12,7 @@ import com.hf4all.game.bot.GoalFactory;
 import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.bot.RoutePlan;
 import com.hf4all.game.bot.Routes;
+import com.hf4all.game.bot.goals.FlareShelter;
 import com.hf4all.game.bot.goals.RocketKit;
 import com.hf4all.game.bot.goals.WriteOff;
 import com.hf4all.game.data.GameData;
@@ -212,6 +213,7 @@ public final class FlightLeaf extends Leaf {
         if (!ourTurn(g, me) || StateOps.hasMoved(g, key)) return out;
         Plan pl = plan(g, me);
         if (pl == null || pl.route().movingLegs().isEmpty()) return out;
+        if (flareVeto(g, me, pl)) return out;
         String from = pl.route().start;
         List<Integer> planned = cards(g, me, key);
         String dest = BANK.equals(to()) ? "a Bank" : GameData.get().map.name(to());
@@ -222,6 +224,18 @@ public final class FlightLeaf extends Leaf {
             return planned.equals(cards(gg, pi, key)) ? null : "the " + key + " holds other cards than the route was planned for";
         }, null));
         return tagAll(out);
+    }
+
+    /**
+     * The flare shelter (v2's flare goal as a veto, {@link FlareShelter}): before a red Event Roll no leg leaves a sheltered stack
+     * in open space with cards a flare could take.
+     */
+    private boolean flareVeto(GameState g, int me, Plan pl) {
+        Stack s = g.players.get(me).stacks.get(key());
+        if (s == null || !FlareShelter.flareComing(g, me)) return false;
+        Player p = g.players.get(me);
+        String end = pl.route().movingLegs().get(0).to();
+        return FlareShelter.sheltered(p, s.node) && FlareShelter.exposed(p, s.cards, end, params.flare.safeRad) > 0;
     }
 
     /** The uids of the stack's cards other than Crews (the stack the route was planned for), empty without the stack. */

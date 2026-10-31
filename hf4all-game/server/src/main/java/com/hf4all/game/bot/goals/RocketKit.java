@@ -277,12 +277,27 @@ public final class RocketKit {
     /** The fastest safe way back to the Bank (or LEO) for {@code ship} with the fuel aboard (the remembered one first), or null. */
     public static RoutePlan returnHome(GameState g, int me, GoalContext ctx, Ship ship) {
         Player p = g.players.get(me);
-        List<String> banks = List.of(StateOps.bankNode(p), GameData.get().map.leo);
+        return wayTo(g, ctx, ship, List.of(StateOps.bankNode(p), GameData.get().map.leo), ship.fuelSteps());
+    }
+
+    /**
+     * The way to the player's own Bank node ({@link StateOps#bankNode}: the anchored Home Bernal, else LEO) - never an "any Bank"
+     * stop short of it: the remembered route first, else the search with the fuel aboard, plus {@code maxTanks} tanks when the
+     * ship stands at a Bank (LEO sells fuel for the last hop). Null when none.
+     */
+    public static RoutePlan returnToBank(GameState g, int me, GoalContext ctx, Ship ship, int maxTanks) {
+        Player p = g.players.get(me);
+        int fuel = StateOps.atBank(p, ship.node()) ? stepsAfter(ship.fuelSteps(), ship.wetStep(), maxTanks) : ship.fuelSteps();
+        return wayTo(g, ctx, ship, List.of(StateOps.bankNode(p)), fuel);
+    }
+
+    /** The best route of {@code ship} to one of {@code banks} with {@code fuel} steps (the remembered one first; one leg when no riskier). */
+    private static RoutePlan wayTo(GameState g, GoalContext ctx, Ship ship, List<String> banks, int fuel) {
         if (ctx != null) for (String node : banks) { // the route the flight home was chosen on, continued
             RoutePlan m = ctx.remembered(ship.key(), ship.node(), ship.fuelSteps(), g.cyclePos, node);
             if (m != null) return m;
         }
-        Routes rt = routes(ctx, ship, ship.node(), ship.fuelSteps(), g.cyclePos);
+        Routes rt = routes(ctx, ship, ship.node(), fuel, g.cyclePos);
         if (rt == null) return null;
         RoutePlan back = null;
         for (String node : banks) {

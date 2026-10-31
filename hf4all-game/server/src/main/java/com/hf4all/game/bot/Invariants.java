@@ -45,7 +45,7 @@ public final class Invariants {
         switch (c.cmd()) {
             case "movement.step" -> step(g, p, c, out);
             case "contracts.startAuction", "contracts.bid" -> contractNeedsRoute(c, evidence, out);
-            case "events.endTurn" -> handLimit(g, p, out);
+            case "events.endTurn" -> { handLimit(g, p, out); flareExposure(g, p, out); }
             case "ops.boost" -> generatorNotToBernal(g, p, c, out);
             case "actions.buildColony" -> colonyAfterParade(g, p, c, out);
             default -> { }
@@ -156,6 +156,18 @@ public final class Invariants {
         if (!lastOfYear && g.current != p.idx) return;
         int patents = Contracts.patentHand(p);
         if (patents > params.hand.maxCardsYellowEven) out.add(new Violation("hand-limit-yellow-even", false, patents + " patent cards in the Hand before a yellow Event Roll (Budget Cuts); the limit is " + params.hand.maxCardsYellowEven + " (WNIOSKI 12)"));
+    }
+
+    /* ---------------------------------------------------------------- the Solar Flare: stacks in shelter before a red Event Roll */
+
+    private void flareExposure(GameState g, Player p, List<Violation> out) {
+        if (g.current != p.idx || !com.hf4all.game.bot.goals.FlareShelter.flareComing(g, p.idx)) return;
+        for (String k : StateOps.STACKS) {
+            Stack s = p.stacks.get(k);
+            if (s == null || k.equals("leo")) continue;
+            int n = com.hf4all.game.bot.goals.FlareShelter.exposed(p, s.cards, StateOps.stackNode(p, k), params.flare.safeRad);
+            if (n > 0) out.add(new Violation("flare-exposed", false, "the " + k + " ends the Turn in open space with " + n + " card(s) a Solar Flare could take (K2d)"));
+        }
     }
 
     /* ---------------------------------------------------------------- boost: the engine's generator stays with the engine */

@@ -90,6 +90,9 @@ public interface Goal {
      */
     default boolean retarget(GameState g, int me, GoalContext ctx) { return false; }
 
+    /** Called once at the start of every real Turn of ours (never in a simulation): goals that count real Turns read the position here. */
+    default void realTurn(GameState g, int me) {}
+
     /** A short reading of where the goal stands, for the decision log at the start of a Turn (null = nothing to say). */
     default String status(GameState g, int me) { return null; }
 

@@ -32,13 +32,15 @@ public final class Goals {
     private Goals() {}
 
     /**
-     * The standard set: the Home Bernal, hand hygiene, the good rocket, claims and glory, the factory network, the Crew home, Glitch
-     * repair, the flare, the endgame, the Dirtside Bernal, Futures, the Colonies, politics, and the standing money leaf ({@link AquasLeaf}).
+     * The standard set (BOT-KONCEPCJA-3, section 8.6): the layer-1 goals - the Home Bernal, claims and glory, the factory network,
+     * the endgame, the Dirtside Bernal, Futures, the Colonies, politics, the freighter, the elevator, Powersat, the GW rocket, the
+     * promotions - and the standing money leaf ({@link AquasLeaf}). Everything else is created by the boosts
+     * ({@link #registerFactories}).
      */
     public static List<Goal> standard(BotParams params) {
-        return List.of(new HomeBernalGoal(params), new HandHygieneGoal(params), new GoodRocketGoal(params), new ClaimsGloryGoal(params),
-                new FactoryNetworkGoal(params), new CrewHomeGoal(params), new GlitchRepairGoal(params), new FlareGoal(params), new EndgameGoal(params),
-                new DirtsideBernalGoal(params), new FuturesGoal(params), new ColoniesGoal(params), new PoliticsGoal(params), new AquasLeaf(params));
+        return List.of(new HomeBernalGoal(params), new ClaimsGloryGoal(params), new FactoryNetworkGoal(params), new EndgameGoal(params),
+                new DirtsideBernalGoal(params), new FuturesGoal(params), new ColoniesGoal(params), new PoliticsGoal(params), new FreighterGoal(params),
+                new ElevatorGoal(params), new PowersatGoal(params), new GwRocketGoal(params), new PromotionsGoal(params), new AquasLeaf(params));
     }
 
     /** The factories of the leaves (BOT-KONCEPCJA-3, section 3, layer 3): the eight of fragment 2 and the seven Operations on the spot. */
@@ -57,9 +59,13 @@ public final class Goals {
                 IsotopesGoal.factory(params));
     }
 
-    /** Register the factories of the leaves and the capability goals with the planner's registry (the bot does it; tests too). */
+    /**
+     * Register the factories of the leaves and the capability goals with the planner's registry, and the standing good rocket as a
+     * helper the goals consult (its card values, its reach and type: {@link GoalPlanner#setHelpers}); the bot does it, tests too.
+     */
     public static void registerFactories(GoalPlanner planner, BotParams params) {
         for (GoalFactory f : leaves(params)) planner.registry().register(f);
         for (GoalFactory f : capabilities(params)) planner.registry().register(f);
+        planner.setHelpers(List.of(new GoodRocketGoal(params)));
     }
 }

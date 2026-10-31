@@ -33,7 +33,7 @@ import java.util.function.BiFunction;
  * An infinite distance counts as {@link Currency#UNREACHABLE}; an action that does nothing or throws scores −∞. The
  * candidate "nothing" scores 0, so the Turn ends when no action improves the goals - with one exception, "a player never
  * waits while they can buy cards" ({@code planner.neverWait}): when "nothing" wins with the Operation free and at least
- * {@code aquas.reserveForResearch} Aquas, the best research candidate ({@link #EV_RESEARCH}) scored above
+ * {@code aquas.reserveForResearch} Aquas (or a Fundraise wins with {@code aquas.comfort} Aquas or more), the best research candidate ({@link #EV_RESEARCH}) scored above
  * {@code planner.neverWaitFloor} is taken instead (contribution {@link #NEVER_WAIT}).
  */
 public final class GoalPlanner {
@@ -120,9 +120,19 @@ public final class GoalPlanner {
     public void begin(List<Goal> goals) {
         graph = BoostGraph.of(goals, registry.factories());
         ctx.memo().clear();
-        ctx.setGoals(goals);
-        for (Goal g : goals) g.begin(ctx);
+        List<Goal> known = new ArrayList<>(goals);
+        for (Goal h : helpers) if (goals.stream().noneMatch(x -> x.name().equals(h.name()))) known.add(h);
+        ctx.setGoals(known);
+        for (Goal g : known) g.begin(ctx);
     }
+
+    /**
+     * Standing capability goals the context knows without listing them as goals ({@link GoalContext#goals}: what they value, the
+     * good rocket's reach and type for the site map): they take part in a decision only when a goal boosts them.
+     */
+    private List<Goal> helpers = List.of();
+
+    public void setHelpers(List<Goal> helpers) { this.helpers = List.copyOf(helpers); }
 
     /** Who answers our own decisions inside the simulation (the bot's decision tables); null = the Simulator's default. */
     public void setDecider(BiFunction<GameState, Pendings.View, Cmd> decider) { this.decider = decider; }
@@ -203,7 +213,9 @@ public final class GoalPlanner {
         }
         scored.sort(Comparator.comparingDouble(Scored::score).reversed());
         Scored best = scored.get(0);
-        if (mayResearch && (best.action().isNothing() || best.score() <= 0)) {
+        // Above aquas.comfort a research (its cards sell later, or serve) beats a Fundraise: no hoarding.
+        boolean rich = before.players.get(me).aquas >= params.aquas.comfort && "fundraise".equals(best.action().label());
+        if (mayResearch && (best.action().isNothing() || best.score() <= 0 || rich)) {
             for (Scored s : scored) {
                 if (!isResearch(s.action()) || !(s.score() > params.planner.neverWaitFloor)) continue;
                 Map<String, Double> c = new LinkedHashMap<>(s.contributions());

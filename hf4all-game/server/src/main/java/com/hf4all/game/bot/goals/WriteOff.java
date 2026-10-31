@@ -68,11 +68,15 @@ public final class WriteOff {
     public static MacroAction action(GameState g, int me, String key, Goal source, String why) { return action(g, me, key, source, why, true); }
 
     /** {@code withCrew}: also Murder/Suicide of our Crew aboard when a Felony is possible (false: only the cards). */
-    public static MacroAction action(GameState g, int me, String key, Goal source, String why, boolean withCrew) {
+    public static MacroAction action(GameState g, int me, String key, Goal source, String why, boolean withCrew) { return action(g, me, key, source, why, withCrew, null); }
+
+    /** As {@link #action(GameState, int, String, Goal, String, boolean)}, only the cards with these uids when {@code uids} is not null. */
+    public static MacroAction action(GameState g, int me, String key, Goal source, String why, boolean withCrew, java.util.Set<Integer> uids) {
         Player p = g.players.get(me);
         Stack s = p.stacks.get(key);
         if (s == null) return null;
-        boolean cards = s.cards.stream().anyMatch(c -> c.crew == null);
+        java.util.function.Predicate<CardInst> mine = c -> c.crew == null && (uids == null || (c.uid != null && uids.contains(c.uid)));
+        boolean cards = s.cards.stream().anyMatch(mine);
         boolean crew = withCrew && s.cards.stream().anyMatch(c -> c.crew != null && c.crew.equals(p.crew)) && StateOps.canFelony(g, p);
         if (!cards && !crew) return null;
         return new MacroAction("write off the " + key + " (" + why + ")", source, ops -> {
@@ -83,7 +87,7 @@ public final class WriteOff {
                     Stack st = ops.state().players.get(me).stacks.get(key);
                     if (st == null || i >= st.cards.size()) continue;
                     CardInst c = st.cards.get(i);
-                    if (c.crew != null || BernalStack.isBernalCard(c) != bernal) continue;
+                    if (!mine.test(c) || BernalStack.isBernalCard(c) != bernal) continue;
                     if (ops.exec(Cmd.of("actions.voluntaryDecommission", key, i).labeled("write-off: decommission to the Hand"))) did = true;
                 }
             }

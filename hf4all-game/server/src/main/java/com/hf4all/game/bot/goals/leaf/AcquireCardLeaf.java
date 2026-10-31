@@ -110,6 +110,9 @@ public final class AcquireCardLeaf extends Leaf {
         if (!cycleAsked && !matches(top, arg("feature", null))) return out;
         boolean cycle = "yes".equals(arg("cycle", null));
         if (cycle && saleResearches(g, me, params).stream().noneMatch(r -> r.deck().equals(deck))) return out; // its cards could not all be sold before Budget Cuts
+        // The hand limit before Budget Cuts (WNIOSKI 12, v2's hand hygiene as a filter): no research right before the yellow Event
+        // Roll that leaves more patents in the Hand than hand.maxCardsYellowEven.
+        if (!cycle && turnsBeforeBudgetCuts(g) == 0 && Contracts.patentHand(g.players.get(me)) + 1 + bonusCards(g, top) > params.hand.maxCardsYellowEven) return out;
         String name = GameData.get().cards.def(top).front().name;
         out.add(research(this, deck, label(cycle ? "cycle the " + deck + " deck (research " + name + " to sell)" : "research " + name)));
         return tagAll(out);

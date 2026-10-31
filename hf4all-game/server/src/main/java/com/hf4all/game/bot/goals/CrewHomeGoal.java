@@ -20,9 +20,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Bring the Crew home (WNIOSKI 5: never strand a Human): when the Crew's Rocket stands away from the Bank, the distance is
- * the way back with the fuel aboard, {@code turns(back) + aquas(FINAO per Hazard)} ({@link RocketKit#returnHome}),
- * unreachable when there is none; 0 at the Bank. The goals that fly the Crew out (claims and glory, the first factory)
+ * Bring the Crew home (WNIOSKI 5: never strand a Human), the goal {@code crew-home} ("home" is any of the player's Banks in the
+ * sense of {@link StateOps#bankNode}: the anchored Home Bernal, else LEO): when the Crew's Rocket stands away from that node, the
+ * distance is the one stored route there ({@link RocketKit#returnToBank}: the remembered rest of the flight first, LEO's fuel for
+ * the last hop when it stands in LEO), {@code turns(back) + aquas(tanks + FINAO per Hazard)}, flown leg by leg by the flight leaf
+ * (an intermediate stop only where the stored route goes on with the fuel aboard); with no such route the write-off; 0 at the
+ * Bank node. The goals that fly the Crew out (claims and glory, the first factory)
  * outweigh it while they still gain; once their target is done, this goal flies the Crew home. Importance:
  * {@code crewHome.priority}.
  */
@@ -86,10 +89,11 @@ public final class CrewHomeGoal implements Goal {
         RocketKit.Ship ship = away(g, me);
         if (ship == null) return out;
         out.add(Asks.refuel(this, params, "rocket", java.util.Map.of(), "refuel for the way home"));
-        RoutePlan back = RocketKit.returnHome(g, me, ctx, ship);
+        RoutePlan back = home(g, me, ship);
         if (back == null) out.add(Asks.writeOff(this, params, "rocket", true, "no way home"));
         if (ctx != null && ctx.stuck(ID)) out.add(Asks.writeOffCrew(this, params, "crew-home stuck"));
-        if (back != null && !StateOps.hasMoved(g, "rocket")) out.add(Asks.flight(this, params, "rocket", FlightLeaf.BANK, null, FlightLeaf.Plan.of(back), "fly the Crew home from " + ship.node()));
+        if (back != null && !StateOps.hasMoved(g, "rocket"))
+            out.add(Asks.flight(this, params, "rocket", StateOps.bankNode(g.players.get(me)), null, FlightLeaf.Plan.of(back, tanks(g, me, ship, back), null), "fly the Crew home from " + ship.node()));
         return out;
     }
 
@@ -103,11 +107,19 @@ public final class CrewHomeGoal implements Goal {
         if (ship == null) return WriteOff.cost(g, me, loc.key(), cur, params);
         // The Crew alone with the fuel aboard: a kit that stays at a Factory is left behind (dropping cargo keeps the fuel steps, F2b).
         RocketKit.EngineInfo crewOnly = RocketKit.crewOnly(g, me, ctx);
-        RoutePlan back = RocketKit.returnHome(g, me, ctx, ship);
+        RoutePlan back = home(g, me, ship);
         if (back == null && crewOnly != null)
-            back = RocketKit.returnHome(g, me, ctx, new RocketKit.Ship("rocket", ship.node(), crewOnly.engine(), crewOnly.dry(), ship.fuelSteps(), ship.wetStep(), false));
+            back = home(g, me, new RocketKit.Ship("rocket", ship.node(), crewOnly.engine(), crewOnly.dry(), ship.fuelSteps(), ship.wetStep(), false));
         if (back == null) return WriteOff.cost(g, me, "rocket", cur, params); // stranded: the price of giving the Rocket up
-        return cur.turns(back.turns) + cur.aquas(back.hazards * Actions.finaoCost(g, g.players.get(me)));
+        return cur.turns(back.turns) + cur.aquas(tanks(g, me, ship, back) + back.hazards * Actions.finaoCost(g, g.players.get(me)));
+    }
+
+    /** The one stored route to the Bank node ({@link RocketKit#returnToBank}, tanks bought where the Rocket stands at a Bank). */
+    private RoutePlan home(GameState g, int me, RocketKit.Ship ship) { return RocketKit.returnToBank(g, me, ctx, ship, params.claimsGlory.maxFuelTanks); }
+
+    /** The tanks the route needs beyond the fuel aboard (bought at the Bank the Rocket stands at, LEO included), 0 elsewhere. */
+    private static int tanks(GameState g, int me, RocketKit.Ship ship, RoutePlan back) {
+        return StateOps.atBank(g.players.get(me), ship.node()) && back.fuelSpent > ship.fuelSteps() ? RocketKit.tanksFor(ship.dry(), ship.wetMass(), back.fuelSpent) : 0;
     }
 
     @Override public String status(GameState g, int me) {

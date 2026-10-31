@@ -45,6 +45,12 @@ public final class BotParams {
     public GoodRocket goodRocket = new GoodRocket();
     public ClaimsGlory claimsGlory = new ClaimsGlory();
     public Dag dag = new Dag();
+    public Transport transport = new Transport();
+    public Freighter freighter = new Freighter();
+    public Elevator elevator = new Elevator();
+    public Powersat powersatGoal = new Powersat();
+    public GwRocket gwRocket = new GwRocket();
+    public Promotions promotions = new Promotions();
     public SiteMap siteMap = new SiteMap();
     public Colonies colonies = new Colonies();
     /** Dotted keys ({@code "planner.horizon"}) a tuning harness must leave alone: configuration, not strategy. */
@@ -118,8 +124,7 @@ public final class BotParams {
     }
 
     public static final class Hand {
-        /** Importance of the hand hygiene goal. */
-        public double priority = 1.0;
+        /** Patent cards at most in the Hand before a yellow Event Roll (Budget Cuts): a research filter and a soft invariant. */
         public int maxCardsYellowEven = 1;
     }
 
@@ -221,10 +226,7 @@ public final class BotParams {
 
     /** Avoid the Solar Flare: before a red-season Event Roll, stacks in open space go to a shelter. */
     public static final class Flare {
-        public double priority = 2.0;
-        /** Aquas a card exposed to a flare is priced at. */
-        public int cardValue = 3;
-        /** Cards with rad-hardness at least this are taken as safe. */
+        /** Cards with rad-hardness at least this are taken as safe (the flare shelter's veto and soft invariant). */
         public int safeRad = 6;
     }
 
@@ -356,6 +358,54 @@ public final class BotParams {
     }
 
     /** The goal DAG of version 3 (BOT-KONCEPCJA-3, sections 2 and 7). */
+    /** The freighter goal (Module 1, layer 1): a Freighter working for our Factories. */
+    public static final class Freighter {
+        public double priority = 2.0;
+        /** VP-equivalent of each stage (card: a freighter card owned, boosted: the Freighter Stack on the map, working: at a Factory of ours). */
+        public java.util.Map<String, Double> stageValue = stages("card", 0.5, "boosted", 0.5, "working", 1.0);
+
+        public double stage(String stage) { return BotParams.stage(stageValue, stage, "freighter"); }
+    }
+
+    /** The Space Elevator goal (Module 1, 1B9): an elevator at a Factory of ours (its stock counts double, 1B9d). */
+    public static final class Elevator {
+        /** Importance per Factory of ours at an elevator end not built yet. */
+        public double priority = 2.0;
+    }
+
+    /** The Powersat goal (Module 1): a solar-powered Rocket wants Factories where a Powersat beams. */
+    public static final class Powersat {
+        /** Importance x (1 / net thrust) of the solar-powered engine. */
+        public double priority = 6.0;
+        /** VP-equivalent of a Factory of ours in a Powersat zone (the goal's one stage). */
+        public double value = 1.0;
+    }
+
+    /** The GW rocket goal (Module 1): a GW thruster with its isotopes. */
+    public static final class GwRocket {
+        public double priority = 2.0;
+        /** Isotope FTs the GW rocket wants. */
+        public int isotopes = 4;
+        /** VP-equivalent of each stage (card: a GW thruster owned, isotopes: the FTs held). */
+        public java.util.Map<String, Double> stageValue = stages("card", 1.0, "isotopes", 1.0);
+
+        public double stage(String stage) { return BotParams.stage(stageValue, stage, "gwRocket"); }
+    }
+
+    /** The promotions goal (Module 1/2): a card of ours promoted to its Purple-Side. */
+    public static final class Promotions {
+        /** Importance per promotable card. */
+        public double priority = 2.0;
+        /** VP-equivalent of one promotion still open. */
+        public double value = 1.0;
+    }
+
+    /** The transport capability (BOT-KONCEPCJA-3, section 3): the factory kit's rendezvous with the Crew. */
+    public static final class Transport {
+        /** Real Turns a boosted kit may wait at the Bank with no flight planned before its cards are written off to the Hand. */
+        public int maxWaitTurns = 3;
+    }
+
     public static final class Dag {
         /** The most importance the weighted boosts of one goal add together (the saturation of their sum). */
         public double boostCap = 15.0;

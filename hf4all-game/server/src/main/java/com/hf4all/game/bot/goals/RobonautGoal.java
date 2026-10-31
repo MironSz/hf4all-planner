@@ -25,7 +25,8 @@ import java.util.Set;
  * stack) with an ISRU reading of {@code Y} or better, supported by the supports we own ({@link SupportChainGoal}). Satisfied while
  * one works; a booster asking for [isru 4] is satisfied by a working ISRU 3.
  * <pre>
- *   distance = card(1 Turn, research.assumedCost) without such a robonaut, else its support chain's distance; 0 when it works
+ *   distance = card(1 Turn, research.assumedCost) without such a robonaut; 0 with one (its supports are the support chain's to
+ *              price: one owner per deck)
  * </pre>
  * Boosts: the research of a robonaut with the reading ({@code acquire-card[deck=robonaut, feature=isru<=Y]} HIGH), the support
  * chain of the one we own ({@code support-chain} HIGH).
@@ -76,11 +77,7 @@ public final class RobonautGoal extends Capability {
 
     @Override public double distance(GameState g, int me) {
         if (satisfies(g, me, params())) return 0;
-        List<CardInst> own = robonauts(g, me, isru(params()));
-        if (own.isEmpty()) return cur.card(1, params.research.assumedCost);
-        SupportChainGoal chain = new SupportChainGoal(Map.of("card", own.get(0).id), params);
-        chain.begin(ctx);
-        return chain.distance(g, me);
+        return robonauts(g, me, isru(params())).isEmpty() ? cur.card(1, params.research.assumedCost) : 0;
     }
 
     @Override public String status(GameState g, int me) {
