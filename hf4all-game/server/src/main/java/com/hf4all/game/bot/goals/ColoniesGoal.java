@@ -1,0 +1,115 @@
+package com.hf4all.game.bot.goals;
+
+import com.hf4all.game.bot.Boost;
+import com.hf4all.game.bot.BotParams;
+import com.hf4all.game.bot.Currency;
+import com.hf4all.game.bot.Goal;
+import com.hf4all.game.bot.GoalContext;
+import com.hf4all.game.bot.RoutePlan;
+import com.hf4all.game.bot.Routes;
+import com.hf4all.game.bot.goals.leaf.ColonyLeaf;
+import com.hf4all.game.data.GameData;
+import com.hf4all.game.data.GameMap;
+import com.hf4all.game.engine.StateOps;
+import com.hf4all.game.model.GameState;
+import com.hf4all.game.model.Site;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * A Colony on each of our Factories (BOT-KONCEPCJA-3, section 3, layer 1; v2's Colony trip of the endgame): 1 VP and the Site's
+ * bonus (Submarine +2, Astrobiology +1) each. A Crew founding one is decommissioned (G3), so the Crew's trip waits for the last
+ * {@code colonies.years}; a Human Colonist of ours may found one any time.
+ * <pre>
+ *   importance = colonies.priority x min(1, (colonies.years - yearsLeft + 1) / colonies.years)     (0 before the window)
+ *   distance   = vp(VP of the Colonies still open) + turns(the Crew's trip to the farthest bare Factory)
+ * </pre>
+ * Boosts: {@code colony[site]} on each bare Factory (the leaf takes our Crew or a Human Colonist standing there) and the transport
+ * of the Crew ({@code transport[cargo=crew]}) to the nearest one.
+ */
+public final class ColoniesGoal implements Goal {
+
+    public static final String ID = "colonies";
+
+    private final BotParams params;
+    private final Currency cur;
+    private GoalContext ctx;
+
+    public ColoniesGoal(BotParams params) {
+        this.params = params;
+        this.cur = new Currency(params);
+    }
+
+    @Override public String id() { return ID; }
+    @Override public int layer() { return STRATEGIC; }
+    @Override public void begin(GoalContext ctx) { this.ctx = ctx; }
+    @Override public Set<String> boostsTo() { return Set.of(ColonyLeaf.NAME, TransportGoal.NAME, GlitchRepairGoal.ID); }
+
+    private static int yearsLeft(GameState g) { return g.config.cycles * 12 - g.year; }
+
+    @Override public boolean active(GameState g, int me) { return !bareFactories(g, me).isEmpty() && yearsLeft(g) <= params.colonies.years; }
+
+    @Override public double importance(GameState g, int me) {
+        int y = params.colonies.years;
+        return params.colonies.priority * Math.min(1.0, (y - yearsLeft(g) + 1) / (double) Math.max(1, y));
+    }
+
+    /** VP of a Colony on this Site: 1 + the Site's bonus. */
+    static int colonyVp(String node) {
+        GameMap.Node n = GameData.get().map.node(node);
+        return 1 + (n.sub ? 2 : 0) + (n.astro ? 1 : 0);
+    }
+
+    /** Our Factories without a Colony. */
+    static List<String> bareFactories(GameState g, int me) {
+        List<String> out = new ArrayList<>();
+        for (String id : StateOps.siteIds(g)) {
+            Site s = g.sites.get(id);
+            if (s != null && s.factory && !s.colony && s.claim != null && s.claim == me) out.add(id);
+        }
+        return out;
+    }
+
+    /** The Turns of the Crew's flight to Site {@code node} (0 when it stands there), or -1 when it cannot get there now. */
+    int crewTurnsTo(GameState g, int me, String node) {
+        StateOps.CrewLoc loc = RocketKit.crew(g, me);
+        if (loc == null) return -1;
+        if (node.equals(loc.node())) return 0;
+        RocketKit.Ship ship = RocketKit.crewShip(g, me, ctx);
+        if (ship == null) return -1;
+        RoutePlan m = ctx == null ? null : ctx.remembered(ship.key(), ship.node(), ship.fuelSteps(), g.cyclePos, node);
+        if (m != null) return m.turns; // the trip in progress
+        int fuel = ship.atBank() ? RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), params.claimsGlory.maxFuelTanks) : ship.fuelSteps();
+        Routes rt = RocketKit.routes(ctx, ship, ship.node(), fuel, g.cyclePos);
+        RoutePlan r = rt == null ? null : rt.best(node);
+        return r == null ? -1 : r.turns;
+    }
+
+    @Override public double distance(GameState g, int me) {
+        double vp = 0, trip = 0;
+        for (String id : bareFactories(g, me)) {
+            vp += colonyVp(id);
+            int t = crewTurnsTo(g, me, id); // the distance falls as the Crew flies
+            trip = Math.max(trip, t < 0 ? params.planner.horizon : t);
+        }
+        return cur.vp(vp) + (vp == 0 ? 0 : cur.turns(trip)) + Glitches.penalty(g, me, cur, params, "rocket");
+    }
+
+    @Override public String status(GameState g, int me) { return bareFactories(g, me).size() + " Factories without a Colony" + String.format(java.util.Locale.ROOT, " (distance %.2f)", distance(g, me)); }
+
+    @Override public List<Boost> boosts(GameState g, int me, GoalContext c) {
+        List<Boost> out = new ArrayList<>(Glitches.boost(g, me, this, params, "rocket"));
+        if (g.current != me || g.move != null || g.pending != null) return out;
+        List<String> bare = bareFactories(g, me);
+        for (String id : bare) out.add(Asks.colony(this, params, id, "build a Colony at " + GameData.get().map.name(id)));
+        StateOps.CrewLoc loc = RocketKit.crew(g, me);
+        String best = null;
+        int bestT = Integer.MAX_VALUE;
+        for (String id : bare) { int t = crewTurnsTo(g, me, id); if (t > 0 && t < bestT) { bestT = t; best = id; } }
+        if (loc != null && best != null && !bare.contains(loc.node()) && !StateOps.hasMoved(g, "rocket"))
+            out.add(Asks.transport(this, params, TransportGoal.args("crew", "rocket", best, null), null, "fly the Crew to " + GameData.get().map.name(best) + " for a Colony"));
+        return out;
+    }
+}

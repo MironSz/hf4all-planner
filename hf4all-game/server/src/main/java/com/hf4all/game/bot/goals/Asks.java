@@ -15,6 +15,7 @@ import com.hf4all.game.bot.goals.leaf.DiscardCardLeaf;
 import com.hf4all.game.bot.goals.leaf.FlightLeaf;
 import com.hf4all.game.bot.goals.leaf.IndustrializeLeaf;
 import com.hf4all.game.bot.goals.leaf.RefuelLeaf;
+import com.hf4all.game.bot.goals.leaf.TransferLeaf;
 import com.hf4all.game.bot.goals.leaf.WriteOffLeaf;
 
 import java.util.LinkedHashMap;
@@ -24,7 +25,7 @@ import java.util.Map;
 /**
  * The boosts the v2 goals give the leaves instead of proposing the actions themselves (BOT-KONCEPCJA-3, section 8, fragment 2):
  * one builder per leaf, the edge's strength from {@code dag.edges} / {@code dag.defaultStrength}, the v2 label as the note.
- * The money asked for goes to {@link AquasLeaf} as a FIXED boost of no importance (the v2 adapter of {@code aquasShort}).
+ * The money asked for goes to {@link AquasLeaf} as a weighted boost with the amount: the money's importance is the booster's.
  */
 final class Asks {
 
@@ -109,9 +110,9 @@ final class Asks {
         return ask(from, params, ColonyLeaf.NAME, Map.of("site", site), label);
     }
 
-    /** The Aquas the booster needs in the Bank ({@code amount}), with no importance (the v2 adapter of {@code aquasShort}). */
-    static Boost aquas(Goal from, int amount, String why) {
-        return Boost.fixed(GoalId.of(from), AquasLeaf.NAME, Map.of("amount", String.valueOf(amount)), 0, why);
+    /** The Aquas the booster needs in the Bank by year {@code by} ({@code amount}): the money leaf's demand. */
+    static Boost aquas(Goal from, BotParams params, int amount, int by, String why) {
+        return ask(from, params, AquasLeaf.NAME, Map.of("amount", String.valueOf(amount), "by", String.valueOf(by)), why);
     }
 
     /* ---------------------------------------------------------------- the capability goals (layer 2, fragment 4) */
@@ -134,5 +135,15 @@ final class Asks {
     /** A transport ({@link TransportGoal#args}) on the booster's plan. */
     static Boost transport(Goal from, BotParams params, Map<String, String> args, TransportGoal.Plan plan, String label) {
         return ask(from, params, TransportGoal.NAME, args, label).with(plan);
+    }
+
+    /* ---------------------------------------------------------------- the strategic layer (fragment 5) */
+
+    /** Any goal by name with these parameters (the generic edge of the strategic layer). */
+    static Boost to(Goal from, BotParams params, String to, Map<String, String> args, String label) { return ask(from, params, to, args, label); }
+
+    /** A hand-over of the cards with these uids from stack {@code from} to stack {@code to}. */
+    static Boost transfer(Goal from, BotParams params, String stackFrom, String stackTo, List<Integer> uids, String label) {
+        return ask(from, params, TransferLeaf.NAME, TransferLeaf.args(stackFrom, stackTo, uids), label);
     }
 }

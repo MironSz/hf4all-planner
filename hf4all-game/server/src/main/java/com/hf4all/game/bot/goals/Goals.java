@@ -8,6 +8,7 @@ import com.hf4all.game.bot.goals.leaf.AcquireCardLeaf;
 import com.hf4all.game.bot.goals.leaf.AnchorLeaf;
 import com.hf4all.game.bot.goals.leaf.AquasLeaf;
 import com.hf4all.game.bot.goals.leaf.BoostLeaf;
+import com.hf4all.game.bot.goals.leaf.BuildBernalLeaf;
 import com.hf4all.game.bot.goals.leaf.ClaimLeaf;
 import com.hf4all.game.bot.goals.leaf.ColonyLeaf;
 import com.hf4all.game.bot.goals.leaf.CubesLeaf;
@@ -15,9 +16,12 @@ import com.hf4all.game.bot.goals.leaf.DiscardCardLeaf;
 import com.hf4all.game.bot.goals.leaf.ElevatorLeaf;
 import com.hf4all.game.bot.goals.leaf.EtProduceLeaf;
 import com.hf4all.game.bot.goals.leaf.FlightLeaf;
+import com.hf4all.game.bot.goals.leaf.FutureAttemptLeaf;
 import com.hf4all.game.bot.goals.leaf.IndustrializeLeaf;
 import com.hf4all.game.bot.goals.leaf.PromoteLeaf;
 import com.hf4all.game.bot.goals.leaf.RefuelLeaf;
+import com.hf4all.game.bot.goals.leaf.RocketFigureLeaf;
+import com.hf4all.game.bot.goals.leaf.TransferLeaf;
 import com.hf4all.game.bot.goals.leaf.WriteOffLeaf;
 
 import java.util.List;
@@ -28,13 +32,13 @@ public final class Goals {
     private Goals() {}
 
     /**
-     * The standard set: the Home Bernal, hand hygiene, a better rocket, claims and glory, the first factory, the Crew home, Glitch
-     * repair, the flare, the endgame, the Dirtside Bernal, Futures, and the standing money leaf ({@link AquasLeaf}).
+     * The standard set: the Home Bernal, hand hygiene, the good rocket, claims and glory, the factory network, the Crew home, Glitch
+     * repair, the flare, the endgame, the Dirtside Bernal, Futures, the Colonies, politics, and the standing money leaf ({@link AquasLeaf}).
      */
     public static List<Goal> standard(BotParams params) {
         return List.of(new HomeBernalGoal(params), new HandHygieneGoal(params), new GoodRocketGoal(params), new ClaimsGloryGoal(params),
-                new FactoryGoal(params), new CrewHomeGoal(params), new GlitchRepairGoal(params), new FlareGoal(params), new EndgameGoal(params),
-                new DirtsideBernalGoal(params), new FuturesGoal(params), new AquasLeaf(params));
+                new FactoryNetworkGoal(params), new CrewHomeGoal(params), new GlitchRepairGoal(params), new FlareGoal(params), new EndgameGoal(params),
+                new DirtsideBernalGoal(params), new FuturesGoal(params), new ColoniesGoal(params), new PoliticsGoal(params), new AquasLeaf(params));
     }
 
     /** The factories of the leaves (BOT-KONCEPCJA-3, section 3, layer 3): the eight of fragment 2 and the seven Operations on the spot. */
@@ -42,7 +46,8 @@ public final class Goals {
         return List.of(AcquireCardLeaf.factory(params), AquasLeaf.factory(params), BoostLeaf.factory(params), FlightLeaf.factory(params),
                 RefuelLeaf.factory(params), DiscardCardLeaf.factory(params), CubesLeaf.factory(params), WriteOffLeaf.factory(params),
                 AnchorLeaf.factory(params), ClaimLeaf.factory(params), IndustrializeLeaf.factory(params), ColonyLeaf.factory(params),
-                PromoteLeaf.factory(params), ElevatorLeaf.factory(params), EtProduceLeaf.factory(params));
+                PromoteLeaf.factory(params), ElevatorLeaf.factory(params), EtProduceLeaf.factory(params), TransferLeaf.factory(params),
+                BuildBernalLeaf.factory(params), RocketFigureLeaf.factory(params), FutureAttemptLeaf.factory(params));
     }
 
     /** The factories of the capability goals (BOT-KONCEPCJA-3, section 3, layer 2). */

@@ -1,17 +1,13 @@
 package com.hf4all.game.bot.goals;
 
 import com.hf4all.game.bot.BotParams;
-import com.hf4all.game.bot.Cmd;
 import com.hf4all.game.bot.Currency;
 import com.hf4all.game.bot.Goal;
 import com.hf4all.game.bot.GoalContext;
-import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.bot.Sim;
-import com.hf4all.game.engine.Actions;
+import com.hf4all.game.bot.goals.leaf.FutureAttemptLeaf;
 import com.hf4all.game.engine.Futures;
-import com.hf4all.game.engine.Isobank;
 import com.hf4all.game.model.GameState;
-import com.hf4all.game.model.Player;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -42,7 +38,7 @@ public final class FuturesGoal implements Goal {
     @Override public int layer() { return STRATEGIC; }
 
     /** The Future views of player {@code me} (the engine's view is for the current player: a copy when needed); empty without Futures. */
-    static List<Futures.View> views(GameState g, int me) {
+    public static List<Futures.View> views(GameState g, int me) {
         if (!Futures.enabled(g)) return List.of();
         GameState c = g.current == me && g.move == null && g.pending == null ? g : Sim.asCurrent(g, me);
         List<Futures.View> v = Futures.views(c);
@@ -79,18 +75,15 @@ public final class FuturesGoal implements Goal {
     }
 
     /** The Epic Hazard of a ready Future with FINAO, when the Operation is free and the purse pays it. */
-    @Override public List<MacroAction> propose(GameState g, int me, GoalContext ctx) {
-        List<MacroAction> out = new ArrayList<>();
-        if (g.current != me || g.move != null || g.pending != null || g.turn.op != null || g.war != null) return out;
-        Player p = g.players.get(me);
+    @Override public java.util.Set<String> boostsTo() { return java.util.Set.of(FutureAttemptLeaf.NAME); }
+
+    /** The attempt of every Future the engine reports ready ({@code future-attempt[future=KEY:IDX]}). */
+    @Override public List<com.hf4all.game.bot.Boost> boosts(GameState g, int me, GoalContext c) {
+        List<com.hf4all.game.bot.Boost> out = new ArrayList<>();
+        if (g.current != me || g.move != null || g.pending != null) return out;
         for (Futures.View v : views(g, me)) {
             if (v.done || !v.ok || v.units == null || v.units.isEmpty()) continue;
-            boolean uplift = "uplift".equals(v.name);
-            int need = Actions.epicFinaoCost(g, p) + (uplift && !Isobank.on(g) ? 20 : 0);
-            if (Actions.finaoPurse(g, p, true) < need || (uplift && p.aquas < 20)) continue;
-            Futures.Unit u = v.units.get(0);
-            out.add(MacroAction.of("attempt the " + v.title + " (Epic Hazard, FINAO)", this, Cmd.of("ops.epicFuture", v.key, v.idx, u.key(), u.idx(), true)));
-            if (out.size() >= ctx.maxProposals()) break;
+            out.add(Asks.to(this, params, FutureAttemptLeaf.NAME, java.util.Map.of("future", v.key + ":" + v.idx), "attempt the " + v.title + " (Epic Hazard, FINAO)"));
         }
         return out;
     }

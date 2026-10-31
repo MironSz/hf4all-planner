@@ -2,7 +2,6 @@ package com.hf4all.game.bot.goals;
 
 import com.hf4all.game.bot.Boost;
 import com.hf4all.game.bot.BotParams;
-import com.hf4all.game.bot.Cmd;
 import com.hf4all.game.bot.Currency;
 import com.hf4all.game.bot.Goal;
 import com.hf4all.game.bot.GoalContext;
@@ -98,15 +97,20 @@ public final class ClaimsGloryGoal implements Goal {
 
     @Override public double distance(GameState g, int me) { return raw(g, me) + Glitches.penalty(g, me, cur, params, "rocket"); }
 
-    @Override public java.util.Set<String> boostsTo() { return java.util.Set.of(WriteOffLeaf.NAME, FlightLeaf.NAME, ClaimLeaf.NAME); }
+    @Override public java.util.Set<String> boostsTo() {
+        return java.util.Set.of(WriteOffLeaf.NAME, FlightLeaf.NAME, ClaimLeaf.NAME, CrewHomeGoal.ID, GoodRocketGoal.NAME, TransportGoal.NAME, GlitchRepairGoal.ID);
+    }
 
     /**
      * The dependency on the Glitch repair for the stacks this goal relies on ({@link Glitches#boost}), and the asks: the Crew's
      * write-off when the goal is stuck away from the Bank (Suicide, E7c), the Claim of the unclaimed Site it stands on, the flight toward each of the cheapest targets on its
-     * priced route (the Crew boards the Rocket and the round trip's tanks are loaded at the Bank first).
+     * priced route (the Crew boards the Rocket and the round trip's tanks are loaded at the Bank first), the Crew home while it is
+     * away ({@code crew-home} MID), a ship that lands on the chased Site ({@code good-rocket[net=Size+1]} MID), and for a Claim the
+     * Prospector along (spec section 5.4: {@code transport[cargo=colonist:prospector]} MID when the Operation it saves outweighs
+     * its Mass, else LOW).
      */
     @Override public List<Boost> boosts(GameState g, int me, GoalContext c) {
-        List<Boost> out = new ArrayList<>(Glitches.boost(g, me, this, () -> importance(g, me), params, "rocket"));
+        List<Boost> out = new ArrayList<>(Glitches.boost(g, me, this, params, "rocket"));
         if (g.current != me || g.move != null || g.pending != null) return out;
         Player p = g.players.get(me);
         StateOps.CrewLoc loc = RocketKit.crew(g, me);
@@ -115,7 +119,11 @@ public final class ClaimsGloryGoal implements Goal {
         Site here = g.sites.get(loc.node());
         if (GameData.get().map.isSite(loc.node()) && (here == null || here.claim == null))
             out.add(Asks.claim(this, params, loc.key(), loc.node(), "prospect " + GameData.get().map.name(loc.node()) + " for a Claim"));
+        if (!StateOps.atBank(p, loc.node())) out.add(Asks.to(this, params, CrewHomeGoal.ID, Map.of(), "the Crew is away"));
+        Target chased = chase(g, me);
+        if (chased != null && !"home".equals(chased.kind())) out.add(Asks.to(this, params, GoodRocketGoal.NAME, Map.of("net", String.valueOf(GameData.get().map.node(chased.node()).size + 1)), "a ship that lands on " + GameData.get().map.name(chased.node())));
         if (StateOps.hasMoved(g, "rocket")) return out;
+        if (chased != null && "claim".equals(chased.kind()) && chased.out() != null) out.addAll(prospectorAlong(g, me, loc, chased));
         int n = 0;
         java.util.function.Predicate<CardInst> board = "rocket".equals(loc.key()) ? null : x -> false;
         for (Target t : targets(g, me)) {
@@ -318,19 +326,23 @@ public final class ClaimsGloryGoal implements Goal {
         return Operations.siteWater(g, g.players.get(me), node) >= isru;
     }
 
-    /* ---------------------------------------------------------------- proposals */
-
-    @Override public List<MacroAction> propose(GameState g, int me, GoalContext ctx) {
-        List<MacroAction> out = new ArrayList<>();
-        if (g.current != me || g.move != null || g.pending != null) return out;
+    /**
+     * Spec section 5.4: a Prospector of ours at the Crew's Bank flies along to a Claim target (its free prospect saves the
+     * Operation of the landing Turn): the transport with the Prospector assembled into the Rocket, MID when the saved Operation
+     * ({@code turns(1)}) outweighs its Mass ({@code aquas(Mass)} of tanks), else LOW.
+     */
+    private List<Boost> prospectorAlong(GameState g, int me, StateOps.CrewLoc loc, Target t) {
         Player p = g.players.get(me);
-        StateOps.CrewLoc loc = RocketKit.crew(g, me);
-        if (loc == null) return out;
-        // At the Site: the free glory chit.
-        if (g.turn.gloryEligible != null && g.turn.gloryEligible.equals(loc.node()) && RocketKit.crewCard(p).glory == null
-                && Boolean.TRUE.equals(g.glory.get(GameData.get().map.zoneOf(loc.node())))) {
-            out.add(MacroAction.of("take the glory chit at " + GameData.get().map.name(loc.node()), this, Cmd.of("actions.loadGlory")));
+        for (com.hf4all.game.engine.Colonists.Held h : com.hf4all.game.engine.Colonists.inPlay(p)) {
+            if (!"prospector".equals(com.hf4all.game.engine.Cards.stats(h.card()).profession) || !loc.node().equals(StateOps.stackNode(p, h.key()))) continue;
+            if ("rocket".equals(h.key())) return List.of();
+            Integer uid = h.card().uid;
+            double saved = cur.turns(1), cost = cur.aquas(com.hf4all.game.engine.Cards.massOf(h.card()));
+            FlightLeaf.Plan plan = FlightLeaf.Plan.of(t.out(), t.tanks(), x -> uid != null && uid.equals(x.uid));
+            Boost.Strength s = saved > cost ? Boost.Strength.MID : Boost.Strength.LOW;
+            return List.of(Boost.of(com.hf4all.game.bot.GoalId.of(this), TransportGoal.NAME, TransportGoal.args("colonist:prospector", "rocket", t.out().end, null), s,
+                    "the Prospector along to " + GameData.get().map.name(t.node())).with(TransportGoal.Plan.flight(plan)));
         }
-        return out;
+        return List.of();
     }
 }

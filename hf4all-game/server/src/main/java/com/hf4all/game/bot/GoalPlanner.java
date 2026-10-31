@@ -183,7 +183,7 @@ public final class GoalPlanner {
         double pBefore = sim.pSuccess();
         List<MacroAction> proposals = new ArrayList<>();
         for (Goal g : active) {
-            List<MacroAction> mine = g.propose(before, me, ctx);
+            List<MacroAction> mine = proposalsOf(g, before, me);
             for (int i = 0; i < mine.size() && i < params.goals.maxProposals; i++) proposals.add(mine.get(i));
         }
         List<Scored> scored = new ArrayList<>();
@@ -224,10 +224,17 @@ public final class GoalPlanner {
         for (Goal goal : goals) if (goal.active(g, me)) listed.add(goal);
         List<MacroAction> out = new ArrayList<>();
         for (Goal goal : propagate(g, me, listed, null).goals()) {
-            List<MacroAction> mine = goal.propose(g, me, ctx);
+            List<MacroAction> mine = proposalsOf(goal, g, me);
             for (int i = 0; i < mine.size() && i < params.goals.maxProposals; i++) out.add(mine.get(i));
         }
         return out;
+    }
+
+    /** A goal's proposals: only the leaves of the DAG propose (BOT-KONCEPCJA-3, section 1); any other that does is a bug. */
+    private List<MacroAction> proposalsOf(Goal goal, GameState g, int me) {
+        List<MacroAction> mine = goal.propose(g, me, ctx);
+        if (!mine.isEmpty() && !goal.isLeaf()) throw new IllegalStateException("The goal " + goal.id() + " of layer " + goal.layer() + " proposes " + mine + ": only leaves propose");
+        return mine;
     }
 
     /** A research macro-action (marked with {@link #EV_RESEARCH}). */

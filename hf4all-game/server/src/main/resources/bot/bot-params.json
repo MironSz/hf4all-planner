@@ -13,7 +13,7 @@
     "hydration": 1.0
   },
 
-  "bernal": {
+  "homeBernal": {
     "_doc": "Home Bernal opening (WNIOSKI 1): anchored by maxYear, Cycler 91 or L1 80 first (cardOrbits: the orbit a card prefers; remoteOrbits only when the Crew reaches a Site from there within planner.maxTurns); the project is dropped after abandonAfterYear. The home flight is risk-priced: riskWeight x P(belt loss) x homeValue; with the Crew aboard no route with P(belt loss) >= maxBeltLossP (the Crew's triangle coasts the belts, else the Bernal waits).",
     "maxYear": 7,
     "homeOrbits": ["91", "80", "96", "102", "117", "7", "953", "957"],
@@ -75,16 +75,16 @@
   },
 
   "politics": {
-    "_doc": "WNIOSKI 8, 16: cubes are kept for Factories; a delegate is elected only with this many free cubes, and only when it opens a contract deck.",
+    "_doc": "WNIOSKI 8, 16: cubes are kept for Factories; a delegate is elected only with this many free cubes, and only when it opens a contract deck. priority: the politics goal (a delegate for our faction's ideology while it leads no Law; 0 = off, the out-of-turn table alone).",
     "enabled": true,
-    "minFreeCubesForDelegate": 5
+    "minFreeCubesForDelegate": 5,
+    "priority": 0
   },
 
   "endgame": {
-    "_doc": "VP now (WNIOSKI 17) in the last years: distance = VP of the conversions still open (a Colony on each Factory without one, a delegate per free cube in the last 2 years, the Rocket figure in the last year); importance = priority x (years - yearsLeft + 1) / years; claimsBoost goes to claims-glory.",
+    "_doc": "VP now (WNIOSKI 17) in the last years (layer 1): distance = vp(the conversions still open: a delegate per free cube in the delegates' window, the Rocket figure in the last year); importance = priority x (years - yearsLeft + 1) / years; it boosts cubes, discard (the sale), rocket-figure, claims-glory, colonies and dirtside-bernal (strengths in dag.edges).",
     "years": 12,
     "priority": 4.0,
-    "claimsBoost": 2.0,
     "conversionYears": 12
   },
 
@@ -127,9 +127,8 @@
   },
 
   "glitch": {
-    "_doc": "Every goal adds turns(penalty) per glitched stack it relies on (cards at risk at every transfer, flyby and anchoring), and boosts glitch-repair by its own importance x dependencyFactor per such stack.",
-    "penalty": 1.0,
-    "dependencyFactor": 1.0
+    "_doc": "Every goal adds turns(penalty) per glitched stack it relies on (cards at risk at every transfer, flyby and anchoring), and boosts glitch-repair[stack] per such stack (the edge strength in dag.edges).",
+    "penalty": 1.0
   },
 
   "glitchRepair": {
@@ -137,8 +136,26 @@
     "priority": 3.0
   },
 
-  "factory": {
-    "_doc": "First factory under ET production: a Factory of the wanted spectral type (the best thruster's Black-Side) or any (a refuel base): a Factory of any type completes the goal. Distance = kit research + boost + the best Site (route, tanks, FINAO, wantedTypeBonus for a Site of another type, smallSizePenalty below minSize; Size <= 2 only with a way back, and none after a Bust) + prospect + industrialize, + cubePenaltyPerMissing per stage and cube short of 3; importance = priority, full above fullYearsLeft, 0 at minYearsLeft.",
+  "siteMap": {
+    "_doc": "The factory network's site map (BOT-KONCEPCJA-3 section 4): want = wType[body] x (1 + factoryNetwork.wantedTypeBonus for the wanted type) x zone (far zones: wZone growing to 1 with the good rocket's net thrust) x hydration (1 + wHydration, x2 with a working robonaut, when the water reaches its ISRU; else / (1 + wHydration)) x (1 + wCards x our cards of the Site's type) x (1 + wPowersat in the inner zones with the Powersat) / (1 + wCompetition with a rival near) x wSafety for Size 2 or less.",
+    "wType": {"mars": 3.0, "ceres": 3.0, "vesta": 3.0},
+    "wZone": 0.1,
+    "wHydration": 0.5,
+    "wCards": 0.2,
+    "wPowersat": 0.5,
+    "wCompetition": 1.0,
+    "wSafety": 0.3
+  },
+
+  "colonies": {
+    "_doc": "A Colony on each of our Factories (layer 1): importance = priority x (years - yearsLeft + 1) / years in the last years (a Crew founding one is decommissioned); distance = vp(the Colonies' VP) + turns(the Crew's trip).",
+    "years": 12,
+    "priority": 4.0
+  },
+
+  "factoryNetwork": {
+    "_doc": "The factory network (layer 1; v2 first factory): a Factory of ours on the Site the site map wants (the wanted type - the best thruster's Black-Side - is a weight there, wantedTypeBonus): a Factory of any type completes the goal; targets = the front Sites whose hydration and landing it asks for. Distance = kit research + boost + the best Site (route, tanks, FINAO, smallSizePenalty below minSize, ranked over the site map's want; Size <= 2 only with a way back, and none after a Bust) + prospect + industrialize, + cubePenaltyPerMissing per stage and cube short of 3; importance = priority, full above fullYearsLeft, 0 at minYearsLeft.",
+    "targets": 2,
     "minSize": 6,
     "minYearsLeft": 12,
     "fullYearsLeft": 24,
@@ -193,7 +210,6 @@
     "wMass": 0.02,
     "priority": 3.0,
     "fadeYears": 30,
-    "factoryBoost": 0.5,
     "assumedSupportMass": 2,
     "switchMargin": 0.3
   },
@@ -212,9 +228,47 @@
     "boostCap": 15.0,
     "strength": {"low": 0.3, "mid": 0.6, "high": 1.0},
     "instanceTtlTurns": 3,
-    "edges": {},
+    "edges": {
+      "home-bernal->bernal-kit": "high",
+      "home-bernal->transport": "high",
+      "home-bernal->anchor": "high",
+      "home-bernal->aquas": "mid",
+      "home-bernal->glitch-repair": "high",
+      "factory-network->good-rocket": "high",
+      "factory-network->factory-kit": "high",
+      "factory-network->robonaut": "high",
+      "factory-network->transport": "high",
+      "factory-network->claim": "mid",
+      "factory-network->industrialize": "high",
+      "factory-network->aquas": "mid",
+      "factory-network->glitch-repair": "high",
+      "claims-glory->good-rocket": "mid",
+      "claims-glory->flight": "high",
+      "claims-glory->crew-home": "mid",
+      "claims-glory->claim": "mid",
+      "claims-glory->glitch-repair": "high",
+      "colonies->colony": "high",
+      "colonies->transport": "high",
+      "colonies->glitch-repair": "high",
+      "dirtside-bernal->acquire-card": "mid",
+      "dirtside-bernal->transport": "high",
+      "dirtside-bernal->anchor": "high",
+      "dirtside-bernal->transfer": "mid",
+      "dirtside-bernal->build-bernal": "high",
+      "dirtside-bernal->glitch-repair": "high",
+      "endgame->cubes": "high",
+      "endgame->discard": "mid",
+      "endgame->colonies": "low",
+      "endgame->dirtside-bernal": "low",
+      "endgame->claims-glory": "mid",
+      "endgame->rocket-figure": "high",
+      "futures->future-attempt": "high",
+      "politics->cubes": "mid",
+      "good-rocket->glitch-repair": "high",
+      "crew-home->glitch-repair": "high"
+    },
     "defaultStrength": "low"
   },
 
-  "notTunable": ["goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "claimsGlory.candidates", "factory.candidates"]
+  "notTunable": ["goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "claimsGlory.candidates", "factoryNetwork.candidates"]
 }

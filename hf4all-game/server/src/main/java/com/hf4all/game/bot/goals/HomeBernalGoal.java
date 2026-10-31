@@ -8,7 +8,6 @@ import com.hf4all.game.bot.Currency;
 import com.hf4all.game.bot.Engines;
 import com.hf4all.game.bot.Goal;
 import com.hf4all.game.bot.GoalContext;
-import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.bot.RoutePlan;
 import com.hf4all.game.bot.Routes;
 import com.hf4all.game.bot.Sim;
@@ -19,6 +18,7 @@ import com.hf4all.game.bot.goals.leaf.BoostLeaf;
 import com.hf4all.game.bot.goals.leaf.DiscardCardLeaf;
 import com.hf4all.game.bot.goals.leaf.FlightLeaf;
 import com.hf4all.game.bot.goals.leaf.RefuelLeaf;
+import com.hf4all.game.bot.goals.leaf.TransferLeaf;
 import com.hf4all.game.bot.goals.leaf.WriteOffLeaf;
 import com.hf4all.game.data.CardDb;
 import com.hf4all.game.data.GameData;
@@ -64,9 +64,9 @@ import java.util.Set;
  *   <li>the anchoring: {@code turns(1)}.</li>
  * </ol>
  * A Bernal Stack that is not Operational (an event took a support) counts the missing support like stages 2-3 while it
- * stands at the Bank in LEO; away from LEO the Crew's Rocket ferries it ({@link #ferryAssessment}). The Crew rides in the Bernal Stack from LEO (no Glitch event can target it) when the route has no radiation belt; a glitched stack adds {@link Glitches#penalty}. Importance: {@code bernal.priority}
- * x a time factor of 1.0 up to {@code bernal.maxYear}, falling linearly to {@code bernal.importanceAtAbandon} at
- * {@code bernal.abandonAfterYear}.
+ * stands at the Bank in LEO; away from LEO the Crew's Rocket ferries it ({@link #ferryAssessment}). The Crew rides in the Bernal Stack from LEO (no Glitch event can target it) when the route has no radiation belt; a glitched stack adds {@link Glitches#penalty}. Importance: {@code homeBernal.priority}
+ * x a time factor of 1.0 up to {@code homeBernal.maxYear}, falling linearly to {@code homeBernal.importanceAtAbandon} at
+ * {@code homeBernal.abandonAfterYear}.
  */
 public final class HomeBernalGoal implements Goal {
 
@@ -120,14 +120,14 @@ public final class HomeBernalGoal implements Goal {
 
     @Override public boolean active(GameState g, int me) {
         Player p = g.players.get(me);
-        return !BernalStack.hasHome(p) && StateOps.hasModule(g, "m2") && g.year <= params.bernal.abandonAfterYear && g.config.cycles * 12 - g.year >= 6;
+        return !BernalStack.hasHome(p) && StateOps.hasModule(g, "m2") && g.year <= params.homeBernal.abandonAfterYear && g.config.cycles * 12 - g.year >= 6;
     }
 
-    @Override public double importance(GameState g, int me) { return params.bernal.priority * timeFactor(g.year); }
+    @Override public double importance(GameState g, int me) { return params.homeBernal.priority * timeFactor(g.year); }
 
-    /** 1.0 up to {@code bernal.maxYear}, then linear down to {@code bernal.importanceAtAbandon} at {@code bernal.abandonAfterYear}. */
+    /** 1.0 up to {@code homeBernal.maxYear}, then linear down to {@code homeBernal.importanceAtAbandon} at {@code homeBernal.abandonAfterYear}. */
     double timeFactor(int year) {
-        BotParams.Bernal b = params.bernal;
+        BotParams.HomeBernal b = params.homeBernal;
         if (year <= b.maxYear) return 1.0;
         if (year >= b.abandonAfterYear || b.abandonAfterYear <= b.maxYear) return b.importanceAtAbandon;
         return 1.0 - (1.0 - b.importanceAtAbandon) * (year - b.maxYear) / (double) (b.abandonAfterYear - b.maxYear);
@@ -156,7 +156,7 @@ public final class HomeBernalGoal implements Goal {
         if (s != null) {
             String key = BernalKit.keyOf(p, s);
             Engines.Handle eng = routes.bestEngine(g, me, key);
-            if (eng != null && eng.net() >= params.bernal.minNetThrust) {
+            if (eng != null && eng.net() >= params.homeBernal.minNetThrust) {
                 if (BernalStack.isHomeOrbit(s.node) && BernalStack.anchorOpt(g, p, key, false).ok) return new Assessment(5, anchor, "at " + s.node + ", anchor", null, key);
                 HomeRoutes.HomeRoute r = routes.homeRoute(g, me, key, eng);
                 String refused = routes.lastRefusal();
@@ -245,7 +245,8 @@ public final class HomeBernalGoal implements Goal {
 
     /** The leaves this goal asks: research, sales, the bundle's boost, the flights and ferries, the FT hand-over, the write-off. */
     @Override public Set<String> boostsTo() {
-        return Set.of(AcquireCardLeaf.NAME, DiscardCardLeaf.NAME, BoostLeaf.NAME, RefuelLeaf.NAME, WriteOffLeaf.NAME, AnchorLeaf.NAME, BernalKitGoal.NAME, TransportGoal.NAME);
+        return Set.of(AcquireCardLeaf.NAME, DiscardCardLeaf.NAME, BoostLeaf.NAME, RefuelLeaf.NAME, WriteOffLeaf.NAME, AnchorLeaf.NAME, BernalKitGoal.NAME, TransportGoal.NAME,
+                AquasLeaf.NAME, TransferLeaf.NAME, GlitchRepairGoal.ID);
     }
 
     /**
@@ -259,8 +260,8 @@ public final class HomeBernalGoal implements Goal {
      *       triangle helps; the fuel ferry; the write-off when nothing reaches a Home Orbit;</li>
      *   <li>the anchoring in the Home Orbit;</li>
      * </ol>
-     * and for a stack that is not Operational (-1) the write-off, the ferry of the support, its boost into the stack at LEO, or
-     * its research.
+     * and for a stack that is not Operational (-1) the write-off, the hand-over of a ferried support standing with it, the ferry
+     * of the support, its boost into the stack at LEO, or its research. The goal proposes nothing itself.
      */
     @Override public List<Boost> boosts(GameState g, int me, GoalContext c) {
         List<Boost> out = new ArrayList<>();
@@ -268,7 +269,7 @@ public final class HomeBernalGoal implements Goal {
         if (!com.hf4all.game.bot.FreeActions.glitched(g, me).isEmpty()) {
             Assessment ga = assess(g, me);
             a = ga;
-            out.addAll(Glitches.boost(g, me, this, () -> importance(g, me), params, ga.key(), ga.stage() == -1 ? "rocket" : null));
+            out.addAll(Glitches.boost(g, me, this, params, ga.key(), ga.stage() == -1 ? "rocket" : null));
         }
         if (g.current != me || g.move != null || g.pending != null) return out;
         out.addAll(asks(g, me, a != null ? a : assess(g, me)));
@@ -292,7 +293,7 @@ public final class HomeBernalGoal implements Goal {
                 BernalKit.Bundle b = kit.bundle(g, me);
                 if (b == null) break;
                 int fm = kit.fuelMoney(g, me, b); // fuel for the flight too: a Bernal left in LEO waits exposed to Pad Explosions
-                out.add(Asks.aquas(this, b.cost() + fm, "the Bernal bundle and its flight"));
+                out.add(Asks.aquas(this, params, b.cost() + fm, g.year, "the Bernal bundle and its flight"));
                 BoostLeaf.Plan check = new BoostLeaf.Plan((gg, pi) -> {
                     BernalKit.Bundle now = kit.bundle(gg, pi);
                     return now != null && now.names().equals(b.names()) ? null : "the Bernal bundle " + b.names() + " is no longer the one that flies";
@@ -313,7 +314,10 @@ public final class HomeBernalGoal implements Goal {
                 Stack bs = p.stacks.get(a.key());
                 boolean away = bs != null && !StateOps.atBank(p, bs.node);
                 boolean underway = ferried(g, me, d) != null;
-                if (away && (hi >= 0 || underway)) out.addAll(ferryAsks(g, me, a.key(), d));
+                Stack r = p.stacks.rocket;
+                int at = r == null || bs == null || !r.node.equals(bs.node) ? -1 : supportIn(g, p, r, d);
+                if (at >= 0) out.add(Asks.transfer(this, params, "rocket", a.key(), List.of(r.cards.get(at).uid), "hand the " + d + " to the Bernal"));
+                else if (away && (hi >= 0 || underway)) out.addAll(ferryAsks(g, me, a.key(), d));
                 else if (hi >= 0 && bs != null) out.add(Asks.boost(this, params, List.of(p.hand.get(hi)), "leo", a.key(), 0, "boost a " + d + " and transfer it into the Bernal"));
                 else if (AcquireCardLeaf.researchable(g, me, d)) out.add(Asks.research(this, params, d, false, "research a " + d + " for the Bernal"));
             }
@@ -329,20 +333,6 @@ public final class HomeBernalGoal implements Goal {
         return out;
     }
 
-    /** What stays a proposal of this goal: the hand-over of a ferried support (-1). */
-    @Override public List<MacroAction> propose(GameState g, int me, GoalContext ctx) {
-        List<MacroAction> out = new ArrayList<>();
-        if (g.current != me || g.move != null || g.pending != null) return out;
-        Player p = g.players.get(me);
-        Assessment a = assess(g, me);
-        if (a.stage() == -1) {
-            Stack r = p.stacks.rocket, b = p.stacks.get(a.key());
-            int idx = r == null ? -1 : supportIn(g, p, r, a.missingDeck());
-            if (b != null && idx >= 0 && r.node.equals(b.node))
-                out.add(MacroAction.of("hand the " + a.missingDeck() + " to the Bernal", this, Cmd.of("actions.transfer", "rocket", a.key(), List.of(idx), 0, 0)));
-        }
-        return out;
-    }
 
     /** The flight of the Bernal Stack to a free Home Orbit: the fastest route and, when it differs, the safest one. */
     private List<Boost> flightAsks(GameState g, int me, String key) {
@@ -351,7 +341,7 @@ public final class HomeBernalGoal implements Goal {
         GameState board = boardTrial(g, me, key); // the Crew aboard, when that helps: the routes are those of the boarded stack
         GameState at = board != null ? board : g;
         Engines.Handle e = routes.bestEngine(at, me, key);
-        if (e == null || e.net() < params.bernal.minNetThrust) return out;
+        if (e == null || e.net() < params.homeBernal.minNetThrust) return out;
         HomeRoutes.HomeRoute fast = routes.homeRoute(at, me, key, e, true, false);
         HomeRoutes.HomeRoute safe = routes.homeRoute(at, me, key, e, true, true);
         if (fast != null) out.add(flightAsk(key, from, fast, board != null, false));
@@ -384,7 +374,7 @@ public final class HomeBernalGoal implements Goal {
     /**
      * The fewest water FTs that, turned into dirt fuel in the Bernal Stack ({@code actions.ftToFuel}, a Bernal is a dirt rocket),
      * let it reach a free Home Orbit from where it stands; with that route. Null when no amount up to twice
-     * {@code bernal.maxFuelTanks} does.
+     * {@code homeBernal.maxFuelTanks} does.
      */
     record FuelNeed(int fts, HomeRoutes.HomeRoute route) {}
 
@@ -395,7 +385,7 @@ public final class HomeBernalGoal implements Goal {
         Map<Object, Object> m = memo();
         if (m != null && m.containsKey(mk)) return m.get(mk) instanceof FuelNeed f ? f : null;
         FuelNeed out = null;
-        for (int t = 2; t <= 2 * params.bernal.maxFuelTanks && out == null; t += 2) {
+        for (int t = 2; t <= 2 * params.homeBernal.maxFuelTanks && out == null; t += 2) {
             GameState c = Sim.asCurrent(g, me);
             Stack cs = c.players.get(me).stacks.get(key);
             if (cs.fuel == null) cs.fuel = FuelTrack.create(Math.max(1, StateOps.cargoMass(c.players.get(me), key)));
@@ -598,7 +588,7 @@ public final class HomeBernalGoal implements Goal {
         try {
             Rpc.call(trial, "actions.transfer", Cmd.of("actions.transfer", "leo", key, List.of(loc.idx()), 0, 0).args());
             Engines.Handle e = routes.bestEngine(trial, me, key);
-            HomeRoutes.HomeRoute r = e == null || e.net() < params.bernal.minNetThrust ? null : routes.homeRoute(trial, me, key, e, true, true);
+            HomeRoutes.HomeRoute r = e == null || e.net() < params.homeBernal.minNetThrust ? null : routes.homeRoute(trial, me, key, e, true, true);
             Engines.Handle e0 = routes.bestEngine(g, me, key);
             HomeRoutes.HomeRoute r0 = e0 == null ? null : routes.homeRoute(g, me, key, e0, true, true);
             // Aboard, the Crew's triangle can coast the Bernal through a belt (net 12-14: no card lost); never board for a worse belt.

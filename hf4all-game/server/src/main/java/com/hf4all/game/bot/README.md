@@ -74,21 +74,23 @@ each goal's status line, the plan (candidates with every goal's contribution), t
 
 | Goal | Id | Purpose | Distance (one line) | Importance | Boosts |
 |---|---|---|---|---|---|
-| `HomeBernalGoal` | home-bernal | the Home Bernal anchored | research + missing-support chain + boost (with the route's fuel money) + flight (risk-aware, the Crew aboard coasts belts) + anchoring; ferries of a support or of fuel to a stranded Bernal | `bernal.priority` × time factor | glitch-repair |
+| `HomeBernalGoal` | home-bernal | the Home Bernal anchored | research + missing-support chain + boost (with the route's fuel money) + flight (risk-aware, the Crew aboard coasts belts) + anchoring; ferries of a support or of fuel to a stranded Bernal | `homeBernal.priority` × time factor | `bernal-kit`, `transport`, `anchor`, `glitch-repair` HIGH, `aquas` MID, transfers |
 | `HandHygieneGoal` | hand-hygiene | no losses to Budget Cuts / the academia limit | `aquas(3)` per patent over `hand.maxCardsYellowEven` before a yellow Event Roll, `turns(1)` at 4+ patents | `hand.priority` | - |
-| `GoodRocketGoal` (v3 name) | good-rocket | one reusable ship, net ≥ 9, low fuel per Burn | min(current ship, target ship + steps ahead: research of the thruster, supports (bonus supports free for a deck top), boost); ET-produced Black-Sides | `goodRocket.priority` × fade | first-factory (the Black-Side gain), glitch-repair |
-| `ClaimsGloryGoal` | claims-glory | glory chits and Claims by round trips | the cheapest target: `turns(out + back (+1)) + aquas(tanks + FINAO + short)` (+ Size Rolls for a Claim) | `claimsGlory.priority` × target VP | glitch-repair |
-| `FactoryGoal` | first-factory | a Factory of the wanted type (ET production) or a refuel base | kit research + boost + Site (route, tanks, type and size penalties) + prospect + industrialize | `factory.priority` × time factor | glitch-repair |
+| `GoodRocketGoal` (v3 name) | good-rocket | one reusable ship, net ≥ 9, low fuel per Burn | min(current ship, target ship + steps ahead: research of the thruster, supports (bonus supports free for a deck top), boost); ET-produced Black-Sides | `goodRocket.priority` × fade | research, `support-chain`, `boost`, `glitch-repair` |
+| `ClaimsGloryGoal` | claims-glory | glory chits and Claims by round trips | the cheapest target: `turns(out + back (+1)) + aquas(tanks + FINAO + short)` (+ Size Rolls for a Claim) | `claimsGlory.priority` × target VP | `flight` HIGH, `good-rocket[net]`, `crew-home`, `claim` MID, the Prospector's `transport` LOW/MID, `glitch-repair` |
+| `FactoryNetworkGoal` | factory-network | Factories on the most wanted Sites (the site map) | kit + boost + Site (route, tanks, size penalty; ranked by price + `vp(wantedTypeBonus × (1 − want / best want))`) + prospect + industrialize | `factoryNetwork.priority` × time factor | `factory-kit`, `good-rocket[net]`, `robonaut[isru]`, `transport[kit]`, `transport[colonist:industrialist]`, `industrialize` HIGH, `claim`, `aquas` MID; the Engineer's transport by `producePlan` |
 | `CrewHomeGoal` | crew-home | the Crew back at the Bank | `turns(back) + aquas(FINAO)` | `crewHome.priority` | glitch-repair |
 | `GlitchRepairGoal` | glitch-repair | a glitched stack with no Human there | `turns(route + 1) + aquas(tanks)` per such stack | `glitchRepair.priority` + boosts | - |
-| `FlareGoal` | flare | stacks into shelter before a red Event Roll | `aquas(flare.cardValue)` per exposed card | `flare.priority` | glitch-repair |
-| `EndgameGoal` | endgame | VP now in the last years | VP of open conversions: Colonies, delegates from free cubes, the Rocket figure | `endgame.priority` rising | claims-glory, glitch-repair |
-| `DirtsideBernalGoal` | dirtside-bernal | a second Bernal next to our Factories | research + build at the Home Bernal + flight + anchoring | `dirtside.priority` × hydration / 10 × fade | glitch-repair |
-| `FuturesGoal` | futures | Futures' printed VP | `turns(1)` while a Future is ready (FINAO attempt) | `futures.priority` × VP × rising factor | - |
+| `FlareGoal` | flare | stacks into shelter before a red Event Roll | `aquas(flare.cardValue)` per exposed card | `flare.priority` | `flight` (to shelter) |
+| `EndgameGoal` | endgame | VP now in the last years | vp(delegates from free cubes in the delegates' window, the Rocket figure in the last year) | `endgame.priority` rising | `cubes`, `rocket-figure` HIGH, `discard` (the sale) MID, `claims-glory` MID, `colonies`, `dirtside-bernal` LOW |
+| `ColoniesGoal` | colonies | a Colony on each bare Factory | vp(the Colonies' VP) + turns(the Crew's trip) | `colonies.priority` rising over `colonies.years` | `colony[site]`, the Crew's `transport` HIGH |
+| `PoliticsGoal` | politics | our ideology among the leaders (Module 0) | turns(delegates our ideology trails by) | `politics.priority` (0: off) | `cubes[n]` |
+| `DirtsideBernalGoal` | dirtside-bernal | a second Bernal next to our Factories | research + build at the Home Bernal + flight + anchoring | `dirtside.priority` × hydration / 10 × fade | `acquire-card[bernal]` MID, `build-bernal`, `transport`, `anchor` HIGH, transfers (supports, the Industrialist) MID |
+| `FuturesGoal` | futures | Futures' printed VP | `turns(1)` while a Future is ready (FINAO attempt) | `futures.priority` × VP × rising factor | `future-attempt[future]` HIGH |
 | `AquasLeaf` | aquas | money in the Bank | `aquas(max(0, target − aquas − spareCardValue × spare cards))`; proposes the research to sell | `aquas.priority`, × `aboveFactor` above `comfort` | - |
 
 Free actions taken at the start of every Turn (real and simulated, `FreeActions`): contract steps, Glitch repairs with a
-Human present. Every goal adds `Glitches.penalty` for a glitched stack it relies on and boosts `glitch-repair`.
+Human present, the free prospects; after every flight the glory chit where the Crew stands (`FreeActions.gloryPickup`). Every goal adds `Glitches.penalty` for a glitched stack it relies on and boosts `glitch-repair`.
 
 **Write-off instead of "unreachable".** A goal that sees no route for one of its stacks prices giving the stack up
 (`goals.WriteOff`): `turns(2) + aquas(the cards' boost cost + fuel and FTs lost) + the Crew aboard` (`turns(1) +
@@ -115,7 +117,7 @@ are boosted into it in one macro-action, and `dirtside` runs into the last years
 
 **One kit per card.** The rocket kit is boosted only with the Crew at the Bank, when it beats the Crew's engine by
 `goodRocket.switchMargin`, and never with a card of the factory kit; a factory kit goes to LEO only with the Crew there. The remote
-Home Orbits (`bernal.remoteOrbits`, L3) are homes only when the Crew reaches a Site from there within `planner.maxTurns`.
+Home Orbits (`homeBernal.remoteOrbits`, L3) are homes only when the Crew reaches a Site from there within `planner.maxTurns`.
 
 **Never wait while you can buy cards.** A spare Hand card (no goal values it, never a Bernal card) counts as
 `aquas.spareCardValue` Aquas, for at most `aquas.spareCardsValued` cards, in the Aquas goal and in the Home Bernal's boost money, so a research to sell (`AcquireCardLeaf.researchToSell`: the top card and its
@@ -127,13 +129,13 @@ its cards could not all be sold before a yellow Event Roll (Budget Cuts); the ha
 
 ### Parameters
 
-`bot-params.json`, one section per goal or concern: `weights`, `bernal`, `contract`, `research`, `hazard`, `hand`,
-`landing`, `economy`, `politics`, `endgame`, `factory`, `terawatt`, `planner` (route planner depth and the goal planner:
+`bot-params.json`, one section per goal or concern: `weights`, `homeBernal`, `contract`, `research`, `hazard`, `hand`,
+`landing`, `economy`, `politics`, `endgame`, `colonies`, `factoryNetwork`, `siteMap`, `terawatt`, `planner` (route planner depth and the goal planner:
 `horizon`, `planMemory`, `continuationBonus`, `riskWeight`, `stuckTurns`, `neverWait`, `logCandidates`), `goals` (`maxProposals`), `rocket`,
 `claimsGlory`, `competition`, `crewHome`, `flare`, `glitchRepair`, `glitch`, `writeOff`, `aquas`, `dirtside`, `futures`, `dag` (v3: `boostCap`,
-`strength.low/mid/high`, `instanceTtlTurns`). Every key is
+`strength.low/mid/high`, `edges` (the strength of each `from->to` edge), `defaultStrength`, `instanceTtlTurns`). Every key is
 tunable except those listed in `notTunable` (configuration, not strategy): `goals.maxProposals`, `planner.horizon`,
-`planner.logCandidates`, `planner.planMemory`, `claimsGlory.candidates`, `factory.candidates`; `BotParams.isTunable(key)`.
+`planner.logCandidates`, `planner.planMemory`, `claimsGlory.candidates`, `factoryNetwork.candidates`; `BotParams.isTunable(key)`.
 
 ### The Simulator's hooks
 
@@ -163,12 +165,11 @@ smaller, parameterized goals, and only the leaves propose macro-actions. The cor
   `dag.instanceTtlTurns` real Turns without one (`GoalPlanner.startRealTurn`).
 - `BoostGraph`: checked in `GoalPlanner.begin`; an edge to a higher layer (smaller number) or a cycle inside a layer throws with
   the edge or the cycle named; the propagation order is by layer, then topological.
-- `Importances`: one propagation per decision: `imp = max(0, own) + Σ fixed + min(dag.boostCap, Σ_source max weight × imp(from))`,
+- `Importances`: one propagation per decision: `imp = max(0, own) + min(dag.boostCap, Σ_source max weight × imp(from))`,
   boosts merged per source goal name by max, summed over the sources. The decision log prints, at the start of every plan,
   "importances:" with one line per goal split by source (`leaf[deck=reactor]: 2.1 = own 0 + factory-kit 1.5 + good-rocket 0.6`).
-- The twelve v2 goals are adapters: their layers are set, and their v2 boosts (the Glitch dependency, the rocket's pull of the
-  first factory, the endgame's pull of claims and glory) are `Boost.fixed`: an absolute amount from the source's own importance,
-  outside the cap and the order, exactly as v2 added them. They disappear with the v2 goals.
+- Every edge is a weighted boost: its strength is the spec's, set in `dag.edges` (`"from->to": "low" | "mid" | "high"`, else
+  `dag.defaultStrength`). `GoalPlanner` throws when a goal that is not a leaf proposes.
 
 The leaves (fragment 2, `goals/leaf`, each with a `GoalFactory` registered by `Goals.registerFactories`; `Leaf` is their base:
 own importance 0, `receive` keeps the position's boosts - the note is the label of the action asked for, the payload the
@@ -192,6 +193,10 @@ and the stuck write-off bonus):
 | `PromoteLeaf` | `promote[card=uid, at]` | 0 promoted or possible there, else `turns(1)` | `ops.promote` at our Colony / Lab |
 | `ElevatorLeaf` | `elevator[site]` | 0 built or possible, else `turns(1)` | `ops.epicHazard` with the first cube offered |
 | `EtProduceLeaf` | `et-produce[site, card \| deck]` | 0 produced or possible, else `turns(1)` | `ops.etProduce` with one extra card per Engineer (2C1d), `ops.deliver` without Module 1 |
+| `TransferLeaf` | `transfer[from, to, cards]` | 0 (the booster scores it) | `actions.transfer` of the cards between two stacks on one Space |
+| `BuildBernalLeaf` | `build-bernal[card]` | 0 | `actions.buildBernal` at the Home Bernal (2B1b) |
+| `RocketFigureLeaf` | `rocket-figure` | 0 | the Crew into a Rocket at the Bank (the final Rocket VP) |
+| `FutureAttemptLeaf` | `future-attempt[future]` | 0 | `ops.epicFuture` with FINAO while the engine reports the Future ready (1D) |
 
 The Colonists (2C1, `goals.ColonistUse`): a Colocated Industrialist with its free action unused makes the anchoring, the
 industrialization and the nanofacture free actions, a Prospector the prospect and the promotion - the leaves send the free flag
@@ -215,13 +220,16 @@ The capability goals (fragment 4, layer 2, `goals`, base `Capability`, factories
 
 `HomeRoutes` holds the Bernal Stack's engines and routes home (shared by the Home Bernal, the Bernal kit and the transport).
 
-The v2 goals ask the leaves (`goals.Asks`, edge strength `dag.edges` / `dag.defaultStrength`) for every research, auction,
-boost, flight, refuel, sale, delegate, write-off, anchoring, prospect, industrialization and Colony - and the capability goals
-for the kits, the bundle, the support chains and every transport (the Home Bernal's boost and flights, its ferries, the factory
-kit's flight); they still propose the
-Rocket figure, the Future attempt, the glory chit and the transfers (the supports into the second Bernal, a ferried support
-handed over). `Goal.aquasShort` is gone: the money a goal waits for is a FIXED boost of no importance
-`aquas[amount]`.
+The strategic goals (fragment 5, layer 1: Home Bernal, factory network, claims and glory, Colonies, second Bernal, endgame,
+politics, Futures, plus the hand hygiene and the flare) propose nothing: each has its own importance (in time) and distance (in its
+own units) and asks the capability goals and the leaves (`goals.Asks`) for every step. The Home Bernal and the factory network keep
+their v2 stages as the structure of their distance.
+
+**The site map** (`FactoryNetworkGoal.siteMap`, section `siteMap`): `Site -> want` for every Site free for us, the product of the
+body's weight (`wType`: Mars, Ceres, Vesta 3), the wanted type (`factoryNetwork.wantedTypeBonus`), the far zones' reach
+(`wZone`), the hydration against our best robonaut's ISRU (`wHydration`, double when it works), our cards of the Site's type
+(`wCards`), the Powersat privilege (`wPowersat`), a rival's stack near (`/ (1 + wCompetition)`) and Size 2 or less (`wSafety`).
+Its first `factoryNetwork.targets` Sites set the robonaut's ISRU and the good rocket's net the network asks for.
 
 ## Stage 2 and later
 

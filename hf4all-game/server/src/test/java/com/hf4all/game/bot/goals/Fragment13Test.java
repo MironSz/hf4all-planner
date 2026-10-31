@@ -32,9 +32,10 @@ class Fragment13Test {
     void theEndgameConvertsAquasAndCards() {
         EndgameGoal endgame = new EndgameGoal(PARAMS);
         DirtsideBernalGoal dirtside = new DirtsideBernalGoal(PARAMS);
+        ColoniesGoal colonies = new ColoniesGoal(PARAMS);
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
         Goals.registerFactories(planner, PARAMS);
-        planner.begin(List.of(endgame, dirtside, new AquasLeaf(PARAMS)));
+        planner.begin(List.of(endgame, dirtside, colonies, new AquasLeaf(PARAMS)));
         GameState g = HomeBernalGoalTest.game();
         int me = g.current;
         Player p = g.players.get(me);
@@ -52,10 +53,11 @@ class Fragment13Test {
         assertNotNull(bernal);
         g.decks.get("bernal").remove(bernal);
         p.hand.add(bernal);
-        planner.begin(List.of(endgame, dirtside, new AquasLeaf(PARAMS)));
+        planner.begin(List.of(endgame, dirtside, colonies, new AquasLeaf(PARAMS)));
         List<MacroAction> ps = Proposals.of(endgame, g, me, planner.context());
         assertTrue(ps.stream().anyMatch(a -> a.label().contains("endgame: cards into Aquas")), "a sale: " + ps);
-        assertTrue(ps.stream().anyMatch(a -> a.label().startsWith("fly the Crew to") && a.label().endsWith("for a Colony")), "the Colony trip: " + ps);
+        List<MacroAction> cs = Proposals.of(colonies, g, me, planner.context());
+        assertTrue(cs.stream().anyMatch(a -> a.label().startsWith("fly the Crew to") && a.label().endsWith("for a Colony")), "the Colony trip: " + cs);
         assertTrue(dirtside.active(g, me), "the second Bernal is pursued in the endgame");
         List<MacroAction> ds = Proposals.of(dirtside, g, me, planner.context());
         assertTrue(ds.stream().anyMatch(a -> a.label().startsWith("construct the second Bernal")), "the second Bernal: " + ds);
@@ -63,7 +65,7 @@ class Fragment13Test {
 
     @Test
     void aFactoryKitCardIsNotBoostedInTheRocketKit() {
-        FactoryGoal factory = new FactoryGoal(PARAMS);
+        FactoryNetworkGoal factory = new FactoryNetworkGoal(PARAMS);
         GoodRocketGoal rocket = new GoodRocketGoal(PARAMS);
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
         Goals.registerFactories(planner, PARAMS);

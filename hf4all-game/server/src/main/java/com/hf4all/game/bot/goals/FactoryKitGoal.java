@@ -29,7 +29,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * A factory kit, the goal {@code factory-kit[type=S|M|C|V|D|H|any]} (BOT-KONCEPCJA-3, section 3, layer 2; v2's FactoryGoal stages
+ * A factory kit, the goal {@code factory-kit[type=S|M|C|V|D|H|any]} (BOT-KONCEPCJA-3, section 3, layer 2; v2's FactoryNetworkGoal stages
  * 1-2): an Operational robonaut + refinery pair with its supports, checked on a hypothetical stack with the Crew in the Bank's zone,
  * the lowest ISRU first ({@link #kit}); the Hand's kit boosted only when the Crew can collect it and a dry-run industrialization
  * works ({@link #industrializes}). Satisfied once the kit is on the map. The type names the instance (the Factory network's wanted
@@ -94,9 +94,9 @@ public final class FactoryKitGoal extends Capability {
         int quote = quote(g, me, kit, 0, ctx);
         boolean toHome = BernalStack.hasHome(p);
         if (!RocketKit.crewCanCollect(g, me, ctx) || (!toHome && !GoodRocketGoal.crewAtBank(g, me))) { // nothing waits in LEO for a Pad Explosion
-            if (ctx != null && ctx.log() != null && g.sim == null) ctx.log().note(g, me, FactoryGoal.ID + ": the Crew cannot reach a Bank: the kit is not boosted");
+            if (ctx != null && ctx.log() != null && g.sim == null) ctx.log().note(g, me, FactoryNetworkGoal.ID + ": the Crew cannot reach a Bank: the kit is not boosted");
         } else if (!industrializes(g, me, kit)) {
-            if (ctx != null && ctx.log() != null && g.sim == null) ctx.log().note(g, me, FactoryGoal.ID + ": the kit " + names(kit) + " would not industrialize (dry run): not boosted");
+            if (ctx != null && ctx.log() != null && g.sim == null) ctx.log().note(g, me, FactoryNetworkGoal.ID + ": the kit " + names(kit) + " would not industrialize (dry run): not boosted");
         } else if (p.aquas >= quote) {
             out.add(ask(BoostLeaf.NAME, BoostLeaf.args(ids, toHome ? "home" : "leo", null), Boost.Strength.MID, "boost the factory kit " + names(kit) + (toHome ? " to the Home Bernal" : " to LEO") + " for " + quote));
         } else {
@@ -105,7 +105,7 @@ public final class FactoryKitGoal extends Capability {
         return out;
     }
 
-    /* ---------------------------------------------------------------- the kit (v2 FactoryGoal) */
+    /* ---------------------------------------------------------------- the kit (v2 FactoryNetworkGoal) */
 
     public static final List<String> SUPPORTS = List.of("generator", "reactor", "radiator");
     /** Aquas a missing kit card is assumed to add to the boost. */

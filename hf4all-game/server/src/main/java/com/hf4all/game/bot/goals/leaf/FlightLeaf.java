@@ -38,7 +38,7 @@ import java.util.function.Predicate;
  * the Bank {@code claimsGlory.maxFuelTanks} tanks), never one past {@code risk} (a boost parameter: the largest probability that
  * a Belt Roll takes a card), and with {@code back=any-bank} only to a destination from which the fuel left reaches a Bank (never
  * strand a ship). FINAO pays every Hazard; the rest of the route is remembered after a leg; a Glitch is repaired where a Human
- * arrives.
+ * arrives, the glory chit taken where the Crew lands first.
  * <pre>
  *   distance = turns(route) + aquas(tanks + FINAO x Hazards) + riskWeight x P(belt loss) x write-off(stack)
  *              0 at the destination; without a route the write-off of the stack ({@link WriteOff#cost}), or
@@ -277,6 +277,7 @@ public final class FlightLeaf extends Leaf {
         if (o != Flight.Outcome.NOT_STARTED) {
             did = true;
             FreeActions.glitchRepairs(ops);
+            FreeActions.gloryPickup(ops);
         }
         return did;
     }

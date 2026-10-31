@@ -149,18 +149,16 @@ class DagCoreTest {
         assertEquals(2.0, imps.values().get("leaf[deck=reactor]"), 1e-9);
         assertEquals(0.3 * 2.2, imps.values().get("leaf[deck=generator]"), 1e-9);
 
-        // The cap: the weighted boosts saturate at dag.boostCap, the split is scaled to it; FIXED boosts are outside the cap.
+        // The cap: the weighted boosts saturate at dag.boostCap, the split is scaled to it.
         p.dag.boostCap = 1.0;
         big.boosts.remove(2);
         mid.boosts.clear();
         mid.boost("leaf", x, Boost.Strength.MID);
-        mid.boosts.add(Boost.fixed(GoalId.of(mid), "big", 5, "v2 adapter"));
         imps = planner.propagate(g, 0, goals, null);
         Importances.Entry e = imps.entry("leaf[deck=reactor]");
         assertEquals(1.0, e.total(), 1e-9, "capped: " + e.line());
         assertTrue(e.capped());
         assertEquals(1.0, e.bySource().values().stream().mapToDouble(Double::doubleValue).sum(), 1e-9);
-        assertEquals(2 + 5, imps.values().get("big"), 1e-9, "a FIXED boost is added as is, against the order and outside the cap");
     }
 
     @Test

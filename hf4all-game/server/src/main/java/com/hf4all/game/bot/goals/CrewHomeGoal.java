@@ -81,7 +81,7 @@ public final class CrewHomeGoal implements Goal {
      * one), the flight home.
      */
     @Override public List<Boost> boosts(GameState g, int me, GoalContext c) {
-        List<Boost> out = new ArrayList<>(Glitches.boost(g, me, this, () -> importance(g, me), params, "rocket"));
+        List<Boost> out = new ArrayList<>(Glitches.boost(g, me, this, params, "rocket"));
         if (g.current != me || g.move != null || g.pending != null) return out;
         RocketKit.Ship ship = away(g, me);
         if (ship == null) return out;

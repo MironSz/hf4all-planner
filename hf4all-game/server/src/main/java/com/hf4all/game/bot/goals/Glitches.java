@@ -31,13 +31,18 @@ public final class Glitches {
     }
 
     /**
-     * The dependency on the Glitch repair: {@code importance x glitch.dependencyFactor} per glitched listed stack, as a
-     * {@link Boost#fixed} boost of {@link GlitchRepairGoal} from {@code from} (empty without a Glitch), so the repair is worth
-     * as much as the goals it unblocks.
+     * The dependency on the Glitch repair: a weighted boost of {@link GlitchRepairGoal} per glitched listed stack,
+     * {@code glitch-repair[stack=KEY]} (strength {@code dag.edges} "NAME->glitch-repair", else {@code dag.defaultStrength}), so
+     * the repair is worth as much as the goals it unblocks.
      */
-    public static List<Boost> boost(GameState g, int me, Goal from, java.util.function.DoubleSupplier importance, BotParams params, String... keys) {
-        int n = count(g, me, keys);
-        return n == 0 ? List.of() : List.of(Boost.fixed(GoalId.of(from), GlitchRepairGoal.ID, importance.getAsDouble() * params.glitch.dependencyFactor * n, n + " glitched stack(s)"));
+    public static List<Boost> boost(GameState g, int me, Goal from, BotParams params, String... keys) {
+        List<Boost> out = new ArrayList<>();
+        for (String k : keys) {
+            if (k == null) continue;
+            Stack s = g.players.get(me).stacks.get(k);
+            if (s != null && s.glitch) out.add(Boost.of(GoalId.of(from), GlitchRepairGoal.ID, java.util.Map.of("stack", k), params.dag.strength(from.name(), GlitchRepairGoal.ID), "the glitched " + k));
+        }
+        return out;
     }
 
     /** Two boost lists one after the other. */

@@ -8,6 +8,7 @@ import com.hf4all.game.bot.GoalContext;
 import com.hf4all.game.bot.RoutePlan;
 import com.hf4all.game.bot.Routes;
 import com.hf4all.game.bot.Sim;
+import com.hf4all.game.bot.goals.leaf.AquasLeaf;
 import com.hf4all.game.bot.goals.leaf.ClaimLeaf;
 import com.hf4all.game.bot.goals.leaf.FlightLeaf;
 import com.hf4all.game.bot.goals.leaf.IndustrializeLeaf;
@@ -38,9 +39,10 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The first Factory under ET production (BOT-KONCEPCJA-2 section 1, WNIOSKI 3, 7, 13): a Factory of the spectral type we
- * need - the Black-Side of our best thruster ({@link GoodRocketGoal#wantedFactoryType}) - or of any type (a refuel base). The
- * Factory's VP are not part of the decision. The distance sums the shares of the stages still ahead ({@link Currency}):
+ * The factory network (BOT-KONCEPCJA-3, section 3, layer 1, section 4; v2's first factory, WNIOSKI 3, 7, 13): a Factory of ours,
+ * on the Site the site map wants most ({@link #siteMap}: the body, the reach, the hydration our robonauts handle, the cards of the
+ * type we hold, the Powersat, the competition, the safety; the wanted type - the Black-Side of our best thruster - is a weight
+ * there). The Factory's VP are not part of the decision. The distance sums the shares of the stages still ahead ({@link Currency}):
  * <ol>
  *   <li>the kit, an Operational robonaut + refinery pair with its supports (checked on a hypothetical stack with the Crew):
  *       {@code turns(1) + aquas(assumedCost)} per missing deck, the visible deck tops assumed taken first, {@code turns(1)}
@@ -48,30 +50,34 @@ import java.util.Set;
  *   <li>the boost of the kit's Hand cards: {@code turns(1)} (to the Home Bernal when there is one, so the Crew and the kit meet
  *       there); its quote is taken from the purse the trip's money is checked against (stage 3), so boosting only moves Aquas
  *       from one use to the other;</li>
- *   <li>the Site: the best of the {@code factory.candidates} nearest free Sites the kit can prospect (Hydration at least the
+ *   <li>the Site: the best of the {@code factoryNetwork.candidates} nearest free Sites the kit can prospect (Hydration at least the
  *       robonaut's ISRU) and land on (Size below the kit ship's net thrust), from which the Crew alone can get home with the
- *       fuel left: {@code turns(out) + aquas(tanks + FINAO x Hazards + Aquas short) + vp(wantedTypeBonus)} for another
- *       type than the wanted one {@code + turns(smallSizePenalty)} below {@code minSize} {@code + turns(competition.weight)};
+ *       fuel left: {@code turns(out) + aquas(tanks + FINAO x Hazards + Aquas short) + turns(smallSizePenalty)} below
+ *       {@code minSize} {@code + turns(competition.weight)}; the nearest candidates are priced and ranked by
+ *       the price {@code + vp(wantedTypeBonus x (1 - want / the best want))};
  *       a Site of Size 2 or less only when the Crew alone still gets home from it, and none once one of our prospects Busted
  *       (re-targeting does not walk through the small Sites)
  *       with a rival's stack at or next to it; before the kit is on the map the Site is priced for the kit as it will be (its
- *       Hand cards and the deck tops assumed taken), {@link #FLIGHT_TURNS} Turns, {@code factory.maxFuelTanks} tanks (and the Aquas short
+ *       Hand cards and the deck tops assumed taken), {@link #FLIGHT_TURNS} Turns, {@code factoryNetwork.maxFuelTanks} tanks (and the Aquas short
  *       of them and the boost) and {@link #EST_TRIES} Size Rolls when no kit
  *       is known yet;</li>
  *   <li>the prospect: {@code turns(1) + turns(expected Size Rolls - 1)}, expected = 6 / Size (the Site choice ranks by it too);</li>
- *   <li>the industrialization: {@code turns(1)}, plus {@code factory.cubePenalty} without a free cube.</li>
+ *   <li>the industrialization: {@code turns(1)}, plus {@code factoryNetwork.cubePenalty} without a free cube.</li>
  * </ol>
  * Inactive while the Home Bernal goal is active (WNIOSKI 1: the Bernal first; it also keeps the Crew home in its stages 3-5),
- * without the Crew, without a free cube, and in the last {@code factory.minYearsLeft} years.
+ * without the Crew, without a free cube, and in the last {@code factoryNetwork.minYearsLeft} years.
  * Every stage still ahead adds {@code cubePenaltyPerMissing x max(0, 3 - free cubes)}. A Factory of any type owned = 0 (the
  * wanted type is a bonus in the Site's price, not a condition). The supports aboard our flying Bernal count as Hand cards
  * (anchoring decommissions them to the Hand): anchoring does not move the distance.
- * Importance: {@code factory.priority} x 1 while more than {@code fullYearsLeft} years are left, falling linearly to 0 at
- * {@code minYearsLeft} (plus the boost of the rocket goal, added by the planner).
+ * Importance: {@code factoryNetwork.priority} x 1 while more than {@code fullYearsLeft} years are left, falling linearly to 0 at
+ * {@code minYearsLeft}. Boosts (each a weighted edge, strengths in {@code dag.edges}): the factory kit of the wanted type, a robonaut
+ * for the hydration of the front Site and a ship that lands there, the kit's money, the kit's transport (with an Industrialist
+ * of ours at the Crew's Bank along), the Claim and the Factory on the Site, the Glitch repair; an Engineer's transport to a Factory
+ * with cards to produce ({@link #producePlan}). The goal proposes nothing itself.
  */
-public final class FactoryGoal implements Goal {
+public final class FactoryNetworkGoal implements Goal {
 
-    public static final String ID = "first-factory";
+    public static final String ID = "factory-network";
     /** Turns of the flight to a Site assumed before the kit is on the map. */
     public static final int FLIGHT_TURNS = 4;
     /** Size Rolls a prospect is assumed to take before the Site is known. */
@@ -87,7 +93,7 @@ public final class FactoryGoal implements Goal {
     private final Currency cur;
     private GoalContext ctx;
 
-    public FactoryGoal(BotParams params) {
+    public FactoryNetworkGoal(BotParams params) {
         this.params = params;
         this.cur = new Currency(params);
     }
@@ -105,7 +111,7 @@ public final class FactoryGoal implements Goal {
 
     @Override public boolean active(GameState g, int me) {
         StateOps.CrewLoc loc = RocketKit.crew(g, me);
-        if (loc == null || yearsLeft(g) < params.factory.minYearsLeft) return false;
+        if (loc == null || yearsLeft(g) < params.factoryNetwork.minYearsLeft) return false;
         if (Politics.cubesFree(g, me) <= 0) return false; // no cube free: freeing one (a delegate, a Factory) is not modelled yet
         Player p = g.players.get(me);
         boolean away = !StateOps.bankNode(p).equals(loc.node());
@@ -117,7 +123,7 @@ public final class FactoryGoal implements Goal {
     }
 
     @Override public double importance(GameState g, int me) {
-        BotParams.Factory f = params.factory;
+        BotParams.FactoryNetwork f = params.factoryNetwork;
         int left = yearsLeft(g);
         double t = left >= f.fullYearsLeft ? 1 : Math.max(0, (left - f.minYearsLeft) / (double) Math.max(1, f.fullYearsLeft - f.minYearsLeft));
         return f.priority * t;
@@ -188,10 +194,10 @@ public final class FactoryGoal implements Goal {
 
 
     private double cubeExtra(GameState g, int me, int stagesAhead) {
-        return params.factory.cubePenaltyPerMissing * Math.max(0, 3 - Politics.cubesFree(g, me)) * stagesAhead;
+        return params.factoryNetwork.cubePenaltyPerMissing * Math.max(0, 3 - Politics.cubesFree(g, me)) * stagesAhead;
     }
 
-    private double industrializeShare(GameState g, int me) { return cur.turns(1) + (Politics.cubesFree(g, me) <= 0 ? params.factory.cubePenalty : 0); }
+    private double industrializeShare(GameState g, int me) { return cur.turns(1) + (Politics.cubesFree(g, me) <= 0 ? params.factoryNetwork.cubePenalty : 0); }
 
     private double prospectShare(double tries) { return cur.turns(1) + cur.turns(tries - 1); }
 
@@ -294,7 +300,7 @@ public final class FactoryGoal implements Goal {
             }
         }
         FactoryKitGoal.Kit kit = kit(g, me);
-        double estFlight = cur.turns(FLIGHT_TURNS) + cur.aquas(params.factory.maxFuelTanks);
+        double estFlight = cur.turns(FLIGHT_TURNS) + cur.aquas(params.factoryNetwork.maxFuelTanks);
         double tail = prospectShare(EST_TRIES) + industrializeShare(g, me);
         if (kit.onMap()) {
             if (kitShip(g, me, kit) == null) // the Crew is away (another trip): the kit waits for it at the Bank
@@ -310,7 +316,7 @@ public final class FactoryGoal implements Goal {
         // Before the kit is on the map: the Site priced with the kit as it will be (Hand and imagined deck tops) and the boost still
         // to pay counted in the trip's money (once: boosting then moves Aquas from one use to the other), else the estimate.
         int quote = FactoryKitGoal.quote(g, me, kit, kit.complete() ? 0 : FactoryKitGoal.CARD_COST * kit.missing().size(), ctx);
-        double ahead = estFlight + tail + cur.aquas(Math.max(0, quote + params.factory.maxFuelTanks + params.economy.reserveAquas - p.aquas));
+        double ahead = estFlight + tail + cur.aquas(Math.max(0, quote + params.factoryNetwork.maxFuelTanks + params.economy.reserveAquas - p.aquas));
         if (!kit.cards().isEmpty()) {
             SiteChoice s = bestSite(g, me, kit, type, quote);
             if (s != null) ahead = s.score() + prospectShare(s.tries()) + industrializeShare(g, me);
@@ -363,7 +369,7 @@ public final class FactoryGoal implements Goal {
     }
 
     /**
-     * The best Site for the kit from where it is: the {@code factory.candidates} nearest prospectable Sites it can land on, each
+     * The best Site for the kit from where it is: the {@code factoryNetwork.candidates} nearest prospectable Sites it can land on, each
      * with the Crew alone able to get home from there with the fuel left; ranked by the stage-3 price plus the expected tries.
      */
     public SiteChoice bestSite(GameState g, int me, FactoryKitGoal.Kit kit, String type) { return bestSite(g, me, kit, type, 0); }
@@ -410,7 +416,7 @@ public final class FactoryGoal implements Goal {
         if (ship == null || crewOnly == null) return List.of();
         Player p = g.players.get(me);
         GameMap map = GameData.get().map;
-        int fuel = ship.atBank() ? RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), params.factory.maxFuelTanks) : ship.fuelSteps();
+        int fuel = ship.atBank() ? RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), params.factoryNetwork.maxFuelTanks) : ship.fuelSteps();
         Routes rt = RocketKit.routes(ctx, ship, ship.node(), fuel, g.cyclePos);
         if (rt == null) return List.of();
         int landingReserve = (int) Math.ceil(ship.engine().fuelCons() - 1e-9) * params.landing.minBurnsReserve;
@@ -428,12 +434,17 @@ public final class FactoryGoal implements Goal {
             }
             if (plan != null) cands.add(new Cand(node, plan));
         }
-        cands.sort(Comparator.comparingInt((Cand c) -> c.plan().turns).thenComparingInt(c -> c.plan().hazards));
+        Map<String, Double> want = siteMap(g, me, type);
+        cands.removeIf(c -> want.getOrDefault(c.node(), 0.0) <= 0);
+        cands.sort(Comparator.comparingInt((Cand c) -> c.plan().turns).thenComparingInt(c -> c.plan().hazards)); // the priced set does not depend on the wanted type
         int finao = Actions.finaoCost(g, p);
         int purse = p.aquas - params.economy.reserveAquas - pending; // negative when even the boost is not paid for
         RocketKit.Ship crewShip = new RocketKit.Ship("rocket", ship.node(), crewOnly.engine(), crewOnly.dry(), 0, 0, false);
         List<SiteChoice> out = new ArrayList<>();
-        for (Cand c : cands.subList(0, Math.min(cands.size(), params.factory.candidates))) {
+        List<Cand> front = cands.subList(0, Math.min(cands.size(), params.factoryNetwork.candidates));
+        double top = 1e-9;
+        for (Cand c : front) top = Math.max(top, want.getOrDefault(c.node(), 0.0));
+        for (Cand c : front) {
             Routes home = RocketKit.routes(ctx, crewShip, c.node(), c.plan().fuelLeft, g.cyclePos + c.plan().turns);
             if (home == null) continue;
             RoutePlan back = null;
@@ -447,18 +458,111 @@ public final class FactoryGoal implements Goal {
             if (spent > ship.fuelSteps()) {
                 if (!ship.atBank()) continue;
                 tanks = RocketKit.tanksFor(ship.dry(), ship.wetMass(), spent);
-                if (tanks > params.factory.maxFuelTanks) continue;
+                if (tanks > params.factoryNetwork.maxFuelTanks) continue;
             }
             int money = tanks + finao * c.plan().hazards;
             GameMap.Node n = map.node(c.node());
             double score = cur.turns(c.plan().turns) + cur.aquas(money + Math.max(0, money - purse));
-            if (type != null && !type.equals(n.spec)) score += cur.vp(params.factory.wantedTypeBonus);
-            if (n.size < params.factory.minSize) score += cur.turns(params.factory.smallSizePenalty);
+            if (n.size < params.factoryNetwork.minSize) score += cur.turns(params.factoryNetwork.smallSizePenalty);
             if (rivalNear(g, me, c.node())) score += cur.turns(1) * params.competition.weight;
             double tries = tries(c.node());
             out.add(new SiteChoice(c.node(), score, c.plan(), back, tanks, tries));
         }
-        out.sort(Comparator.comparingDouble((SiteChoice s) -> s.score() + cur.turns(s.tries() - 1)));
+        // The choice: the price and the want - a less wanted Site ranks as if it cost up to vp(wantedTypeBonus) more (the price stays its own).
+        double topWant = top;
+        out.sort(Comparator.comparingDouble((SiteChoice c) -> c.score() + cur.turns(c.tries() - 1) + cur.vp(params.factoryNetwork.wantedTypeBonus * (1 - want.getOrDefault(c.node(), 0.0) / topWant))));
+        return out;
+    }
+
+    /* ---------------------------------------------------------------- the site map (spec section 4) */
+
+    /** The zones beyond the belt: wanted only as the good rocket's reach grows. */
+    static final Set<String> FAR = Set.of("jupiter", "saturn", "uranus", "neptune");
+
+    /**
+     * The site map {@code Site -> want} (spec section 4), memoised per plan: for every Site free for us (no rival Claim, not busted,
+     * Luna only as the 1st Player), the product
+     * <pre>
+     *   wType[body] x (1 + wantedTypeBonus for the wanted type)
+     *   x zone      far zones: wZone + (1 - wZone) x min(1, best net / goodRocket.targetNet), else 1
+     *   x hydration with a robonaut of ours: 1 + wHydration (x2 operational) when the Site's water reaches its ISRU, else 1 / (1 + wHydration)
+     *   x cards     1 + wCards x our cards whose Black-Side has the Site's type
+     *   x powersat  1 + wPowersat with the Powersat privilege in the inner zones
+     *   x rivals    1 / (1 + wCompetition) with a rival's stack at or next to it
+     *   x safety    wSafety for Size 2 or less
+     * </pre>
+     * sorted by want, highest first.
+     */
+    public Map<String, Double> siteMap(GameState g, int me) { return siteMap(g, me, wantedType(g, me)); }
+
+    /** The site map with {@code type} as the wanted type (null: none). */
+    public Map<String, Double> siteMap(GameState g, int me, String type) {
+        Player p = g.players.get(me);
+        Map<Object, Object> m = memo();
+        StringBuilder others = new StringBuilder();
+        for (Player q : g.players) if (q.idx != me) for (String k : StateOps.STACKS) if (q.stacks.get(k) != null) others.append(StateOps.stackNode(q, k)).append(',');
+        Object mk = List.of("siteMap", me, String.valueOf(type), claimsSignature(g), List.copyOf(p.hand), Json.write(p.stacks).hashCode(), others.toString(), g.firstPlayer, String.valueOf(p.powersat));
+        if (m != null && m.containsKey(mk)) {
+            @SuppressWarnings("unchecked") Map<String, Double> hit = (Map<String, Double>) m.get(mk);
+            return hit;
+        }
+        BotParams.SiteMap w = params.siteMap;
+        GameMap map = GameData.get().map;
+        List<CardInst> robos = RobonautGoal.robonauts(g, me, 99);
+        String zoneHome = map.zoneOf(StateOps.bankNode(p));
+        List<CardInst> sup = SupportChainGoal.ownedSupports(g, me);
+        int bestIsru = 99;
+        boolean operational = false;
+        for (CardInst r : robos) {
+            int isru = Cards.stats(r).isru == null ? 99 : Cards.stats(r).isru.r;
+            boolean works = SupportChainGoal.missing(r, sup, zoneHome) == null;
+            if (isru < bestIsru || (isru == bestIsru && works)) { bestIsru = isru; operational = works; }
+        }
+        int net = 0;
+        if (ctx != null) for (Goal goal : ctx.goals()) if (goal instanceof GoodRocketGoal rg && rg.params().isEmpty()) net = rg.bestNet(g, me);
+        Map<String, Integer> specCards = new java.util.HashMap<>();
+        List<String> ours = new ArrayList<>(p.hand);
+        for (String k : StateOps.STACKS) { Stack st = p.stacks.get(k); if (st != null) for (CardInst c : st.cards) if (c.crew == null) ours.add(c.id); }
+        for (String id : ours) {
+            CardDb.CardDef def = GameData.get().cards.def(id);
+            if (def != null && def.b != null && def.b.spec != null && !Contracts.isContract(id)) specCards.merge(def.b.spec, 1, Integer::sum);
+        }
+        List<Map.Entry<String, Double>> rows = new ArrayList<>();
+        for (GameMap.Node n : map.sites()) {
+            Site site = g.sites.get(n.id);
+            if (site != null && (site.busted || (site.claim != null && site.claim != me))) continue;
+            if (Operations.isLuna(n.id) && g.firstPlayer != me) continue;
+            String body = n.name == null ? "" : n.name.split(":")[0].trim().toLowerCase(java.util.Locale.ROOT);
+            double v = w.wType.getOrDefault(body, 1.0) * (type != null && type.equals(n.spec) ? 1 + params.factoryNetwork.wantedTypeBonus : 1);
+            if (FAR.contains(n.z)) v *= w.wZone + (1 - w.wZone) * Math.min(1, net / (double) Math.max(1, params.goodRocket.targetNet));
+            if (bestIsru < 99) v *= Operations.siteWater(g, p, n.id) >= bestIsru ? 1 + w.wHydration * (operational ? 2 : 1) : 1 / (1 + w.wHydration);
+            v *= 1 + w.wCards * specCards.getOrDefault(n.spec, 0);
+            if (Boolean.TRUE.equals(p.powersat) && List.of("mercury", "venus", "earth").contains(n.z)) v *= 1 + w.wPowersat;
+            if (rivalNear(g, me, n.id)) v /= 1 + w.wCompetition;
+            if (n.size <= SMALL_SIZE) v *= w.wSafety;
+            rows.add(Map.entry(n.id, v));
+        }
+        rows.sort((a, b) -> Double.compare(b.getValue(), a.getValue()));
+        Map<String, Double> out = new java.util.LinkedHashMap<>();
+        for (Map.Entry<String, Double> e : rows) out.put(e.getKey(), e.getValue());
+        if (m != null) m.put(mk, out);
+        return out;
+    }
+
+    /**
+     * The production plan (spec section 5.3): per Factory of ours, the Hand cards it could ET-produce; an Engineer there makes one
+     * extra a Turn, so {@code n} cards take {@code ceil(n / (1 + engineers))} Operations. Returns the Operations an Engineer more
+     * would save per Factory.
+     */
+    public Map<String, Integer> producePlan(GameState g, int me) {
+        Map<String, Integer> out = new java.util.LinkedHashMap<>();
+        if (g.current != me) return out;
+        for (Operations.EtOpt o : Operations.etOptions(g)) {
+            if (o.owner != null || o.cards.isEmpty()) continue;
+            int n = o.cards.size(), e = ColonistUse.engineersAt(g, me, o.node);
+            int saved = (int) (Math.ceil(n / (double) (1 + e)) - Math.ceil(n / (double) (2 + e)));
+            if (saved > 0) out.put(o.node, saved);
+        }
         return out;
     }
 
@@ -506,7 +610,8 @@ public final class FactoryGoal implements Goal {
     /* ---------------------------------------------------------------- the asks to the leaves */
 
     @Override public Set<String> boostsTo() {
-        return Set.of(RefuelLeaf.NAME, FactoryKitGoal.NAME, TransportGoal.NAME, WriteOffLeaf.NAME, ClaimLeaf.NAME, IndustrializeLeaf.NAME);
+        return Set.of(RefuelLeaf.NAME, FactoryKitGoal.NAME, TransportGoal.NAME, WriteOffLeaf.NAME, ClaimLeaf.NAME, IndustrializeLeaf.NAME,
+                RobonautGoal.NAME, GoodRocketGoal.NAME, AquasLeaf.NAME, GlitchRepairGoal.ID);
     }
 
     /**
@@ -518,7 +623,7 @@ public final class FactoryGoal implements Goal {
      * Factory there.
      */
     @Override public List<Boost> boosts(GameState g, int me, GoalContext c) {
-        List<Boost> out = new ArrayList<>(Glitches.boost(g, me, this, () -> importance(g, me), params, "rocket"));
+        List<Boost> out = new ArrayList<>(Glitches.boost(g, me, this, params, "rocket"));
         if (g.current != me || g.move != null || g.pending != null) return out;
         Player p = g.players.get(me);
         Assessment a = assess(g, me);
@@ -528,7 +633,8 @@ public final class FactoryGoal implements Goal {
             case 1, 2 -> {
                 String type = wantedType(g, me);
                 out.add(Asks.factoryKit(this, params, type == null ? "any" : type, "the factory kit"));
-                if (a.stage() == 2) out.add(Asks.aquas(this, FactoryKitGoal.quote(g, me, a.kit(), 0, ctx), "the factory kit's boost"));
+                if (a.stage() == 2) out.add(Asks.aquas(this, params, FactoryKitGoal.quote(g, me, a.kit(), 0, ctx), g.year, "the factory kit's boost"));
+                out.addAll(frontAsks(g, me));
             }
             case 3 -> {
                 if (a.site() == null && FactoryKitGoal.kitIn(g, me, p.stacks.rocket, GameData.get().map.zoneOf(cl.node())) != null) out.add(Asks.writeOff(this, params, "rocket", false, "no Site for the kit"));
@@ -537,6 +643,12 @@ public final class FactoryGoal implements Goal {
                 for (GoodRocketGoal.Owned o : a.kit().cards()) if (o.card().uid != null) uids.add(o.card().uid);
                 FlightLeaf.Plan plan = FlightLeaf.Plan.of(a.site().out(), a.site().tanks(), x -> x.uid != null && uids.contains(x.uid));
                 out.add(Asks.transport(this, params, TransportGoal.args("kit", "rocket", a.site().node(), null), TransportGoal.Plan.flight(plan), "fly the factory kit to " + GameData.get().map.name(a.site().node())));
+                Integer ind = industrialistAt(g, me, cl.node());
+                if (ind != null) { // spec section 5.2: the Industrialist along (its free industrialization)
+                    FlightLeaf.Plan along = FlightLeaf.Plan.of(a.site().out(), a.site().tanks(), x -> x.uid != null && (uids.contains(x.uid) || ind.equals(x.uid)));
+                    out.add(Asks.transport(this, params, TransportGoal.args("colonist:industrialist", "rocket", a.site().node(), null), TransportGoal.Plan.flight(along),
+                            "fly the factory kit and the Industrialist to " + GameData.get().map.name(a.site().node())));
+                }
             }
             case 4 -> {
                 if (cl != null && GameData.get().map.isSite(cl.node())) out.add(Asks.claim(this, params, cl.key(), cl.node(), "prospect " + GameData.get().map.name(cl.node()) + " for the Factory"));
@@ -546,6 +658,53 @@ public final class FactoryGoal implements Goal {
             }
             default -> { }
         }
+        out.addAll(engineerAsks(g, me));
+        return out;
+    }
+
+    /**
+     * The front Sites of the map ({@code factoryNetwork.targets} of them): one robonaut that prospects all of them (its ISRU at most
+     * the driest one's hydration) and one ship that lands on all of them (net above the largest Size). One instance each: a
+     * capability serving the whole front is asked once, so its research is not counted once per Site.
+     */
+    private List<Boost> frontAsks(GameState g, int me) {
+        List<Boost> out = new ArrayList<>();
+        int n = 0, isru = Integer.MAX_VALUE, net = 0;
+        List<String> names = new ArrayList<>();
+        for (String site : siteMap(g, me).keySet()) {
+            if (n++ >= params.factoryNetwork.targets) break;
+            isru = Math.min(isru, Math.max(1, Operations.siteWater(g, g.players.get(me), site)));
+            net = Math.max(net, GameData.get().map.node(site).size + 1);
+            names.add(GameData.get().map.name(site));
+        }
+        if (names.isEmpty()) return out;
+        out.add(Asks.to(this, params, RobonautGoal.NAME, Map.of("isru", String.valueOf(isru)), "a robonaut for " + String.join(", ", names)));
+        out.add(Asks.to(this, params, GoodRocketGoal.NAME, Map.of("net", String.valueOf(net)), "a ship that lands on " + String.join(", ", names)));
+        return out;
+    }
+
+    /** An Industrialist of ours (its uid) on {@code node} not aboard the Rocket, or null. */
+    static Integer industrialistAt(GameState g, int me, String node) {
+        Player p = g.players.get(me);
+        for (com.hf4all.game.engine.Colonists.Held h : com.hf4all.game.engine.Colonists.inPlay(p))
+            if ("industrialist".equals(Cards.stats(h.card()).profession) && !"rocket".equals(h.key()) && node.equals(StateOps.stackNode(p, h.key()))) return h.card().uid;
+        return null;
+    }
+
+    /**
+     * Spec section 5.3: an Engineer of ours aboard the Rocket flies to the Factory whose planned cards it would speed up most, when
+     * the Operations it saves outweigh the transport (a Turn of flight assumed).
+     */
+    private List<Boost> engineerAsks(GameState g, int me) {
+        List<Boost> out = new ArrayList<>();
+        Player p = g.players.get(me);
+        Stack r = p.stacks.rocket;
+        if (r == null || r.cards.stream().noneMatch(c -> com.hf4all.game.engine.Colonists.isColonist(c) && "engineer".equals(Cards.stats(c).profession))) return out;
+        String best = null;
+        int saved = 0;
+        for (Map.Entry<String, Integer> e : producePlan(g, me).entrySet()) if (e.getValue() > saved && !e.getKey().equals(r.node)) { saved = e.getValue(); best = e.getKey(); }
+        if (best != null && cur.turns(saved) > cur.turns(1))
+            out.add(Asks.transport(this, params, TransportGoal.args("colonist:engineer", "rocket", best, null), null, "the Engineer to " + GameData.get().map.name(best) + " (" + saved + " Operations saved)"));
         return out;
     }
 

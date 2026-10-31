@@ -112,8 +112,8 @@ class SmallGoalsTest {
     }
 
     @Test
-    void theEndgameBuildsAColonyButNotWithAGloryChit() {
-        EndgameGoal goal = new EndgameGoal(PARAMS);
+    void theColoniesGoalBuildsAColonyButNotWithAGloryChit() {
+        ColoniesGoal goal = new ColoniesGoal(PARAMS);
         GoalPlanner planner = planner(goal);
         GameState g = HomeBernalGoalTest.game();
         int me = g.current;
@@ -124,7 +124,7 @@ class SmallGoalsTest {
         s.factory = true;
         Stack r = crewRocketAt(g, me, site);
         assertTrue(goal.active(g, me));
-        assertTrue(goal.distance(g, me) >= new Currency(PARAMS).vp(EndgameGoal.colonyVp(site)) - 1e-9);
+        assertTrue(goal.distance(g, me) >= new Currency(PARAMS).vp(ColoniesGoal.colonyVp(site)) - 1e-9);
         List<MacroAction> ps = Proposals.of(goal, g, me, planner.context());
         assertTrue(ps.stream().anyMatch(a -> a.label().startsWith("build a Colony")), "proposals: " + ps);
 

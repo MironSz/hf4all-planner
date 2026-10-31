@@ -21,7 +21,7 @@ import java.util.List;
  * action at the start of every Turn ({@link FreeActions#glitchRepairs}), so it costs nothing here (distance 0). A glitched stack
  * with no Human of ours on its Space needs the Crew: {@code turns(route Turns of the Crew's Rocket to that Space + 1) +
  * aquas(tanks)}, unreachable when the Crew cannot get there. Importance {@code glitchRepair.priority} plus the boosts of the goals
- * that rely on a glitched stack (each its own importance x {@code glitch.dependencyFactor}, {@link Glitches#boost}): the repair
+ * that rely on a glitched stack (weighted edges, {@link Glitches#boost}): the repair
  * trip is worth as much as the goals it unblocks.
  */
 public final class GlitchRepairGoal implements Goal {

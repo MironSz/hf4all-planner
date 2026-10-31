@@ -12,9 +12,9 @@ class BotParamsTest {
     @Test
     void theBundledDefaultsFollowWnioski() {
         BotParams p = BotParams.defaults();
-        assertEquals(7, p.bernal.maxYear, "Home Bernal anchored by year 7 (WNIOSKI 1)");
-        assertEquals("91", p.bernal.homeOrbits.get(0), "Cycler first");
-        assertEquals("80", p.bernal.homeOrbits.get(1), "L1 second");
+        assertEquals(7, p.homeBernal.maxYear, "Home Bernal anchored by year 7 (WNIOSKI 1)");
+        assertEquals("91", p.homeBernal.homeOrbits.get(0), "Cycler first");
+        assertEquals("80", p.homeBernal.homeOrbits.get(1), "L1 second");
         assertFalse(p.contract.loanAllowed, "the advance is not a loan (WNIOSKI 4)");
         assertEquals(0.0, p.hazard.maxPWithoutFinao, "never roll with the last ship (WNIOSKI 11)");
         assertEquals(1, p.hand.maxCardsYellowEven, "WNIOSKI 12");
@@ -28,7 +28,7 @@ class BotParamsTest {
         BotParams p = BotParams.parse("{\"contract\": {\"maxTurnsToTarget\": 2}, \"weights\": {\"vp\": 2.5}}");
         assertEquals(2, p.contract.maxTurnsToTarget);
         assertEquals(2.5, p.weights.vp);
-        assertEquals(BotParams.defaults().bernal.maxYear, p.bernal.maxYear);
+        assertEquals(BotParams.defaults().homeBernal.maxYear, p.homeBernal.maxYear);
         BotParams back = BotParams.parse(p.toJson());
         assertEquals(2, back.contract.maxTurnsToTarget);
     }

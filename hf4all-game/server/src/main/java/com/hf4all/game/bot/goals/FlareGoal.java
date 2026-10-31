@@ -98,11 +98,12 @@ public final class FlareGoal implements Goal {
     @Override public java.util.Set<String> boostsTo() { return java.util.Set.of(FlightLeaf.NAME); }
 
     /**
-     * The dependency on the Glitch repair ({@link Glitches#boost}), and the flight of each exposed stack that can move to the
-     * nearest shelter its fuel reaches (the fewest Turns).
+     * The flight of each exposed stack that can move to the nearest shelter its fuel reaches (the fewest Turns). No Glitch repair
+     * boost: this goal sits on the leaves' layer, and that edge would go up the DAG.
      */
     @Override public List<com.hf4all.game.bot.Boost> boosts(GameState g, int me, GoalContext c) {
-        List<com.hf4all.game.bot.Boost> out = new ArrayList<>(Glitches.boost(g, me, this, () -> importance(g, me), params, "rocket", BernalStack.KALPANA, BernalStack.STANFORD));
+        List<com.hf4all.game.bot.Boost> out = new ArrayList<>();
+
         if (g.current != me || g.move != null || g.pending != null) return out;
         Player p = g.players.get(me);
         int n = 0;

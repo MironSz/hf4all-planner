@@ -20,7 +20,7 @@ public final class BotParams {
     public static final String RESOURCE = "/bot/bot-params.json";
 
     public Weights weights = new Weights();
-    public Bernal bernal = new Bernal();
+    public HomeBernal homeBernal = new HomeBernal();
     public Contract contract = new Contract();
     public Research research = new Research();
     public Hazard hazard = new Hazard();
@@ -29,7 +29,7 @@ public final class BotParams {
     public Economy economy = new Economy();
     public Politics politics = new Politics();
     public Endgame endgame = new Endgame();
-    public Factory factory = new Factory();
+    public FactoryNetwork factoryNetwork = new FactoryNetwork();
     public Terawatt terawatt = new Terawatt();
     public Planner planner = new Planner();
     public Goals goals = new Goals();
@@ -45,14 +45,16 @@ public final class BotParams {
     public GoodRocket goodRocket = new GoodRocket();
     public ClaimsGlory claimsGlory = new ClaimsGlory();
     public Dag dag = new Dag();
+    public SiteMap siteMap = new SiteMap();
+    public Colonies colonies = new Colonies();
     /** Dotted keys ({@code "planner.horizon"}) a tuning harness must leave alone: configuration, not strategy. */
-    public List<String> notTunable = List.of("goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "claimsGlory.candidates", "factory.candidates");
+    public List<String> notTunable = List.of("goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "claimsGlory.candidates", "factoryNetwork.candidates");
 
     public static final class Weights {
         public double vp = 1.0, turn = 0.2, aqua = 0.08, risk = 2.0, continuation = 3.0, uniqueType = 4.0, elevator = 6.0, hydration = 1.0;
     }
 
-    public static final class Bernal {
+    public static final class HomeBernal {
         public int maxYear = 7;
         public List<String> homeOrbits = List.of("91", "80");
         public double priority = 14.0;
@@ -117,6 +119,34 @@ public final class BotParams {
     public static final class Politics {
         public boolean enabled = true;
         public int minFreeCubesForDelegate = 5;
+        /** The politics goal's importance (0 = off: the out-of-turn table alone plays the Assembly). */
+        public double priority = 0;
+    }
+
+    /** The factory network's site map (BOT-KONCEPCJA-3, section 4): the weights of {@code Site -> want}. */
+    public static final class SiteMap {
+        /** The want of a Site by its body (the name before the colon, lower case); 1 for the others. */
+        public java.util.Map<String, Double> wType = java.util.Map.of("mars", 3.0, "ceres", 3.0, "vesta", 3.0);
+        /** The want of a far zone (Jupiter and beyond) with no good rocket; it grows to 1 with the rocket's net thrust. */
+        public double wZone = 0.1;
+        /** Per robonaut whose ISRU the Site's water reaches (x2 when it works); a Site it does not reach is divided by 1 + this. */
+        public double wHydration = 0.5;
+        /** Per card of ours whose Black-Side has the Site's spectral type. */
+        public double wCards = 0.2;
+        /** With the Powersat privilege, an inner Site (Mercury, Venus, Earth). */
+        public double wPowersat = 0.5;
+        /** A rival's stack at or next to the Site divides the want by 1 + this. */
+        public double wCompetition = 1.0;
+        /** The factor of a Site of Size 2 or less. */
+        public double wSafety = 0.3;
+    }
+
+    /** A Colony on each of our Factories (BOT-KONCEPCJA-3, layer 1). */
+    public static final class Colonies {
+        /** The goal is active in the last this many years (a Crew founding one is decommissioned). */
+        public int years = 12;
+        /** Importance, rising linearly to this on the last year. */
+        public double priority = 4.0;
     }
 
     /** "VP now" in the last years (WNIOSKI 17): colonies, delegates from free cubes, the Rocket figure. */
@@ -125,14 +155,14 @@ public final class BotParams {
         public int years = 12;
         /** Importance, rising linearly to this on the last year. */
         public double priority = 4.0;
-        /** Importance added to the claims-and-glory goal in the endgame. */
-        public double claimsBoost = 2.0;
         /** From this many years left, Hand cards no goal values are sold, one a Turn, when the Operation is idle (Aquas for the last conversions). */
         public int conversionYears = 12;
     }
 
     /** The first-factory goal: a Factory of the type we need for ET production, or a refuel base. */
-    public static final class Factory {
+    public static final class FactoryNetwork {
+        /** The front Sites of the site map whose hydration and landing the goal asks for (a robonaut, a ship). */
+        public int targets = 2;
         /** A Site below this Size adds {@code smallSizePenalty} (prospecting can fail). */
         public int minSize = 6;
         /** The goal is active while at least this many years are left. */
@@ -220,8 +250,6 @@ public final class BotParams {
     public static final class Glitch {
         /** Turns-equivalent per glitched stack. */
         public double penalty = 1.0;
-        /** A goal relying on a glitched stack boosts the Glitch repair goal by its own importance x this, per glitched stack. */
-        public double dependencyFactor = 1.0;
     }
 
     /** Glitch repair: a glitched stack with no Human of ours on its Space is visited by the Crew. */
@@ -274,8 +302,6 @@ public final class BotParams {
         public double priority = 3.0;
         /** Years over which the importance falls from 1 to 0 as {@code yearsLeft} approaches {@code minYearsLeft}. */
         public int fadeYears = 30;
-        /** Importance the goal adds to the first-factory goal (the factory that ET-produces the thruster's Black-Side). */
-        public double factoryBoost = 0.5;
         /** Mass assumed for a support no visible card provides. */
         public int assumedSupportMass = 2;
         /** The target ship changes only for a candidate better by more than this (VP-equivalent). */

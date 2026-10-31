@@ -15,8 +15,7 @@ import java.util.TreeSet;
  * The declared edges of the goal DAG (BOT-KONCEPCJA-3, section 1) and the order the importances are propagated in. A goal
  * (or a {@link GoalFactory}) declares the names it may boost ({@link Goal#boostsTo()}); an edge must go to the same layer or
  * a deeper one (1 strategic, 2 capability, 3 leaves), and the edges inside a layer must not close a cycle. A violation is
- * a configuration error: {@link #of} throws with the edge or the cycle named. {@link Boost.Strength#FIXED} boosts (the v2
- * adapters) are not edges of the graph: they do not read the source's propagated importance.
+ * a configuration error: {@link #of} throws with the edge or the cycle named.
  *
  * <p>A goal of the list may share its name with a factory (the standing instance of a leaf that has an own importance):
  * the listed goal takes the boosts. The order: by layer; inside a layer topological (Kahn), ties in the order the goals were given.

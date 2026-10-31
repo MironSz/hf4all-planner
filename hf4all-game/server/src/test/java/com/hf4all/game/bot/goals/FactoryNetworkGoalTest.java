@@ -27,15 +27,15 @@ import java.util.List;
 import java.util.Map;
 
 /** The first factory: the distance falls stage by stage, the kit research comes first, the wanted type beats another at the same price. */
-class FactoryGoalTest {
+class FactoryNetworkGoalTest {
 
     @BeforeAll
     static void data() { TestSupport.data(); }
 
     private static final BotParams PARAMS = BotParams.defaults();
 
-    private static FactoryGoal goal() {
-        FactoryGoal goal = new FactoryGoal(PARAMS);
+    static FactoryNetworkGoal goal() {
+        FactoryNetworkGoal goal = new FactoryNetworkGoal(PARAMS);
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
         Goals.registerFactories(planner, PARAMS);
         planner.begin(List.of(new HomeBernalGoal(PARAMS), goal));
@@ -43,7 +43,7 @@ class FactoryGoalTest {
     }
 
     /** The Home Bernal anchored, the Crew at home, 30 Aquas, an empty Hand. */
-    private static GameState home() {
+    static GameState home() {
         GameState g = HomeBernalGoalTest.game();
         int me = g.current;
         ClaimsGloryGoalTest.anchorHome(g, me);
@@ -52,7 +52,7 @@ class FactoryGoalTest {
     }
 
     /** Put the cards of a working kit into the Hand: every robonaut, refinery and support card, then only the kit's cards. */
-    private static List<String> kitInHand(FactoryGoal goal, GameState g, int me) {
+    static List<String> kitInHand(FactoryNetworkGoal goal, GameState g, int me) {
         Player p = g.players.get(me);
         for (String d : List.of("robonaut", "refinery", "generator", "reactor", "radiator")) p.hand.addAll(g.decks.get(d));
         FactoryKitGoal.Kit kit = goal.kit(g, me);
@@ -66,7 +66,7 @@ class FactoryGoalTest {
 
     @Test
     void theDistanceFallsStageByStage() {
-        FactoryGoal goal = goal();
+        FactoryNetworkGoal goal = goal();
         GameState g = home();
         int me = g.current;
         Player p = g.players.get(me);
@@ -84,7 +84,7 @@ class FactoryGoalTest {
         Rpc.call(g, "ops.boost", Cmd.of("ops.boost", items, null, true).args());
         p.aquas = 30;
         g.turn = com.hf4all.game.model.Turn.fresh();
-        FactoryGoal.Assessment boosted = goal.assess(g, me);
+        FactoryNetworkGoal.Assessment boosted = goal.assess(g, me);
         assertEquals(3, boosted.stage(), boosted.detail());
         assertNotNull(boosted.site(), boosted.detail());
 
@@ -99,10 +99,10 @@ class FactoryGoalTest {
         p.stacks.rocket = r;
         StateOps.syncRocketDry(p);
         FuelTrack.addFuel(r.fuel, 4, "water");
-        FactoryGoal.Assessment atSite = goal.assess(g, me);
+        FactoryNetworkGoal.Assessment atSite = goal.assess(g, me);
         assertEquals(4, atSite.stage(), atSite.detail());
         StateOps.site(g, site).claim = me;
-        FactoryGoal.Assessment claimed = goal.assess(g, me);
+        FactoryNetworkGoal.Assessment claimed = goal.assess(g, me);
         assertEquals(5, claimed.stage(), claimed.detail());
         Site s = g.sites.get(site);
         s.factory = true;
@@ -117,7 +117,7 @@ class FactoryGoalTest {
 
     @Test
     void theKitResearchComesFirst() {
-        FactoryGoal goal = goal();
+        FactoryNetworkGoal goal = goal();
         GameState g = home();
         int me = g.current;
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
@@ -130,7 +130,7 @@ class FactoryGoalTest {
 
     @Test
     void theWantedTypeBeatsAnotherAtTheSamePrice() {
-        FactoryGoal goal = goal();
+        FactoryNetworkGoal goal = goal();
         GameState g = home();
         int me = g.current;
         Player p = g.players.get(me);
@@ -141,22 +141,21 @@ class FactoryGoalTest {
         Rpc.call(g, "ops.boost", Cmd.of("ops.boost", items, null, true).args());
         p.aquas = 30;
         FactoryKitGoal.Kit kit = goal.kit(g, me);
-        List<FactoryGoal.SiteChoice> any = goal.sites(g, me, kit, null);
+        List<FactoryNetworkGoal.SiteChoice> any = goal.sites(g, me, kit, null);
         assertFalse(any.isEmpty(), "a Site for the kit");
-        FactoryGoal.SiteChoice a = any.get(0);
+        FactoryNetworkGoal.SiteChoice a = any.get(0);
         String own = spec(a);
         String other = own.equals("C") ? "S" : "C";
-        double pen = new com.hf4all.game.bot.Currency(PARAMS).vp(PARAMS.factory.wantedTypeBonus);
+        assertTrue(goal.siteMap(g, me, own).get(a.node()) > goal.siteMap(g, me, other).get(a.node()), "the wanted type is wanted more (site map)");
         double asWanted = goal.sites(g, me, kit, own).stream().filter(x -> x.node().equals(a.node())).findFirst().orElseThrow().score();
         double asOther = goal.sites(g, me, kit, other).stream().filter(x -> x.node().equals(a.node())).findFirst().orElseThrow().score();
-        assertEquals(a.score(), asWanted, 1e-9, "the wanted type pays no penalty");
-        assertEquals(a.score() + pen, asOther, 1e-9, "another type pays the penalty");
+        assertTrue(asWanted <= asOther + 1e-9, "the wanted type pays no more: " + asWanted + " <= " + asOther);
         // Two Sites of different types at the same price: the wanted one ranks first.
-        for (FactoryGoal.SiteChoice b : any) {
+        for (FactoryNetworkGoal.SiteChoice b : any) {
             if (spec(b).equals(own) || Math.abs(b.score() - a.score()) > 1e-9 || Math.abs(b.tries() - a.tries()) > 1e-9) continue;
             assertEquals(b.node(), goal.sites(g, me, kit, spec(b)).get(0).node(), "at the same price the wanted type wins");
         }
     }
 
-    private static String spec(FactoryGoal.SiteChoice s) { return GameData.get().map.node(s.node()).spec; }
+    private static String spec(FactoryNetworkGoal.SiteChoice s) { return GameData.get().map.node(s.node()).spec; }
 }

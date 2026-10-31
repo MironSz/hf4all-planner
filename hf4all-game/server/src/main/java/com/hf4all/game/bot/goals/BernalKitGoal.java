@@ -123,7 +123,7 @@ public final class BernalKitGoal extends Capability {
         Player p = g.players.get(me);
         if (ctx == null || ctx.routes() == null || BernalStack.freeFigures(p).isEmpty()) return null;
         StringBuilder taken = new StringBuilder();
-        for (String o : params.bernal.homeOrbits) if (HomeRoutes.taken(g, o, me)) taken.append(o).append(',');
+        for (String o : params.homeBernal.homeOrbits) if (HomeRoutes.taken(g, o, me)) taken.append(o).append(',');
         Object mk = List.of("bernalRoute", me, List.copyOf(p.hand), b.handIdxs(), g.cyclePos, taken.toString());
         Map<Object, Object> m = memo();
         if (m != null && m.containsKey(mk)) return m.get(mk) instanceof HomeRoutes.HomeRoute r ? r : null;
@@ -164,7 +164,7 @@ public final class BernalKitGoal extends Capability {
         if (all.isEmpty() || ctx == null || ctx.routes() == null) return all.isEmpty() ? null : all.get(0);
         Player p = g.players.get(me);
         StringBuilder taken = new StringBuilder();
-        for (String o : params.bernal.homeOrbits) if (HomeRoutes.taken(g, o, me)) taken.append(o).append(',');
+        for (String o : params.homeBernal.homeOrbits) if (HomeRoutes.taken(g, o, me)) taken.append(o).append(',');
         Object mk = List.of("validBundle", me, List.copyOf(p.hand), BernalStack.freeFigures(p), g.cyclePos, taken.toString());
         Map<Object, Object> m = memo();
         if (m != null && m.containsKey(mk)) { Object v = m.get(mk); return v instanceof BernalKit.Bundle b ? b : null; }
@@ -191,7 +191,7 @@ public final class BernalKitGoal extends Capability {
             Operations.boost(c, items, fig, false, null);
             c.turn = com.hf4all.game.model.Turn.fresh();
             Engines.Handle eng = routes.bestEngine(c, me, fig);
-            if (eng != null && eng.net() >= params.bernal.minNetThrust && routes.homeRoute(c, me, fig, eng) != null) return null;
+            if (eng != null && eng.net() >= params.homeBernal.minNetThrust && routes.homeRoute(c, me, fig, eng) != null) return null;
             // The reading for the log: the Bernal's triangle with the flight's fuel aboard.
             String wc = "";
             try {

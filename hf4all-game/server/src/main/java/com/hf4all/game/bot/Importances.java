@@ -16,9 +16,8 @@ import java.util.PriorityQueue;
  * per decision of the {@link GoalPlanner}.
  *
  * <pre>
- *   imp(g)  = max(0, own(g)) + Σ fixed(g) + min(dag.boostCap, Σ_source max_boost weight(strength) × imp(from))
+ *   imp(g)  = max(0, own(g)) + min(dag.boostCap, Σ_source max_boost weight(strength) × imp(from))
  *   own(g)  = g.importance(position)
- *   fixed   = the v2 adapters' absolute boosts ({@link Boost.Strength#FIXED}), summed in the order of the goal list
  * </pre>
  * The goals are visited in the order of the {@link BoostGraph} (layer, then topological), so a source's importance is final
  * before its boosts are read. Boosts to the same receiver are merged per source goal name by {@code max} (two instances
@@ -74,9 +73,8 @@ public final class Importances {
 
     public Entry entry(String id) { return entries.get(id); }
 
-    /** The boosts arriving at one receiver: per source goal name the largest, fixed and weighted apart. */
+    /** The boosts arriving at one receiver: per source goal name the largest. */
     private static final class Incoming {
-        final Map<String, Double> fixed = new LinkedHashMap<>();
         final Map<String, Double> weighted = new LinkedHashMap<>();
         /** Every accepted boost in the order of arrival, for {@link Goal#receive}. */
         final List<Boost> accepted = new ArrayList<>();
@@ -92,20 +90,6 @@ public final class Importances {
         Map<String, Goal> byName = new HashMap<>();
         for (Goal goal : active) byName.put(goal.name(), goal);
         Map<String, Incoming> incoming = new HashMap<>();
-        Map<String, List<Boost>> outgoing = new HashMap<>();
-        // The fixed boosts first, in the order of the list: they read no propagated importance (v2 summed them so).
-        for (Goal goal : active) {
-            List<Boost> bs = goal.boosts(g, me, ctx);
-            outgoing.put(goal.id(), bs);
-            for (Boost b : bs) {
-                if (!b.fixed()) continue;
-                Goal to = byName.get(b.to());
-                if (to == null || to == goal || to.satisfies(g, me, b.params())) continue;
-                Incoming in = incoming.computeIfAbsent(to.id(), k -> new Incoming());
-                in.fixed.merge(goal.name(), b.amount(), Math::max);
-                in.accepted.add(b);
-            }
-        }
         Map<Goal, Integer> seq = new HashMap<>();
         PriorityQueue<Goal> queue = new PriorityQueue<>((a, b) -> {
             int c = Integer.compare(graph.rank(a.name()), graph.rank(b.name()));
@@ -120,12 +104,7 @@ public final class Importances {
             goal.receive(g, me, arrived == null ? List.of() : arrived.accepted);
             Entry e = entry(g, me, goal, incoming.get(goal.id()), dag.boostCap);
             out.entries.put(goal.id(), e);
-            List<Boost> bs = outgoing.containsKey(goal.id()) ? outgoing.get(goal.id()) : goal.boosts(g, me, ctx);
-            for (Boost b : bs) {
-                if (b.fixed()) {
-                    if (outgoing.containsKey(goal.id())) continue; // routed above
-                    throw new IllegalStateException("A FIXED boost from the instance " + goal.id() + ": FIXED boosts are the v2 adapters of the goal list");
-                }
+            for (Boost b : goal.boosts(g, me, ctx)) {
                 if (!graph.declared(goal.name(), b.to())) throw new IllegalStateException("Undeclared boost " + goal.id() + " -> " + b.to() + " (Goal.boostsTo)");
                 Goal to = byName.get(b.to());
                 if (to == null && registry.knows(b.to())) {
@@ -168,10 +147,6 @@ public final class Importances {
         Map<String, Double> split = new LinkedHashMap<>();
         boolean capped = false;
         if (in != null) {
-            for (Map.Entry<String, Double> f : in.fixed.entrySet()) {
-                total += f.getValue();
-                split.merge(f.getKey(), f.getValue(), Double::sum);
-            }
             double sum = 0;
             for (double v : in.weighted.values()) sum += v;
             if (sum > 0) {

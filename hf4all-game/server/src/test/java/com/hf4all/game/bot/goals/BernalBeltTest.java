@@ -36,7 +36,7 @@ class BernalBeltTest {
     /** Only the Cycler (taken by a rival) and L1 80 are Home Orbits: 80 is the only free one, behind the 93 belt. */
     private static BotParams params() {
         BotParams p = BotParams.defaults();
-        p.bernal.homeOrbits = List.of("91", "80");
+        p.homeBernal.homeOrbits = List.of("91", "80");
         return p;
     }
 
@@ -84,14 +84,14 @@ class BernalBeltTest {
         HomeRoutes.HomeRoute r = goal.routes().homeRoute(g, me, fig, eng);
         HomeBernalGoal.Assessment a = goal.assess(g, me);
         if (r != null) {
-            assertTrue(r.pLoss() < params.bernal.maxBeltLossP, "the belt crossing is safe: p=" + r.pLoss() + " " + r.plan());
+            assertTrue(r.pLoss() < params.homeBernal.maxBeltLossP, "the belt crossing is safe: p=" + r.pLoss() + " " + r.plan());
             for (RoutePlan.Leg leg : r.plan().movingLegs())
                 if (leg.steps().contains("93")) assertEquals(1, leg.engine(), "93 is crossed on the Crew's triangle: " + r.plan());
         } else {
             assertTrue(a.detail().startsWith("waiting"), a.detail());
         }
         GoalPlanner.Plan plan = planner.plan(g, me, List.of(goal), null);
-        for (SimHooks.RiskEntry e : plan.risks()) assertFalse(e.label().equals("Belt Roll") && e.pFail() >= params.bernal.maxBeltLossP, "no risky Belt Roll in the plan: " + plan.risks());
+        for (SimHooks.RiskEntry e : plan.risks()) assertFalse(e.label().equals("Belt Roll") && e.pFail() >= params.homeBernal.maxBeltLossP, "no risky Belt Roll in the plan: " + plan.risks());
     }
 
     @Test

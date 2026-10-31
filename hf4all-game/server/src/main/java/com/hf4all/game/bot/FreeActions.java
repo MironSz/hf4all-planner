@@ -14,7 +14,7 @@ import java.util.List;
 /**
  * Free actions the bot always takes at the start of a Turn, before any plan, on the real game ({@link GoalBot}) and in the
  * simulation ({@link GoalPlanner}) alike: they cost nothing and never compete in the scoring - the Glitch repairs and the
- * Prospectors' free prospects.
+ * Prospectors' free prospects; the glory chit is taken after every flight (the Turn of the landing).
  */
 public final class FreeActions {
 
@@ -59,6 +59,21 @@ public final class FreeActions {
             if (ops.exec(c)) n++;
         }
         return n;
+    }
+
+    /**
+     * The glory chit (G4): our Crew landed this Turn as the first Humans on a Site whose zone's chit is still on the map, and carries
+     * none - it takes the chit (a free action; the parade at the Bank scores it). Returns whether it did.
+     */
+    public static boolean gloryPickup(GameOps ops) {
+        GameState g = ops.state();
+        if (g.current != ops.me() || g.move != null || g.pending != null || g.turn.gloryEligible == null) return false;
+        Player p = g.players.get(ops.me());
+        StateOps.CrewLoc loc = StateOps.crewLocation(g, p);
+        if (loc == null || loc.pi() != ops.me() || !g.turn.gloryEligible.equals(loc.node())) return false;
+        com.hf4all.game.model.CardInst crew = p.stacks.get(loc.key()).cards.get(loc.idx());
+        if (crew.glory != null || !Boolean.TRUE.equals(g.glory.get(GameData.get().map.zoneOf(loc.node())))) return false;
+        return ops.exec(Cmd.of("actions.loadGlory").labeled("take the glory chit at " + GameData.get().map.name(loc.node()) + " (free)"));
     }
 
     /**

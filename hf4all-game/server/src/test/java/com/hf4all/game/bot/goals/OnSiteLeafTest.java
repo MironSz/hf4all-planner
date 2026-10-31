@@ -165,7 +165,7 @@ class OnSiteLeafTest {
 
     /** The cards of a working factory kit (the Factory goal's own choice) as stack cards. */
     private static List<CardInst> kit(GameState g, int me) {
-        FactoryGoal fg = new FactoryGoal(PARAMS);
+        FactoryNetworkGoal fg = new FactoryNetworkGoal(PARAMS);
         GoalPlanner planner = new GoalPlanner(PARAMS, null, null, null);
         planner.begin(List.of(fg));
         Player p = g.players.get(me);

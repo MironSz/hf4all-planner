@@ -67,7 +67,7 @@ class Fragment12Test {
     }
 
     /** Every robonaut, refinery and support card into the Hand, then only the kit's: the kit in the Hand (stage 2). */
-    private static void kitInHand(FactoryGoal goal, GameState g, int me) {
+    private static void kitInHand(FactoryNetworkGoal goal, GameState g, int me) {
         Player p = g.players.get(me);
         for (String d : List.of("robonaut", "refinery", "generator", "reactor", "radiator")) p.hand.addAll(g.decks.get(d));
         FactoryKitGoal.Kit kit = goal.kit(g, me);
@@ -80,7 +80,7 @@ class Fragment12Test {
 
     @Test
     void aKitIsNotBoostedWhileTheCrewIsStranded() {
-        FactoryGoal goal = new FactoryGoal(PARAMS);
+        FactoryNetworkGoal goal = new FactoryNetworkGoal(PARAMS);
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
         Goals.registerFactories(planner, PARAMS);
         planner.begin(List.of(new HomeBernalGoal(PARAMS), goal));
@@ -101,7 +101,7 @@ class Fragment12Test {
 
     @Test
     void industrializingASiteOfAnotherTypeIsProgress() {
-        FactoryGoal goal = new FactoryGoal(PARAMS);
+        FactoryNetworkGoal goal = new FactoryNetworkGoal(PARAMS);
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
         Goals.registerFactories(planner, PARAMS);
         planner.begin(List.of(goal));
@@ -132,7 +132,7 @@ class Fragment12Test {
         StateOps.syncRocketDry(p);
         FuelTrack.addFuel(r.fuel, 4, "water");
         g.turn = Turn.fresh();
-        FactoryGoal.Assessment a = goal.assess(g, me);
+        FactoryNetworkGoal.Assessment a = goal.assess(g, me);
         assertEquals(5, a.stage(), a.detail());
         GoalPlanner.Plan plan = planner.plan(g, me, List.of(goal), null);
         GoalPlanner.Decision first = plan.turns().get(0).decisions().get(0);

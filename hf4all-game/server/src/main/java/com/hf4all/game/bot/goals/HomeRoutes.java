@@ -111,7 +111,7 @@ public final class HomeRoutes {
         int wetMass = FuelTrack.stepToPos(wetStep).mass();
         boolean atBank = StateOps.atBank(p, s.node);
         // At the Bank: a few tank counts up to twice bernal.maxFuelTanks (a heavy Bernal needs more fuel, but more fuel is heavier).
-        int max = 2 * params.bernal.maxFuelTanks;
+        int max = 2 * params.homeBernal.maxFuelTanks;
         int cap = affordable ? Math.min(max, p.aquas - params.economy.reserveAquas) : max;
         cap = atBank ? Math.max(0, Math.min(cap, FuelTrack.MAX_MASS - wetMass)) : 0;
         java.util.TreeSet<Integer> options = new java.util.TreeSet<>();
@@ -136,7 +136,7 @@ public final class HomeRoutes {
                 if (!BernalStack.isHomeOrbit(orbit) || taken(g, orbit, me)) continue;
                 for (RoutePlan r : routes.all(orbit)) {
                     double pLoss = com.hf4all.game.bot.BeltRisk.pFailOfWorst(s.cards, r.worstBelt);
-                    if (crewAboard && pLoss >= params.bernal.maxBeltLossP) { // never gamble the Home Bernal with the Crew aboard
+                    if (crewAboard && pLoss >= params.homeBernal.maxBeltLossP) { // never gamble the Home Bernal with the Crew aboard
                         if (refused == null) refused = "home flight to " + orbit + " via a belt refused: belt loss p=" + String.format(java.util.Locale.ROOT, "%.2f", pLoss);
                         continue;
                     }
@@ -169,23 +169,23 @@ public final class HomeRoutes {
     public String lastRefusal() { return lastRefusal; }
 
     /** The belt risk of a home flight: {@code riskWeight x P(loss) x bernal.homeValue} (the whole Home is at stake). */
-    public double beltRisk(double pLoss) { return params.planner.riskWeight * pLoss * cur.vp(params.bernal.homeValue); }
+    public double beltRisk(double pLoss) { return params.planner.riskWeight * pLoss * cur.vp(params.homeBernal.homeValue); }
 
-    /** The Home Orbit the stack's Bernal card prefers ({@code bernal.cardOrbits}), or null. */
+    /** The Home Orbit the stack's Bernal card prefers ({@code homeBernal.cardOrbits}), or null. */
     private String preferredOrbit(Stack s) {
         for (CardInst c : s.cards) {
             if (!BernalStack.isBernalCard(c)) continue;
             String name = GameData.get().cards.def(c.id).front().name;
-            return params.bernal.cardOrbits == null ? null : params.bernal.cardOrbits.get(name);
+            return params.homeBernal.cardOrbits == null ? null : params.homeBernal.cardOrbits.get(name);
         }
         return null;
     }
 
-    /** {@code bernal.homeOrbits}, the preferred one first. */
+    /** {@code homeBernal.homeOrbits}, the preferred one first. */
     private List<String> orbits(String preferred) {
         List<String> out = new ArrayList<>();
         if (preferred != null) out.add(preferred);
-        for (String o : params.bernal.homeOrbits) if (!o.equals(preferred) && (!params.bernal.remoteOrbits.contains(o) || sitesInReach(o))) out.add(o);
+        for (String o : params.homeBernal.homeOrbits) if (!o.equals(preferred) && (!params.homeBernal.remoteOrbits.contains(o) || sitesInReach(o))) out.add(o);
         return out;
     }
 

@@ -61,13 +61,13 @@ final class HomeBernalProject implements Project {
         GameState g = ctx.g();
         if (f.hasHome) { phase = Phase.DONE; return new DecisionLog.Candidate(id(), Double.NEGATIVE_INFINITY, "done"); }
         if (phase == Phase.ABANDONED) return new DecisionLog.Candidate(id(), Double.NEGATIVE_INFINITY, "abandoned");
-        if (g.year > ctx.params.bernal.abandonAfterYear) { phase = Phase.ABANDONED; return new DecisionLog.Candidate(id(), Double.NEGATIVE_INFINITY, "too late"); }
+        if (g.year > ctx.params.homeBernal.abandonAfterYear) { phase = Phase.ABANDONED; return new DecisionLog.Candidate(id(), Double.NEGATIVE_INFINITY, "too late"); }
         if (f.yearsLeft < 6) return new DecisionLog.Candidate(id(), Double.NEGATIVE_INFINITY, "the game ends too soon");
         BotParams.Weights w = ctx.params.weights;
         int turns = turnsBeforeFree(g, ctx.pi);
         Bundle b = handIndex(g, g.players.get(ctx.pi), "bernal") >= 0 ? bestBundle(g, ctx.pi) : null;
         double cost = b != null ? b.cost() : 13;
-        double u = w.vp * ctx.params.bernal.estimatedVp + ctx.params.bernal.priority - w.turn * turns - w.aqua * cost - (g.year > ctx.params.bernal.maxYear ? 1 : 0);
+        double u = w.vp * ctx.params.homeBernal.estimatedVp + ctx.params.homeBernal.priority - w.turn * turns - w.aqua * cost - (g.year > ctx.params.homeBernal.maxYear ? 1 : 0);
         return new DecisionLog.Candidate(id(), u, phase + (needDeck != null ? " need " + needDeck : "") + (target != null ? " -> " + target : "") + " cost~" + (int) cost);
     }
 
@@ -92,7 +92,7 @@ final class HomeBernalProject implements Project {
         phase = deck.equals("bernal") ? Phase.RESEARCH : Phase.SUPPORTS;
         needDeck = deck;
         if (!ctx.opFree()) return Step.NOTHING;
-        if (researchTries >= ctx.params.bernal.maxResearchTries + 6) { phase = Phase.ABANDONED; ctx.log.note(g, ctx.pi, id() + ": too many research tries, abandoned"); return Step.NOTHING; }
+        if (researchTries >= ctx.params.homeBernal.maxResearchTries + 6) { phase = Phase.ABANDONED; ctx.log.note(g, ctx.pi, id() + ": too many research tries, abandoned"); return Step.NOTHING; }
         if (g.decks.get(deck) == null || g.decks.get(deck).isEmpty()) { phase = Phase.ABANDONED; ctx.log.note(g, ctx.pi, id() + ": the " + deck + " deck is empty, abandoned"); return Step.NOTHING; }
         String block = Operations.bidBlock(g, ctx.pi, deck);
         if (block != null) {
@@ -128,7 +128,7 @@ final class HomeBernalProject implements Project {
             phase = Phase.SUPPORTS;
             if ("generator".equals(missing) && !goodGeneratorOnTop(g, p) || "reactor".equals(missing) && !goodReactorOnTop(g, p)) {
                 // The top card is useless to the Bernal: take it anyway when the Hand allows (it sells for 3 later) so the deck moves on.
-                if (ctx.opFree() && Contracts.patentHand(p) < 3 && Operations.bidBlock(g, ctx.pi, missing) == null && researchTries < ctx.params.bernal.maxResearchTries + 4) {
+                if (ctx.opFree() && Contracts.patentHand(p) < 3 && Operations.bidBlock(g, ctx.pi, missing) == null && researchTries < ctx.params.homeBernal.maxResearchTries + 4) {
                     ctx.log.note(g, ctx.pi, id() + ": the top " + missing + " card " + topName(g, missing) + " would not make the Bernal fly - researched to cycle the deck (and sell)");
                     researchTries++;
                     return ctx.exec(Cmd.of("ops.startAuction", missing).labeled("research to cycle the " + missing + " deck")) ? Step.WAITING : Step.NOTHING;
@@ -187,18 +187,18 @@ final class HomeBernalProject implements Project {
         }
         Engines.Handle eng = ship.engines().get(0);
         for (Engines.Handle h : ship.engines()) if (h.net() > eng.net()) eng = h;
-        if (eng.net() < ctx.params.bernal.minNetThrust) { ctx.log.note(g, ctx.pi, id() + ": net thrust " + eng.net() + " too low"); return Step.NOTHING; }
+        if (eng.net() < ctx.params.homeBernal.minNetThrust) { ctx.log.note(g, ctx.pi, id() + ": net thrust " + eng.net() + " too low"); return Step.NOTHING; }
         // Fuel: what the Bank affords, and the route to the first free orbit.
         int dry = ship.dryMass();
         int wetMass = FuelTrack.stepToPos(ship.wetStep()).mass();
-        int tanks = ship.atBank() ? Math.max(0, Math.min(Math.min(ctx.params.bernal.maxFuelTanks, p.aquas - ctx.params.economy.reserveAquas), FuelTrack.MAX_MASS - wetMass)) : 0;
+        int tanks = ship.atBank() ? Math.max(0, Math.min(Math.min(ctx.params.homeBernal.maxFuelTanks, p.aquas - ctx.params.economy.reserveAquas), FuelTrack.MAX_MASS - wetMass)) : 0;
         int fuelSteps = ship.fuelSteps() + (FuelTrack.massToStep(wetMass + tanks) - ship.wetStep());
         if (fuelSteps <= 0) { ctx.needAquas = Math.max(ctx.needAquas, 2); ctx.log.note(g, ctx.pi, id() + ": no fuel affordable"); return Step.NOTHING; }
         Routes routes = ctx.evaluator.routes(new RoutePlanner.Query(s.node, List.of(eng.spec()), dry, fuelSteps, g.cyclePos));
         RoutePlan chosen = null;
         String chosenOrbit = null;
         List<DecisionLog.Candidate> cands = new ArrayList<>();
-        for (String orbit : ctx.params.bernal.homeOrbits) {
+        for (String orbit : ctx.params.homeBernal.homeOrbits) {
             if (ctx.f.homeOrbitsTaken.containsKey(orbit)) continue;
             RoutePlan r = routes.best(orbit);
             if (r == null) { cands.add(new DecisionLog.Candidate(orbit, Double.NEGATIVE_INFINITY, "unreachable")); continue; }

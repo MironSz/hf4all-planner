@@ -282,17 +282,12 @@ public final class GoodRocketGoal implements Goal {
     }
 
     /**
-     * The first factory is pulled by what the rocket would gain from an ET-produced Black-Side (the best quality gain over the
-     * current ship, in Currency, at least {@code goodRocket.factoryBoost}); the Glitch dependency of the Rocket; the asks ({@link #asks}).
+     * The Glitch dependency of the Rocket and the asks ({@link #asks}). (v2's pull of the first factory by the ET-produced
+     * Black-Side went up the DAG: the factory network's site map weighs the wanted type instead.)
      */
     @Override public List<Boost> boosts(GameState g, int me, GoalContext ctx) {
         if (!args.isEmpty()) return satisfies(g, me, args) ? List.of() : asks(g, me);
-        Kit k = bestKit(g, me, List.of());
-        double now = k == null ? quality(null) : k.distance();
-        double gain = params.goodRocket.factoryBoost;
-        for (Target t : targets(g, me)) if (t.et()) gain = Math.max(gain, now - t.quality());
-        List<Boost> out = new ArrayList<>(Glitches.merge(List.of(Boost.fixed(GoalId.of(this), FactoryGoal.ID, gain, "ET-produced Black-Side")),
-                Glitches.boost(g, me, this, () -> importance(g, me), params, "rocket")));
+        List<Boost> out = new ArrayList<>(Glitches.boost(g, me, this, params, "rocket"));
         out.addAll(asks(g, me));
         return out;
     }
@@ -387,7 +382,7 @@ public final class GoodRocketGoal implements Goal {
     boolean sharesFactoryKit(GameState g, int me, Kit kit) {
         if (ctx == null) return false;
         for (Goal goal : ctx.goals()) {
-            if (!(goal instanceof FactoryGoal fg) || !fg.active(g, me)) continue;
+            if (!(goal instanceof FactoryNetworkGoal fg) || !fg.active(g, me)) continue;
             Set<Integer> theirs = new java.util.HashSet<>();
             for (Owned o : fg.kit(g, me).cards()) if (o.handIdx() >= 0) theirs.add(o.handIdx());
             for (int i : kit.handIdxs()) if (theirs.contains(i)) return true;
@@ -413,7 +408,7 @@ public final class GoodRocketGoal implements Goal {
         if (askingFactory) return need; // the factory goal asks this goal back (its wanted type): no loop
         askingFactory = true;
         try {
-            if (ctx != null) for (Goal goal : ctx.goals()) if (goal instanceof FactoryGoal fg && fg.active(g, me)) need = Math.max(need, fg.requiredNet(g, me));
+            if (ctx != null) for (Goal goal : ctx.goals()) if (goal instanceof FactoryNetworkGoal fg && fg.active(g, me)) need = Math.max(need, fg.requiredNet(g, me));
         } finally {
             askingFactory = false;
         }
@@ -478,7 +473,7 @@ public final class GoodRocketGoal implements Goal {
             if (def.b == null || def.b.thrust == null) continue;
             int dry = 1 + (def.b.mass == null ? 0 : def.b.mass);
             double q = estimated(def.b, dry, net);
-            String factory = FactoryGoal.ownsFactory(g, me, def.b.spec);
+            String factory = FactoryNetworkGoal.ownsFactory(g, me, def.b.spec);
             double cost = factory == null ? cur.turns(params.planner.horizon) : cur.turns(1) + cur.turns(2); // no Factory of the type yet: beyond the horizon
             out.add(new Target(o.card().id, true, true, List.of(), q, cost, q + cost, "ET-produce " + def.b.name + " at a " + def.b.spec + " Factory"));
         }
