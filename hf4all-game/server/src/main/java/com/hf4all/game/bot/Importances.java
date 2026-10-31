@@ -26,11 +26,17 @@ import java.util.PriorityQueue;
  * A boost of a parameterized goal creates (or keeps alive) its instance in the {@link GoalRegistry} (named by the factory's
  * {@link GoalFactory#identity}); only the instances boosted in this position take part. Before its importance is read,
  * every goal taking part gets its accepted boosts ({@link Goal#receive}). The planner's continuation bonus is added last and does not propagate.
+ * <p>
+ * One owner per cost (BOT-KONCEPCJA-3, section 2): a capability goal prices the steps it asks of the leaves (the cards, the
+ * boost, the flight). A leaf of no own importance boosted by a capability goal is that capability's <em>executor</em>
+ * ({@link #executor}): it proposes and its importance is read as usual, but the planner does not count its distance gain - the
+ * capability's own distance already moves by the same step. A capability boosted by another keeps its gain: it is the
+ * specialist that prices its part (the support chain of a Bernal kit).
  */
 public final class Importances {
 
     /** The importance of one goal split by source: own, every source goal name, the continuation bonus. */
-    public record Entry(String id, double own, Map<String, Double> bySource, boolean capped, double continuation, double total) {
+    public record Entry(String id, double own, Map<String, Double> bySource, boolean capped, double continuation, double total, boolean executor) {
 
         /** "acquire-card[deck=reactor]: 2.1 = own 0 + factory-kit 1.5 + good-rocket 0.6" (cap and continuation when present). */
         public String line() {
@@ -38,6 +44,7 @@ public final class Importances {
             for (Map.Entry<String, Double> e : bySource.entrySet()) b.append(" + ").append(e.getKey()).append(' ').append(num(e.getValue()));
             if (capped) b.append(" (boosts capped)");
             if (continuation != 0) b.append(" + continuation ").append(num(continuation));
+            if (executor) b.append(" (executor: its gain is priced by the capability)");
             return b.toString();
         }
     }
@@ -73,11 +80,19 @@ public final class Importances {
 
     public Entry entry(String id) { return entries.get(id); }
 
+    /** Is goal {@code id} an executor (a leaf of no own importance boosted by a capability goal that prices its step)? */
+    public boolean executor(String id) {
+        Entry e = entries.get(id);
+        return e != null && e.executor();
+    }
+
     /** The boosts arriving at one receiver: per source goal name the largest. */
     private static final class Incoming {
         final Map<String, Double> weighted = new LinkedHashMap<>();
         /** Every accepted boost in the order of arrival, for {@link Goal#receive}. */
         final List<Boost> accepted = new ArrayList<>();
+        /** A capability goal (layer 2) is among the sources. */
+        boolean fromCapability;
     }
 
     /**
@@ -128,6 +143,7 @@ public final class Importances {
                 Incoming in = incoming.computeIfAbsent(to.id(), k -> new Incoming());
                 in.weighted.merge(goal.name(), b.strength().weight(dag) * e.total(), Math::max);
                 in.accepted.add(b);
+                if (goal.layer() == Goal.CAPABILITY) in.fromCapability = true;
             }
         }
         out.goals.addAll(active);
@@ -135,7 +151,7 @@ public final class Importances {
         out.goals.addAll(boostedInstances);
         if (lastGoal != null && continuation > 0 && out.entries.containsKey(lastGoal.id())) {
             Entry e = out.entries.get(lastGoal.id());
-            out.entries.put(e.id(), new Entry(e.id(), e.own(), e.bySource(), e.capped(), continuation, e.total() + continuation));
+            out.entries.put(e.id(), new Entry(e.id(), e.own(), e.bySource(), e.capped(), continuation, e.total() + continuation, e.executor()));
         }
         return out;
     }
@@ -156,6 +172,6 @@ public final class Importances {
                 for (Map.Entry<String, Double> w : in.weighted.entrySet()) split.merge(w.getKey(), w.getValue() * scale, Double::sum);
             }
         }
-        return new Entry(goal.id(), own, split, capped, 0, total);
+        return new Entry(goal.id(), own, split, capped, 0, total, goal.isLeaf() && own == 0 && in != null && in.fromCapability);
     }
 }

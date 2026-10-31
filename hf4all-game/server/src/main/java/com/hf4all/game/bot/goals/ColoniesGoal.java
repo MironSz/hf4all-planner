@@ -24,8 +24,10 @@ import java.util.Set;
  * {@code colonies.years}; a Human Colonist of ours may found one any time.
  * <pre>
  *   importance = colonies.priority x min(1, (colonies.years - yearsLeft + 1) / colonies.years)     (0 before the window)
- *   distance   = vp(VP of the Colonies still open) + turns(the Crew's trip to the farthest bare Factory)
+ *   distance   = Σ over the bare Factories vp(Colony VP x the shares of its stages left)      (colonies.stageShare)
+ *                atSite: a founder stands there (the Colony leaf is ready), founded: the Colony stands
  * </pre>
+ * Coarse (BOT-KONCEPCJA-3, section 2): the Crew's trip is the transport's to price.
  * Boosts: {@code colony[site]} on each bare Factory (the leaf takes our Crew or a Human Colonist standing there) and the transport
  * of the Crew ({@code transport[cargo=crew]}) to the nearest one.
  */
@@ -88,13 +90,12 @@ public final class ColoniesGoal implements Goal {
     }
 
     @Override public double distance(GameState g, int me) {
-        double vp = 0, trip = 0;
+        double d = 0;
         for (String id : bareFactories(g, me)) {
-            vp += colonyVp(id);
-            int t = crewTurnsTo(g, me, id); // the distance falls as the Crew flies
-            trip = Math.max(trip, t < 0 ? params.planner.horizon : t);
+            boolean founder = new ColonyLeaf(java.util.Map.of("site", id), params).distance(g, me) == 0;
+            d += cur.vp(colonyVp(id) * ((founder ? 0 : params.colonies.stage("atSite")) + params.colonies.stage("founded")));
         }
-        return cur.vp(vp) + (vp == 0 ? 0 : cur.turns(trip)) + Glitches.penalty(g, me, cur, params, "rocket");
+        return d;
     }
 
     @Override public String status(GameState g, int me) { return bareFactories(g, me).size() + " Factories without a Colony" + String.format(java.util.Locale.ROOT, " (distance %.2f)", distance(g, me)); }

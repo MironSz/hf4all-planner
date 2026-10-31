@@ -124,7 +124,7 @@ class SmallGoalsTest {
         s.factory = true;
         Stack r = crewRocketAt(g, me, site);
         assertTrue(goal.active(g, me));
-        assertTrue(goal.distance(g, me) >= new Currency(PARAMS).vp(ColoniesGoal.colonyVp(site)) - 1e-9);
+        assertEquals(new Currency(PARAMS).vp(ColoniesGoal.colonyVp(site) * PARAMS.colonies.stage("founded")), goal.distance(g, me), 1e-9, "the Crew stands there: only the founding is left");
         List<MacroAction> ps = Proposals.of(goal, g, me, planner.context());
         assertTrue(ps.stream().anyMatch(a -> a.label().startsWith("build a Colony")), "proposals: " + ps);
 

@@ -188,6 +188,51 @@ class StrategicTest {
     }
 
     @Test
+    void theHomeBernalKitIsOneStageAndAnotherCardMovesNothing() {
+        HomeBernalGoal hb = new HomeBernalGoal(PARAMS);
+        begin(PARAMS, hb);
+        GameState g = HomeBernalGoalTest.game();
+        int me = g.current;
+        Player p = g.players.get(me);
+        BernalKit.Bundle b = ClaimsGloryGoalTest.bundleInHand(g, me);
+        p.aquas = 0; // the money stage stays open
+        List<String> kit = new ArrayList<>(p.hand);
+        assertNotNull(hb.kit().bundle(g, me), "a bundle that flies home: " + b.names());
+        double owned = hb.distance(g, me);
+        assertEquals(List.of("money", "atOrbit", "anchored"), hb.stagesLeft(g, me));
+        // Without its supports the Bernal card alone is no kit: exactly the kit stage more.
+        p.hand.removeIf(id -> !"bernal".equals(GameData.get().cards.deckOf(id)));
+        double none = hb.distance(g, me);
+        assertEquals(CUR.vp(PARAMS.homeBernal.stage("kit")), none - owned, 1e-9);
+        // One more card (a spare thruster) delivers no stage.
+        p.hand.clear();
+        p.hand.addAll(kit);
+        String spare = g.decks.get("thruster").remove(0);
+        p.hand.add(spare);
+        assertEquals(owned, hb.distance(g, me), 1e-9, "a card more is the capability goals' to price");
+        // The money in hand closes its stage.
+        p.aquas = 99;
+        assertEquals(owned - CUR.vp(PARAMS.homeBernal.stage("money")), hb.distance(g, me), 1e-9);
+    }
+
+    @Test
+    void theStrategicDistancesAreTheirStageTables() {
+        GameState g = FactoryNetworkGoalTest.home();
+        int me = g.current;
+        FactoryNetworkGoal fn = FactoryNetworkGoalTest.goal();
+        assertEquals(FactoryNetworkGoal.STAGES, fn.stagesLeft(g, me), "no kit yet");
+        double all = 0;
+        for (double v : PARAMS.factoryNetwork.stageValue.values()) all += v;
+        assertEquals(CUR.vp(all), fn.distance(g, me), 1e-9);
+        ClaimsGloryGoal cg = new ClaimsGloryGoal(PARAMS);
+        begin(PARAMS, cg);
+        ClaimsGloryGoal.Target t = cg.chase(g, me);
+        assertNotNull(t, "a target for the Crew");
+        assertEquals(List.of("reach", "score"), cg.stagesLeft(g, me));
+        assertEquals(CUR.vp(t.vp() * (PARAMS.claimsGlory.stage("reach") + PARAMS.claimsGlory.stage("score"))), cg.distance(g, me), 1e-9, t.describe());
+    }
+
+    @Test
     void theColoniesComeWithABareFactoryInTheLastYears() {
         ColoniesGoal goal = new ColoniesGoal(PARAMS);
         begin(PARAMS, goal);

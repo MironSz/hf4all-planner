@@ -36,8 +36,9 @@ import java.util.Set;
  * type); the kit itself is of any type, as in v2.
  * <pre>
  *   distance = (missing decks) x card(1 Turn, research.assumedCost) + turns(1) to cycle a useless top + turns(1) for the boost
- *              turns(1) + aquas(quote short) with the kit complete in the Hand; 0 on the map
+ *              turns(1) + aquas(quote) with the kit complete in the Hand; 0 on the map
  * </pre>
+ * The quote is the boost's cost, not the Aquas short of it: the money in hand is the Aquas leaf's to price (one owner per cost).
  * Boosts: a robonaut ({@code robonaut[isru<=99]} HIGH), the refinery or the support deck the pair lacks ({@code acquire-card}
  * HIGH, a cycle of a useless top with fewer than 3 patents), the kit's boost ({@code boost} MID) or a sale for its money
  * ({@code discard} MID).
@@ -59,7 +60,7 @@ public final class FactoryKitGoal extends Capability {
     @Override public double distance(GameState g, int me) {
         Kit kit = kit(g, me, ctx);
         if (kit.onMap()) return 0;
-        if (kit.complete()) return cur.turns(1) + cur.aquas(Math.max(0, quote(g, me, kit, 0, ctx) - g.players.get(me).aquas));
+        if (kit.complete()) return cur.turns(1) + cur.aquas(quote(g, me, kit, 0, ctx));
         return kit.missing().size() * cur.card(1, params.research.assumedCost) + (kit.cycle() ? cur.turns(1) : 0) + cur.turns(1);
     }
 

@@ -17,7 +17,8 @@ import java.util.List;
 /**
  * The goal-driven player (BOT-KONCEPCJA-2): every Turn it executes the first Turn of a plan from the {@link GoalPlanner}.
  * With {@code params.planner.planMemory} a stored plan is kept while its next Turn still validates (each action checked
- * and dry-run in order on a simulation copy) and no new card showed on top of a deck; any failure re-plans. Decisions outside the Turn go through the stage-1
+ * and dry-run in order on a simulation copy, a hard invariant hit in the dry run dropping it: "stored plan dropped") and no new
+ * card showed on top of a deck; any failure re-plans. Decisions outside the Turn go through the stage-1
  * {@link OutOfTurn} tables, advised by the goals. Like {@link Bot}, {@link #act} does one unit of work and keeps a memo of
  * the Turn in progress, so a decision opened mid-Turn (an auction) resumes the Turn where it stopped.
  */
@@ -262,7 +263,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 log.note(g, pi, "plan memory: Turn " + (planTurn + 1) + " of the stored plan is still valid");
                 return take();
             }
-            log.note(g, pi, "plan invalidated: " + why);
+            log.note(g, pi, (why.startsWith(INVARIANT) ? "stored plan dropped: " : "plan invalidated: ") + why);
         }
         plan = planner.plan(g, pi, goals, lastGoal);
         plans++;
@@ -299,15 +300,30 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         return out;
     }
 
-    /** Why the planned Turn cannot be executed now (each action validated, then dry-run, in order), or null. */
+    /** Why the planned Turn cannot be executed now ({@link #dryRun} on the real state), or null. */
     private String invalid(GoalPlanner.TurnPlan tp) {
         Simulator sim = new Simulator(channel.state(), pi, params);
         sim.setDecider(pv -> outOfTurn.decide(sim.state(), pi, pv, this, new ArrayList<>()));
-        for (MacroAction a : tp.macroActions()) {
+        return dryRun(sim, pi, tp.macroActions());
+    }
+
+    /** The prefix of {@link #dryRun}'s answer when a stored action hit a hard invariant. */
+    static final String INVARIANT = "invariant ";
+
+    /**
+     * Why a stored plan's Turn cannot be executed on the simulation's position, or null: each action re-validated and dry-run in
+     * order; an action that hits a hard {@link Invariants} rule fails the Turn even when it carries on (a flight that would land
+     * below the liftoff reserve stops early in the dry run) - the answer then starts with {@link #INVARIANT}.
+     */
+    static String dryRun(Simulator sim, int pi, List<MacroAction> actions) {
+        for (MacroAction a : actions) {
             String why = a.invalid(sim.state(), pi);
             if (why != null) return a.label() + ": " + why;
+            int hit = sim.hardViolations().size();
             try {
-                if (!a.run(sim)) return a.label() + " refused in the dry run: " + sim.lastRefusal();
+                boolean ok = a.run(sim);
+                if (sim.hardViolations().size() > hit) return sim.hardViolations().get(hit) + " (" + a.label() + ")";
+                if (!ok) return a.label() + " refused in the dry run: " + sim.lastRefusal();
                 sim.resolvePending();
             } catch (IllegalStateException e) {
                 return a.label() + ": " + e.getMessage();

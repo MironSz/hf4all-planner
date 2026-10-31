@@ -59,7 +59,7 @@ class HomeBernalGoalTest {
     private static void run(GameState g, Cmd c) { Rpc.call(g, c.cmd(), c.args()); }
 
     @Test
-    void theDistanceFallsStageByStage() {
+    void theCoarseDistanceMovesOnlyWithAStage() {
         HomeBernalGoal goal = goal();
         GameState g = game();
         int me = g.current;
@@ -105,11 +105,14 @@ class HomeBernalGoalTest {
         assertTrue(BernalStack.hasHome(p), "anchored");
         double anchored = goal.distance(g, me);
 
-        assertTrue(none > badGen, none + " > " + badGen);
-        assertTrue(badGen > flyable, badGen + " > " + flyable);
-        assertTrue(flyable > inLeo, flyable + " > " + inLeo);
-        assertTrue(inLeo > atOrbit, inLeo + " > " + atOrbit);
-        assertTrue(atOrbit > anchored, atOrbit + " > " + anchored);
+        // The coarse distance moves only when a stage is delivered (BOT-KONCEPCJA-3, section 2).
+        BotParams.HomeBernal v = PARAMS.homeBernal;
+        assertEquals(v.stage("kit") + v.stage("money") + v.stage("atOrbit") + v.stage("anchored"), none, 1e-9);
+        assertEquals(none, badGen, 1e-9, "a useless generator delivers no stage");
+        assertEquals(v.stage("atOrbit") + v.stage("anchored"), flyable, 1e-9, "the kit and its money (40 Aquas) are in hand");
+        assertEquals(flyable, inLeo, 1e-9, "the boost delivers no stage: the transport prices it");
+        assertEquals(v.stage("anchored"), atOrbit, 1e-9);
+        assertEquals(0, anchored, 1e-9);
         assertEquals(0, anchored);
     }
 
@@ -185,7 +188,7 @@ class HomeBernalGoalTest {
         HomeBernalGoal.Assessment a = goal.assess(g, me);
         assertEquals(4, a.stage(), a.detail());
         assertEquals(HomeBernalGoal.FUEL, a.missingDeck(), a.detail());
-        assertTrue(a.distance() < com.hf4all.game.bot.Currency.UNREACHABLE, a.detail());
+        assertTrue(a.price() < com.hf4all.game.bot.Currency.UNREACHABLE, a.detail());
         List<MacroAction> ps = Proposals.of(goal, g, me, ctx);
         assertTrue(ps.stream().anyMatch(x -> x.label().equals("ferry fuel to the Bernal")), "proposals: " + ps);
     }

@@ -24,7 +24,6 @@ import com.hf4all.game.engine.StateOps;
 import com.hf4all.game.model.CardInst;
 import com.hf4all.game.model.GameState;
 import com.hf4all.game.model.Player;
-import com.hf4all.game.model.SimHooks;
 import com.hf4all.game.model.Site;
 import com.hf4all.game.model.Stack;
 
@@ -35,19 +34,13 @@ import java.util.Map;
 /**
  * A second Bernal anchored next to our Factories (WNIOSKI 9, 2A5a): the Factories Adjacent to its Space become its Dirtsides and
  * their hydration scores. Active with a Home Bernal anchored, a Factory of ours, a free Bernal figure, a Bernal to be had (one in
- * the Hand or the deck not empty) and at least {@code dirtside.minYearsLeft} years left. The distance sums the stages ahead:
- * <ol>
- *   <li>the research of a second Bernal: {@code turns(1) + aquas(assumedCost)}, then its missing supports as for the Home Bernal;</li>
- *   <li>the construction at the Home Bernal ({@code actions.buildBernal}, a free action): {@code turns(1) + aquas(max(0, 10 +
- *       supports boosted to the Home Bernal (double cost) - aquas))};</li>
- *   <li>the flight to the anchorage - the best Space next to a Factory that is no Dirtside yet (Luna's are never, 2A5a), priced by
- *       route from where the stack stands through the route cache; {@link HomeBernalGoal#FLIGHT_TURNS} Turns before the stack
- *       exists;</li>
- *   <li>the anchoring: {@code turns(1)}.</li>
- * </ol>
- * Plus {@code vp(what the second Bernal still has to score)}: its figure (1 token VP, 2D2) until it is built, then its dome (2), the
- * hydration of its Dirtsides (2B5) and the delegate its anchoring places (Representation, 1): building and anchoring lower the
- * distance (the construction scored 0.000 before, 7 P2 Y64).
+ * the Hand or the deck not empty) and at least {@code dirtside.minYearsLeft} years left.
+ * <p>
+ * <b>The distance</b> (BOT-KONCEPCJA-3, section 2) is coarse: {@code vp(dirtside.stageValue[stage])} summed over the stages not
+ * yet done ({@link #stagesLeft}) - {@code card} (a second Bernal card in the Hand), {@code built} (constructed at the Home Bernal,
+ * its figure scores, 2D2), {@code atAnchorage} (it stands on the anchorage, ready to anchor), {@code anchored} (its dome, the
+ * Dirtsides' hydration and the Representation delegate). A stack that cannot reach any anchorage counts every stage (its
+ * write-off). The research, the supports, the construction's Aquas and the flight are priced by the leaves and the transport.
  * Importance: {@code dirtside.priority x (hydration of the Factories that would become Dirtsides) / 10}, falling to 0 over
  * {@code dirtside.fadeYears} down to {@code minYearsLeft}.
  */
@@ -135,60 +128,31 @@ public final class DirtsideBernalGoal implements Goal {
         return false;
     }
 
+    /** The coarse stages of the distance, in order ({@code dirtside.stageValue}). */
+    public static final List<String> STAGES = List.of("card", "built", "atAnchorage", "anchored");
+
+    /** The coarse distance: {@code vp(stageValue)} summed over {@link #stagesLeft}. */
     @Override public double distance(GameState g, int me) {
-        Player pl = g.players.get(me);
-        Stack bs = BernalKit.bernalStack(pl);
-        return raw(g, me) + toScore(g, me) + (bs == null ? 0 : Glitches.penalty(g, me, cur, params, BernalKit.keyOf(pl, bs)));
+        double d = 0;
+        for (String stage : stagesLeft(g, me)) d += cur.vp(params.dirtside.stage(stage));
+        return d;
     }
 
-    /** The VP the second Bernal still has to score: its figure until built, then its dome, the Dirtsides' hydration, the delegate. */
-    double toScore(GameState g, int me) {
-        List<Anchorage> as = anchorages(g, me);
-        int hyd = as.isEmpty() ? 0 : as.get(0).hydration();
-        double vp = 2 + hyd + 1;
-        if (BernalKit.bernalStack(g.players.get(me)) == null) vp += 1;
-        return cur.vp(vp);
-    }
-
-    /** The distance without the Glitch penalty of the second Bernal's stack. */
-    double raw(GameState g, int me) {
-        double fly = cur.turns(HomeBernalGoal.FLIGHT_TURNS), anchor = cur.turns(1);
+    /** The stages not yet done ({@link #STAGES}). */
+    public List<String> stagesLeft(GameState g, int me) {
         Player p = g.players.get(me);
         Stack s = BernalKit.bernalStack(p);
-        if (s != null) {
-            String key = BernalKit.keyOf(p, s);
-            for (Anchorage a : anchorages(g, me)) if (a.node().equals(s.node) && BernalStack.anchorOpt(g, p, key, false).ok) return anchor;
-            Engines.Handle e = RocketKit.bestEngine(g, me, key, ctx);
-            if (e == null || e.net() < params.homeBernal.minNetThrust) { // a support each: the generator first, then what it still lacks
-                boolean gen = s.cards.stream().anyMatch(c -> c.crew == null && "generator".equals(GameData.get().cards.deckOf(c.id)));
-                return (gen ? 1 : 2) * supportsShare(g, p) + fly + anchor;
-            }
-            RoutePlan r = route(g, me, key);
-            return r == null ? WriteOff.cost(g, me, key, cur, params) + fly + anchor : cur.turns(r.turns) + anchor;
-        }
-        int bi = BernalKit.handIndex(p, "bernal");
-        double research = 0;
-        List<String> missing;
-        if (bi >= 0) missing = HomeBernalGoal.missingChain(g, p, p.hand, bi);
-        else {
-            research = cur.turns(1) + cur.aquas(params.research.assumedCost);
-            List<String> top = g.decks.get("bernal");
-            List<String> hand = new ArrayList<>(p.hand);
-            if (top != null && !top.isEmpty() && SimHooks.visible(g, top.get(0))) { hand.add(top.get(0)); missing = HomeBernalGoal.missingChain(g, p, hand, hand.size() - 1); }
-            else missing = List.of("generator");
-        }
-        double supports = 0;
-        for (int i = 0; i < missing.size(); i++) supports += cur.turns(1) + cur.aquas(params.research.assumedCost);
-        int supportCost = 2 * HomeBernalGoal.SUPPORT_COST * missing.size();
-        double build = cur.turns(1) + cur.aquas(Math.max(0, BernalStack.BUILD_COST + supportCost - p.aquas));
-        return research + supports + build + fly + anchor;
+        if (s == null) return BernalKit.handIndex(p, "bernal") >= 0 ? STAGES.subList(1, 4) : STAGES;
+        String key = BernalKit.keyOf(p, s);
+        for (Anchorage a : anchorages(g, me)) if (a.node().equals(s.node) && BernalStack.anchorOpt(g, p, key, false).ok) return List.of("anchored");
+        Engines.Handle e = RocketKit.bestEngine(g, me, key, ctx);
+        if (e != null && e.net() >= params.homeBernal.minNetThrust && route(g, me, key) == null) return STAGES; // no anchorage in reach: the write-off
+        return STAGES.subList(2, 4);
     }
-
-    private double supportsShare(GameState g, Player p) { return cur.turns(1) + cur.aquas(HomeBernalGoal.SUPPORT_COST * 2); }
 
     @Override public String status(GameState g, int me) {
         List<Anchorage> as = anchorages(g, me);
-        return as.isEmpty() ? null : String.format(java.util.Locale.ROOT, "anchorage %s (hydration %d) (distance %.2f)", as.get(0).node(), as.get(0).hydration(), distance(g, me));
+        return as.isEmpty() ? null : String.format(java.util.Locale.ROOT, "anchorage %s (hydration %d) (distance %.2f, left %s)", as.get(0).node(), as.get(0).hydration(), distance(g, me), stagesLeft(g, me));
     }
 
     /** The route of the unanchored Bernal Stack {@code key} to the richest anchorage it reaches (fuel loaded at the Bank). */

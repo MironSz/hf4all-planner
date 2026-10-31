@@ -42,8 +42,22 @@ import java.util.Set;
 
 /**
  * The Home Bernal anchored early (WNIOSKI 1): research a Bernal, complete its supports, boost the bundle that flies, load
- * dirt fuel, fly to the first free Home Orbit and anchor. The distance is the sum of the shares of the stages still ahead
- * (all in {@link Currency}):
+ * dirt fuel, fly to the first free Home Orbit and anchor.
+ * <p>
+ * <b>The distance</b> (BOT-KONCEPCJA-3, section 2: a strategic goal measures in its own units) is coarse: the sum of
+ * {@code vp(homeBernal.stageValue[stage])} over the stages not yet done ({@link #stagesLeft}):
+ * <pre>
+ *   kit       a bundle that flies home is owned (the Bernal kit is satisfied) or the Bernal Stack is Operational in space
+ *   money     the Aquas for the bundle's boost and its flight's fuel are in hand, or the bundle is boosted
+ *   atOrbit   the Bernal Stack stands in a free Home Orbit where it can anchor
+ *   anchored  the Home Bernal is anchored
+ * </pre>
+ * A stack that cannot get home (its price is the write-off and rebuild) counts every stage. The cards, the boost, the route's
+ * Turns and tanks and the belt risk are priced only by the capability goals and leaves this goal boosts (the Bernal kit,
+ * the transport, the flight); this goal's distance moves only when one of them delivers.
+ * <p>
+ * <b>The price</b> of the position ({@link Assessment#price}, the v2 distance) chooses the asks - the write-off when the
+ * price is that of a rebuild - and is the log's reading; it is the sum of the shares of the stages still ahead:
  * <ol>
  *   <li>no Bernal: {@code turns(1) + aquas(assumedCost)} for the research, then the shares below for the visible top Bernal
  *       (three missing supports when no Bernal is visible);</li>
@@ -64,7 +78,7 @@ import java.util.Set;
  *   <li>the anchoring: {@code turns(1)}.</li>
  * </ol>
  * A Bernal Stack that is not Operational (an event took a support) counts the missing support like stages 2-3 while it
- * stands at the Bank in LEO; away from LEO the Crew's Rocket ferries it ({@link #ferryAssessment}). The Crew rides in the Bernal Stack from LEO (no Glitch event can target it) when the route has no radiation belt; a glitched stack adds {@link Glitches#penalty}. Importance: {@code homeBernal.priority}
+ * stands at the Bank in LEO; away from LEO the Crew's Rocket ferries it ({@link #ferryAssessment}). The Crew rides in the Bernal Stack from LEO (no Glitch event can target it) when the route has no radiation belt; a glitched stack is the Glitch repair's to price (boosted, {@link Glitches#boost}). Importance: {@code homeBernal.priority}
  * x a time factor of 1.0 up to {@code homeBernal.maxYear}, falling linearly to {@code homeBernal.importanceAtAbandon} at
  * {@code homeBernal.abandonAfterYear}.
  */
@@ -81,8 +95,11 @@ public final class HomeBernalGoal implements Goal {
 
     public static final String ID = "home-bernal";
 
-    /** Where the goal stands: the stage (1-5, 0 done, -1 the repair of a stack on the map), its distance and a short reading for the log. */
-    public record Assessment(int stage, double distance, String detail, String missingDeck, String key) {}
+    /** Where the goal stands: the stage (1-5, 0 done, -1 the repair of a stack on the map), its price and a short reading for the log. */
+    public record Assessment(int stage, double price, String detail, String missingDeck, String key) {}
+
+    /** The coarse stages of the distance, in order ({@code homeBernal.stageValue}). */
+    public static final List<String> STAGES = List.of("kit", "money", "atOrbit", "anchored");
 
     private final BotParams params;
     private final Currency cur;
@@ -133,10 +150,34 @@ public final class HomeBernalGoal implements Goal {
         return 1.0 - (1.0 - b.importanceAtAbandon) * (year - b.maxYear) / (double) (b.abandonAfterYear - b.maxYear);
     }
 
-    /** The stage's distance plus the Glitch penalty of the Bernal Stack (and of the Crew's Rocket during a ferry, {@link Glitches}). */
+    /** The coarse distance: {@code vp(stageValue)} summed over {@link #stagesLeft}. */
     @Override public double distance(GameState g, int me) {
+        double d = 0;
+        for (String stage : stagesLeft(g, me)) d += cur.vp(params.homeBernal.stage(stage));
+        return d;
+    }
+
+    /** The stages not yet done ({@link #STAGES}), read from the position's assessment. */
+    public List<String> stagesLeft(GameState g, int me) {
         Assessment a = assess(g, me);
-        return a.distance() + Glitches.penalty(g, me, cur, params, a.key(), a.stage() == -1 ? "rocket" : null);
+        Player p = g.players.get(me);
+        return switch (a.stage()) {
+            case 0 -> List.of();
+            case 5 -> List.of("anchored");
+            case 4 -> stranded(g, me, a) ? STAGES : List.of("atOrbit", "anchored");
+            case -1 -> stranded(g, me, a) ? STAGES : List.of("kit", "atOrbit", "anchored");
+            case 3 -> {
+                BernalKit.Bundle b = kit.bundle(g, me);
+                boolean paid = b != null && p.aquas >= b.cost() + kit.fuelMoney(g, me, b);
+                yield paid ? List.of("atOrbit", "anchored") : List.of("money", "atOrbit", "anchored");
+            }
+            default -> STAGES;
+        };
+    }
+
+    /** A Bernal Stack in space with no way home (its price is its write-off and rebuild): nothing of it counts as done. */
+    private boolean stranded(GameState g, int me, Assessment a) {
+        return a.key() != null && (a.detail().contains("write-off") || Math.abs(a.price() - rebuild(g, me, a.key())) < 1e-9);
     }
 
     /* ---------------------------------------------------------------- the stages */
@@ -207,6 +248,23 @@ public final class HomeBernalGoal implements Goal {
         return new Assessment(1, cur.turns(1) + cur.aquas(params.research.assumedCost) + supportsShare(g, p, missing) + boostShare(p, est) + fly + anchor, "no Bernal (then " + missing + ")", null, null);
     }
 
+    /**
+     * A Hand card whose sale leaves the Bernal's missing chain as it is (a second radiator, a support of no use to it), or null:
+     * at the academia limit (I2a) the research of the next support waits for a sale.
+     */
+    static String surplusCard(GameState g, Player p) {
+        int bi = BernalKit.handIndex(p, "bernal");
+        if (bi < 0) return null;
+        List<String> now = missingChain(g, p, p.hand, bi);
+        for (String id : p.hand) {
+            if (id.equals(p.hand.get(bi)) || com.hf4all.game.engine.Contracts.isContract(id)) continue;
+            List<String> h = new ArrayList<>(p.hand);
+            h.remove(id);
+            if (missingChain(g, p, h, h.indexOf(p.hand.get(bi))).equals(now)) return id;
+        }
+        return null;
+    }
+
     /** The research shares of the missing support decks: the first with its useless-top cycling, the rest plain. */
     private double supportsShare(GameState g, Player p, List<String> missing) {
         double d = 0;
@@ -238,7 +296,7 @@ public final class HomeBernalGoal implements Goal {
 
     @Override public String status(GameState g, int me) {
         Assessment a = assess(g, me);
-        return "stage " + a.stage() + ": " + a.detail() + String.format(java.util.Locale.ROOT, " (distance %.2f)", a.distance());
+        return "stage " + a.stage() + ": " + a.detail() + String.format(java.util.Locale.ROOT, " (price %.2f; distance %.2f, left %s)", a.price(), distance(g, me), stagesLeft(g, me));
     }
 
     /* ---------------------------------------------------------------- the asks to the leaves (BOT-KONCEPCJA-3, fragment 2) */
@@ -288,6 +346,8 @@ public final class HomeBernalGoal implements Goal {
             case 2 -> {
                 out.add(Asks.bernalKit(this, params, p.hand.get(BernalKit.handIndex(p, "bernal")), "a Bernal bundle that flies home"));
                 out.add(Asks.sale(this, params, "money for the Bernal"));
+                String surplus = opFree && !Operations.canBid(g, me) ? surplusCard(g, p) : null;
+                if (surplus != null) out.add(Asks.sale(this, params, surplus, "under the academia limit: a card the Bernal does not need"));
             }
             case 3 -> {
                 BernalKit.Bundle b = kit.bundle(g, me);
@@ -303,7 +363,7 @@ public final class HomeBernalGoal implements Goal {
                 else out.add(Asks.sale(this, params, "money for the Bernal boost"));
             }
             case 4 -> {
-                if (a.detail().contains("write-off") || a.distance() >= rebuild(g, me, a.key()) - 1e-9) out.add(Asks.writeOff(this, params, a.key(), true, a.detail())); // no route: the write-off is the alternative
+                if (a.detail().contains("write-off") || a.price() >= rebuild(g, me, a.key()) - 1e-9) out.add(Asks.writeOff(this, params, a.key(), true, a.detail())); // no route: the write-off is the alternative
                 if (FUEL.equals(a.missingDeck())) out.addAll(fuelFerryAsks(g, me, a.key()));
                 else if (!StateOps.hasMoved(g, a.key())) out.addAll(flightAsks(g, me, a.key()));
             }

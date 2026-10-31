@@ -224,7 +224,7 @@ class DagCoreTest {
         List<Goal> goals = List.of(kit, rocket);
         planner.begin(goals);
         Importances imps = planner.propagate(g, 0, goals, rocket);
-        assertEquals("leaf[deck=reactor, not=x]: 2.1 = own 0 + factory-kit 1.5 + good-rocket 0.6", imps.entry("leaf[deck=reactor, not=x]").line());
+        assertEquals("leaf[deck=reactor, not=x]: 2.1 = own 0 + factory-kit 1.5 + good-rocket 0.6 (executor: its gain is priced by the capability)", imps.entry("leaf[deck=reactor, not=x]").line());
         assertEquals("good-rocket: 2 = own 1 + continuation 1", imps.entry("good-rocket").line());
         DecisionLog log = new DecisionLog();
         log.importances(g, 0, imps);

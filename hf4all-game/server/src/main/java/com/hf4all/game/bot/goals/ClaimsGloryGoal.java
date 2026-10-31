@@ -39,6 +39,10 @@ import java.util.Map;
  *       {@code turns(out + back) + aquas(tanks + FINAO + short) + turns(expected Size Rolls - 1)}, expected rolls = 6 / Size;</li>
  *   <li>the Crew carrying a chit: the way home only ({@code turns(back + 1) + aquas(FINAO)}); the parade at the Bank scores it.</li>
  * </ul>
+ * The price (a target's {@code distance}) only chooses the target. <b>The goal's distance</b> (BOT-KONCEPCJA-3, section 2) is
+ * coarse: {@code vp(target VP x claimsGlory.stageShare[stage])} summed over the stages of the chased target not yet done
+ * ({@link #stagesLeft}): {@code reach} (the Crew stands on the Site, or carries the chit) and {@code score} (the parade at the
+ * Bank, or the Claim); with no target, a Claim's worth. The route, the tanks and the FINAO are the flight's to price.
  * Importance: {@code claimsGlory.priority} x the chased target's VP (the zone's glory VP, {@code claimsGlory.claimVp}).
  * An action that completes a target (a parade, a Claim) scores by hand ({@link #manualScore}) what the switch to the next
  * target adds to the distance, so completing never looks like a loss. Inactive while a contract is held, in the last
@@ -95,7 +99,22 @@ public final class ClaimsGloryGoal implements Goal {
         return params.claimsGlory.priority * (t == null ? params.claimsGlory.claimVp : t.vp());
     }
 
-    @Override public double distance(GameState g, int me) { return raw(g, me) + Glitches.penalty(g, me, cur, params, "rocket"); }
+    /** The coarse distance: the chased target's VP times the shares of its stages left ({@link #stagesLeft}). */
+    @Override public double distance(GameState g, int me) {
+        Target t = chase(g, me);
+        double vp = t == null ? params.claimsGlory.claimVp : t.vp(), share = 0;
+        for (String stage : stagesLeft(g, me)) share += params.claimsGlory.stage(stage);
+        return cur.vp(vp * share);
+    }
+
+    /** The stages of the chased target not yet done: {@code reach} (on the Site, or the chit aboard) and {@code score}. */
+    public List<String> stagesLeft(GameState g, int me) {
+        Target t = chase(g, me);
+        if (t == null) return List.of("reach", "score");
+        if ("home".equals(t.kind())) return t.out() == null && t.distance() == 0 ? List.of() : List.of("score"); // the parade at the Bank scores it
+        StateOps.CrewLoc loc = RocketKit.crew(g, me);
+        return loc != null && loc.node().equals(t.node()) ? List.of("score") : List.of("reach", "score");
+    }
 
     @Override public java.util.Set<String> boostsTo() {
         return java.util.Set.of(WriteOffLeaf.NAME, FlightLeaf.NAME, ClaimLeaf.NAME, CrewHomeGoal.ID, GoodRocketGoal.NAME, TransportGoal.NAME, GlitchRepairGoal.ID);
@@ -133,12 +152,6 @@ public final class ClaimsGloryGoal implements Goal {
             out.add(Asks.flight(this, params, "rocket", t.out().end, null, FlightLeaf.Plan.of(t.out(), t.tanks(), board), label));
         }
         return out;
-    }
-
-    /** The distance without the Glitch penalty of the stacks the goal relies on ({@link Glitches}). */
-    double raw(GameState g, int me) {
-        Target t = chase(g, me);
-        return t == null ? cur.turns(params.planner.horizon) : t.distance(); // no target within reach: bounded (the horizon)
     }
 
     /**

@@ -530,7 +530,7 @@ public final class GoodRocketGoal implements Goal {
         int quote = generic * params.goodRocket.assumedSupportMass;
         boolean toBoost = generic > 0;
         for (Owned o : kit) if (o.handIdx() >= 0) { Integer ms = Cards.stats(o.card()).mass; quote += ms == null ? 0 : ms; toBoost = true; }
-        if (toBoost) cost += cur.turns(1) + cur.aquas(Math.max(0, quote - p.aquas));
+        if (toBoost) cost += cur.turns(1) + cur.aquas(quote); // the boost's cost; the money in hand is the Aquas leaf's (one owner per cost)
         String name = db.def(thrusterId).front().name;
         List<String> names = new ArrayList<>();
         for (String c : chain) names.add(c.startsWith(GENERIC) ? "a " + c.substring(GENERIC.length()) : db.def(c).front().name);

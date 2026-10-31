@@ -42,7 +42,22 @@ import java.util.Set;
  * The factory network (BOT-KONCEPCJA-3, section 3, layer 1, section 4; v2's first factory, WNIOSKI 3, 7, 13): a Factory of ours,
  * on the Site the site map wants most ({@link #siteMap}: the body, the reach, the hydration our robonauts handle, the cards of the
  * type we hold, the Powersat, the competition, the safety; the wanted type - the Black-Side of our best thruster - is a weight
- * there). The Factory's VP are not part of the decision. The distance sums the shares of the stages still ahead ({@link Currency}):
+ * there). The Factory's VP are not part of the decision.
+ * <p>
+ * <b>The distance</b> (BOT-KONCEPCJA-3, section 2) is coarse: {@code vp(factoryNetwork.stageValue[stage])} summed over the
+ * stages not yet done ({@link #stagesLeft}):
+ * <pre>
+ *   kit      a working factory kit is owned (the factory-kit goal is satisfied) or is on the map
+ *   money    the kit's boost quote is in hand above the reserve, or the kit is boosted
+ *   atSite   the kit and the Crew stand on the chosen Site
+ *   claimed  the Site is ours
+ *   built    a Factory of ours stands
+ * </pre>
+ * A Crew stranded with the kit, or a kit with no Site in reach, counts every stage (the kit is written off). The cards, the
+ * boost, the route, the tanks and the Size Rolls are priced by the capability goals and leaves this goal boosts.
+ * <p>
+ * <b>The price</b> ({@link Assessment#price}, the v2 distance) chooses the Site and the asks and is the log's reading: the shares
+ * of the stages still ahead ({@link Currency}):
  * <ol>
  *   <li>the kit, an Operational robonaut + refinery pair with its supports (checked on a hypothetical stack with the Crew):
  *       {@code turns(1) + aquas(assumedCost)} per missing deck, the visible deck tops assumed taken first, {@code turns(1)}
@@ -66,8 +81,8 @@ import java.util.Set;
  * </ol>
  * Inactive while the Home Bernal goal is active (WNIOSKI 1: the Bernal first; it also keeps the Crew home in its stages 3-5),
  * without the Crew, without a free cube, and in the last {@code factoryNetwork.minYearsLeft} years.
- * Every stage still ahead adds {@code cubePenaltyPerMissing x max(0, 3 - free cubes)}. A Factory of any type owned = 0 (the
- * wanted type is a bonus in the Site's price, not a condition). The supports aboard our flying Bernal count as Hand cards
+ * Every stage still ahead adds {@code cubePenaltyPerMissing x max(0, 3 - free cubes)} to the price. A Factory of any type owned
+ * = 0 (the wanted type is a bonus in the Site's price, not a condition). The supports aboard our flying Bernal count as Hand cards
  * (anchoring decommissions them to the Hand): anchoring does not move the distance.
  * Importance: {@code factoryNetwork.priority} x 1 while more than {@code fullYearsLeft} years are left, falling linearly to 0 at
  * {@code minYearsLeft}. Boosts (each a weighted edge, strengths in {@code dag.edges}): the factory kit of the wanted type, a robonaut
@@ -87,7 +102,10 @@ public final class FactoryNetworkGoal implements Goal {
     public record SiteChoice(String node, double score, RoutePlan out, RoutePlan back, int tanks, double tries) {}
 
     /** Where the goal stands: the stage (1-5, 0 done), the distance, a reading for the log, the kit and the Site. */
-    public record Assessment(int stage, double distance, String detail, FactoryKitGoal.Kit kit, SiteChoice site) {}
+    public record Assessment(int stage, double price, String detail, FactoryKitGoal.Kit kit, SiteChoice site) {}
+
+    /** The coarse stages of the distance, in order ({@code factoryNetwork.stageValue}). */
+    public static final List<String> STAGES = List.of("kit", "money", "atSite", "claimed", "built");
 
     private final BotParams params;
     private final Currency cur;
@@ -176,15 +194,34 @@ public final class FactoryNetworkGoal implements Goal {
         return assess(g, me).stage() == 0 ? 0 : 1;
     }
 
-    @Override public double distance(GameState g, int me) { return raw(g, me) + Glitches.penalty(g, me, cur, params, "rocket"); }
+    /** The coarse distance: {@code vp(stageValue)} summed over {@link #stagesLeft}. */
+    @Override public double distance(GameState g, int me) {
+        double d = 0;
+        for (String stage : stagesLeft(g, me)) d += cur.vp(params.factoryNetwork.stage(stage));
+        return d;
+    }
 
-
-    /** The distance without the Glitch penalty of the stacks the goal relies on ({@link Glitches}). */
-    double raw(GameState g, int me) { return assess(g, me).distance(); }
+    /** The stages not yet done ({@link #STAGES}), read from the position's assessment. */
+    public List<String> stagesLeft(GameState g, int me) {
+        Assessment a = assess(g, me);
+        if (a.detail().contains("(stranded") || a.detail().startsWith("no Site for the kit")) return a.stage() == 0 ? List.of() : STAGES;
+        return switch (a.stage()) {
+            case 0 -> List.of();
+            case 5 -> List.of("built");
+            case 4 -> List.of("claimed", "built");
+            case 3 -> List.of("atSite", "claimed", "built");
+            case 2 -> {
+                Player p = g.players.get(me);
+                boolean paid = p.aquas - params.economy.reserveAquas >= FactoryKitGoal.quote(g, me, a.kit(), 0, ctx);
+                yield paid ? List.of("atSite", "claimed", "built") : List.of("money", "atSite", "claimed", "built");
+            }
+            default -> STAGES;
+        };
+    }
 
     @Override public String status(GameState g, int me) {
         Assessment a = assess(g, me);
-        return "stage " + a.stage() + ": " + a.detail() + String.format(java.util.Locale.ROOT, " (distance %.2f)", a.distance());
+        return "stage " + a.stage() + ": " + a.detail() + String.format(java.util.Locale.ROOT, " (price %.2f; distance %.2f, left %s)", a.price(), distance(g, me), stagesLeft(g, me));
     }
 
     /** The factory kit from the owned cards ({@link FactoryKitGoal#kit}). */
@@ -212,7 +249,7 @@ public final class FactoryNetworkGoal implements Goal {
         if (home == null) return a;
         // The Crew stranded with the kit: no better than the Crew at the Bank with the kit written off (its write-off is no loss here).
         Assessment b = assessNow(home, me);
-        return b.distance() > a.distance() ? new Assessment(a.stage(), b.distance(), a.detail() + " (stranded: priced as from the Bank)", a.kit(), a.site()) : a;
+        return b.price() > a.price() ? new Assessment(a.stage(), b.price(), a.detail() + " (stranded: priced as from the Bank)", a.kit(), a.site()) : a;
     }
 
     /**

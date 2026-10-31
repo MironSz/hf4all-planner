@@ -26,7 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/** The first factory: the distance falls stage by stage, the kit research comes first, the wanted type beats another at the same price. */
+/** The first factory: the price falls stage by stage, the kit research comes first, the wanted type beats another at the same price. */
 class FactoryNetworkGoalTest {
 
     @BeforeAll
@@ -65,17 +65,17 @@ class FactoryNetworkGoalTest {
     }
 
     @Test
-    void theDistanceFallsStageByStage() {
+    void thePriceFallsStageByStage() {
         FactoryNetworkGoal goal = goal();
         GameState g = home();
         int me = g.current;
         Player p = g.players.get(me);
         assertTrue(goal.active(g, me));
-        double none = goal.distance(g, me);
+        double none = goal.assess(g, me).price();
         assertEquals(1, goal.assess(g, me).stage(), goal.assess(g, me).detail());
 
         kitInHand(goal, g, me);
-        double inHand = goal.distance(g, me);
+        double inHand = goal.assess(g, me).price();
         assertEquals(2, goal.assess(g, me).stage(), goal.assess(g, me).detail());
 
         List<Map<String, Integer>> items = new ArrayList<>();
@@ -106,12 +106,12 @@ class FactoryNetworkGoalTest {
         assertEquals(5, claimed.stage(), claimed.detail());
         Site s = g.sites.get(site);
         s.factory = true;
-        double built = goal.distance(g, me);
+        double built = goal.distance(g, me); // coarse: 0 with the Factory
 
         assertTrue(none > inHand, none + " > " + inHand);
-        assertTrue(inHand > boosted.distance(), inHand + " > " + boosted.distance() + " " + boosted.detail() + " score " + boosted.site().score());
-        assertTrue(boosted.distance() > atSite.distance(), boosted.distance() + " > " + atSite.distance());
-        assertTrue(atSite.distance() > claimed.distance(), atSite.distance() + " > " + claimed.distance());
+        assertTrue(inHand > boosted.price(), inHand + " > " + boosted.price() + " " + boosted.detail() + " score " + boosted.site().score());
+        assertTrue(boosted.price() > atSite.price(), boosted.price() + " > " + atSite.price());
+        assertTrue(atSite.price() > claimed.price(), atSite.price() + " > " + claimed.price());
         assertEquals(0, built);
     }
 

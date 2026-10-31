@@ -77,17 +77,47 @@ public final class Invariants {
         if (roll && !finao && lastShip && params.hazard.maxPWithoutFinao < 1.0 / 6) {
             out.add(new Violation("finao-last-ship", true, "a Hazard Roll (1/6 loses the stack) without FINAO with " + (crewAboard ? "the Crew aboard" : "the last spacecraft") + " entering " + to + " (WNIOSKI 11)"));
         }
-        GameMap.Node B = GameData.get().map.node(to);
+        GameMap map = GameData.get().map;
+        GameMap.Node B = map.node(to);
+        int fuelAfter = m.fuelAvail - (int) Math.ceil(opt.next.spent - 1e-9);
+        int reserve = (int) Math.ceil(m.fuelCons - 1e-9) * params.landing.minBurnsReserve;
+        // Entering a lander burn commits the move (it cannot stop there, H5e): when every way on from it is a landing that
+        // breaks the liftoff reserve, the reserve is broken here - refusing only the landing would leave the move unfinishable.
+        if (B != null && B.land > 0 && Boolean.TRUE.equals(opt.cantStop) && fuelAfter < reserve && !escapes(g, p, to, reserve))
+            out.add(new Violation("fuel-for-return", true, "entering the lander burn " + to + " would leave " + fuelAfter + " fuel steps, below the reserve of " + reserve + " for the liftoff, and every way on is a landing (WNIOSKI 5)"));
         if (B != null && B.isSite() && B.size > 0 && Boolean.TRUE.equals(opt.endsMove) && !StateOps.atBank(p, to)) {
             Site site = g.sites.get(to);
             boolean ownFactory = site != null && site.factory && site.claim != null && site.claim == p.idx;
+            // Already on a lander burn the landing is the only way out: refusing it would leave the move unfinishable.
+            GameMap.Node here = map.node(m.node);
+            boolean committed = here != null && here.land > 0;
             if (!ownFactory) {
-                int fuelAfter = m.fuelAvail - (int) Math.ceil(opt.next.spent - 1e-9);
-                int reserve = (int) Math.ceil(m.fuelCons - 1e-9) * params.landing.minBurnsReserve;
-                if (fuelAfter < reserve) out.add(new Violation("fuel-for-return", true, "landing on " + B.name + " would leave " + fuelAfter + " fuel steps, below the reserve of " + reserve + " for the liftoff (WNIOSKI 5)"));
-                if (m.net <= B.size) out.add(new Violation("fuel-for-return", true, "landing on " + B.name + " (Size " + B.size + ") with net thrust " + m.net + ": no powered liftoff and no Factory there (WNIOSKI 5)"));
+                if (fuelAfter < reserve) out.add(new Violation("fuel-for-return", !committed, "landing on " + B.name + " would leave " + fuelAfter + " fuel steps, below the reserve of " + reserve + " for the liftoff (WNIOSKI 5)" + (committed ? " - the only way out of the lander burn" : "")));
+                if (m.net <= B.size) out.add(new Violation("fuel-for-return", !committed, "landing on " + B.name + " (Size " + B.size + ") with net thrust " + m.net + ": no powered liftoff and no Factory there (WNIOSKI 5)" + (committed ? " - the only way out of the lander burn" : "")));
             }
         }
+    }
+
+    /** On a copy, after the step into the lander burn {@code to}: is there a legal way on that is not a landing below the reserve? */
+    private static boolean escapes(GameState g, Player p, String to, int reserve) {
+        GameState c = com.hf4all.game.bot.Sim.copy(g);
+        try {
+            Movement.step(c, to, null);
+        } catch (RuntimeException e) {
+            return true; // the engine decides; nothing to add
+        }
+        if (c.move == null) return true;
+        GameMap map = GameData.get().map;
+        for (Movement.MoveOption o : Movement.options(c)) {
+            if (!o.legal) continue;
+            GameMap.Node n = map.node(o.to);
+            boolean landing = n != null && n.isSite() && n.size > 0 && Boolean.TRUE.equals(o.endsMove) && !StateOps.atBank(p, o.to);
+            Site st = landing ? c.sites.get(o.to) : null;
+            boolean ownFactory = st != null && st.factory && st.claim != null && st.claim == p.idx;
+            int left = c.move.fuelAvail - (int) Math.ceil(o.next.spent - 1e-9);
+            if (!landing || ownFactory || left >= reserve) return true;
+        }
+        return false;
     }
 
     private static boolean hasOtherSpacecraft(Player p, String key) {

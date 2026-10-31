@@ -50,6 +50,20 @@ public final class BotParams {
     /** Dotted keys ({@code "planner.horizon"}) a tuning harness must leave alone: configuration, not strategy. */
     public List<String> notTunable = List.of("goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "claimsGlory.candidates", "factoryNetwork.candidates");
 
+    /** A stage table (name -> value) in the given order. */
+    static java.util.Map<String, Double> stages(Object... kv) {
+        java.util.Map<String, Double> m = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < kv.length; i += 2) m.put((String) kv[i], ((Number) kv[i + 1]).doubleValue());
+        return m;
+    }
+
+    /** The value of {@code stage} in a stage table; a missing stage is a configuration error. */
+    static double stage(java.util.Map<String, Double> table, String stage, String section) {
+        Double v = table == null ? null : table.get(stage);
+        if (v == null) throw new IllegalStateException("No stage value " + section + ".stageValue." + stage);
+        return v;
+    }
+
     public static final class Weights {
         public double vp = 1.0, turn = 0.2, aqua = 0.08, risk = 2.0, continuation = 3.0, uniqueType = 4.0, elevator = 6.0, hydration = 1.0;
     }
@@ -73,6 +87,10 @@ public final class BotParams {
         public java.util.Map<String, String> cardOrbits = java.util.Map.of("L1 Climate Control Bernal", "80", "GEO Elevator Bernal", "96");
         /** Remote Home Orbits (L3): a home only when the Crew reaches a Site from there within {@code planner.maxTurns} (7 P1 on 957: no target from Y57). */
         public List<String> remoteOrbits = List.of("953", "957");
+        /** VP-equivalent of each stage of the goal's coarse distance (kit, money, atOrbit, anchored); they sum to {@code homeValue}. */
+        public java.util.Map<String, Double> stageValue = stages("kit", 3.0, "money", 1.0, "atOrbit", 4.0, "anchored", 2.0);
+
+        public double stage(String stage) { return BotParams.stage(stageValue, stage, "homeBernal"); }
     }
 
     public static final class Contract {
@@ -147,6 +165,10 @@ public final class BotParams {
         public int years = 12;
         /** Importance, rising linearly to this on the last year. */
         public double priority = 4.0;
+        /** Shares of a Colony's VP per stage of the coarse distance (atSite: a founder stands there, founded). */
+        public java.util.Map<String, Double> stageShare = stages("atSite", 0.4, "founded", 0.6);
+
+        public double stage(String stage) { return BotParams.stage(stageShare, stage, "colonies"); }
     }
 
     /** "VP now" in the last years (WNIOSKI 17): colonies, delegates from free cubes, the Rocket figure. */
@@ -163,6 +185,10 @@ public final class BotParams {
     public static final class FactoryNetwork {
         /** The front Sites of the site map whose hydration and landing the goal asks for (a robonaut, a ship). */
         public int targets = 2;
+        /** VP-equivalent of each stage of the coarse distance (kit, money, atSite, claimed, built). */
+        public java.util.Map<String, Double> stageValue = stages("kit", 1.5, "money", 0.5, "atSite", 2.0, "claimed", 1.0, "built", 1.0);
+
+        public double stage(String stage) { return BotParams.stage(stageValue, stage, "factoryNetwork"); }
         /** A Site below this Size adds {@code smallSizePenalty} (prospecting can fail). */
         public int minSize = 6;
         /** The goal is active while at least this many years are left. */
@@ -227,6 +253,10 @@ public final class BotParams {
         /** Years over which the importance falls to 0 as {@code yearsLeft} approaches {@code minYearsLeft}. */
         public int fadeYears = 20;
         public double priority = 3.0;
+        /** VP-equivalent of each stage of the coarse distance (card, built, atAnchorage, anchored): what the second Bernal scores. */
+        public java.util.Map<String, Double> stageValue = stages("card", 0.5, "built", 1.5, "atAnchorage", 1.0, "anchored", 2.0);
+
+        public double stage(String stage) { return BotParams.stage(stageValue, stage, "dirtside"); }
     }
 
     /** Futures (1D): Epic Hazard Operations for the printed VP, nothing early, everything late. */
@@ -311,6 +341,10 @@ public final class BotParams {
     /** The "claims and glory" goal (WNIOSKI 6, 18): the Crew's Rocket lands for a glory chit or a Claim and comes home. */
     public static final class ClaimsGlory {
         public double priority = 1.0;
+        /** Shares of the chased target's VP per stage of the coarse distance (reach: at the Site / the chit aboard; score: the parade or the Claim). */
+        public java.util.Map<String, Double> stageShare = stages("reach", 0.5, "score", 0.5);
+
+        public double stage(String stage) { return BotParams.stage(stageShare, stage, "claimsGlory"); }
         /** VP of a Claim (the importance of a Claim target). */
         public double claimVp = 1.0;
         /** Inactive in the last years of the game. */

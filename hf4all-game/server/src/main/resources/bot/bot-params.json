@@ -14,7 +14,7 @@
   },
 
   "homeBernal": {
-    "_doc": "Home Bernal opening (WNIOSKI 1): anchored by maxYear, Cycler 91 or L1 80 first (cardOrbits: the orbit a card prefers; remoteOrbits only when the Crew reaches a Site from there within planner.maxTurns); the project is dropped after abandonAfterYear. The home flight is risk-priced: riskWeight x P(belt loss) x homeValue; with the Crew aboard no route with P(belt loss) >= maxBeltLossP (the Crew's triangle coasts the belts, else the Bernal waits).",
+    "_doc": "Home Bernal opening (WNIOSKI 1): anchored by maxYear, Cycler 91 or L1 80 first (cardOrbits: the orbit a card prefers; remoteOrbits only when the Crew reaches a Site from there within planner.maxTurns); the project is dropped after abandonAfterYear. The home flight is risk-priced: riskWeight x P(belt loss) x homeValue; with the Crew aboard no route with P(belt loss) >= maxBeltLossP (the Crew's triangle coasts the belts, else the Bernal waits). Distance (layer 1, coarse, BOT-KONCEPCJA-3 section 2) = vp(stageValue) summed over the stages not done: kit (a bundle that flies home owned, or the stack Operational in space), money (the boost and the flight's fuel money in hand, or boosted), atOrbit (in a free Home Orbit, ready to anchor), anchored; a stack with no way home counts every stage. The stage values sum to homeValue (10: what the Home is worth, the same stake the belt risk prices), split by what each stage secures: the kit 3 (the Bernal card and its supports, most of the research), the money 1 (a few Turns of income), the orbit 4 (the dangerous step: the flight through the belts with every card at risk), the anchoring 2 (a free action once there). The cards, Aquas, Turns and belt risk are priced only by the capability goals and leaves (bernal-kit, transport, flight, aquas).",
     "maxYear": 7,
     "homeOrbits": ["91", "80", "96", "102", "117", "7", "953", "957"],
     "priority": 14.0,
@@ -27,7 +27,8 @@
     "homeValue": 10.0,
     "maxBeltLossP": 0.1,
     "cardOrbits": {"L1 Climate Control Bernal": "80", "GEO Elevator Bernal": "96"},
-    "remoteOrbits": ["953", "957"]
+    "remoteOrbits": ["953", "957"],
+    "stageValue": {"kit": 3.0, "money": 1.0, "atOrbit": 4.0, "anchored": 2.0}
   },
 
   "contract": {
@@ -107,10 +108,11 @@
   },
 
   "dirtside": {
-    "_doc": "A second Bernal anchored next to our Factories (WNIOSKI 9): distance = the stages ahead + vp(what it still has to score: the Bernal figure 1 until built, the dome 2, the Dirtsides' hydration and the Representation delegate 1 until anchored); importance = priority x hydration of the future Dirtsides / 10, falling to 0 over fadeYears down to minYearsLeft. priority 6 (was 3): at 3 the construction scored 0.000 against research and sales (7 P2 Y64, analysis v2 change 8); minYearsLeft 4 / fadeYears 4 (were 20/20): the second Bernal is one of the endgame's conversions of Aquas into VP (build + flight + anchoring fit in 4 years).",
+    "_doc": "A second Bernal anchored next to our Factories (WNIOSKI 9): distance (layer 1, coarse) = vp(stageValue) summed over the stages not done - card (a Bernal card in the Hand), built (constructed: its figure 1 VP), atAnchorage (ready to anchor), anchored (the dome 2, the Dirtsides' hydration, the Representation delegate 1); the values sum to 5, about what the second Bernal scores (1 + 2 + 1 + a hydration of 1), split by what each step secures (the card 0.5 is a research, the construction 1.5 its figure and the Aquas turned into it, the flight 1, the anchoring 2: the dome, the delegate and the hydration); the research, supports, construction cost and flight are the leaves' and the transport's to price; importance = priority x hydration of the future Dirtsides / 10, falling to 0 over fadeYears down to minYearsLeft. priority 6 (was 3): at 3 the construction scored 0.000 against research and sales (7 P2 Y64, analysis v2 change 8); minYearsLeft 4 / fadeYears 4 (were 20/20): the second Bernal is one of the endgame's conversions of Aquas into VP (build + flight + anchoring fit in 4 years).",
     "minYearsLeft": 4,
     "fadeYears": 4,
-    "priority": 6.0
+    "priority": 6.0,
+    "stageValue": {"card": 0.5, "built": 1.5, "atAnchorage": 1.0, "anchored": 2.0}
   },
 
   "futures": {
@@ -127,7 +129,7 @@
   },
 
   "glitch": {
-    "_doc": "Every goal adds turns(penalty) per glitched stack it relies on (cards at risk at every transfer, flyby and anchoring), and boosts glitch-repair[stack] per such stack (the edge strength in dag.edges).",
+    "_doc": "Every capability goal adds turns(penalty) per glitched stack it relies on (the strategic goals' coarse distances do not: the glitch-repair boost prices it) (cards at risk at every transfer, flyby and anchoring), and boosts glitch-repair[stack] per such stack (the edge strength in dag.edges).",
     "penalty": 1.0
   },
 
@@ -148,24 +150,26 @@
   },
 
   "colonies": {
-    "_doc": "A Colony on each of our Factories (layer 1): importance = priority x (years - yearsLeft + 1) / years in the last years (a Crew founding one is decommissioned); distance = vp(the Colonies' VP) + turns(the Crew's trip).",
+    "_doc": "A Colony on each of our Factories (layer 1): importance = priority x (years - yearsLeft + 1) / years in the last years (a Crew founding one is decommissioned); distance (coarse) = sum over the bare Factories of vp(Colony VP x the shares of its stages left), stageShare: atSite (a founder - the Crew or a Human Colonist - stands there) 0.4, founded 0.6 (the shares of the Colony's own VP: the trip is most of the work but the founding scores; the trip's Turns are the transport's to price).",
     "years": 12,
-    "priority": 4.0
+    "priority": 4.0,
+    "stageShare": {"atSite": 0.4, "founded": 0.6}
   },
 
   "factoryNetwork": {
-    "_doc": "The factory network (layer 1; v2 first factory): a Factory of ours on the Site the site map wants (the wanted type - the best thruster's Black-Side - is a weight there, wantedTypeBonus): a Factory of any type completes the goal; targets = the front Sites whose hydration and landing it asks for. Distance = kit research + boost + the best Site (route, tanks, FINAO, smallSizePenalty below minSize, ranked over the site map's want; Size <= 2 only with a way back, and none after a Bust) + prospect + industrialize, + cubePenaltyPerMissing per stage and cube short of 3; importance = priority, full above fullYearsLeft, 0 at minYearsLeft.",
+    "_doc": "The factory network (layer 1; v2 first factory): a Factory of ours on the Site the site map wants (the wanted type - the best thruster's Black-Side - is a weight there, wantedTypeBonus): a Factory of any type completes the goal; targets = the front Sites whose hydration and landing it asks for. Distance (layer 1, coarse) = vp(stageValue) summed over the stages not done: kit (a working kit owned or on the map), money (its boost quote in hand above the reserve, or boosted), atSite (the kit and the Crew on the Site), claimed, built; a stranded kit or one with no Site counts every stage. The values sum to 6, what a first Factory is worth in VP-equivalents (its 1-2 VP, the ET production, the refuel base and the Colony and Dirtside it opens), split by what each stage secures: the kit 1.5 (the research), the money 0.5, the Site 2 (the flight with the kit at risk), the Claim 1 (a Size Roll), the Factory 1. The price (the v2 distance: kit research + boost + the best Site - route, tanks, FINAO, smallSizePenalty below minSize, ranked over the site map's want; Size <= 2 only with a way back, none after a Bust - + prospect + industrialize, + cubePenaltyPerMissing per stage and cube short of 3) chooses the Site and the asks; importance = priority, full above fullYearsLeft, 0 at minYearsLeft; priority 12 (was 6): with the coarse distances the seed-7 game scored 18/21/25 at 6 and 34/19/21 at 12 (fragment 5b tuning; strength x0.5 gave 25/22/24, boostCap 6 gave 25/19/13).",
     "targets": 2,
     "minSize": 6,
     "minYearsLeft": 12,
     "fullYearsLeft": 24,
-    "priority": 6.0,
+    "priority": 12.0,
     "wantedTypeBonus": 1.0,
     "smallSizePenalty": 3.0,
     "candidates": 6,
     "maxFuelTanks": 24,
     "cubePenalty": 1000,
-    "cubePenaltyPerMissing": 0.1
+    "cubePenaltyPerMissing": 0.1,
+    "stageValue": {"kit": 1.5, "money": 0.5, "atSite": 2.0, "claimed": 1.0, "built": 1.0}
   },
 
   "competition": {
@@ -215,8 +219,9 @@
   },
 
   "claimsGlory": {
-    "_doc": "Claims and glory (WNIOSKI 6, 18): the Crew's Rocket flies a round trip to a Site for a glory chit or a Claim; importance = priority x the target's VP (glory VP of the zone, claimVp); route search with maxFuelTanks, the nearest candidates Sites priced with the way back.",
+    "_doc": "Claims and glory (WNIOSKI 6, 18): the Crew's Rocket flies a round trip to a Site for a glory chit or a Claim; importance = priority x the target's VP (glory VP of the zone, claimVp); route search with maxFuelTanks, the nearest candidates Sites priced with the way back; the price chooses the target. Distance (layer 1, coarse) = vp(target VP x stageShare of the stages left): reach (on the Site, or the chit aboard) 0.5, score (the parade at the Bank, or the Claim) 0.5 - the halves of the target's own VP (the way out and the way back are about equal; the flight's Turns, tanks and FINAO are the flight leaf's to price).",
     "priority": 1.0,
+    "stageShare": {"reach": 0.5, "score": 0.5},
     "claimVp": 1.0,
     "minYearsLeft": 3,
     "maxFuelTanks": 12,

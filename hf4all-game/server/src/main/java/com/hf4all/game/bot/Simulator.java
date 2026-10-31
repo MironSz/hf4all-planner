@@ -47,6 +47,7 @@ public final class Simulator implements GameOps {
     private final int me;
     private final BotParams params;
     private final Invariants invariants;
+    private final List<String> hardViolations = new ArrayList<>();
     private final int startYear;
     private int turns;
     private String lastRefusal;
@@ -171,6 +172,7 @@ public final class Simulator implements GameOps {
             for (Invariants.Violation v : invariants.check(g, me, c, c.evidence())) {
                 if (!v.hard()) continue;
                 lastRefusal = "invariant " + v.rule() + ": " + v.message();
+                hardViolations.add(lastRefusal);
                 return false;
             }
         }
@@ -179,6 +181,12 @@ public final class Simulator implements GameOps {
         if (ok && ours) executed.add(decks);
         return ok;
     }
+
+    /**
+     * The hard invariant violations our commands hit on this copy, in order ("invariant RULE: message"): a macro-action may
+     * survive a refused command (a flight that stops early), so a dry run reads them here.
+     */
+    public List<String> hardViolations() { return java.util.Collections.unmodifiableList(hardViolations); }
 
     /** The command on the copy without the invariants (a frozen rival's). */
     private boolean run(Cmd c) {

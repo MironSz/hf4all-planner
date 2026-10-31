@@ -140,4 +140,41 @@ class InvariantsTest {
         }
         assertEquals(true, checked || Movement.options(g).stream().noneMatch(o -> o.legal && Boolean.TRUE.equals(o.endsMove)), "either a landing was checked or none is legal");
     }
+
+    @Test
+    void theReserveIsCheckedWhereALanderBurnBegins() {
+        BotParams params = BotParams.defaults();
+        params.landing.minBurnsReserve = 2; // one water tank (9 steps) enters the lander burn but keeps less than 2 Burns
+        Invariants inv = new Invariants(params);
+        var map = com.hf4all.game.data.GameData.get().map;
+        for (var site : map.sites()) for (String lander : map.adj(site.id)) {
+            var L = map.node(lander);
+            if (L == null || L.land <= 0) continue;
+            for (String from : map.adj(lander)) {
+                var F = map.node(from);
+                if (F == null || F.land > 0 || F.isSite()) continue;
+                GameState g = game();
+                Player p = g.players.get(0);
+                Stack r = Stack.at(from);
+                r.cards.add(p.stacks.leo.cards.remove(0));
+                p.stacks.rocket = r;
+                StateOps.syncRocketDry(p);
+                FuelTrack.addFuel(r.fuel, 1, "water");
+                try { Movement.start(g, 0, false, null); } catch (RuntimeException e) { continue; }
+                Movement.MoveOption in = Movement.options(g).stream().filter(o -> o.legal && o.to.equals(lander) && Boolean.TRUE.equals(o.cantStop)).findFirst().orElse(null);
+                if (in == null) continue;
+                var vs = inv.check(g, 0, Cmd.of("movement.step", lander, Map.of()), null);
+                if (!hard(vs, "fuel-for-return")) continue; // a way on that is no landing below the reserve: entering is fine
+                // Already inside the lander burn, the landing is the only way out: a warning, not a refusal.
+                Movement.step(g, lander, null);
+                for (Movement.MoveOption o : Movement.options(g)) {
+                    if (!o.legal || !Boolean.TRUE.equals(o.endsMove)) continue;
+                    var out = inv.check(g, 0, Cmd.of("movement.step", o.to, Map.of()), null);
+                    assertFalse(hard(out, "fuel-for-return"), "the way out of " + lander + ": " + out);
+                }
+                return;
+            }
+        }
+        throw new AssertionError("no lander burn whose every way on is a landing below the reserve");
+    }
 }
