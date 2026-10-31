@@ -1,0 +1,85 @@
+package com.hf4all.game.bot.goals.leaf;
+
+import com.hf4all.game.bot.BotParams;
+import com.hf4all.game.bot.Cmd;
+import com.hf4all.game.bot.GoalContext;
+import com.hf4all.game.bot.GoalFactory;
+import com.hf4all.game.bot.MacroAction;
+import com.hf4all.game.data.GameData;
+import com.hf4all.game.engine.Operations;
+import com.hf4all.game.engine.Politics;
+import com.hf4all.game.model.GameState;
+import com.hf4all.game.model.Player;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * A card out of the Hand, the leaf {@code discard[card=ID|spare, discard=yes]} (BOT-KONCEPCJA-3, section 3): card {@code ID}, or
+ * the first spare card ({@link AquasLeaf#spareCards}: sellable, no goal values it, never a Bernal card). The sale on the Free
+ * Market (I3: 3 Aquas; with the Free Trade Act in force a second card of the same kind in the same Operation, O5a) while the
+ * Operation is free; a discard for nothing only with {@code discard=yes} and the Operation used (a sale beats a discard: Budget
+ * Cuts take a card of our choice anyway). {@code n} (a boost parameter, 1 by default): how many such cards are to go.
+ * <pre>
+ *   distance = turns(1) x min(n, the cards of the kind still in the Hand)
+ * </pre>
+ */
+public final class DiscardCardLeaf extends Leaf {
+
+    public static final String NAME = "discard";
+    /** The {@code card} of a spare card. */
+    public static final String SPARE = "spare";
+
+    public DiscardCardLeaf(Map<String, String> args, BotParams params) { super(NAME, args, params); }
+
+    /** The instance is named by the card and the discard switch; {@code n} is the booster's. */
+    public static GoalFactory factory(BotParams params) {
+        return factory(NAME, p -> {
+            Map<String, String> id = new java.util.LinkedHashMap<>();
+            for (String k : List.of("card", "discard")) if (p.containsKey(k)) id.put(k, p.get(k));
+            return id;
+        }, p -> new DiscardCardLeaf(p, params));
+    }
+
+    /** The Hand indices of the cards this leaf takes, the first to go first. */
+    List<Integer> candidates(GameState g, int me) {
+        String card = arg("card", SPARE);
+        if (SPARE.equals(card)) return AquasLeaf.spareCards(g, me, ctx);
+        List<Integer> out = new ArrayList<>();
+        Player p = g.players.get(me);
+        for (int i = 0; i < p.hand.size(); i++) if (p.hand.get(i).equals(card)) out.add(i);
+        return out;
+    }
+
+    @Override public boolean satisfies(GameState g, int me, Map<String, String> p) {
+        String card = p.get("card");
+        return card != null && !SPARE.equals(card) && !g.players.get(me).hand.contains(card);
+    }
+
+    @Override public double distance(GameState g, int me) { return cur.turns(1) * Math.min(intArg("n", 1), candidates(g, me).size()); }
+
+    @Override public String status(GameState g, int me) { return candidates(g, me).size() + " card(s) to go (" + arg("card", SPARE) + ")"; }
+
+    @Override public List<MacroAction> propose(GameState g, int me, GoalContext ctx) {
+        List<MacroAction> out = new ArrayList<>();
+        if (!ourTurn(g, me)) return out;
+        Player p = g.players.get(me);
+        List<Integer> sellable = new ArrayList<>();
+        for (int i : candidates(g, me)) if (Operations.freeMarketBlock(GameData.get().cards.def(p.hand.get(i))) == null) sellable.add(i);
+        if (g.turn.op == null && !sellable.isEmpty()) {
+            int i = sellable.get(0);
+            String name = GameData.get().cards.def(p.hand.get(i)).front().name;
+            String why = label(null);
+            out.add(MacroAction.of("sell " + name + (why == null ? "" : " (" + why + ")"), this, Cmd.of("ops.sellHand", i)));
+            if (sellable.size() >= 2 && intArg("n", 1) >= 2 && Politics.lawInForce(g, me, "freedom")) {
+                int j = sellable.get(1);
+                out.add(MacroAction.of("sell " + name + " and " + GameData.get().cards.def(p.hand.get(j)).front().name + " (Free Trade Act)", this, Cmd.of("ops.sellHand", i, j)));
+            }
+        } else if (g.turn.op != null && "yes".equals(arg("discard", null)) && !candidates(g, me).isEmpty()) {
+            int i = candidates(g, me).get(0);
+            out.add(MacroAction.of("discard " + GameData.get().cards.def(p.hand.get(i)).front().name, this, Cmd.of("actions.discardHand", i)));
+        }
+        return tagAll(out);
+    }
+}

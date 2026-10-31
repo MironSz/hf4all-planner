@@ -5,13 +5,12 @@ import com.hf4all.game.model.GameState;
 import com.hf4all.game.util.Json;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
 
 /** The greedy goal planner on a dry simulation: a 10-Turn plan, scored by the goals' distances, the real game untouched. */
 class GoalPlannerTest {
@@ -26,7 +25,7 @@ class GoalPlannerTest {
         BotParams params = BotParams.defaults();
         String before = Json.write(g);
         DecisionLog log = new DecisionLog();
-        com.hf4all.game.bot.goals.AquasGoal goal = new com.hf4all.game.bot.goals.AquasGoal(30, params);
+        com.hf4all.game.bot.goals.leaf.AquasLeaf goal = new com.hf4all.game.bot.goals.leaf.AquasLeaf(30, params);
         GoalPlanner planner = new GoalPlanner(params, null, null, log);
         GoalPlanner.Plan plan = planner.plan(g, me, List.of(goal), null);
         assertNull(plan.stopped(), "the plan ran its horizon");
@@ -48,7 +47,7 @@ class GoalPlannerTest {
     void theContinuationBonusRaisesTheLastGoal() {
         BotParams params = BotParams.defaults();
         GameState g = FeaturesTest.game();
-        com.hf4all.game.bot.goals.AquasGoal goal = new com.hf4all.game.bot.goals.AquasGoal(30, params);
+        com.hf4all.game.bot.goals.leaf.AquasLeaf goal = new com.hf4all.game.bot.goals.leaf.AquasLeaf(30, params);
         GoalPlanner planner = new GoalPlanner(params, null, null, null);
         assertEquals(1 + params.planner.continuationBonus, planner.importances(g, 0, List.of(goal), goal).get(goal.id()), 1e-9);
         assertEquals(1, planner.importances(g, 0, List.of(goal), null).get(goal.id()), 1e-9);
@@ -69,7 +68,7 @@ class GoalPlannerTest {
         g.players.get(me).hand.clear();
         g.players.get(me).aquas = 2;
         BotParams params = BotParams.defaults();
-        GoalPlanner.Plan plan = new GoalPlanner(params, null, null, null).plan(g, me, List.of(new com.hf4all.game.bot.goals.AquasGoal(params)), null);
+        GoalPlanner.Plan plan = new GoalPlanner(params, null, null, null).plan(g, me, List.of(new com.hf4all.game.bot.goals.leaf.AquasLeaf(params)), null);
         assertFalse(plan.usedDecks().isEmpty(), "the plan researches: " + plan.turns().get(0).macroActions());
         String used = plan.usedDecks().iterator().next();
         String unused = null;

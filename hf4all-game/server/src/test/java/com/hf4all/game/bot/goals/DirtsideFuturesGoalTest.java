@@ -18,12 +18,11 @@ import com.hf4all.game.model.Site;
 import com.hf4all.game.model.Stack;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
 
 /** The Dirtside Bernal and the Futures goals. */
 class DirtsideFuturesGoalTest {
@@ -35,6 +34,7 @@ class DirtsideFuturesGoalTest {
 
     private static GoalPlanner planner(com.hf4all.game.bot.Goal... goals) {
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
+        Goals.registerLeaves(planner, PARAMS);
         planner.begin(List.of(goals));
         return planner;
     }
@@ -105,7 +105,7 @@ class DirtsideFuturesGoalTest {
         GameState g = futureReady();
         assertTrue(goal.active(g, 0));
         assertEquals(new Currency(PARAMS).turns(1), goal.distance(g, 0), 1e-9);
-        List<MacroAction> ps = goal.propose(g, 0, planner.context());
+        List<MacroAction> ps = Proposals.of(goal, g, 0, planner.context());
         assertTrue(ps.stream().anyMatch(a -> a.label().startsWith("attempt the ")), "proposals: " + ps);
 
         GameState none = HomeBernalGoalTest.game();

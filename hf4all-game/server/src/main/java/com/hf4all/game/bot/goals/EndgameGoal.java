@@ -8,6 +8,9 @@ import com.hf4all.game.bot.Goal;
 import com.hf4all.game.bot.GoalContext;
 import com.hf4all.game.bot.GoalId;
 import com.hf4all.game.bot.MacroAction;
+import com.hf4all.game.bot.goals.leaf.CubesLeaf;
+import com.hf4all.game.bot.goals.leaf.DiscardCardLeaf;
+import com.hf4all.game.bot.goals.leaf.FlightLeaf;
 import com.hf4all.game.data.GameData;
 import com.hf4all.game.data.GameMap;
 import com.hf4all.game.engine.BernalStack;
@@ -91,8 +94,10 @@ public final class EndgameGoal implements Goal {
     }
 
     @Override public List<Boost> boosts(GameState g, int me, GoalContext c) {
-        return Glitches.merge(List.of(Boost.fixed(GoalId.of(this), ClaimsGloryGoal.ID, params.endgame.claimsBoost, "last glory flights")),
-                Glitches.boost(g, me, this, () -> importance(g, me), params, "rocket"));
+        List<Boost> out = new ArrayList<>(Glitches.merge(List.of(Boost.fixed(GoalId.of(this), ClaimsGloryGoal.ID, params.endgame.claimsBoost, "last glory flights")),
+                Glitches.boost(g, me, this, () -> importance(g, me), params, "rocket")));
+        out.addAll(asks(g, me));
+        return out;
     }
 
     /** VP of a Colony on this Site: 1 + the Site's bonus. */
@@ -135,6 +140,29 @@ public final class EndgameGoal implements Goal {
         return String.format(java.util.Locale.ROOT, "%d Factories without a Colony%s (distance %.2f)", bareFactories(g, me).size(), aquas, distance(g, me));
     }
 
+    @Override public java.util.Set<String> boostsTo() { return java.util.Set.of(CubesLeaf.NAME, FlightLeaf.NAME, DiscardCardLeaf.NAME); }
+
+    /**
+     * The asks (each a v2 proposal): in the delegates' window a delegate for every free cube ({@code cubes[n]}), the Crew's flight
+     * to our nearest Factory without a Colony, and in the last {@code endgame.conversionYears} the sale of the spare cards, one a
+     * Turn.
+     */
+    private List<Boost> asks(GameState g, int me) {
+        List<Boost> out = new ArrayList<>();
+        if (g.current != me || g.move != null || g.pending != null) return out;
+        StateOps.CrewLoc loc = RocketKit.crew(g, me);
+        if (delegateTime(g, me)) out.add(Asks.delegates(this, params, Politics.delegates(g, me) + freeForDelegates(g, me), "Fundraise with a delegate (endgame)"));
+        if (loc != null && !bareFactories(g, me).contains(loc.node()) && !StateOps.hasMoved(g, "rocket")) {
+            String best = null;
+            int bestT = Integer.MAX_VALUE;
+            for (String id : bareFactories(g, me)) { int t = crewTurnsTo(g, me, id); if (t > 0 && t < bestT) { bestT = t; best = id; } }
+            if (best != null) out.add(Asks.flight(this, params, "rocket", best, null, null, "fly the Crew to " + GameData.get().map.name(best) + " for a Colony"));
+        }
+        if (yearsLeft(g) <= params.endgame.conversionYears) out.add(Asks.sale(this, params, "endgame: cards into Aquas"));
+        return out;
+    }
+
+    /** What stays a proposal of this goal: a Colony where the Crew stands on our Factory, the Rocket figure on the last Turn. */
     @Override public List<MacroAction> propose(GameState g, int me, GoalContext ctx) {
         List<MacroAction> out = new ArrayList<>();
         if (g.current != me || g.move != null || g.pending != null) return out;
@@ -145,54 +173,7 @@ public final class EndgameGoal implements Goal {
             CardInst crew = RocketKit.crewCard(p);
             if (crew != null && crew.glory == null) out.add(MacroAction.of("build a Colony at " + GameData.get().map.name(loc.node()), this, Cmd.of("actions.buildColony")));
         }
-        int left = yearsLeft(g);
-        if (g.turn.op == null && delegateTime(g, me)) {
-            List<String> el = Politics.electable(g, me);
-            if (!el.isEmpty()) {
-                String own = Politics.factionIdeology(p);
-                String pick = el.contains(own) ? own : el.get(0);
-                out.add(MacroAction.of("Fundraise with a delegate into " + pick + " (endgame)", this, Cmd.of("ops.fundraise", pick)));
-            }
-        }
-        // The Crew's flight to our nearest Factory without a Colony (when it is free at the Bank or in its Rocket).
-        if (loc != null && !bareFactories(g, me).contains(loc.node()) && !StateOps.hasMoved(g, "rocket")) {
-            String best = null;
-            int bestT = Integer.MAX_VALUE;
-            for (String id : bareFactories(g, me)) { int t = crewTurnsTo(g, me, id); if (t > 0 && t < bestT) { bestT = t; best = id; } }
-            if (best != null) {
-                String node = best;
-                out.add(new MacroAction("fly the Crew to " + GameData.get().map.name(node) + " for a Colony", this, ops -> {
-                    boolean did = false;
-                    StateOps.CrewLoc l = RocketKit.crew(ops.state(), me);
-                    if (l == null) return false;
-                    if (!"rocket".equals(l.key())) { if (!RocketKit.assemble(ops, c -> false)) return false; did = true; }
-                    RocketKit.Ship ship = RocketKit.shipOf(ops.state(), me, "rocket", ctx);
-                    if (ship == null) return did;
-                    int fuel = ship.atBank() ? RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), params.claimsGlory.maxFuelTanks) : ship.fuelSteps();
-                    com.hf4all.game.bot.RoutePlan r = ctx == null ? null : ctx.remembered(ship.key(), ship.node(), ship.fuelSteps(), ops.state().cyclePos, node);
-                    if (r == null) {
-                        com.hf4all.game.bot.Routes rt = RocketKit.routes(ctx, ship, ship.node(), fuel, ops.state().cyclePos);
-                        r = rt == null ? null : rt.best(node);
-                    }
-                    if (r == null) return did;
-                    int tanks = ship.atBank() && r.fuelSpent > ship.fuelSteps() ? RocketKit.tanksFor(ship.dry(), ship.wetMass(), r.fuelSpent) : 0;
-                    if (tanks > 0) {
-                        if (ops.state().players.get(me).aquas - params.economy.reserveAquas < tanks || !RocketKit.loadFuel(ops, "rocket", tanks)) return did;
-                        did = true;
-                    }
-                    return RocketKit.flyTo(ops, ctx, "rocket", r, ship.engine()) != com.hf4all.game.bot.Flight.Outcome.NOT_STARTED || did;
-                }, null, null));
-            }
-        }
-        // Hand cards no goal values into Aquas for the last conversions, one a Turn when the Operation is idle.
-        if (g.turn.op == null && left <= params.endgame.conversionYears) {
-            List<Integer> spare = AquasGoal.spareCards(g, me, ctx);
-            if (!spare.isEmpty()) {
-                int i = spare.get(0);
-                out.add(MacroAction.of("sell " + GameData.get().cards.def(p.hand.get(i)).front().name + " (endgame: cards into Aquas)", this, Cmd.of("ops.sellHand", i)));
-            }
-        }
-        if (left <= 0 && p.stacks.rocket == null && loc != null && StateOps.bankNode(p).equals(loc.node())) {
+        if (yearsLeft(g) <= 0 && p.stacks.rocket == null && loc != null && StateOps.bankNode(p).equals(loc.node())) {
             String bankKey = BernalStack.homeKey(p) != null ? BernalStack.homeKey(p) : "leo";
             if (bankKey.equals(loc.key())) out.add(MacroAction.of("the Rocket figure on the map (the Crew into a Rocket at the Bank)", this,
                     Cmd.of("actions.transfer", bankKey, "rocket", List.of(loc.idx()), 0, 0)));

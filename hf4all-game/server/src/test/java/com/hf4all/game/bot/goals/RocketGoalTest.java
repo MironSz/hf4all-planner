@@ -11,14 +11,13 @@ import com.hf4all.game.model.GameState;
 import com.hf4all.game.model.Player;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The better-rocket goal: a better thruster and its support lower the distance, boosting lowers it again, the deck top is valued. */
 class RocketGoalTest {
@@ -31,6 +30,7 @@ class RocketGoalTest {
     private static RocketGoal goal() {
         RocketGoal goal = new RocketGoal(PARAMS);
         GoalPlanner planner = new GoalPlanner(PARAMS, null, null, null);
+        Goals.registerLeaves(planner, PARAMS);
         planner.begin(List.of(goal));
         return goal;
     }

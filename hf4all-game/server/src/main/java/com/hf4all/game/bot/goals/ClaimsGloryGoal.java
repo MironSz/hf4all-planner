@@ -4,19 +4,18 @@ import com.hf4all.game.bot.Boost;
 import com.hf4all.game.bot.BotParams;
 import com.hf4all.game.bot.Cmd;
 import com.hf4all.game.bot.Currency;
-import com.hf4all.game.bot.DecisionLog;
-import com.hf4all.game.bot.Flight;
-import com.hf4all.game.bot.GameOps;
 import com.hf4all.game.bot.Goal;
 import com.hf4all.game.bot.GoalContext;
 import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.bot.RoutePlan;
 import com.hf4all.game.bot.Routes;
+import com.hf4all.game.bot.goals.leaf.FlightLeaf;
+import com.hf4all.game.bot.goals.leaf.WriteOffLeaf;
 import com.hf4all.game.data.GameData;
 import com.hf4all.game.data.GameMap;
 import com.hf4all.game.engine.Actions;
-import com.hf4all.game.engine.Cards;
 import com.hf4all.game.engine.CardStats;
+import com.hf4all.game.engine.Cards;
 import com.hf4all.game.engine.Operations;
 import com.hf4all.game.engine.StateOps;
 import com.hf4all.game.model.CardInst;
@@ -98,8 +97,31 @@ public final class ClaimsGloryGoal implements Goal {
 
     @Override public double distance(GameState g, int me) { return raw(g, me) + Glitches.penalty(g, me, cur, params, "rocket"); }
 
-    /** The dependency on the Glitch repair for the stacks this goal relies on ({@link Glitches#boost}). */
-    @Override public List<Boost> boosts(GameState g, int me, GoalContext ctx) { return Glitches.boost(g, me, this, () -> importance(g, me), params, "rocket"); }
+    @Override public java.util.Set<String> boostsTo() { return java.util.Set.of(WriteOffLeaf.NAME, FlightLeaf.NAME); }
+
+    /**
+     * The dependency on the Glitch repair for the stacks this goal relies on ({@link Glitches#boost}), and the asks: the Crew's
+     * write-off when the goal is stuck away from the Bank (Suicide, E7c), the flight toward each of the cheapest targets on its
+     * priced route (the Crew boards the Rocket and the round trip's tanks are loaded at the Bank first).
+     */
+    @Override public List<Boost> boosts(GameState g, int me, GoalContext c) {
+        List<Boost> out = new ArrayList<>(Glitches.boost(g, me, this, () -> importance(g, me), params, "rocket"));
+        if (g.current != me || g.move != null || g.pending != null) return out;
+        Player p = g.players.get(me);
+        StateOps.CrewLoc loc = RocketKit.crew(g, me);
+        if (loc == null) return out;
+        if (ctx != null && ctx.stuck(ID) && !StateOps.atBank(p, loc.node())) out.add(Asks.writeOffCrew(this, params, "claims-glory stuck"));
+        if (StateOps.hasMoved(g, "rocket")) return out;
+        int n = 0;
+        java.util.function.Predicate<CardInst> board = "rocket".equals(loc.key()) ? null : x -> false;
+        for (Target t : targets(g, me)) {
+            if (t.out() == null || n >= params.goals.maxProposals) continue;
+            n++;
+            String label = "home".equals(t.kind()) ? "fly the Crew home" : "fly the Crew to " + GameData.get().map.name(t.node()) + " for " + t.kind();
+            out.add(Asks.flight(this, params, "rocket", t.out().end, null, FlightLeaf.Plan.of(t.out(), t.tanks(), board), label));
+        }
+        return out;
+    }
 
     /** The distance without the Glitch penalty of the stacks the goal relies on ({@link Glitches}). */
     double raw(GameState g, int me) {
@@ -305,30 +327,9 @@ public final class ClaimsGloryGoal implements Goal {
                 && Boolean.TRUE.equals(g.glory.get(GameData.get().map.zoneOf(loc.node())))) {
             out.add(MacroAction.of("take the glory chit at " + GameData.get().map.name(loc.node()), this, Cmd.of("actions.loadGlory")));
         }
-        if (ctx.stuck(ID) && !StateOps.atBank(p, loc.node())) { // stuck away from the Bank: the Crew's write-off (Suicide, E7c)
-            MacroAction w = WriteOff.crewAction(g, me, this, "claims-glory stuck");
-            if (w != null) out.add(w);
-        }
         Cmd prospect = prospectCmd(g, me, loc.node());
         if (prospect != null) out.add(MacroAction.of("prospect " + GameData.get().map.name(loc.node()) + " for a Claim", this, prospect));
-        boolean moved = StateOps.hasMoved(g, "rocket");
-        if (!moved) {
-            for (Target t : targets(g, me)) {
-                if (out.size() >= ctx.maxProposals()) break;
-                if (t.out() == null && !"home".equals(t.kind())) continue;
-                if ("home".equals(t.kind()) && t.out() == null) continue;
-                String node = t.node();
-                String label = ("home".equals(t.kind()) ? "fly the Crew home" : "fly the Crew to " + GameData.get().map.name(node) + " for " + t.kind());
-                String from = loc.node();
-                out.add(new MacroAction(label, this, ops -> go(ops, node, t.kind()), (gg, pi) -> {
-                    StateOps.CrewLoc l = RocketKit.crew(gg, pi);
-                    if (l == null || !l.node().equals(from)) return "the Crew is not at " + from;
-                    if (StateOps.hasMoved(gg, "rocket")) return "the Rocket moved this Turn";
-                    return null;
-                }, null));
-            }
-        }
-        return out.size() > ctx.maxProposals() ? new ArrayList<>(out.subList(0, ctx.maxProposals())) : out;
+        return out;
     }
 
     /** The prospect of the Site the Crew stands on, when it is claimable and the Operation is free; null otherwise. */
@@ -338,56 +339,5 @@ public final class ClaimsGloryGoal implements Goal {
         List<Operations.ProspectOpt> opts = Operations.prospectOptions(g);
         for (int i = 0; i < opts.size(); i++) if (opts.get(i).targets.contains(node)) return Cmd.of("ops.prospect", i, List.of(node), false);
         return null;
-    }
-
-    /** Assemble the Rocket with the Crew when needed, load the round trip's tanks, fly the next leg toward {@code node}, then act at the Site. */
-    boolean go(GameOps ops, String node, String kind) {
-        int me = ops.me();
-        DecisionLog log = ctx == null ? null : ctx.log();
-        boolean did = false;
-        StateOps.CrewLoc loc = RocketKit.crew(ops.state(), me);
-        if (loc == null) return false;
-        if (!"rocket".equals(loc.key())) {
-            if (!RocketKit.assemble(ops, c -> false)) return false;
-            did = true;
-        }
-        GameState g = ops.state();
-        Target t = null;
-        for (Target x : targets(g, me)) if (x.node().equals(node) && x.kind().equals(kind)) { t = x; break; }
-        if (t == null || t.out() == null) return did;
-        RocketKit.Ship ship = RocketKit.shipOf(g, me, "rocket", ctx);
-        if (ship == null) return did;
-        Player p = g.players.get(me);
-        if (t.tanks() > 0 && ship.atBank()) {
-            int load = Math.min(t.tanks(), Math.max(0, p.aquas - params.economy.reserveAquas));
-            if (load < t.tanks()) {
-                if (log != null && g.sim == null) log.note(g, me, ID + ": the round trip to " + GameData.get().map.name(node) + " needs " + t.tanks() + " tanks, the Bank pays for " + load);
-                return did;
-            }
-            if (!RocketKit.loadFuel(ops, "rocket", load)) return did;
-            did = true;
-        }
-        Flight.Outcome res = RocketKit.flyTo(ops, ctx, "rocket", t.out(), ship.engine());
-        if (log != null && ops.state().sim == null) log.note(ops.state(), me, ID + ": flight " + res + " toward " + GameData.get().map.name(node) + " (" + kind + ")");
-        if (res == Flight.Outcome.NOT_STARTED) return did;
-        did = true;
-        afterLanding(ops);
-        return did;
-    }
-
-    /** On a Site: take the glory chit (free) and prospect when the Site is claimable and the Operation is free. */
-    private void afterLanding(GameOps ops) {
-        int me = ops.me();
-        GameState g = ops.state();
-        StateOps.CrewLoc loc = RocketKit.crew(g, me);
-        if (loc == null || g.move != null || !GameData.get().map.isSite(loc.node())) return;
-        Player p = g.players.get(me);
-        if (g.turn.gloryEligible != null && g.turn.gloryEligible.equals(loc.node()) && RocketKit.crewCard(p).glory == null
-                && Boolean.TRUE.equals(g.glory.get(GameData.get().map.zoneOf(loc.node())))) {
-            ops.exec(Cmd.of("actions.loadGlory").labeled("take the glory chit"));
-        }
-        g = ops.state();
-        Cmd prospect = prospectCmd(g, me, loc.node());
-        if (prospect != null) ops.exec(prospect.labeled("prospect for a Claim"));
     }
 }

@@ -5,6 +5,7 @@ import com.hf4all.game.bot.BotParams;
 import com.hf4all.game.bot.GoalPlanner;
 import com.hf4all.game.bot.InProcessRoutePlanner;
 import com.hf4all.game.bot.MacroAction;
+import com.hf4all.game.bot.goals.leaf.AquasLeaf;
 import com.hf4all.game.data.GameData;
 import com.hf4all.game.engine.StateOps;
 import com.hf4all.game.model.GameState;
@@ -12,13 +13,12 @@ import com.hf4all.game.model.Player;
 import com.hf4all.game.model.Site;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /** Fragment 13: the endgame's conversions, one kit per card. */
 class Fragment13Test {
@@ -33,7 +33,8 @@ class Fragment13Test {
         EndgameGoal endgame = new EndgameGoal(PARAMS);
         DirtsideBernalGoal dirtside = new DirtsideBernalGoal(PARAMS);
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
-        planner.begin(List.of(endgame, dirtside, new AquasGoal(PARAMS)));
+        Goals.registerLeaves(planner, PARAMS);
+        planner.begin(List.of(endgame, dirtside, new AquasLeaf(PARAMS)));
         GameState g = HomeBernalGoalTest.game();
         int me = g.current;
         Player p = g.players.get(me);
@@ -51,12 +52,12 @@ class Fragment13Test {
         assertNotNull(bernal);
         g.decks.get("bernal").remove(bernal);
         p.hand.add(bernal);
-        planner.begin(List.of(endgame, dirtside, new AquasGoal(PARAMS)));
-        List<MacroAction> ps = endgame.propose(g, me, planner.context());
+        planner.begin(List.of(endgame, dirtside, new AquasLeaf(PARAMS)));
+        List<MacroAction> ps = Proposals.of(endgame, g, me, planner.context());
         assertTrue(ps.stream().anyMatch(a -> a.label().contains("endgame: cards into Aquas")), "a sale: " + ps);
         assertTrue(ps.stream().anyMatch(a -> a.label().startsWith("fly the Crew to") && a.label().endsWith("for a Colony")), "the Colony trip: " + ps);
         assertTrue(dirtside.active(g, me), "the second Bernal is pursued in the endgame");
-        List<MacroAction> ds = dirtside.propose(g, me, planner.context());
+        List<MacroAction> ds = Proposals.of(dirtside, g, me, planner.context());
         assertTrue(ds.stream().anyMatch(a -> a.label().startsWith("construct the second Bernal")), "the second Bernal: " + ds);
     }
 
@@ -65,6 +66,7 @@ class Fragment13Test {
         FactoryGoal factory = new FactoryGoal(PARAMS);
         RocketGoal rocket = new RocketGoal(PARAMS);
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
+        Goals.registerLeaves(planner, PARAMS);
         planner.begin(List.of(new HomeBernalGoal(PARAMS), rocket, factory));
         GameState g = HomeBernalGoalTest.game();
         int me = g.current;

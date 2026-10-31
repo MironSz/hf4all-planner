@@ -8,6 +8,7 @@ import com.hf4all.game.bot.InProcessRoutePlanner;
 import com.hf4all.game.bot.RoutePlan;
 import com.hf4all.game.bot.Routes;
 import com.hf4all.game.bot.Simulator;
+import com.hf4all.game.bot.goals.leaf.FlightLeaf;
 import com.hf4all.game.engine.FuelTrack;
 import com.hf4all.game.engine.StateOps;
 import com.hf4all.game.model.CardInst;
@@ -17,13 +18,12 @@ import com.hf4all.game.model.Site;
 import com.hf4all.game.model.Stack;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
 
 /** Fragment 13, part 1: a flight continues on the route it was chosen on; a refuel is worth the fuel's difference. */
 class RouteMemoryTest {
@@ -49,6 +49,7 @@ class RouteMemoryTest {
     @Test
     void aTwoLegFlightHomeContinuesOnItsStoredRoute() {
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
+        Goals.registerLeaves(planner, PARAMS);
         CrewHomeGoal goal = new CrewHomeGoal(PARAMS);
         planner.begin(List.of(goal));
         // A Space whose way home takes two Turns of flight.
@@ -69,8 +70,7 @@ class RouteMemoryTest {
         }
         assertNotNull(two, "a two-leg way home");
         Simulator sim = new Simulator(g, me, PARAMS);
-        RocketKit.Ship ship = RocketKit.shipOf(sim.state(), me, "rocket", planner.context());
-        Flight.Outcome o = RocketKit.flyTo(sim, planner.context(), "rocket", two, ship.engine());
+        Flight.Outcome o = FlightLeaf.leg(sim, planner.context(), "rocket", FlightLeaf.Plan.of(two));
         assertEquals(Flight.Outcome.FLOWN, o, sim.lastRefusal());
         Stack r = sim.state().players.get(me).stacks.rocket;
         assertEquals(two.movingLegs().get(0).to(), r.node, "the first leg ends where the stored route continues");
@@ -81,7 +81,7 @@ class RouteMemoryTest {
         assertNotNull(stored, "remembered");
         assertSame(stored, RocketKit.returnHome(sim.state(), me, planner.context(), at), "returnHome continues on the stored route");
         assertEquals(two.end, stored.end);
-        o = RocketKit.flyTo(sim, planner.context(), "rocket", stored, at.engine());
+        o = FlightLeaf.leg(sim, planner.context(), "rocket", FlightLeaf.Plan.of(stored));
         assertEquals(Flight.Outcome.FLOWN, o, sim.lastRefusal());
     }
 
@@ -91,6 +91,7 @@ class RouteMemoryTest {
         StringBuilder seen = new StringBuilder();
         for (String site : List.of("115", "114", "261", "260", "13", "4", "241", "353", "342")) {
             GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
+            Goals.registerLeaves(planner, PARAMS);
             CrewHomeGoal goal = new CrewHomeGoal(PARAMS);
             planner.begin(List.of(goal));
             GameState g = HomeBernalGoalTest.game();

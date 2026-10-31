@@ -144,6 +144,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         this.invariants = new Invariants(params);
         this.outOfTurn = new OutOfTurn(params);
         this.planner = new GoalPlanner(params, routes, evaluator, log);
+        com.hf4all.game.bot.goals.Goals.registerLeaves(planner, params);
         planner.setDecider((g, pv) -> outOfTurn.decide(g, pi, pv, this, new ArrayList<>())); // our decisions in the simulation as in the game
         this.goals = List.copyOf(goals);
     }
@@ -291,8 +292,8 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         for (GoalPlanner.Scored s : tp.actions()) if (best == null || s.score() > best.score()) best = s;
         lastGoal = best == null ? null : best.action().source();
         List<MacroAction> out = tp.macroActions();
-        for (MacroAction a : out) if (a.source() != null) actedLastTurn.add(a.source().id());
-        if (!tp.decisions().isEmpty()) for (GoalPlanner.Scored s : tp.decisions().get(0).candidates()) if (s.action().source() != null) proposedLastTurn.add(s.action().source().id());
+        for (MacroAction a : out) actedLastTurn.addAll(a.servedIds());
+        if (!tp.decisions().isEmpty()) for (GoalPlanner.Scored s : tp.decisions().get(0).candidates()) proposedLastTurn.addAll(s.action().servedIds());
         if (!params.planner.planMemory || planTurn >= plan.turns().size()) plan = null;
         return out;
     }

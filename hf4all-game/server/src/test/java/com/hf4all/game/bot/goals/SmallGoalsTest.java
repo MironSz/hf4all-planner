@@ -18,12 +18,11 @@ import com.hf4all.game.model.Site;
 import com.hf4all.game.model.Stack;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
 
 /** The small goals of fragment 6: Glitch repair, the Solar Flare, the endgame. */
 class SmallGoalsTest {
@@ -35,6 +34,7 @@ class SmallGoalsTest {
 
     private static GoalPlanner planner(com.hf4all.game.bot.Goal... goals) {
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
+        Goals.registerLeaves(planner, PARAMS);
         planner.begin(List.of(goals));
         return planner;
     }
@@ -80,7 +80,7 @@ class SmallGoalsTest {
         p.stacks.out1 = out;
         double d = goal.distance(g, me);
         assertTrue(d > 0 && d < Currency.UNREACHABLE, "the Crew's flight is priced: " + d);
-        List<MacroAction> ps = goal.propose(g, me, planner.context());
+        List<MacroAction> ps = Proposals.of(goal, g, me, planner.context());
         assertTrue(ps.stream().anyMatch(a -> a.label().startsWith("fly the Crew to the glitched out1")), "proposals: " + ps);
     }
 
@@ -103,7 +103,7 @@ class SmallGoalsTest {
         crewRocketAt(g, me, "116");
         assertTrue(goal.active(g, me));
         assertTrue(goal.distance(g, me) > 0);
-        List<MacroAction> ps = goal.propose(g, me, planner.context());
+        List<MacroAction> ps = Proposals.of(goal, g, me, planner.context());
         assertTrue(ps.stream().anyMatch(a -> a.label().contains("into shelter")), "proposals: " + ps);
 
         GameState h = beforeRed();
@@ -125,11 +125,11 @@ class SmallGoalsTest {
         Stack r = crewRocketAt(g, me, site);
         assertTrue(goal.active(g, me));
         assertTrue(goal.distance(g, me) >= new Currency(PARAMS).vp(EndgameGoal.colonyVp(site)) - 1e-9);
-        List<MacroAction> ps = goal.propose(g, me, planner.context());
+        List<MacroAction> ps = Proposals.of(goal, g, me, planner.context());
         assertTrue(ps.stream().anyMatch(a -> a.label().startsWith("build a Colony")), "proposals: " + ps);
 
         r.cards.stream().filter(c -> c.crew != null).findFirst().orElseThrow().glory = "earth";
-        List<MacroAction> withChit = goal.propose(g, me, planner.context());
+        List<MacroAction> withChit = Proposals.of(goal, g, me, planner.context());
         assertTrue(withChit.stream().noneMatch(a -> a.label().startsWith("build a Colony")), "the parade first: " + withChit);
     }
 }

@@ -5,9 +5,9 @@ import com.hf4all.game.bot.Currency;
 import com.hf4all.game.bot.FreeActions;
 import com.hf4all.game.bot.Goal;
 import com.hf4all.game.bot.GoalContext;
-import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.bot.RoutePlan;
 import com.hf4all.game.bot.Routes;
+import com.hf4all.game.bot.goals.leaf.FlightLeaf;
 import com.hf4all.game.engine.StateOps;
 import com.hf4all.game.model.GameState;
 import com.hf4all.game.model.Player;
@@ -80,43 +80,25 @@ public final class GlitchRepairGoal implements Goal {
         return new Visit(key, node, plan, tanks, ship);
     }
 
-    /** The Crew's flight toward a glitched stack with no Human there, when the Crew is free (at the Bank). */
-    @Override public List<MacroAction> propose(GameState g, int me, GoalContext ctx) {
-        List<MacroAction> out = new ArrayList<>();
+    @Override public java.util.Set<String> boostsTo() { return java.util.Set.of(FlightLeaf.NAME); }
+
+    /**
+     * The Crew's flight toward each glitched stack with no Human there, when the Crew is free (at the Bank): it boards the Rocket
+     * and the tanks are loaded first; the repair on arrival is the free action.
+     */
+    @Override public List<com.hf4all.game.bot.Boost> boosts(GameState g, int me, GoalContext c) {
+        List<com.hf4all.game.bot.Boost> out = new ArrayList<>();
         if (g.current != me || g.move != null || g.pending != null) return out;
         StateOps.CrewLoc loc = RocketKit.crew(g, me);
         Player p = g.players.get(me);
-        if (loc == null || !StateOps.bankNode(p).equals(loc.node()) || (StateOps.hasMoved(g, "rocket"))) return out;
+        if (loc == null || !StateOps.bankNode(p).equals(loc.node()) || StateOps.hasMoved(g, "rocket")) return out;
+        java.util.function.Predicate<com.hf4all.game.model.CardInst> board = "rocket".equals(loc.key()) ? null : x -> false;
         for (String key : FreeActions.glitched(g, me)) {
             if (!FreeActions.needsVisit(g, me, key)) continue;
             Visit v = visit(g, me, key);
             if (v == null) continue;
-            String from = loc.node();
-            out.add(new MacroAction("fly the Crew to the glitched " + key + " at " + v.node(), this, ops -> {
-                boolean did = false;
-                StateOps.CrewLoc l = RocketKit.crew(ops.state(), me);
-                if (l == null) return false;
-                if (!"rocket".equals(l.key())) {
-                    if (!RocketKit.assemble(ops, c -> false)) return false;
-                    did = true;
-                }
-                Visit now = visit(ops.state(), me, key);
-                if (now == null) return did;
-                RocketKit.Ship ship = RocketKit.shipOf(ops.state(), me, "rocket", this.ctx);
-                if (ship == null) return did;
-                Player pp = ops.state().players.get(me);
-                if (now.tanks() > 0 && ship.atBank()) {
-                    if (pp.aquas - params.economy.reserveAquas < now.tanks() || !RocketKit.loadFuel(ops, "rocket", now.tanks())) return did;
-                    did = true;
-                }
-                if (RocketKit.flyTo(ops, this.ctx == null ? null : this.ctx.log(), "rocket", now.plan(), ship.engine()) != com.hf4all.game.bot.Flight.Outcome.NOT_STARTED) did = true;
-                FreeActions.glitchRepairs(ops);
-                return did;
-            }, (gg, pi) -> {
-                StateOps.CrewLoc l = RocketKit.crew(gg, pi);
-                return l == null || !l.node().equals(from) ? "the Crew is not at " + from : null;
-            }, null));
-            if (out.size() >= ctx.maxProposals()) break;
+            out.add(Asks.flight(this, params, "rocket", v.node(), null, FlightLeaf.Plan.of(v.plan(), v.tanks(), board), "fly the Crew to the glitched " + key + " at " + v.node()));
+            if (out.size() >= params.goals.maxProposals) break;
         }
         return out;
     }

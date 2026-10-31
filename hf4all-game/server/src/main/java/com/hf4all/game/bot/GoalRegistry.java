@@ -36,16 +36,24 @@ public final class GoalRegistry {
     /** Is there a factory for goal {@code name}? */
     public boolean knows(String name) { return factories.containsKey(name); }
 
+    /** The factory of goal {@code name}, or null. */
+    public GoalFactory factory(String name) { return factories.get(name); }
+
+    /** The id of the instance a boost of {@code name} with {@code params} goes to ({@link GoalFactory#identity}). */
+    public GoalId idOf(String name, Map<String, String> params) { return GoalId.of(name, factories.get(name).identity(params)); }
+
     /**
-     * The instance with this id: the live one, else a new one from the factory - not kept until {@link #boosted} (a boost the
-     * new instance already satisfies leaves nothing behind).
+     * The instance a boost of {@code name} with {@code params} goes to: the live one, else a new one from the factory - not kept
+     * until {@link #boosted} (a boost the new instance already satisfies leaves nothing behind).
      */
-    public Goal obtain(GoalId id, Map<String, String> params) {
+    public Goal obtain(String name, Map<String, String> params) {
+        GoalFactory f = factories.get(name);
+        if (f == null) throw new IllegalStateException("No goal factory for " + name);
+        Map<String, String> ident = f.identity(params);
+        GoalId id = GoalId.of(name, ident);
         Live e = instances.get(id);
         if (e != null) return e.goal();
-        GoalFactory f = factories.get(id.name());
-        if (f == null) throw new IllegalStateException("No goal factory for " + id);
-        Goal g = f.create(params);
+        Goal g = f.create(ident);
         if (!GoalId.of(g).equals(id) || !g.id().equals(id.toString()))
             throw new IllegalStateException("The factory of " + id.name() + " built " + g.id() + " for " + id);
         return g;

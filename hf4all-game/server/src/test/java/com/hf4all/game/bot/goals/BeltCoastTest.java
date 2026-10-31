@@ -22,13 +22,12 @@ import com.hf4all.game.model.Stack;
 import com.hf4all.game.model.Turn;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** A Bernal Stack with the Crew aboard coasts through the 93 belt on the Crew's triangle: no Belt Roll risk. */
 class BeltCoastTest {
@@ -59,6 +58,7 @@ class BeltCoastTest {
 
         HomeBernalGoal goal = new HomeBernalGoal(PARAMS);
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
+        Goals.registerLeaves(planner, PARAMS);
         planner.begin(List.of(goal));
         Engines.Handle bernal = goal.bestEngine(g, me, fig);
         Engines.Handle crew = goal.crewEngine(g, me, fig);

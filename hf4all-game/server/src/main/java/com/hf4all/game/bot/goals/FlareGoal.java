@@ -4,17 +4,16 @@ import com.hf4all.game.bot.Boost;
 import com.hf4all.game.bot.BotParams;
 import com.hf4all.game.bot.Currency;
 import com.hf4all.game.bot.Features;
-import com.hf4all.game.bot.Flight;
 import com.hf4all.game.bot.Goal;
 import com.hf4all.game.bot.GoalContext;
-import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.bot.RoutePlan;
 import com.hf4all.game.bot.Routes;
+import com.hf4all.game.bot.goals.leaf.FlightLeaf;
 import com.hf4all.game.data.GameData;
 import com.hf4all.game.data.GameMap;
 import com.hf4all.game.engine.BernalStack;
-import com.hf4all.game.engine.Cards;
 import com.hf4all.game.engine.CardStats;
+import com.hf4all.game.engine.Cards;
 import com.hf4all.game.engine.Futures;
 import com.hf4all.game.engine.StateOps;
 import com.hf4all.game.model.GameState;
@@ -81,8 +80,6 @@ public final class FlareGoal implements Goal {
 
     @Override public double distance(GameState g, int me) { return raw(g, me) + Glitches.penalty(g, me, cur, params, "rocket", BernalStack.KALPANA, BernalStack.STANFORD); }
 
-    /** The dependency on the Glitch repair for the stacks this goal relies on ({@link Glitches#boost}). */
-    @Override public List<Boost> boosts(GameState g, int me, GoalContext ctx) { return Glitches.boost(g, me, this, () -> importance(g, me), params, "rocket", BernalStack.KALPANA, BernalStack.STANFORD); }
 
     /** The distance without the Glitch penalty of the stacks the goal relies on ({@link Glitches}). */
     double raw(GameState g, int me) {
@@ -98,11 +95,17 @@ public final class FlareGoal implements Goal {
         return d > 0 ? String.format(java.util.Locale.ROOT, "a red Event Roll next year, cards in open space (distance %.2f)", d) : null;
     }
 
-    /** Fly each exposed stack that can move to the nearest shelter its fuel reaches (the fewest Turns). */
-    @Override public List<MacroAction> propose(GameState g, int me, GoalContext ctx) {
-        List<MacroAction> out = new ArrayList<>();
+    @Override public java.util.Set<String> boostsTo() { return java.util.Set.of(FlightLeaf.NAME); }
+
+    /**
+     * The dependency on the Glitch repair ({@link Glitches#boost}), and the flight of each exposed stack that can move to the
+     * nearest shelter its fuel reaches (the fewest Turns).
+     */
+    @Override public List<com.hf4all.game.bot.Boost> boosts(GameState g, int me, GoalContext c) {
+        List<com.hf4all.game.bot.Boost> out = new ArrayList<>(Glitches.boost(g, me, this, () -> importance(g, me), params, "rocket", BernalStack.KALPANA, BernalStack.STANFORD));
         if (g.current != me || g.move != null || g.pending != null) return out;
         Player p = g.players.get(me);
+        int n = 0;
         for (String key : List.of("rocket", BernalStack.KALPANA, BernalStack.STANFORD)) {
             if (exposed(g, p, key) == 0 || StateOps.hasMoved(g, key)) continue;
             RocketKit.Ship ship = RocketKit.shipOf(g, me, key, this.ctx);
@@ -116,11 +119,8 @@ public final class FlareGoal implements Goal {
                 if (r != null && (best == null || r.turns < best.turns || (r.turns == best.turns && r.hazards < best.hazards))) best = r;
             }
             if (best == null) continue;
-            RoutePlan plan = best;
-            out.add(new MacroAction("fly the " + key + " into shelter at " + GameData.get().map.name(plan.end), this,
-                    ops -> RocketKit.flyTo(ops, this.ctx == null ? null : this.ctx.log(), key, plan, ship.engine()) != Flight.Outcome.NOT_STARTED,
-                    RocketKit.legValidity(key, ship.node(), ship.engine().uid()), null));
-            if (out.size() >= ctx.maxProposals()) break;
+            out.add(Asks.flight(this, params, key, best.end, null, FlightLeaf.Plan.of(best), "fly the " + key + " into shelter at " + GameData.get().map.name(best.end)));
+            if (++n >= params.goals.maxProposals) break;
         }
         return out;
     }

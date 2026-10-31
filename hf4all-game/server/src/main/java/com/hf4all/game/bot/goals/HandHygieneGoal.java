@@ -1,11 +1,12 @@
 package com.hf4all.game.bot.goals;
 
 import com.hf4all.game.bot.BotParams;
-import com.hf4all.game.bot.Cmd;
 import com.hf4all.game.bot.Currency;
 import com.hf4all.game.bot.Goal;
 import com.hf4all.game.bot.GoalContext;
 import com.hf4all.game.bot.MacroAction;
+import com.hf4all.game.bot.goals.leaf.AquasLeaf;
+import com.hf4all.game.bot.goals.leaf.DiscardCardLeaf;
 import com.hf4all.game.data.GameData;
 import com.hf4all.game.engine.Contracts;
 import com.hf4all.game.engine.Operations;
@@ -45,19 +46,6 @@ public final class HandHygieneGoal implements Goal {
 
     @Override public double importance(GameState g, int me) { return params.hand.priority; }
 
-    /**
-     * Our Turns after this one before the next yellow-season Event Roll (Budget Cuts), one a year: 0 when next year's space
-     * has it, -1 when none comes within the cycle.
-     */
-    static int turnsBeforeBudgetCuts(GameState g) {
-        var rules = GameData.get().rules;
-        for (int d = 1; d <= 12; d++) {
-            int pos = (g.cyclePos + d) % 12;
-            if (rules.cycle.get(pos).event() && "yellow".equals(rules.seasonAt(pos))) return d - 1;
-        }
-        return -1;
-    }
-
     /** Next year's Sunspot space has an Event Roll in the yellow season: Budget Cuts are possible. */
     static boolean budgetCutsNextYear(GameState g) {
         var rules = GameData.get().rules;
@@ -84,29 +72,29 @@ public final class HandHygieneGoal implements Goal {
         return d > 0 ? Contracts.patentHand(g.players.get(me)) + " patents" + (budgetCutsNextYear(g) ? " before a yellow Event Roll" : "") + String.format(java.util.Locale.ROOT, " (distance %.2f)", d) : null;
     }
 
+    @Override public java.util.Set<String> boostsTo() { return java.util.Set.of(DiscardCardLeaf.NAME); }
+
     /**
-     * Sell the Hand card the goals value least (a spare one first); a valued card only when nothing else is left; never a Bernal
-     * card, never a discard for nothing (Budget Cuts take one card of our choice anyway: a discard only loses it earlier).
+     * The sale of the Hand card the goals value least (a spare one first); a valued card only when nothing else is left and the
+     * academia limit blocks research; never a Bernal card, never a discard for nothing (Budget Cuts take one card of our choice
+     * anyway: a discard only loses it earlier).
      */
-    @Override public List<MacroAction> propose(GameState g, int me, GoalContext ctx) {
-        List<MacroAction> out = new ArrayList<>();
+    @Override public List<com.hf4all.game.bot.Boost> boosts(GameState g, int me, GoalContext ctx) {
+        List<com.hf4all.game.bot.Boost> out = new ArrayList<>();
         if (g.current != me || g.move != null || g.pending != null || g.turn.op != null || distance(g, me) <= 0) return out;
         Player p = g.players.get(me);
-        boolean opFree = g.turn.op == null;
         int best = -1;
         double bestValue = Double.MAX_VALUE;
         for (int i = 0; i < p.hand.size(); i++) {
             String id = p.hand.get(i);
-            if (AquasGoal.neverSpare(id) || Operations.freeMarketBlock(GameData.get().cards.def(id)) != null) continue;
+            if (AquasLeaf.neverSpare(id) || Operations.freeMarketBlock(GameData.get().cards.def(id)) != null) continue;
             double v = ctx == null ? 0 : ctx.cardValue(g, me, id);
             if (v < bestValue) { bestValue = v; best = i; }
         }
-        if (best < 0) return out;
-        // A card a goal needs goes only when nothing else is left and the academia limit blocks research (a Budget Cut takes one
-        // card of our choice, and the goal that needs the card would pay more to get it back than a sale brings).
-        if (bestValue > 0 && Contracts.patentHand(p) < 4) return out;
-        String name = GameData.get().cards.def(p.hand.get(best)).front().name;
-        if (opFree) out.add(MacroAction.of("sell " + name + " (hand hygiene)", this, Cmd.of("ops.sellHand", best)));
+        // A card a goal needs goes only when the academia limit blocks research (the goal that needs it would pay more to get it
+        // back than a sale brings).
+        if (best < 0 || (bestValue > 0 && Contracts.patentHand(p) < 4)) return out;
+        out.add(Asks.sale(this, params, p.hand.get(best), "hand hygiene"));
         return out;
     }
 }

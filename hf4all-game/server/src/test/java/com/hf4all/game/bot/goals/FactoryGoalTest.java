@@ -17,15 +17,14 @@ import com.hf4all.game.model.Site;
 import com.hf4all.game.model.Stack;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 
 /** The first factory: the distance falls stage by stage, the kit research comes first, the wanted type beats another at the same price. */
 class FactoryGoalTest {
@@ -38,6 +37,7 @@ class FactoryGoalTest {
     private static FactoryGoal goal() {
         FactoryGoal goal = new FactoryGoal(PARAMS);
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
+        Goals.registerLeaves(planner, PARAMS);
         planner.begin(List.of(new HomeBernalGoal(PARAMS), goal));
         return goal;
     }
@@ -121,8 +121,9 @@ class FactoryGoalTest {
         GameState g = home();
         int me = g.current;
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
+        Goals.registerLeaves(planner, PARAMS);
         planner.begin(List.of(new HomeBernalGoal(PARAMS), goal));
-        List<MacroAction> ps = goal.propose(g, me, planner.context());
+        List<MacroAction> ps = Proposals.of(goal, g, me, planner.context());
         assertFalse(ps.isEmpty());
         assertTrue(ps.get(0).label().startsWith("research ") || ps.get(0).label().startsWith("cycle "), "proposals: " + ps);
     }

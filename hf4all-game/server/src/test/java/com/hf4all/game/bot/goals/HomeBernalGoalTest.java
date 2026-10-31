@@ -16,14 +16,13 @@ import com.hf4all.game.model.Stack;
 import com.hf4all.game.model.Turn;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The Home Bernal goal: a distance that falls stage by stage, the research first, the repair of a stack that lost its generator. */
 class HomeBernalGoalTest {
@@ -41,6 +40,7 @@ class HomeBernalGoalTest {
     private static HomeBernalGoal goal() {
         HomeBernalGoal goal = new HomeBernalGoal(PARAMS);
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
+        Goals.registerLeaves(planner, PARAMS);
         planner.begin(List.of(goal, new HandHygieneGoal(PARAMS)));
         return goal;
     }
@@ -115,6 +115,7 @@ class HomeBernalGoalTest {
 
     private static com.hf4all.game.bot.GoalContext goalContextOf(HomeBernalGoal goal) {
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
+        Goals.registerLeaves(planner, PARAMS);
         planner.begin(List.of(goal, new HandHygieneGoal(PARAMS)));
         return planner.context();
     }
@@ -124,7 +125,7 @@ class HomeBernalGoalTest {
         HomeBernalGoal goal = goal();
         GameState g = game();
         int me = g.current;
-        List<MacroAction> ps = goal.propose(g, me, goalContextOf(goal));
+        List<MacroAction> ps = Proposals.of(goal, g, me, goalContextOf(goal));
         assertTrue(ps.stream().anyMatch(a -> a.label().equals("research a Bernal")), "proposals: " + ps);
     }
 
@@ -159,7 +160,7 @@ class HomeBernalGoalTest {
         p.hand.add(used);
         g.turn = Turn.fresh();
         assertEquals(-1, goal.assess(g, me).stage(), goal.assess(g, me).detail());
-        List<MacroAction> ps = goal.propose(g, me, ctx);
+        List<MacroAction> ps = Proposals.of(goal, g, me, ctx);
         assertTrue(ps.stream().anyMatch(a -> a.label().equals("boost a generator and transfer it into the Bernal")), "proposals: " + ps);
     }
 
@@ -185,7 +186,7 @@ class HomeBernalGoalTest {
         assertEquals(4, a.stage(), a.detail());
         assertEquals(HomeBernalGoal.FUEL, a.missingDeck(), a.detail());
         assertTrue(a.distance() < com.hf4all.game.bot.Currency.UNREACHABLE, a.detail());
-        List<MacroAction> ps = goal.propose(g, me, ctx);
+        List<MacroAction> ps = Proposals.of(goal, g, me, ctx);
         assertTrue(ps.stream().anyMatch(x -> x.label().equals("ferry fuel to the Bernal")), "proposals: " + ps);
     }
 }

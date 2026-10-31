@@ -5,12 +5,14 @@ import com.hf4all.game.bot.BotParams;
 import com.hf4all.game.bot.Cmd;
 import com.hf4all.game.bot.Currency;
 import com.hf4all.game.bot.Engines;
-import com.hf4all.game.bot.Flight;
 import com.hf4all.game.bot.Goal;
 import com.hf4all.game.bot.GoalContext;
 import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.bot.RoutePlan;
 import com.hf4all.game.bot.Routes;
+import com.hf4all.game.bot.goals.leaf.AcquireCardLeaf;
+import com.hf4all.game.bot.goals.leaf.BoostLeaf;
+import com.hf4all.game.bot.goals.leaf.FlightLeaf;
 import com.hf4all.game.data.CardDb;
 import com.hf4all.game.data.GameData;
 import com.hf4all.game.data.GameMap;
@@ -206,8 +208,51 @@ public final class DirtsideBernalGoal implements Goal {
         return null;
     }
 
-    /* ---------------------------------------------------------------- proposals */
+    /* ---------------------------------------------------------------- the asks to the leaves and the proposals */
 
+    @Override public java.util.Set<String> boostsTo() { return java.util.Set.of(BoostLeaf.NAME, FlightLeaf.NAME, AcquireCardLeaf.NAME); }
+
+    /**
+     * The asks (each a v2 proposal): for the second Bernal's stack without a usable engine a support boosted to the Home Bernal
+     * and moved into it in the same macro-action (the boost alone moves no distance: it scored nothing, 7 P2 Y50-Y84); for a
+     * stack that flies the flight toward the richest anchorage it reaches (the tanks loaded at the Bank first); without a Bernal
+     * card the research of one.
+     */
+    private List<Boost> asks(GameState g, int me) {
+        List<Boost> out = new ArrayList<>();
+        if (g.current != me || g.move != null || g.pending != null) return out;
+        Player p = g.players.get(me);
+        Stack s = BernalKit.bernalStack(p);
+        String home = BernalStack.homeKey(p);
+        CardDb db = GameData.get().cards;
+        if (s != null) {
+            String key = BernalKit.keyOf(p, s);
+            Engines.Handle e = RocketKit.bestEngine(g, me, key, ctx);
+            Stack hs = home == null ? null : p.stacks.get(home);
+            if (e == null || e.net() < params.bernal.minNetThrust) {
+                if (hs != null && hs.node.equals(s.node)) for (String id : p.hand) {
+                    if (Contracts.isContract(id)) continue;
+                    String d = db.deckOf(id);
+                    if (("generator".equals(d) && BernalKit.goodGenerator(g, p, id)) || "reactor".equals(d) || "radiator".equals(d)) {
+                        out.add(Asks.boost(this, params, List.of(id), "home", key, 0, "boost a " + d + " into the second Bernal"));
+                        break;
+                    }
+                }
+            } else if (!StateOps.hasMoved(g, key)) {
+                RoutePlan r = route(g, me, key);
+                RocketKit.Ship ship = RocketKit.shipOf(g, me, key, ctx);
+                if (r != null && ship != null) {
+                    int tanks = ship.atBank() && r.fuelSpent > ship.fuelSteps() ? RocketKit.tanksFor(ship.dry(), ship.wetMass(), r.fuelSpent) : 0;
+                    out.add(Asks.flight(this, params, key, r.end, null, FlightLeaf.Plan.of(r, tanks, null), "fly the second Bernal toward " + GameData.get().map.name(r.end)));
+                }
+            }
+            return out;
+        }
+        if (BernalKit.handIndex(p, "bernal") < 0 && AcquireCardLeaf.researchable(g, me, "bernal")) out.add(Asks.research(this, params, "bernal", false, "research a second Bernal"));
+        return out;
+    }
+
+    /** What stays a proposal of this goal: the anchoring, the supports from the Home Bernal into the stack, the construction. */
     @Override public List<MacroAction> propose(GameState g, int me, GoalContext ctx) {
         List<MacroAction> out = new ArrayList<>();
         if (g.current != me || g.move != null || g.pending != null) return out;
@@ -221,65 +266,25 @@ public final class DirtsideBernalGoal implements Goal {
             for (Anchorage a : anchorages(g, me)) if (a.node().equals(s.node) && opFree && BernalStack.anchorOpt(g, p, key, false).ok)
                 out.add(MacroAction.of("anchor the second Bernal at " + GameData.get().map.name(s.node), this, Cmd.of("ops.anchor", key, Map.of(), false, false)));
             Engines.Handle e = RocketKit.bestEngine(g, me, key, ctx);
-            if (e == null || e.net() < params.bernal.minNetThrust) {
-                // Supports at the Home Bernal into the new stack (never the Rocket kit's generator), else boost one there.
-                Stack hs = home == null ? null : p.stacks.get(home);
+            Stack hs = home == null ? null : p.stacks.get(home);
+            if ((e == null || e.net() < params.bernal.minNetThrust) && hs != null && hs.node.equals(s.node)) {
+                // Supports at the Home Bernal into the new stack (never the Rocket kit's generator).
                 java.util.Set<String> kit = new java.util.HashSet<>();
                 if (this.ctx != null) for (Goal goal : this.ctx.goals()) if (goal instanceof RocketGoal rg) kit.addAll(rg.kitIds(g, me));
-                if (hs != null && hs.node.equals(s.node)) {
-                    List<Integer> idxs = new ArrayList<>();
-                    for (int i = 0; i < hs.cards.size(); i++) {
-                        CardInst c = hs.cards.get(i);
-                        if (c.crew != null || BernalStack.isBernalCard(c) || kit.contains(c.id)) continue;
-                        String d = db.deckOf(c.id);
-                        if ("generator".equals(d) || "reactor".equals(d) || "radiator".equals(d)) idxs.add(i);
-                    }
-                    if (!idxs.isEmpty()) out.add(MacroAction.of("supports from the Home Bernal into the second Bernal", this, Cmd.of("actions.transfer", home, key, idxs, 0, 0)));
+                List<Integer> idxs = new ArrayList<>();
+                for (int i = 0; i < hs.cards.size(); i++) {
+                    CardInst c = hs.cards.get(i);
+                    if (c.crew != null || BernalStack.isBernalCard(c) || kit.contains(c.id)) continue;
+                    String d = db.deckOf(c.id);
+                    if ("generator".equals(d) || "reactor".equals(d) || "radiator".equals(d)) idxs.add(i);
                 }
-                // A support boosted to the Home Bernal and moved into the second Bernal in the same macro-action (the boost alone moves
-                // no distance: it scored nothing, 7 P2 Y50-Y84).
-                if (opFree && hs != null && hs.node.equals(s.node)) for (int i = 0; i < p.hand.size(); i++) {
-                    String id = p.hand.get(i);
-                    if (Contracts.isContract(id)) continue;
-                    String d = db.deckOf(id);
-                    if (("generator".equals(d) && BernalKit.goodGenerator(g, p, id)) || "reactor".equals(d) || "radiator".equals(d)) {
-                        int hi = i;
-                        out.add(new MacroAction("boost a " + d + " into the second Bernal", this, ops -> {
-                            if (!ops.exec(Cmd.of("ops.boost", List.of(Map.of("handIdx", hi)), null, true).labeled("boost a " + d + " to the Home Bernal for the second Bernal"))) return false;
-                            Stack h = ops.state().players.get(me).stacks.get(home);
-                            int at = -1;
-                            if (h != null) for (int k = h.cards.size() - 1; k >= 0; k--) if (id.equals(h.cards.get(k).id)) { at = k; break; }
-                            if (at >= 0) ops.exec(Cmd.of("actions.transfer", home, key, List.of(at), 0, 0).labeled("the " + d + " into the second Bernal"));
-                            return true;
-                        }, null, null));
-                        break;
-                    }
-                }
-            } else if (!StateOps.hasMoved(g, key)) {
-                RoutePlan r = route(g, me, key);
-                if (r != null) out.add(new MacroAction("fly the second Bernal toward " + GameData.get().map.name(r.end), this, ops -> {
-                    RocketKit.Ship ship = RocketKit.shipOf(ops.state(), me, key, this.ctx);
-                    RoutePlan plan = route(ops.state(), me, key);
-                    if (ship == null || plan == null || plan.movingLegs().isEmpty()) return false;
-                    boolean did = false;
-                    if (ship.atBank()) {
-                        int need = plan.fuelSpent > ship.fuelSteps() ? RocketKit.tanksFor(ship.dry(), ship.wetMass(), plan.fuelSpent) : 0;
-                        if (need > 0) {
-                            if (ops.state().players.get(me).aquas - params.economy.reserveAquas < need || !RocketKit.loadFuel(ops, key, need)) return false;
-                            did = true;
-                        }
-                    }
-                    Flight.Outcome o = RocketKit.flyTo(ops, this.ctx, key, plan, ship.engine());
-                    return did || o != Flight.Outcome.NOT_STARTED;
-                }, RocketKit.legValidity(key, s.node, null), null));
+                if (!idxs.isEmpty()) out.add(MacroAction.of("supports from the Home Bernal into the second Bernal", this, Cmd.of("actions.transfer", home, key, idxs, 0, 0)));
             }
             return out;
         }
         int bi = BernalKit.handIndex(p, "bernal");
         if (bi >= 0 && p.aquas >= BernalStack.BUILD_COST && !BernalStack.freeFigures(p).isEmpty())
             out.add(MacroAction.of("construct the second Bernal at the Home Bernal", this, Cmd.of("actions.buildBernal", bi, BernalStack.freeFigures(p).get(0))));
-        if (bi < 0 && opFree && g.decks.get("bernal") != null && !g.decks.get("bernal").isEmpty() && Operations.bidBlock(g, me, "bernal") == null)
-            out.add(MacroAction.of("research a second Bernal", this, Cmd.of("ops.startAuction", "bernal").withEvidence(com.hf4all.game.bot.GoalPlanner.EV_RESEARCH, true)));
         return out;
     }
 
@@ -289,10 +294,12 @@ public final class DirtsideBernalGoal implements Goal {
         return "bernal".equals(GameData.get().cards.deckOf(cardId)) ? 50 : 0;
     }
 
-    /** Glitch dependency of the second Bernal's stack ({@link Glitches#boost}). */
+    /** Glitch dependency of the second Bernal's stack ({@link Glitches#boost}) and the asks ({@link #asks}). */
     @Override public List<Boost> boosts(GameState g, int me, GoalContext ctx) {
         Player p = g.players.get(me);
         Stack s = BernalKit.bernalStack(p);
-        return s == null ? List.of() : Glitches.boost(g, me, this, () -> importance(g, me), params, BernalKit.keyOf(p, s));
+        List<Boost> out = new ArrayList<>(s == null ? List.of() : Glitches.boost(g, me, this, () -> importance(g, me), params, BernalKit.keyOf(p, s)));
+        out.addAll(asks(g, me));
+        return out;
     }
 }

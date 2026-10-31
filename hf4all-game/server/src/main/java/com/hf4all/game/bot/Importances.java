@@ -24,8 +24,9 @@ import java.util.PriorityQueue;
  * before its boosts are read. Boosts to the same receiver are merged per source goal name by {@code max} (two instances
  * of one goal, or two boosts of one goal, count once) and summed over the different source names, then capped. A receiver
  * that {@linkplain Goal#satisfies satisfies} the parameters drops the boost; a boost to an inactive or unknown goal is dropped.
- * A boost of a parameterized goal creates (or keeps alive) its instance in the {@link GoalRegistry}; only the instances
- * boosted in this position take part. The planner's continuation bonus is added last and does not propagate.
+ * A boost of a parameterized goal creates (or keeps alive) its instance in the {@link GoalRegistry} (named by the factory's
+ * {@link GoalFactory#identity}); only the instances boosted in this position take part. Before its importance is read,
+ * every goal taking part gets its accepted boosts ({@link Goal#receive}). The planner's continuation bonus is added last and does not propagate.
  */
 public final class Importances {
 
@@ -77,6 +78,8 @@ public final class Importances {
     private static final class Incoming {
         final Map<String, Double> fixed = new LinkedHashMap<>();
         final Map<String, Double> weighted = new LinkedHashMap<>();
+        /** Every accepted boost in the order of arrival, for {@link Goal#receive}. */
+        final List<Boost> accepted = new ArrayList<>();
     }
 
     /**
@@ -98,7 +101,9 @@ public final class Importances {
                 if (!b.fixed()) continue;
                 Goal to = byName.get(b.to());
                 if (to == null || to == goal || to.satisfies(g, me, b.params())) continue;
-                incoming.computeIfAbsent(to.id(), k -> new Incoming()).fixed.merge(goal.name(), b.amount(), Math::max);
+                Incoming in = incoming.computeIfAbsent(to.id(), k -> new Incoming());
+                in.fixed.merge(goal.name(), b.amount(), Math::max);
+                in.accepted.add(b);
             }
         }
         Map<Goal, Integer> seq = new HashMap<>();
@@ -111,6 +116,8 @@ public final class Importances {
         List<Goal> boostedInstances = new ArrayList<>();
         while (!queue.isEmpty()) {
             Goal goal = queue.poll();
+            Incoming arrived = incoming.get(goal.id());
+            goal.receive(g, me, arrived == null ? List.of() : arrived.accepted);
             Entry e = entry(g, me, goal, incoming.get(goal.id()), dag.boostCap);
             out.entries.put(goal.id(), e);
             List<Boost> bs = outgoing.containsKey(goal.id()) ? outgoing.get(goal.id()) : goal.boosts(g, me, ctx);
@@ -122,10 +129,11 @@ public final class Importances {
                 if (!graph.declared(goal.name(), b.to())) throw new IllegalStateException("Undeclared boost " + goal.id() + " -> " + b.to() + " (Goal.boostsTo)");
                 Goal to = byName.get(b.to());
                 if (to == null && registry.knows(b.to())) {
-                    GoalId id = b.target();
+                    GoalId id = registry.idOf(b.to(), b.params());
                     to = instances.get(id.toString());
                     if (to == null) {
-                        Goal inst = registry.obtain(id, b.params());
+                        Goal inst = registry.obtain(b.to(), b.params());
+                        inst.begin(ctx);
                         if (!inst.active(g, me) || inst.satisfies(g, me, b.params())) continue;
                         to = inst;
                         instances.put(id.toString(), inst);
@@ -138,7 +146,9 @@ public final class Importances {
                 if (to == null) continue; // a goal this bot does not have, or an inactive one
                 if (to.satisfies(g, me, b.params())) continue;
                 if (out.entries.containsKey(to.id())) throw new IllegalStateException("Boost " + goal.id() + " -> " + to.id() + " against the propagation order");
-                incoming.computeIfAbsent(to.id(), k -> new Incoming()).weighted.merge(goal.name(), b.strength().weight(dag) * e.total(), Math::max);
+                Incoming in = incoming.computeIfAbsent(to.id(), k -> new Incoming());
+                in.weighted.merge(goal.name(), b.strength().weight(dag) * e.total(), Math::max);
+                in.accepted.add(b);
             }
         }
         out.goals.addAll(active);

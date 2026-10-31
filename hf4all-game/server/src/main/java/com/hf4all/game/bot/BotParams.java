@@ -303,6 +303,16 @@ public final class BotParams {
         public Strength strength = new Strength();
         /** Real Turns a parameterized goal instance survives without a boost. */
         public int instanceTtlTurns = 3;
+        /** The strength of an edge by {@code "from->to"} (goal names), e.g. {@code "home-bernal->flight": "high"}. */
+        public java.util.Map<String, String> edges = java.util.Map.of();
+        /** The strength of an edge {@link #edges} does not name ("low", "mid" or "high"). */
+        public String defaultStrength = "low";
+
+        /** The strength of the edge {@code from -> to}. */
+        public Boost.Strength strength(String from, String to) {
+            String s = edges == null ? null : edges.get(from + "->" + to);
+            return Boost.Strength.of(s != null ? s : defaultStrength);
+        }
     }
 
     /** The weights of the boost strengths LOW, MID and HIGH. */

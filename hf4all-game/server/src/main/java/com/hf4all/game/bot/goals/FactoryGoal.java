@@ -4,16 +4,19 @@ import com.hf4all.game.bot.Boost;
 import com.hf4all.game.bot.BotParams;
 import com.hf4all.game.bot.Cmd;
 import com.hf4all.game.bot.Currency;
-import com.hf4all.game.bot.DecisionLog;
 import com.hf4all.game.bot.Engines;
-import com.hf4all.game.bot.Flight;
-import com.hf4all.game.bot.GameOps;
 import com.hf4all.game.bot.Goal;
 import com.hf4all.game.bot.GoalContext;
 import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.bot.RoutePlan;
 import com.hf4all.game.bot.Routes;
 import com.hf4all.game.bot.Sim;
+import com.hf4all.game.bot.goals.leaf.AcquireCardLeaf;
+import com.hf4all.game.bot.goals.leaf.BoostLeaf;
+import com.hf4all.game.bot.goals.leaf.DiscardCardLeaf;
+import com.hf4all.game.bot.goals.leaf.FlightLeaf;
+import com.hf4all.game.bot.goals.leaf.RefuelLeaf;
+import com.hf4all.game.bot.goals.leaf.WriteOffLeaf;
 import com.hf4all.game.data.CardDb;
 import com.hf4all.game.data.GameData;
 import com.hf4all.game.data.GameMap;
@@ -175,14 +178,6 @@ public final class FactoryGoal implements Goal {
         return need;
     }
 
-    /** The Aquas the kit's boost waits for (stage 2), 0 otherwise. */
-    @Override public int aquasShort(GameState g, int me) {
-        if (!active(g, me)) return 0;
-        Assessment a = assess(g, me);
-        if (a.stage() != 2 || a.kit() == null) return 0;
-        return Math.max(0, quote(g, me, a.kit(), 0) - g.players.get(me).aquas);
-    }
-
     /** The cubes this goal still plans to place: 1 while a Factory is pursued and not built, else 0. */
     public int plannedCubes(GameState g, int me) {
         if (!active(g, me)) return 0;
@@ -191,8 +186,6 @@ public final class FactoryGoal implements Goal {
 
     @Override public double distance(GameState g, int me) { return raw(g, me) + Glitches.penalty(g, me, cur, params, "rocket"); }
 
-    /** The dependency on the Glitch repair for the stacks this goal relies on ({@link Glitches#boost}). */
-    @Override public List<Boost> boosts(GameState g, int me, GoalContext ctx) { return Glitches.boost(g, me, this, () -> importance(g, me), params, "rocket"); }
 
     /** The distance without the Glitch penalty of the stacks the goal relies on ({@link Glitches}). */
     double raw(GameState g, int me) { return assess(g, me).distance(); }
@@ -726,114 +719,83 @@ public final class FactoryGoal implements Goal {
         return new RocketKit.Ship(null, loc.node(), e.engine(), e.dry(), 0, com.hf4all.game.engine.FuelTrack.massToStep(e.dry()), true);
     }
 
-    /* ---------------------------------------------------------------- proposals */
+    /* ---------------------------------------------------------------- the asks to the leaves and the proposals */
 
-    @Override public List<MacroAction> propose(GameState g, int me, GoalContext ctx) {
-        List<MacroAction> out = new ArrayList<>();
+    @Override public Set<String> boostsTo() {
+        return Set.of(RefuelLeaf.NAME, AcquireCardLeaf.NAME, BoostLeaf.NAME, DiscardCardLeaf.NAME, WriteOffLeaf.NAME, FlightLeaf.NAME);
+    }
+
+    /**
+     * The dependency on the Glitch repair ({@link Glitches#boost}) and the asks of the stage (each the v2 proposal it replaces):
+     * a refuel where the Crew's Rocket stands away from the Bank (a Site's fuel for the kit's flight); (1) the research of the
+     * kit's missing deck (a cycle of a useless top with fewer than 3 patents); (2) the kit's money ({@code aquas[amount]}) and
+     * its boost to the Home Bernal or LEO - only with the Crew able to collect it and a dry-run industrialization that works -
+     * or a sale for the money; (3) the write-off of the kit's cards with no Site for it, the flight to the Site (the kit
+     * assembled into the Crew's Rocket and the tanks loaded at the Bank first).
+     */
+    @Override public List<Boost> boosts(GameState g, int me, GoalContext c) {
+        List<Boost> out = new ArrayList<>(Glitches.boost(g, me, this, () -> importance(g, me), params, "rocket"));
         if (g.current != me || g.move != null || g.pending != null) return out;
         Player p = g.players.get(me);
-        boolean opFree = g.turn.op == null;
         Assessment a = assess(g, me);
-        GameMap map = GameData.get().map;
         StateOps.CrewLoc cl = RocketKit.crew(g, me);
-        if (cl != null && "rocket".equals(cl.key()) && !StateOps.atBank(p, cl.node())) out.addAll(RocketKit.refuels(this, g, me)); // a Site's fuel for the kit's flight
+        if (cl != null && "rocket".equals(cl.key()) && !StateOps.atBank(p, cl.node())) out.add(Asks.refuel(this, params, "rocket", Map.of(), "a Site's fuel for the kit's flight"));
         switch (a.stage()) {
             case 1 -> {
                 String d = a.kit().missing().isEmpty() ? null : a.kit().missing().get(0);
-                if (opFree && d != null && g.decks.get(d) != null && !g.decks.get(d).isEmpty() && Operations.bidBlock(g, me, d) == null
-                        && (!a.kit().cycle() || Contracts.patentHand(p) < 3)) {
+                if (d != null && AcquireCardLeaf.researchable(g, me, d) && (!a.kit().cycle() || Contracts.patentHand(p) < 3)) {
                     String top = BernalKit.topName(g, d);
-                    out.add(MacroAction.of((a.kit().cycle() ? "cycle the " + d + " deck (research " : "research ") + top + (a.kit().cycle() ? " to sell)" : " for the factory kit"), this, Cmd.of("ops.startAuction", d).withEvidence(com.hf4all.game.bot.GoalPlanner.EV_RESEARCH, true)));
+                    out.add(Asks.research(this, params, d, a.kit().cycle(), (a.kit().cycle() ? "cycle the " + d + " deck (research " : "research ") + top + (a.kit().cycle() ? " to sell)" : " for the factory kit")));
                 }
             }
             case 2 -> {
-                List<Integer> idxs = new ArrayList<>();
-                for (RocketGoal.Owned o : a.kit().cards()) if (o.handIdx() >= 0) idxs.add(o.handIdx());
+                List<String> ids = new ArrayList<>();
+                boolean inHandNow = true; // the flying Bernal's supports reach the Hand at its anchoring
+                for (RocketGoal.Owned o : a.kit().cards()) if (o.handIdx() >= 0) {
+                    if (o.handIdx() >= p.hand.size()) inHandNow = false;
+                    else ids.add(p.hand.get(o.handIdx()));
+                }
                 int quote = quote(g, me, a.kit(), 0);
                 boolean toHome = BernalStack.hasHome(p);
-                boolean inHandNow = idxs.stream().allMatch(i -> i < p.hand.size()); // the flying Bernal's supports reach the Hand at its anchoring
-                if (!inHandNow) {
-                    // wait for the Bernal's anchoring
-                } else if (!RocketKit.crewCanCollect(g, me, ctx) || (!toHome && !RocketGoal.crewAtBank(g, me))) { // nothing waits in LEO for a Pad Explosion
-                    if (ctx.log() != null && g.sim == null) ctx.log().note(g, me, ID + ": the Crew cannot reach a Bank: the kit is not boosted");
+                if (!inHandNow) break; // wait for the Bernal's anchoring
+                out.add(Asks.aquas(this, quote, "the factory kit's boost"));
+                if (!RocketKit.crewCanCollect(g, me, ctx) || (!toHome && !RocketGoal.crewAtBank(g, me))) { // nothing waits in LEO for a Pad Explosion
+                    if (ctx != null && ctx.log() != null && g.sim == null) ctx.log().note(g, me, ID + ": the Crew cannot reach a Bank: the kit is not boosted");
                 } else if (!industrializes(g, me, a.kit())) {
-                    if (ctx.log() != null && g.sim == null) ctx.log().note(g, me, ID + ": the kit " + names(a.kit()) + " would not industrialize (dry run): not boosted");
-                } else if (opFree && p.aquas >= quote) {
-                    List<Map<String, Integer>> items = new ArrayList<>();
-                    for (int i : idxs) items.add(Map.of("handIdx", i));
-                    out.add(MacroAction.of("boost the factory kit " + names(a.kit()) + (toHome ? " to the Home Bernal" : " to LEO") + " for " + quote, this,
-                            toHome ? Cmd.of("ops.boost", items, null, true) : Cmd.of("ops.boost", items)));
-                } else if (opFree) {
-                    int idx = HomeBernalGoal.spareCard(g, me, ctx);
-                    if (idx >= 0) out.add(MacroAction.of("sell " + GameData.get().cards.def(p.hand.get(idx)).front().name + " (money for the factory kit)", this, Cmd.of("ops.sellHand", idx)));
+                    if (ctx != null && ctx.log() != null && g.sim == null) ctx.log().note(g, me, ID + ": the kit " + names(a.kit()) + " would not industrialize (dry run): not boosted");
+                } else if (p.aquas >= quote) {
+                    out.add(Asks.boost(this, params, ids, toHome ? "home" : "leo", null, 0, "boost the factory kit " + names(a.kit()) + (toHome ? " to the Home Bernal" : " to LEO") + " for " + quote));
+                } else {
+                    out.add(Asks.sale(this, params, "money for the factory kit"));
                 }
             }
             case 3 -> {
-                if (a.site() == null && kitIn(g, me, p.stacks.rocket, GameData.get().map.zoneOf(RocketKit.crew(g, me).node())) != null) {
-                    MacroAction w = WriteOff.action(g, me, "rocket", this, "no Site for the kit", false);
-                    if (w != null) out.add(w);
-                }
-                if (a.site() == null || (StateOps.hasMoved(g, "rocket"))) break;
-                String node = a.site().node();
-                String from = RocketKit.crew(g, me).node();
-                out.add(new MacroAction("fly the factory kit to " + map.name(node), this, ops -> go(ops, node), (gg, pi) -> {
-                    StateOps.CrewLoc l = RocketKit.crew(gg, pi);
-                    if (l == null || !l.node().equals(from)) return "the Crew is not at " + from;
-                    if (StateOps.hasMoved(gg, "rocket")) return "the Rocket moved this Turn";
-                    return null;
-                }, null));
-            }
-            case 4 -> {
-                Cmd c = prospectCmd(g, me);
-                if (c != null) out.add(MacroAction.of("prospect " + map.name(RocketKit.crew(g, me).node()) + " for the Factory", this, c));
-            }
-            case 5 -> {
-                Cmd c = industrializeCmd(g, me);
-                if (c != null) out.add(MacroAction.of("industrialize " + map.name(RocketKit.crew(g, me).node()), this, c));
+                if (a.site() == null && kitIn(g, me, p.stacks.rocket, GameData.get().map.zoneOf(cl.node())) != null) out.add(Asks.writeOff(this, params, "rocket", false, "no Site for the kit"));
+                if (a.site() == null || StateOps.hasMoved(g, "rocket") || a.site().out() == null) break;
+                Set<Integer> uids = new HashSet<>();
+                for (RocketGoal.Owned o : a.kit().cards()) if (o.card().uid != null) uids.add(o.card().uid);
+                FlightLeaf.Plan plan = FlightLeaf.Plan.of(a.site().out(), a.site().tanks(), x -> x.uid != null && uids.contains(x.uid));
+                out.add(Asks.flight(this, params, "rocket", a.site().node(), null, plan, "fly the factory kit to " + GameData.get().map.name(a.site().node())));
             }
             default -> { }
         }
         return out;
     }
 
-    /** Assemble the Crew and the kit into the Rocket, load the tanks, fly the next leg to the Site, prospect on arrival. */
-    boolean go(GameOps ops, String node) {
-        int me = ops.me();
-        DecisionLog log = ctx == null ? null : ctx.log();
-        boolean did = false;
-        GameState g = ops.state();
-        Kit kit = kit(g, me);
-        StateOps.CrewLoc loc = RocketKit.crew(g, me);
-        if (loc == null) return false;
-        if (!"rocket".equals(loc.key()) || kitIn(g, me, g.players.get(me).stacks.rocket, GameData.get().map.zoneOf(loc.node())) == null) {
-            Set<Integer> uids = new HashSet<>();
-            for (RocketGoal.Owned o : kit.cards()) if (o.card().uid != null) uids.add(o.card().uid);
-            if (!RocketKit.assemble(ops, c -> c.uid != null && uids.contains(c.uid))) return false;
-            did = true;
+    /** What stays a proposal of this goal: the prospect (4) and the industrialization (5) on the Site. */
+    @Override public List<MacroAction> propose(GameState g, int me, GoalContext ctx) {
+        List<MacroAction> out = new ArrayList<>();
+        if (g.current != me || g.move != null || g.pending != null) return out;
+        Assessment a = assess(g, me);
+        GameMap map = GameData.get().map;
+        if (a.stage() == 4) {
+            Cmd c = prospectCmd(g, me);
+            if (c != null) out.add(MacroAction.of("prospect " + map.name(RocketKit.crew(g, me).node()) + " for the Factory", this, c));
+        } else if (a.stage() == 5) {
+            Cmd c = industrializeCmd(g, me);
+            if (c != null) out.add(MacroAction.of("industrialize " + map.name(RocketKit.crew(g, me).node()), this, c));
         }
-        g = ops.state();
-        Kit aboard = kitIn(g, me, g.players.get(me).stacks.rocket, GameData.get().map.zoneOf(RocketKit.crew(g, me).node()));
-        if (aboard == null) return did;
-        SiteChoice s = null;
-        for (SiteChoice x : sites(g, me, aboard, wantedType(g, me))) if (x.node().equals(node)) { s = x; break; }
-        if (s == null) return did;
-        RocketKit.Ship ship = RocketKit.shipOf(g, me, "rocket", ctx);
-        if (ship == null) return did;
-        Player p = g.players.get(me);
-        if (s.tanks() > 0 && ship.atBank()) {
-            if (p.aquas - params.economy.reserveAquas < s.tanks()) {
-                if (log != null && g.sim == null) log.note(g, me, ID + ": the trip to " + GameData.get().map.name(node) + " needs " + s.tanks() + " tanks, the Bank pays for " + (p.aquas - params.economy.reserveAquas));
-                return did;
-            }
-            if (!RocketKit.loadFuel(ops, "rocket", s.tanks())) return did;
-            did = true;
-        }
-        Flight.Outcome res = RocketKit.flyTo(ops, ctx, "rocket", s.out(), ship.engine());
-        if (log != null && ops.state().sim == null) log.note(ops.state(), me, ID + ": flight " + res + " toward " + GameData.get().map.name(node));
-        if (res == Flight.Outcome.NOT_STARTED) return did;
-        Cmd prospect = prospectCmd(ops.state(), me);
-        if (prospect != null) ops.exec(prospect.labeled("prospect for the Factory"));
-        return true;
+        return out;
     }
 
     /** The prospect of the Site the Crew's Rocket stands on with the best ISRU of the stack, or null. */

@@ -213,6 +213,21 @@ public final class GoalPlanner {
         return new Decision(scored, best, imps);
     }
 
+    /**
+     * Every proposal in the position {@code g} (of the active goals of {@code goals} and the instances their boosts create), as
+     * {@link #decide} gathers them; for tests and the log.
+     */
+    public List<MacroAction> proposals(GameState g, int me, List<Goal> goals) {
+        List<Goal> listed = new ArrayList<>();
+        for (Goal goal : goals) if (goal.active(g, me)) listed.add(goal);
+        List<MacroAction> out = new ArrayList<>();
+        for (Goal goal : propagate(g, me, listed, null).goals()) {
+            List<MacroAction> mine = goal.propose(g, me, ctx);
+            for (int i = 0; i < mine.size() && i < params.goals.maxProposals; i++) out.add(mine.get(i));
+        }
+        return out;
+    }
+
     /** A research macro-action (marked with {@link #EV_RESEARCH}). */
     static boolean isResearch(MacroAction a) { return a.evidence() != null && Boolean.TRUE.equals(a.evidence().get(EV_RESEARCH)); }
 
@@ -246,7 +261,7 @@ public final class GoalPlanner {
         double risk = params.planner.riskWeight * Math.max(0, pBefore - pAfter) * stake;
         if (risk != 0) contrib.put("risk", -risk);
         // A stuck goal's write-off: the bonus that frees the asset instead of freezing it.
-        if (a.evidence() != null && a.evidence().containsKey(com.hf4all.game.bot.goals.WriteOff.EVIDENCE) && a.source() != null && stuck.contains(a.source().id())) {
+        if (a.evidence() != null && a.evidence().containsKey(com.hf4all.game.bot.goals.WriteOff.EVIDENCE) && a.servedIds().stream().anyMatch(stuck::contains)) {
             contrib.put("stuck", params.writeOff.stuckBonus);
             total += params.writeOff.stuckBonus;
         }

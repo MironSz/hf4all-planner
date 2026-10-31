@@ -30,13 +30,37 @@ public final class MacroAction {
     private final Executor run;
     private final Validity validity;
     private final Map<String, Object> evidence;
+    private final java.util.Set<String> serves;
 
     public MacroAction(String label, Goal source, Executor run, Validity validity, Map<String, Object> evidence) {
+        this(label, source, run, validity, evidence, java.util.Set.of());
+    }
+
+    private MacroAction(String label, Goal source, Executor run, Validity validity, Map<String, Object> evidence, java.util.Set<String> serves) {
         this.label = label;
         this.source = source;
         this.run = run;
         this.validity = validity;
         this.evidence = evidence;
+        this.serves = serves;
+    }
+
+    /**
+     * The same action proposed by a leaf on behalf of the goals that boosted it ({@code ids}): the bot's stuck detection, the
+     * continuation and the stuck write-off bonus count it for them too.
+     */
+    public MacroAction serving(java.util.Collection<String> ids) {
+        java.util.Set<String> s = new java.util.LinkedHashSet<>(serves);
+        s.addAll(ids);
+        return new MacroAction(label, source, run, validity, evidence, java.util.Collections.unmodifiableSet(s));
+    }
+
+    /** The ids of the goals the action works for: its source and the goals it serves ({@link #serving}). */
+    public java.util.Set<String> servedIds() {
+        java.util.Set<String> s = new java.util.LinkedHashSet<>();
+        if (source != null) s.add(source.id());
+        s.addAll(serves);
+        return s;
     }
 
     /**

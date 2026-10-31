@@ -10,12 +10,11 @@ import com.hf4all.game.model.GameState;
 import com.hf4all.game.model.Player;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
 
 /** Hand hygiene: Budget Cuts before a yellow Event Roll, the academia limit, Skunkworks ends the goal. */
 class HandHygieneGoalTest {
@@ -75,6 +74,7 @@ class HandHygieneGoalTest {
         HandHygieneGoal goal = new HandHygieneGoal(PARAMS);
         HomeBernalGoal bernal = new HomeBernalGoal(PARAMS);
         GoalPlanner planner = new GoalPlanner(PARAMS, null, null, null);
+        Goals.registerLeaves(planner, PARAMS);
         planner.begin(List.of(bernal, goal));
         GameState g = beforeYellow();
         int me = g.current;
@@ -82,7 +82,7 @@ class HandHygieneGoalTest {
         give(g, p, "bernal", 1);
         give(g, p, "thruster", 2);
         String bernalName = GameData.get().cards.def(p.hand.get(0)).front().name;
-        List<MacroAction> ps = goal.propose(g, me, planner.context());
+        List<MacroAction> ps = Proposals.of(goal, g, me, planner.context());
         assertEquals(1, ps.size(), "proposals: " + ps);
         assertTrue(ps.get(0).label().startsWith("sell "), ps.get(0).label());
         assertFalse(ps.get(0).label().contains(bernalName), "never the Bernal: " + ps.get(0).label());

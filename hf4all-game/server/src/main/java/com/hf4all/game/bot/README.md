@@ -85,7 +85,7 @@ each goal's status line, the plan (candidates with every goal's contribution), t
 | `EndgameGoal` | endgame | VP now in the last years | VP of open conversions: Colonies, delegates from free cubes, the Rocket figure | `endgame.priority` rising | claims-glory, glitch-repair |
 | `DirtsideBernalGoal` | dirtside-bernal | a second Bernal next to our Factories | research + build at the Home Bernal + flight + anchoring | `dirtside.priority` × hydration / 10 × fade | glitch-repair |
 | `FuturesGoal` | futures | Futures' printed VP | `turns(1)` while a Future is ready (FINAO attempt) | `futures.priority` × VP × rising factor | - |
-| `AquasGoal` | aquas | money in the Bank | `aquas(max(0, target − aquas − spareCardValue × spare cards))`; proposes the research to sell | `aquas.priority`, × `aboveFactor` above `comfort` | - |
+| `AquasLeaf` | aquas | money in the Bank | `aquas(max(0, target − aquas − spareCardValue × spare cards))`; proposes the research to sell | `aquas.priority`, × `aboveFactor` above `comfort` | - |
 
 Free actions taken at the start of every Turn (real and simulated, `FreeActions`): contract steps, Glitch repairs with a
 Human present. Every goal adds `Glitches.penalty` for a glitched stack it relies on and boosts `glitch-repair`.
@@ -118,11 +118,11 @@ are boosted into it in one macro-action, and `dirtside` runs into the last years
 Home Orbits (`bernal.remoteOrbits`, L3) are homes only when the Crew reaches a Site from there within `planner.maxTurns`.
 
 **Never wait while you can buy cards.** A spare Hand card (no goal values it, never a Bernal card) counts as
-`aquas.spareCardValue` Aquas, for at most `aquas.spareCardsValued` cards, in the Aquas goal and in the Home Bernal's boost money, so a research to sell (`AquasGoal.researchToSell`: the top card and its
+`aquas.spareCardValue` Aquas, for at most `aquas.spareCardsValued` cards, in the Aquas goal and in the Home Bernal's boost money, so a research to sell (`AcquireCardLeaf.researchToSell`: the top card and its
 bonus supports, sold on later Turns, a sale being an Operation too) beats a Fundraise. When "nothing" still wins with the
 Operation free and `aquas.reserveForResearch` Aquas, `GoalPlanner` takes the best research candidate scored above
 `planner.neverWaitFloor` (`planner.neverWait`; the plan line shows "no better move: research instead of waiting"). The
-research to sell is proposed only below `aquas.comfort` or while a goal waits for Aquas (`Goal.aquasShort`), and never when
+research to sell is proposed only below `aquas.comfort` or while a goal waits for Aquas (an `aquas[amount]` boost above the Aquas held), and never when
 its cards could not all be sold before a yellow Event Roll (Budget Cuts); the hand hygiene sells, it never discards.
 
 ### Parameters
@@ -169,6 +169,28 @@ smaller, parameterized goals, and only the leaves propose macro-actions. The cor
 - The twelve v2 goals are adapters: their layers are set, and their v2 boosts (the Glitch dependency, the rocket's pull of the
   first factory, the endgame's pull of claims and glory) are `Boost.fixed`: an absolute amount from the source's own importance,
   outside the cap and the order, exactly as v2 added them. They disappear with the v2 goals.
+
+The leaves (fragment 2, `goals/leaf`, each with a `GoalFactory` registered by `Goals.registerLeaves`; `Leaf` is their base:
+own importance 0, `receive` keeps the position's boosts - the note is the label of the action asked for, the payload the
+booster's plan - and every proposal carries the boosters' ids, `MacroAction.serving`, for the stuck detection, the continuation
+and the stuck write-off bonus):
+
+| Leaf | Instance | Distance | Proposals |
+|---|---|---|---|
+| `AcquireCardLeaf` | `acquire-card[deck, card \| not, cycle]` | `card(1, research.assumedCost)` until the card (or one more of the deck) is ours | the research of the deck; a cycle (research to sell) only when its cards can be sold before Budget Cuts |
+| `AquasLeaf` | `aquas` (standing in the goal list) | `aquas(max(target, Σ amount) − aquas − spare value)` | Fundraise, research to sell (below comfort or a booster waits), sale of a spare card |
+| `BoostLeaf` | `boost[cards, to, into]` (+ `reserve`) | `aquas(quote) + turns(1)` while the cards are in the Hand | the boost, then the transfer into `into` |
+| `FlightLeaf` | `flight[stack, to, back, route]` (+ `risk`) | `turns(route) + aquas(tanks + FINAO) + belt risk`; the write-off without a route | the next leg: the booster's `FlightLeaf.Plan` (route, engines, tanks, assembly, FTs, the Crew boarding), else the remembered route, else its own search |
+| `RefuelLeaf` | `refuel[stack, steps \| fts \| from]` | the tanks / FTs still missing; 0 for a refuel where the stack stands | tanks at the Bank, FTs as cargo, FTs handed over, the refuels on the spot |
+| `DiscardCardLeaf` | `discard[card, discard]` (+ `n`) | `turns(1) × min(n, cards of the kind in the Hand)` | the sale (two with the Free Trade Act), a discard only with `discard=yes` |
+| `CubesLeaf` | `cubes` (+ `n`) | `turns(1) × (n − delegates)` | a Fundraise that elects a delegate |
+| `WriteOffLeaf` | `write-off[stack \| crew, cards]` | 0 (the boosters score it) | the decommissions, the Crew's Suicide |
+
+The v2 goals ask the leaves (`goals.Asks`, edge strength `dag.edges` / `dag.defaultStrength`) for every research, auction,
+boost, flight, refuel, sale, delegate and write-off; they still propose the Operations on the spot (anchoring, prospecting,
+industrializing, a Colony, the Rocket figure, a Future) and the transfers (the supports into the second Bernal, a ferried
+support handed over). `Goal.aquasShort` is gone: the money a goal waits for is a FIXED boost of no importance
+`aquas[amount]`.
 
 ## Stage 2 and later
 

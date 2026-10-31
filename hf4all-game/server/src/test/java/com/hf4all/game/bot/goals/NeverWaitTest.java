@@ -7,18 +7,19 @@ import com.hf4all.game.bot.GoalPlanner;
 import com.hf4all.game.bot.InProcessRoutePlanner;
 import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.bot.Simulator;
+import com.hf4all.game.bot.goals.leaf.AcquireCardLeaf;
+import com.hf4all.game.bot.goals.leaf.AquasLeaf;
 import com.hf4all.game.model.GameState;
 import com.hf4all.game.model.Player;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
 
 /** Fragment 10: "a player never waits while they can buy cards", and the Bernal support set validated by its loaded flight. */
 class NeverWaitTest {
@@ -40,8 +41,9 @@ class NeverWaitTest {
     void withTwoAquasTheResearchToSellBeatsTheFundraise() {
         GameState g = twoAquas();
         int me = g.current;
-        AquasGoal goal = new AquasGoal(PARAMS);
+        AquasLeaf goal = new AquasLeaf(PARAMS);
         GoalPlanner planner = new GoalPlanner(PARAMS, null, null, null);
+        Goals.registerLeaves(planner, PARAMS);
         GoalPlanner.Plan plan = planner.plan(g, me, List.of(goal), null);
         List<MacroAction> first = plan.turns().get(0).macroActions();
         assertFalse(first.isEmpty(), "the first Turn is not \"nothing\"");
@@ -50,7 +52,7 @@ class NeverWaitTest {
         // The distance: a research (and the sale on the next Turn) against Fundraises.
         planner.begin(List.of(goal));
         Simulator research = new Simulator(g, me, PARAMS);
-        MacroAction r = AquasGoal.researchToSell(goal, g, me, planner.context(), PARAMS, 1).get(0);
+        MacroAction r = AcquireCardLeaf.researchToSell(goal, g, me, PARAMS, 1).get(0);
         assertTrue(r.run(research));
         research.resolvePending();
         Simulator fundraise = new Simulator(g, me, PARAMS);
@@ -72,8 +74,9 @@ class NeverWaitTest {
     void whenNothingWinsTheNeverWaitRuleTakesTheResearch() {
         GameState g = twoAquas();
         int me = g.current;
-        AquasGoal satisfied = new AquasGoal(0, PARAMS); // distance 0 whatever happens: every candidate scores 0
+        AquasLeaf satisfied = new AquasLeaf(0, PARAMS); // distance 0 whatever happens: every candidate scores 0
         GoalPlanner planner = new GoalPlanner(PARAMS, null, null, null);
+        Goals.registerLeaves(planner, PARAMS);
         GoalPlanner.Plan plan = planner.plan(g, me, List.of(satisfied), null);
         GoalPlanner.TurnPlan t = plan.turns().get(0);
         assertFalse(t.actions().isEmpty(), "not \"nothing\": " + plan.stopped() + " " + t.decisions().get(0).candidates());
@@ -82,7 +85,7 @@ class NeverWaitTest {
 
         BotParams off = BotParams.defaults();
         off.planner.neverWait = false;
-        GoalPlanner.Plan waits = new GoalPlanner(off, null, null, null).plan(g, me, List.of(new AquasGoal(0, off)), null);
+        GoalPlanner.Plan waits = new GoalPlanner(off, null, null, null).plan(g, me, List.of(new AquasLeaf(0, off)), null);
         assertTrue(waits.turns().get(0).actions().isEmpty(), "without the rule \"nothing\" wins");
     }
 
@@ -92,6 +95,7 @@ class NeverWaitTest {
     private static HomeBernalGoal bernal() {
         HomeBernalGoal goal = new HomeBernalGoal(PARAMS);
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
+        Goals.registerLeaves(planner, PARAMS);
         planner.begin(List.of(goal, new HandHygieneGoal(PARAMS)));
         return goal;
     }

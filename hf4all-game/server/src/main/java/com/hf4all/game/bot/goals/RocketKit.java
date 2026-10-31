@@ -1,18 +1,14 @@
 package com.hf4all.game.bot.goals;
 
 import com.hf4all.game.bot.Cmd;
-import com.hf4all.game.bot.DecisionLog;
 import com.hf4all.game.bot.Engines;
-import com.hf4all.game.bot.Flight;
 import com.hf4all.game.bot.GameOps;
 import com.hf4all.game.bot.GoalContext;
-import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.bot.RoutePlan;
 import com.hf4all.game.bot.RoutePlanner;
 import com.hf4all.game.bot.Routes;
 import com.hf4all.game.bot.Sim;
 import com.hf4all.game.data.GameData;
-import com.hf4all.game.engine.Actions;
 import com.hf4all.game.engine.BernalStack;
 import com.hf4all.game.engine.FuelTrack;
 import com.hf4all.game.engine.StateOps;
@@ -266,77 +262,6 @@ public final class RocketKit {
         return ops.exec(Cmd.of("actions.loadFuel", "leo", tanks, "water", key).labeled("fuel: " + tanks + " tanks"));
     }
 
-    /* ---------------------------------------------------------------- flight */
-
-    /**
-     * Fly the next leg of {@code plan} with the Rocket (FINAO on every Hazard, see {@link Flight}). The plan must start where
-     * the Rocket stands. Returns the outcome.
-     */
-    /**
-     * The Rocket's refuels where it stands (our Factory, an ISRU card on a watered Site), one macro-action per option: the refuel
-     * puts FTs into the stack as cargo (I5b), so the same macro-action turns them into Fuel (G2a). The planner scores each by the
-     * difference of the goals' distances without and with that fuel (the route search sees the new Fuel).
-     */
-    public static List<com.hf4all.game.bot.MacroAction> refuels(com.hf4all.game.bot.Goal source, GameState g, int me) {
-        List<com.hf4all.game.bot.MacroAction> out = new ArrayList<>();
-        if (g.turn.op != null || g.current != me || g.move != null || g.pending != null) return out;
-        Stack r = g.players.get(me).stacks.rocket;
-        if (r == null) return out;
-        List<com.hf4all.game.engine.Operations.RefuelOpt> opts = com.hf4all.game.engine.Operations.refuelOptions(g);
-        for (int i = 0; i < opts.size(); i++) {
-            com.hf4all.game.engine.Operations.RefuelOpt o = opts.get(i);
-            if (!"rocket".equals(o.key)) continue;
-            int idx = i;
-            boolean iso = "isotope".equals(o.grade);
-            out.add(new com.hf4all.game.bot.MacroAction("refuel the Rocket at " + r.node + " (" + o.kind + ")", source, ops -> {
-                if (!ops.exec(com.hf4all.game.bot.Cmd.of("ops.refuel", idx, "rocket", false, null).labeled("refuel the Rocket (" + o.kind + ")"))) return false;
-                Stack s = ops.state().players.get(me).stacks.rocket;
-                int n = s == null ? 0 : (iso ? s.isoFtsOr0() : s.ftsOr0());
-                if (n > 0) ops.exec(com.hf4all.game.bot.Cmd.of("actions.ftToFuel", n, iso ? "isotope" : "water", "rocket").labeled("the FTs become the Rocket's Fuel"));
-                return true;
-            }, null, null));
-        }
-        return out;
-    }
-
-    /** {@link #flyTo(GameOps, DecisionLog, String, RoutePlan, Engines.Handle)}, remembering the rest of the route ({@link GoalContext#remember}). */
-    public static Flight.Outcome flyTo(GameOps ops, GoalContext ctx, String key, RoutePlan plan, Engines.Handle engine) {
-        Stack before = ops.state().players.get(ops.me()).stacks.get(key);
-        String from = before == null ? null : before.node;
-        int fuelBefore = before == null ? 0 : FuelTrack.fuelSteps(before.fuel);
-        Flight.Outcome o = flyTo(ops, ctx == null ? null : ctx.log(), key, plan, engine);
-        if (ctx != null && o == Flight.Outcome.NOT_STARTED && from != null) ctx.forget(key, from, fuelBefore); // re-search next time
-        if (ctx != null && o == Flight.Outcome.FLOWN) {
-            Stack s = ops.state().players.get(ops.me()).stacks.get(key);
-            if (s != null) ctx.remember(key, s.node, FuelTrack.fuelSteps(s.fuel), ops.state().cyclePos, plan.rest());
-        }
-        return o;
-    }
-
-    public static Flight.Outcome flyTo(GameOps ops, DecisionLog log, String key, RoutePlan plan, Engines.Handle engine) {
-        if (plan == null || plan.movingLegs().isEmpty()) return Flight.Outcome.NOT_STARTED;
-        RoutePlan.Leg leg = plan.movingLegs().get(0);
-        GameState g = ops.state();
-        Player p = g.players.get(ops.me());
-        if (leg.hazards() * Actions.finaoCost(g, p) > Actions.finaoPurse(g, p)) {
-            if (log != null && g.sim == null) log.note(g, ops.me(), "FINAO for the leg " + leg.from() + " -> " + leg.to() + " is not in the purse");
-            return Flight.Outcome.NOT_STARTED;
-        }
-        return Flight.fly(ops, log, key, leg, engine.uid());
-    }
-
-    /** A {@link MacroAction.Validity} for a leg: the stack stands at {@code from}, has not moved, and still has the engine card. */
-    public static MacroAction.Validity legValidity(String key, String from, Integer engineUid) {
-        return (g, me) -> {
-            Stack s = g.players.get(me).stacks.get(key);
-            if (s == null || !from.equals(s.node)) return "the " + key + " is not at " + from;
-            if (StateOps.hasMoved(g, key)) return "the " + key + " moved this Turn";
-            if (engineUid != null && Engines.indexOf(s, engineUid) < 0) return "the engine card left the " + key;
-            return null;
-        };
-    }
-
-    /** The fastest safe way back to the Bank (or LEO) for {@code ship} with the fuel aboard, or null. */
     /**
      * Can the Crew collect a kit boosted now (to LEO or the Home Bernal): it stands at a Bank or its ship has a way back to one.
      * A kit written off while the Crew is stranded is not boosted again (11 P2 Y70).
@@ -349,6 +274,7 @@ public final class RocketKit {
         return ship != null && returnHome(g, me, ctx, ship) != null;
     }
 
+    /** The fastest safe way back to the Bank (or LEO) for {@code ship} with the fuel aboard (the remembered one first), or null. */
     public static RoutePlan returnHome(GameState g, int me, GoalContext ctx, Ship ship) {
         Player p = g.players.get(me);
         List<String> banks = List.of(StateOps.bankNode(p), GameData.get().map.leo);

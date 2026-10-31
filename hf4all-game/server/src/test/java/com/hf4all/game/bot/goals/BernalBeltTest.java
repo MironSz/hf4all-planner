@@ -19,14 +19,13 @@ import com.hf4all.game.model.Stack;
 import com.hf4all.game.model.Turn;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
-import java.util.Map;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import java.util.Map;
 
 /** Fragment 12b: a Home Bernal never gambles itself in a belt (11 P2 / seed 7 P0, P2 at 93). */
 class BernalBeltTest {
@@ -74,6 +73,7 @@ class BernalBeltTest {
         BotParams params = params();
         HomeBernalGoal goal = new HomeBernalGoal(params);
         GoalPlanner planner = new GoalPlanner(params, new InProcessRoutePlanner(params), null, null);
+        Goals.registerLeaves(planner, params);
         planner.begin(List.of(goal));
         GameState g = at91(true);
         int me = g.current;
@@ -99,6 +99,7 @@ class BernalBeltTest {
         BotParams params = params();
         HomeBernalGoal goal = new HomeBernalGoal(params);
         GoalPlanner planner = new GoalPlanner(params, new InProcessRoutePlanner(params), null, null);
+        Goals.registerLeaves(planner, params);
         planner.begin(List.of(goal));
         GameState g = at91(false);
         int me = g.current;

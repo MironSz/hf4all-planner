@@ -16,14 +16,13 @@ import com.hf4all.game.model.Player;
 import com.hf4all.game.model.Stack;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /** Fragment 9: the write-off instead of "unreachable", the factory kit dry run, the endgame delegates. */
 class WriteOffTest {
@@ -38,6 +37,7 @@ class WriteOffTest {
 
     private static GoalPlanner planner(com.hf4all.game.bot.Goal... goals) {
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
+        Goals.registerLeaves(planner, PARAMS);
         planner.begin(List.of(goals));
         return planner;
     }
@@ -70,7 +70,7 @@ class WriteOffTest {
         double d = goal.distance(g, me);
         assertEquals(CUR.turns(2) + PARAMS.writeOff.strandedCrew, d, 1e-9, "finite: the stranded-crew write-off");
         assertTrue(d < Currency.UNREACHABLE);
-        assertTrue(writeOff(goal.propose(g, me, planner.context())) == null, "nothing to write off without a Felony");
+        assertTrue(writeOff(Proposals.of(goal, g, me, planner.context())) == null, "nothing to write off without a Felony");
     }
 
     @Test
@@ -84,7 +84,7 @@ class WriteOffTest {
         assertTrue(StateOps.canFelony(g, g.players.get(me)));
         double d = goal.distance(g, me);
         assertEquals(CUR.turns(2) + CUR.turns(1) + PARAMS.writeOff.felony, d, 1e-9, "the Murder/Suicide option");
-        List<MacroAction> ps = goal.propose(g, me, planner.context());
+        List<MacroAction> ps = Proposals.of(goal, g, me, planner.context());
         MacroAction w = writeOff(ps);
         assertNotNull(w, "proposals: " + ps);
         Simulator sim = new Simulator(g, me, PARAMS);
@@ -104,7 +104,7 @@ class WriteOffTest {
         Stack r = stranded(g, me, CardInst.patent(rad, "w", 990001), CardInst.patent(robo, "w", 990002));
         int mass = Cards.massOf(r.cards.get(1)) + Cards.massOf(r.cards.get(2));
         assertEquals(CUR.turns(2) + CUR.aquas(mass) + PARAMS.writeOff.strandedCrew, goal.distance(g, me), 1e-9, "boosted again: the cards' mass");
-        List<MacroAction> ps = goal.propose(g, me, planner.context());
+        List<MacroAction> ps = Proposals.of(goal, g, me, planner.context());
         MacroAction w = writeOff(ps);
         assertNotNull(w, "the decommission-and-rebuild: " + ps);
         Simulator sim = new Simulator(g, me, PARAMS);
@@ -153,7 +153,7 @@ class WriteOffTest {
         assertEquals(5, Politics.cubesFree(g, me));
         assertTrue(goal.active(g, me));
         assertTrue(goal.delegateTime(g, me), "6 years left <= 5 free cubes + 2");
-        List<MacroAction> ps = goal.propose(g, me, planner.context());
+        List<MacroAction> ps = Proposals.of(goal, g, me, planner.context());
         assertTrue(ps.stream().anyMatch(a -> a.label().startsWith("Fundraise with a delegate")), "proposals: " + ps);
 
         g.year = g.config.cycles * 12 - 8;

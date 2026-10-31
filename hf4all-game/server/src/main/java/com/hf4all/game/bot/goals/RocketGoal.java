@@ -2,14 +2,15 @@ package com.hf4all.game.bot.goals;
 
 import com.hf4all.game.bot.Boost;
 import com.hf4all.game.bot.BotParams;
-import com.hf4all.game.bot.Cmd;
 import com.hf4all.game.bot.Currency;
 import com.hf4all.game.bot.Engines;
 import com.hf4all.game.bot.Goal;
 import com.hf4all.game.bot.GoalContext;
 import com.hf4all.game.bot.GoalId;
-import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.bot.Sim;
+import com.hf4all.game.bot.goals.leaf.AcquireCardLeaf;
+import com.hf4all.game.bot.goals.leaf.BoostLeaf;
+import com.hf4all.game.bot.goals.leaf.DiscardCardLeaf;
 import com.hf4all.game.data.CardDb;
 import com.hf4all.game.data.GameData;
 import com.hf4all.game.engine.BernalStack;
@@ -233,15 +234,17 @@ public final class RocketGoal implements Goal {
 
     /**
      * The first factory is pulled by what the rocket would gain from an ET-produced Black-Side (the best quality gain over the
-     * current ship, in Currency, at least {@code rocket.factoryBoost}); the Glitch dependency of the Rocket.
+     * current ship, in Currency, at least {@code rocket.factoryBoost}); the Glitch dependency of the Rocket; the asks ({@link #asks}).
      */
     @Override public List<Boost> boosts(GameState g, int me, GoalContext ctx) {
         Kit k = bestKit(g, me, List.of());
         double now = k == null ? quality(null) : k.distance();
         double gain = params.rocket.factoryBoost;
         for (Target t : targets(g, me)) if (t.et()) gain = Math.max(gain, now - t.quality());
-        return Glitches.merge(List.of(Boost.fixed(GoalId.of(this), FactoryGoal.ID, gain, "ET-produced Black-Side")),
-                Glitches.boost(g, me, this, () -> importance(g, me), params, "rocket"));
+        List<Boost> out = new ArrayList<>(Glitches.merge(List.of(Boost.fixed(GoalId.of(this), FactoryGoal.ID, gain, "ET-produced Black-Side")),
+                Glitches.boost(g, me, this, () -> importance(g, me), params, "rocket")));
+        out.addAll(asks(g, me));
+        return out;
     }
 
     /* ---------------------------------------------------------------- card values */
@@ -271,15 +274,23 @@ public final class RocketGoal implements Goal {
         return 10 * Math.max(0, without.distance() - with.distance());
     }
 
-    /* ---------------------------------------------------------------- proposals */
+    /* ---------------------------------------------------------------- the asks to the leaves */
 
-    @Override public List<MacroAction> propose(GameState g, int me, GoalContext ctx) {
-        List<MacroAction> out = new ArrayList<>();
+    @Override public Set<String> boostsTo() { return Set.of(AcquireCardLeaf.NAME, BoostLeaf.NAME, DiscardCardLeaf.NAME); }
+
+    /**
+     * The asks (each a v2 proposal): the target ship's next research (its thruster's deck, else the first deck whose top is a
+     * card of its chain), the research of each deck whose visible top would improve the current ship, and the kit's boost to
+     * LEO - only to be flown at once (the Crew at the Bank: nothing waits in LEO for a Pad Explosion), only when it beats the
+     * Crew's own engine by {@code rocket.switchMargin}, never with a card the factory kit counts on (one kit per card) - or a sale
+     * for its money.
+     */
+    private List<Boost> asks(GameState g, int me) {
+        List<Boost> out = new ArrayList<>();
         if (g.current != me || g.move != null || g.pending != null || g.turn.op != null) return out;
         Player p = g.players.get(me);
         Kit now = bestKit(g, me, List.of());
         if (now == null) return out;
-        // The target's next research: its thruster on top of the deck, else the first deck top of its chain.
         Target tg = target(g, me);
         if (tg != null && !tg.et()) {
             String deck = null;
@@ -289,10 +300,9 @@ public final class RocketGoal implements Goal {
                 String d = GameData.get().cards.deckOf(c);
                 if (g.decks.get(d) != null && !g.decks.get(d).isEmpty() && c.equals(g.decks.get(d).get(0)) && !p.hand.contains(c)) { deck = d; break; }
             }
-            if (deck != null && Operations.bidBlock(g, me, deck) == null && g.decks.get(deck) != null && !g.decks.get(deck).isEmpty())
-                out.add(MacroAction.of("research " + GameData.get().cards.def(g.decks.get(deck).get(0)).front().name + " toward the target ship " + tg.text(), this, Cmd.of("ops.startAuction", deck).withEvidence(com.hf4all.game.bot.GoalPlanner.EV_RESEARCH, true)));
+            if (AcquireCardLeaf.researchable(g, me, deck))
+                out.add(Asks.research(this, params, deck, false, "research " + GameData.get().cards.def(g.decks.get(deck).get(0)).front().name + " toward the target ship " + tg.text()));
         }
-        // Research the deck whose visible top card would improve the current ship most.
         record Offer(String deck, double drop) {}
         List<Offer> offers = new ArrayList<>();
         for (String deck : List.of("thruster", "gw", "generator", "reactor", "radiator")) {
@@ -303,24 +313,17 @@ public final class RocketGoal implements Goal {
             if (drop > 1e-9) offers.add(new Offer(deck, drop));
         }
         offers.sort(Comparator.comparingDouble(Offer::drop).reversed());
-        for (Offer o : offers) {
-            String name = GameData.get().cards.def(g.decks.get(o.deck()).get(0)).front().name;
-            out.add(MacroAction.of("research " + name + " for a better rocket", this, Cmd.of("ops.startAuction", o.deck()).withEvidence(com.hf4all.game.bot.GoalPlanner.EV_RESEARCH, true)));
-        }
-        // Boost the kit's Hand cards to LEO - only to be flown at once (the Crew at the Bank: nothing waits in LEO for a Pad Explosion),
-        // only when it beats the Crew's own engine by rocket.switchMargin, and never with a card the factory kit counts on (one kit per card).
+        for (Offer o : offers) out.add(Asks.research(this, params, o.deck(), false, "research " + GameData.get().cards.def(g.decks.get(o.deck()).get(0)).front().name + " for a better rocket"));
         if (now.inHand() && crewAtBank(g, me) && beatsCrew(g, me, now) && !sharesFactoryKit(g, me, now)) {
             if (p.aquas >= now.boostCost()) {
-                List<Map<String, Integer>> items = new ArrayList<>();
-                List<String> names = new ArrayList<>();
-                for (int i : now.handIdxs()) { items.add(Map.of("handIdx", i)); names.add(GameData.get().cards.def(p.hand.get(i)).front().name); }
-                out.add(MacroAction.of("boost the rocket kit " + names + " for " + now.boostCost(), this, Cmd.of("ops.boost", items)));
+                List<String> ids = new ArrayList<>(), names = new ArrayList<>();
+                for (int i : now.handIdxs()) { ids.add(p.hand.get(i)); names.add(GameData.get().cards.def(p.hand.get(i)).front().name); }
+                out.add(Asks.boost(this, params, ids, "leo", null, 0, "boost the rocket kit " + names + " for " + now.boostCost()));
             } else {
-                int idx = HomeBernalGoal.spareCard(g, me, ctx);
-                if (idx >= 0) out.add(MacroAction.of("sell " + GameData.get().cards.def(p.hand.get(idx)).front().name + " (money for the rocket kit)", this, Cmd.of("ops.sellHand", idx)));
+                out.add(Asks.sale(this, params, "money for the rocket kit"));
             }
         }
-        return out.size() > ctx.maxProposals() ? new ArrayList<>(out.subList(0, ctx.maxProposals())) : out;
+        return out;
     }
 
     /** The Crew stands at the Bank (it collects what is boosted the same Turn). */

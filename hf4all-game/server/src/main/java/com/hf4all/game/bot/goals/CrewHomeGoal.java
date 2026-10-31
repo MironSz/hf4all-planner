@@ -3,17 +3,18 @@ package com.hf4all.game.bot.goals;
 import com.hf4all.game.bot.Boost;
 import com.hf4all.game.bot.BotParams;
 import com.hf4all.game.bot.Currency;
-import com.hf4all.game.bot.Flight;
 import com.hf4all.game.bot.Goal;
 import com.hf4all.game.bot.GoalContext;
-import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.bot.RoutePlan;
+import com.hf4all.game.bot.goals.leaf.FlightLeaf;
+import com.hf4all.game.bot.goals.leaf.RefuelLeaf;
+import com.hf4all.game.bot.goals.leaf.WriteOffLeaf;
 import com.hf4all.game.engine.Actions;
 import com.hf4all.game.engine.BernalStack;
-import com.hf4all.game.model.Stack;
 import com.hf4all.game.engine.StateOps;
 import com.hf4all.game.model.GameState;
 import com.hf4all.game.model.Player;
+import com.hf4all.game.model.Stack;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -60,8 +61,26 @@ public final class CrewHomeGoal implements Goal {
 
     @Override public double distance(GameState g, int me) { return raw(g, me) + Glitches.penalty(g, me, cur, params, "rocket"); }
 
-    /** The dependency on the Glitch repair for the stacks this goal relies on ({@link Glitches#boost}). */
-    @Override public List<Boost> boosts(GameState g, int me, GoalContext ctx) { return Glitches.boost(g, me, this, () -> importance(g, me), params, "rocket"); }
+    @Override public java.util.Set<String> boostsTo() { return java.util.Set.of(RefuelLeaf.NAME, WriteOffLeaf.NAME, FlightLeaf.NAME); }
+
+    /**
+     * The dependency on the Glitch repair for the stacks this goal relies on ({@link Glitches#boost}) and, with the Crew's Rocket
+     * away, the asks: every refuel where it stands (each scored as the difference of the way home without and with its fuel),
+     * the write-off when no way home is left, the Crew's write-off when the goal is stuck (the way home it sees is no usable
+     * one), the flight home.
+     */
+    @Override public List<Boost> boosts(GameState g, int me, GoalContext c) {
+        List<Boost> out = new ArrayList<>(Glitches.boost(g, me, this, () -> importance(g, me), params, "rocket"));
+        if (g.current != me || g.move != null || g.pending != null) return out;
+        RocketKit.Ship ship = away(g, me);
+        if (ship == null) return out;
+        out.add(Asks.refuel(this, params, "rocket", java.util.Map.of(), "refuel for the way home"));
+        RoutePlan back = RocketKit.returnHome(g, me, ctx, ship);
+        if (back == null) out.add(Asks.writeOff(this, params, "rocket", true, "no way home"));
+        if (ctx != null && ctx.stuck(ID)) out.add(Asks.writeOffCrew(this, params, "crew-home stuck"));
+        if (back != null && !StateOps.hasMoved(g, "rocket")) out.add(Asks.flight(this, params, "rocket", FlightLeaf.BANK, null, FlightLeaf.Plan.of(back), "fly the Crew home from " + ship.node()));
+        return out;
+    }
 
     /** The distance without the Glitch penalty of the stacks the goal relies on ({@link Glitches}). */
     double raw(GameState g, int me) {
@@ -85,30 +104,4 @@ public final class CrewHomeGoal implements Goal {
         return d > 0 ? String.format(java.util.Locale.ROOT, "the Crew is away (distance %.2f)", d) : null;
     }
 
-    @Override public List<MacroAction> propose(GameState g, int me, GoalContext ctx) {
-        List<MacroAction> out = new ArrayList<>();
-        if (g.current != me || g.move != null || g.pending != null) return out;
-        RocketKit.Ship ship = away(g, me);
-        if (ship == null) return out;
-        // A sure fuel source where the Rocket stands (our Factory, an ISRU card on a watered Site): every refuel option, each scored by
-        // the planner as the difference of the way home without and with its fuel (the route search with the tanks it gives).
-        out.addAll(RocketKit.refuels(this, g, me));
-        if (RocketKit.returnHome(g, me, ctx, ship) == null) { // no way home: the write-off is the alternative
-            MacroAction w = WriteOff.action(g, me, "rocket", this, "no way home");
-            if (w != null) out.add(w);
-        }
-        if (ctx.stuck(ID)) { // stuck: the way home it sees is no usable one - the Crew's Suicide brings it to the Bank
-            MacroAction w = WriteOff.crewAction(g, me, this, "crew-home stuck");
-            if (w != null) out.add(w);
-        }
-        if (StateOps.hasMoved(g, "rocket")) return out;
-        String from = ship.node();
-        out.add(new MacroAction("fly the Crew home from " + from, this, ops -> {
-            RocketKit.Ship s = away(ops.state(), me);
-            if (s == null) return false;
-            RoutePlan back = RocketKit.returnHome(ops.state(), me, this.ctx, s);
-            return RocketKit.flyTo(ops, this.ctx, "rocket", back, s.engine()) != Flight.Outcome.NOT_STARTED;
-        }, RocketKit.legValidity("rocket", from, ship.engine().uid()), null));
-        return out;
-    }
 }

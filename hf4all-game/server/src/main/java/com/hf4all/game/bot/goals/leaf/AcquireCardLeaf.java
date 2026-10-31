@@ -1,0 +1,195 @@
+package com.hf4all.game.bot.goals.leaf;
+
+import com.hf4all.game.bot.BotParams;
+import com.hf4all.game.bot.Cmd;
+import com.hf4all.game.bot.Goal;
+import com.hf4all.game.bot.GoalContext;
+import com.hf4all.game.bot.GoalFactory;
+import com.hf4all.game.bot.GoalPlanner;
+import com.hf4all.game.bot.MacroAction;
+import com.hf4all.game.data.CardDb;
+import com.hf4all.game.data.GameData;
+import com.hf4all.game.engine.Contracts;
+import com.hf4all.game.engine.Operations;
+import com.hf4all.game.engine.StateOps;
+import com.hf4all.game.model.CardInst;
+import com.hf4all.game.model.GameState;
+import com.hf4all.game.model.Player;
+import com.hf4all.game.model.Stack;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * A card to get, the leaf {@code acquire-card[deck=D, card=ID | not=ID, cycle=yes]} (BOT-KONCEPCJA-3, section 3): the research
+ * of deck {@code D} (an auction opened at 0; the bonus supports of the researched card come with it, I2g). {@code card}: only
+ * when that card shows on top; {@code not}: never when that card shows on top; {@code cycle}: the top is useless to the booster
+ * and is researched to be sold (the deck is cycled to the next card). The bids in auctions opened by rivals stay with the
+ * decision tables ({@code OutOfTurn}).
+ * <pre>
+ *   distance = card(1 Turn, research.assumedCost) while the card is missing (a {@code card}: not owned; a deck: no card of it
+ *              more in the Hand and our stacks than when the boost came), 0 once it is there
+ * </pre>
+ * The Hand limit before Budget Cuts (WNIOSKI 12): a research to sell (the cycle) is proposed only when its cards can all be
+ * sold, one a Turn, before the next yellow-season Event Roll ({@link #saleResearches}).
+ */
+public final class AcquireCardLeaf extends Leaf {
+
+    public static final String NAME = "acquire-card";
+
+    /** The deck's cards in our Hand and stacks when the position's boosts arrived. */
+    private int baseline;
+
+    public AcquireCardLeaf(Map<String, String> args, BotParams params) { super(NAME, args, params); }
+
+    public static GoalFactory factory(BotParams params) { return factory(NAME, p -> p, p -> new AcquireCardLeaf(p, params)); }
+
+    private String deck() { return arg("deck", null); }
+
+    @Override public boolean active(GameState g, int me) { return g.decks.get(deck()) != null; }
+
+    @Override public void receive(GameState g, int me, List<com.hf4all.game.bot.Boost> boosts) {
+        super.receive(g, me, boosts);
+        baseline = owned(g, me, deck());
+    }
+
+    @Override public boolean satisfies(GameState g, int me, Map<String, String> p) {
+        String card = p.get("card");
+        return card != null && owns(g, me, card);
+    }
+
+    @Override public double distance(GameState g, int me) {
+        String card = arg("card", null);
+        boolean got = card != null ? owns(g, me, card) : owned(g, me, deck()) > baseline;
+        return got ? 0 : cur.card(1, params.research.assumedCost);
+    }
+
+    /** Is the card in our Hand or one of our stacks? */
+    static boolean owns(GameState g, int me, String cardId) {
+        Player p = g.players.get(me);
+        if (p.hand.contains(cardId)) return true;
+        for (String k : StateOps.STACKS) {
+            Stack s = p.stacks.get(k);
+            if (s != null) for (CardInst c : s.cards) if (cardId.equals(c.id)) return true;
+        }
+        return false;
+    }
+
+    /** The cards of {@code deck} in our Hand and stacks. */
+    static int owned(GameState g, int me, String deck) {
+        Player p = g.players.get(me);
+        CardDb db = GameData.get().cards;
+        int n = 0;
+        for (String id : p.hand) if (!Contracts.isContract(id) && deck.equals(db.deckOf(id))) n++;
+        for (String k : StateOps.STACKS) {
+            Stack s = p.stacks.get(k);
+            if (s != null) for (CardInst c : s.cards) if (c.crew == null && deck.equals(db.deckOf(c.id))) n++;
+        }
+        return n;
+    }
+
+    @Override public String status(GameState g, int me) {
+        List<String> d = g.decks.get(deck());
+        return "deck " + deck() + (d == null || d.isEmpty() ? " empty" : ", top " + GameData.get().cards.def(d.get(0)).front().name);
+    }
+
+    /* ---------------------------------------------------------------- proposals */
+
+    @Override public List<MacroAction> propose(GameState g, int me, GoalContext ctx) {
+        List<MacroAction> out = new ArrayList<>();
+        String deck = deck();
+        if (!opFree(g, me) || !researchable(g, me, deck)) return out;
+        String top = g.decks.get(deck).get(0);
+        String card = arg("card", null);
+        if (card != null && !card.equals(top)) return out;
+        if (top.equals(arg("not", null))) return out;
+        boolean cycle = "yes".equals(arg("cycle", null));
+        if (cycle && saleResearches(g, me, params).stream().noneMatch(r -> r.deck().equals(deck))) return out; // its cards could not all be sold before Budget Cuts
+        String name = GameData.get().cards.def(top).front().name;
+        out.add(research(this, deck, label(cycle ? "cycle the " + deck + " deck (research " + name + " to sell)" : "research " + name)));
+        return tagAll(out);
+    }
+
+    /** The research of {@code deck}: valid while the Operation is free and the deck researchable; marked for the never-wait rule. */
+    static MacroAction research(Goal source, String deck, String label) {
+        Cmd c = Cmd.of("ops.startAuction", deck);
+        return new MacroAction(label, source, ops -> ops.exec(c.labeled(label)), (g, pi) -> {
+            if (g.turn.op != null) return "the Operation is used";
+            return researchable(g, pi, deck) ? null : "cannot research " + deck + ": " + Operations.bidBlock(g, pi, deck);
+        }, Map.of(GoalPlanner.EV_RESEARCH, true));
+    }
+
+    /** The deck has a card and we may research it (the academia limit, the Module card limits). */
+    public static boolean researchable(GameState g, int me, String deck) {
+        return deck != null && g.decks.get(deck) != null && !g.decks.get(deck).isEmpty() && Operations.bidBlock(g, me, deck) == null;
+    }
+
+    /* ---------------------------------------------------------------- the research to sell and the Hand limit */
+
+    /**
+     * Our Turns after this one before the next yellow-season Event Roll (Budget Cuts), one a year: 0 when next year's space
+     * has it, -1 when none comes within the cycle.
+     */
+    public static int turnsBeforeBudgetCuts(GameState g) {
+        var rules = GameData.get().rules;
+        for (int d = 1; d <= 12; d++) {
+            int pos = (g.cyclePos + d) % 12;
+            if (rules.cycle.get(pos).event() && "yellow".equals(rules.seasonAt(pos))) return d - 1;
+        }
+        return -1;
+    }
+
+    /** A deck whose top a research to sell may take: its top card and the bonus supports it brings (I2g). */
+    public record SaleResearch(String deck, String top, int cards) {}
+
+    /**
+     * The decks whose research brings cards to sell, the most cards first: the top card must be sellable on the Free Market and
+     * the research allowed. Before a yellow-season Event Roll (Budget Cuts) the Hand must be down to {@code hand.maxCardsYellowEven}
+     * by our last Turn before it: none whose cards could not all be sold in the Turns left (one sale a Turn).
+     */
+    public static List<SaleResearch> saleResearches(GameState g, int me, BotParams params) {
+        List<SaleResearch> out = new ArrayList<>();
+        Player p = g.players.get(me);
+        CardDb db = GameData.get().cards;
+        for (String d : StateOps.patentDecks(g)) {
+            List<String> deck = g.decks.get(d);
+            if (deck == null || deck.isEmpty() || Operations.bidBlock(g, me, d) != null) continue;
+            String top = deck.get(0);
+            if (Operations.freeMarketBlock(db.def(top)) != null) continue;
+            int cards = 1 + bonusCards(g, top);
+            int turns = turnsBeforeBudgetCuts(g); // our Turns after this one before the roll
+            if (turns >= 0 && Contracts.patentHand(p) + cards - turns > params.hand.maxCardsYellowEven) continue;
+            out.add(new SaleResearch(d, top, cards));
+        }
+        out.sort(Comparator.comparingInt(SaleResearch::cards).reversed());
+        return out;
+    }
+
+    /** The bonus supports a researched card brings (I2g): one from each support deck its requirements name, while it has cards. */
+    static int bonusCards(GameState g, String cardId) {
+        CardDb.CardSide f = GameData.get().cards.def(cardId).front();
+        int n = 0;
+        if (f.req != null && f.req.gen != null && !f.req.gen.isEmpty() && g.decks.get("generator") != null && !g.decks.get("generator").isEmpty()) n++;
+        if (f.req != null && f.req.reactor != null && !f.req.reactor.isEmpty() && g.decks.get("reactor") != null && !g.decks.get("reactor").isEmpty()) n++;
+        return n;
+    }
+
+    /**
+     * "Research to sell": open a research auction for the top of a deck (opening bid 0) to sell the card and its bonus supports
+     * on later Turns (a sale is an Operation too, D1b). Marked as a research ({@link GoalPlanner#EV_RESEARCH}) for the planner's
+     * never-wait rule. At most {@code max}, the most cards first.
+     */
+    public static List<MacroAction> researchToSell(Goal source, GameState g, int me, BotParams params, int max) {
+        List<MacroAction> out = new ArrayList<>();
+        if (!opFree(g, me)) return out;
+        for (SaleResearch r : saleResearches(g, me, params)) {
+            if (out.size() >= max) break;
+            String name = GameData.get().cards.def(r.top()).front().name;
+            String label = "research " + name + " to sell (" + r.cards() + (r.cards() == 1 ? " card" : " cards") + ")";
+            out.add(MacroAction.of(label, source, Cmd.of("ops.startAuction", r.deck()).labeled(label).withEvidence(GoalPlanner.EV_RESEARCH, true)));
+        }
+        return out;
+    }
+}

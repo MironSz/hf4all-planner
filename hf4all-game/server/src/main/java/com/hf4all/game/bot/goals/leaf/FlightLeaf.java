@@ -1,0 +1,305 @@
+package com.hf4all.game.bot.goals.leaf;
+
+import com.hf4all.game.bot.BeltRisk;
+import com.hf4all.game.bot.BotParams;
+import com.hf4all.game.bot.Cmd;
+import com.hf4all.game.bot.DecisionLog;
+import com.hf4all.game.bot.Flight;
+import com.hf4all.game.bot.FreeActions;
+import com.hf4all.game.bot.GameOps;
+import com.hf4all.game.bot.GoalContext;
+import com.hf4all.game.bot.GoalFactory;
+import com.hf4all.game.bot.MacroAction;
+import com.hf4all.game.bot.RoutePlan;
+import com.hf4all.game.bot.Routes;
+import com.hf4all.game.bot.goals.RocketKit;
+import com.hf4all.game.bot.goals.WriteOff;
+import com.hf4all.game.data.GameData;
+import com.hf4all.game.engine.Actions;
+import com.hf4all.game.engine.FuelTrack;
+import com.hf4all.game.engine.StateOps;
+import com.hf4all.game.model.CardInst;
+import com.hf4all.game.model.GameState;
+import com.hf4all.game.model.Player;
+import com.hf4all.game.model.Stack;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Predicate;
+
+/**
+ * A flight, the leaf {@code flight[stack=KEY, to=NODE|bank, back=any-bank|none, route=fast|safe]} (BOT-KONCEPCJA-3,
+ * section 3): the next leg of a route of our stack {@code KEY} ({@code rocket}: the Crew's Rocket, assembled at the Bank when
+ * the Crew is not aboard yet) to {@code NODE} or to any Bank. The route is the booster's ({@link Plan} as the boost's payload:
+ * its own route choice, belt risk and engines, with the steps before the flight), else the remembered rest of the flight in
+ * progress ({@link GoalContext#remembered}), else the leaf's own search: the safest-fastest route with the fuel aboard (and at
+ * the Bank {@code claimsGlory.maxFuelTanks} tanks), never one past {@code risk} (a boost parameter: the largest probability that
+ * a Belt Roll takes a card), and with {@code back=any-bank} only to a destination from which the fuel left reaches a Bank (never
+ * strand a ship). FINAO pays every Hazard; the rest of the route is remembered after a leg; a Glitch is repaired where a Human
+ * arrives.
+ * <pre>
+ *   distance = turns(route) + aquas(tanks + FINAO x Hazards) + riskWeight x P(belt loss) x write-off(stack)
+ *              0 at the destination; without a route the write-off of the stack ({@link WriteOff#cost}), or
+ *              turns(planner.horizon) for the Crew's Rocket not assembled yet
+ * </pre>
+ */
+public final class FlightLeaf extends Leaf {
+
+    public static final String NAME = "flight";
+    /** The {@code to} of a flight to any Bank (the Home Bernal or LEO). */
+    public static final String BANK = "bank";
+
+    /**
+     * The booster's plan: the route from where the craft stands (null: the leaf's own route, searched after the steps before the
+     * flight), the card uid of the engine each leg activates by {@code RoutePlan.Leg.engine} (null: the stack's best engine after
+     * those steps), the water tanks loaded at the Bank first, and the steps before the flight: the cards assembled into the Crew's
+     * Rocket (null: none), water FTs bought as cargo at the Bank, the Crew boarding the stack in LEO (its triangle coasts a belt).
+     */
+    public record Plan(RoutePlan route, List<Integer> uids, int tanks, Predicate<CardInst> assemble, int fts, boolean boardCrew) {
+        /** A route as it is: no steps before it. */
+        public static Plan of(RoutePlan route) { return new Plan(route, null, 0, null, 0, false); }
+
+        /** The route with the tanks loaded at the Bank and the Crew's Rocket assembled first (the Crew alone when {@code assemble} accepts no card). */
+        public static Plan of(RoutePlan route, int tanks, Predicate<CardInst> assemble) { return new Plan(route, null, tanks, assemble, 0, false); }
+
+        /** The leaf's own route after these steps. */
+        public static Plan after(Predicate<CardInst> assemble, int fts) { return new Plan(null, null, 0, assemble, fts, false); }
+
+        Plan withRoute(RoutePlan r, int t) { return new Plan(r, null, t, assemble, fts, boardCrew); }
+    }
+
+    public FlightLeaf(Map<String, String> args, BotParams params) { super(NAME, args, params); }
+
+    public static GoalFactory factory(BotParams params) {
+        return factory(NAME, p -> {
+            Map<String, String> id = new LinkedHashMap<>(p);
+            id.remove("risk");
+            return id;
+        }, p -> new FlightLeaf(p, params));
+    }
+
+    /** The flight parameters ({@code back} null: none given). */
+    public static Map<String, String> args(String stack, String to, String back) {
+        Map<String, String> m = new LinkedHashMap<>();
+        m.put("stack", stack);
+        m.put("to", to);
+        if (back != null) m.put("back", back);
+        return m;
+    }
+
+    private String key() { return arg("stack", "rocket"); }
+
+    private String to() { return arg("to", BANK); }
+
+    /** Where the craft stands: the stack, or for the Crew's Rocket not assembled yet the Crew's Space; null when neither. */
+    static String craftNode(GameState g, int me, String key) {
+        Stack s = g.players.get(me).stacks.get(key);
+        if (s != null) return s.node;
+        if (!"rocket".equals(key)) return null;
+        StateOps.CrewLoc loc = RocketKit.crew(g, me);
+        return loc == null ? null : loc.node();
+    }
+
+    private static boolean arrived(GameState g, int me, String node, String to) {
+        if (node == null) return false;
+        return BANK.equals(to) ? StateOps.atBank(g.players.get(me), node) : to.equals(node);
+    }
+
+    @Override public boolean active(GameState g, int me) { return craftNode(g, me, key()) != null; }
+
+    @Override public boolean satisfies(GameState g, int me, Map<String, String> p) {
+        return arrived(g, me, craftNode(g, me, p.getOrDefault("stack", "rocket")), p.getOrDefault("to", BANK));
+    }
+
+    /* ---------------------------------------------------------------- the route */
+
+    /**
+     * The plan from the craft's Space: the booster's when its route starts there, else the booster's steps before the flight with
+     * the remembered route or the leaf's own search; null without a route.
+     */
+    Plan plan(GameState g, int me) {
+        String node = craftNode(g, me, key());
+        if (node == null) return null;
+        Plan given = payload(Plan.class);
+        if (given != null && given.route() != null && node.equals(given.route().start)) return given;
+        Plan steps = given != null ? given : (crewToAssemble(g, me) ? Plan.after(c -> false, 0) : Plan.of(null));
+        Plan own = own(g, me);
+        return own == null ? null : steps.withRoute(own.route(), own.tanks());
+    }
+
+    /** The Crew's Rocket with the Crew not aboard yet: it is assembled at the Bank (the Crew alone) before the flight. */
+    private boolean crewToAssemble(GameState g, int me) {
+        StateOps.CrewLoc loc = RocketKit.crew(g, me);
+        return "rocket".equals(key()) && loc != null && !"rocket".equals(loc.key());
+    }
+
+    /** The remembered route of the craft, else the leaf's own search (memoised by the position); null without a route. */
+    private Plan own(GameState g, int me) {
+        RocketKit.Ship ship = ship(g, me);
+        if (ship == null) return null;
+        String dest = BANK.equals(to()) ? null : to();
+        RoutePlan m = ctx == null || ship.key() == null ? null : ctx.remembered(ship.key(), ship.node(), ship.fuelSteps(), g.cyclePos, dest);
+        if (m != null && (dest != null || StateOps.atBank(g.players.get(me), m.end))) return Plan.of(m);
+        return memo(List.of("flightPlan", id(), RocketKit.stateKey(g, me), g.cyclePos), (gg, pi) -> search(gg, pi, ship), g, me);
+    }
+
+    /** The craft as the route search sees it (the Crew's Rocket as it would be assembled at the Bank). */
+    private RocketKit.Ship ship(GameState g, int me) {
+        if (crewToAssemble(g, me) || ("rocket".equals(key()) && g.players.get(me).stacks.rocket == null)) return RocketKit.crewShip(g, me, ctx);
+        return RocketKit.shipOf(g, me, key(), ctx);
+    }
+
+    /** The leaf's own route: see the class comment. */
+    private Plan search(GameState g, int me, RocketKit.Ship ship) {
+        Player p = g.players.get(me);
+        if (BANK.equals(to())) {
+            RoutePlan back = RocketKit.returnHome(g, me, ctx, ship);
+            return back == null ? null : Plan.of(back);
+        }
+        int fuel = ship.atBank() ? RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), params.claimsGlory.maxFuelTanks) : ship.fuelSteps();
+        Routes rt = RocketKit.routes(ctx, ship, ship.node(), fuel, g.cyclePos);
+        if (rt == null) return null;
+        List<CardInst> cards = p.stacks.get(key()) == null ? List.of() : p.stacks.get(key()).cards;
+        double maxP = Double.parseDouble(boostArg("risk", "1"));
+        RoutePlan best = null;
+        for (RoutePlan r : rt.all(to())) {
+            if (BeltRisk.pFailOfWorst(cards, r.worstBelt) > maxP) continue;
+            if ("any-bank".equals(arg("back", null)) && !StateOps.atBank(p, to()) && !wayBack(g, me, ship, r)) continue;
+            if (best == null || Routes.SAFEST_FASTEST.compare(r, best) < 0) best = r;
+        }
+        if (best == null) return null;
+        int tanks = ship.atBank() && best.fuelSpent > ship.fuelSteps() ? RocketKit.tanksFor(ship.dry(), ship.wetMass(), best.fuelSpent) : 0;
+        return Plan.of(best, tanks, null);
+    }
+
+    /** A boost parameter outside the identity (the first boost that has it), else {@code dflt}. */
+    private String boostArg(String key, String dflt) {
+        for (var b : incoming) if (b.params().containsKey(key)) return b.params().get(key);
+        return dflt;
+    }
+
+    /** From the end of {@code out}, does the fuel left take the craft to a Bank? */
+    private boolean wayBack(GameState g, int me, RocketKit.Ship ship, RoutePlan out) {
+        Routes home = RocketKit.routes(ctx, ship, out.end, out.fuelLeft, g.cyclePos + out.turns);
+        if (home == null) return false;
+        Player p = g.players.get(me);
+        return home.best(StateOps.bankNode(p)) != null || home.best(GameData.get().map.leo) != null;
+    }
+
+    @Override public double distance(GameState g, int me) {
+        String node = craftNode(g, me, key());
+        if (node == null || arrived(g, me, node, to())) return 0;
+        Plan pl = plan(g, me);
+        Stack s = g.players.get(me).stacks.get(key());
+        if (pl == null) return s == null ? cur.turns(params.planner.horizon) : WriteOff.cost(g, me, key(), cur, params);
+        RoutePlan r = pl.route();
+        double risk = s == null ? 0 : params.planner.riskWeight * BeltRisk.pFailOfWorst(s.cards, r.worstBelt) * WriteOff.cost(g, me, key(), cur, params);
+        return cur.turns(r.turns) + cur.aquas(pl.tanks() + pl.fts() + r.hazards * Actions.finaoCost(g, g.players.get(me))) + risk;
+    }
+
+    @Override public String status(GameState g, int me) {
+        Plan pl = plan(g, me);
+        return "the " + key() + " to " + to() + (pl == null ? ": no route" : ": " + pl.route().turns + " Turns");
+    }
+
+    /* ---------------------------------------------------------------- the leg */
+
+    @Override public List<MacroAction> propose(GameState g, int me, GoalContext ctx) {
+        List<MacroAction> out = new ArrayList<>();
+        String key = key();
+        if (!ourTurn(g, me) || StateOps.hasMoved(g, key)) return out;
+        Plan pl = plan(g, me);
+        if (pl == null || pl.route().movingLegs().isEmpty()) return out;
+        String from = pl.route().start;
+        String dest = BANK.equals(to()) ? "a Bank" : GameData.get().map.name(to());
+        out.add(new MacroAction(label("fly the " + key + " to " + dest), this, ops -> fly(ops, pl), (gg, pi) -> {
+            if (!from.equals(craftNode(gg, pi, key))) return "the " + key + " is not at " + from;
+            return StateOps.hasMoved(gg, key) ? "the " + key + " moved this Turn" : null;
+        }, null));
+        return tagAll(out);
+    }
+
+    /** The steps before the flight, the first leg of the route, the rest remembered, a Glitch repair on arrival. */
+    private boolean fly(GameOps ops, Plan pl) {
+        int me = ops.me();
+        String key = key();
+        boolean did = false;
+        DecisionLog log = ctx == null ? null : ctx.log();
+        StateOps.CrewLoc loc = RocketKit.crew(ops.state(), me);
+        Stack s = ops.state().players.get(me).stacks.get(key);
+        if (pl.boardCrew() && loc != null && "leo".equals(loc.key()) && s != null && loc.node().equals(s.node)
+                && ops.exec(Cmd.of("actions.transfer", "leo", key, List.of(loc.idx()), 0, 0).labeled("the Crew boards the " + key))) did = true;
+        Predicate<CardInst> assemble = pl.assemble() != null ? pl.assemble() : crewToAssemble(ops.state(), me) ? c -> false : null;
+        if (assemble != null) {
+            boolean aboard = loc != null && "rocket".equals(loc.key());
+            boolean moved = RocketKit.assemble(ops, assemble);
+            if (!aboard && !moved) return false;
+            did |= moved;
+        }
+        if (pl.fts() > 0) {
+            Player p = ops.state().players.get(me);
+            if (p.aquas - params.economy.reserveAquas < pl.fts()) return did;
+            if (!ops.exec(Cmd.of("actions.transfer", "leo", key, List.of(), pl.fts(), 0).labeled(pl.fts() + " FTs as cargo"))) return did;
+            did = true;
+        }
+        Plan go = pl;
+        String node = craftNode(ops.state(), me, key);
+        if (go.route() == null || !go.route().start.equals(node)) { // the leaf's own route for the craft as it is now
+            Plan own = own(ops.state(), me);
+            if (own == null || own.route().movingLegs().isEmpty()) return did;
+            go = own;
+        }
+        if (go.tanks() > 0) {
+            Player p = ops.state().players.get(me);
+            Stack st = p.stacks.get(key);
+            if (st == null || !StateOps.atBank(p, st.node) || p.aquas - params.economy.reserveAquas < go.tanks()) {
+                if (log != null && ops.state().sim == null) log.note(ops.state(), me, id() + ": the leg needs " + go.tanks() + " tanks, the Bank pays for " + (p.aquas - params.economy.reserveAquas));
+                return did;
+            }
+            if (!RocketKit.loadFuel(ops, key, go.tanks())) return did;
+            did = true;
+        }
+        Flight.Outcome o = leg(ops, ctx, key, go);
+        if (log != null && ops.state().sim == null) log.note(ops.state(), me, id() + ": flight " + o);
+        if (o != Flight.Outcome.NOT_STARTED) {
+            did = true;
+            FreeActions.glitchRepairs(ops);
+        }
+        return did;
+    }
+
+    /**
+     * The first leg of {@code pl} for stack {@code key} with its engine and FINAO in the purse (see {@link Flight}); the rest of the
+     * route remembered in {@code ctx} after it, the memory dropped when it does not start.
+     */
+    public static Flight.Outcome leg(GameOps ops, GoalContext ctx, String key, Plan pl) {
+        int me = ops.me();
+        GameState g = ops.state();
+        Player p = g.players.get(me);
+        Stack before = p.stacks.get(key);
+        if (before == null) return Flight.Outcome.NOT_STARTED;
+        RoutePlan.Leg leg = pl.route().movingLegs().get(0);
+        Integer uid = pl.uids() != null && leg.engine() >= 0 && leg.engine() < pl.uids().size() ? pl.uids().get(leg.engine()) : null;
+        if (uid == null) {
+            RocketKit.Ship ship = RocketKit.shipOf(g, me, key, ctx);
+            if (ship == null) return Flight.Outcome.NOT_STARTED;
+            uid = ship.engine().uid();
+        }
+        DecisionLog log = ctx == null ? null : ctx.log();
+        if (leg.hazards() * Actions.finaoCost(g, p) > Actions.finaoPurse(g, p)) {
+            if (log != null && g.sim == null) log.note(g, me, "FINAO for the leg " + leg.from() + " -> " + leg.to() + " is not in the purse");
+            return Flight.Outcome.NOT_STARTED;
+        }
+        String from = before.node;
+        int fuel = FuelTrack.fuelSteps(before.fuel);
+        Flight.Outcome o = Flight.fly(ops, log, key, leg, uid);
+        if (ctx != null && o == Flight.Outcome.NOT_STARTED) ctx.forget(key, from, fuel);
+        if (ctx != null && o == Flight.Outcome.FLOWN) {
+            Stack s = ops.state().players.get(me).stacks.get(key);
+            if (s != null) ctx.remember(key, s.node, FuelTrack.fuelSteps(s.fuel), ops.state().cyclePos, pl.route().rest());
+        }
+        return o;
+    }
+}

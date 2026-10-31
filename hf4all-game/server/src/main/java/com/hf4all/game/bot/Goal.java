@@ -35,7 +35,10 @@ public interface Goal {
     /** The goal's layer in the DAG ({@link #STRATEGIC}, {@link #CAPABILITY}, {@link #LEAF}). */
     default int layer() { return LEAF; }
 
-    /** A leaf of the DAG: a goal that proposes macro-actions in v3 (the v2 goals of other layers still propose). */
+    /**
+     * A leaf of the DAG: a goal that proposes macro-actions in v3. The v2 goals of the other layers still propose what no leaf
+     * does yet (the Operations on the spot: anchoring, prospecting, industrializing, a Colony; transfers), BOT-KONCEPCJA-3 section 8.
+     */
     default boolean isLeaf() { return layer() == LEAF; }
 
     /** Called by the planner before every plan (and by the bot before it uses the goal outside a plan): the context with the memo. */
@@ -57,13 +60,20 @@ public interface Goal {
     default double manualScore(GameState before, GameState after, MacroAction a, int me) { return 0; }
 
     /** Up to {@code params.goals.maxProposals} macro-actions legal now that serve the goal. */
-    List<MacroAction> propose(GameState g, int me, GoalContext ctx);
+    default List<MacroAction> propose(GameState g, int me, GoalContext ctx) { return List.of(); }
 
     /**
      * The boosts this goal gives in the position: dependencies that carry a concrete need ({@link Boost}). Every non-FIXED
      * boost goes to a name declared in {@link #boostsTo()}.
      */
     default List<Boost> boosts(GameState g, int me, GoalContext ctx) { return List.of(); }
+
+    /**
+     * The boosts accepted for this goal in the position about to be scored, in the order of arrival (called once per
+     * propagation, before {@link #importance}; empty when none arrived): a leaf reads the parameters outside its identity, the
+     * notes and the payloads from them.
+     */
+    default void receive(GameState g, int me, List<Boost> boosts) {}
 
     /** The names this goal may boost with a weighted boost: its edges in the goal DAG, checked by {@link BoostGraph}. */
     default Set<String> boostsTo() { return Set.of(); }
@@ -79,12 +89,6 @@ public interface Goal {
      * another target (Site, orbit, ship) if it keeps one. Returns whether anything changed.
      */
     default boolean retarget(GameState g, int me, GoalContext ctx) { return false; }
-
-    /**
-     * The Aquas the goal waits for to take its next step (a boost it cannot pay yet), 0 when it waits for none: the research to
-     * sell is proposed only while some goal waits ({@link com.hf4all.game.bot.goals.AquasGoal}).
-     */
-    default int aquasShort(GameState g, int me) { return 0; }
 
     /** A short reading of where the goal stands, for the decision log at the start of a Turn (null = nothing to say). */
     default String status(GameState g, int me) { return null; }

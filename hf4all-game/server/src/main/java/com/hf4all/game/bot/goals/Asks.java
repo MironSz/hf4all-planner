@@ -1,0 +1,92 @@
+package com.hf4all.game.bot.goals;
+
+import com.hf4all.game.bot.Boost;
+import com.hf4all.game.bot.BotParams;
+import com.hf4all.game.bot.Goal;
+import com.hf4all.game.bot.GoalId;
+import com.hf4all.game.bot.goals.leaf.AcquireCardLeaf;
+import com.hf4all.game.bot.goals.leaf.AquasLeaf;
+import com.hf4all.game.bot.goals.leaf.BoostLeaf;
+import com.hf4all.game.bot.goals.leaf.CubesLeaf;
+import com.hf4all.game.bot.goals.leaf.DiscardCardLeaf;
+import com.hf4all.game.bot.goals.leaf.FlightLeaf;
+import com.hf4all.game.bot.goals.leaf.RefuelLeaf;
+import com.hf4all.game.bot.goals.leaf.WriteOffLeaf;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The boosts the v2 goals give the leaves instead of proposing the actions themselves (BOT-KONCEPCJA-3, section 8, fragment 2):
+ * one builder per leaf, the edge's strength from {@code dag.edges} / {@code dag.defaultStrength}, the v2 label as the note.
+ * The money asked for goes to {@link AquasLeaf} as a FIXED boost of no importance (the v2 adapter of {@code aquasShort}).
+ */
+final class Asks {
+
+    private Asks() {}
+
+    private static Boost ask(Goal from, BotParams params, String to, Map<String, String> args, String label) {
+        return Boost.of(GoalId.of(from), to, args, params.dag.strength(from.name(), to), label);
+    }
+
+    /** The research of {@code deck}; {@code cycle}: its useless top researched to be sold. */
+    static Boost research(Goal from, BotParams params, String deck, boolean cycle, String label) {
+        Map<String, String> m = new LinkedHashMap<>();
+        m.put("deck", deck);
+        if (cycle) m.put("cycle", "yes");
+        return ask(from, params, AcquireCardLeaf.NAME, m, label);
+    }
+
+    /** The sale of a spare card. */
+    static Boost sale(Goal from, BotParams params, String label) { return sale(from, params, DiscardCardLeaf.SPARE, label); }
+
+    /** The sale of card {@code card} (an id, or {@link DiscardCardLeaf#SPARE}). */
+    static Boost sale(Goal from, BotParams params, String card, String label) {
+        return ask(from, params, DiscardCardLeaf.NAME, Map.of("card", card), label);
+    }
+
+    /** The boost of these Hand cards to {@code to} (leo, home, bernal), into stack {@code into} (null: none), {@code reserve} Aquas kept. */
+    static Boost boost(Goal from, BotParams params, List<String> cardIds, String to, String into, int reserve, String label) {
+        Map<String, String> m = BoostLeaf.args(cardIds, to, into);
+        if (reserve > 0) m.put("reserve", String.valueOf(reserve));
+        return ask(from, params, BoostLeaf.NAME, m, label);
+    }
+
+    /** A flight of stack {@code stack} to {@code to} on the booster's plan ({@code variant}: a second route to the same place, null: none). */
+    static Boost flight(Goal from, BotParams params, String stack, String to, String variant, FlightLeaf.Plan plan, String label) {
+        Map<String, String> m = FlightLeaf.args(stack, to, null);
+        if (variant != null) m.put("route", variant);
+        return ask(from, params, FlightLeaf.NAME, m, label).with(plan);
+    }
+
+    /** A refuel of stack {@code stack} ({@code extra}: the way, see {@link RefuelLeaf}; empty: the refuels where it stands). */
+    static Boost refuel(Goal from, BotParams params, String stack, Map<String, String> extra, String label) {
+        Map<String, String> m = new LinkedHashMap<>(extra);
+        m.put("stack", stack);
+        return ask(from, params, RefuelLeaf.NAME, m, label);
+    }
+
+    /** The write-off of stack {@code stack} ({@code withCrew}: and the Crew aboard). */
+    static Boost writeOff(Goal from, BotParams params, String stack, boolean withCrew, String why) {
+        Map<String, String> m = new LinkedHashMap<>();
+        m.put("stack", stack);
+        if (!withCrew) m.put("cards", "only");
+        return ask(from, params, WriteOffLeaf.NAME, m, why);
+    }
+
+    /** The write-off of the Crew alone (its Suicide where it stands). */
+    static Boost writeOffCrew(Goal from, BotParams params, String why) {
+        return ask(from, params, WriteOffLeaf.NAME, Map.of("crew", "yes"), why);
+    }
+
+    /** Delegates: {@code n} of ours in the Assembly. */
+    static Boost delegates(Goal from, BotParams params, int n, String label) {
+        return ask(from, params, CubesLeaf.NAME, Map.of("n", String.valueOf(n)), label);
+    }
+
+    /** The Aquas the booster needs in the Bank ({@code amount}), with no importance (the v2 adapter of {@code aquasShort}). */
+    static Boost aquas(Goal from, int amount, String why) {
+        return Boost.fixed(GoalId.of(from), AquasLeaf.NAME, Map.of("amount", String.valueOf(amount)), 0, why);
+    }
+}

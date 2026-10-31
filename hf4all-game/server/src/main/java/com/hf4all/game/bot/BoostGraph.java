@@ -18,7 +18,8 @@ import java.util.TreeSet;
  * a configuration error: {@link #of} throws with the edge or the cycle named. {@link Boost.Strength#FIXED} boosts (the v2
  * adapters) are not edges of the graph: they do not read the source's propagated importance.
  *
- * <p>The order: by layer; inside a layer topological (Kahn), ties in the order the goals were given.
+ * <p>A goal of the list may share its name with a factory (the standing instance of a leaf that has an own importance):
+ * the listed goal takes the boosts. The order: by layer; inside a layer topological (Kahn), ties in the order the goals were given.
  */
 public final class BoostGraph {
 
@@ -32,7 +33,7 @@ public final class BoostGraph {
         BoostGraph g = new BoostGraph();
         Map<String, Integer> layer = new LinkedHashMap<>();
         for (Goal goal : goals) g.node(layer, goal.name(), goal.layer(), goal.boostsTo());
-        for (GoalFactory f : factories) g.node(layer, f.name(), f.layer(), f.boostsTo());
+        for (GoalFactory f : factories) if (!listed(goals, f.name())) g.node(layer, f.name(), f.layer(), f.boostsTo());
         for (Map.Entry<String, Set<String>> e : g.edges.entrySet()) {
             int lf = layer.get(e.getKey());
             for (String to : e.getValue()) {
@@ -49,6 +50,12 @@ public final class BoostGraph {
             next = g.order(names, next);
         }
         return g;
+    }
+
+    /** A goal of the list stands for the factory of its name (a leaf with an own importance, kept without boosts). */
+    private static boolean listed(Collection<Goal> goals, String name) {
+        for (Goal goal : goals) if (goal.name().equals(name)) return true;
+        return false;
     }
 
     private void node(Map<String, Integer> layer, String name, int l, Set<String> to) {

@@ -19,15 +19,14 @@ import com.hf4all.game.model.Stack;
 import com.hf4all.game.model.Turn;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 
 /** Claims and glory: a round trip for a glory chit from the Home Bernal, the way home with a chit, the Crew home while the Bernal is boosted. */
 class ClaimsGloryGoalTest {
@@ -43,6 +42,7 @@ class ClaimsGloryGoalTest {
         HomeBernalGoal bernal = new HomeBernalGoal(PARAMS);
         ClaimsGloryGoal goal = new ClaimsGloryGoal(PARAMS);
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
+        Goals.registerLeaves(planner, PARAMS);
         planner.begin(List.of(bernal, new HandHygieneGoal(PARAMS), goal));
         return new Setup(bernal, goal, planner);
     }
@@ -95,7 +95,7 @@ class ClaimsGloryGoalTest {
         assertTrue(luna.stream().anyMatch(t -> t.kind().equals("glory") && t.distance() < Currency.UNREACHABLE),
                 "a glory target on Luna: " + luna.stream().map(ClaimsGloryGoal.Target::describe).toList());
         assertEquals(me, g.current);
-        List<MacroAction> ps = s.goal().propose(g, me, s.planner().context());
+        List<MacroAction> ps = Proposals.of(s.goal(), g, me, s.planner().context());
         assertTrue(ps.stream().anyMatch(a -> a.label().startsWith("fly the Crew to")), "proposals: " + ps);
     }
 
