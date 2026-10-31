@@ -44,6 +44,7 @@ public final class BotParams {
     public CrewHome crewHome = new CrewHome();
     public Rocket rocket = new Rocket();
     public ClaimsGlory claimsGlory = new ClaimsGlory();
+    public Dag dag = new Dag();
     /** Dotted keys ({@code "planner.horizon"}) a tuning harness must leave alone: configuration, not strategy. */
     public List<String> notTunable = List.of("goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "claimsGlory.candidates", "factory.candidates");
 
@@ -292,6 +293,21 @@ public final class BotParams {
         public int maxFuelTanks = 12;
         /** Candidate Sites (nearest first) priced with a full round trip. */
         public int candidates = 4;
+    }
+
+    /** The goal DAG of version 3 (BOT-KONCEPCJA-3, sections 2 and 7). */
+    public static final class Dag {
+        /** The most importance the weighted boosts of one goal add together (the saturation of their sum). */
+        public double boostCap = 15.0;
+        /** The share of the source's importance a boost of each strength carries. */
+        public Strength strength = new Strength();
+        /** Real Turns a parameterized goal instance survives without a boost. */
+        public int instanceTtlTurns = 3;
+    }
+
+    /** The weights of the boost strengths LOW, MID and HIGH. */
+    public static final class Strength {
+        public double low = 0.3, mid = 0.6, high = 1.0;
     }
 
     public static final class Goals {

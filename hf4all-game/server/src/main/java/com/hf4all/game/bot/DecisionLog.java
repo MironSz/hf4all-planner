@@ -111,6 +111,13 @@ public final class DecisionLog {
         add(b.toString());
     }
 
+    /** The importances of the goals at the start of a plan, each split by source ({@link Importances.Entry#line()}). */
+    public void importances(GameState g, int pi, Importances imps) {
+        StringBuilder b = new StringBuilder("   " + where(g) + " P" + pi + " importances:");
+        for (Importances.Entry e : imps.entries()) b.append("\n      ").append(e.line());
+        add(b.toString());
+    }
+
     public void result(GameState g) {
         add("== GAME OVER after " + commands + " commands, " + refusals + " refusals, " + hardViolations + " hard / " + softViolations + " soft invariant hits");
         if (g.gameOver != null) for (var s : g.gameOver.scores) add("   P" + s.player + " " + g.players.get(s.player).name + ": " + s.total + " VP (" + s.aquas + " Aquas)");

@@ -23,9 +23,12 @@ import java.util.function.BiFunction;
  *            + Σ_g imp_g × manual_g(s, s', a)                  hand scores of goals without a distance
  *            − riskWeight × (P(s) − P(s')) × stake              P = Π(1 − pFail) of the simulated rolls so far
  *   stake    = Σ imp_g × dist_g(s) over the goals whose distance dropped (what the risky path is worth, weighted like the gains)
- *   imp_g    = importance_g(s) + Σ boosts of the other active goals for g
+ *   imp_g    = the propagation over the goal DAG ({@link Importances}, BOT-KONCEPCJA-3 section 2):
+ *              own importance_g(s) + the boosts of the goals above it (capped)
  *            + continuationBonus for the goal the last real Turn served, on the first planned Turn only
  * </pre>
+ * The goals of a decision are the active goals of the list and the parameterized instances ({@link GoalRegistry}) the
+ * propagation boosted.
  * An infinite distance counts as {@link Currency#UNREACHABLE}; an action that does nothing or throws scores −∞. The
  * candidate "nothing" scores 0, so the Turn ends when no action improves the goals - with one exception, "a player never
  * waits while they can buy cards" ({@code planner.neverWait}): when "nothing" wins with the Operation free and at least
@@ -46,8 +49,8 @@ public final class GoalPlanner {
     /** One scored candidate: the action, its score, the contribution of every goal (and "risk"). */
     public record Scored(MacroAction action, double score, Map<String, Double> contributions) {}
 
-    /** One decision inside a planned Turn: every candidate, best first, and the chosen one. */
-    public record Decision(List<Scored> candidates, Scored chosen) {}
+    /** One decision inside a planned Turn: every candidate, best first, the chosen one and the goals' importances. */
+    public record Decision(List<Scored> candidates, Scored chosen, Importances importances) {}
 
     /** One planned Turn: the year, the actions chosen in order and the decisions behind them. */
     public record TurnPlan(int year, List<Scored> actions, List<Decision> decisions) {
@@ -72,13 +75,23 @@ public final class GoalPlanner {
     private final GoalContext ctx;
     private final DecisionLog log;
     private BiFunction<GameState, Pendings.View, Cmd> decider;
+    private final GoalRegistry registry;
+    /** The goal DAG of the last {@link #begin} (null before: built from the goals at hand). */
+    private BoostGraph graph;
 
     public GoalPlanner(BotParams params, RoutePlanner routes, ContractEvaluator evaluator, DecisionLog log) {
         this.params = params;
         this.currency = new Currency(params);
         this.log = log;
         this.ctx = new GoalContext(this, params, currency, routes, evaluator, log);
+        this.registry = new GoalRegistry(params.dag.instanceTtlTurns);
     }
+
+    /** The parameterized goal instances and their factories. */
+    public GoalRegistry registry() { return registry; }
+
+    /** A real Turn of the bot begins: instances not boosted for {@code dag.instanceTtlTurns} Turns are dropped. */
+    public void startRealTurn(GameState real) { registry.startTurn(real.year + ":" + real.turnNo + ":" + real.current); }
 
     public GoalContext context() { return ctx; }
 
@@ -99,8 +112,12 @@ public final class GoalPlanner {
     /** Is goal {@code id} stuck (its distance unchanged with proposals that all scored no more than "nothing")? */
     public boolean isStuck(String id) { return stuckGoals.contains(id); }
 
-    /** A fresh memo, the goals known to the context and every goal bound to it. */
+    /**
+     * A fresh memo, the goal DAG checked ({@link BoostGraph}: throws on an upward edge or a cycle), the goals known to the
+     * context and every goal bound to it.
+     */
     public void begin(List<Goal> goals) {
+        graph = BoostGraph.of(goals, registry.factories());
         ctx.memo().clear();
         ctx.setGoals(goals);
         for (Goal g : goals) g.begin(ctx);
@@ -146,6 +163,7 @@ public final class GoalPlanner {
             }
             if (sim.state().gameOver != null) stopped = "game over";
         }
+        if (log != null && !turns.isEmpty() && !turns.get(0).decisions().isEmpty()) log.importances(real, me, turns.get(0).decisions().get(0).importances());
         Plan plan = new Plan(turns, initial, distances(sim.state(), me, goals), new ArrayList<>(sim.risks()), System.currentTimeMillis() - t0, stopped, Simulator.visibleTops(real), used);
         if (log != null) log.plan(real, me, plan, params.planner.logCandidates);
         return plan;
@@ -154,9 +172,11 @@ public final class GoalPlanner {
     /** Score every proposal of the active goals (and "nothing") in the simulation's position; the best first. */
     Decision decide(Simulator sim, int me, List<Goal> goals, Goal lastGoal) {
         GameState before = sim.state();
-        List<Goal> active = new ArrayList<>();
-        for (Goal g : goals) if (g.active(before, me)) active.add(g);
-        Map<String, Double> imp = importances(before, me, active, lastGoal);
+        List<Goal> listed = new ArrayList<>();
+        for (Goal g : goals) if (g.active(before, me)) listed.add(g);
+        Importances imps = propagate(before, me, listed, lastGoal);
+        List<Goal> active = imps.goals();
+        Map<String, Double> imp = imps.values();
         Map<String, Double> distBefore = distances(before, me, active);
         double pBefore = sim.pSuccess();
         List<MacroAction> proposals = new ArrayList<>();
@@ -187,10 +207,10 @@ public final class GoalPlanner {
                 c.put(NEVER_WAIT, 0.0);
                 Scored forced = new Scored(s.action(), s.score(), c);
                 scored.set(scored.indexOf(s), forced);
-                return new Decision(scored, forced);
+                return new Decision(scored, forced, imps);
             }
         }
-        return new Decision(scored, best);
+        return new Decision(scored, best, imps);
     }
 
     /** A research macro-action (marked with {@link #EV_RESEARCH}). */
@@ -233,17 +253,13 @@ public final class GoalPlanner {
         return new Scored(a, total - risk, contrib);
     }
 
-    /** importance + the boosts of the other active goals + the continuation bonus for {@code lastGoal}. */
-    Map<String, Double> importances(GameState g, int me, List<Goal> active, Goal lastGoal) {
-        Map<String, Double> imp = new LinkedHashMap<>();
-        for (Goal goal : active) imp.put(goal.id(), Math.max(0, goal.importance(g, me)));
-        for (Goal goal : active) {
-            for (Map.Entry<String, Double> e : goal.boosts(g, me).entrySet()) {
-                if (!e.getKey().equals(goal.id()) && imp.containsKey(e.getKey())) imp.put(e.getKey(), imp.get(e.getKey()) + e.getValue());
-            }
-        }
-        if (lastGoal != null && params.planner.continuationBonus > 0 && imp.containsKey(lastGoal.id())) imp.put(lastGoal.id(), imp.get(lastGoal.id()) + params.planner.continuationBonus);
-        return imp;
+    /** The importances of {@code active} and the instances they boost, by id ({@link #propagate}). */
+    Map<String, Double> importances(GameState g, int me, List<Goal> active, Goal lastGoal) { return propagate(g, me, active, lastGoal).values(); }
+
+    /** One propagation over the goal DAG ({@link Importances}) with the continuation bonus for {@code lastGoal}. */
+    Importances propagate(GameState g, int me, List<Goal> active, Goal lastGoal) {
+        BoostGraph dag = graph != null ? graph : BoostGraph.of(active, registry.factories());
+        return Importances.propagate(g, me, active, lastGoal, params.planner.continuationBonus, dag, registry, params.dag, ctx);
     }
 
     private static Map<String, Double> distances(GameState g, int me, List<Goal> goals) {

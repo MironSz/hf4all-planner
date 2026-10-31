@@ -207,5 +207,12 @@
     "candidates": 4
   },
 
+  "dag": {
+    "_doc": "The goal DAG (BOT-KONCEPCJA-3, sections 2 and 7): importance = own + min(boostCap, sum over the source goals of strength x the source's importance), boosts of one source merged by max; strength.low / mid / high = the share of the source's importance a LOW / MID / HIGH boost carries; instanceTtlTurns = real Turns a parameterized goal instance (name[params]) survives without a boost.",
+    "boostCap": 15.0,
+    "strength": {"low": 0.3, "mid": 0.6, "high": 1.0},
+    "instanceTtlTurns": 3
+  },
+
   "notTunable": ["goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "claimsGlory.candidates", "factory.candidates"]
 }

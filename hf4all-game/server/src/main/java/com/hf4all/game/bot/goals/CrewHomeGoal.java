@@ -1,5 +1,6 @@
 package com.hf4all.game.bot.goals;
 
+import com.hf4all.game.bot.Boost;
 import com.hf4all.game.bot.BotParams;
 import com.hf4all.game.bot.Currency;
 import com.hf4all.game.bot.Flight;
@@ -39,6 +40,9 @@ public final class CrewHomeGoal implements Goal {
 
     @Override public String id() { return ID; }
 
+    /** v2 adapter: layer 2 of the goal DAG (BOT-KONCEPCJA-3, section 8, fragment 1). */
+    @Override public int layer() { return CAPABILITY; }
+
     @Override public void begin(GoalContext ctx) { this.ctx = ctx; }
 
     @Override public boolean active(GameState g, int me) { return RocketKit.crew(g, me) != null; }
@@ -57,7 +61,7 @@ public final class CrewHomeGoal implements Goal {
     @Override public double distance(GameState g, int me) { return raw(g, me) + Glitches.penalty(g, me, cur, params, "rocket"); }
 
     /** The dependency on the Glitch repair for the stacks this goal relies on ({@link Glitches#boost}). */
-    @Override public java.util.Map<String, Double> boosts(GameState g, int me) { return Glitches.boost(g, me, () -> importance(g, me), params, "rocket"); }
+    @Override public List<Boost> boosts(GameState g, int me, GoalContext ctx) { return Glitches.boost(g, me, this, () -> importance(g, me), params, "rocket"); }
 
     /** The distance without the Glitch penalty of the stacks the goal relies on ({@link Glitches}). */
     double raw(GameState g, int me) {

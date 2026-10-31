@@ -1,11 +1,15 @@
 package com.hf4all.game.bot.goals;
 
+import com.hf4all.game.bot.Boost;
 import com.hf4all.game.bot.BotParams;
 import com.hf4all.game.bot.Currency;
+import com.hf4all.game.bot.Goal;
+import com.hf4all.game.bot.GoalId;
 import com.hf4all.game.model.GameState;
 import com.hf4all.game.model.Stack;
 
-import java.util.Map;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * The Glitch penalty every goal adds to its distance for the stacks it relies on: a glitched stack risks its cards at every
@@ -27,20 +31,21 @@ public final class Glitches {
     }
 
     /**
-     * The dependency on the Glitch repair: {@code importance x glitch.dependencyFactor} per glitched listed stack, as a boost of
-     * {@link GlitchRepairGoal} (empty without a Glitch), so the repair is worth as much as the goals it unblocks.
+     * The dependency on the Glitch repair: {@code importance x glitch.dependencyFactor} per glitched listed stack, as a
+     * {@link Boost#fixed} boost of {@link GlitchRepairGoal} from {@code from} (empty without a Glitch), so the repair is worth
+     * as much as the goals it unblocks.
      */
-    public static Map<String, Double> boost(GameState g, int me, java.util.function.DoubleSupplier importance, BotParams params, String... keys) {
+    public static List<Boost> boost(GameState g, int me, Goal from, java.util.function.DoubleSupplier importance, BotParams params, String... keys) {
         int n = count(g, me, keys);
-        return n == 0 ? Map.of() : Map.of(GlitchRepairGoal.ID, importance.getAsDouble() * params.glitch.dependencyFactor * n);
+        return n == 0 ? List.of() : List.of(Boost.fixed(GoalId.of(from), GlitchRepairGoal.ID, importance.getAsDouble() * params.glitch.dependencyFactor * n, n + " glitched stack(s)"));
     }
 
-    /** Two boost maps added together. */
-    public static Map<String, Double> merge(Map<String, Double> a, Map<String, Double> b) {
+    /** Two boost lists one after the other. */
+    public static List<Boost> merge(List<Boost> a, List<Boost> b) {
         if (b.isEmpty()) return a;
         if (a.isEmpty()) return b;
-        Map<String, Double> out = new java.util.LinkedHashMap<>(a);
-        b.forEach((k, v) -> out.merge(k, v, Double::sum));
+        List<Boost> out = new ArrayList<>(a);
+        out.addAll(b);
         return out;
     }
 

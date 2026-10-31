@@ -1,5 +1,6 @@
 package com.hf4all.game.bot.goals;
 
+import com.hf4all.game.bot.Boost;
 import com.hf4all.game.bot.BotParams;
 import com.hf4all.game.bot.Cmd;
 import com.hf4all.game.bot.Currency;
@@ -64,6 +65,9 @@ public final class DirtsideBernalGoal implements Goal {
     }
 
     @Override public String id() { return ID; }
+
+    /** v2 adapter: layer 1 of the goal DAG (BOT-KONCEPCJA-3, section 8, fragment 1). */
+    @Override public int layer() { return STRATEGIC; }
 
     @Override public void begin(GoalContext ctx) { this.ctx = ctx; }
 
@@ -286,9 +290,9 @@ public final class DirtsideBernalGoal implements Goal {
     }
 
     /** Glitch dependency of the second Bernal's stack ({@link Glitches#boost}). */
-    @Override public Map<String, Double> boosts(GameState g, int me) {
+    @Override public List<Boost> boosts(GameState g, int me, GoalContext ctx) {
         Player p = g.players.get(me);
         Stack s = BernalKit.bernalStack(p);
-        return s == null ? Map.of() : Glitches.boost(g, me, () -> importance(g, me), params, BernalKit.keyOf(p, s));
+        return s == null ? List.of() : Glitches.boost(g, me, this, () -> importance(g, me), params, BernalKit.keyOf(p, s));
     }
 }

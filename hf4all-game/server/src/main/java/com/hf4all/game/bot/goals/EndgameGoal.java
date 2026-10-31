@@ -1,10 +1,12 @@
 package com.hf4all.game.bot.goals;
 
+import com.hf4all.game.bot.Boost;
 import com.hf4all.game.bot.BotParams;
 import com.hf4all.game.bot.Cmd;
 import com.hf4all.game.bot.Currency;
 import com.hf4all.game.bot.Goal;
 import com.hf4all.game.bot.GoalContext;
+import com.hf4all.game.bot.GoalId;
 import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.data.GameData;
 import com.hf4all.game.data.GameMap;
@@ -18,7 +20,6 @@ import com.hf4all.game.model.Site;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 /**
  * "VP now" in the last {@code endgame.years} years (WNIOSKI 17). The distance is the VP of the conversions still open, each
@@ -46,6 +47,9 @@ public final class EndgameGoal implements Goal {
     }
 
     @Override public String id() { return ID; }
+
+    /** v2 adapter: layer 1 of the goal DAG (BOT-KONCEPCJA-3, section 8, fragment 1). */
+    @Override public int layer() { return STRATEGIC; }
 
     @Override public void begin(GoalContext ctx) { this.ctx = ctx; }
 
@@ -86,8 +90,9 @@ public final class EndgameGoal implements Goal {
         return params.endgame.priority * Math.min(1.0, (y - yearsLeft(g) + 1) / (double) Math.max(1, y));
     }
 
-    @Override public Map<String, Double> boosts(GameState g, int me) {
-        return Glitches.merge(Map.of(ClaimsGloryGoal.ID, params.endgame.claimsBoost), Glitches.boost(g, me, () -> importance(g, me), params, "rocket"));
+    @Override public List<Boost> boosts(GameState g, int me, GoalContext c) {
+        return Glitches.merge(List.of(Boost.fixed(GoalId.of(this), ClaimsGloryGoal.ID, params.endgame.claimsBoost, "last glory flights")),
+                Glitches.boost(g, me, this, () -> importance(g, me), params, "rocket"));
     }
 
     /** VP of a Colony on this Site: 1 + the Site's bonus. */

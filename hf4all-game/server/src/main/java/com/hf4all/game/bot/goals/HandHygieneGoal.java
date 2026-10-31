@@ -38,6 +38,9 @@ public final class HandHygieneGoal implements Goal {
 
     @Override public String id() { return ID; }
 
+    /** v2 adapter: layer 3 of the goal DAG (BOT-KONCEPCJA-3, section 8, fragment 1). */
+    @Override public int layer() { return LEAF; }
+
     @Override public boolean active(GameState g, int me) { return !StateOps.academiaExempt(g, g.players.get(me)); }
 
     @Override public double importance(GameState g, int me) { return params.hand.priority; }

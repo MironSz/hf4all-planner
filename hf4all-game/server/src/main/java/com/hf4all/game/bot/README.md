@@ -130,7 +130,8 @@ its cards could not all be sold before a yellow Event Roll (Budget Cuts); the ha
 `bot-params.json`, one section per goal or concern: `weights`, `bernal`, `contract`, `research`, `hazard`, `hand`,
 `landing`, `economy`, `politics`, `endgame`, `factory`, `terawatt`, `planner` (route planner depth and the goal planner:
 `horizon`, `planMemory`, `continuationBonus`, `riskWeight`, `stuckTurns`, `neverWait`, `logCandidates`), `goals` (`maxProposals`), `rocket`,
-`claimsGlory`, `competition`, `crewHome`, `flare`, `glitchRepair`, `glitch`, `writeOff`, `aquas`, `dirtside`, `futures`. Every key is
+`claimsGlory`, `competition`, `crewHome`, `flare`, `glitchRepair`, `glitch`, `writeOff`, `aquas`, `dirtside`, `futures`, `dag` (v3: `boostCap`,
+`strength.low/mid/high`, `instanceTtlTurns`). Every key is
 tunable except those listed in `notTunable` (configuration, not strategy): `goals.maxProposals`, `planner.horizon`,
 `planner.logCandidates`, `planner.planMemory`, `claimsGlory.candidates`, `factory.candidates`; `BotParams.isTunable(key)`.
 
@@ -149,6 +150,25 @@ our research auctions at 0, and keeps a route cache by season in `GoalContext`.
 - Futures' requirements: only Futures the engine reports ready are attempted.
 - The safest-route proposal outside the Home Bernal goal (the other flights take the fastest safe route).
 - Budget Cuts and other events inside the simulation (hand hygiene prices them instead).
+
+## Version 3: the goal DAG (in progress)
+
+Concept: `playtests/BOT-KONCEPCJA-3.md` (diagram `playtests/BOT-DAG-v3c.png`). Big goals no longer propose actions: they boost
+smaller, parameterized goals, and only the leaves propose macro-actions. The core (fragment 1):
+
+- `GoalId` (name + canonical params, printed `name[k=v, ...]`), `Boost` (from, to, params, strength `LOW`/`MID`/`HIGH`, note),
+  `Goal.boosts(g, me, ctx)`, `Goal.boostsTo()` (the declared edges), `Goal.satisfies(g, me, params)` (a boost of what already
+  works is ignored), `Goal.layer()` (1 strategic, 2 capability, 3 leaves), `Goal.params()`, `Goal.isLeaf()`.
+- `GoalRegistry`: the instances `name[params]`, built by the `GoalFactory` of the name on the first boost, dropped after
+  `dag.instanceTtlTurns` real Turns without one (`GoalPlanner.startRealTurn`).
+- `BoostGraph`: checked in `GoalPlanner.begin`; an edge to a higher layer (smaller number) or a cycle inside a layer throws with
+  the edge or the cycle named; the propagation order is by layer, then topological.
+- `Importances`: one propagation per decision: `imp = max(0, own) + Σ fixed + min(dag.boostCap, Σ_source max weight × imp(from))`,
+  boosts merged per source goal name by max, summed over the sources. The decision log prints, at the start of every plan,
+  "importances:" with one line per goal split by source (`leaf[deck=reactor]: 2.1 = own 0 + factory-kit 1.5 + good-rocket 0.6`).
+- The twelve v2 goals are adapters: their layers are set, and their v2 boosts (the Glitch dependency, the rocket's pull of the
+  first factory, the endgame's pull of claims and glory) are `Boost.fixed`: an absolute amount from the source's own importance,
+  outside the cap and the order, exactly as v2 added them. They disappear with the v2 goals.
 
 ## Stage 2 and later
 

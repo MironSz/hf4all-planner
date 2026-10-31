@@ -1,11 +1,13 @@
 package com.hf4all.game.bot.goals;
 
+import com.hf4all.game.bot.Boost;
 import com.hf4all.game.bot.BotParams;
 import com.hf4all.game.bot.Cmd;
 import com.hf4all.game.bot.Currency;
 import com.hf4all.game.bot.Engines;
 import com.hf4all.game.bot.Goal;
 import com.hf4all.game.bot.GoalContext;
+import com.hf4all.game.bot.GoalId;
 import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.bot.Sim;
 import com.hf4all.game.data.CardDb;
@@ -70,6 +72,9 @@ public final class RocketGoal implements Goal {
     }
 
     @Override public String id() { return ID; }
+
+    /** v2 adapter: layer 2 of the goal DAG (BOT-KONCEPCJA-3, section 8, fragment 1). */
+    @Override public int layer() { return CAPABILITY; }
 
     @Override public void begin(GoalContext ctx) { this.ctx = ctx; }
 
@@ -230,12 +235,13 @@ public final class RocketGoal implements Goal {
      * The first factory is pulled by what the rocket would gain from an ET-produced Black-Side (the best quality gain over the
      * current ship, in Currency, at least {@code rocket.factoryBoost}); the Glitch dependency of the Rocket.
      */
-    @Override public Map<String, Double> boosts(GameState g, int me) {
+    @Override public List<Boost> boosts(GameState g, int me, GoalContext ctx) {
         Kit k = bestKit(g, me, List.of());
         double now = k == null ? quality(null) : k.distance();
         double gain = params.rocket.factoryBoost;
         for (Target t : targets(g, me)) if (t.et()) gain = Math.max(gain, now - t.quality());
-        return Glitches.merge(Map.of("first-factory", gain), Glitches.boost(g, me, () -> importance(g, me), params, "rocket"));
+        return Glitches.merge(List.of(Boost.fixed(GoalId.of(this), FactoryGoal.ID, gain, "ET-produced Black-Side")),
+                Glitches.boost(g, me, this, () -> importance(g, me), params, "rocket"));
     }
 
     /* ---------------------------------------------------------------- card values */

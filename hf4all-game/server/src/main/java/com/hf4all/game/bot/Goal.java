@@ -4,16 +4,39 @@ import com.hf4all.game.model.GameState;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
- * One goal of the bot (BOT-KONCEPCJA-2, section 1). The {@link GoalPlanner} scores a macro-action by how much it brings the
+ * One goal of the bot (BOT-KONCEPCJA-2, section 1), a node of the goal DAG (BOT-KONCEPCJA-3, sections 1-2): its layer
+ * (1 strategic, 2 capability, 3 leaves), the goals it boosts and, for a parameterized instance built by a
+ * {@link GoalFactory}, its parameters. The {@link GoalPlanner} scores a macro-action by how much it brings the
  * active goals closer: {@code importance x (distance before - distance after)}, every distance in the VP-equivalent of
  * {@link Currency}. A goal does not simulate: its distance is a naive count from the position (missing Aquas, Turns of
  * flight, missing cards); the planner runs the engine.
  */
 public interface Goal {
 
+    /** Layer 1: strategic goals (VP; they boost, a v3 one proposes nothing). */
+    int STRATEGIC = 1;
+    /** Layer 2: capability goals ("it works"). */
+    int CAPABILITY = 2;
+    /** Layer 3: leaves, the only goals of v3 that propose macro-actions. */
+    int LEAF = 3;
+
+    /** The instance's id: {@link GoalId#toString()} of {@link #name()} and {@link #params()} ({@code name[params]}). */
     String id();
+
+    /** The goal's name, the {@link Boost#to()} other goals boost it by (an unparameterized goal: its id). */
+    default String name() { return id(); }
+
+    /** The parameters of this instance (none for an unparameterized goal). */
+    default Map<String, String> params() { return Map.of(); }
+
+    /** The goal's layer in the DAG ({@link #STRATEGIC}, {@link #CAPABILITY}, {@link #LEAF}). */
+    default int layer() { return LEAF; }
+
+    /** A leaf of the DAG: a goal that proposes macro-actions in v3 (the v2 goals of other layers still propose). */
+    default boolean isLeaf() { return layer() == LEAF; }
 
     /** Called by the planner before every plan (and by the bot before it uses the goal outside a plan): the context with the memo. */
     default void begin(GoalContext ctx) {}
@@ -36,8 +59,20 @@ public interface Goal {
     /** Up to {@code params.goals.maxProposals} macro-actions legal now that serve the goal. */
     List<MacroAction> propose(GameState g, int me, GoalContext ctx);
 
-    /** Importance this goal adds to other goals, by id: a dependency that carries a concrete need. */
-    default Map<String, Double> boosts(GameState g, int me) { return Map.of(); }
+    /**
+     * The boosts this goal gives in the position: dependencies that carry a concrete need ({@link Boost}). Every non-FIXED
+     * boost goes to a name declared in {@link #boostsTo()}.
+     */
+    default List<Boost> boosts(GameState g, int me, GoalContext ctx) { return List.of(); }
+
+    /** The names this goal may boost with a weighted boost: its edges in the goal DAG, checked by {@link BoostGraph}. */
+    default Set<String> boostsTo() { return Set.of(); }
+
+    /**
+     * Does the goal already satisfy a boost with these parameters ("it works": a robonaut with ISRU 3 satisfies [isru<=3]
+     * and [isru<=4])? A satisfied boost is ignored.
+     */
+    default boolean satisfies(GameState g, int me, Map<String, String> params) { return false; }
 
     /**
      * The goal is stuck (its distance unchanged and none of its actions taken for {@code planner.stuckTurns} Turns): choose

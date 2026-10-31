@@ -1,6 +1,7 @@
 package com.hf4all.game.bot.goals;
 
 import com.hf4all.game.api.Rpc;
+import com.hf4all.game.bot.Boost;
 import com.hf4all.game.bot.BotParams;
 import com.hf4all.game.bot.Cmd;
 import com.hf4all.game.bot.Currency;
@@ -95,6 +96,9 @@ public final class HomeBernalGoal implements Goal {
 
     @Override public String id() { return ID; }
 
+    /** v2 adapter: layer 1 of the goal DAG (BOT-KONCEPCJA-3, section 8, fragment 1). */
+    @Override public int layer() { return STRATEGIC; }
+
     @Override public void begin(GoalContext ctx) { this.ctx = ctx; }
 
     private Map<Object, Object> memo() { return ctx == null ? null : ctx.memo(); }
@@ -115,10 +119,10 @@ public final class HomeBernalGoal implements Goal {
     }
 
     /** The dependency on the Glitch repair for the Bernal Stack (and the Crew's Rocket during a ferry, {@link Glitches#boost}). */
-    @Override public Map<String, Double> boosts(GameState g, int me) {
-        if (com.hf4all.game.bot.FreeActions.glitched(g, me).isEmpty()) return Map.of();
+    @Override public List<Boost> boosts(GameState g, int me, GoalContext ctx) {
+        if (com.hf4all.game.bot.FreeActions.glitched(g, me).isEmpty()) return List.of();
         Assessment a = assess(g, me);
-        return Glitches.boost(g, me, () -> importance(g, me), params, a.key(), a.stage() == -1 ? "rocket" : null);
+        return Glitches.boost(g, me, this, () -> importance(g, me), params, a.key(), a.stage() == -1 ? "rocket" : null);
     }
 
     /** The stage's distance plus the Glitch penalty of the Bernal Stack (and of the Crew's Rocket during a ferry, {@link Glitches}). */

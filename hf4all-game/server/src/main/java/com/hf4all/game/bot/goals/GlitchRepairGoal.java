@@ -41,6 +41,9 @@ public final class GlitchRepairGoal implements Goal {
 
     @Override public String id() { return ID; }
 
+    /** v2 adapter: layer 2 of the goal DAG (BOT-KONCEPCJA-3, section 8, fragment 1). */
+    @Override public int layer() { return CAPABILITY; }
+
     @Override public void begin(GoalContext ctx) { this.ctx = ctx; }
 
     @Override public boolean active(GameState g, int me) { return !FreeActions.glitched(g, me).isEmpty(); }

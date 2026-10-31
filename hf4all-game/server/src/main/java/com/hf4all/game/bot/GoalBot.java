@@ -199,6 +199,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             memo = new TurnMemo(key);
             evaluator.reset();
             log.turn(g, pi, Features.of(g, pi).summary());
+            planner.startRealTurn(g);
             planner.begin(goals);
             for (Goal goal : goals) {
                 if (!goal.active(g, pi)) continue;

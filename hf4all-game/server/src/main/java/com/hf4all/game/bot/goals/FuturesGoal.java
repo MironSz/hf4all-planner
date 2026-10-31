@@ -15,7 +15,6 @@ import com.hf4all.game.model.Player;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 /**
  * Futures (1D): the Purple-Side Future cards in our stacks, attempted by an Epic Hazard Operation for their printed VP. In this
@@ -38,6 +37,9 @@ public final class FuturesGoal implements Goal {
     }
 
     @Override public String id() { return ID; }
+
+    /** v2 adapter: layer 1 of the goal DAG (BOT-KONCEPCJA-3, section 8, fragment 1). */
+    @Override public int layer() { return STRATEGIC; }
 
     /** The Future views of player {@code me} (the engine's view is for the current player: a copy when needed); empty without Futures. */
     static List<Futures.View> views(GameState g, int me) {
@@ -92,6 +94,4 @@ public final class FuturesGoal implements Goal {
         }
         return out;
     }
-
-    @Override public Map<String, Double> boosts(GameState g, int me) { return Map.of(); }
 }
