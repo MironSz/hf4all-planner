@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
  * <pre>
  *   GET    /api/health
  *   GET    /api/games                      list of saved games
- *   POST   /api/games                      {players:[{name,crew,face}], cycles, seed, modules?:["m0","m1","m2"]} -> new game
+ *   POST   /api/games                      {players:[{name,crew,face,bot?}], cycles, seed, modules?:["m0","m1","m2"]} -> new game (bot: a bot kind, "goal", plays that seat)
  *   POST   /api/games/demo                 {scenario?} the demo position, or a demo scenario (+ scenario info)
  *   GET    /api/scenarios                  the demo scenarios {id, group, title, text}
  *   POST   /api/games/import               {state} (a saved game file)
@@ -34,6 +34,7 @@ import java.util.regex.Pattern;
  *   POST   /api/games/{id}/undo            {version?}
  *   POST   /api/games/{id}/query           {cmd, args} -> {result}
  *   GET    /api/games/{id}/export          the game state as a file
+ *   GET    /api/games/{id}/trace           the game's move trace (JSON lines: the newGame config, then every command of every seat)
  *   DELETE /api/games/{id}
  *   GET    /api/rpc                        every command and query: {name, kind, args, description} (the API reference, API.md)
  *   GET    /api/data/{cards|map|rules|fuelrules}     the static reference data of the browser client as JSON (card database, map, rule tables)
@@ -44,7 +45,7 @@ import java.util.regex.Pattern;
 final class ApiHandler implements HttpHandler {
 
     private static final Logger LOG = Logger.getLogger(ApiHandler.class.getName());
-    private static final Pattern GAME = Pattern.compile("^/api/games/([a-z0-9-]{1,40})(?:/(commands|undo|query|export))?/?$");
+    private static final Pattern GAME = Pattern.compile("^/api/games/([a-z0-9-]{1,40})(?:/(commands|undo|query|export|trace))?/?$");
 
     private final GameService games;
     private final Runnable stop;
@@ -147,6 +148,11 @@ final class ApiHandler implements HttpHandler {
                 JsonObject state = games.export(id);
                 ex.getResponseHeaders().set("Content-Disposition", "attachment; filename=\"hf4a-" + id + "-year" + state.get("year").getAsInt() + ".json\"");
                 json(ex, 200, state);
+                return;
+            } else if (action.equals("trace") && method.equals("GET")) {
+                String trace = games.trace(id);
+                ex.getResponseHeaders().set("Content-Disposition", "attachment; filename=\"hf4a-" + id + ".trace.jsonl\"");
+                StaticHandler.send(ex, 200, "application/x-ndjson; charset=utf-8", GameServer.utf8(trace));
                 return;
             }
         }

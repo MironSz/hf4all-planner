@@ -56,6 +56,8 @@
     undo(id, version) { return Api.req('POST', '/games/' + id + '/undo', { version }); },
     query(id, cmd, args) { return Api.req('POST', '/games/' + id + '/query', { cmd, args: args || [] }).then(r => r.result); },
     exportUrl(id) { return Api.base + '/games/' + id + '/export'; },
+    /** The game's move trace (JSON lines: the newGame config, then every command of every seat - the bot's too). */
+    traceUrl(id) { return Api.base + '/games/' + id + '/trace'; },
     remove(id) { return Api.req('DELETE', '/games/' + id); }
   };
 

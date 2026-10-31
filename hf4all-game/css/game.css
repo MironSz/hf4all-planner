@@ -800,6 +800,16 @@ body.gfx i.aqua { background: url("../assets/gfx/aqua-bead.png") center / 118% n
 .claim.gfx { filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .75)); }
 
 /* ---------- game server ---------- */
+/* a game against the server's bot: the "bot is playing" banner over the board */
+.bot-overlay { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 30; pointer-events: none; animation: fade .15s ease-out; }
+.bot-overlay.hidden { display: none; }
+.bo-box { display: flex; align-items: center; gap: 8px; background: #1b2540ee; border: 1px solid var(--line2); border-left: 4px solid var(--pc, var(--accent2)); border-radius: 10px; padding: 9px 16px; box-shadow: var(--shadow); font-size: 14px; max-width: 560px; flex-wrap: wrap; }
+.bot-overlay.stopped .bo-box { pointer-events: auto; border-left-color: var(--bad); }
+.bo-spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line2); border-top-color: var(--accent); animation: spin .9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.la-act { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.la-you { font-size: 13px; }
+.setup-row.is-bot .sr-head::after { content: '🤖 bot'; color: var(--accent); font-size: 12px; margin-left: auto; }
 body.busy { cursor: progress; }
 body.busy #side, body.busy #dock, body.busy .modal-foot { pointer-events: none; opacity: .85; }
 .saved-games { margin: 14px 0 8px; display: flex; flex-direction: column; gap: 6px; text-align: left; }

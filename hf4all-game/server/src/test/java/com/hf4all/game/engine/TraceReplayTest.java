@@ -7,6 +7,7 @@ import com.google.gson.JsonParser;
 import com.hf4all.game.TestSupport;
 import com.hf4all.game.api.Rpc;
 import com.hf4all.game.model.GameState;
+import com.hf4all.game.store.GameTrace;
 import com.hf4all.game.util.Json;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DynamicTest;
@@ -90,14 +91,7 @@ class TraceReplayTest {
             JsonArray args = rec.getAsJsonArray("args");
             String where = "#" + i + " " + fn + " " + shorten(args.toString());
             if (fn.equals("state.newGame")) {
-                JsonObject cfg = args.get(0).getAsJsonObject();
-                List<StateOps.PlayerConfig> pcs = new ArrayList<>();
-                for (JsonElement e : cfg.getAsJsonArray("players")) {
-                    JsonObject p = e.getAsJsonObject();
-                    pcs.add(new StateOps.PlayerConfig(p.has("name") && !p.get("name").isJsonNull() ? p.get("name").getAsString() : null,
-                            p.get("crew").getAsString(), p.get("face").getAsInt()));
-                }
-                GameState g = StateOps.newGame(cfg.get("seed").getAsLong(), cfg.has("cycles") ? cfg.get("cycles").getAsInt() : 4, pcs);
+                GameState g = GameTrace.newGame(args.get(0).getAsJsonObject()); // the same config reader the server's traces use
                 for (String d : TestSupport.diff(rec.get("after"), Json.GSON.toJsonTree(g), 8)) failures.add(where + " state " + d);
                 prevAfter = rec.get("after");
                 continue;

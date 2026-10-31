@@ -298,7 +298,7 @@ The complete HTTP API - endpoints, seats and errors, the game loop for a client 
 | Request | Does |
 |---|---|
 | `GET /api/games` | the saved games, most recent first |
-| `POST /api/games` `{players:[{name,crew,face}], cycles, seed, modules?}` | new game; `modules` lists the expansion modules in play (any of `["m0","m1","m2"]` = Module 0 Politics, Module 1 Terawatt, Module 2 Colonization; omitted = core game, `G.config.modules` stays null) |
+| `POST /api/games` `{players:[{name,crew,face,bot?}], cycles, seed, modules?}` | new game; `modules` lists the expansion modules in play (any of `["m0","m1","m2"]` = Module 0 Politics, Module 1 Terawatt, Module 2 Colonization; omitted = core game, `G.config.modules` stays null); `bot: "goal"` seats the server's bot, which then plays that seat by itself whenever it is up (the reply and every `GET` carry `bots`, `botBusy`, `botError`) |
 | `POST /api/games/demo` `{scenario?}` | a new copy of the demo position, or of a demo scenario (the reply adds `scenario`: id, group, title, text) |
 | `GET /api/scenarios` | the demo scenarios: id, group, title, what to do |
 | `POST /api/games/import` `{state}` | a saved game file becomes a new game |
@@ -307,6 +307,7 @@ The complete HTTP API - endpoints, seats and errors, the game loop for a client 
 | `POST /api/games/{id}/undo` `{version?}` | undo the last step of the turn (not past a die roll) |
 | `POST /api/games/{id}/query` `{cmd, args}` | a read-only question, e.g. `movement.plan` with a support chain |
 | `GET /api/games/{id}/export` / `DELETE /api/games/{id}` | download / delete a game |
+| `GET /api/games/{id}/trace` | the move trace (`<id>.trace.jsonl` beside the save): the newGame config, then every executed command of every seat - the bot's too - and every undo; replayable with `GameTrace.replay` |
 
 Command and query names are `module.function` (`movement.step`, `ops.prospect`,
 `negotiation.giveSite`, ...) with positional arguments; the full list is

@@ -17,8 +17,8 @@ Contents: [Endpoints](#endpoints) - [The response](#the-response) - [Seats, vers
 | `GET /api/health` | - | `{ok:true}` |
 | `GET /api/rpc` | - | every command and query: `[{name, kind: "command"|"query", args, description}]` - the reference below, machine-readable |
 | `GET /api/data/cards` `/map` `/rules` `/fuelrules` | - | the static reference data of the browser client as JSON: the card database (`decks`, `crews`, ids, sides, numbers), the map (nodes, routes), the rule tables (zones, ideologies, spectral types, cycle, exits...), the Fuel Strip table |
-| `GET /api/games` | - | saved games `[{id, version, updated, year, totalYears, current, gameOver, players:[{name, faction, color}]}]`, newest first |
-| `POST /api/games` | `{players:[{name?, crew, face?}] (1-5), cycles? (default 4), seed?, modules?: ["m0","m1","m2","m4"], quickStart?, futures?, heroism?}` | `201` the new game (see [the response](#the-response)). `crew` is a Crew card id (`CW` NASA / ISRO, `CY` UN / B612, `CP` Taikonauts ... see `/api/data/cards` `crews`), `face` 0 or 1. Module 4 needs Module 0 and 4-5 cycles (6-7 with `futures`, which needs Modules 0, 1, 2); Quick Start needs 3+ cycles. `heroism: false` plays without heroism chits even with 3+ players (none are set up, `config.heroism` is false, `events.awardHeroism` is refused); omitted = heroism with 3+ players |
+| `GET /api/games` | - | saved games `[{id, version, updated, year, totalYears, current, gameOver, players:[{name, faction, color}], bots}]`, newest first (`bots`: the seats the server's bot plays, `{"1": "goal"}`, else null) |
+| `POST /api/games` | `{players:[{name?, crew, face?, bot?}] (1-5), cycles? (default 4), seed?, modules?: ["m0","m1","m2","m4"], quickStart?, futures?, heroism?}` | `201` the new game (see [the response](#the-response)). `crew` is a Crew card id (`CW` NASA / ISRO, `CY` UN / B612, `CP` Taikonauts ... see `/api/data/cards` `crews`), `face` 0 or 1. `bot` seats the server's bot of that kind (`"goal"`, see [playing against the bot](#playing-against-the-servers-bot)); `422` for an unknown kind. Module 4 needs Module 0 and 4-5 cycles (6-7 with `futures`, which needs Modules 0, 1, 2); Quick Start needs 3+ cycles. `heroism: false` plays without heroism chits even with 3+ players (none are set up, `config.heroism` is false, `events.awardHeroism` is refused); omitted = heroism with 3+ players |
 | `POST /api/games/demo` | `{scenario?}` | `201` a demo position (testing aid); `GET /api/scenarios` lists them |
 | `POST /api/games/import` | `{state}` | `201` a game from a state exported earlier |
 | `GET /api/games/{id}` | - | the game (see [the response](#the-response)) |
@@ -26,6 +26,7 @@ Contents: [Endpoints](#endpoints) - [The response](#the-response) - [Seats, vers
 | `POST /api/games/{id}/query` | `{cmd, args?}` | `{result}` - a read-only [query](#commands-and-queries) answered on a copy of the game |
 | `POST /api/games/{id}/undo` | `{version?}` | the game one step back (within the Turn, until a die was rolled; `canUndo` says whether it is possible) |
 | `GET /api/games/{id}/export` | - | the state as a file (importable) |
+| `GET /api/games/{id}/trace` | - | the game's [move trace](#the-move-trace) as JSON lines (`application/x-ndjson`): the newGame config, then every executed command of every seat, the bot's too, and every undo |
 | `DELETE /api/games/{id}` | - | `{deleted}` |
 | `POST /api/stop` | - | stops the server (local requests only) |
 
@@ -42,6 +43,9 @@ Contents: [Endpoints](#endpoints) - [The response](#the-response) - [Seats, vers
 
 `version` starts at 1 and grows with every accepted command, undo and import. `state` is everything that is stored; `view` is derived from it by the server on
 every response - **a client needs nothing but `state` and `view`** (and the static data) to choose its next command.
+
+A game with a bot seat adds `bots` (seat -> bot kind, `{"1": "goal"}`), `botBusy` (the bot is acting on the server right now) and `botError` (null, or why the
+bot stopped - the game cannot go on from there).
 
 ## Seats, versions and errors
 
@@ -78,6 +82,40 @@ Rules of thumb: every list of options in `view` (`thrustOptions`, `moveOptions`,
 the first argument of the matching command. `view.ops[name]` and `view.free[name]` are `{ok, why}`: whether the Operation / free action is possible now, and the
 rule that forbids it when not. A command that is refused tells you why (`422`); nothing breaks. After the last player's `events.endTurn` the year advances (events,
 seniority, the 12-year legacy and final vote in Module 0 games - those open pending decisions), and the game ends by itself: `state.gameOver = {scores, ranking, result?}`.
+
+## Playing against the server's bot
+
+`POST /api/games` with `players[i].bot = "goal"` seats the server's own player (the goal-driven bot of `server/.../bot`, with its default parameters) in seat
+`i`; any mix of human and bot seats is possible. The bot needs no client: **whenever the game changes and the seat that must act (`view.actor`) is the bot's, the
+bot acts on the server** - its Turn (commands, movement, `events.endTurn`) and its out-of-turn decisions (bids, tallies, event choices) alike - until a human
+seat is up or the game is over. Each of its commands is an ordinary step: the version grows, the game is saved, the trace gets a record. A bot's step is never
+undoable (`canUndo` is false after it); a bot that fails or makes no progress stops, and every response then carries `botError`.
+
+For the human client this means: after every command, undo or `GET`, look at `view.actor`; while it is a bot seat, poll `GET /api/games/{id}` (the request waits
+while the bot is in the middle of a step, so it returns as soon as the bot has moved on) until a human seat is up again. A command for a bot seat - with that
+seat, or without a seat when the bot is the one to decide - is refused with `403`; so is the hot-seat one-shot `ops.resolveAuction`: against the bot, auctions are
+bid seat by seat (`view.pending.auction`, `ops.bid` / `ops.pass` / `ops.chooseWinner`), and the bot answers each bid by itself. The bot's own decision log is kept
+beside the game as `<id>.bot.log` in the saves directory.
+
+## The move trace
+
+Every game (humans only, or with bots) keeps `<id>.trace.jsonl` in the saves directory, served by `GET /api/games/{id}/trace`: one JSON record per line.
+
+```
+{"fn":"state.newGame","args":[{seed, cycles, players:[{name, crew, face}], modules, quickStart, futures, heroism}],
+ "seats":{"0":"human","1":"bot:goal"}, "t":"2026-10-31T10:31:40Z"}          // the origin: the config as resolved (seed included),
+                                                                               // exactly what the engine's TraceReplayTest replays
+{"t":"...","seat":0,"who":"human","fn":"ops.fundraise","args":[],"version":2}  // one record per executed command, in order
+{"t":"...","seat":1,"who":"bot","fn":"ops.bid","args":[2],"version":8,"label":"raise for a wanted card"}
+{"t":"...","who":"human","fn":"undo","version":12}                             // an undo
+```
+
+A game imported from a file (and a demo position) starts with `{"fn":"state.import","args":[state], seats, t}` instead. `seat` is the deciding seat (recorded
+even for a hot-seat command sent without one); the commands of one batch share the `version` it produced; `label` is the bot's own reading of its command.
+When the bot kind explains itself (`BotPlayer.suggest`, none does yet), the first record of every human step also carries `suggested`: `[{label, cmd, args, score,
+contributions}]` - what the bot would have done in the human's place, the hook for fitting the bot's weights to the human's decisions. A refused command leaves no
+record. `GameTrace.replay` (`server/.../store/GameTrace.java`) runs a trace from its origin with the server's undo rules; with the same seed it reproduces the game's
+state exactly (`HttpBotGameTest` checks it).
 
 ## State
 

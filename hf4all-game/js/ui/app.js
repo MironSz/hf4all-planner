@@ -66,7 +66,8 @@
 
     /* ---------------- screens ---------------- */
     showTitle() { App.screen = 'title'; App.setHash(null); UI.closeAllModals(); UI.setup.title(App.root()); },
-    showSetup() { App.screen = 'setup'; App.setHash(null); UI.closeAllModals(); UI.setup.setup(App.root()); },
+    /** mode "bot": the setup of a game against the server's bot. */
+    showSetup(mode) { App.screen = 'setup'; App.setHash(null); UI.closeAllModals(); UI.setup.setup(App.root(), mode); },
 
     showOffline() {
       App.root().innerHTML = '<div class="title-screen"><div class="title-card"><div class="logo">HF<span>4A</span></div>' +
@@ -87,7 +88,94 @@
       App.version = res.version;
       App.canUndo = !!res.canUndo;
       App.gameId = res.id;
+      App.bots = res.bots || null;       // seat -> bot kind, in a game against the server's bot
+      App.botBusy = !!res.botBusy;
+      App.botError = res.botError || null;
       App.setHash(res.id);
+    },
+
+    /* ---------------- bot seats ---------------- */
+    /** Is this seat played by the server's bot? */
+    isBot(pi) { return !!(App.bots && App.bots[pi]); },
+
+    /** The seat that must act now: the open decision's seat, else the current player. */
+    actor() {
+      const G = App.G, V = App.V;
+      if (!G) return null;
+      if (V && V.actor != null) return V.actor;
+      if (G.pending && V && V.pending) return V.pending.seat;
+      return G.current;
+    },
+
+    /** The bot's seat is up: the game changes by itself until a human seat is up again. */
+    botTurn() { return !!App.G && !App.G.gameOver && App.isBot(App.actor()); },
+
+    /**
+     * While the bot plays, keep the screen current: ask the server for the game until a human seat is up (the request waits
+     * while the bot thinks, so this is a long poll), then show what happened (dice, the hand-over) and open the human's decision.
+     */
+    async watchBot() {
+      if (App.watching || !App.botTurn()) { App.renderBotOverlay(); return; }
+      App.watching = true;
+      App.renderBotOverlay();
+      const id = App.gameId;
+      const seen = App.turnKey();
+      while (App.screen === 'game' && App.gameId === id && App.botTurn() && !App.botError) {
+        await new Promise(r => setTimeout(r, 400));
+        if (App.screen !== 'game' || App.gameId !== id) break;
+        try {
+          const res = await HF.api.get(id);
+          if (App.gameId !== id) break;
+          if (res.version !== App.version) { App.apply(res); App.render(); }
+          else { App.botBusy = !!res.botBusy; App.botError = res.botError || null; }
+          App.renderBotOverlay();
+        } catch (e) {
+          UI.toast(e.message, 'bad');
+          await new Promise(r => setTimeout(r, 1500));
+        }
+      }
+      App.watching = false;
+      App.renderBotOverlay();
+      if (App.screen !== 'game' || App.gameId !== id) return;
+      if (App.botError) UI.toast('The bot stopped: ' + App.botError, 'bad');
+      const turnChanged = App.turnKey() !== seen;
+      App.lastTurnKey = App.turnKey();
+      if (turnChanged) { App.ui.selectedNode = null; App.ui.tab = 'turn'; UI.playmat.pi = null; }
+      App.render();
+      App.afterEffects(false, null, {});
+    },
+
+    /** The "bot is playing" banner over the board (and the bot's failure, when it stopped). */
+    renderBotOverlay() {
+      let el = document.getElementById('bot-overlay');
+      const G = App.G;
+      if (App.screen !== 'game' || !G || !App.bots) { if (el) el.remove(); return; }
+      const main = App.root().querySelector('.main');
+      if (!main) return;
+      if (!el) { el = document.createElement('div'); el.id = 'bot-overlay'; main.appendChild(el); }
+      const seat = App.actor();
+      if (App.botError && App.isBot(seat)) {
+        const p = G.players[seat];
+        el.className = 'bot-overlay stopped';
+        el.innerHTML = '<div class="bo-box" style="--pc:' + S.color(p) + '">' + UI.dot(p) + ' <b>' + esc(p.name) + '</b> (bot) stopped: <span class="bad">' + esc(App.botError) + '</span>' +
+          '<div class="small muted">The game cannot go on from here. Save the game file and the move trace (Menu) for the bot\'s author.</div></div>';
+        return;
+      }
+      if (!App.botTurn()) { el.className = 'bot-overlay hidden'; el.innerHTML = ''; return; }
+      const p = G.players[seat];
+      el.className = 'bot-overlay';
+      el.innerHTML = '<div class="bo-box" style="--pc:' + S.color(p) + '"><span class="bo-spin"></span>' + UI.dot(p) + ' <b>' + esc(p.name) + '</b> is playing…' +
+        '<span class="muted small"> ' + (G.pending ? 'deciding (' + esc(G.pending.type) + ')' : 'Turn of year ' + G.year) + '</span></div>';
+    },
+
+    /** Download the move trace (every command of every seat, the bot's too). */
+    saveTrace() {
+      if (!App.gameId) return;
+      const a = document.createElement('a');
+      a.href = HF.api.traceUrl(App.gameId);
+      a.download = 'hf4a-' + App.gameId + '.trace.jsonl';
+      document.body.appendChild(a); a.click(); a.remove();
+      UI.toast('Move trace downloaded.', 'good');
     },
 
     /** Open a server response as the game on screen. */
@@ -159,8 +247,9 @@
       App.ui.tab = 'turn';
       App.layout();
       App.render();
-      if (App.settings.handover && !App.G.gameOver && !quiet) UI.dialogs.handover(App.G);
+      if (App.settings.handover && !App.bots && !App.G.gameOver && !quiet) UI.dialogs.handover(App.G);
       if (App.G.gameOver) UI.dialogs.gameOver();
+      App.watchBot();
     },
 
     saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(App.settings)); } catch (e) { /* ignore */ } },
@@ -199,6 +288,7 @@
      */
     act(fn, after) {
       if (App.busy) { UI.toast('Waiting for the server…', 'info'); return Promise.resolve(false); }
+      if (App.botTurn()) { UI.toast('The bot is playing - wait for your seat.', 'info'); return Promise.resolve(false); }
       const batch = [];
       HF.remote.recording = batch;
       try {
@@ -263,8 +353,9 @@
       // Cards lost against their owner's will blow up on the map.
       if (events && events.booms && events.booms.length) steps.push(next => UI.fx.booms(events.booms, next));
       if (G.gameOver) steps.push(() => UI.dialogs.gameOver());
+      else if (App.botTurn()) steps.push(next => { App.watchBot(); next(); }); // the bot's seat is up: follow it until a human seat is
       else {
-        if (turnChanged && App.settings.handover) steps.push(next => UI.dialogs.handover(G, next));
+        if (turnChanged && App.settings.handover && !App.bots) steps.push(next => UI.dialogs.handover(G, next));
         if (G.pending) steps.push(() => App.openPending());
         else if (App.ui.contractOffer && !G.move) steps.push(next => UI.contracts.offer(next)); // Module 4: the contract auction ends a Fundraise
       }
@@ -276,6 +367,9 @@
     openPending() {
       const G = App.G;
       if (!G.pending || UI.hasModal()) return;
+      if (App.V && App.V.pending && App.isBot(App.V.pending.seat)) return; // the bot's decision: never a dialog for the human
+      // Against the bot the bids go seat by seat (the server's bot bids on its own): the live table from the server's view.
+      if ((G.pending.type === 'auction' || G.pending.type === 'contractAuction') && App.bots) return UI.auction.openSeat();
       if (G.pending.type === 'auction') UI.auction.open();
       if (G.pending.type === 'budgetCuts') UI.dialogs.budgetCuts();
       if (G.pending.type === 'glitchEvent') UI.dialogs.glitchChoice();
@@ -321,6 +415,7 @@
         App.setBusy(false);
       }
       App.render();
+      App.watchBot();
     },
 
     /* ---------------- layout & render ---------------- */
@@ -363,6 +458,7 @@
       const dockH = dock.classList.contains('hidden') ? 0 : dock.offsetHeight;
       main.style.setProperty('--dock-off', dockH + 'px');
       main.style.setProperty('--dock-h', (G.move ? dockH + hud.offsetHeight + 16 : dockH) + 'px');
+      App.renderBotOverlay();
       if (G.pending && !UI.hasModal()) App.openPending();
     },
 
@@ -403,7 +499,7 @@
         '<div class="tb-order">' + order.map(pi => {
           const p = G.players[pi];
           return '<button class="tb-p' + (pi === G.current ? ' on' : '') + '" style="--pc:' + S.color(p) + '" data-act="mat-player" data-p="' + pi + '" data-tip="' + esc(p.name + ' (' + p.faction + ') - ' + p.aquas + ' Aquas, ' + HF.events.score(G, pi).total + ' VP') + '">' +
-            UI.dot(p) + '<span>' + esc(p.name) + '</span><i>' + HF.events.score(G, pi).total + '</i></button>';
+            UI.dot(p) + '<span>' + esc(p.name) + (App.isBot(pi) ? ' 🤖' : '') + '</span><i>' + HF.events.score(G, pi).total + '</i></button>';
         }).join('') + '</div>' +
         '<div class="tb-actions"><button class="btn sm" data-act="negotiate" data-tip="<b>Deal</b> (N): trade Aquas, Hand cards, stack cargo, stacks and Claims between players - at any time, even on an opponent’s Turn">🤝<span class="tb-lbl"> Deal</span></button>' +
         '<button class="btn sm" data-act="undo" ' + (App.canUndo ? '' : 'disabled') + ' data-tip="<b>Undo</b> (Ctrl+Z). Dice rolls are final and clear the undo history.">↶<span class="tb-lbl"> Undo</span></button>' +
@@ -646,8 +742,9 @@
         title: 'Menu',
         body: '<div class="menu-list">' +
           '<button class="btn" data-m="save">💾 Save game to file</button>' +
+          '<button class="btn" data-m="trace">📜 Download move trace (every command of every seat' + (App.bots ? ', the bot\'s too' : '') + ')</button>' +
           '<button class="btn" data-m="load">📂 Load game file…</button>' +
-          '<label class="chk"><input type="checkbox" data-m="handover" ' + (App.settings.handover ? 'checked' : '') + '> "Pass the device" screen between turns</label>' +
+          (App.bots ? '' : '<label class="chk"><input type="checkbox" data-m="handover" ' + (App.settings.handover ? 'checked' : '') + '> "Pass the device" screen between turns</label>') +
           '<label class="chk"><input type="checkbox" data-m="hints" ' + (App.settings.hints !== false ? 'checked' : '') + '> "Next steps" hints in the Turn tab</label>' +
           '<label class="chk"><input type="checkbox" data-m="confirmEnd" ' + (App.settings.confirmEnd !== false ? 'checked' : '') + '> Ask before ending a turn with the move or Operation unused</label>' +
           '<label class="chk"><input type="checkbox" data-m="cardArt" ' + (App.settings.cardArt !== false ? 'checked' : '') + '> Original game graphics: cards, playmat, chits, pieces (from assets/; drawn otherwise)</label>' +
@@ -664,6 +761,7 @@
             const m = b.dataset.m;
             close();
             if (m === 'save') App.saveFile();
+            if (m === 'trace') App.saveTrace();
             if (m === 'load') App.loadFile();
             if (m === 'rules') UI.modal({ title: 'Rules summary', wide: true, body: UI.panels.rules() });
             if (m === 'library') App.library();
