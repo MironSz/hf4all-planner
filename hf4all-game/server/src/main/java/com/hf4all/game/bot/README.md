@@ -52,9 +52,11 @@ smaller, parameterized goals, and only the leaves propose macro-actions. The cor
   `dag.instanceTtlTurns` real Turns without one (`GoalPlanner.startRealTurn`).
 - `BoostGraph`: checked in `GoalPlanner.begin`; an edge to a higher layer (smaller number) or a cycle inside a layer throws with
   the edge or the cycle named; the propagation order is by layer, then topological.
-- `Importances`: one propagation per decision: `imp = max(0, own) + min(dag.boostCap, Σ_source max weight × imp(from))`,
-  boosts merged per source goal name by max, summed over the sources. The decision log prints, at the first plan of every real Turn,
-  "importances:" with one line per goal split by source (`leaf[deck=reactor]: 2.1 = own 0 + factory-kit 1.5 + good-rocket 0.6`).
+- `Importances`: one propagation per decision: `imp = (max(0, own) + min(dag.boostCap × max_source imp(from), Σ_source max weight ×
+  imp(from))) / S`, boosts merged per source goal name by max, summed over the sources; `S` is the sum of the numerators over the goals
+  taking part, so the importances of a decision sum to 1 (`Importances.unitSum` keeps `S`). The decision log prints, at the first plan
+  of every real Turn, "importances:" with one line per goal split by source (`leaf[deck=reactor]: 0.457 = own 0 + factory-kit 0.326 +
+  good-rocket 0.13`) and the raw sum `S`.
 - Every edge is a weighted boost: its strength is the spec's, set in `dag.edges` (`"from->to": "low" | "mid" | "high"`, else
   `dag.defaultStrength`). `GoalPlanner` throws when a goal that is not a leaf proposes.
 
@@ -265,6 +267,29 @@ file of the same shape with `BotParams.load(path)` (missing keys keep the defaul
 
 Every key is tunable except `notTunable` (configuration, not strategy): `goals.maxProposals`, `planner.horizon`,
 `planner.logCandidates`, `planner.planMemory`, `claimsGlory.candidates`, `factoryNetwork.candidates`; `BotParams.isTunable(key)`.
+
+### Weight groups and normalization
+
+Every weight belongs to a group with an invariant (BOT-KONCEPCJA-3, section 7a); `Normalizer.normalize(BotParams)` restores the
+invariants at the end of `BotParams.parse` (so on every load) and is the step to call after a tuning step or a match of human moves.
+Tuning changes `log w`; the normalization is idempotent, defined for any positive values, and the bundled file is already
+normalized (a section's `"_group"` maps its keys to their groups; `NormalizerTest`, `BotParamsTest.everyWeightIsInExactlyOneGroup`).
+
+| Group | Keys | Invariant | Changes behaviour? |
+|---|---|---|---|
+| `priority` | every goal's own importance constant `*.priority` (17, the leaf `aquas` and the standing capabilities included) | sum = their number (mean 1) | no: the importances of a decision are a unit sum |
+| `decision` | `planner.continuationBonus`, `writeOff.stuckBonus`, `planner.neverWaitFloor`, `dag.boostCap` | signs (bonus, stuck bonus >= 0, floor <= 0, cap > 0); they are shares of a decision's unit importance (the cap: of the strongest parent's) | the values do |
+| `stage` | `*.stageValue`, `*.stageShare` | sum = the goal's VP-equivalent (`homeBernal.homeValue`, `*.value`), shares sum to 1, ratios kept | no, until a stage changes |
+| `currency` | `weights.*`, `planner.riskWeight` | VP = 1 (every utility weight divided by `weights.vp`), turn and aqua in (0, 1], riskWeight >= 0 | no |
+| `siteMap` | `siteMap.w*` | shape only: `wType` > 0, `wZone`, `wSafety` in (0, 1], the others >= 0 (the want is a product read by its order and by want / the best want: a factor's scale cannot matter, so the spec's median = 1 is moot) | no |
+| `edges` | `dag.strength.*`, `dag.edges` | the strongest level = 1; per source of `dag.edges` its strongest edge is at the strongest level | yes, recomputed |
+
+The decision constants come from the seed-7 game at fragment 7: the median raw importance sum of a decision was 39.82, so the
+continuation bonus 1, the never-wait floor -1 and the stuck bonus 0.5 became 0.0251, -0.0251 and 0.0126; the cap 15 over the median
+strongest parent (12.15) became `boostCap` 1.25 (it never bound). Outside every group, as values and not weights: VP constants
+(`*.value`, `homeValue`, `claimVp`), prices in the currency's units (VP-, Turn- and Aqua-equivalents such as `writeOff.felony`,
+`glitch.penalty`, `goodRocket.wNet`), probabilities (`hazard.maxPWithoutFinao`, `homeBernal.maxBeltLossP`), shape factors inside one
+goal's importance (`homeBernal.importanceAtAbandon`, `aquas.aboveFactor`), and every integer (counts, years, limits, Aquas).
 
 ## Action coverage
 

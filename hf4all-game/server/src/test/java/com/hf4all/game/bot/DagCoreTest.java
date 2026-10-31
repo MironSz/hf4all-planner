@@ -85,6 +85,9 @@ class DagCoreTest {
         return p;
     }
 
+    /** The importance of {@code id} before the division to a unit sum (the propagation's own arithmetic). */
+    static double raw(Importances imps, String id) { return imps.values().get(id) * imps.unitSum(); }
+
     static GoalPlanner planner(BotParams p) {
         GoalPlanner planner = new GoalPlanner(p, null, null, null);
         planner.registry().register(leaves());
@@ -101,7 +104,8 @@ class DagCoreTest {
         GoalRegistry reg = planner.registry();
         reg.startTurn("Y1");
         Importances imps = planner.propagate(g, 0, goals, null);
-        assertEquals(2.0, imps.values().get("leaf[deck=reactor]"), 1e-9, "HIGH x importance(big): " + imps.values());
+        assertEquals(2.0, raw(imps, "leaf[deck=reactor]"), 1e-9, "HIGH x importance(big): " + imps.values());
+        assertEquals(1.0, imps.values().values().stream().mapToDouble(Double::doubleValue).sum(), 1e-9, "the importances of a decision sum to 1");
         assertEquals(List.of("big", "leaf[deck=reactor]"), imps.goals().stream().map(Goal::id).toList(), "the instance takes part after the list's goals");
         assertEquals(1, reg.instances().size());
         Goal leaf = reg.instances().get(0);
@@ -133,32 +137,33 @@ class DagCoreTest {
         List<Goal> goals = List.of(big, mid);
         planner.begin(goals);
         Importances imps = planner.propagate(g, 0, goals, null);
-        assertEquals(2.0 + 0.6, imps.values().get("leaf[deck=reactor]"), 1e-9, "max of big's two boosts + mid's: " + imps.entries());
-        assertEquals(Map.of("big", 2.0, "mid", 0.6), imps.entry("leaf[deck=reactor]").bySource());
+        assertEquals(2.0 + 0.6, raw(imps, "leaf[deck=reactor]"), 1e-9, "max of big's two boosts + mid's: " + imps.entries());
+        assertEquals(2.0, imps.entry("leaf[deck=reactor]").bySource().get("big") * imps.unitSum(), 1e-9);
+        assertEquals(0.6, imps.entry("leaf[deck=reactor]").bySource().get("mid") * imps.unitSum(), 1e-9);
 
         // A boosted source passes its whole importance on: big -> mid (MID) -> leaf.
         big.boost("mid", Map.of(), Boost.Strength.MID);
         imps = planner.propagate(g, 0, goals, null);
-        assertEquals(1 + 1.2, imps.values().get("mid"), 1e-9);
-        assertEquals(2.0 + 0.6 * 2.2, imps.values().get("leaf[deck=reactor]"), 1e-9, "mid's boost reads its propagated importance");
+        assertEquals(1 + 1.2, raw(imps, "mid"), 1e-9);
+        assertEquals(2.0 + 0.6 * 2.2, raw(imps, "leaf[deck=reactor]"), 1e-9, "mid's boost reads its propagated importance");
 
         // Different parameters are different instances.
         mid.boosts.clear();
         mid.boost("leaf", Map.of("deck", "generator"), Boost.Strength.LOW);
         imps = planner.propagate(g, 0, goals, null);
-        assertEquals(2.0, imps.values().get("leaf[deck=reactor]"), 1e-9);
-        assertEquals(0.3 * 2.2, imps.values().get("leaf[deck=generator]"), 1e-9);
+        assertEquals(2.0, raw(imps, "leaf[deck=reactor]"), 1e-9);
+        assertEquals(0.3 * 2.2, raw(imps, "leaf[deck=generator]"), 1e-9);
 
-        // The cap: the weighted boosts saturate at dag.boostCap, the split is scaled to it.
+        // The cap: the weighted boosts saturate at dag.boostCap x the strongest source (big, 2), the split is scaled to it.
         p.dag.boostCap = 1.0;
         big.boosts.remove(2);
         mid.boosts.clear();
         mid.boost("leaf", x, Boost.Strength.MID);
         imps = planner.propagate(g, 0, goals, null);
         Importances.Entry e = imps.entry("leaf[deck=reactor]");
-        assertEquals(1.0, e.total(), 1e-9, "capped: " + e.line());
+        assertEquals(2.0, e.total() * imps.unitSum(), 1e-9, "capped at the strongest source's importance: " + e.line());
         assertTrue(e.capped());
-        assertEquals(1.0, e.bySource().values().stream().mapToDouble(Double::doubleValue).sum(), 1e-9);
+        assertEquals(2.0, e.bySource().values().stream().mapToDouble(Double::doubleValue).sum() * imps.unitSum(), 1e-9);
     }
 
     @Test
@@ -176,7 +181,7 @@ class DagCoreTest {
         Importances imps = planner.propagate(g, 0, goals, null);
         assertFalse(imps.values().containsKey("leaf[deck=reactor, done=yes]"), "no instance for a satisfied boost: " + imps.values());
         assertTrue(planner.registry().instances().isEmpty());
-        assertEquals(1 + 0.3 * 2, imps.values().get("mid"), 1e-9, "only the unsatisfied [isru 1] counts");
+        assertEquals(1 + 0.3 * 2, raw(imps, "mid"), 1e-9, "only the unsatisfied [isru 1] counts");
     }
 
     @Test
@@ -224,13 +229,15 @@ class DagCoreTest {
         List<Goal> goals = List.of(kit, rocket);
         planner.begin(goals);
         Importances imps = planner.propagate(g, 0, goals, rocket);
-        assertEquals("leaf[deck=reactor, not=x]: 2.1 = own 0 + factory-kit 1.5 + good-rocket 0.6 (executor: its gain is priced by the capability)", imps.entry("leaf[deck=reactor, not=x]").line());
-        assertEquals("good-rocket: 2 = own 1 + continuation 1", imps.entry("good-rocket").line());
+        // Raw 2.1 = 0 + 1.5 + 0.6, the kit 1.5 and the rocket 1: the unit sum divides by 4.6; the continuation is added after.
+        assertEquals(4.6, imps.unitSum(), 1e-9);
+        assertEquals("leaf[deck=reactor, not=x]: 0.457 = own 0 + factory-kit 0.326 + good-rocket 0.13 (executor: its gain is priced by the capability)", imps.entry("leaf[deck=reactor, not=x]").line());
+        assertEquals("good-rocket: 1.217 = own 0.217 + continuation 1", imps.entry("good-rocket").line());
         DecisionLog log = new DecisionLog();
         log.importances(g, 0, imps);
         String text = log.text();
         assertTrue(text.contains(" importances:"), text);
-        assertTrue(text.contains("\n      factory-kit: 1.5 = own 1.5"), text);
-        assertTrue(text.contains("\n      leaf[deck=reactor, not=x]: 2.1 = own 0 + factory-kit 1.5 + good-rocket 0.6"), text);
+        assertTrue(text.contains("\n      factory-kit: 0.326 = own 0.326"), text);
+        assertTrue(text.contains("\n      leaf[deck=reactor, not=x]: 0.457 = own 0 + factory-kit 0.326 + good-rocket 0.13"), text);
     }
 }

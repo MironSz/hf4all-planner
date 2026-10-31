@@ -36,7 +36,8 @@ class BotParamsTest {
     void aPartialFileKeepsTheDefaults() {
         BotParams p = BotParams.parse("{\"contract\": {\"maxTurnsToTarget\": 2}, \"weights\": {\"vp\": 2.5}}");
         assertEquals(2, p.contract.maxTurnsToTarget);
-        assertEquals(2.5, p.weights.vp);
+        assertEquals(1.0, p.weights.vp, "normalized: VP is the anchor");
+        assertEquals(new BotParams().weights.turn / 2.5, p.weights.turn, 1e-12, "the other utility weights divided by the VP weight");
         assertEquals(BotParams.defaults().homeBernal.maxYear, p.homeBernal.maxYear);
         BotParams back = BotParams.parse(p.toJson());
         assertEquals(2, back.contract.maxTurnsToTarget);
@@ -66,5 +67,72 @@ class BotParamsTest {
             if (doc == null || !doc.isJsonPrimitive() || doc.getAsString().isBlank()) missing.add(e.getKey());
         }
         assertTrue(missing.isEmpty(), "sections without a _doc: " + missing);
+    }
+
+    /**
+     * Non-weights among the numbers (double fields; int fields are counts, years, limits and Aquas, never weights): each is either a
+     * value in the currency's units (a VP-, Turn- or Aqua-equivalent price that the currency group already anchors), a VP constant of
+     * the rules, a probability, or a shape factor inside one goal's own formula.
+     */
+    static final java.util.Set<String> NOT_WEIGHTS = java.util.Set.of(
+            // VP constants of the rules / the goal's worth (the stage group's sums)
+            "homeBernal.homeValue", "homeBernal.estimatedVp", "factoryNetwork.value", "dirtside.value", "freighter.value", "gwRocket.value",
+            "claimsGlory.claimVp", "powersatGoal.value", "promotions.value",
+            // prices in the currency's units
+            "factoryNetwork.wantedTypeBonus", "factoryNetwork.smallSizePenalty", "factoryNetwork.cubePenalty", "factoryNetwork.cubePenaltyPerMissing",
+            "competition.weight", "glitch.penalty", "writeOff.felony", "writeOff.strandedCrew", "goodRocket.wNet", "goodRocket.wFuel",
+            "goodRocket.wMass", "goodRocket.switchMargin", "aquas.spareCardValue",
+            // probabilities
+            "homeBernal.maxBeltLossP", "hazard.maxPWithoutFinao",
+            // shape factors inside one goal's own importance
+            "homeBernal.importanceAtAbandon", "aquas.aboveFactor");
+
+    /** Every weight of the parameters (a double, or a table of doubles) is in exactly one group of the Normalizer, or a listed non-weight. */
+    @Test
+    void everyWeightIsInExactlyOneGroup() throws Exception {
+        java.util.Map<String, String> groupOf = new java.util.HashMap<>();
+        for (java.util.Map.Entry<String, java.util.List<String>> g : Normalizer.GROUPS.entrySet())
+            for (String k : g.getValue()) assertTrue(groupOf.put(k, g.getKey()) == null, k + " is in two groups");
+        java.util.List<String> loose = new java.util.ArrayList<>();
+        BotParams p = BotParams.defaults();
+        for (java.lang.reflect.Field sf : BotParams.class.getFields()) {
+            if (java.lang.reflect.Modifier.isStatic(sf.getModifiers())) continue;
+            Object section = sf.get(p);
+            if (section == null || section instanceof java.util.List) continue;
+            for (java.lang.reflect.Field f : section.getClass().getFields()) {
+                String key = sf.getName() + "." + f.getName();
+                boolean number = f.getType() == double.class;
+                boolean table = java.util.Map.class.isAssignableFrom(f.getType())
+                        && f.getGenericType().getTypeName().endsWith("java.lang.Double>");
+                boolean nested = f.getType() == BotParams.Strength.class;
+                if (!(number || table || nested)) continue;
+                if (nested) { // dag.strength.low/mid/high
+                    for (java.lang.reflect.Field n : f.getType().getFields()) if (!groupOf.containsKey(key + "." + n.getName())) loose.add(key + "." + n.getName());
+                    continue;
+                }
+                if (!groupOf.containsKey(key) && !NOT_WEIGHTS.contains(key)) loose.add(key);
+                if (groupOf.containsKey(key) && NOT_WEIGHTS.contains(key)) loose.add(key + " (both a weight and a non-weight)");
+            }
+        }
+        assertTrue(loose.isEmpty(), "weights outside every group: " + loose);
+    }
+
+    /** The file's {@code "_group"} keys name exactly the Normalizer's groups. */
+    @Test
+    void theFileMarksTheGroups() throws Exception {
+        JsonObject root;
+        try (var in = new InputStreamReader(BotParams.class.getClassLoader().getResourceAsStream("bot/bot-params.json"), StandardCharsets.UTF_8)) {
+            root = JsonParser.parseReader(in).getAsJsonObject();
+        }
+        java.util.Map<String, String> marked = new java.util.TreeMap<>();
+        for (Map.Entry<String, JsonElement> e : root.entrySet()) {
+            if (!e.getValue().isJsonObject() || !e.getValue().getAsJsonObject().has("_group")) continue;
+            for (Map.Entry<String, JsonElement> g : e.getValue().getAsJsonObject().getAsJsonObject("_group").entrySet())
+                marked.put(e.getKey() + "." + g.getKey(), g.getValue().getAsString());
+        }
+        java.util.Map<String, String> expected = new java.util.TreeMap<>();
+        for (Map.Entry<String, java.util.List<String>> g : Normalizer.GROUPS.entrySet())
+            for (String k : g.getValue()) { String[] part = k.split("[.]"); expected.put(part[0] + "." + part[1], g.getKey()); }
+        assertEquals(expected, marked);
     }
 }

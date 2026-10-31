@@ -192,6 +192,8 @@ public final class BotParams {
         public int targets = 2;
         /** VP-equivalent of each stage of the coarse distance (kit, money, atSite, claimed, built). */
         public java.util.Map<String, Double> stageValue = stages("kit", 1.5, "money", 0.5, "atSite", 2.0, "claimed", 1.0, "built", 1.0);
+        /** VP-equivalent of a first Factory, the sum of {@code stageValue} ({@link Normalizer}: a value, not a weight). */
+        public double value = 6.0;
 
         public double stage(String stage) { return BotParams.stage(stageValue, stage, "factoryNetwork"); }
         /** A Site below this Size adds {@code smallSizePenalty} (prospecting can fail). */
@@ -257,6 +259,8 @@ public final class BotParams {
         public double priority = 3.0;
         /** VP-equivalent of each stage of the coarse distance (card, built, atAnchorage, anchored): what the second Bernal scores. */
         public java.util.Map<String, Double> stageValue = stages("card", 0.5, "built", 1.5, "atAnchorage", 1.0, "anchored", 2.0);
+        /** VP-equivalent of the second Bernal, the sum of {@code stageValue}. */
+        public double value = 5.0;
 
         public double stage(String stage) { return BotParams.stage(stageValue, stage, "dirtside"); }
     }
@@ -274,8 +278,8 @@ public final class BotParams {
         public double felony = 1.0;
         /** VP-equivalent of a Crew stranded without a Felony to bring it home. */
         public double strandedCrew = 6.0;
-        /** Added to the score of a stuck goal's write-off macro-actions. */
-        public double stuckBonus = 0.5;
+        /** Added to the score of a stuck goal's write-off macro-actions (score units: a share of the decision's unit importance x VP). */
+        public double stuckBonus = 0.0126;
     }
 
     /** The Glitch penalty every goal adds for a glitched stack it relies on. */
@@ -305,16 +309,16 @@ public final class BotParams {
         public int horizon = 10;
         /** Keep executing the stored plan while its next Turn validates, instead of planning every Turn. */
         public boolean planMemory = true;
-        /** Importance added on the first planned Turn to the goal the last executed Turn served (0 = off). */
-        public double continuationBonus = 1.0;
+        /** Importance added on the first planned Turn to the goal the last executed Turn served, a share of the decision's unit sum (0 = off). */
+        public double continuationBonus = 0.0251;
         /** Weight of the risk penalty: riskWeight x (drop of P(all rolls succeed)) x the stake. */
         public double riskWeight = 1.0;
         /** Real Turns without a change of a goal's distance and without its action before it counts as stuck. */
         public int stuckTurns = 3;
         /** "A player never waits while they can buy cards": when "nothing" wins with the Operation free, take the best research instead. */
         public boolean neverWait = true;
-        /** The never-wait rule takes no research scored below this (one that hurts a goal this much is no idle move). */
-        public double neverWaitFloor = -1.0;
+        /** The never-wait rule takes no research scored below this (score units: a share of the decision's unit importance x VP). */
+        public double neverWaitFloor = -0.0251;
         /** Candidate lines per decision of a planned Turn in the decision log (the best first, with every goal's contribution). */
         public int logCandidates = 3;
     }
@@ -363,6 +367,8 @@ public final class BotParams {
         public double priority = 2.0;
         /** VP-equivalent of each stage (card: a freighter card owned, boosted: the Freighter Stack on the map, working: at a Factory of ours). */
         public java.util.Map<String, Double> stageValue = stages("card", 0.5, "boosted", 0.5, "working", 1.0);
+        /** VP-equivalent of a working Freighter, the sum of {@code stageValue}. */
+        public double value = 2.0;
 
         public double stage(String stage) { return BotParams.stage(stageValue, stage, "freighter"); }
     }
@@ -388,6 +394,8 @@ public final class BotParams {
         public int isotopes = 4;
         /** VP-equivalent of each stage (card: a GW thruster owned, isotopes: the FTs held). */
         public java.util.Map<String, Double> stageValue = stages("card", 1.0, "isotopes", 1.0);
+        /** VP-equivalent of a GW rocket with its isotopes, the sum of {@code stageValue}. */
+        public double value = 2.0;
 
         public double stage(String stage) { return BotParams.stage(stageValue, stage, "gwRocket"); }
     }
@@ -407,8 +415,11 @@ public final class BotParams {
     }
 
     public static final class Dag {
-        /** The most importance the weighted boosts of one goal add together (the saturation of their sum). */
-        public double boostCap = 15.0;
+        /**
+         * The most the weighted boosts of one goal add together, as a share of its strongest source's importance (the saturation of
+         * their sum): 1.25 = the old absolute cap of 15 over the median strongest parent (12.15) of the seed-7 game at fragment 7.
+         */
+        public double boostCap = 1.25;
         /** The share of the source's importance a boost of each strength carries. */
         public Strength strength = new Strength();
         /** Real Turns a parameterized goal instance survives without a boost. */
@@ -454,10 +465,11 @@ public final class BotParams {
         }
     }
 
+    /** Parameters from JSON, normalized ({@link Normalizer#normalize}: every weight group's invariant restored). */
     public static BotParams parse(String json) {
         BotParams p = Json.GSON.fromJson(json, BotParams.class);
         if (p == null) throw new IllegalStateException("Empty bot parameters.");
-        return p;
+        return Normalizer.normalize(p);
     }
 
     /** May a tuning harness change the parameter at this dotted key ({@code "weights.turn"})? */

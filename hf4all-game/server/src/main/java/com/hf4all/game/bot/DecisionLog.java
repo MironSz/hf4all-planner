@@ -122,6 +122,7 @@ public final class DecisionLog {
         importancesTurn = turn;
         StringBuilder b = new StringBuilder("   " + where(g) + " P" + pi + " importances:");
         for (Importances.Entry e : imps.entries()) b.append("\n      ").append(e.line());
+        b.append(String.format(Locale.ROOT, "\n      (the raw importances summed to %.2f: these are their shares, BOT-KONCEPCJA-3 section 7a)", imps.unitSum()));
         add(b.toString());
     }
 

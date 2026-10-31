@@ -16,9 +16,14 @@ import java.util.PriorityQueue;
  * per decision of the {@link GoalPlanner}.
  *
  * <pre>
- *   imp(g)  = max(0, own(g)) + min(dag.boostCap, Σ_source max_boost weight(strength) × imp(from))
+ *   imp(g)  = (max(0, own(g)) + min(dag.boostCap × max_source imp(from), Σ_source max_boost weight(strength) × imp(from))) / S
  *   own(g)  = g.importance(position)
+ *   S       = Σ over the goals taking part of the numerator     (the importances of a decision sum to 1, section 7a)
  * </pre>
+ * The cap is a share of the strongest parent's importance (a goal boosted by several sources may rise above any one of them, by
+ * {@code dag.boostCap - 1} of the strongest at most). The division by {@code S} makes the importances of a decision a unit sum, so
+ * the planner's constants in importance units ({@code planner.continuationBonus}) and score units ({@code writeOff.stuckBonus},
+ * {@code planner.neverWaitFloor}) are shares of the decision's whole importance.
  * The goals are visited in the order of the {@link BoostGraph} (layer, then topological), so a source's importance is final
  * before its boosts are read. Boosts to the same receiver are merged per source goal name by {@code max} (two instances
  * of one goal, or two boosts of one goal, count once) and summed over the different source names, then capped. A receiver
@@ -58,8 +63,13 @@ public final class Importances {
 
     private final Map<String, Entry> entries = new LinkedHashMap<>();
     private final List<Goal> goals = new ArrayList<>();
+    /** The sum the propagated importances were divided by ({@link #toUnitSum}); 1 when it was 0. */
+    private double unitSum = 1;
 
     private Importances() {}
+
+    /** The sum of the propagated importances before the division (the raw scale of this decision; the log's "importance sum"). */
+    public double unitSum() { return unitSum; }
 
     /** The importance of every goal taking part, by id. */
     public Map<String, Double> values() {
@@ -93,6 +103,8 @@ public final class Importances {
         final List<Boost> accepted = new ArrayList<>();
         /** A capability goal (layer 2) is among the sources. */
         boolean fromCapability;
+        /** The importance of the strongest source (the cap is a share of it). */
+        double maxSource;
     }
 
     /**
@@ -142,6 +154,7 @@ public final class Importances {
                 if (out.entries.containsKey(to.id())) throw new IllegalStateException("Boost " + goal.id() + " -> " + to.id() + " against the propagation order");
                 Incoming in = incoming.computeIfAbsent(to.id(), k -> new Incoming());
                 in.weighted.merge(goal.name(), b.strength().weight(dag) * e.total(), Math::max);
+                in.maxSource = Math.max(in.maxSource, e.total());
                 in.accepted.add(b);
                 if (goal.layer() == Goal.CAPABILITY) in.fromCapability = true;
             }
@@ -149,6 +162,7 @@ public final class Importances {
         out.goals.addAll(active);
         boostedInstances.sort((a, b) -> Integer.compare(graph.rank(a.name()), graph.rank(b.name())));
         out.goals.addAll(boostedInstances);
+        out.toUnitSum();
         if (lastGoal != null && continuation > 0 && out.entries.containsKey(lastGoal.id())) {
             Entry e = out.entries.get(lastGoal.id());
             out.entries.put(e.id(), new Entry(e.id(), e.own(), e.bySource(), e.capped(), continuation, e.total() + continuation, e.executor()));
@@ -156,13 +170,28 @@ public final class Importances {
         return out;
     }
 
-    /** The importance of one goal from its own formula and what arrived. */
-    private static Entry entry(GameState g, int me, Goal goal, Incoming in, double cap) {
+    /** Every importance divided by their sum over the goals taking part (nothing when the sum is 0). */
+    private void toUnitSum() {
+        double sum = 0;
+        for (Goal goal : goals) sum += entries.get(goal.id()).total();
+        if (sum <= 0) return;
+        unitSum = sum;
+        for (Goal goal : goals) {
+            Entry e = entries.get(goal.id());
+            Map<String, Double> split = new LinkedHashMap<>();
+            for (Map.Entry<String, Double> w : e.bySource().entrySet()) split.put(w.getKey(), w.getValue() / sum);
+            entries.put(e.id(), new Entry(e.id(), e.own() / sum, split, e.capped(), 0, e.total() / sum, e.executor()));
+        }
+    }
+
+    /** The importance of one goal from its own formula and what arrived ({@code share}: the cap as a share of the strongest source). */
+    private static Entry entry(GameState g, int me, Goal goal, Incoming in, double share) {
         double own = Math.max(0, goal.importance(g, me));
         double total = own;
         Map<String, Double> split = new LinkedHashMap<>();
         boolean capped = false;
         if (in != null) {
+            double cap = share * in.maxSource;
             double sum = 0;
             for (double v : in.weighted.values()) sum += v;
             if (sum > 0) {

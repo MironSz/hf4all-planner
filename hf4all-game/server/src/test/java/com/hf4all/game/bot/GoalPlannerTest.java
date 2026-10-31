@@ -49,8 +49,9 @@ class GoalPlannerTest {
         GameState g = FeaturesTest.game();
         com.hf4all.game.bot.goals.leaf.AquasLeaf goal = new com.hf4all.game.bot.goals.leaf.AquasLeaf(30, params);
         GoalPlanner planner = new GoalPlanner(params, null, null, null);
-        assertEquals(1 + params.planner.continuationBonus, planner.importances(g, 0, List.of(goal), goal).get(goal.id()), 1e-9);
-        assertEquals(1, planner.importances(g, 0, List.of(goal), null).get(goal.id()), 1e-9);
+        double own = planner.importances(g, 0, List.of(goal), null).get(goal.id());
+        assertEquals(1.0, own, 1e-9, "the only goal: the whole unit sum");
+        assertEquals(own + params.planner.continuationBonus, planner.importances(g, 0, List.of(goal), goal).get(goal.id()), 1e-9);
     }
 
     /** The deck tops after the top card of {@code deck} went to the bottom (a new card shows). */
