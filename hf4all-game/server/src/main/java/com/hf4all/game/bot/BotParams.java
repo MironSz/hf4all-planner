@@ -315,8 +315,8 @@ public final class BotParams {
         public boolean neverWait = true;
         /** The never-wait rule takes no research scored below this (one that hurts a goal this much is no idle move). */
         public double neverWaitFloor = -1.0;
-        /** Candidate lines per planned Turn in the decision log. */
-        public int logCandidates = 8;
+        /** Candidate lines per decision of a planned Turn in the decision log (the best first, with every goal's contribution). */
+        public int logCandidates = 3;
     }
 
     /** The "better rocket" goal (WNIOSKI 7): one reusable ship, net thrust 9 or more, low fuel per Burn. */

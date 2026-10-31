@@ -5,6 +5,7 @@ import com.hf4all.game.bot.Cmd;
 import com.hf4all.game.bot.FreeActions;
 import com.hf4all.game.bot.GoalContext;
 import com.hf4all.game.bot.GoalFactory;
+import com.hf4all.game.bot.GoalPlanner;
 import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.bot.goals.ColonistUse;
 import com.hf4all.game.data.GameData;
@@ -20,7 +21,8 @@ import java.util.Map;
 /**
  * A Claim on a Site, the leaf {@code claim[stack=KEY, site=NODE]} (BOT-KONCEPCJA-3, section 3; I6): the prospect of the Site
  * where our stack stands, by the option with the best (lowest) ISRU reading, never Luna except as the 1st Player (WNIOSKI 18);
- * a Colocated Prospector with its free action unused prospects for free (2C1b; it is also proposed with the Operation used).
+ * a Colocated Prospector with its free action unused prospects for free (2C1b; it is also proposed with the Operation used). A
+ * failed Size Roll costs the attempt only ({@link GoalPlanner#EV_GAIN_AT_STAKE}: the risk is priced on the gain).
  * On a rival's Claim that is not industrialized, the Claim Jump where the engine allows it (a Felony).
  * <pre>
  *   distance = 0 claimed by us, or standing there with a prospect (or the jump) possible; turns(1) while it waits for transport
@@ -73,7 +75,8 @@ public final class ClaimLeaf extends Leaf {
         boolean free = ColonistUse.freeProspector(g, me, site());
         if (opt != null && (free || g.turn.op == null))
             out.add(MacroAction.of(label("prospect " + name) + (free ? " (the Prospector's free action)" : ""), this,
-                    free ? Cmd.of("ops.prospect", opt, List.of(site()), false, null, null, true) : Cmd.of("ops.prospect", opt, List.of(site()), false)));
+                    (free ? Cmd.of("ops.prospect", opt, List.of(site()), false, null, null, true) : Cmd.of("ops.prospect", opt, List.of(site()), false))
+                            .withEvidence(GoalPlanner.EV_GAIN_AT_STAKE, true)));
         if (jumpable(g, me)) out.add(MacroAction.of("jump the Claim on " + name + " (a Felony)", this, Cmd.of("actions.claimJump")));
         return tagAll(out);
     }

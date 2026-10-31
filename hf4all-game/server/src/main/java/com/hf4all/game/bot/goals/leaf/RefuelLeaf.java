@@ -84,12 +84,12 @@ public final class RefuelLeaf extends Leaf {
                             && ops.exec(Cmd.of("actions.ftToFuel", n, "water", key).labeled("the FTs become the " + key + "'s fuel")), null, null));
         } else if (fts >= 0) {
             int n = fts - s.ftsOr0();
-            if (n <= 0 || !StateOps.atBank(p, s.node) || p.aquas - params.economy.reserveAquas < n) return out;
+            if (n <= 0 || !RocketKit.sellsFuel(p, s.node) || p.aquas - params.economy.reserveAquas < n) return out;
             out.add(new MacroAction(label(n + " FTs as cargo for the " + key), this,
                     ops -> ops.exec(Cmd.of("actions.transfer", "leo", key, List.of(), n, 0).labeled(n + " FTs as cargo for the " + key)), null, null));
         } else if (intArg("steps", -1) >= 0) {
             int t = tanks(s, intArg("steps", -1));
-            if (t <= 0 || !StateOps.atBank(p, s.node) || p.aquas - params.economy.reserveAquas < t) return out;
+            if (t <= 0 || !RocketKit.sellsFuel(p, s.node) || p.aquas - params.economy.reserveAquas < t) return out;
             out.add(new MacroAction(label("fuel: " + t + " tanks for the " + key), this, ops -> RocketKit.loadFuel(ops, key, t), null, null));
         } else {
             out.addAll(siteRefuels(g, me, key));

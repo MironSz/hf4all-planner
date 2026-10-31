@@ -6,6 +6,7 @@ import com.hf4all.game.bot.GoalContext;
 import com.hf4all.game.bot.GoalFactory;
 import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.data.GameData;
+import com.hf4all.game.engine.Futures;
 import com.hf4all.game.engine.Operations;
 import com.hf4all.game.engine.Politics;
 import com.hf4all.game.model.GameState;
@@ -19,8 +20,9 @@ import java.util.Map;
  * A card out of the Hand, the leaf {@code discard[card=ID|spare, discard=yes]} (BOT-KONCEPCJA-3, section 3): card {@code ID}, or
  * the first spare card ({@link AquasLeaf#spareCards}: sellable, no goal values it, never a Bernal card). The sale on the Free
  * Market (I3: 3 Aquas; with the Free Trade Act in force a second card of the same kind in the same Operation, O5a) while the
- * Operation is free; a discard for nothing only with {@code discard=yes} and the Operation used (a sale beats a discard: Budget
- * Cuts take a card of our choice anyway). {@code n} (a boost parameter, 1 by default): how many such cards are to go.
+ * Operation is free, any number of them in one Operation with the Artificial Consciousness Future ({@code ops.sellMany}); a
+ * discard for nothing only with {@code discard=yes} and the Operation used (a sale beats a discard: Budget Cuts take a card of our
+ * choice anyway). {@code n} (a boost parameter, 1 by default): how many such cards are to go.
  * <pre>
  *   distance = turns(1) x min(n, the cards of the kind still in the Hand)
  * </pre>
@@ -72,6 +74,9 @@ public final class DiscardCardLeaf extends Leaf {
             String name = GameData.get().cards.def(p.hand.get(i)).front().name;
             String why = label(null);
             out.add(MacroAction.of("sell " + name + (why == null ? "" : " (" + why + ")"), this, Cmd.of("ops.sellHand", i)));
+            int n = Math.min(intArg("n", 1), sellable.size());
+            if (n >= 2 && Futures.has(g, p, "freeMarketAny")) // the Artificial Consciousness Future: every card to go in one Operation (I3)
+                out.add(MacroAction.of("sell " + n + " cards (Artificial Consciousness)", this, Cmd.of("ops.sellMany", List.copyOf(sellable.subList(0, n)))));
             if (sellable.size() >= 2 && intArg("n", 1) >= 2 && Politics.lawInForce(g, me, "freedom")) {
                 int j = sellable.get(1);
                 out.add(MacroAction.of("sell " + name + " and " + GameData.get().cards.def(p.hand.get(j)).front().name + " (Free Trade Act)", this, Cmd.of("ops.sellHand", i, j)));

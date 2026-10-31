@@ -4,11 +4,11 @@ import com.hf4all.game.bot.Boost;
 import com.hf4all.game.bot.BotParams;
 import com.hf4all.game.bot.GoalContext;
 import com.hf4all.game.bot.GoalFactory;
-import com.hf4all.game.bot.RoutePlan;
+import com.hf4all.game.bot.GoalId;
+import com.hf4all.game.bot.goals.leaf.AquasLeaf;
 import com.hf4all.game.bot.goals.leaf.BoostLeaf;
 import com.hf4all.game.bot.goals.leaf.FlightLeaf;
 import com.hf4all.game.bot.goals.leaf.RefuelLeaf;
-import com.hf4all.game.engine.FuelTrack;
 import com.hf4all.game.engine.StateOps;
 import com.hf4all.game.model.CardInst;
 import com.hf4all.game.model.GameState;
@@ -31,12 +31,19 @@ import java.util.Set;
  * with the strategic goals).
  * <pre>
  *   distance = turns(1) + aquas(Mass) of the cargo's cards still in the Hand
- *            + turns(the route's Turns) while the stack is not there (turns(1) before a route is known)
+ *            + the flight's distance while the stack is not there ({@link FlightLeaf#bestDistance}: the Turns left on the cheaper of
+ *              the route from where the stack stands - the booster's or the remembered rest - and a fresh search from there, plus
+ *              aquas(tanks + FTs + FINAO) and the belt risk; the write-off without a route), turns(1) while the stack is not on the map
  * </pre>
+ * The flight part is fine-grained (fragment 7): every leg flown along the route gains its Turns, a leg off the route loses what
+ * the new route from there costs more.
  * Boosts: the boost of the cards ({@code boost} MID), the flight ({@code flight} HIGH), the hand-over or the fuel
- * ({@code refuel} MID), the Glitch repair of the stack ({@code glitch-repair} MID), a ship for the mass ({@code good-rocket} MID).
- * The factory kit's rendezvous ({@code cargo=kit}): while the Crew is away from the Bank node the kit waits (in the Hand, or
- * boosted at the Bank) and the transport asks {@code crew-home} HIGH first; the kit flies with the Crew once it is back.
+ * ({@code refuel} MID), the Aquas the flight's tanks and FINAO take beyond the purse ({@code aquas[amount]} MID), the Glitch repair
+ * of the stack ({@code glitch-repair} MID), a ship for the mass ({@code good-rocket} MID, also without a route) and the fuel where
+ * the stack stands away from a Bank ({@code refuel} MID) when no route is left.
+ * The factory kit's rendezvous ({@code cargo=kit}): while the Crew is away from the Bank node without the kit the kit waits (in the
+ * Hand, or boosted at the Bank) and the transport asks {@code crew-home} HIGH first; the kit flies with the Crew once it is back, and
+ * leg after leg from wherever the Rocket carrying both stands ({@link FactoryNetworkGoal#kitWithCrew}).
  */
 public final class TransportGoal extends Capability {
 
@@ -63,7 +70,7 @@ public final class TransportGoal extends Capability {
 
     public TransportGoal(Map<String, String> args, BotParams params) { super(NAME, args, params); }
 
-    private static final Set<String> EDGES = Set.of(BoostLeaf.NAME, FlightLeaf.NAME, RefuelLeaf.NAME, GlitchRepairGoal.ID, GoodRocketGoal.NAME, CrewHomeGoal.ID);
+    private static final Set<String> EDGES = Set.of(BoostLeaf.NAME, FlightLeaf.NAME, RefuelLeaf.NAME, GlitchRepairGoal.ID, GoodRocketGoal.NAME, CrewHomeGoal.ID, AquasLeaf.NAME);
 
     public static GoalFactory factory(BotParams params) {
         return factory(NAME, EDGES, p -> {
@@ -113,13 +120,31 @@ public final class TransportGoal extends Capability {
             for (String id : hand) mass += com.hf4all.game.engine.Cards.massOf(CardInst.patent(id, "w", 0));
             d += cur.turns(1) + cur.aquas(mass);
         }
-        if (satisfies(g, me, params()) || !(FlightLeaf.BANK.equals(to()) || com.hf4all.game.data.GameData.get().map.node(to()) != null)) return d;
-        String node = FlightLeaf.craftNode(g, me, stack());
-        RoutePlan r = plan == null || plan.flight() == null ? null : plan.flight().route();
-        if (r != null && r.start.equals(node)) return d + cur.turns(r.turns);
-        Stack s = g.players.get(me).stacks.get(stack());
-        RoutePlan m = ctx == null || s == null ? null : ctx.remembered(stack(), s.node, FuelTrack.fuelSteps(s.fuel), g.cyclePos, FlightLeaf.BANK.equals(to()) ? null : to());
-        return d + cur.turns(m != null ? m.turns : 1);
+        if (satisfies(g, me, params()) || !place()) return d;
+        if (FlightLeaf.craftNode(g, me, stack()) == null) return d + cur.turns(1); // the stack is not on the map yet
+        return d + flight(plan).bestDistance(g, me);
+    }
+
+    /** The destination is a Space of the map or any Bank (not a choice left to the booster, like a free Home Orbit). */
+    private boolean place() { return FlightLeaf.BANK.equals(to()) || com.hf4all.game.data.GameData.get().map.node(to()) != null; }
+
+    /** The parameters of the flight this transport asks for. */
+    private Map<String, String> flightArgs() {
+        Map<String, String> m = FlightLeaf.args(stack(), to(), boostArg("back"));
+        if (arg("route", null) != null) m.put("route", arg("route", null));
+        return m;
+    }
+
+    /**
+     * The flight leaf as this transport's distance reads it: the same route choice as the leaf asked for (the booster's route
+     * from where the stack stands, else the remembered rest, else its own search), bound to the context.
+     */
+    private FlightLeaf flight(Plan plan) {
+        Map<String, String> m = flightArgs();
+        FlightLeaf f = new FlightLeaf(m, params);
+        f.begin(ctx);
+        f.receive(null, -1, List.of(Boost.of(GoalId.of(this), FlightLeaf.NAME, m, Boost.Strength.HIGH, null).with(plan == null ? null : plan.flight())));
+        return f;
     }
 
     @Override public String status(GameState g, int me) { return arg("cargo", "?") + " by the " + stack() + " to " + to() + (satisfies(g, me, params()) ? ": there" : ""); }
@@ -132,7 +157,7 @@ public final class TransportGoal extends Capability {
         for (Boost b : incoming) if (b.note() != null) { note = b.note(); break; }
         List<String> hand = inHand(g, me, plan);
         Player p = g.players.get(me);
-        if ("kit".equals(arg("cargo", null)) && !FactoryNetworkGoal.crewAtBankNode(g, me)) { // the rendezvous: the Crew comes home first
+        if ("kit".equals(arg("cargo", null)) && !FactoryNetworkGoal.crewAtBankNode(g, me) && !FactoryNetworkGoal.kitWithCrew(g, me)) { // the rendezvous: the Crew comes home first
             out.add(ask(CrewHomeGoal.ID, Map.of(), Boost.Strength.HIGH, "the Crew home to fly the factory kit"));
             return out;
         }
@@ -143,15 +168,21 @@ public final class TransportGoal extends Capability {
             return out;
         }
         if (plan != null && plan.refuel() != null) out.add(ask(RefuelLeaf.NAME, plan.refuel(), Boost.Strength.MID, note));
-        boolean place = FlightLeaf.BANK.equals(to()) || com.hf4all.game.data.GameData.get().map.node(to()) != null;
-        if (place && !satisfies(g, me, params()) && FlightLeaf.craftNode(g, me, stack()) != null && (plan == null || plan.refuel() == null)) {
-            Map<String, String> m = FlightLeaf.args(stack(), to(), boostArg("back"));
-            if (arg("route", null) != null) m.put("route", arg("route", null));
-            out.add(ask(FlightLeaf.NAME, m, Boost.Strength.HIGH, note).with(plan == null ? null : plan.flight()));
-        }
         Stack s = p.stacks.get(stack());
-        if (s != null && s.glitch) out.add(ask(GlitchRepairGoal.ID, Map.of("stack", stack()), Boost.Strength.MID, "the " + stack() + " carries " + arg("cargo", "?")));
         String mass = boostArg("mass");
+        if (place() && !satisfies(g, me, params()) && FlightLeaf.craftNode(g, me, stack()) != null && (plan == null || plan.refuel() == null)) {
+            out.add(ask(FlightLeaf.NAME, flightArgs(), Boost.Strength.HIGH, note).with(plan == null ? null : plan.flight()));
+            FlightLeaf f = flight(plan);
+            int need = f.aquasNeeded(g, me);
+            if (need > 0 && p.aquas - params.economy.reserveAquas < need) // the tanks and FINAO are not in the purse: the money first
+                out.add(ask(AquasLeaf.NAME, Map.of("amount", String.valueOf(need + params.economy.reserveAquas), "by", String.valueOf(g.year)), Boost.Strength.MID,
+                        need + " Aquas of tanks and FINAO for the " + arg("cargo", "?") + "'s flight"));
+            if (!f.routed(g, me) && s != null) { // no route: a ship that carries the mass, and the fuel where the stack stands
+                if (mass == null && "rocket".equals(stack())) mass = String.valueOf(StateOps.cargoMass(p, stack()));
+                if (!StateOps.atBank(p, s.node)) out.add(ask(RefuelLeaf.NAME, Map.of("stack", stack()), Boost.Strength.MID, "fuel for the " + arg("cargo", "?") + ": no route from here"));
+            }
+        }
+        if (s != null && s.glitch) out.add(ask(GlitchRepairGoal.ID, Map.of("stack", stack()), Boost.Strength.MID, "the " + stack() + " carries " + arg("cargo", "?")));
         if (mass != null && "rocket".equals(stack())) out.add(ask(GoodRocketGoal.NAME, Map.of("mass", mass), Boost.Strength.MID, "a ship for " + mass + " Mass of " + arg("cargo", "?")));
         return out;
     }

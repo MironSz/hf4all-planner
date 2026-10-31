@@ -22,7 +22,9 @@ import java.util.function.BiFunction;
  *   score(a) = Σ_g imp_g × (dist_g(s) − dist_g(s'))            the distance each active goal gained
  *            + Σ_g imp_g × manual_g(s, s', a)                  hand scores of goals without a distance
  *            − riskWeight × (P(s) − P(s')) × stake              P = Π(1 − pFail) of the simulated rolls so far
- *   stake    = Σ imp_g × dist_g(s) over the goals whose distance dropped (what the risky path is worth, weighted like the gains)
+ *   stake    = Σ imp_g × dist_g(s) over the goals whose distance dropped (what the risky path is worth, weighted like the gains);
+ *              Σ imp_g × (dist_g(s) − dist_g(s')) for an action marked {@link #EV_GAIN_AT_STAKE}, whose failed roll costs the
+ *              attempt only (a prospect: the Bust leaves the kit and the Crew where they are), so it scores P(success) × its gain
  *   imp_g    = the propagation over the goal DAG ({@link Importances}, BOT-KONCEPCJA-3 section 2):
  *              own importance_g(s) + the boosts of the goals above it (capped)
  *            + continuationBonus for the goal the last real Turn served, on the first planned Turn only
@@ -30,7 +32,9 @@ import java.util.function.BiFunction;
  * The goals of a decision are the active goals of the list and the parameterized instances ({@link GoalRegistry}) the
  * propagation boosted. An executor ({@link Importances#executor}: a leaf of no own importance boosted by a capability goal) adds no
  * distance gain: the capability that boosts it prices the same step (one owner per cost).
- * An infinite distance counts as {@link Currency#UNREACHABLE}; an action that does nothing or throws scores −∞. The
+ * An infinite distance counts as {@link Currency#UNREACHABLE}; an action that does nothing or throws scores −∞, and so does one
+ * that hits a hard {@link Invariants} rule on the way and carries on (as {@link GoalBot}'s dry run of a stored plan rejects it:
+ * a flight stopped short of a landing below the liftoff reserve, then the Crew written off, 7 P2 Y26-Y74). The
  * candidate "nothing" scores 0, so the Turn ends when no action improves the goals - with one exception, "a player never
  * waits while they can buy cards" ({@code planner.neverWait}): when "nothing" wins with the Operation free and at least
  * {@code aquas.reserveForResearch} Aquas (or a Fundraise wins with {@code aquas.comfort} Aquas or more), the best research candidate ({@link #EV_RESEARCH}) scored above
@@ -40,6 +44,13 @@ public final class GoalPlanner {
 
     /** The evidence key that marks a research macro-action (the never-wait rule looks for it). */
     public static final String EV_RESEARCH = "research";
+
+    /**
+     * The evidence key of an action whose failed roll loses only what it would gain (a prospect's Size Roll, I6): its risk is
+     * {@code ΔP × the gain}, not {@code ΔP × the whole distance} of the goals served - else a Size 3 Site at P(fail) 1/2 scores no
+     * better than waiting forever on it (7 P1 Y33-Y50 on Hertha).
+     */
+    public static final String EV_GAIN_AT_STAKE = "gainAtStake";
 
     /** The contribution that marks a research the never-wait rule took although it scored no more than "nothing". */
     public static final String NEVER_WAIT = "no better move: research instead of waiting";
@@ -204,8 +215,11 @@ public final class GoalPlanner {
         String snap = sim.snapshot();
         GameState frozen = Sim.copy(before); // a trial changes the live copy: the goals' hand scores compare with this one
         for (MacroAction a : proposals) {
+            int hits = sim.hardViolations().size();
             if (!apply(sim, a)) {
                 scored.add(new Scored(a, Double.NEGATIVE_INFINITY, Map.of("refused", 0.0)));
+            } else if (sim.hardViolations().size() > hits) { // it carried on past a hard invariant (a landing below the liftoff reserve)
+                scored.add(new Scored(a, Double.NEGATIVE_INFINITY, Map.of("invariant", 0.0)));
             } else {
                 scored.add(score(a, frozen, sim.state(), me, active, imps, distBefore, pBefore, sim.pSuccess()));
             }
@@ -272,13 +286,14 @@ public final class GoalPlanner {
         Map<String, Double> imp = imps.values();
         Map<String, Double> contrib = new LinkedHashMap<>();
         double total = 0, stake = 0;
+        boolean gainAtStake = a.evidence() != null && Boolean.TRUE.equals(a.evidence().get(EV_GAIN_AT_STAKE));
         for (Goal g : active) {
             double b = Currency.capped(distBefore.get(g.id()));
             double af = Currency.capped(g.distance(after, me));
             double i = imp.get(g.id());
             boolean executor = imps.executor(g.id()); // its step is priced by the capability that boosts it (one owner per cost)
             double c = (executor ? 0 : i * (b - af)) + i * g.manualScore(before, after, a, me);
-            if (af < b && !executor) stake += i * b; // what the risky path is worth to the goals it serves, weighted as their gains are
+            if (af < b && !executor) stake += i * (gainAtStake ? b - af : b); // what the risky path is worth to the goals it serves, weighted as their gains are
             if (c != 0) contrib.put(g.id(), c);
             total += c;
         }

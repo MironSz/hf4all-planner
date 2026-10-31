@@ -207,6 +207,12 @@ public final class RocketKit {
 
     private static boolean bankNode(Player p, String node) { return StateOps.bankNode(p).equals(node); }
 
+    /**
+     * Can a stack on {@code node} buy water from the Bank there: only at the player's Bank node, LEO before a Home Bernal is
+     * anchored, the Home Bernal's Space after (2B3a: the Aquas are not available in LEO as long as there is a Home Bernal).
+     */
+    public static boolean sellsFuel(Player p, String node) { return bankNode(p, node); }
+
     /** Routes of {@code ship} with {@code fuelSteps} aboard from {@code node} at Sunspot position {@code cyclePos} (memoised; null without a planner). */
     public static Routes routes(GoalContext ctx, Ship ship, String node, int fuelSteps, int cyclePos) {
         RoutePlanner planner = ctx == null ? null : ctx.routes();
@@ -283,11 +289,11 @@ public final class RocketKit {
     /**
      * The way to the player's own Bank node ({@link StateOps#bankNode}: the anchored Home Bernal, else LEO) - never an "any Bank"
      * stop short of it: the remembered route first, else the search with the fuel aboard, plus {@code maxTanks} tanks when the
-     * ship stands at a Bank (LEO sells fuel for the last hop). Null when none.
+     * ship stands where the Bank sells fuel ({@link #sellsFuel}: never LEO once a Home Bernal is anchored). Null when none.
      */
     public static RoutePlan returnToBank(GameState g, int me, GoalContext ctx, Ship ship, int maxTanks) {
         Player p = g.players.get(me);
-        int fuel = StateOps.atBank(p, ship.node()) ? stepsAfter(ship.fuelSteps(), ship.wetStep(), maxTanks) : ship.fuelSteps();
+        int fuel = sellsFuel(p, ship.node()) ? stepsAfter(ship.fuelSteps(), ship.wetStep(), maxTanks) : ship.fuelSteps();
         return wayTo(g, ctx, ship, List.of(StateOps.bankNode(p)), fuel);
     }
 

@@ -762,6 +762,17 @@ public final class FactoryNetworkGoal implements Goal {
         return loc != null && StateOps.bankNode(g.players.get(me)).equals(loc.node());
     }
 
+    /**
+     * Does the Crew's Rocket carry the factory kit (its pair Operational there, {@link FactoryKitGoal#kitIn})? Then the kit flies with
+     * the Crew wherever it stands - the rendezvous at the Bank is over (7 P1 Y30-Y37: after the first leg the transport waited for
+     * the Crew to come home, with the Crew aboard).
+     */
+    public static boolean kitWithCrew(GameState g, int me) {
+        StateOps.CrewLoc loc = RocketKit.crew(g, me);
+        return loc != null && "rocket".equals(loc.key())
+                && FactoryKitGoal.kitIn(g, me, g.players.get(me).stacks.rocket, GameData.get().map.zoneOf(loc.node())) != null;
+    }
+
     /** The year a boosted kit started to wait at the Bank for the Crew (real Turns only, {@link #realTurn}), or null. */
     private Integer kitWaitSince;
 

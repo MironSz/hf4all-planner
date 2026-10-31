@@ -109,7 +109,7 @@ public final class HomeRoutes {
         int fuelSteps = FuelTrack.fuelSteps(s.fuel);
         int wetStep = s.fuel != null ? s.fuel.wet : FuelTrack.massToStep(dry);
         int wetMass = FuelTrack.stepToPos(wetStep).mass();
-        boolean atBank = StateOps.atBank(p, s.node);
+        boolean atBank = RocketKit.sellsFuel(p, s.node);
         // At the Bank: a few tank counts up to twice bernal.maxFuelTanks (a heavy Bernal needs more fuel, but more fuel is heavier).
         int max = 2 * params.homeBernal.maxFuelTanks;
         int cap = affordable ? Math.min(max, p.aquas - params.economy.reserveAquas) : max;

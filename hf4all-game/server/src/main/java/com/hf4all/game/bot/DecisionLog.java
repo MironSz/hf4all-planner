@@ -27,6 +27,8 @@ public final class DecisionLog {
     private int refusals;
     private int hardViolations;
     private int softViolations;
+    /** The real Turn ({@link #where} and the seat) whose importances were printed last: one block per real Turn. */
+    private String importancesTurn;
 
     public DecisionLog() { this(false); }
 
@@ -72,11 +74,10 @@ public final class DecisionLog {
     public void engine(String text) { add("      ~ " + text); }
 
     /**
-     * A goal plan: per planned Turn the chosen actions, then the candidates of its decisions with every goal's contribution
-     * (best first within a decision, at most {@code maxLines} candidate lines per Turn), then the goals' distances at the
-     * start and the end and the risks the plan took.
+     * A goal plan: per planned Turn the chosen actions, then the candidates of each decision with every goal's contribution
+     * (best first, the top {@code perDecision}), then the goals' distances at the start and the end and the risks the plan took.
      */
-    public void plan(GameState g, int pi, GoalPlanner.Plan plan, int maxLines) {
+    public void plan(GameState g, int pi, GoalPlanner.Plan plan, int perDecision) {
         StringBuilder b = new StringBuilder("   " + where(g) + " P" + pi + " plan: " + plan.turns().size() + " Turns in " + plan.millis() + " ms"
                 + (plan.stopped() != null ? " (stopped: " + plan.stopped() + ")" : ""));
         int t = 0;
@@ -85,12 +86,12 @@ public final class DecisionLog {
             List<String> chosen = new ArrayList<>();
             for (GoalPlanner.Scored s : tp.actions()) chosen.add(s.action().label());
             b.append("\n      T").append(t).append(" Y").append(tp.year()).append(": ").append(chosen.isEmpty() ? "nothing" : String.join(" -> ", chosen));
-            int lines = 0;
             int d = 0;
             for (GoalPlanner.Decision dec : tp.decisions()) {
                 d++;
+                int lines = 0;
                 for (GoalPlanner.Scored s : dec.candidates()) {
-                    if (lines >= maxLines) break;
+                    if (lines >= perDecision) break;
                     lines++;
                     b.append("\n         ").append(s == dec.chosen() ? "* " : "  ").append(d).append(" ")
                             .append(String.format(Locale.ROOT, "%-34s %8.3f", s.action().label(), s.score()));
@@ -111,8 +112,14 @@ public final class DecisionLog {
         add(b.toString());
     }
 
-    /** The importances of the goals at the start of a plan, each split by source ({@link Importances.Entry#line()}). */
+    /**
+     * The importances of the goals at the start of a plan, each split by source ({@link Importances.Entry#line()}); printed once per
+     * real Turn (the first plan of the Turn), the re-plans of the same Turn skip it.
+     */
     public void importances(GameState g, int pi, Importances imps) {
+        String turn = where(g) + " " + pi;
+        if (turn.equals(importancesTurn)) return;
+        importancesTurn = turn;
         StringBuilder b = new StringBuilder("   " + where(g) + " P" + pi + " importances:");
         for (Importances.Entry e : imps.entries()) b.append("\n      ").append(e.line());
         add(b.toString());

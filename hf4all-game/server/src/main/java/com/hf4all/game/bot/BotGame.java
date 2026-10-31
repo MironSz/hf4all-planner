@@ -21,7 +21,8 @@ import java.util.List;
  * </pre>
  *
  * Defaults: seed 7, log {@code target/bot-game-&lt;seed&gt;.log}, the bundled {@code bot/bot-params.json}; every bot plays with the same
- * parameters (a tuning harness gives each seat its own).
+ * parameters (a tuning harness gives each seat its own). The command line plays the v3 {@link GoalBot} ({@code -Dbot.kind=goal}, the
+ * default; {@code -Dbot.kind=stage1} plays the stage-1 {@link Bot}).
  */
 public final class BotGame {
 
@@ -89,8 +90,8 @@ public final class BotGame {
         Path out = Path.of(args.length > 1 ? args[1] : "target/bot-game-" + seed + ".log");
         BotParams params = args.length > 2 ? BotParams.load(Path.of(args[2])) : BotParams.defaults();
         DecisionLog log = new DecisionLog(false);
-        // -Dbot.kind=goal plays the version-2 GoalBot (the goals of Goals.standard); the default is the stage-1 Bot.
-        BotFactory factory = "goal".equalsIgnoreCase(System.getProperty("bot.kind", "")) ? GoalBot::new : Bot::new;
+        // The v3 GoalBot (the goal DAG of Goals.standard) by default, also as -Dbot.kind=goal; -Dbot.kind=stage1 plays the stage-1 Bot.
+        BotFactory factory = "stage1".equalsIgnoreCase(System.getProperty("bot.kind", "goal")) ? Bot::new : GoalBot::new;
         Result r = play(Config.standard(seed), List.of(params), log, 200_000, factory);
         log.writeTo(out);
         System.out.println("seed " + seed + ": " + r.commands() + " commands in " + r.millis() + " ms; log " + out.toAbsolutePath());

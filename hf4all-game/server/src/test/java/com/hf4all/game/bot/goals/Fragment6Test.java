@@ -82,7 +82,7 @@ class Fragment6Test {
     /* ---------------------------------------------------------------- A1: the Crew home */
 
     @Test
-    void theCrewInLeoFliesTheLastHopToTheHomeBernal() {
+    void theCrewInLeoFliesTheLastHopToTheHomeBernalWithTheFuelAboard() {
         GameState g = FactoryNetworkGoalTest.home(); // the Home Bernal anchored at 91
         int me = g.current;
         Player p = g.players.get(me);
@@ -92,12 +92,16 @@ class Fragment6Test {
         CrewHomeGoal home = new CrewHomeGoal(PARAMS);
         begin(home);
         assertTrue(home.distance(g, me) > 0, "LEO is not home with a Home Bernal");
+        // 2B3a: with a Home Bernal the Aquas are not available in LEO - an empty tank buys no fuel there.
+        assertTrue(to(home.boosts(g, me, null), FlightLeaf.NAME).isEmpty(), "no flight on an empty tank: " + home.boosts(g, me, null));
+        FuelTrack.addFuel(p.stacks.rocket.fuel, 6, "water");
+        begin(home);
         List<Boost> fly = to(home.boosts(g, me, null), FlightLeaf.NAME);
         assertEquals(1, fly.size(), "the flight home: " + home.boosts(g, me, null));
         assertEquals(bank, fly.get(0).params().get("to"), "to the Bank node, never to any Bank");
         FlightLeaf.Plan plan = (FlightLeaf.Plan) fly.get(0).payload();
         assertEquals(bank, plan.route().end);
-        assertTrue(plan.tanks() > 0, "the last hop's fuel is bought in LEO");
+        assertEquals(0, plan.tanks(), "no tanks bought in LEO");
         Stack r = p.stacks.rocket;
         r.node = bank;
         assertEquals(0, home.distance(g, me), 1e-9);

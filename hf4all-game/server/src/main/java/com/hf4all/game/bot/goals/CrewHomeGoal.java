@@ -117,9 +117,9 @@ public final class CrewHomeGoal implements Goal {
     /** The one stored route to the Bank node ({@link RocketKit#returnToBank}, tanks bought where the Rocket stands at a Bank). */
     private RoutePlan home(GameState g, int me, RocketKit.Ship ship) { return RocketKit.returnToBank(g, me, ctx, ship, params.claimsGlory.maxFuelTanks); }
 
-    /** The tanks the route needs beyond the fuel aboard (bought at the Bank the Rocket stands at, LEO included), 0 elsewhere. */
+    /** The tanks the route needs beyond the fuel aboard (bought where the Bank sells fuel, {@link RocketKit#sellsFuel}), 0 elsewhere. */
     private static int tanks(GameState g, int me, RocketKit.Ship ship, RoutePlan back) {
-        return StateOps.atBank(g.players.get(me), ship.node()) && back.fuelSpent > ship.fuelSteps() ? RocketKit.tanksFor(ship.dry(), ship.wetMass(), back.fuelSpent) : 0;
+        return RocketKit.sellsFuel(g.players.get(me), ship.node()) && back.fuelSpent > ship.fuelSteps() ? RocketKit.tanksFor(ship.dry(), ship.wetMass(), back.fuelSpent) : 0;
     }
 
     @Override public String status(GameState g, int me) {

@@ -65,7 +65,7 @@ public final class LegalActions {
         // Fuel from the Bank's Aquas into a fueled stack standing at the Bank.
         if (p.aquas > 0) for (String k : List.of("rocket", BernalStack.KALPANA, BernalStack.STANFORD)) {
             Stack s = p.stacks.get(k);
-            if (s != null && !BernalStack.isAnchored(s) && StateOps.atBank(p, s.node)) add(out, g, Cmd.of("actions.loadFuel", "leo", 1, "water", k), "free");
+            if (s != null && !BernalStack.isAnchored(s) && com.hf4all.game.bot.goals.RocketKit.sellsFuel(p, s.node)) add(out, g, Cmd.of("actions.loadFuel", "leo", 1, "water", k), "free");
         }
         // Cargo: the Crew (with the contract card) from the Bank stack into a Rocket.
         Stack bank = StateOps.bankStack(p);

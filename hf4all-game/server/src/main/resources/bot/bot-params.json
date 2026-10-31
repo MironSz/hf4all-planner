@@ -185,13 +185,13 @@
   },
 
   "planner": {
-    "_doc": "maxTurns: in-process route planner search depth in Turns (planner.search.max.turns is set to this when the JVM did not set it). The rest is the goal planner (BOT-KONCEPCJA-2, section 2): horizon in simulated Turns, plan memory, the continuation bonus (importance on the first Turn, 0 = off), the risk weight, the candidate lines logged per planned Turn, stuckTurns (a goal unchanged and idle this many Turns is stuck) and neverWait (when \"nothing\" wins with the Operation free and aquas.reserveForResearch Aquas, the best research scored above neverWaitFloor is taken instead).",
+    "_doc": "maxTurns: in-process route planner search depth in Turns (planner.search.max.turns is set to this when the JVM did not set it). The rest is the goal planner (BOT-KONCEPCJA-2, section 2): horizon in simulated Turns, plan memory, the continuation bonus (importance on the first Turn, 0 = off), the risk weight, the candidate lines logged per decision of a planned Turn (logCandidates, the best first), stuckTurns (a goal unchanged and idle this many Turns is stuck) and neverWait (when \"nothing\" wins with the Operation free and aquas.reserveForResearch Aquas, the best research scored above neverWaitFloor is taken instead).",
     "maxTurns": 6,
     "horizon": 10,
     "planMemory": true,
     "continuationBonus": 1.0,
     "riskWeight": 1.0,
-    "logCandidates": 8,
+    "logCandidates": 3,
     "stuckTurns": 3,
     "neverWait": true,
     "neverWaitFloor": -1.0
@@ -256,7 +256,7 @@
   },
 
   "transport": {
-    "_doc": "The transport capability: a factory kit waits in the Hand until the Crew is at the Bank node (the transport asks crew-home first); a kit boosted at the Bank that waits more than maxWaitTurns real Turns with no flight planned is written off to the Hand (free decommission) and boosted again with the Crew.",
+    "_doc": "The transport capability: a factory kit waits in the Hand until the Crew is at the Bank node (the transport asks crew-home first), and once it is aboard the Crew's Rocket it flies on leg by leg wherever the Rocket stands; the distance is the cheaper of the remembered route and a fresh search from there; a kit boosted at the Bank that waits more than maxWaitTurns real Turns with no flight planned is written off to the Hand (free decommission) and boosted again with the Crew.",
     "maxWaitTurns": 3
   },
 

@@ -192,12 +192,48 @@ public final class FlightLeaf extends Leaf {
     @Override public double distance(GameState g, int me) {
         String node = craftNode(g, me, key());
         if (node == null || arrived(g, me, node, to())) return 0;
-        Plan pl = plan(g, me);
+        return priced(g, me, plan(g, me));
+    }
+
+    /**
+     * The cheapest way on from where the craft stands: the smaller of {@link #distance} (the booster's or the remembered route) and
+     * the leaf's own fresh search from there, so a leg along a remembered route is measured as a leg anywhere else is (7 P2 Y37-Y42:
+     * the rest of the remembered route priced a Turn more than a fresh search after a leg the other way, and the kit went to and
+     * fro).
+     */
+    public double bestDistance(GameState g, int me) {
+        String node = craftNode(g, me, key());
+        if (node == null || arrived(g, me, node, to())) return 0;
+        double d = distance(g, me);
+        RocketKit.Ship ship = ship(g, me);
+        Plan fresh = ship == null ? null : memo(List.of("flightPlan", id(), RocketKit.stateKey(g, me), g.cyclePos), (gg, pi) -> search(gg, pi, ship), g, me);
+        return fresh == null ? d : Math.min(d, priced(g, me, fresh));
+    }
+
+    /** {@code turns(route) + aquas(tanks + FTs + FINAO) + belt risk} of a plan; the write-off without one. */
+    private double priced(GameState g, int me, Plan pl) {
         Stack s = g.players.get(me).stacks.get(key());
         if (pl == null) return s == null ? cur.turns(params.planner.horizon) : WriteOff.cost(g, me, key(), cur, params);
         RoutePlan r = pl.route();
         double risk = s == null ? 0 : params.planner.riskWeight * BeltRisk.pFailOfWorst(s.cards, r.worstBelt) * WriteOff.cost(g, me, key(), cur, params);
         return cur.turns(r.turns) + cur.aquas(pl.tanks() + pl.fts() + r.hazards * Actions.finaoCost(g, g.players.get(me))) + risk;
+    }
+
+    /**
+     * The Aquas the flight takes from the purse on its way ({@code tanks + FTs + FINAO x Hazards} of the route from where the craft
+     * stands), 0 at the destination or without a route.
+     */
+    public int aquasNeeded(GameState g, int me) {
+        String node = craftNode(g, me, key());
+        if (node == null || arrived(g, me, node, to())) return 0;
+        Plan pl = plan(g, me);
+        return pl == null ? 0 : pl.tanks() + pl.fts() + pl.route().hazards * Actions.finaoCost(g, g.players.get(me));
+    }
+
+    /** A route from where the craft stands (the booster's, the remembered one or the leaf's own); false at the destination too. */
+    public boolean routed(GameState g, int me) {
+        String node = craftNode(g, me, key());
+        return node != null && !arrived(g, me, node, to()) && plan(g, me) != null;
     }
 
     @Override public String status(GameState g, int me) {
@@ -279,7 +315,7 @@ public final class FlightLeaf extends Leaf {
         if (go.tanks() > 0) {
             Player p = ops.state().players.get(me);
             Stack st = p.stacks.get(key);
-            if (st == null || !StateOps.atBank(p, st.node) || p.aquas - params.economy.reserveAquas < go.tanks()) {
+            if (st == null || !RocketKit.sellsFuel(p, st.node) || p.aquas - params.economy.reserveAquas < go.tanks()) {
                 if (log != null && ops.state().sim == null) log.note(ops.state(), me, id() + ": the leg needs " + go.tanks() + " tanks, the Bank pays for " + (p.aquas - params.economy.reserveAquas));
                 return did;
             }

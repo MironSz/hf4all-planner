@@ -8,6 +8,7 @@ import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.bot.goals.RocketKit;
 import com.hf4all.game.data.GameData;
 import com.hf4all.game.engine.Colonists;
+import com.hf4all.game.engine.Futures;
 import com.hf4all.game.engine.StateOps;
 import com.hf4all.game.model.CardInst;
 import com.hf4all.game.model.GameState;
@@ -22,7 +23,9 @@ import java.util.Map;
  * A Colony on our Factory, the leaf {@code colony[site=NODE, homestead=yes]} (BOT-KONCEPCJA-3, section 3; G3, 2A7b, 2A4): our Crew standing on
  * the Factory founds it (never with a glory chit aboard: the parade first, WNIOSKI 6), or a Human Colonist of ours there; with
  * {@code homestead=yes} the Homesteading Operation (a Black-Side card from the Bank and a Colonist given up, a loss only the
- * booster can price) when the engine offers it for this Site.
+ * booster can price) when the engine offers it for this Site - as the free action of a Future when one of ours grants it (the
+ * Aerostat / TNO Futures' {@code actions.futureHomestead}, the Seti Future's {@code actions.seti}: an Inspiration first, 1D), else as
+ * the Operation.
  * <pre>
  *   distance = 0 with the Colony, or with a founder there (or Homesteading possible); turns(1) while it waits for transport
  * </pre>
@@ -84,8 +87,12 @@ public final class ColonyLeaf extends Leaf {
         if (crewThere(g, me)) out.add(MacroAction.of(label("build a Colony at " + name), this, Cmd.of("actions.buildColony")));
         Integer uid = colonistThere(g, me);
         if (uid != null) out.add(MacroAction.of("build a Colony at " + name + " with a Colonist", this, Cmd.of("actions.buildColony", uid)));
-        Cmd h = g.turn.op == null ? homestead(g, me) : null;
-        if (h != null) out.add(MacroAction.of("homestead " + name, this, h));
+        Cmd h = homestead(g, me);
+        if (h != null) {
+            if (Futures.freeHomesteadBlock(g) == null) out.add(MacroAction.of("homestead " + name + " (the Future's free action)", this, new Cmd("actions.futureHomestead", h.args(), null, null)));
+            else if (Futures.setiBlock(g) == null) out.add(MacroAction.of("Inspiration and homestead " + name + " (the Seti Future's free action)", this, new Cmd("actions.seti", h.args(), null, null)));
+            else if (g.turn.op == null) out.add(MacroAction.of("homestead " + name, this, h));
+        }
         return tagAll(out);
     }
 }
