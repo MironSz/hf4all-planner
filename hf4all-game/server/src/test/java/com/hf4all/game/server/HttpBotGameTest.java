@@ -172,6 +172,94 @@ class HttpBotGameTest {
         assertNotNull(game.getAsJsonObject("view"));
     }
 
+    /** Two Turns against the bot, back to the start of the first one, a different line of play: both branches in the trace, the replay matches. */
+    @Test void undoToTheStartOfAnEarlierTurnAgainstTheBot() throws Exception {
+        String config = "{\"seed\":31,\"cycles\":7,\"modules\":[\"m0\",\"m1\",\"m2\"],\"futures\":true,\"players\":[{\"crew\":\"CW\",\"name\":\"Human\"},{\"crew\":\"CY\",\"bot\":\"goal\"}]}";
+        JsonObject game = call("POST", "/api/games", config).obj();
+        String id = game.get("id").getAsString();
+        int human = 0;
+        List<String> refused = new ArrayList<>();
+        // Branch A: two Turns with a Fundraise each.
+        int turns = 0;
+        while (turns < 2) {
+            game = waitForHuman(id, human, 120_000);
+            JsonObject st = game.getAsJsonObject("state"), v = game.getAsJsonObject("view");
+            if (has(v, "pending")) {
+                JsonObject pd = v.getAsJsonObject("pending");
+                JsonArray choices = pd.getAsJsonArray("choices");
+                JsonObject pick = choices.get(0).getAsJsonObject();
+                for (JsonElement c : choices) if (c.getAsJsonObject().get("cmd").getAsString().endsWith(".pass")) pick = c.getAsJsonObject();
+                if (cmd(id, game, human, pick.get("cmd").getAsString(), pick.get("args").toString()).status() != 200) refused.add(pd.get("type").getAsString());
+                continue;
+            }
+            if (!has(st.getAsJsonObject("turn"), "op")) {
+                Res r = cmd(id, game, human, "ops.fundraise", "[]");
+                if (r.status() != 200) refused.add("ops.fundraise -> " + r.body()); else game = r.obj();
+                if (has(game.getAsJsonObject("view"), "pending")) continue;
+            }
+            Res r = cmd(id, game, human, "events.endTurn", "[]");
+            if (r.status() != 200) { refused.add("events.endTurn -> " + r.body()); break; }
+            turns++;
+        }
+        assertTrue(refused.isEmpty(), refused.toString());
+        game = waitForHuman(id, human, 120_000);
+        int versionA = game.get("version").getAsInt();
+
+        // The points: the human's Turn starts, oldest first; take the first.
+        JsonArray pts = call("GET", "/api/games/" + id + "/rewinds", null).body().getAsJsonArray();
+        List<JsonObject> starts = new ArrayList<>();
+        for (JsonElement e : pts) { JsonObject p = e.getAsJsonObject(); if ("human".equals(p.get("who").getAsString()) && p.get("turnStart").getAsBoolean()) starts.add(p); }
+        assertTrue(starts.size() >= 2, "two Turn starts of the human: " + pts);
+        JsonObject first = starts.get(0);
+        int to = first.get("to").getAsInt();
+        assertEquals("ops.fundraise", first.get("fn").getAsString());
+        int yearA = first.get("year").getAsInt();
+        long liveBefore = pts.size();
+
+        // Undo to the start of the first Turn.
+        Res back = call("POST", "/api/games/" + id + "/undo", "{\"version\":" + versionA + ",\"to\":" + to + "}");
+        assertEquals(200, back.status(), String.valueOf(back.body()));
+        game = back.obj();
+        assertEquals(versionA + 1, game.get("version").getAsInt());
+        assertEquals(yearA, game.getAsJsonObject("state").get("year").getAsInt());
+        assertEquals(human, actor(game), "the human is to act at the start of its Turn");
+        assertTrue(!has(game.getAsJsonObject("state").getAsJsonObject("turn"), "op"), "no Operation yet in the Turn");
+        assertTrue(game.get("botError").isJsonNull());
+
+        // Branch B: a different line - end the Turn without an Operation, let the bot play, answer its decisions once.
+        Res r = cmd(id, game, human, "events.endTurn", "[]");
+        assertEquals(200, r.status(), String.valueOf(r.body()));
+        game = waitForHuman(id, human, 120_000);
+        if (has(game.getAsJsonObject("view"), "pending")) {
+            JsonObject pd = game.getAsJsonObject("view").getAsJsonObject("pending");
+            JsonObject pick = pd.getAsJsonArray("choices").get(0).getAsJsonObject();
+            for (JsonElement c : pd.getAsJsonArray("choices")) if (c.getAsJsonObject().get("cmd").getAsString().endsWith(".pass")) pick = c.getAsJsonObject();
+            assertEquals(200, cmd(id, game, human, pick.get("cmd").getAsString(), pick.get("args").toString()).status());
+            game = waitForHuman(id, human, 120_000);
+        }
+
+        // The trace keeps both branches and the undo record; the live line skips branch A from `to` on; the replay is the game.
+        List<JsonObject> recs = GameTrace.parse(http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + server.port() + "/api/games/" + id + "/trace")).build(), HttpResponse.BodyHandlers.ofString()).body());
+        JsonObject undoRec = null;
+        for (JsonObject rec : recs) if (GameTrace.UNDO.equals(rec.get("fn").getAsString())) undoRec = rec;
+        final JsonObject undo = undoRec;
+        assertNotNull(undo, "the undo record");
+        assertEquals(to, undo.get("to").getAsInt());
+        assertEquals(versionA + 1, undo.get("version").getAsInt());
+        assertEquals("ops.fundraise", recs.get(to).get("fn").getAsString(), "branch A is still in the file");
+        List<Integer> live = GameTrace.liveLine(recs);
+        assertFalse(live.contains(to));
+        assertTrue(live.stream().allMatch(i -> i < to || i > recs.indexOf(undo)), "the live line is: before `to`, then after the undo");
+        assertTrue(live.size() < liveBefore + recs.size() - recs.indexOf(undo), live.toString());
+        assertTrue(recs.stream().skip(recs.indexOf(undo) + 1).anyMatch(rec -> "bot".equals(rec.get("who").getAsString())), "the bot played afresh after the undo");
+        JsonObject exported = call("GET", "/api/games/" + id + "/export", null).obj();
+        List<String> diff = TestSupport.diff(exported, Json.GSON.toJsonTree(GameTrace.replay(recs)), 10);
+        assertTrue(diff.isEmpty(), "replay differs from the game: " + diff);
+        // Every point of the new line is before `to` or after the undo.
+        JsonArray pts2 = call("GET", "/api/games/" + id + "/rewinds", null).body().getAsJsonArray();
+        for (JsonElement e : pts2) { int i = e.getAsJsonObject().get("to").getAsInt(); assertTrue(i < to || i > recs.indexOf(undo), e.toString()); }
+    }
+
     @Test void anUnknownBotKindIsRefused() throws Exception {
         Res r = call("POST", "/api/games", "{\"seed\":1,\"players\":[{\"crew\":\"CW\"},{\"crew\":\"CY\",\"bot\":\"nope\"}]}");
         assertEquals(422, r.status());

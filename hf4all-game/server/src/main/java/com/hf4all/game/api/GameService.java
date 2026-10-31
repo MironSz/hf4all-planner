@@ -222,7 +222,9 @@ public final class GameService {
     /** Build the bot of every bot seat (and a shadow bot per human seat, for the suggestions) from {@code botKinds}. */
     private void seatBots(Session s) {
         if (s.botKinds.isEmpty()) return;
-        s.botLog = new DecisionLog(false);
+        if (s.botLog == null) s.botLog = new DecisionLog(false);
+        s.bots.clear();
+        s.shadows.clear();
         for (var e : s.botKinds.entrySet()) s.bots.put(e.getKey(), BotKinds.create(e.getValue(), e.getKey(), BotParams.defaults(), s.botLog));
         String kind = s.botKinds.values().iterator().next();
         for (int i = 0; i < s.state.players.size(); i++) {
@@ -413,9 +415,10 @@ public final class GameService {
                     if (s.bots.containsKey(who)) throw new ApiError(403, "Seat " + who + " is played by the bot" + (s.botError != null ? " (stopped: " + s.botError + ")" : "") + ".");
                     if (done.isEmpty() && s.shadows.containsKey(who)) suggested = suggest(s.shadows.get(who), g, who);
                 }
+                GameTrace.Where where = GameTrace.Where.of(g);
                 Rpc.call(g, cmd, args);
                 Movement.pruneEngines(g); // an engine whose card left the Rocket is gone
-                done.add(new Object[] { cmd, args, seat != null ? seat : who >= 0 ? Integer.valueOf(who) : null });
+                done.add(new Object[] { cmd, args, seat != null ? seat : who >= 0 ? Integer.valueOf(who) : null, where });
             }
         } catch (RuntimeException ex) {
             s.state = Json.read(snap, GameState.class);
@@ -440,7 +443,7 @@ public final class GameService {
         save(s);
         for (int i = 0; i < done.size(); i++) {
             Object[] d = done.get(i);
-            store.appendTrace(s.id, GameTrace.commandRecord(bot != null ? bot : (Integer) d[2], bot != null, (String) d[0], (JsonArray) d[1], s.version, label, i == 0 ? suggested : null));
+            store.appendTrace(s.id, GameTrace.commandRecord(bot != null ? bot : (Integer) d[2], bot != null, (String) d[0], (JsonArray) d[1], s.version, (GameTrace.Where) d[3], label, i == 0 ? suggested : null));
         }
         return bot != null ? null : response(s, events); // a bot's step needs no view
     }
@@ -480,6 +483,52 @@ public final class GameService {
             JsonObject out = response(s, null);
             kick(s);
             return out;
+        }
+    }
+
+    /**
+     * Back to the position before trace record {@code to} (a command on the live line, see {@link GameTrace#liveLine}): the state is rebuilt by
+     * replaying the trace up to that record, nothing is deleted from the trace (an {@code undo} record with {@code to} is appended), the
+     * one-step history is cleared and the game's bots start afresh from the new position (their plan memory is gone; a bot seat that is up acts).
+     */
+    public JsonObject undoTo(String id, Integer version, int to) {
+        Session s = session(id);
+        synchronized (s) {
+            checkVersion(s, version);
+            List<JsonObject> recs = GameTrace.read(store.traceFile(id));
+            RuleError.check(to >= 1 && to < recs.size() && !GameTrace.UNDO.equals(recs.get(to).get("fn").getAsString()), "No command #" + to + " in the trace.");
+            RuleError.check(GameTrace.liveLine(recs).contains(to), "Command #" + to + " was already undone.");
+            GameState g;
+            try {
+                g = GameTrace.replayBefore(recs, to);
+            } catch (RuntimeException e) {
+                LOG.log(Level.WARNING, "Game " + id + ": replay to #" + to + " failed", e);
+                throw new RuleError("The trace cannot be replayed to #" + to + ": " + e.getMessage());
+            }
+            s.state = g;
+            s.history.clear();
+            s.version++;
+            s.updated = Instant.now().toString();
+            save(s);
+            store.appendTrace(s.id, GameTrace.undoRecord(s.version, to));
+            if (!s.botKinds.isEmpty()) {
+                if (s.botLog != null) s.botLog.note(g, s.botKinds.keySet().iterator().next(), "the game went back to trace record #" + to + " (version " + s.version + "): the bots start afresh");
+                seatBots(s);
+                s.botError = null;
+            }
+            JsonObject out = response(s, null);
+            kick(s);
+            return out;
+        }
+    }
+
+    /** The positions the game can go back to ({@link GameTrace#points}): every command of the live line, in trace order. */
+    public List<GameTrace.Point> rewindPoints(String id) {
+        Session s = session(id);
+        synchronized (s) {
+            String t = store.readTrace(id);
+            if (t == null) throw new ApiError(404, "Game " + id + " has no trace.");
+            return GameTrace.points(GameTrace.parse(t));
         }
     }
 

@@ -168,6 +168,81 @@
         '<span class="muted small"> ' + (G.pending ? 'deciding (' + esc(G.pending.type) + ')' : 'Turn of year ' + G.year) + '</span></div>';
     },
 
+    /**
+     * Against the bot: back to any earlier decision of the human (for training the bot). The dialog lists the human's decision points of
+     * the game's record, newest first - the start of each of its Turns, each answer to a decision (an auction, a tally...), every other
+     * command - with a quick button for the start of the current Turn. The server replays the record to the chosen point and the bot plays
+     * on afresh from there.
+     */
+    async rewindDialog() {
+      if (App.busy || !App.gameId) return;
+      let pts;
+      try { pts = await HF.api.rewinds(App.gameId); } catch (e) { return UI.toast(e.message, 'bad'); }
+      const G = App.G;
+      const mine = pts.filter(p => p.who === 'human' && !App.isBot(p.seat));
+      const label = p => {
+        const who = p.seat != null && G.players[p.seat] ? G.players[p.seat].name : 'me';
+        const y = p.year != null ? 'Y' + p.year + (p.turnNo ? ' · turn ' + p.turnNo : '') : '#' + p.to;
+        if (p.pending) return 'before my answer to the ' + esc(App.pendingName(p.pending)) + ' · ' + y;
+        if (p.turnStart) return 'start of ' + (G.players.length > 2 ? esc(who) + '\'s' : 'my') + ' Turn · ' + y;
+        return 'before ' + esc(App.cmdName(p.fn)) + ' · ' + y;
+      };
+      // The start of the current Turn: the earliest point of the human's in this Turn (a decision answered at its start counts; a bid during the bot's Turn has the bot's turnNo).
+      const cur = mine.find(p => p.year === G.year && p.turnNo === G.turnNo && p.seat === G.current);
+      const list = mine.slice().reverse().slice(0, 60);
+      UI.modal({
+        title: '↶ Undo…', cls: 'rewind',
+        body: '<p class="small muted">Back to an earlier decision of yours: the game is replayed to that point (the bot\'s moves in between as they were), then the bot plays on afresh. ' +
+          'Nothing is lost from the game\'s record - both lines of play stay in the move trace.</p>' +
+          (App.canUndo ? '<button class="btn" data-r="step">↶ Undo the last step</button>' : '') +
+          '<button class="btn primary" data-r="turn" ' + (cur ? 'data-to="' + cur.to + '"' : 'disabled title="You have not acted in this Turn yet"') + '>⟲ Back to the start of this Turn' + (cur ? ' (Y' + cur.year + ')' : '') + '</button>' +
+          (list.length ? '<div class="rw-h">Earlier points, newest first</div><div class="rw-list">' + list.map(p =>
+            '<button class="btn sm' + (p.turnStart ? ' rw-turn' : '') + '" data-r="to" data-to="' + p.to + '">' + label(p) + (p.year != null ? '<span class="muted small"> · #' + p.to + '</span>' : '') + '</button>').join('') + '</div>'
+            : '<p class="muted small">No decision of yours is recorded yet.</p>'),
+        buttons: [{ label: 'Cancel', kind: 'ghost' }],
+        onMount(root, close) {
+          root.addEventListener('click', e => {
+            const b = e.target.closest('button[data-r]');
+            if (!b || b.disabled) return;
+            close();
+            if (b.dataset.r === 'step') return App.undo();
+            App.rewind(+b.dataset.to);
+          });
+        }
+      });
+    },
+
+    /** A readable name of a pending decision type ("auction" -> "auction", "politicsTally" -> "vote tally"...). */
+    pendingName(type) {
+      const names = { auction: 'research auction', contractAuction: 'contract auction', politicsTally: 'vote tally', politicsRepresent: 'representation', politicsMartial: 'martial law', politicsInsure: 'insurance', politicsLegacy: 'legacy disk',
+        politicsBaton: 'baton pass', budgetCuts: 'budget cuts', glitchEvent: 'glitch', padExplosion: 'pad explosion', colonistQueue: 'colonist queue', futureGrant: 'research grant', regimeChange: 'regime change' };
+      return names[type] || type.replace(/([A-Z])/g, ' $1').toLowerCase();
+    },
+
+    /** A readable name of a command ("ops.startAuction" -> "start auction"). */
+    cmdName(fn) { return fn.replace(/^[a-z]+\./, '').replace(/([A-Z])/g, ' $1').toLowerCase(); },
+
+    /** Back to the position before trace record `to`; then the usual flow (the bot's seat may be up). */
+    async rewind(to) {
+      if (App.busy) return;
+      App.setBusy(true);
+      try {
+        App.apply(await HF.api.undoTo(App.gameId, App.version, to));
+        App.lastTurnKey = App.turnKey();
+        App.seenRoll = App.G.rollSeq || 0;
+        App.ui.selectedNode = null;
+        UI.closeAllModals();
+        UI.toast('Back to an earlier point of the game.', 'info');
+      } catch (e) {
+        UI.toast(e.message, 'bad');
+        if (e.status === 409) { try { App.apply(await HF.api.get(App.gameId)); } catch (e2) { /* keep */ } }
+      } finally {
+        App.setBusy(false);
+      }
+      App.render();
+      App.watchBot();
+    },
+
     /** Download the move trace (every command of every seat, the bot's too). */
     saveTrace() {
       if (!App.gameId) return;
@@ -502,7 +577,9 @@
             UI.dot(p) + '<span>' + esc(p.name) + (App.isBot(pi) ? ' 🤖' : '') + '</span><i>' + HF.events.score(G, pi).total + '</i></button>';
         }).join('') + '</div>' +
         '<div class="tb-actions"><button class="btn sm" data-act="negotiate" data-tip="<b>Deal</b> (N): trade Aquas, Hand cards, stack cargo, stacks and Claims between players - at any time, even on an opponent’s Turn">🤝<span class="tb-lbl"> Deal</span></button>' +
-        '<button class="btn sm" data-act="undo" ' + (App.canUndo ? '' : 'disabled') + ' data-tip="<b>Undo</b> (Ctrl+Z). Dice rolls are final and clear the undo history.">↶<span class="tb-lbl"> Undo</span></button>' +
+        (App.bots
+          ? '<button class="btn sm" data-act="rewind" data-tip="<b>Undo…</b> (Ctrl+Z): back to any earlier decision of yours - the start of this Turn, the Turn before, an auction... The server replays the game\'s record to that point; the bot then plays on afresh.">↶<span class="tb-lbl"> Undo…</span></button>'
+          : '<button class="btn sm" data-act="undo" ' + (App.canUndo ? '' : 'disabled') + ' data-tip="<b>Undo</b> (Ctrl+Z). Dice rolls are final and clear the undo history.">↶<span class="tb-lbl"> Undo</span></button>') +
         '<button class="btn sm" data-act="save" data-tip="<b>Save</b>: download the game as a JSON file (the server keeps every game anyway)">💾<span class="tb-lbl"> Save</span></button>' +
         '<button class="btn sm" data-act="menu" data-tip="<b>Menu</b>: settings, new game, load, rules">☰<span class="tb-lbl"> Menu</span></button></div>';
     },
@@ -664,6 +741,7 @@
       if (!b) return;
       const a = b.dataset.act;
       if (a === 'undo') App.undo();
+      if (a === 'rewind') App.rewindDialog();
       if (a === 'save') App.saveFile();
       if (a === 'menu') App.menu();
       if (a === 'negotiate') UI.negotiation.open();
@@ -686,7 +764,7 @@
       const t = e.target;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
       const k = e.key;
-      if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'z') { if (!UI.hasModal()) { e.preventDefault(); App.undo(); } return; }
+      if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'z') { if (!UI.hasModal()) { e.preventDefault(); if (App.bots) App.rewindDialog(); else App.undo(); } return; }
       if (e.ctrlKey || e.metaKey || e.altKey || UI.hasModal()) return;
       if (k === 'Escape' && UI.playmat.isOpen) { UI.playmat.close(); App.render(); return; }
       const G = App.G;

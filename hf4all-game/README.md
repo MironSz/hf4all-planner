@@ -304,7 +304,8 @@ The complete HTTP API - endpoints, seats and errors, the game loop for a client 
 | `POST /api/games/import` `{state}` | a saved game file becomes a new game |
 | `GET /api/games/{id}` | `{id, version, canUndo, state, view}` |
 | `POST /api/games/{id}/commands` `{version?, seat?, cmd, args}` or `{batch:[{cmd,args}]}` | run commands as one step; `422 {error}` on a rule violation, `409` on a stale version, `403` when the seat may not decide; the reply adds `events`: new dice `rolls`, the sunspot `lastEvent` and `booms` (cards lost against their owner's will, for the explosion effect - never stored in the state) |
-| `POST /api/games/{id}/undo` `{version?}` | undo the last step of the turn (not past a die roll) |
+| `POST /api/games/{id}/undo` `{version?, to?}` | undo the last step of the turn (not past a die roll); with `to` (a trace record index) back to the position before that command, however far - the trace is replayed, nothing is deleted from it (for training the bot) |
+| `GET /api/games/{id}/rewinds` | the positions the game can go back to: every command of the trace's live line with `year`, `turnNo`, `pending`, `turnStart` |
 | `POST /api/games/{id}/query` `{cmd, args}` | a read-only question, e.g. `movement.plan` with a support chain |
 | `GET /api/games/{id}/export` / `DELETE /api/games/{id}` | download / delete a game |
 | `GET /api/games/{id}/trace` | the move trace (`<id>.trace.jsonl` beside the save): the newGame config, then every executed command of every seat - the bot's too - and every undo; replayable with `GameTrace.replay` |

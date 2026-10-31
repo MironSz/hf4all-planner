@@ -807,6 +807,11 @@ body.gfx i.aqua { background: url("../assets/gfx/aqua-bead.png") center / 118% n
 .bot-overlay.stopped .bo-box { pointer-events: auto; border-left-color: var(--bad); }
 .bo-spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line2); border-top-color: var(--accent); animation: spin .9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+.modal.rewind .modal-body > .btn { display: flex; width: 100%; justify-content: flex-start; margin-bottom: 8px; }
+.rw-h { margin: 12px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.rw-list { display: flex; flex-direction: column; gap: 4px; max-height: 46vh; overflow: auto; }
+.rw-list .btn { justify-content: flex-start; text-align: left; }
+.rw-list .btn.rw-turn { border-left: 3px solid var(--accent); }
 .la-act { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .la-you { font-size: 13px; }
 .setup-row.is-bot .sr-head::after { content: '🤖 bot'; color: var(--accent); font-size: 12px; margin-left: auto; }

@@ -96,11 +96,15 @@ class GameTraceTest {
 
     @Test void commandRecordCarriesTheBotsLabelAndTheSuggestions() {
         Suggestion s = new Suggestion("income", Cmd.of("ops.income"), 1.5, Map.of("aquas", 1.0, "tempo", 0.5));
-        JsonObject bot = GameTrace.commandRecord(1, true, "events.endTurn", new JsonArray(), 7, "nothing better", null);
+        JsonObject bot = GameTrace.commandRecord(1, true, "events.endTurn", new JsonArray(), 7, new GameTrace.Where(3, 2, null), "nothing better", null);
+        assertEquals(3, bot.get("year").getAsInt());
+        assertEquals(2, bot.get("turnNo").getAsInt());
+        assertTrue(bot.get("pending").isJsonNull());
         assertEquals("bot", bot.get("who").getAsString());
         assertEquals("nothing better", bot.get("label").getAsString());
         assertFalse(bot.has("suggested"));
-        JsonObject human = GameTrace.commandRecord(0, false, "ops.fundraise", new JsonArray(), 8, null, List.of(s));
+        JsonObject human = GameTrace.commandRecord(0, false, "ops.fundraise", new JsonArray(), 8, new GameTrace.Where(3, 3, "auction"), null, List.of(s));
+        assertEquals("auction", human.get("pending").getAsString());
         assertNull(human.get("label"));
         JsonObject sg = human.getAsJsonArray("suggested").get(0).getAsJsonObject();
         assertEquals("ops.income", sg.get("cmd").getAsString());
@@ -112,6 +116,51 @@ class GameTraceTest {
         GameTrace.append(f, human);
         List<JsonObject> back = GameTrace.read(f);
         assertEquals(List.of(bot, human), back);
+    }
+
+    /** Undo to an earlier record: the state is replayed from the trace, the abandoned branch stays in the file, the live line skips it. */
+    @Test void undoToAnEarlierRecordReplaysTheTraceAndKeepsBothBranches() {
+        GameStore store = new GameStore(dir);
+        GameService svc = new GameService(store);
+        JsonObject res = svc.create(cfg());
+        String id = res.get("id").getAsString();
+        JsonObject afterFirst = svc.command(id, null, null, "ops.income", new JsonArray());   // #1, version 2
+        svc.command(id, null, null, "events.endTurn", new JsonArray());                     // #2, version 3
+        svc.command(id, null, null, "ops.income", new JsonArray());                         // #3, version 4
+        svc.command(id, null, null, "events.endTurn", new JsonArray());                     // #4, version 5
+        JsonObject back = svc.undoTo(id, 5, 2);                                             // before #2: the first Turn after its income
+        assertEquals(6, back.get("version").getAsInt());
+        assertFalse(back.get("canUndo").getAsBoolean(), "the one-step history is cleared");
+        List<String> same = TestSupport.diff(afterFirst.get("state"), back.get("state"), 10);
+        assertTrue(same.isEmpty(), "the position before #2 is the one after #1: " + same);
+        // Plays on differently: ends the Turn without the second income.
+        svc.command(id, null, null, "events.endTurn", new JsonArray());                     // #6, version 7
+        List<JsonObject> recs = GameTrace.read(store.traceFile(id));
+        assertEquals(7, recs.size(), "nothing was deleted: origin, 4 commands, the undo, the new command");
+        JsonObject undo = recs.get(5);
+        assertEquals(GameTrace.UNDO, undo.get("fn").getAsString());
+        assertEquals(2, undo.get("to").getAsInt());
+        assertEquals(6, undo.get("version").getAsInt());
+        assertEquals(List.of(1, 6), GameTrace.liveLine(recs));
+        assertEquals("events.endTurn", recs.get(6).get("fn").getAsString());
+        List<String> diff = TestSupport.diff(svc.export(id), Json.GSON.toJsonTree(GameTrace.replay(recs)), 10);
+        assertTrue(diff.isEmpty(), "replay differs: " + diff);
+        // The points: the live commands with where they were sent; #1 opens its Turn.
+        List<GameTrace.Point> pts = GameTrace.points(recs);
+        assertEquals(2, pts.size());
+        assertEquals(1, pts.get(0).to());
+        assertTrue(pts.get(0).turnStart());
+        assertEquals(1, pts.get(0).year());
+        assertFalse(pts.get(1).turnStart(), "the same Turn goes on");
+        // An undone record cannot be undone to again; an undo record is no command.
+        try { svc.undoTo(id, null, 3); throw new AssertionError("undo to an abandoned record"); } catch (RuntimeException expected) { assertTrue(expected.getMessage().contains("already undone"), expected.getMessage()); }
+        try { svc.undoTo(id, null, 5); throw new AssertionError("undo to an undo"); } catch (RuntimeException expected) { assertTrue(expected.getMessage().contains("No command"), expected.getMessage()); }
+        // Back to the very start (before #1) and the one-step undo afterwards interplay: the live line is empty, replay = the origin.
+        svc.undoTo(id, null, 1);
+        recs = GameTrace.read(store.traceFile(id));
+        assertTrue(GameTrace.liveLine(recs).isEmpty());
+        List<String> d0 = TestSupport.diff(svc.export(id), Json.GSON.toJsonTree(GameTrace.replay(recs)), 10);
+        assertTrue(d0.isEmpty(), d0.toString());
     }
 
     @Test void deletingAGameRemovesItsTrace() {

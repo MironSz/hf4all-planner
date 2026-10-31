@@ -24,7 +24,8 @@ Contents: [Endpoints](#endpoints) - [The response](#the-response) - [Seats, vers
 | `GET /api/games/{id}` | - | the game (see [the response](#the-response)) |
 | `POST /api/games/{id}/commands` | `{cmd, args?, seat?, version?}` or `{batch:[{cmd,args}...], seat?, version?}` | the game after the command(s) plus `events`. A batch is atomic: if one command fails none is applied. See [seats, versions and errors](#seats-versions-and-errors) |
 | `POST /api/games/{id}/query` | `{cmd, args?}` | `{result}` - a read-only [query](#commands-and-queries) answered on a copy of the game |
-| `POST /api/games/{id}/undo` | `{version?}` | the game one step back (within the Turn, until a die was rolled; `canUndo` says whether it is possible) |
+| `POST /api/games/{id}/undo` | `{version?, to?}` | without `to`: the game one step back (within the Turn, until a die was rolled; `canUndo` says whether it is possible). With `to` (a trace record index): back to the position before that command, however far back - the server replays the [move trace](#the-move-trace) to that record; `422` when `to` is not a command on the trace's live line |
+| `GET /api/games/{id}/rewinds` | - | the positions the game can go back to: every command of the trace's live line, `[{to, version, seat, who, fn, year, turnNo, pending, turnStart}]` in trace order (`turnStart`: the first command of that seat's Turn; `pending`: the decision the command answered, or null) |
 | `GET /api/games/{id}/export` | - | the state as a file (importable) |
 | `GET /api/games/{id}/trace` | - | the game's [move trace](#the-move-trace) as JSON lines (`application/x-ndjson`): the newGame config, then every executed command of every seat, the bot's too, and every undo |
 | `DELETE /api/games/{id}` | - | `{deleted}` |
@@ -105,17 +106,28 @@ Every game (humans only, or with bots) keeps `<id>.trace.jsonl` in the saves dir
 {"fn":"state.newGame","args":[{seed, cycles, players:[{name, crew, face}], modules, quickStart, futures, heroism}],
  "seats":{"0":"human","1":"bot:goal"}, "t":"2026-10-31T10:31:40Z"}          // the origin: the config as resolved (seed included),
                                                                                // exactly what the engine's TraceReplayTest replays
-{"t":"...","seat":0,"who":"human","fn":"ops.fundraise","args":[],"version":2}  // one record per executed command, in order
-{"t":"...","seat":1,"who":"bot","fn":"ops.bid","args":[2],"version":8,"label":"raise for a wanted card"}
-{"t":"...","who":"human","fn":"undo","version":12}                             // an undo
+{"t":"...","seat":0,"who":"human","fn":"ops.fundraise","args":[],"version":2,"year":1,"turnNo":1,"pending":null}  // one record per executed command, in order
+{"t":"...","seat":1,"who":"bot","fn":"ops.bid","args":[2],"version":8,"year":1,"turnNo":2,"pending":"auction","label":"raise for a wanted card"}
+{"t":"...","who":"human","fn":"undo","version":12}                             // one step back (the last batch)
+{"t":"...","who":"human","fn":"undo","to":5,"version":31}                      // back to the position before record #5
 ```
+
+`year`, `turnNo` and `pending` (the open decision's type) say where the command was sent. **Nothing is ever deleted from the trace**: an undo appends a
+record, the abandoned branch stays, and the *live line* - the commands still in force - is what the undo records leave: an undo without `to` drops the last
+batch, an undo with `to` drops every record from `to` on. `GameTrace.liveLine` computes it, `GET /api/games/{id}/rewinds` lists it, and the fitting tool
+can read both the final line of play and the abandoned branches.
 
 A game imported from a file (and a demo position) starts with `{"fn":"state.import","args":[state], seats, t}` instead. `seat` is the deciding seat (recorded
 even for a hot-seat command sent without one); the commands of one batch share the `version` it produced; `label` is the bot's own reading of its command.
 When the bot kind explains itself (`BotPlayer.suggest`, none does yet), the first record of every human step also carries `suggested`: `[{label, cmd, args, score,
 contributions}]` - what the bot would have done in the human's place, the hook for fitting the bot's weights to the human's decisions. A refused command leaves no
-record. `GameTrace.replay` (`server/.../store/GameTrace.java`) runs a trace from its origin with the server's undo rules; with the same seed it reproduces the game's
-state exactly (`HttpBotGameTest` checks it).
+record. `GameTrace.replay` (`server/.../store/GameTrace.java`) runs the live line from the origin; with the same seed it reproduces the game's state exactly
+(`HttpBotGameTest` checks it, after an undo as well).
+
+**Undo for training the bot.** `POST /api/games/{id}/undo {to}` takes the game back to the position before any command of the live line, as far back
+as the first command (an imported game: its imported position). The state is rebuilt by replaying the trace up to `to`: the bot's recorded commands before
+that point are replayed as they were, and from the new position the bot plays afresh (its plan memory is reset) whenever its seat is up. The browser
+client offers the human's decision points (the start of each of their Turns, each decision they answered, every other command) in a game with a bot seat.
 
 ## State
 
