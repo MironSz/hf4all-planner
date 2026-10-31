@@ -23,9 +23,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * A card to get, the leaf {@code acquire-card[deck=D, card=ID | not=ID, cycle=yes]} (BOT-KONCEPCJA-3, section 3): the research
+ * A card to get, the leaf {@code acquire-card[deck=D, card=ID | not=ID | feature=F, cycle=yes]} (BOT-KONCEPCJA-3, section 3): the research
  * of deck {@code D} (an auction opened at 0; the bonus supports of the researched card come with it, I2g). {@code card}: only
- * when that card shows on top; {@code not}: never when that card shows on top; {@code cycle}: the top is useless to the booster
+ * when that card shows on top; {@code not}: never when that card shows on top; {@code feature}: only a top that has the feature
+ * ({@link #matches}: {@code isru<=N}, {@code therms>=N}, {@code spec=X}); {@code cycle}: the top is useless to the booster
  * and is researched to be sold (the deck is cycled to the next card). The bids in auctions opened by rivals stay with the
  * decision tables ({@code OutOfTurn}).
  * <pre>
@@ -52,7 +53,7 @@ public final class AcquireCardLeaf extends Leaf {
 
     @Override public void receive(GameState g, int me, List<com.hf4all.game.bot.Boost> boosts) {
         super.receive(g, me, boosts);
-        baseline = owned(g, me, deck());
+        baseline = owned(g, me, deck(), arg("feature", null));
     }
 
     @Override public boolean satisfies(GameState g, int me, Map<String, String> p) {
@@ -62,7 +63,7 @@ public final class AcquireCardLeaf extends Leaf {
 
     @Override public double distance(GameState g, int me) {
         String card = arg("card", null);
-        boolean got = card != null ? owns(g, me, card) : owned(g, me, deck()) > baseline;
+        boolean got = card != null ? owns(g, me, card) : owned(g, me, deck(), arg("feature", null)) > baseline;
         return got ? 0 : cur.card(1, params.research.assumedCost);
     }
 
@@ -77,15 +78,15 @@ public final class AcquireCardLeaf extends Leaf {
         return false;
     }
 
-    /** The cards of {@code deck} in our Hand and stacks. */
-    static int owned(GameState g, int me, String deck) {
+    /** The cards of {@code deck} (with {@code feature}, null = any) in our Hand and stacks. */
+    static int owned(GameState g, int me, String deck, String feature) {
         Player p = g.players.get(me);
         CardDb db = GameData.get().cards;
         int n = 0;
-        for (String id : p.hand) if (!Contracts.isContract(id) && deck.equals(db.deckOf(id))) n++;
+        for (String id : p.hand) if (!Contracts.isContract(id) && deck.equals(db.deckOf(id)) && matches(id, feature)) n++;
         for (String k : StateOps.STACKS) {
             Stack s = p.stacks.get(k);
-            if (s != null) for (CardInst c : s.cards) if (c.crew == null && deck.equals(db.deckOf(c.id))) n++;
+            if (s != null) for (CardInst c : s.cards) if (c.crew == null && deck.equals(db.deckOf(c.id)) && matches(c.id, feature)) n++;
         }
         return n;
     }
@@ -105,11 +106,29 @@ public final class AcquireCardLeaf extends Leaf {
         String card = arg("card", null);
         if (card != null && !card.equals(top)) return out;
         if (top.equals(arg("not", null))) return out;
+        boolean cycleAsked = "yes".equals(arg("cycle", null));
+        if (!cycleAsked && !matches(top, arg("feature", null))) return out;
         boolean cycle = "yes".equals(arg("cycle", null));
         if (cycle && saleResearches(g, me, params).stream().noneMatch(r -> r.deck().equals(deck))) return out; // its cards could not all be sold before Budget Cuts
         String name = GameData.get().cards.def(top).front().name;
         out.add(research(this, deck, label(cycle ? "cycle the " + deck + " deck (research " + name + " to sell)" : "research " + name)));
         return tagAll(out);
+    }
+
+    /**
+     * The feature registry (null = any card): {@code isru<=N} the ISRU reading (a robonaut, the White-Side), {@code therms>=N}
+     * the Therms a card sheds (a radiator), {@code spec=X} the Black-Side spectral type (the Factory type that makes it).
+     */
+    public static boolean matches(String cardId, String feature) {
+        if (feature == null) return true;
+        com.hf4all.game.engine.CardStats w = com.hf4all.game.engine.Cards.sideStats(cardId, "w");
+        if (feature.startsWith("isru<=")) return w.isru != null && w.isru.r <= Integer.parseInt(feature.substring(6));
+        if (feature.startsWith("therms>=")) return w.therms != null && w.therms >= Integer.parseInt(feature.substring(8));
+        if (feature.startsWith("spec=")) {
+            CardDb.CardDef def = GameData.get().cards.def(cardId);
+            return def.b != null && feature.substring(5).equals(def.b.spec);
+        }
+        throw new IllegalArgumentException("Unknown card feature " + feature);
     }
 
     /** The research of {@code deck}: valid while the Operation is free and the deck researchable; marked for the never-wait rule. */

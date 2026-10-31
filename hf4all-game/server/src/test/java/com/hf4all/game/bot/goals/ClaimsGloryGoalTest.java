@@ -42,7 +42,7 @@ class ClaimsGloryGoalTest {
         HomeBernalGoal bernal = new HomeBernalGoal(PARAMS);
         ClaimsGloryGoal goal = new ClaimsGloryGoal(PARAMS);
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
-        Goals.registerLeaves(planner, PARAMS);
+        Goals.registerFactories(planner, PARAMS);
         planner.begin(List.of(bernal, new HandHygieneGoal(PARAMS), goal));
         return new Setup(bernal, goal, planner);
     }

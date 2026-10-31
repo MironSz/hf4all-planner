@@ -1,0 +1,228 @@
+package com.hf4all.game.bot.goals;
+
+import com.hf4all.game.TestSupport;
+import com.hf4all.game.bot.Boost;
+import com.hf4all.game.bot.BotParams;
+import com.hf4all.game.bot.Currency;
+import com.hf4all.game.bot.Goal;
+import com.hf4all.game.bot.GoalContext;
+import com.hf4all.game.bot.GoalId;
+import com.hf4all.game.bot.GoalPlanner;
+import com.hf4all.game.bot.InProcessRoutePlanner;
+import com.hf4all.game.bot.RoutePlan;
+import com.hf4all.game.bot.goals.leaf.AcquireCardLeaf;
+import com.hf4all.game.bot.goals.leaf.BoostLeaf;
+import com.hf4all.game.bot.goals.leaf.FlightLeaf;
+import com.hf4all.game.bot.goals.leaf.WriteOffLeaf;
+import com.hf4all.game.data.GameData;
+import com.hf4all.game.engine.FuelTrack;
+import com.hf4all.game.engine.StateOps;
+import com.hf4all.game.model.CardInst;
+import com.hf4all.game.model.GameState;
+import com.hf4all.game.model.Player;
+import com.hf4all.game.model.Stack;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** The capability goals of layer 2 (BOT-KONCEPCJA-3, section 3): distance, satisfies and boosts on built positions. */
+class CapabilityTest {
+
+    @BeforeAll
+    static void data() { TestSupport.data(); }
+
+    private static final BotParams PARAMS = BotParams.defaults();
+    private static final Currency CUR = new Currency(PARAMS);
+
+    private static GoalPlanner planner() {
+        GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
+        Goals.registerFactories(planner, PARAMS);
+        return planner;
+    }
+
+    /** The goal bound to a context and given one boost (with {@code payload}). */
+    private static <T extends Goal> T bound(T goal, Object payload, GameState g, int me, GoalContext ctx) {
+        goal.begin(ctx);
+        goal.receive(g, me, List.of(Boost.of(GoalId.of("booster"), goal.name(), goal.params(), Boost.Strength.HIGH, "asked").with(payload)));
+        return goal;
+    }
+
+    private static Boost only(List<Boost> bs, String to) {
+        List<Boost> m = bs.stream().filter(b -> b.to().equals(to)).toList();
+        assertEquals(1, m.size(), "boosts: " + bs);
+        return m.get(0);
+    }
+
+    @Test
+    void aSupportChainMissingAReactorAsksForTheTopThatHelpsHighAndCyclesOtherwiseLow() {
+        GoalContext ctx = planner().context();
+        GameState base = HomeBernalGoalTest.game();
+        int me = base.current;
+        String bernal = base.decks.get("bernal").get(0);
+        // A generator that needs a reactor: the Bernal's chain misses the reactor.
+        for (String gen : new ArrayList<>(base.decks.get("generator"))) {
+            GameState g = com.hf4all.game.bot.Sim.copy(base);
+            Player p = g.players.get(me);
+            p.hand.clear();
+            p.hand.addAll(List.of(bernal, gen));
+            SupportChainGoal chain = bound(new SupportChainGoal(Map.of("card", bernal), PARAMS), null, g, me, ctx);
+            if (!"missing a reactor".equals(chain.status(g, me))) continue;
+            assertFalse(chain.satisfies(g, me, chain.params()));
+            assertTrue(chain.distance(g, me) >= CUR.card(1, PARAMS.research.assumedCost));
+            String helping = null, useless = null;
+            for (String r : g.decks.get("reactor")) {
+                List<CardInst> with = new ArrayList<>(SupportChainGoal.ownedSupports(g, me));
+                with.add(CardInst.patent(r, "w", 1));
+                boolean helps = !"reactor".equals(SupportChainGoal.missing(CardInst.patent(bernal, "w", 2), with, GameData.get().map.zoneOf(StateOps.bankNode(p))));
+                if (helps && helping == null) helping = r;
+                if (!helps && useless == null) useless = r;
+            }
+            assertNotNull(helping, "a reactor that supports the generator");
+            g.decks.get("reactor").remove(helping);
+            g.decks.get("reactor").add(0, helping);
+            Boost high = only(chain.boosts(g, me, ctx), AcquireCardLeaf.NAME);
+            assertEquals(Boost.Strength.HIGH, high.strength());
+            assertEquals(Map.of("deck", "reactor", "card", helping), high.params());
+            if (useless != null) {
+                g.decks.get("reactor").remove(useless);
+                g.decks.get("reactor").add(0, useless);
+                Boost low = only(chain.boosts(g, me, ctx), AcquireCardLeaf.NAME);
+                assertEquals(Boost.Strength.LOW, low.strength());
+                assertEquals(Map.of("deck", "reactor", "cycle", "yes"), low.params(), "the deck past its useless top (!x)");
+            }
+            p.hand.add(helping);
+            assertTrue(chain.satisfies(g, me, chain.params()) || !"missing a reactor".equals(chain.status(g, me)), "what owned cards satisfy is ignored");
+            return;
+        }
+        throw new AssertionError("no generator that needs a reactor");
+    }
+
+    @Test
+    void aGoodRocketInstanceIsSatisfiedByTheCrewsEngine() {
+        GoalContext ctx = planner().context();
+        GameState g = HomeBernalGoalTest.game();
+        int me = g.current;
+        GoodRocketGoal weak = bound(new GoodRocketGoal(Map.of("net", "1"), PARAMS), null, g, me, ctx);
+        assertEquals("good-rocket[net=1]", weak.id());
+        assertTrue(weak.satisfies(g, me, weak.params()), "the Crew's engine has net 1 or more");
+        assertEquals(0, weak.distance(g, me), 1e-9);
+        assertEquals(0, weak.importance(g, me), 1e-9, "only boosts raise an instance");
+        GoodRocketGoal strong = bound(new GoodRocketGoal(Map.of("net", "99"), PARAMS), null, g, me, ctx);
+        assertFalse(strong.satisfies(g, me, strong.params()));
+        assertTrue(strong.distance(g, me) > 0);
+    }
+
+    /** The Crew in a Rocket at {@code node} with fuel. */
+    private static Stack crewRocket(GameState g, int me, String node, int fuel) {
+        Player p = g.players.get(me);
+        StateOps.CrewLoc loc = StateOps.crewLocation(g, p);
+        CardInst crew = p.stacks.get(loc.key()).cards.remove(loc.idx());
+        Stack r = Stack.at(node);
+        r.cards.add(crew);
+        p.stacks.rocket = r;
+        StateOps.syncRocketDry(p);
+        if (fuel > 0) FuelTrack.addFuel(r.fuel, fuel, "water");
+        return r;
+    }
+
+    @Test
+    void aTransportAsksForTheBoostThenTheFlightOnTheStoredRoute() {
+        GoalContext ctx = planner().context();
+        GameState g = HomeBernalGoalTest.game();
+        int me = g.current;
+        Player p = g.players.get(me);
+        String card = g.decks.get("radiator").remove(0);
+        p.hand.add(card);
+        TransportGoal boost = bound(new TransportGoal(TransportGoal.args("support", "rocket", "116", null), PARAMS),
+                TransportGoal.Plan.boost(List.of(card), "leo", null, 0, null), g, me, ctx);
+        Boost b = only(boost.boosts(g, me, ctx), BoostLeaf.NAME);
+        assertEquals(Boost.Strength.MID, b.strength());
+        assertTrue(boost.distance(g, me) > CUR.turns(1), "the boost and the flight");
+
+        p.hand.remove(card);
+        crewRocket(g, me, "116", 12);
+        RoutePlan back = RocketKit.returnHome(g, me, ctx, RocketKit.shipOf(g, me, "rocket", ctx));
+        assertNotNull(back);
+        FlightLeaf.Plan stored = FlightLeaf.Plan.of(back);
+        TransportGoal home = bound(new TransportGoal(TransportGoal.args("crew", "rocket", FlightLeaf.BANK, null), PARAMS), TransportGoal.Plan.flight(stored), g, me, ctx);
+        Boost f = only(home.boosts(g, me, ctx), FlightLeaf.NAME);
+        assertEquals(Boost.Strength.HIGH, f.strength());
+        assertTrue(f.payload() == stored, "the flight on the stored route");
+        assertEquals(CUR.turns(back.turns), home.distance(g, me), 1e-9);
+        assertFalse(home.satisfies(g, me, home.params()));
+        p.stacks.rocket.glitch = true;
+        assertEquals(Boost.Strength.MID, only(home.boosts(g, me, ctx), GlitchRepairGoal.ID).strength(), "the stack's Glitch repair");
+    }
+
+    @Test
+    void crewHomeAsksForTheWriteOffOnceStuck() {
+        GoalPlanner planner = planner();
+        CrewHomeGoal goal = new CrewHomeGoal(PARAMS);
+        planner.begin(List.of(goal));
+        GameState g = HomeBernalGoalTest.game();
+        int me = g.current;
+        crewRocket(g, me, "342", 0); // Mars without fuel: no way home
+        g.anarchy = true;
+        List<Boost> before = goal.boosts(g, me, planner.context());
+        assertTrue(before.stream().noneMatch(b -> b.to().equals(WriteOffLeaf.NAME) && "yes".equals(b.params().get("crew"))), "not before it is stuck: " + before);
+        planner.setStuck(Set.of(CrewHomeGoal.ID), Set.of());
+        List<Boost> after = goal.boosts(g, me, planner.context());
+        assertTrue(after.stream().anyMatch(b -> b.to().equals(WriteOffLeaf.NAME) && "yes".equals(b.params().get("crew"))), "after planner.stuckTurns: " + after);
+    }
+
+    @Test
+    void aRobonautWithTheReadingIsAskedForAndSatisfiesWorseAsks() {
+        GoalContext ctx = planner().context();
+        GameState g = HomeBernalGoalTest.game();
+        int me = g.current;
+        g.players.get(me).hand.clear();
+        RobonautGoal r = bound(new RobonautGoal(Map.of("isru", "4"), PARAMS), null, g, me, ctx);
+        assertEquals(CUR.card(1, PARAMS.research.assumedCost), r.distance(g, me), 1e-9);
+        Boost a = only(r.boosts(g, me, ctx), AcquireCardLeaf.NAME);
+        assertEquals(Map.of("deck", "robonaut", "feature", "isru<=4"), a.params());
+        // A robonaut of ours that works with the supports we hold satisfies [isru<=its reading] and every worse one.
+        for (String id : g.decks.get("robonaut")) {
+            g.players.get(me).hand.clear();
+            for (String d : List.of("generator", "reactor", "radiator")) g.players.get(me).hand.addAll(g.decks.get(d));
+            g.players.get(me).hand.add(id);
+            int reading = com.hf4all.game.engine.Cards.sideStats(id, "w").isru == null ? 99 : com.hf4all.game.engine.Cards.sideStats(id, "w").isru.r;
+            if (!r.satisfies(g, me, Map.of("isru", String.valueOf(reading)))) continue;
+            assertTrue(r.satisfies(g, me, Map.of("isru", String.valueOf(reading + 1))), "a worse reading is satisfied too");
+            assertTrue(AcquireCardLeaf.matches(id, "isru<=" + reading));
+            assertFalse(AcquireCardLeaf.matches(id, "isru<=" + (reading - 1)));
+            return;
+        }
+        throw new AssertionError("no robonaut that works with the supports");
+    }
+
+    @Test
+    void aBernalKitIsSatisfiedByAFlyableBundleAndIsotopesAskForAGwThruster() {
+        GoalPlanner planner = planner();
+        HomeBernalGoal hb = new HomeBernalGoal(PARAMS);
+        planner.begin(List.of(hb));
+        GameState g = HomeBernalGoalTest.game();
+        int me = g.current;
+        BernalKit.Bundle b = ClaimsGloryGoalTest.bundleInHand(g, me);
+        String bernal = g.players.get(me).hand.get(BernalKit.handIndex(g.players.get(me), "bernal"));
+        BernalKitGoal kit = bound(new BernalKitGoal(Map.of("card", bernal), PARAMS), null, g, me, planner.context());
+        assertTrue(kit.satisfies(g, me, kit.params()), "a bundle that flies: " + b.names());
+        assertEquals(0, kit.distance(g, me), 1e-9);
+        assertTrue(kit.boosts(g, me, planner.context()).isEmpty());
+
+        IsotopesGoal iso = bound(new IsotopesGoal(Map.of("n", "2"), PARAMS), null, g, me, planner.context());
+        assertEquals(CUR.aquas(2), iso.distance(g, me), 1e-9);
+        Boost gw = only(iso.boosts(g, me, planner.context()), AcquireCardLeaf.NAME);
+        assertEquals(Map.of("deck", "gw"), gw.params(), "no iso-standard yet: a GW thruster");
+        g.players.get(me).isoStd = "H";
+        assertEquals(Map.of("deck", "refinery", "feature", "spec=H"), only(iso.boosts(g, me, planner.context()), AcquireCardLeaf.NAME).params());
+    }
+}

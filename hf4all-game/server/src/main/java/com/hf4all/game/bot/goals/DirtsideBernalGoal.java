@@ -268,7 +268,7 @@ public final class DirtsideBernalGoal implements Goal {
             if ((e == null || e.net() < params.bernal.minNetThrust) && hs != null && hs.node.equals(s.node)) {
                 // Supports at the Home Bernal into the new stack (never the Rocket kit's generator).
                 java.util.Set<String> kit = new java.util.HashSet<>();
-                if (this.ctx != null) for (Goal goal : this.ctx.goals()) if (goal instanceof RocketGoal rg) kit.addAll(rg.kitIds(g, me));
+                if (this.ctx != null) for (Goal goal : this.ctx.goals()) if (goal instanceof GoodRocketGoal rg) kit.addAll(rg.kitIds(g, me));
                 List<Integer> idxs = new ArrayList<>();
                 for (int i = 0; i < hs.cards.size(); i++) {
                     CardInst c = hs.cards.get(i);

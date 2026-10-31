@@ -184,8 +184,8 @@
     "maxProposals": 3
   },
 
-  "rocket": {
-    "_doc": "Better rocket (WNIOSKI 7): distance = max(0, targetNet - net) x wNet + fuel per Burn x wFuel + Dry Mass x wMass of the best ship from the owned cards, plus the boost of its Hand cards; importance = priority x a factor falling from 1 to 0 over fadeYears down to minYearsLeft.",
+  "goodRocket": {
+    "_doc": "The good rocket (good-rocket, layer 2 of the goal DAG; v2 better rocket, WNIOSKI 7), its standing instance: distance = max(0, targetNet - net) x wNet + fuel per Burn x wFuel + Dry Mass x wMass of the best ship from the owned cards, plus the boost of its Hand cards; importance = priority x a factor falling from 1 to 0 over fadeYears down to minYearsLeft.",
     "minYearsLeft": 15,
     "targetNet": 9,
     "wNet": 0.2,

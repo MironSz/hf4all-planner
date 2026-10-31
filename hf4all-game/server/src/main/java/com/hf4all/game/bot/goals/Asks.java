@@ -113,4 +113,26 @@ final class Asks {
     static Boost aquas(Goal from, int amount, String why) {
         return Boost.fixed(GoalId.of(from), AquasLeaf.NAME, Map.of("amount", String.valueOf(amount)), 0, why);
     }
+
+    /* ---------------------------------------------------------------- the capability goals (layer 2, fragment 4) */
+
+    /** The support chain of card {@code card}. */
+    static Boost supportChain(Goal from, BotParams params, String card, String label) {
+        return ask(from, params, SupportChainGoal.NAME, Map.of("card", card), label);
+    }
+
+    /** A Bernal bundle that flies, for Bernal card {@code card}. */
+    static Boost bernalKit(Goal from, BotParams params, String card, String label) {
+        return ask(from, params, BernalKitGoal.NAME, Map.of("card", card), label);
+    }
+
+    /** A factory kit for a Factory of {@code type} ("any"). */
+    static Boost factoryKit(Goal from, BotParams params, String type, String label) {
+        return ask(from, params, FactoryKitGoal.NAME, Map.of("type", type), label);
+    }
+
+    /** A transport ({@link TransportGoal#args}) on the booster's plan. */
+    static Boost transport(Goal from, BotParams params, Map<String, String> args, TransportGoal.Plan plan, String label) {
+        return ask(from, params, TransportGoal.NAME, args, label).with(plan);
+    }
 }

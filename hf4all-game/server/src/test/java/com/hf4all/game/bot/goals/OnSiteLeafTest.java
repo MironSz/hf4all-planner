@@ -171,10 +171,10 @@ class OnSiteLeafTest {
         Player p = g.players.get(me);
         List<String> hand = new ArrayList<>(p.hand);
         for (String d : List.of("robonaut", "refinery", "generator", "reactor", "radiator")) p.hand.addAll(g.decks.get(d));
-        FactoryGoal.Kit kit = fg.kit(g, me);
+        FactoryKitGoal.Kit kit = fg.kit(g, me);
         assertTrue(kit.complete(), "a robonaut + refinery pair works");
         List<CardInst> out = new ArrayList<>();
-        for (RocketGoal.Owned o : kit.cards()) out.add(com.hf4all.game.util.Json.read(com.hf4all.game.util.Json.write(o.card()), CardInst.class));
+        for (GoodRocketGoal.Owned o : kit.cards()) out.add(com.hf4all.game.util.Json.read(com.hf4all.game.util.Json.write(o.card()), CardInst.class));
         p.hand.clear();
         p.hand.addAll(hand);
         return out;

@@ -19,9 +19,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * A Colony on our Factory, the leaf {@code colony[site=NODE]} (BOT-KONCEPCJA-3, section 3; G3, 2A7b, 2A4): our Crew standing on
- * the Factory founds it (never with a glory chit aboard: the parade first, WNIOSKI 6), or a Human Colonist of ours there; the
- * Homesteading Operation (a Black-Side card from the Bank and a Colonist given up) when the engine offers it for this Site.
+ * A Colony on our Factory, the leaf {@code colony[site=NODE, homestead=yes]} (BOT-KONCEPCJA-3, section 3; G3, 2A7b, 2A4): our Crew standing on
+ * the Factory founds it (never with a glory chit aboard: the parade first, WNIOSKI 6), or a Human Colonist of ours there; with
+ * {@code homestead=yes} the Homesteading Operation (a Black-Side card from the Bank and a Colonist given up, a loss only the
+ * booster can price) when the engine offers it for this Site.
  * <pre>
  *   distance = 0 with the Colony, or with a founder there (or Homesteading possible); turns(1) while it waits for transport
  * </pre>
@@ -63,6 +64,7 @@ public final class ColonyLeaf extends Leaf {
 
     /** The Homesteading of the Site (a card from the Bank, a Colonist given up), or null. */
     private Cmd homestead(GameState g, int me) {
+        if (!"yes".equals(arg("homestead", null))) return null;
         Colonists.HomesteadInfo h = Colonists.homesteadInfo(g, g.players.get(me));
         if (h.cards.isEmpty() || h.colonists.isEmpty() || h.sites.stream().noneMatch(s -> s.site().equals(site()))) return null;
         return Cmd.of("ops.homestead", h.cards.get(0).key(), h.cards.get(0).idx(), site(), h.colonists.get(0).uid());

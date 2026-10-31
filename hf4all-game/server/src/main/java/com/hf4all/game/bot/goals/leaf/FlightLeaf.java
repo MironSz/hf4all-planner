@@ -94,7 +94,7 @@ public final class FlightLeaf extends Leaf {
     private String to() { return arg("to", BANK); }
 
     /** Where the craft stands: the stack, or for the Crew's Rocket not assembled yet the Crew's Space; null when neither. */
-    static String craftNode(GameState g, int me, String key) {
+    public static String craftNode(GameState g, int me, String key) {
         Stack s = g.players.get(me).stacks.get(key);
         if (s != null) return s.node;
         if (!"rocket".equals(key)) return null;
@@ -213,12 +213,23 @@ public final class FlightLeaf extends Leaf {
         Plan pl = plan(g, me);
         if (pl == null || pl.route().movingLegs().isEmpty()) return out;
         String from = pl.route().start;
+        List<Integer> planned = cards(g, me, key);
         String dest = BANK.equals(to()) ? "a Bank" : GameData.get().map.name(to());
         out.add(new MacroAction(label("fly the " + key + " to " + dest), this, ops -> fly(ops, pl), (gg, pi) -> {
             if (!from.equals(craftNode(gg, pi, key))) return "the " + key + " is not at " + from;
-            return StateOps.hasMoved(gg, key) ? "the " + key + " moved this Turn" : null;
+            if (StateOps.hasMoved(gg, key)) return "the " + key + " moved this Turn";
+            // A plan stored Turns ago names the cards of the simulation: the stack must still hold the cards it was planned for.
+            return planned.equals(cards(gg, pi, key)) ? null : "the " + key + " holds other cards than the route was planned for";
         }, null));
         return tagAll(out);
+    }
+
+    /** The uids of the stack's cards other than Crews (the stack the route was planned for), empty without the stack. */
+    private static List<Integer> cards(GameState g, int me, String key) {
+        Stack s = g.players.get(me).stacks.get(key);
+        List<Integer> out = new ArrayList<>();
+        if (s != null) for (CardInst c : s.cards) if (c.crew == null) out.add(c.uid);
+        return out;
     }
 
     /** The steps before the flight, the first leg of the route, the rest remembered, a Glitch repair on arrival. */

@@ -31,7 +31,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * A better rocket (WNIOSKI 7): one reusable ship with net thrust 9 or more and a low fuel cost per Burn. The quality of a ship
+ * A good rocket, the capability goal {@code good-rocket[net=N, mass=X]} (BOT-KONCEPCJA-3, section 3, layer 2; v2's RocketGoal,
+ * WNIOSKI 7). The standing instance (no parameters, in the goal list with its own importance until the strategic goals boost it)
+ * is v2's better rocket: one reusable ship with net thrust 9 or more and a low fuel cost per Burn. The quality of a ship
  * (a thrust option of the Crew's Rocket with a kit of cards) in {@link Currency} units, the one definition the goal uses:
  * <pre>
  *   quality = max(0, targetNet - net) x wNet + fuel per Burn x wFuel + Dry Mass x wMass      (rad-hardness ignored for now)
@@ -39,12 +41,18 @@ import java.util.Set;
  * The distance is the best quality the player could assemble from the cards they own (Hand, the Rocket, LEO and the Home
  * stack; the Crew's own engine counts), plus for the kit's cards still in the Hand {@code aquas(boost cost) + turns(1)}.
  * It falls when a better thruster or a needed support is acquired, and when the kit is boosted. Unknown deck cards add
- * nothing. Importance: {@code rocket.priority} x a factor of 1 that falls linearly to 0 over {@code rocket.fadeYears} as
- * {@code yearsLeft} approaches {@code rocket.minYearsLeft}.
+ * nothing. Importance: {@code goodRocket.priority} x a factor of 1 that falls linearly to 0 over {@code goodRocket.fadeYears} as
+ * {@code yearsLeft} approaches {@code goodRocket.minYearsLeft}. An instance boosted with parameters ({@code net}: the net thrust a
+ * booster needs, the Crew's own engine as the baseline; {@code mass}: a cargo's Mass - satisfied while the Crew's ship flies,
+ * its weight class is not checked yet) has no importance of its own: {@code distance = max(0, N - best net) x wNet}, or turns(1)
+ * for a mass, 0 when satisfied. Boosts: the research ({@code acquire-card}), the support chain of the target thruster when it is
+ * owned ({@code support-chain}), the kit's boost ({@code boost}) or a sale for its money.
  */
-public final class RocketGoal implements Goal {
+public final class GoodRocketGoal implements Goal {
 
-    public static final String ID = "better-rocket";
+    public static final String ID = "good-rocket";
+    /** The goal's name (also the standing instance's id). */
+    public static final String NAME = ID;
     /** The decks whose cards can make or support a thruster. */
     static final List<String> THRUSTERS = List.of("thruster", "gw");
     static final List<String> SUPPORTS = List.of("generator", "reactor", "radiator");
@@ -65,17 +73,50 @@ public final class RocketGoal implements Goal {
 
     private final BotParams params;
     private final Currency cur;
+    private final Map<String, String> args;
     private GoalContext ctx;
 
-    public RocketGoal(BotParams params) {
+    /** The standing instance (v2's better rocket). */
+    public GoodRocketGoal(BotParams params) { this(Map.of(), params); }
+
+    /** An instance with parameters ({@code net}, {@code mass}). */
+    public GoodRocketGoal(Map<String, String> args, BotParams params) {
         this.params = params;
         this.cur = new Currency(params);
+        this.args = Map.copyOf(args);
     }
 
-    @Override public String id() { return ID; }
+    /** The instances by parameters; the standing one is listed. */
+    public static com.hf4all.game.bot.GoalFactory factory(BotParams params) {
+        return new com.hf4all.game.bot.GoalFactory() {
+            @Override public String name() { return NAME; }
+            @Override public int layer() { return CAPABILITY; }
+            @Override public Set<String> boostsTo() { return EDGES; }
+            @Override public Goal create(Map<String, String> p) { return new GoodRocketGoal(p, params); }
+        };
+    }
 
-    /** v2 adapter: layer 2 of the goal DAG (BOT-KONCEPCJA-3, section 8, fragment 1). */
+    private static final Set<String> EDGES = Set.of(AcquireCardLeaf.NAME, BoostLeaf.NAME, DiscardCardLeaf.NAME, SupportChainGoal.NAME);
+
+    @Override public String id() { return GoalId.of(NAME, args).toString(); }
+    @Override public String name() { return NAME; }
+    @Override public Map<String, String> params() { return args; }
+
+    /** Layer 2 of the goal DAG (BOT-KONCEPCJA-3, section 3). */
     @Override public int layer() { return CAPABILITY; }
+
+    /** The best net thrust we can fly: the best ship from the owned cards, the Crew's own engine as the baseline. */
+    int bestNet(GameState g, int me) {
+        RocketKit.EngineInfo crew = crewOnly(g, me);
+        Kit k = bestKit(g, me, List.of());
+        return Math.max(crew == null ? 0 : crew.net(), k == null || k.engine() == null ? 0 : k.engine().net());
+    }
+
+    @Override public boolean satisfies(GameState g, int me, Map<String, String> p) {
+        if (p.containsKey("net")) return bestNet(g, me) >= Integer.parseInt(p.get("net"));
+        if (p.containsKey("mass")) return crewOnly(g, me) != null;
+        return false;
+    }
 
     @Override public void begin(GoalContext ctx) { this.ctx = ctx; }
 
@@ -84,23 +125,31 @@ public final class RocketGoal implements Goal {
     private static int yearsLeft(GameState g) { return g.config.cycles * 12 - g.year; }
 
     @Override public boolean active(GameState g, int me) {
-        if (yearsLeft(g) < params.rocket.minYearsLeft || RocketKit.crew(g, me) == null) return false;
+        if (!args.isEmpty()) return RocketKit.crew(g, me) != null;
+        if (yearsLeft(g) < params.goodRocket.minYearsLeft || RocketKit.crew(g, me) == null) return false;
         for (String d : THRUSTERS) if (g.decks.get(d) != null && !g.decks.get(d).isEmpty()) return true;
         return false;
     }
 
     @Override public double importance(GameState g, int me) {
-        double f = (yearsLeft(g) - params.rocket.minYearsLeft) / (double) Math.max(1, params.rocket.fadeYears);
-        return params.rocket.priority * Math.max(0, Math.min(1, f));
+        if (!args.isEmpty()) return 0;
+        double f = (yearsLeft(g) - params.goodRocket.minYearsLeft) / (double) Math.max(1, params.goodRocket.fadeYears);
+        return params.goodRocket.priority * Math.max(0, Math.min(1, f));
     }
 
     /** The quality of one thrust option (see the class comment). */
     public double quality(RocketKit.EngineInfo e) {
-        if (e == null) return params.rocket.targetNet * params.rocket.wNet + NO_ENGINE_FUEL * params.rocket.wFuel;
-        return Math.max(0, params.rocket.targetNet - e.net()) * params.rocket.wNet + e.fuelPerBurn() * params.rocket.wFuel + e.dry() * params.rocket.wMass;
+        if (e == null) return params.goodRocket.targetNet * params.goodRocket.wNet + NO_ENGINE_FUEL * params.goodRocket.wFuel;
+        return Math.max(0, params.goodRocket.targetNet - e.net()) * params.goodRocket.wNet + e.fuelPerBurn() * params.goodRocket.wFuel + e.dry() * params.goodRocket.wMass;
     }
 
-    @Override public double distance(GameState g, int me) { return raw(g, me) + Glitches.penalty(g, me, cur, params, "rocket"); }
+    @Override public double distance(GameState g, int me) {
+        if (!args.isEmpty()) {
+            if (satisfies(g, me, args)) return 0;
+            return args.containsKey("net") ? Math.max(0, Integer.parseInt(args.get("net")) - bestNet(g, me)) * params.goodRocket.wNet : cur.turns(1);
+        }
+        return raw(g, me) + Glitches.penalty(g, me, cur, params, "rocket");
+    }
 
     /** The distance without the Glitch penalty: the better of the current ship and the target ship with its steps ahead. */
     double raw(GameState g, int me) {
@@ -234,12 +283,13 @@ public final class RocketGoal implements Goal {
 
     /**
      * The first factory is pulled by what the rocket would gain from an ET-produced Black-Side (the best quality gain over the
-     * current ship, in Currency, at least {@code rocket.factoryBoost}); the Glitch dependency of the Rocket; the asks ({@link #asks}).
+     * current ship, in Currency, at least {@code goodRocket.factoryBoost}); the Glitch dependency of the Rocket; the asks ({@link #asks}).
      */
     @Override public List<Boost> boosts(GameState g, int me, GoalContext ctx) {
+        if (!args.isEmpty()) return satisfies(g, me, args) ? List.of() : asks(g, me);
         Kit k = bestKit(g, me, List.of());
         double now = k == null ? quality(null) : k.distance();
-        double gain = params.rocket.factoryBoost;
+        double gain = params.goodRocket.factoryBoost;
         for (Target t : targets(g, me)) if (t.et()) gain = Math.max(gain, now - t.quality());
         List<Boost> out = new ArrayList<>(Glitches.merge(List.of(Boost.fixed(GoalId.of(this), FactoryGoal.ID, gain, "ET-produced Black-Side")),
                 Glitches.boost(g, me, this, () -> importance(g, me), params, "rocket")));
@@ -276,13 +326,13 @@ public final class RocketGoal implements Goal {
 
     /* ---------------------------------------------------------------- the asks to the leaves */
 
-    @Override public Set<String> boostsTo() { return Set.of(AcquireCardLeaf.NAME, BoostLeaf.NAME, DiscardCardLeaf.NAME); }
+    @Override public Set<String> boostsTo() { return EDGES; }
 
     /**
-     * The asks (each a v2 proposal): the target ship's next research (its thruster's deck, else the first deck whose top is a
-     * card of its chain), the research of each deck whose visible top would improve the current ship, and the kit's boost to
+     * The asks (each a v2 proposal): the target ship's next research (its thruster's deck; once the thruster is owned, its support
+     * chain, {@code support-chain[card=thruster]}), the research of each deck whose visible top would improve the current ship, and the kit's boost to
      * LEO - only to be flown at once (the Crew at the Bank: nothing waits in LEO for a Pad Explosion), only when it beats the
-     * Crew's own engine by {@code rocket.switchMargin}, never with a card the factory kit counts on (one kit per card) - or a sale
+     * Crew's own engine by {@code goodRocket.switchMargin}, never with a card the factory kit counts on (one kit per card) - or a sale
      * for its money.
      */
     private List<Boost> asks(GameState g, int me) {
@@ -293,15 +343,9 @@ public final class RocketGoal implements Goal {
         if (now == null) return out;
         Target tg = target(g, me);
         if (tg != null && !tg.et()) {
-            String deck = null;
-            if (!tg.owned()) deck = "thruster";
-            else for (String c : tg.chain()) {
-                if (c.startsWith(GENERIC)) continue;
-                String d = GameData.get().cards.deckOf(c);
-                if (g.decks.get(d) != null && !g.decks.get(d).isEmpty() && c.equals(g.decks.get(d).get(0)) && !p.hand.contains(c)) { deck = d; break; }
-            }
-            if (AcquireCardLeaf.researchable(g, me, deck))
-                out.add(Asks.research(this, params, deck, false, "research " + GameData.get().cards.def(g.decks.get(deck).get(0)).front().name + " toward the target ship " + tg.text()));
+            if (tg.owned()) out.add(Asks.supportChain(this, params, tg.thrusterId(), "the support chain of the target ship " + tg.text()));
+            else if (AcquireCardLeaf.researchable(g, me, "thruster"))
+                out.add(Asks.research(this, params, "thruster", false, "research " + GameData.get().cards.def(g.decks.get("thruster").get(0)).front().name + " toward the target ship " + tg.text()));
         }
         record Offer(String deck, double drop) {}
         List<Offer> offers = new ArrayList<>();
@@ -332,11 +376,11 @@ public final class RocketGoal implements Goal {
         return loc != null && StateOps.atBank(g.players.get(me), loc.node());
     }
 
-    /** The kit is better than the Crew's own engine by more than {@code rocket.switchMargin}. */
+    /** The kit is better than the Crew's own engine by more than {@code goodRocket.switchMargin}. */
     private boolean beatsCrew(GameState g, int me, Kit kit) {
         RocketKit.EngineInfo crew = crewOnly(g, me);
         if (crew == null) return true;
-        return quality(crew) - kit.quality() > params.rocket.switchMargin;
+        return quality(crew) - kit.quality() > params.goodRocket.switchMargin;
     }
 
     /** Does the kit's Hand card belong to the factory kit while the first factory is pursued (one kit per card)? */
@@ -353,7 +397,7 @@ public final class RocketGoal implements Goal {
 
     /* ---------------------------------------------------------------- the target ship (the chain of stages toward it) */
 
-    /** The marker of a support no visible card provides: a generic card of {@code rocket.assumedSupportMass}. */
+    /** The marker of a support no visible card provides: a generic card of {@code goodRocket.assumedSupportMass}. */
     static final String GENERIC = "generic:";
 
     /**
@@ -363,9 +407,9 @@ public final class RocketGoal implements Goal {
      */
     public record Target(String thrusterId, boolean owned, boolean et, List<String> chain, double quality, double cost, double distance, String text) {}
 
-    /** The thrust a good ship needs: {@code rocket.targetNet}, or the factory goal's landing (Size + 1 of its best Site) when higher. */
+    /** The thrust a good ship needs: {@code goodRocket.targetNet}, or the factory goal's landing (Size + 1 of its best Site) when higher. */
     int targetNet(GameState g, int me) {
-        int need = params.rocket.targetNet;
+        int need = params.goodRocket.targetNet;
         if (askingFactory) return need; // the factory goal asks this goal back (its wanted type): no loop
         askingFactory = true;
         try {
@@ -380,15 +424,15 @@ public final class RocketGoal implements Goal {
 
     /** {@link #quality} against {@code targetNet}. */
     double quality(RocketKit.EngineInfo e, int targetNet) {
-        if (e == null) return targetNet * params.rocket.wNet + NO_ENGINE_FUEL * params.rocket.wFuel;
-        return Math.max(0, targetNet - e.net()) * params.rocket.wNet + e.fuelPerBurn() * params.rocket.wFuel + e.dry() * params.rocket.wMass;
+        if (e == null) return targetNet * params.goodRocket.wNet + NO_ENGINE_FUEL * params.goodRocket.wFuel;
+        return Math.max(0, targetNet - e.net()) * params.goodRocket.wNet + e.fuelPerBurn() * params.goodRocket.wFuel + e.dry() * params.goodRocket.wMass;
     }
 
     /** The quality of a ship whose chain is incomplete, estimated from the thruster card (its thrust, fuel per Burn) and the masses. */
     double estimated(CardDb.CardSide side, int dry, int targetNet) {
         if (side.thrust == null) return quality(null, targetNet);
         int net = (int) side.thrust.t + Engines.classMod(com.hf4all.game.engine.FuelTrack.weightClass(com.hf4all.game.engine.FuelTrack.massToStep(dry + 1)).name());
-        return Math.max(0, targetNet - net) * params.rocket.wNet + side.thrust.f * params.rocket.wFuel + dry * params.rocket.wMass;
+        return Math.max(0, targetNet - net) * params.goodRocket.wNet + side.thrust.f * params.goodRocket.wFuel + dry * params.goodRocket.wMass;
     }
 
     /** Every candidate ship, best first (memoised per plan). */
@@ -485,10 +529,10 @@ public final class RocketGoal implements Goal {
             q = e == null ? quality(null, net) : quality(e, net);
         } else {
             for (Owned o : kit) { Integer ms = Cards.stats(o.card()).mass; mass += ms == null ? 0 : ms; }
-            q = estimated(db.def(thrusterId).front(), 1 + mass + generic * params.rocket.assumedSupportMass, net);
+            q = estimated(db.def(thrusterId).front(), 1 + mass + generic * params.goodRocket.assumedSupportMass, net);
         }
         // The boost of what is not on the map yet (Hand, imagined, generic).
-        int quote = generic * params.rocket.assumedSupportMass;
+        int quote = generic * params.goodRocket.assumedSupportMass;
         boolean toBoost = generic > 0;
         for (Owned o : kit) if (o.handIdx() >= 0) { Integer ms = Cards.stats(o.card()).mass; quote += ms == null ? 0 : ms; toBoost = true; }
         if (toBoost) cost += cur.turns(1) + cur.aquas(Math.max(0, quote - p.aquas));
@@ -515,14 +559,14 @@ public final class RocketGoal implements Goal {
         return best.distance() < current.distance() - margin ? best : current;
     }
 
-    /** The target the goal pursues: the committed one while it stays within {@code rocket.switchMargin} of the best. */
+    /** The target the goal pursues: the committed one while it stays within {@code goodRocket.switchMargin} of the best. */
     public Target target(GameState g, int me) {
         List<Target> all = targets(g, me);
         if (all.isEmpty()) return null;
         Target best = all.get(0);
         Target cur0 = null;
         for (Target t : all) if (t.thrusterId().equals(committed) && !t.et()) { cur0 = t; break; }
-        Target pick = keep(cur0, best, params.rocket.switchMargin);
+        Target pick = keep(cur0, best, params.goodRocket.switchMargin);
         if (g.sim == null) committed = pick.thrusterId(); // the commitment moves only on the real game
         return pick;
     }

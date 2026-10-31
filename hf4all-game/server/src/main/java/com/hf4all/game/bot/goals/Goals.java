@@ -32,7 +32,7 @@ public final class Goals {
      * repair, the flare, the endgame, the Dirtside Bernal, Futures, and the standing money leaf ({@link AquasLeaf}).
      */
     public static List<Goal> standard(BotParams params) {
-        return List.of(new HomeBernalGoal(params), new HandHygieneGoal(params), new RocketGoal(params), new ClaimsGloryGoal(params),
+        return List.of(new HomeBernalGoal(params), new HandHygieneGoal(params), new GoodRocketGoal(params), new ClaimsGloryGoal(params),
                 new FactoryGoal(params), new CrewHomeGoal(params), new GlitchRepairGoal(params), new FlareGoal(params), new EndgameGoal(params),
                 new DirtsideBernalGoal(params), new FuturesGoal(params), new AquasLeaf(params));
     }
@@ -45,8 +45,16 @@ public final class Goals {
                 PromoteLeaf.factory(params), ElevatorLeaf.factory(params), EtProduceLeaf.factory(params));
     }
 
-    /** Register the leaves' factories with the planner's registry (the bot does it; tests that plan with v2 goals too). */
-    public static void registerLeaves(GoalPlanner planner, BotParams params) {
+    /** The factories of the capability goals (BOT-KONCEPCJA-3, section 3, layer 2). */
+    public static List<GoalFactory> capabilities(BotParams params) {
+        return List.of(SupportChainGoal.factory(params), GoodRocketGoal.factory(params), FactoryKitGoal.factory(params), RobonautGoal.factory(params),
+                BernalKitGoal.factory(params), TransportGoal.factory(params), CrewHomeGoal.factory(params), GlitchRepairGoal.factory(params),
+                IsotopesGoal.factory(params));
+    }
+
+    /** Register the factories of the leaves and the capability goals with the planner's registry (the bot does it; tests too). */
+    public static void registerFactories(GoalPlanner planner, BotParams params) {
         for (GoalFactory f : leaves(params)) planner.registry().register(f);
+        for (GoalFactory f : capabilities(params)) planner.registry().register(f);
     }
 }

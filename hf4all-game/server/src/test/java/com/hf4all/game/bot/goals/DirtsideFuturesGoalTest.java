@@ -34,7 +34,7 @@ class DirtsideFuturesGoalTest {
 
     private static GoalPlanner planner(com.hf4all.game.bot.Goal... goals) {
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
-        Goals.registerLeaves(planner, PARAMS);
+        Goals.registerFactories(planner, PARAMS);
         planner.begin(List.of(goals));
         return planner;
     }

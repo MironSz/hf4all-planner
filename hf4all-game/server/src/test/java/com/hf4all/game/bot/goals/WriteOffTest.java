@@ -37,7 +37,7 @@ class WriteOffTest {
 
     private static GoalPlanner planner(com.hf4all.game.bot.Goal... goals) {
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
-        Goals.registerLeaves(planner, PARAMS);
+        Goals.registerFactories(planner, PARAMS);
         planner.begin(List.of(goals));
         return planner;
     }
@@ -115,11 +115,11 @@ class WriteOffTest {
     }
 
     private static boolean dryRun(GameState g, int me, String robo, String ref, String generatorSide) {
-        List<RocketGoal.Owned> own = new ArrayList<>();
-        own.add(new RocketGoal.Owned(CardInst.patent(robo, "w", 990011), -1, "robonaut"));
-        own.add(new RocketGoal.Owned(CardInst.patent(ref, "w", 990012), -1, "refinery"));
-        if (generatorSide != null) own.add(new RocketGoal.Owned(CardInst.patent("CG116", generatorSide, 990013), -1, "generator"));
-        return FactoryGoal.industrializes(g, me, new FactoryGoal.Kit(own, true, List.of(), false, 0));
+        List<GoodRocketGoal.Owned> own = new ArrayList<>();
+        own.add(new GoodRocketGoal.Owned(CardInst.patent(robo, "w", 990011), -1, "robonaut"));
+        own.add(new GoodRocketGoal.Owned(CardInst.patent(ref, "w", 990012), -1, "refinery"));
+        if (generatorSide != null) own.add(new GoodRocketGoal.Owned(CardInst.patent("CG116", generatorSide, 990013), -1, "generator"));
+        return FactoryKitGoal.industrializes(g, me, new FactoryKitGoal.Kit(own, true, List.of(), false, 0));
     }
 
     @Test

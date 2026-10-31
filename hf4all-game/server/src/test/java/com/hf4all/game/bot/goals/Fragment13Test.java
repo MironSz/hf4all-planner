@@ -33,7 +33,7 @@ class Fragment13Test {
         EndgameGoal endgame = new EndgameGoal(PARAMS);
         DirtsideBernalGoal dirtside = new DirtsideBernalGoal(PARAMS);
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
-        Goals.registerLeaves(planner, PARAMS);
+        Goals.registerFactories(planner, PARAMS);
         planner.begin(List.of(endgame, dirtside, new AquasLeaf(PARAMS)));
         GameState g = HomeBernalGoalTest.game();
         int me = g.current;
@@ -64,9 +64,9 @@ class Fragment13Test {
     @Test
     void aFactoryKitCardIsNotBoostedInTheRocketKit() {
         FactoryGoal factory = new FactoryGoal(PARAMS);
-        RocketGoal rocket = new RocketGoal(PARAMS);
+        GoodRocketGoal rocket = new GoodRocketGoal(PARAMS);
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
-        Goals.registerLeaves(planner, PARAMS);
+        Goals.registerFactories(planner, PARAMS);
         planner.begin(List.of(new HomeBernalGoal(PARAMS), rocket, factory));
         GameState g = HomeBernalGoalTest.game();
         int me = g.current;
@@ -76,20 +76,20 @@ class Fragment13Test {
         p.aquas = 40;
         // The factory kit's cards in the Hand, then every thruster in turn: a rocket kit that takes one of them is never boosted.
         for (String d : List.of("robonaut", "refinery", "generator", "reactor", "radiator")) p.hand.addAll(g.decks.get(d));
-        FactoryGoal.Kit kit = factory.kit(g, me);
+        FactoryKitGoal.Kit kit = factory.kit(g, me);
         List<String> ids = new ArrayList<>();
-        for (RocketGoal.Owned o : kit.cards()) ids.add(o.card().id);
+        for (GoodRocketGoal.Owned o : kit.cards()) ids.add(o.card().id);
         p.hand.clear();
         for (String id : ids) { g.decks.get(GameData.get().cards.deckOf(id)).remove(id); p.hand.add(id); }
         planner.begin(List.of(new HomeBernalGoal(PARAMS), rocket, factory));
-        FactoryGoal.Kit fk = factory.kit(g, me);
-        RocketGoal.Owned shared = fk.cards().stream().filter(o -> o.handIdx() >= 0).findFirst().orElseThrow();
+        FactoryKitGoal.Kit fk = factory.kit(g, me);
+        GoodRocketGoal.Owned shared = fk.cards().stream().filter(o -> o.handIdx() >= 0).findFirst().orElseThrow();
         // A rocket kit with that card (7 P1: Cermet NERVA in both kits) is not boosted; one with a card of its own is.
-        RocketGoal.Kit withShared = new RocketGoal.Kit(List.of(shared), null, 0, 0, true, 0, null);
+        GoodRocketGoal.Kit withShared = new GoodRocketGoal.Kit(List.of(shared), null, 0, 0, true, 0, null);
         assertTrue(rocket.sharesFactoryKit(g, me, withShared), "the factory kit's " + shared.card().id + " stays out of the rocket kit");
         p.hand.add(g.decks.get("thruster").remove(0));
-        RocketGoal.Owned own = new RocketGoal.Owned(com.hf4all.game.model.CardInst.patent(p.hand.get(p.hand.size() - 1), "w", 990400), p.hand.size() - 1, "thruster");
-        assertFalse(rocket.sharesFactoryKit(g, me, new RocketGoal.Kit(List.of(own), null, 0, 0, true, 0, null)), "a card of its own is boosted");
+        GoodRocketGoal.Owned own = new GoodRocketGoal.Owned(com.hf4all.game.model.CardInst.patent(p.hand.get(p.hand.size() - 1), "w", 990400), p.hand.size() - 1, "thruster");
+        assertFalse(rocket.sharesFactoryKit(g, me, new GoodRocketGoal.Kit(List.of(own), null, 0, 0, true, 0, null)), "a card of its own is boosted");
     }
 
     /** Bernal cards without a special anchoring (no Epic Hazard). */

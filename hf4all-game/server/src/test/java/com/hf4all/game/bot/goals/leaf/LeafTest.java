@@ -308,7 +308,7 @@ class LeafTest {
     @Test
     void aBoostOfAV2GoalBecomesALeafProposalThatServesIt() {
         GoalPlanner planner = new GoalPlanner(PARAMS, null, null, null);
-        Goals.registerLeaves(planner, PARAMS);
+        Goals.registerFactories(planner, PARAMS);
         GameState g = game();
         int me = g.current;
         String card = g.decks.get("radiator").remove(0);

@@ -41,6 +41,17 @@ public final class CrewHomeGoal implements Goal {
 
     @Override public String id() { return ID; }
 
+    /** The goal's factory (BOT-KONCEPCJA-3, layer 2, {@code crew-home[bank=any]}): one instance, the standing one in the goal list. */
+    public static com.hf4all.game.bot.GoalFactory factory(BotParams params) {
+        return new com.hf4all.game.bot.GoalFactory() {
+            @Override public String name() { return ID; }
+            @Override public int layer() { return CAPABILITY; }
+            @Override public java.util.Set<String> boostsTo() { return java.util.Set.of(RefuelLeaf.NAME, WriteOffLeaf.NAME, FlightLeaf.NAME); }
+            @Override public java.util.Map<String, String> identity(java.util.Map<String, String> p) { return java.util.Map.of(); }
+            @Override public Goal create(java.util.Map<String, String> p) { return new CrewHomeGoal(params); }
+        };
+    }
+
     /** v2 adapter: layer 2 of the goal DAG (BOT-KONCEPCJA-3, section 8, fragment 1). */
     @Override public int layer() { return CAPABILITY; }
 

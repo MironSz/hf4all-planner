@@ -16,7 +16,7 @@ final class Proposals {
 
     static List<MacroAction> of(Goal goal, GameState g, int me, GoalContext ctx) {
         GoalPlanner planner = ctx.planner();
-        if (!planner.registry().knows(FlightLeaf.NAME)) Goals.registerLeaves(planner, ctx.params());
+        if (!planner.registry().knows(FlightLeaf.NAME)) Goals.registerFactories(planner, ctx.params());
         return planner.proposals(g, me, List.of(goal));
     }
 }

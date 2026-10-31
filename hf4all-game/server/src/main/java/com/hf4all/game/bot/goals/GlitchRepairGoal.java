@@ -5,6 +5,7 @@ import com.hf4all.game.bot.Currency;
 import com.hf4all.game.bot.FreeActions;
 import com.hf4all.game.bot.Goal;
 import com.hf4all.game.bot.GoalContext;
+import com.hf4all.game.bot.GoalId;
 import com.hf4all.game.bot.RoutePlan;
 import com.hf4all.game.bot.Routes;
 import com.hf4all.game.bot.goals.leaf.FlightLeaf;
@@ -31,28 +32,53 @@ public final class GlitchRepairGoal implements Goal {
     record Visit(String key, String node, RoutePlan plan, int tanks, RocketKit.Ship ship) {}
 
     private final BotParams params;
+    /** The one stack of this instance, or null for every stack. */
+    private final String stack;
     private final Currency cur;
     private GoalContext ctx;
 
-    public GlitchRepairGoal(BotParams params) {
+    /** The standing instance: every glitched stack of ours. */
+    public GlitchRepairGoal(BotParams params) { this(params, null); }
+
+    /** The instance of one stack ({@code glitch-repair[stack=KEY]}), null for every stack. */
+    public GlitchRepairGoal(BotParams params, String stack) {
+        this.stack = stack;
         this.params = params;
         this.cur = new Currency(params);
     }
 
-    @Override public String id() { return ID; }
+    @Override public String id() { return stack == null ? ID : GoalId.of(ID, params()).toString(); }
+    @Override public String name() { return ID; }
+    @Override public java.util.Map<String, String> params() { return stack == null ? java.util.Map.of() : java.util.Map.of("stack", stack); }
+
+    /** The goal's factory (BOT-KONCEPCJA-3, layer 2): an instance per stack; the standing one in the goal list takes the boosts. */
+    public static com.hf4all.game.bot.GoalFactory factory(BotParams params) {
+        return new com.hf4all.game.bot.GoalFactory() {
+            @Override public String name() { return ID; }
+            @Override public int layer() { return CAPABILITY; }
+            @Override public java.util.Set<String> boostsTo() { return java.util.Set.of(FlightLeaf.NAME); }
+            @Override public Goal create(java.util.Map<String, String> p) { return new GlitchRepairGoal(params, p.get("stack")); }
+        };
+    }
+
+    /** The glitched stacks this instance looks after. */
+    private List<String> glitched(GameState g, int me) {
+        List<String> all = FreeActions.glitched(g, me);
+        return stack == null ? all : all.stream().filter(stack::equals).toList();
+    }
 
     /** v2 adapter: layer 2 of the goal DAG (BOT-KONCEPCJA-3, section 8, fragment 1). */
     @Override public int layer() { return CAPABILITY; }
 
     @Override public void begin(GoalContext ctx) { this.ctx = ctx; }
 
-    @Override public boolean active(GameState g, int me) { return !FreeActions.glitched(g, me).isEmpty(); }
+    @Override public boolean active(GameState g, int me) { return !glitched(g, me).isEmpty(); }
 
     @Override public double importance(GameState g, int me) { return params.glitchRepair.priority; }
 
     @Override public double distance(GameState g, int me) {
         double d = 0;
-        for (String key : FreeActions.glitched(g, me)) {
+        for (String key : glitched(g, me)) {
             if (!FreeActions.needsVisit(g, me, key)) continue; // repaired at once by the free action
             Visit v = visit(g, me, key);
             if (v == null) { d += WriteOff.cost(g, me, key, cur, params); continue; } // the Crew cannot get there: the stack is written off
@@ -93,7 +119,7 @@ public final class GlitchRepairGoal implements Goal {
         Player p = g.players.get(me);
         if (loc == null || !StateOps.bankNode(p).equals(loc.node()) || StateOps.hasMoved(g, "rocket")) return out;
         java.util.function.Predicate<com.hf4all.game.model.CardInst> board = "rocket".equals(loc.key()) ? null : x -> false;
-        for (String key : FreeActions.glitched(g, me)) {
+        for (String key : glitched(g, me)) {
             if (!FreeActions.needsVisit(g, me, key)) continue;
             Visit v = visit(g, me, key);
             if (v == null) continue;

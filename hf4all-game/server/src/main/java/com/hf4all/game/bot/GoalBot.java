@@ -144,7 +144,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         this.invariants = new Invariants(params);
         this.outOfTurn = new OutOfTurn(params);
         this.planner = new GoalPlanner(params, routes, evaluator, log);
-        com.hf4all.game.bot.goals.Goals.registerLeaves(planner, params);
+        com.hf4all.game.bot.goals.Goals.registerFactories(planner, params);
         planner.setDecider((g, pv) -> outOfTurn.decide(g, pi, pv, this, new ArrayList<>())); // our decisions in the simulation as in the game
         this.goals = List.copyOf(goals);
     }

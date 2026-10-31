@@ -49,7 +49,7 @@ class RouteMemoryTest {
     @Test
     void aTwoLegFlightHomeContinuesOnItsStoredRoute() {
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
-        Goals.registerLeaves(planner, PARAMS);
+        Goals.registerFactories(planner, PARAMS);
         CrewHomeGoal goal = new CrewHomeGoal(PARAMS);
         planner.begin(List.of(goal));
         // A Space whose way home takes two Turns of flight.
@@ -91,7 +91,7 @@ class RouteMemoryTest {
         StringBuilder seen = new StringBuilder();
         for (String site : List.of("115", "114", "261", "260", "13", "4", "241", "353", "342")) {
             GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
-            Goals.registerLeaves(planner, PARAMS);
+            Goals.registerFactories(planner, PARAMS);
             CrewHomeGoal goal = new CrewHomeGoal(PARAMS);
             planner.begin(List.of(goal));
             GameState g = HomeBernalGoalTest.game();

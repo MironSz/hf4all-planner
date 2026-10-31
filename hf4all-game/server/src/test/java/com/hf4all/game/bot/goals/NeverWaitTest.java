@@ -43,7 +43,7 @@ class NeverWaitTest {
         int me = g.current;
         AquasLeaf goal = new AquasLeaf(PARAMS);
         GoalPlanner planner = new GoalPlanner(PARAMS, null, null, null);
-        Goals.registerLeaves(planner, PARAMS);
+        Goals.registerFactories(planner, PARAMS);
         GoalPlanner.Plan plan = planner.plan(g, me, List.of(goal), null);
         List<MacroAction> first = plan.turns().get(0).macroActions();
         assertFalse(first.isEmpty(), "the first Turn is not \"nothing\"");
@@ -76,7 +76,7 @@ class NeverWaitTest {
         int me = g.current;
         AquasLeaf satisfied = new AquasLeaf(0, PARAMS); // distance 0 whatever happens: every candidate scores 0
         GoalPlanner planner = new GoalPlanner(PARAMS, null, null, null);
-        Goals.registerLeaves(planner, PARAMS);
+        Goals.registerFactories(planner, PARAMS);
         GoalPlanner.Plan plan = planner.plan(g, me, List.of(satisfied), null);
         GoalPlanner.TurnPlan t = plan.turns().get(0);
         assertFalse(t.actions().isEmpty(), "not \"nothing\": " + plan.stopped() + " " + t.decisions().get(0).candidates());
@@ -95,7 +95,7 @@ class NeverWaitTest {
     private static HomeBernalGoal bernal() {
         HomeBernalGoal goal = new HomeBernalGoal(PARAMS);
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
-        Goals.registerLeaves(planner, PARAMS);
+        Goals.registerFactories(planner, PARAMS);
         planner.begin(List.of(goal, new HandHygieneGoal(PARAMS)));
         return goal;
     }
@@ -124,13 +124,13 @@ class NeverWaitTest {
         int me = g.current;
         BernalKit.Bundle empty = BernalKit.bestBundle(g, me);
         assertNotNull(empty, "the set flies empty (net 1)");
-        assertNull(goal.bundle(g, me), "but not with the fuel of its flight: rejected");
+        assertNull(goal.kit().bundle(g, me), "but not with the fuel of its flight: rejected");
         HomeBernalGoal.Assessment a = goal.assess(g, me);
         assertEquals(2, a.stage(), a.detail());
         assertEquals("generator", a.missingDeck(), "another generator: " + a.detail());
 
         GameState h = hand(L2, RECTENNA, RANKINE, MAGNETOCALORIC);
-        BernalKit.Bundle other = goal.bundle(h, me);
+        BernalKit.Bundle other = goal.kit().bundle(h, me);
         assertNotNull(other, "another configuration: " + BernalKit.bundles(h, me));
         assertFalse(other.names().contains("Photon Tether Rectenna"), other.names().toString());
         assertEquals(3, goal.assess(h, me).stage(), goal.assess(h, me).detail());

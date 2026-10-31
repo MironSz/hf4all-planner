@@ -25,7 +25,7 @@ import java.util.Map;
  * Hand cards boosted (I4) to LEO, to the Home Bernal ({@code home}) or as a new Bernal Stack on a free figure ({@code bernal}),
  * then, with {@code into}, transferred into that stack of ours standing there (a support for a Bernal). Proposed when the
  * Aquas pay for it with {@code reserve} (a boost parameter: the money the booster keeps for what follows, a flight's fuel) to
- * spare. The booster's {@link Plan} (the payload) may veto the boost and add the step that follows it in the same macro-action.
+ * spare. The booster's {@link Plan} (the payload) may veto the boost.
  * <pre>
  *   distance = aquas(quote) + turns(1) while the cards are in the Hand, 0 once boosted
  * </pre>
@@ -36,11 +36,9 @@ public final class BoostLeaf extends Leaf {
 
     /**
      * The booster's plan (the boost's payload): {@code check} - why the boost is no longer what the booster wants (null = it
-     * is), e.g. the Bernal bundle changed with the season; {@code then} - the step run in the same macro-action after the boost
-     * (and the transfer), e.g. the first leg of the new Bernal Stack: a boost alone that leaves the cards waiting exposed in LEO
-     * scores nothing, the flight it opens does.
+     * is), e.g. the Bernal bundle changed with the season.
      */
-    public record Plan(MacroAction.Validity check, MacroAction.Executor then) {}
+    public record Plan(MacroAction.Validity check) {}
 
     public BoostLeaf(Map<String, String> args, BotParams params) { super(NAME, args, params); }
 
@@ -117,7 +115,7 @@ public final class BoostLeaf extends Leaf {
         Plan plan = payload(Plan.class);
         if (plan != null && plan.check() != null && plan.check().check(g, me) != null) return out;
         String label = label("boost " + cards() + " to " + to);
-        out.add(new MacroAction(label, this, ops -> run(ops, label, plan), (gg, pi) -> {
+        out.add(new MacroAction(label, this, ops -> boost(ops, label), (gg, pi) -> {
             if (gg.turn.op != null) return "the Operation is used";
             List<Integer> now = handIdxs(gg.players.get(pi), cards());
             if (now == null) return "the cards left the Hand";
@@ -130,13 +128,7 @@ public final class BoostLeaf extends Leaf {
         return tagAll(out);
     }
 
-    /** The boost, the transfer of the boosted cards into {@code into} when it stands where they arrived, the booster's next step. */
-    private boolean run(GameOps ops, String label, Plan plan) {
-        if (!boost(ops, label)) return false;
-        if (plan != null && plan.then() != null) plan.then().run(ops);
-        return true;
-    }
-
+    /** The boost, then the transfer of the boosted cards into {@code into} when it stands where they arrived. */
     private boolean boost(GameOps ops, String label) {
         int me = ops.me();
         Player p = ops.state().players.get(me);

@@ -37,7 +37,7 @@ class FactoryGoalTest {
     private static FactoryGoal goal() {
         FactoryGoal goal = new FactoryGoal(PARAMS);
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
-        Goals.registerLeaves(planner, PARAMS);
+        Goals.registerFactories(planner, PARAMS);
         planner.begin(List.of(new HomeBernalGoal(PARAMS), goal));
         return goal;
     }
@@ -55,10 +55,10 @@ class FactoryGoalTest {
     private static List<String> kitInHand(FactoryGoal goal, GameState g, int me) {
         Player p = g.players.get(me);
         for (String d : List.of("robonaut", "refinery", "generator", "reactor", "radiator")) p.hand.addAll(g.decks.get(d));
-        FactoryGoal.Kit kit = goal.kit(g, me);
+        FactoryKitGoal.Kit kit = goal.kit(g, me);
         assertTrue(kit.complete(), "some robonaut + refinery pair works");
         List<String> ids = new ArrayList<>();
-        for (RocketGoal.Owned o : kit.cards()) ids.add(o.card().id);
+        for (GoodRocketGoal.Owned o : kit.cards()) ids.add(o.card().id);
         p.hand.clear();
         for (String id : ids) { g.decks.get(GameData.get().cards.deckOf(id)).remove(id); p.hand.add(id); }
         return ids;
@@ -121,7 +121,7 @@ class FactoryGoalTest {
         GameState g = home();
         int me = g.current;
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
-        Goals.registerLeaves(planner, PARAMS);
+        Goals.registerFactories(planner, PARAMS);
         planner.begin(List.of(new HomeBernalGoal(PARAMS), goal));
         List<MacroAction> ps = Proposals.of(goal, g, me, planner.context());
         assertFalse(ps.isEmpty());
@@ -140,7 +140,7 @@ class FactoryGoalTest {
         p.aquas = 40;
         Rpc.call(g, "ops.boost", Cmd.of("ops.boost", items, null, true).args());
         p.aquas = 30;
-        FactoryGoal.Kit kit = goal.kit(g, me);
+        FactoryKitGoal.Kit kit = goal.kit(g, me);
         List<FactoryGoal.SiteChoice> any = goal.sites(g, me, kit, null);
         assertFalse(any.isEmpty(), "a Site for the kit");
         FactoryGoal.SiteChoice a = any.get(0);

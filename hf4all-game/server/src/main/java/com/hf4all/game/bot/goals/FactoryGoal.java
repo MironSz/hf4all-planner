@@ -8,10 +8,7 @@ import com.hf4all.game.bot.GoalContext;
 import com.hf4all.game.bot.RoutePlan;
 import com.hf4all.game.bot.Routes;
 import com.hf4all.game.bot.Sim;
-import com.hf4all.game.bot.goals.leaf.AcquireCardLeaf;
-import com.hf4all.game.bot.goals.leaf.BoostLeaf;
 import com.hf4all.game.bot.goals.leaf.ClaimLeaf;
-import com.hf4all.game.bot.goals.leaf.DiscardCardLeaf;
 import com.hf4all.game.bot.goals.leaf.FlightLeaf;
 import com.hf4all.game.bot.goals.leaf.IndustrializeLeaf;
 import com.hf4all.game.bot.goals.leaf.RefuelLeaf;
@@ -29,7 +26,6 @@ import com.hf4all.game.engine.StateOps;
 import com.hf4all.game.model.CardInst;
 import com.hf4all.game.model.GameState;
 import com.hf4all.game.model.Player;
-import com.hf4all.game.model.SimHooks;
 import com.hf4all.game.model.Site;
 import com.hf4all.game.model.Stack;
 import com.hf4all.game.util.Json;
@@ -43,7 +39,7 @@ import java.util.Set;
 
 /**
  * The first Factory under ET production (BOT-KONCEPCJA-2 section 1, WNIOSKI 3, 7, 13): a Factory of the spectral type we
- * need - the Black-Side of our best thruster ({@link RocketGoal#wantedFactoryType}) - or of any type (a refuel base). The
+ * need - the Black-Side of our best thruster ({@link GoodRocketGoal#wantedFactoryType}) - or of any type (a refuel base). The
  * Factory's VP are not part of the decision. The distance sums the shares of the stages still ahead ({@link Currency}):
  * <ol>
  *   <li>the kit, an Operational robonaut + refinery pair with its supports (checked on a hypothetical stack with the Crew):
@@ -76,25 +72,16 @@ import java.util.Set;
 public final class FactoryGoal implements Goal {
 
     public static final String ID = "first-factory";
-    static final List<String> SUPPORTS = List.of("generator", "reactor", "radiator");
     /** Turns of the flight to a Site assumed before the kit is on the map. */
     public static final int FLIGHT_TURNS = 4;
     /** Size Rolls a prospect is assumed to take before the Site is known. */
     public static final double EST_TRIES = 2;
-    /** Aquas a missing kit card is assumed to add to the boost. */
-    public static final int CARD_COST = 3;
-
-    /** The kit: its cards (as owned or imagined), whether it is complete, the decks still missing, a cycle needed, the robonaut's ISRU. */
-    public record Kit(List<RocketGoal.Owned> cards, boolean complete, List<String> missing, boolean cycle, int isru) {
-        boolean inHand() { return cards.stream().anyMatch(o -> o.handIdx() >= 0); }
-        boolean onMap() { return complete && cards.stream().noneMatch(o -> o.handIdx() >= 0); }
-    }
 
     /** A Site for the Factory with its price, the routes (out with the kit, back with the Crew alone) and the tanks. */
     public record SiteChoice(String node, double score, RoutePlan out, RoutePlan back, int tanks, double tries) {}
 
     /** Where the goal stands: the stage (1-5, 0 done), the distance, a reading for the log, the kit and the Site. */
-    public record Assessment(int stage, double distance, String detail, Kit kit, SiteChoice site) {}
+    public record Assessment(int stage, double distance, String detail, FactoryKitGoal.Kit kit, SiteChoice site) {}
 
     private final BotParams params;
     private final Currency cur;
@@ -140,11 +127,11 @@ public final class FactoryGoal implements Goal {
     public String wantedType(GameState g, int me) {
         if (ctx == null) return null;
         for (Goal goal : ctx.goals()) {
-            if (!(goal instanceof RocketGoal rg)) continue;
+            if (!(goal instanceof GoodRocketGoal rg)) continue;
             String t = rg.wantedFactoryType(g, me);
             if (t != null) return t;
             Map<String, Integer> count = new java.util.HashMap<>();
-            for (RocketGoal.Owned o : RocketGoal.owned(g, me)) {
+            for (GoodRocketGoal.Owned o : GoodRocketGoal.owned(g, me)) {
                 if (rg.cardValue(g, me, o.card().id) <= 0) continue;
                 CardDb.CardDef def = GameData.get().cards.def(o.card().id);
                 CardDb.CardSide black = def.b != null ? def.b : def.front();
@@ -194,167 +181,8 @@ public final class FactoryGoal implements Goal {
         return "stage " + a.stage() + ": " + a.detail() + String.format(java.util.Locale.ROOT, " (distance %.2f)", a.distance());
     }
 
-    /* ---------------------------------------------------------------- the kit */
-
-    /** The robonauts, refineries and supports the player owns (Hand, the Rocket, LEO, an anchored Bernal's stack). */
-    static List<RocketGoal.Owned> owned(GameState g, int me) {
-        Player p = g.players.get(me);
-        CardDb db = GameData.get().cards;
-        List<RocketGoal.Owned> out = new ArrayList<>();
-        for (int i = 0; i < p.hand.size(); i++) {
-            String id = p.hand.get(i);
-            if (Contracts.isContract(id)) continue;
-            String deck = db.deckOf(id);
-            if (kitDeck(deck)) out.add(new RocketGoal.Owned(CardInst.patent(id, "w", 700000 + i), i, deck));
-        }
-        int virtual = p.hand.size(); // the flying Bernal's supports: Hand cards to be (anchoring decommissions them to the Hand)
-        for (String k : List.of(BernalStack.KALPANA, BernalStack.STANFORD)) {
-            Stack s = p.stacks.get(k);
-            if (s == null || BernalStack.isAnchored(s)) continue;
-            for (CardInst c : s.cards) {
-                if (c.crew != null || BernalStack.isBernalCard(c) || Contracts.isContractCard(c)) continue;
-                String deck = db.deckOf(c.id);
-                if (kitDeck(deck)) out.add(new RocketGoal.Owned(CardInst.patent(c.id, "w", 700000 + virtual), virtual++, deck));
-            }
-        }
-        for (String k : List.of("rocket", "leo", BernalStack.KALPANA, BernalStack.STANFORD)) {
-            Stack s = p.stacks.get(k);
-            if (s == null || (BernalStack.isKey(k) && !BernalStack.isAnchored(s))) continue;
-            for (CardInst c : s.cards) {
-                if (c.crew != null || BernalStack.isBernalCard(c) || Contracts.isContractCard(c)) continue;
-                String deck = db.deckOf(c.id);
-                if (kitDeck(deck)) out.add(new RocketGoal.Owned(c, -1, deck));
-            }
-        }
-        return out;
-    }
-
-    private static boolean kitDeck(String deck) { return "robonaut".equals(deck) || "refinery".equals(deck) || SUPPORTS.contains(deck); }
-
-    /** The kit from the owned cards (the visible deck tops assumed taken when the kit is incomplete); memoised per plan. */
-    public Kit kit(GameState g, int me) {
-        List<RocketGoal.Owned> own = owned(g, me);
-        List<String> sig = new ArrayList<>();
-        for (RocketGoal.Owned o : own) sig.add(o.card().id + (o.handIdx() >= 0 ? "@h" + o.handIdx() : "@s" + o.card().uid));
-        List<String> tops = new ArrayList<>();
-        for (String d : List.of("robonaut", "refinery", "generator", "reactor", "radiator")) {
-            List<String> deck = g.decks.get(d);
-            tops.add(deck == null || deck.isEmpty() || !SimHooks.visible(g, deck.get(0)) ? "-" : deck.get(0));
-        }
-        Object mk = List.of("factoryKit", me, sig, tops);
-        Map<Object, Object> m = memo();
-        if (m != null && m.containsKey(mk)) return (Kit) m.get(mk);
-        Kit k = planKit(g, me, own);
-        if (m != null) m.put(mk, k);
-        return k;
-    }
-
-    private Kit planKit(GameState g, int me, List<RocketGoal.Owned> own) {
-        CardInst crew = RocketKit.crewCard(g.players.get(me));
-        if (crew == null) return new Kit(List.of(), false, List.of("robonaut", "refinery"), false, 99);
-        String zone = GameData.get().map.zoneOf(StateOps.bankNode(g.players.get(me)));
-        Kit best = pair(crew, own, zone);
-        if (best != null) return best;
-        List<RocketGoal.Owned> h = new ArrayList<>(own);
-        List<String> missing = new ArrayList<>();
-        boolean cycle = false;
-        for (int k = 0; k < 4; k++) {
-            String d = missingDeck(crew, h, zone);
-            if (!missing.isEmpty() && missing.get(missing.size() - 1).equals(d)) { cycle = missing.size() == 1; break; } // the top taken did not help
-            missing.add(d);
-            List<String> deck = g.decks.get(d);
-            if (deck == null || deck.isEmpty() || !SimHooks.visible(g, deck.get(0))) break;
-            String top = deck.get(0);
-            if (h.stream().anyMatch(o -> o.card().id.equals(top))) break;
-            h.add(new RocketGoal.Owned(CardInst.patent(top, "w", 710000 + k), 1000 + k, d));
-            Kit kit = pair(crew, h, zone);
-            if (kit != null) return new Kit(kit.cards(), false, missing, cycle, kit.isru());
-        }
-        return new Kit(List.of(), false, missing, cycle, 99);
-    }
-
-    /** The best Operational robonaut + refinery pair (lowest ISRU, then fewest cards), with the supports it needs; null when none. */
-    private static Kit pair(CardInst crew, List<RocketGoal.Owned> own, String zone) {
-        List<RocketGoal.Owned> robos = own.stream().filter(o -> "robonaut".equals(o.deck())).toList();
-        List<RocketGoal.Owned> refs = own.stream().filter(o -> "refinery".equals(o.deck())).toList();
-        List<RocketGoal.Owned> sups = own.stream().filter(o -> SUPPORTS.contains(o.deck())).toList();
-        Kit best = null;
-        for (RocketGoal.Owned r : robos) for (RocketGoal.Owned f : refs) {
-            List<RocketGoal.Owned> kit = new ArrayList<>(List.of(r, f));
-            kit.addAll(sups);
-            if (!works(crew, kit, zone)) continue;
-            for (RocketGoal.Owned s : sups) {
-                List<RocketGoal.Owned> less = new ArrayList<>(kit);
-                less.remove(s);
-                if (works(crew, less, zone)) kit = less;
-            }
-            int isru = Cards.stats(r.card()).isru == null ? 99 : Cards.stats(r.card()).isru.r;
-            Kit k = new Kit(kit, true, List.of(), false, isru);
-            if (best == null || isru < best.isru() || (isru == best.isru() && kit.size() < best.cards().size())) best = k;
-        }
-        return best;
-    }
-
-    /** The robonaut (index 1 after the Crew) Operational and the refinery (index 2) supported, on a stack with the Crew. */
-    private static boolean works(CardInst crew, List<RocketGoal.Owned> kit, String zone) {
-        List<CardInst> cards = new ArrayList<>();
-        cards.add(crew);
-        for (RocketGoal.Owned o : kit) cards.add(o.card());
-        Cards.Analysis an = Cards.analyze(cards, zone);
-        if (!Cards.operational(an, 1) || !an.supported[2]) return false;
-        // Industrialization as the engine sees it (Operations.forIndustrialization): a card with ab:noIndustrialize supports nothing then.
-        List<CardInst> ind = new ArrayList<>();
-        for (CardInst c : cards) {
-            if (!Cards.stats(c).ab("noIndustrialize")) { ind.add(c); continue; }
-            CardInst x = com.hf4all.game.util.Json.read(com.hf4all.game.util.Json.write(c), CardInst.class);
-            x.nonOp = true;
-            ind.add(x);
-        }
-        Cards.Analysis ai = Cards.analyze(ind, zone);
-        return ai.supported[1] && ai.supported[2];
-    }
-
-    /**
-     * The dry run before the boost: the Crew and the kit in a Rocket on a Site of ours (the Claim synthesized on a simulation
-     * copy); true when {@code Operations.industrializeOptions} offers the industrialization there.
-     */
-    static boolean industrializes(GameState g, int me, Kit kit) {
-        try {
-            GameState c = com.hf4all.game.bot.Sim.asCurrent(g, me);
-            Player p = c.players.get(me);
-            String site = null;
-            for (GameMap.Node n : GameData.get().map.sites()) { Site st = c.sites.get(n.id); if (st == null || (st.claim == null && !st.factory)) { site = n.id; break; } }
-            if (site == null) return true;
-            Site st = StateOps.site(c, site);
-            st.claim = me;
-            st.factory = false;
-            Stack r = Stack.at(site);
-            CardInst crew = RocketKit.crewCard(p);
-            if (crew != null) r.cards.add(com.hf4all.game.util.Json.read(com.hf4all.game.util.Json.write(crew), CardInst.class));
-            for (RocketGoal.Owned o : kit.cards()) r.cards.add(com.hf4all.game.util.Json.read(com.hf4all.game.util.Json.write(o.card()), CardInst.class));
-            p.stacks.rocket = r;
-            for (Operations.IndustrializeOpt o : Operations.industrializeOptions(c)) if (o.node.equals(site) && !o.robos.isEmpty() && !o.refs.isEmpty()) return true;
-            return false;
-        } catch (RuntimeException e) {
-            return false;
-        }
-    }
-
-    /** The deck the kit needs next: a robonaut, a refinery, or the support its pair lacks. */
-    private static String missingDeck(CardInst crew, List<RocketGoal.Owned> own, String zone) {
-        RocketGoal.Owned r = own.stream().filter(o -> "robonaut".equals(o.deck())).findFirst().orElse(null);
-        if (r == null) return "robonaut";
-        RocketGoal.Owned f = own.stream().filter(o -> "refinery".equals(o.deck())).findFirst().orElse(null);
-        if (f == null) return "refinery";
-        List<CardInst> cards = new ArrayList<>(List.of(crew, r.card(), f.card()));
-        for (RocketGoal.Owned o : own) if (SUPPORTS.contains(o.deck())) cards.add(o.card());
-        Cards.Analysis an = Cards.analyze(cards, zone);
-        String why = (an.supported[1] ? "" : String.join(" ", an.reasons.get(1))) + " " + (an.supported[2] ? "" : String.join(" ", an.reasons.get(2)));
-        if (why.contains("reactor")) return "reactor";
-        if (why.contains("generator")) return "generator";
-        if (an.supported[1] && an.supported[2]) return "radiator"; // supported but short of Therms
-        return "generator";
-    }
+    /** The factory kit from the owned cards ({@link FactoryKitGoal#kit}). */
+    public FactoryKitGoal.Kit kit(GameState g, int me) { return FactoryKitGoal.kit(g, me, ctx); }
 
     /* ---------------------------------------------------------------- the stages */
 
@@ -454,7 +282,7 @@ public final class FactoryGoal implements Goal {
         String typeText = type == null ? "any type" : "type " + type;
         // The kit aboard the Crew's Rocket on a Site.
         if ("rocket".equals(loc.key()) && map.isSite(loc.node())) {
-            Kit aboard = kitIn(g, me, p.stacks.rocket, map.zoneOf(loc.node()));
+            FactoryKitGoal.Kit aboard = FactoryKitGoal.kitIn(g, me, p.stacks.rocket, map.zoneOf(loc.node()));
             if (aboard != null) {
                 Site site = g.sites.get(loc.node());
                 if (site != null && site.claim != null && site.claim == me && !site.factory)
@@ -465,7 +293,7 @@ public final class FactoryGoal implements Goal {
                 }
             }
         }
-        Kit kit = kit(g, me);
+        FactoryKitGoal.Kit kit = kit(g, me);
         double estFlight = cur.turns(FLIGHT_TURNS) + cur.aquas(params.factory.maxFuelTanks);
         double tail = prospectShare(EST_TRIES) + industrializeShare(g, me);
         if (kit.onMap()) {
@@ -481,7 +309,7 @@ public final class FactoryGoal implements Goal {
         }
         // Before the kit is on the map: the Site priced with the kit as it will be (Hand and imagined deck tops) and the boost still
         // to pay counted in the trip's money (once: boosting then moves Aquas from one use to the other), else the estimate.
-        int quote = quote(g, me, kit, kit.complete() ? 0 : CARD_COST * kit.missing().size());
+        int quote = FactoryKitGoal.quote(g, me, kit, kit.complete() ? 0 : FactoryKitGoal.CARD_COST * kit.missing().size(), ctx);
         double ahead = estFlight + tail + cur.aquas(Math.max(0, quote + params.factory.maxFuelTanks + params.economy.reserveAquas - p.aquas));
         if (!kit.cards().isEmpty()) {
             SiteChoice s = bestSite(g, me, kit, type, quote);
@@ -489,7 +317,7 @@ public final class FactoryGoal implements Goal {
         }
         if (kit.complete()) {
             return new Assessment(2, cur.turns(1) + ahead + cubeExtra(g, me, 4),
-                    "boost the kit " + names(kit) + " for " + quote + " (" + typeText + ")", kit, null);
+                    "boost the kit " + FactoryKitGoal.names(kit) + " for " + quote + " (" + typeText + ")", kit, null);
         }
         double research = 0;
         for (int i = 0; i < kit.missing().size(); i++) research += cur.turns(1) + cur.aquas(params.research.assumedCost);
@@ -499,36 +327,15 @@ public final class FactoryGoal implements Goal {
     }
 
     /** The kit given up and boosted again: {@code turns(2) + aquas(its boost cost)} (WriteOff without the Crew: it flies home). */
-    private double kitWriteOff(Kit kit) {
+    private double kitWriteOff(FactoryKitGoal.Kit kit) {
         int mass = 0;
-        for (RocketGoal.Owned o : kit.cards()) mass += Cards.massOf(o.card());
+        for (GoodRocketGoal.Owned o : kit.cards()) mass += Cards.massOf(o.card());
         return cur.turns(2) + cur.aquas(mass);
-    }
-
-    private static String names(Kit kit) {
-        List<String> out = new ArrayList<>();
-        for (RocketGoal.Owned o : kit.cards()) out.add(GameData.get().cards.def(o.card().id).front().name);
-        return out.toString();
     }
 
     private static double tries(String node) {
         int size = Math.max(1, GameData.get().map.node(node).size);
         return size >= 6 ? 1 : 6.0 / size;
-    }
-
-    /** The kit's pair Operational in this stack (with the Crew there), or null. */
-    private static Kit kitIn(GameState g, int me, Stack s, String zone) {
-        if (s == null) return null;
-        CardDb db = GameData.get().cards;
-        List<RocketGoal.Owned> own = new ArrayList<>();
-        CardInst crew = null;
-        for (CardInst c : s.cards) {
-            if (c.crew != null) { crew = c; continue; }
-            String deck = db.deckOf(c.id);
-            if (kitDeck(deck)) own.add(new RocketGoal.Owned(c, -1, deck));
-        }
-        if (crew == null) crew = RocketKit.crewCard(g.players.get(me));
-        return crew == null ? null : pair(crew, own, zone);
     }
 
     /** A Site the kit can prospect: no Claim, not busted, Hydration at least the robonaut's ISRU; Luna only as the 1st Player. */
@@ -539,28 +346,6 @@ public final class FactoryGoal implements Goal {
         if (site != null && (site.claim != null || site.busted)) return false;
         if (Operations.isLuna(node) && g.firstPlayer != me) return false;
         return Operations.siteWater(g, g.players.get(me), node) >= isru;
-    }
-
-    /** What boosting the kit's Hand cards costs (to the Home Bernal when there is one), plus {@code extra}. */
-    private int quote(GameState g, int me, Kit kit, int extra) {
-        List<Integer> idxs = new ArrayList<>();
-        for (RocketGoal.Owned o : kit.cards()) if (o.handIdx() >= 0 && o.handIdx() < g.players.get(me).hand.size()) idxs.add(o.handIdx());
-        if (idxs.isEmpty()) return extra;
-        boolean toHome = BernalStack.hasHome(g.players.get(me));
-        Object mk = List.of("factoryQuote", me, idxs, List.copyOf(g.players.get(me).hand), toHome);
-        Map<Object, Object> m = memo();
-        if (m != null && m.containsKey(mk)) return (Integer) m.get(mk) + extra;
-        int cost;
-        try {
-            GameState c = Sim.asCurrent(g, me);
-            List<Operations.BoostItem> items = new ArrayList<>();
-            for (int i : idxs) items.add(new Operations.BoostItem(i, null));
-            cost = Operations.boostQuote(c, items, toHome, null);
-        } catch (RuntimeException e) {
-            cost = CARD_COST * idxs.size();
-        }
-        if (m != null) m.put(mk, cost);
-        return cost + extra;
     }
 
     /* ---------------------------------------------------------------- the Site */
@@ -581,22 +366,22 @@ public final class FactoryGoal implements Goal {
      * The best Site for the kit from where it is: the {@code factory.candidates} nearest prospectable Sites it can land on, each
      * with the Crew alone able to get home from there with the fuel left; ranked by the stage-3 price plus the expected tries.
      */
-    public SiteChoice bestSite(GameState g, int me, Kit kit, String type) { return bestSite(g, me, kit, type, 0); }
+    public SiteChoice bestSite(GameState g, int me, FactoryKitGoal.Kit kit, String type) { return bestSite(g, me, kit, type, 0); }
 
     /** {@code pending}: Aquas the kit's boost still takes from the purse before the trip. */
-    public SiteChoice bestSite(GameState g, int me, Kit kit, String type, int pending) {
+    public SiteChoice bestSite(GameState g, int me, FactoryKitGoal.Kit kit, String type, int pending) {
         List<SiteChoice> all = new ArrayList<>(sites(g, me, kit, type, pending));
         all.removeIf(x -> banned.contains(x.node()));
         return all.isEmpty() ? null : all.get(0);
     }
 
     /** Every priced Site, best first. */
-    public List<SiteChoice> sites(GameState g, int me, Kit kit, String type) { return sites(g, me, kit, type, 0); }
+    public List<SiteChoice> sites(GameState g, int me, FactoryKitGoal.Kit kit, String type) { return sites(g, me, kit, type, 0); }
 
     /** Every priced Site, best first, with {@code pending} Aquas of the boost still to pay (memoised per plan). */
-    public List<SiteChoice> sites(GameState g, int me, Kit kit, String type, int pending) {
+    public List<SiteChoice> sites(GameState g, int me, FactoryKitGoal.Kit kit, String type, int pending) {
         List<String> sig = new ArrayList<>();
-        for (RocketGoal.Owned o : kit.cards()) sig.add(o.card().id);
+        for (GoodRocketGoal.Owned o : kit.cards()) sig.add(o.card().id);
         StateOps.CrewLoc loc = RocketKit.crew(g, me);
         Stack rocket = g.players.get(me).stacks.rocket;
         StringBuilder others = new StringBuilder();
@@ -619,7 +404,7 @@ public final class FactoryGoal implements Goal {
         return b.toString();
     }
 
-    private List<SiteChoice> priceSites(GameState g, int me, Kit kit, String type, int pending) {
+    private List<SiteChoice> priceSites(GameState g, int me, FactoryKitGoal.Kit kit, String type, int pending) {
         RocketKit.Ship ship = kitShip(g, me, kit);
         RocketKit.EngineInfo crewOnly = RocketKit.crewOnly(g, me, ctx);
         if (ship == null || crewOnly == null) return List.of();
@@ -698,14 +483,14 @@ public final class FactoryGoal implements Goal {
     }
 
     /** The craft that would carry the kit: the Crew's Rocket holding it, or the Rocket the Crew and the kit's cards make at the Bank. */
-    private RocketKit.Ship kitShip(GameState g, int me, Kit kit) {
+    private RocketKit.Ship kitShip(GameState g, int me, FactoryKitGoal.Kit kit) {
         StateOps.CrewLoc loc = RocketKit.crew(g, me);
         if (loc == null) return null;
         Player p = g.players.get(me);
-        if ("rocket".equals(loc.key()) && kitIn(g, me, p.stacks.rocket, GameData.get().map.zoneOf(loc.node())) != null) return RocketKit.shipOf(g, me, "rocket", ctx);
+        if ("rocket".equals(loc.key()) && FactoryKitGoal.kitIn(g, me, p.stacks.rocket, GameData.get().map.zoneOf(loc.node())) != null) return RocketKit.shipOf(g, me, "rocket", ctx);
         if (!StateOps.bankNode(p).equals(loc.node())) return null;
         List<CardInst> cards = new ArrayList<>();
-        for (RocketGoal.Owned o : kit.cards()) cards.add(o.card());
+        for (GoodRocketGoal.Owned o : kit.cards()) cards.add(o.card());
         Object mk = List.of("kitShip", me, Json.write(cards));
         Map<Object, Object> m = memo();
         RocketKit.EngineInfo e;
@@ -721,16 +506,15 @@ public final class FactoryGoal implements Goal {
     /* ---------------------------------------------------------------- the asks to the leaves */
 
     @Override public Set<String> boostsTo() {
-        return Set.of(RefuelLeaf.NAME, AcquireCardLeaf.NAME, BoostLeaf.NAME, DiscardCardLeaf.NAME, WriteOffLeaf.NAME, FlightLeaf.NAME, ClaimLeaf.NAME, IndustrializeLeaf.NAME);
+        return Set.of(RefuelLeaf.NAME, FactoryKitGoal.NAME, TransportGoal.NAME, WriteOffLeaf.NAME, ClaimLeaf.NAME, IndustrializeLeaf.NAME);
     }
 
     /**
      * The dependency on the Glitch repair ({@link Glitches#boost}) and the asks of the stage (each the v2 proposal it replaces):
-     * a refuel where the Crew's Rocket stands away from the Bank (a Site's fuel for the kit's flight); (1) the research of the
-     * kit's missing deck (a cycle of a useless top with fewer than 3 patents); (2) the kit's money ({@code aquas[amount]}) and
-     * its boost to the Home Bernal or LEO - only with the Crew able to collect it and a dry-run industrialization that works -
-     * or a sale for the money; (3) the write-off of the kit's cards with no Site for it, the flight to the Site (the kit
-     * assembled into the Crew's Rocket and the tanks loaded at the Bank first); (4) the Claim of the Site the Crew stands on; (5) the
+     * a refuel where the Crew's Rocket stands away from the Bank (a Site's fuel for the kit's flight); (1-2) the factory kit of
+     * the wanted type ({@link FactoryKitGoal}), with its boost's money ({@code aquas[amount]}); (3) the write-off of the kit's cards
+     * with no Site for it, the kit's transport to the Site (assembled into the Crew's Rocket and the tanks loaded at the Bank
+     * first, {@link TransportGoal}); (4) the Claim of the Site the Crew stands on; (5) the
      * Factory there.
      */
     @Override public List<Boost> boosts(GameState g, int me, GoalContext c) {
@@ -741,41 +525,18 @@ public final class FactoryGoal implements Goal {
         StateOps.CrewLoc cl = RocketKit.crew(g, me);
         if (cl != null && "rocket".equals(cl.key()) && !StateOps.atBank(p, cl.node())) out.add(Asks.refuel(this, params, "rocket", Map.of(), "a Site's fuel for the kit's flight"));
         switch (a.stage()) {
-            case 1 -> {
-                String d = a.kit().missing().isEmpty() ? null : a.kit().missing().get(0);
-                if (d != null && AcquireCardLeaf.researchable(g, me, d) && (!a.kit().cycle() || Contracts.patentHand(p) < 3)) {
-                    String top = BernalKit.topName(g, d);
-                    out.add(Asks.research(this, params, d, a.kit().cycle(), (a.kit().cycle() ? "cycle the " + d + " deck (research " : "research ") + top + (a.kit().cycle() ? " to sell)" : " for the factory kit")));
-                }
-            }
-            case 2 -> {
-                List<String> ids = new ArrayList<>();
-                boolean inHandNow = true; // the flying Bernal's supports reach the Hand at its anchoring
-                for (RocketGoal.Owned o : a.kit().cards()) if (o.handIdx() >= 0) {
-                    if (o.handIdx() >= p.hand.size()) inHandNow = false;
-                    else ids.add(p.hand.get(o.handIdx()));
-                }
-                int quote = quote(g, me, a.kit(), 0);
-                boolean toHome = BernalStack.hasHome(p);
-                if (!inHandNow) break; // wait for the Bernal's anchoring
-                out.add(Asks.aquas(this, quote, "the factory kit's boost"));
-                if (!RocketKit.crewCanCollect(g, me, ctx) || (!toHome && !RocketGoal.crewAtBank(g, me))) { // nothing waits in LEO for a Pad Explosion
-                    if (ctx != null && ctx.log() != null && g.sim == null) ctx.log().note(g, me, ID + ": the Crew cannot reach a Bank: the kit is not boosted");
-                } else if (!industrializes(g, me, a.kit())) {
-                    if (ctx != null && ctx.log() != null && g.sim == null) ctx.log().note(g, me, ID + ": the kit " + names(a.kit()) + " would not industrialize (dry run): not boosted");
-                } else if (p.aquas >= quote) {
-                    out.add(Asks.boost(this, params, ids, toHome ? "home" : "leo", null, 0, "boost the factory kit " + names(a.kit()) + (toHome ? " to the Home Bernal" : " to LEO") + " for " + quote));
-                } else {
-                    out.add(Asks.sale(this, params, "money for the factory kit"));
-                }
+            case 1, 2 -> {
+                String type = wantedType(g, me);
+                out.add(Asks.factoryKit(this, params, type == null ? "any" : type, "the factory kit"));
+                if (a.stage() == 2) out.add(Asks.aquas(this, FactoryKitGoal.quote(g, me, a.kit(), 0, ctx), "the factory kit's boost"));
             }
             case 3 -> {
-                if (a.site() == null && kitIn(g, me, p.stacks.rocket, GameData.get().map.zoneOf(cl.node())) != null) out.add(Asks.writeOff(this, params, "rocket", false, "no Site for the kit"));
+                if (a.site() == null && FactoryKitGoal.kitIn(g, me, p.stacks.rocket, GameData.get().map.zoneOf(cl.node())) != null) out.add(Asks.writeOff(this, params, "rocket", false, "no Site for the kit"));
                 if (a.site() == null || StateOps.hasMoved(g, "rocket") || a.site().out() == null) break;
                 Set<Integer> uids = new HashSet<>();
-                for (RocketGoal.Owned o : a.kit().cards()) if (o.card().uid != null) uids.add(o.card().uid);
+                for (GoodRocketGoal.Owned o : a.kit().cards()) if (o.card().uid != null) uids.add(o.card().uid);
                 FlightLeaf.Plan plan = FlightLeaf.Plan.of(a.site().out(), a.site().tanks(), x -> x.uid != null && uids.contains(x.uid));
-                out.add(Asks.flight(this, params, "rocket", a.site().node(), null, plan, "fly the factory kit to " + GameData.get().map.name(a.site().node())));
+                out.add(Asks.transport(this, params, TransportGoal.args("kit", "rocket", a.site().node(), null), TransportGoal.Plan.flight(plan), "fly the factory kit to " + GameData.get().map.name(a.site().node())));
             }
             case 4 -> {
                 if (cl != null && GameData.get().map.isSite(cl.node())) out.add(Asks.claim(this, params, cl.key(), cl.node(), "prospect " + GameData.get().map.name(cl.node()) + " for the Factory"));
@@ -794,8 +555,8 @@ public final class FactoryGoal implements Goal {
     @Override public double cardValue(GameState g, int me, String cardId) {
         if (Contracts.isContract(cardId) || !active(g, me)) return 0;
         String deck = GameData.get().cards.deckOf(cardId);
-        if (!kitDeck(deck)) return 0;
-        Kit kit = kit(g, me);
+        if (!FactoryKitGoal.kitDeck(deck)) return 0;
+        FactoryKitGoal.Kit kit = kit(g, me);
         if (kit.onMap() || assess(g, me).stage() == 0) return 0;
         boolean inKit = kit.cards().stream().anyMatch(o -> o.card().id.equals(cardId));
         boolean wanted = kit.missing().contains(deck);

@@ -58,10 +58,10 @@ class BeltCoastTest {
 
         HomeBernalGoal goal = new HomeBernalGoal(PARAMS);
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
-        Goals.registerLeaves(planner, PARAMS);
+        Goals.registerFactories(planner, PARAMS);
         planner.begin(List.of(goal));
-        Engines.Handle bernal = goal.bestEngine(g, me, fig);
-        Engines.Handle crew = goal.crewEngine(g, me, fig);
+        Engines.Handle bernal = goal.routes().bestEngine(g, me, fig);
+        Engines.Handle crew = goal.routes().crewEngine(g, me, fig);
         assertNotNull(bernal);
         assertNotNull(crew, "the Crew's triangle is listed in the Bernal Stack");
         Routes rt = planner.context().routes(new RoutePlanner.Query(s.node, List.of(bernal.spec(), Engines.coastOnly(crew.spec())), s.fuel.dry,

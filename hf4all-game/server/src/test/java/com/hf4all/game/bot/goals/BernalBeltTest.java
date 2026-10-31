@@ -73,15 +73,15 @@ class BernalBeltTest {
         BotParams params = params();
         HomeBernalGoal goal = new HomeBernalGoal(params);
         GoalPlanner planner = new GoalPlanner(params, new InProcessRoutePlanner(params), null, null);
-        Goals.registerLeaves(planner, params);
+        Goals.registerFactories(planner, params);
         planner.begin(List.of(goal));
         GameState g = at91(true);
         int me = g.current;
         String fig = BernalKit.keyOf(g.players.get(me), BernalKit.bernalStack(g.players.get(me)));
-        Engines.Handle eng = goal.bestEngine(g, me, fig);
+        Engines.Handle eng = goal.routes().bestEngine(g, me, fig);
         assertNotNull(eng);
         assertEquals(1, eng.net(), "net 1");
-        HomeBernalGoal.HomeRoute r = goal.homeRoute(g, me, fig, eng);
+        HomeRoutes.HomeRoute r = goal.routes().homeRoute(g, me, fig, eng);
         HomeBernalGoal.Assessment a = goal.assess(g, me);
         if (r != null) {
             assertTrue(r.pLoss() < params.bernal.maxBeltLossP, "the belt crossing is safe: p=" + r.pLoss() + " " + r.plan());
@@ -99,7 +99,7 @@ class BernalBeltTest {
         BotParams params = params();
         HomeBernalGoal goal = new HomeBernalGoal(params);
         GoalPlanner planner = new GoalPlanner(params, new InProcessRoutePlanner(params), null, null);
-        Goals.registerLeaves(planner, params);
+        Goals.registerFactories(planner, params);
         planner.begin(List.of(goal));
         GameState g = at91(false);
         int me = g.current;

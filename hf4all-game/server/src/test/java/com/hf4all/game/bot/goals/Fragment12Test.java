@@ -52,7 +52,7 @@ class Fragment12Test {
     void aStuckCrewHomeProposesTheCrewsWriteOff() {
         CrewHomeGoal goal = new CrewHomeGoal(PARAMS);
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
-        Goals.registerLeaves(planner, PARAMS);
+        Goals.registerFactories(planner, PARAMS);
         planner.begin(List.of(goal));
         GameState g = HomeBernalGoalTest.game();
         int me = g.current;
@@ -70,10 +70,10 @@ class Fragment12Test {
     private static void kitInHand(FactoryGoal goal, GameState g, int me) {
         Player p = g.players.get(me);
         for (String d : List.of("robonaut", "refinery", "generator", "reactor", "radiator")) p.hand.addAll(g.decks.get(d));
-        FactoryGoal.Kit kit = goal.kit(g, me);
+        FactoryKitGoal.Kit kit = goal.kit(g, me);
         assertTrue(kit.complete());
         List<String> ids = new ArrayList<>();
-        for (RocketGoal.Owned o : kit.cards()) ids.add(o.card().id);
+        for (GoodRocketGoal.Owned o : kit.cards()) ids.add(o.card().id);
         p.hand.clear();
         for (String id : ids) { g.decks.get(GameData.get().cards.deckOf(id)).remove(id); p.hand.add(id); }
     }
@@ -82,7 +82,7 @@ class Fragment12Test {
     void aKitIsNotBoostedWhileTheCrewIsStranded() {
         FactoryGoal goal = new FactoryGoal(PARAMS);
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
-        Goals.registerLeaves(planner, PARAMS);
+        Goals.registerFactories(planner, PARAMS);
         planner.begin(List.of(new HomeBernalGoal(PARAMS), goal));
         GameState g = HomeBernalGoalTest.game();
         int me = g.current;
@@ -103,7 +103,7 @@ class Fragment12Test {
     void industrializingASiteOfAnotherTypeIsProgress() {
         FactoryGoal goal = new FactoryGoal(PARAMS);
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
-        Goals.registerLeaves(planner, PARAMS);
+        Goals.registerFactories(planner, PARAMS);
         planner.begin(List.of(goal));
         GameState g = HomeBernalGoalTest.game();
         int me = g.current;
@@ -145,7 +145,7 @@ class Fragment12Test {
     void theSpareCardValueIsCapped() {
         AquasLeaf goal = new AquasLeaf(PARAMS);
         GoalPlanner planner = new GoalPlanner(PARAMS, null, null, null);
-        Goals.registerLeaves(planner, PARAMS);
+        Goals.registerFactories(planner, PARAMS);
         planner.begin(List.of(goal));
         GameState g = HomeBernalGoalTest.game();
         int me = g.current;
@@ -166,7 +166,7 @@ class Fragment12Test {
     void researchToSellOnlyWhileAGoalWaitsOrBelowComfort() {
         AquasLeaf goal = new AquasLeaf(PARAMS);
         GoalPlanner planner = new GoalPlanner(PARAMS, null, null, null);
-        Goals.registerLeaves(planner, PARAMS);
+        Goals.registerFactories(planner, PARAMS);
         planner.begin(List.of(goal));
         GameState g = HomeBernalGoalTest.game();
         int me = g.current;

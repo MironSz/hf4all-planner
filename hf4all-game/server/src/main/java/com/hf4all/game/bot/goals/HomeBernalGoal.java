@@ -6,13 +6,10 @@ import com.hf4all.game.bot.BotParams;
 import com.hf4all.game.bot.Cmd;
 import com.hf4all.game.bot.Currency;
 import com.hf4all.game.bot.Engines;
-import com.hf4all.game.bot.Flight;
-import com.hf4all.game.bot.GameOps;
 import com.hf4all.game.bot.Goal;
 import com.hf4all.game.bot.GoalContext;
 import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.bot.RoutePlan;
-import com.hf4all.game.bot.RoutePlanner;
 import com.hf4all.game.bot.Routes;
 import com.hf4all.game.bot.Sim;
 import com.hf4all.game.bot.goals.leaf.AcquireCardLeaf;
@@ -53,8 +50,9 @@ import java.util.Set;
  *   <li>a Bernal in the Hand without a flyable bundle: {@code turns(1) + aquas(assumedCost)} per missing support deck
  *       ({@link #missingChain}: each deck's visible top assumed taken, then the Bernal re-checked), {@code turns(1)} more when
  *       the first deck's visible top card is useless (the deck is cycled by research-and-sell first);</li>
- *   <li>the boost: {@code turns(1) + aquas(max(0, cost + fuelMoney - aquas - spare))} (spare = {@code aquas.spareCardValue} per
- *       spare Hand card: the research-to-sell income, {@link AquasLeaf}); the bundle is validated by its route ({@link #bundle}:
+ *   <li>the boost: {@code turns(1) + aquas(max(0, cost + fuelMoney - aquas - spare))} and the flight as stage 4 will price it
+ *       once the stack is in LEO (the bundle's route home: its Turns and belt risk) (spare = {@code aquas.spareCardValue} per
+ *       spare Hand card: the research-to-sell income, {@link AquasLeaf}); the bundle is validated by its route ({@link BernalKitGoal#bundle}:
  *       a set whose boosted stack, with the fuel the flight loads, reaches no free Home Orbit is rejected and the next tried,
  *       another generator when none is left); fuelMoney = the tanks of the bundle's route to a free Home Orbit (boosted on a copy) + {@code economy.reserveAquas}, 2 + reserve before the bundle is complete;
  *       the cost is the bundle's, or before the bundle is complete the quote of the Bernal and its supports in the Hand plus
@@ -86,20 +84,19 @@ public final class HomeBernalGoal implements Goal {
     /** Where the goal stands: the stage (1-5, 0 done, -1 the repair of a stack on the map), its distance and a short reading for the log. */
     public record Assessment(int stage, double distance, String detail, String missingDeck, String key) {}
 
-    /** The best route of the Bernal Stack to a free Home Orbit with the tanks it needs. */
-    /** {@code pLoss}: the probability that a Belt Roll of the route takes a card of the stack ({@link com.hf4all.game.bot.BeltRisk}). */
-    record HomeRoute(String orbit, RoutePlan plan, int load, Engines.Handle engine, List<Integer> uids, double pLoss) {
-        /** The card uid of the engine a leg activates ({@code RoutePlan.Leg.engine} indexes the request's engines). */
-        Integer uidOf(RoutePlan.Leg leg) { return leg.engine() >= 0 && leg.engine() < uids.size() ? uids.get(leg.engine()) : engine.uid(); }
-    }
-
     private final BotParams params;
     private final Currency cur;
     private GoalContext ctx;
+    /** The Bernal Stack's engines and its routes home. */
+    private final HomeRoutes routes;
+    /** The bundle choice: the Bernal kit capability goal used as a helper (BOT-KONCEPCJA-3, fragment 4). */
+    private final BernalKitGoal kit;
 
     public HomeBernalGoal(BotParams params) {
         this.params = params;
         this.cur = new Currency(params);
+        this.routes = new HomeRoutes(params);
+        this.kit = new BernalKitGoal(java.util.Map.of(), params);
     }
 
     @Override public String id() { return ID; }
@@ -107,9 +104,19 @@ public final class HomeBernalGoal implements Goal {
     /** v2 adapter: layer 1 of the goal DAG (BOT-KONCEPCJA-3, section 8, fragment 1). */
     @Override public int layer() { return STRATEGIC; }
 
-    @Override public void begin(GoalContext ctx) { this.ctx = ctx; }
+    @Override public void begin(GoalContext ctx) {
+        this.ctx = ctx;
+        routes.begin(ctx);
+        kit.begin(ctx);
+    }
 
     private Map<Object, Object> memo() { return ctx == null ? null : ctx.memo(); }
+
+    /** The Bernal Stack's engines and routes home (shared with the Bernal kit and the Transport). */
+    HomeRoutes routes() { return routes; }
+
+    /** The bundle choice (the Bernal kit capability goal as a helper). */
+    BernalKitGoal kit() { return kit; }
 
     @Override public boolean active(GameState g, int me) {
         Player p = g.players.get(me);
@@ -134,41 +141,7 @@ public final class HomeBernalGoal implements Goal {
 
     /* ---------------------------------------------------------------- the stages */
 
-    private int fuelMoney() { return 2 + params.economy.reserveAquas; }
-
-    /**
-     * The fuel money of the bundle's flight: the tanks its route to the best free Home Orbit loads (the bundle boosted on a copy,
-     * no dice) plus the reserve; {@link #fuelMoney()} when no route is known. Memoised per plan.
-     */
-    int fuelMoney(GameState g, int me, BernalKit.Bundle b) {
-        Player p = g.players.get(me);
-        if (ctx == null || ctx.routes() == null || BernalStack.freeFigures(p).isEmpty()) return fuelMoney();
-        StringBuilder taken = new StringBuilder();
-        for (String o : params.bernal.homeOrbits) if (taken(g, o, me)) taken.append(o).append(',');
-        Object mk = List.of("bernalFuel", me, List.copyOf(p.hand), b.handIdxs(), g.cyclePos, taken.toString());
-        Map<Object, Object> m = memo();
-        if (m != null && m.containsKey(mk)) return (Integer) m.get(mk);
-        int money = fuelMoney();
-        try {
-            GameState c = Sim.asCurrent(g, me);
-            Player cp = c.players.get(me);
-            cp.aquas = 999;
-            String fig = BernalStack.freeFigures(cp).get(0);
-            List<Operations.BoostItem> items = new ArrayList<>();
-            for (int i : b.handIdxs()) items.add(new Operations.BoostItem(i, null));
-            Operations.boost(c, items, fig, false, null);
-            cp.aquas = p.aquas;
-            Engines.Handle eng = bestEngine(c, me, fig);
-            HomeRoute r = eng == null ? null : homeRoute(c, me, fig, eng);
-            if (r != null) money = r.load() + params.economy.reserveAquas;
-        } catch (RuntimeException e) {
-            // keep the estimate
-        }
-        if (m != null) m.put(mk, money);
-        return money;
-    }
-
-    private double boostShare(Player p, int cost) { return cur.turns(1) + cur.aquas(Math.max(0, cost + fuelMoney() - p.aquas)); }
+    private double boostShare(Player p, int cost) { return cur.turns(1) + cur.aquas(Math.max(0, cost + BernalKitGoal.fuelMoney(params) - p.aquas)); }
 
     private double researchShare(GameState g, Player p, String deck) {
         return cur.turns(1) + cur.aquas(params.research.assumedCost) + (BernalKit.uselessTop(g, p, deck) ? cur.turns(1) : 0);
@@ -182,17 +155,17 @@ public final class HomeBernalGoal implements Goal {
         Stack s = BernalKit.bernalStack(p);
         if (s != null) {
             String key = BernalKit.keyOf(p, s);
-            Engines.Handle eng = bestEngine(g, me, key);
+            Engines.Handle eng = routes.bestEngine(g, me, key);
             if (eng != null && eng.net() >= params.bernal.minNetThrust) {
                 if (BernalStack.isHomeOrbit(s.node) && BernalStack.anchorOpt(g, p, key, false).ok) return new Assessment(5, anchor, "at " + s.node + ", anchor", null, key);
-                HomeRoute r = homeRoute(g, me, key, eng);
-                String refused = lastRefusal;
+                HomeRoutes.HomeRoute r = routes.homeRoute(g, me, key, eng);
+                String refused = routes.lastRefusal();
                 if (r == null && refused != null) // a safe route may come with another season or another free orbit: wait with the fuel (house rule)
                     return new Assessment(4, cur.turns(FLIGHT_TURNS) + cur.aquas(FLIGHT_TANKS) + anchor, "waiting: every route to a free Home Orbit crosses a belt (" + refused + ")", null, key);
                 if (r == null && FuelTrack.fuelSteps(s.fuel) == 0 && !StateOps.atBank(p, s.node)) return fuelFerryAssessment(g, me, s, key, eng, anchor);
                 if (r == null) return new Assessment(4, rebuild(g, me, key), "no free Home Orbit reachable from " + s.node + ": write-off", null, key);
                 int shortBy = Math.max(0, r.load() - (p.aquas - params.economy.reserveAquas));
-                return new Assessment(4, cur.turns(r.plan().turns) + cur.aquas(r.load() + shortBy) + beltRisk(r.pLoss()) + anchor, "fly " + s.node + " -> " + r.orbit() + " in " + r.plan().turns + " Turns, load " + r.load()
+                return new Assessment(4, cur.turns(r.plan().turns) + cur.aquas(r.load() + shortBy) + routes.beltRisk(r.pLoss()) + anchor, "fly " + s.node + " -> " + r.orbit() + " in " + r.plan().turns + " Turns, load " + r.load()
                         + (r.pLoss() > 0 ? String.format(java.util.Locale.ROOT, ", belt loss p=%.2f", r.pLoss()) : ""), null, key);
             }
             // Not Operational (or too weak): the missing support, boosted to LEO and transferred into the stack.
@@ -204,13 +177,16 @@ public final class HomeBernalGoal implements Goal {
         }
         int bi = BernalKit.handIndex(p, "bernal");
         if (bi >= 0) {
-            BernalKit.Bundle b = bundle(g, me);
+            BernalKit.Bundle b = kit.bundle(g, me);
             if (b != null) {
-                int fm = fuelMoney(g, me, b);
+                int fm = kit.fuelMoney(g, me, b);
                 int need = b.cost() + fm;
                 double spare = params.aquas.spareCardValue * AquasLeaf.spareCount(g, me, ctx);
                 String wait = p.aquas >= need ? "" : ": waiting for " + (need - p.aquas) + " Aquas, research and sell";
-                return new Assessment(3, cur.turns(1) + cur.aquas(Math.max(0, need - p.aquas - spare)) + cur.turns(FLIGHT_TURNS) + cur.aquas(Math.max(0, fm - params.economy.reserveAquas)) + anchor, /* the tanks are spent in stage 4 too */ "boost " + b.names() + " for " + b.cost() + " + " + fm + " fuel money, have " + p.aquas + wait, null, null);
+                // The flight as stage 4 will price it once the stack is in LEO (its Turns and belt risk), so boosting moves no hidden cost.
+                HomeRoutes.HomeRoute r = kit.route(g, me, b);
+                double flight = r == null ? cur.turns(FLIGHT_TURNS) : cur.turns(r.plan().turns) + routes.beltRisk(r.pLoss());
+                return new Assessment(3, cur.turns(1) + cur.aquas(Math.max(0, need - p.aquas - spare)) + flight + cur.aquas(Math.max(0, fm - params.economy.reserveAquas)) + anchor, /* the tanks are spent in stage 4 too */ "boost " + b.names() + " for " + b.cost() + " + " + fm + " fuel money, have " + p.aquas + wait, null, null);
             }
             List<String> missing = BernalKit.bestBundle(g, me, memo()) != null ? List.of("generator") /* every flyable set rejected by its route */ : missingChain(g, p, p.hand, bi);
             String deck = missing.get(0);
@@ -269,16 +245,17 @@ public final class HomeBernalGoal implements Goal {
 
     /** The leaves this goal asks: research, sales, the bundle's boost, the flights and ferries, the FT hand-over, the write-off. */
     @Override public Set<String> boostsTo() {
-        return Set.of(AcquireCardLeaf.NAME, DiscardCardLeaf.NAME, BoostLeaf.NAME, FlightLeaf.NAME, RefuelLeaf.NAME, WriteOffLeaf.NAME, AnchorLeaf.NAME);
+        return Set.of(AcquireCardLeaf.NAME, DiscardCardLeaf.NAME, BoostLeaf.NAME, RefuelLeaf.NAME, WriteOffLeaf.NAME, AnchorLeaf.NAME, BernalKitGoal.NAME, TransportGoal.NAME);
     }
 
     /**
      * The asks of the stage (each the v2 proposal it replaces):
      * <ol>
      *   <li>the research of a Bernal (the sale of a spare card under the academia limit);</li>
-     *   <li>the research of the missing support (the cycle of a useless top with fewer than 3 patents), a sale for money;</li>
-     *   <li>the bundle's money ({@code aquas[amount]}), its boost to a free figure with the flight's fuel money kept, or a sale;</li>
-     *   <li>the flight to a free Home Orbit on the fastest and (when it differs) the safest route, the Crew boarding when its
+     *   <li>a bundle that flies home ({@link BernalKitGoal}), a sale for money;</li>
+     *   <li>the bundle's money ({@code aquas[amount]}), its transport: the boost to a free figure with the flight's fuel money kept
+     *       ({@link TransportGoal}), or a sale;</li>
+     *   <li>the transport to a free Home Orbit on the fastest and (when it differs) the safest route, the Crew boarding when its
      *       triangle helps; the fuel ferry; the write-off when nothing reaches a Home Orbit;</li>
      *   <li>the anchoring in the Home Orbit;</li>
      * </ol>
@@ -308,23 +285,20 @@ public final class HomeBernalGoal implements Goal {
                 else if (opFree && !Operations.canBid(g, me)) out.add(Asks.sale(this, params, "under the academia limit"));
             }
             case 2 -> {
-                String d = a.missingDeck();
-                if (AcquireCardLeaf.researchable(g, me, d)) {
-                    if (!BernalKit.uselessTop(g, p, d)) out.add(Asks.research(this, params, d, false, "research a " + d + " for the Bernal"));
-                    else if (Contracts.patentHand(p) < 3) out.add(Asks.research(this, params, d, true, "cycle the " + d + " deck (research the useless " + BernalKit.topName(g, d) + " to sell)"));
-                }
+                out.add(Asks.bernalKit(this, params, p.hand.get(BernalKit.handIndex(p, "bernal")), "a Bernal bundle that flies home"));
                 out.add(Asks.sale(this, params, "money for the Bernal"));
             }
             case 3 -> {
-                BernalKit.Bundle b = bundle(g, me);
+                BernalKit.Bundle b = kit.bundle(g, me);
                 if (b == null) break;
-                int fm = fuelMoney(g, me, b); // fuel for the flight too: a Bernal left in LEO waits exposed to Pad Explosions
+                int fm = kit.fuelMoney(g, me, b); // fuel for the flight too: a Bernal left in LEO waits exposed to Pad Explosions
                 out.add(Asks.aquas(this, b.cost() + fm, "the Bernal bundle and its flight"));
-                if (p.aquas >= b.cost() + fm) out.add(Asks.boost(this, params, cardIds(p, b.handIdxs()), "bernal", null, fm, "boost the Bernal bundle " + b.names() + " for " + b.cost() + " Aquas, then fly")
-                        .with(new BoostLeaf.Plan((gg, pi) -> {
-                            BernalKit.Bundle now = bundle(gg, pi);
-                            return now != null && now.names().equals(b.names()) ? null : "the Bernal bundle " + b.names() + " is no longer the one that flies";
-                        }, this::flyFirstLeg)));
+                BoostLeaf.Plan check = new BoostLeaf.Plan((gg, pi) -> {
+                    BernalKit.Bundle now = kit.bundle(gg, pi);
+                    return now != null && now.names().equals(b.names()) ? null : "the Bernal bundle " + b.names() + " is no longer the one that flies";
+                });
+                if (p.aquas >= b.cost() + fm) out.add(Asks.transport(this, params, TransportGoal.args("bernal", BernalStack.freeFigures(p).isEmpty() ? BernalStack.KALPANA : BernalStack.freeFigures(p).get(0), "home-orbit", null),
+                        TransportGoal.Plan.boost(cardIds(p, b.handIdxs()), "bernal", null, fm, check), "boost the Bernal bundle " + b.names() + " for " + b.cost() + " Aquas"));
                 else out.add(Asks.sale(this, params, "money for the Bernal boost"));
             }
             case 4 -> {
@@ -370,49 +344,25 @@ public final class HomeBernalGoal implements Goal {
         return out;
     }
 
-    /**
-     * Right after the bundle's boost, in the same macro-action: the Crew boards when that helps, the dirt fuel is loaded and the
-     * new stack flies its first leg on the route with the least expected belt loss (a fresh stack has nothing to gain by risking
-     * it). A boost alone leaves the Bernal waiting in LEO, exposed to Pad Explosions, and scores nothing.
-     */
-    private boolean flyFirstLeg(GameOps ops) {
-        GameState g = ops.state();
-        int me = ops.me();
-        Player p = g.players.get(me);
-        Stack s = BernalKit.bernalStack(p);
-        if (s == null || g.current != me || g.move != null || g.pending != null) return false;
-        String key = BernalKit.keyOf(p, s);
-        GameState board = boardTrial(g, me, key);
-        GameState at = board != null ? board : g;
-        Engines.Handle e = bestEngine(at, me, key);
-        HomeRoute r = e == null || e.net() < params.bernal.minNetThrust ? null : homeRoute(at, me, key, e, true, true);
-        if (r == null || r.plan().movingLegs().isEmpty()) return false;
-        if (board != null) {
-            StateOps.CrewLoc loc = RocketKit.crew(g, me);
-            if (!ops.exec(Cmd.of("actions.transfer", "leo", key, List.of(loc.idx()), 0, 0).labeled("the Crew boards the Bernal Stack"))) return false;
-        }
-        if (r.load() > 0 && !ops.exec(Cmd.of("actions.loadFuel", "leo", r.load(), "water", key).labeled("dirt fuel for the Bernal: " + r.load() + " tanks"))) return false;
-        return FlightLeaf.leg(ops, ctx, key, new FlightLeaf.Plan(r.plan(), r.uids(), 0, null, 0, false)) != Flight.Outcome.NOT_STARTED;
-    }
-
     /** The flight of the Bernal Stack to a free Home Orbit: the fastest route and, when it differs, the safest one. */
     private List<Boost> flightAsks(GameState g, int me, String key) {
         List<Boost> out = new ArrayList<>();
         String from = g.players.get(me).stacks.get(key).node;
         GameState board = boardTrial(g, me, key); // the Crew aboard, when that helps: the routes are those of the boarded stack
         GameState at = board != null ? board : g;
-        Engines.Handle e = bestEngine(at, me, key);
+        Engines.Handle e = routes.bestEngine(at, me, key);
         if (e == null || e.net() < params.bernal.minNetThrust) return out;
-        HomeRoute fast = homeRoute(at, me, key, e, true, false);
-        HomeRoute safe = homeRoute(at, me, key, e, true, true);
+        HomeRoutes.HomeRoute fast = routes.homeRoute(at, me, key, e, true, false);
+        HomeRoutes.HomeRoute safe = routes.homeRoute(at, me, key, e, true, true);
         if (fast != null) out.add(flightAsk(key, from, fast, board != null, false));
         if (fast != null && safe != null && !fast.plan().toString().equals(safe.plan().toString())) out.add(flightAsk(key, from, safe, board != null, true));
         return out;
     }
 
-    private Boost flightAsk(String key, String from, HomeRoute r, boolean board, boolean safe) {
+    private Boost flightAsk(String key, String from, HomeRoutes.HomeRoute r, boolean board, boolean safe) {
         FlightLeaf.Plan plan = new FlightLeaf.Plan(r.plan(), r.uids(), r.load(), null, 0, board);
-        return Asks.flight(this, params, key, r.orbit(), safe ? "safe" : null, plan, "fly the Bernal from " + from + " toward a Home Orbit" + (safe ? " (the safest route)" : ""));
+        return Asks.transport(this, params, TransportGoal.args("bernal", key, r.orbit(), safe ? "safe" : null), TransportGoal.Plan.flight(plan),
+                "fly the Bernal from " + from + " toward a Home Orbit" + (safe ? " (the safest route)" : ""));
     }
 
     /**
@@ -426,67 +376,6 @@ public final class HomeBernalGoal implements Goal {
         return WriteOff.cost(g, me, key, cur, params) - crew + cur.turns(FLIGHT_TURNS) + cur.aquas(FLIGHT_TANKS) + cur.turns(1);
     }
 
-    /** Sets already logged as rejected (each once per game). */
-    private final java.util.Set<String> rejectedLogged = new java.util.HashSet<>();
-
-    /** Bundles tried by their route before the goal gives up on the Hand's sets and asks for another generator. */
-    private static final int BUNDLE_TRIES = 6;
-
-    /**
-     * The cheapest flyable bundle whose boosted stack reaches a free Home Orbit with the fuel its flight loads ({@link #homeRoute}
-     * on a copy: the route search applies the weight class with the fuel aboard and the supports' thrust modifiers, the
-     * engine's own numbers). A set that flies empty but not loaded (11 P1: L2 Collimator + Photon Tether Rectenna, net 1 empty,
-     * 0 with 6 tanks) is rejected and the next one tried; null when none of the first {@link #BUNDLE_TRIES} passes. Without a
-     * route planner the cheapest flyable set. Memoised per plan.
-     */
-    BernalKit.Bundle bundle(GameState g, int me) {
-        List<BernalKit.Bundle> all = BernalKit.bundles(g, me);
-        if (all.isEmpty() || ctx == null || ctx.routes() == null) return all.isEmpty() ? null : all.get(0);
-        Player p = g.players.get(me);
-        StringBuilder taken = new StringBuilder();
-        for (String o : params.bernal.homeOrbits) if (taken(g, o, me)) taken.append(o).append(',');
-        Object mk = List.of("validBundle", me, List.copyOf(p.hand), BernalStack.freeFigures(p), g.cyclePos, taken.toString());
-        Map<Object, Object> m = memo();
-        if (m != null && m.containsKey(mk)) { Object v = m.get(mk); return v instanceof BernalKit.Bundle b ? b : null; }
-        BernalKit.Bundle ok = null;
-        for (int i = 0; i < all.size() && i < BUNDLE_TRIES && ok == null; i++) {
-            BernalKit.Bundle b = all.get(i);
-            String why = rejection(g, me, b);
-            if (why == null) { ok = b; break; }
-            if (ctx.log() != null && g.sim == null && rejectedLogged.add(b.names().toString())) ctx.log().note(g, me, ID + ": set " + b.names() + " rejected: " + why);
-        }
-        if (m != null) m.put(mk, ok == null ? "none" : ok);
-        return ok;
-    }
-
-    /** Why the bundle's boosted stack cannot fly home (no free Home Orbit with any fuel load), or null when it can. */
-    private String rejection(GameState g, int me, BernalKit.Bundle b) {
-        try {
-            GameState c = Sim.asCurrent(g, me);
-            Player cp = c.players.get(me);
-            cp.aquas = 999;
-            String fig = BernalStack.freeFigures(cp).get(0);
-            List<Operations.BoostItem> items = new ArrayList<>();
-            for (int i : b.handIdxs()) items.add(new Operations.BoostItem(i, null));
-            Operations.boost(c, items, fig, false, null);
-            c.turn = com.hf4all.game.model.Turn.fresh();
-            Engines.Handle eng = bestEngine(c, me, fig);
-            if (eng != null && eng.net() >= params.bernal.minNetThrust && homeRoute(c, me, fig, eng) != null) return null;
-            // The reading for the log: the Bernal's triangle with the flight's fuel aboard.
-            String wc = "";
-            try {
-                com.hf4all.game.api.Rpc.call(c, "actions.loadFuel", Cmd.of("actions.loadFuel", "leo", FLIGHT_TANKS, "water", fig).args());
-                for (var pl : com.hf4all.game.engine.Movement.thrustOptions(c, null, fig))
-                    if (pl.ok) { wc = ", net " + pl.net + " at weight class " + pl.weightClass + " with " + FLIGHT_TANKS + " tanks"; break; }
-            } catch (RuntimeException e) {
-                // no loaded reading
-            }
-            return "net " + (eng == null ? 0 : eng.net()) + " empty" + wc + ": no free Home Orbit in reach";
-        } catch (RuntimeException e) {
-            return "the boost fails on a copy: " + e.getMessage();
-        }
-    }
-
     /* ---------------------------------------------------------------- the fuel ferry: water FTs to a Bernal Stack with an empty tank */
 
     /** The {@code missingDeck} marker of an Assessment whose Bernal Stack waits for fuel by ferry. */
@@ -497,7 +386,7 @@ public final class HomeBernalGoal implements Goal {
      * let it reach a free Home Orbit from where it stands; with that route. Null when no amount up to twice
      * {@code bernal.maxFuelTanks} does.
      */
-    record FuelNeed(int fts, HomeRoute route) {}
+    record FuelNeed(int fts, HomeRoutes.HomeRoute route) {}
 
     FuelNeed fuelNeed(GameState g, int me, String key, Engines.Handle eng) {
         Player p = g.players.get(me);
@@ -511,7 +400,7 @@ public final class HomeBernalGoal implements Goal {
             Stack cs = c.players.get(me).stacks.get(key);
             if (cs.fuel == null) cs.fuel = FuelTrack.create(Math.max(1, StateOps.cargoMass(c.players.get(me), key)));
             FuelTrack.addFuel(cs.fuel, t, "dirt");
-            HomeRoute r = homeRoute(c, me, key, eng, false, true);
+            HomeRoutes.HomeRoute r = routes.homeRoute(c, me, key, eng, false, true);
             if (r != null) out = new FuelNeed(t, r);
         }
         if (m != null) m.put(mk, out == null ? "none" : out);
@@ -565,7 +454,7 @@ public final class HomeBernalGoal implements Goal {
         List<Boost> out = new ArrayList<>();
         Player p = g.players.get(me);
         Stack bs = p.stacks.get(key);
-        Engines.Handle eng = bestEngine(g, me, key);
+        Engines.Handle eng = routes.bestEngine(g, me, key);
         FuelNeed need = eng == null ? null : fuelNeed(g, me, key, eng);
         StateOps.CrewLoc loc = RocketKit.crew(g, me);
         if (need == null || loc == null || bs == null) return out;
@@ -579,10 +468,10 @@ public final class HomeBernalGoal implements Goal {
         } else if (aboard < need.fts() && !leo.equals(loc.node())) {
             RocketKit.Ship ship = RocketKit.crewShip(g, me, ctx);
             RoutePlan r = ship == null || ship.key() == null ? null : route(g, ship, ship.node(), leo, ship.fuelSteps());
-            if (r != null) out.add(Asks.flight(this, params, "rocket", leo, null, FlightLeaf.Plan.of(r), "ferry fuel to the Bernal: the Crew to LEO"));
+            if (r != null) out.add(Asks.transport(this, params, TransportGoal.args("fuel", "rocket", leo, null), TransportGoal.Plan.flight(FlightLeaf.Plan.of(r)), "ferry fuel to the Bernal: the Crew to LEO"));
         } else {
             FlightLeaf.Plan plan = aboard < need.fts() ? FlightLeaf.Plan.after(c -> false, need.fts() - aboard) : null;
-            out.add(Asks.flight(this, params, "rocket", bs.node, null, plan, "ferry fuel to the Bernal"));
+            out.add(Asks.transport(this, params, TransportGoal.args("fuel", "rocket", bs.node, null), TransportGoal.Plan.flight(plan), "ferry fuel to the Bernal"));
         }
         return out;
     }
@@ -674,12 +563,12 @@ public final class HomeBernalGoal implements Goal {
         if (!leo.equals(loc.node()) && !"rocket".equals(where)) {
             RocketKit.Ship ship = RocketKit.crewShip(g, me, ctx);
             RoutePlan r = moved || ship == null || ship.key() == null ? null : route(g, ship, ship.node(), leo, ship.fuelSteps());
-            if (r != null) out.add(Asks.flight(this, params, "rocket", leo, null, FlightLeaf.Plan.of(r), "ferry a " + deck + " to the Bernal: the Crew to LEO"));
+            if (r != null) out.add(Asks.transport(this, params, TransportGoal.args("support", "rocket", leo, null), TransportGoal.Plan.flight(FlightLeaf.Plan.of(r)), "ferry a " + deck + " to the Bernal: the Crew to LEO"));
             return out;
         }
         if (where == null) {
             int hi = supportInHand(g, p, deck);
-            if (hi >= 0) out.add(Asks.boost(this, params, List.of(p.hand.get(hi)), "leo", null, 0, "boost the " + deck + " to LEO for the Bernal at " + bs.node));
+            if (hi >= 0) out.add(Asks.transport(this, params, TransportGoal.args("support", "rocket", bs.node, null), TransportGoal.Plan.boost(List.of(p.hand.get(hi)), "leo", null, 0, null), "boost the " + deck + " to LEO for the Bernal at " + bs.node));
             return out;
         }
         if (moved) return out;
@@ -689,7 +578,7 @@ public final class HomeBernalGoal implements Goal {
             Integer uid = leoStack.cards.get(supportIn(g, p, leoStack, deck)).uid;
             plan = FlightLeaf.Plan.after(c -> uid != null && uid.equals(c.uid), 0);
         }
-        out.add(Asks.flight(this, params, "rocket", bs.node, null, plan, "ferry a " + deck + " to the Bernal"));
+        out.add(Asks.transport(this, params, TransportGoal.args("support", "rocket", bs.node, null), TransportGoal.Plan.flight(plan), "ferry a " + deck + " to the Bernal"));
         return out;
     }
 
@@ -708,194 +597,16 @@ public final class HomeBernalGoal implements Goal {
         GameState trial = Sim.asCurrent(g, me);
         try {
             Rpc.call(trial, "actions.transfer", Cmd.of("actions.transfer", "leo", key, List.of(loc.idx()), 0, 0).args());
-            Engines.Handle e = bestEngine(trial, me, key);
-            HomeRoute r = e == null || e.net() < params.bernal.minNetThrust ? null : homeRoute(trial, me, key, e, true, true);
-            Engines.Handle e0 = bestEngine(g, me, key);
-            HomeRoute r0 = e0 == null ? null : homeRoute(g, me, key, e0, true, true);
+            Engines.Handle e = routes.bestEngine(trial, me, key);
+            HomeRoutes.HomeRoute r = e == null || e.net() < params.bernal.minNetThrust ? null : routes.homeRoute(trial, me, key, e, true, true);
+            Engines.Handle e0 = routes.bestEngine(g, me, key);
+            HomeRoutes.HomeRoute r0 = e0 == null ? null : routes.homeRoute(g, me, key, e0, true, true);
             // Aboard, the Crew's triangle can coast the Bernal through a belt (net 12-14: no card lost); never board for a worse belt.
             if (r == null || (r0 != null && r.plan().worstBelt > r0.plan().worstBelt)) return null;
         } catch (RuntimeException ex) {
             return null;
         }
         return trial;
-    }
-
-    /* ---------------------------------------------------------------- engines and routes */
-
-    /**
-     * The Bernal card's engine (never the triangle of a Crew riding in the stack), read on a copy where we are current with a fresh
-     * Turn and some fuel (memoised).
-     */
-    Engines.Handle bestEngine(GameState g, int me, String key) {
-        Player p = g.players.get(me);
-        Stack s = p.stacks.get(key);
-        if (s == null) return null;
-        Object mk = List.of("engine", me, key, Json.write(s), g.cyclePos);
-        Map<Object, Object> m = memo();
-        if (m != null && m.containsKey(mk)) return (Engines.Handle) m.get(mk);
-        GameState c = Sim.asCurrent(g, me);
-        Stack cs = c.players.get(me).stacks.get(key);
-        if (FuelTrack.fuelSteps(cs.fuel) == 0) { // an empty tank hides the engine: read it with one tank of dirt fuel
-            if (cs.fuel == null) cs.fuel = FuelTrack.create(Math.max(1, StateOps.cargoMass(c.players.get(me), key)));
-            FuelTrack.addFuel(cs.fuel, 1, "dirt");
-        }
-        Engines.Handle best = null, crew = null;
-        for (Engines.Handle h : Engines.of(c, key)) {
-            // The Bernal card's triangle is the dirt rocket; a Crew riding along has its own, used only to coast (crewEngine).
-            if (h.idx() < cs.cards.size() && cs.cards.get(h.idx()).crew != null) { crew = h; continue; }
-            if (h.idx() >= cs.cards.size() || !BernalStack.isBernalCard(cs.cards.get(h.idx()))) continue;
-            if (best == null || h.net() > best.net()) best = h;
-        }
-        if (m != null) { m.put(mk, best); m.put(List.of("crewEngine", mk), crew == null ? "none" : crew); }
-        return best;
-    }
-
-    /** The triangle of a Crew riding in the Bernal Stack (coast only for the planner), or null. */
-    Engines.Handle crewEngine(GameState g, int me, String key) {
-        Stack s = g.players.get(me).stacks.get(key);
-        if (s == null || s.cards.stream().noneMatch(c -> c.crew != null)) return null;
-        bestEngine(g, me, key);
-        Map<Object, Object> m = memo();
-        Object v = m == null ? null : m.get(List.of("crewEngine", List.of("engine", me, key, Json.write(s), g.cyclePos)));
-        return v instanceof Engines.Handle h ? h : null;
-    }
-
-    /** The fastest route to a free Home Orbit with the fuel the stack has or (at the Bank) can load; null when none is reachable. */
-    HomeRoute homeRoute(GameState g, int me, String key, Engines.Handle eng) { return homeRoute(g, me, key, eng, false); }
-
-    /** {@code affordable}: only the tanks the Bank's Aquas pay for now (above {@code economy.reserveAquas}), for the real flight. */
-    HomeRoute homeRoute(GameState g, int me, String key, Engines.Handle eng, boolean affordable) { return homeRoute(g, me, key, eng, affordable, false); }
-
-    /**
-     * {@code safe}: rank by the expected belt loss weighed against Turns ({@link BeltRisk#riskAware}) instead of belt-free first,
-     * then the fewest Turns. The planner gets the Bernal's engine and, with the Crew aboard, the Crew's coast-only triangle.
-     */
-    HomeRoute homeRoute(GameState g, int me, String key, Engines.Handle eng, boolean affordable, boolean safe) {
-        RoutePlanner planner = ctx == null ? null : ctx.routes();
-        if (planner == null) return null;
-        Player p = g.players.get(me);
-        Stack s = p.stacks.get(key);
-        int dry = s.fuel != null ? s.fuel.dry : Math.max(1, StateOps.cargoMass(p, key));
-        int fuelSteps = FuelTrack.fuelSteps(s.fuel);
-        int wetStep = s.fuel != null ? s.fuel.wet : FuelTrack.massToStep(dry);
-        int wetMass = FuelTrack.stepToPos(wetStep).mass();
-        boolean atBank = StateOps.atBank(p, s.node);
-        // At the Bank: a few tank counts up to twice bernal.maxFuelTanks (a heavy Bernal needs more fuel, but more fuel is heavier).
-        int max = 2 * params.bernal.maxFuelTanks;
-        int cap = affordable ? Math.min(max, p.aquas - params.economy.reserveAquas) : max;
-        cap = atBank ? Math.max(0, Math.min(cap, FuelTrack.MAX_MASS - wetMass)) : 0;
-        java.util.TreeSet<Integer> options = new java.util.TreeSet<>();
-        if (fuelSteps > 0) options.add(0);
-        for (int t = 2; t < cap; t += 2) options.add(t);
-        if (cap > 0) options.add(cap);
-        HomeRoute best = null;
-        Engines.Handle crew = crewEngine(g, me, key);
-        List<com.hf4all.planner.api.EngineSpec> specs = crew == null ? List.of(eng.spec()) : List.of(eng.spec(), Engines.coastOnly(crew.spec()));
-        List<Integer> uids = crew == null ? java.util.Collections.singletonList(eng.uid()) : java.util.Arrays.asList(eng.uid(), crew.uid());
-        boolean crewAboard = s.cards.stream().anyMatch(c -> c.crew != null);
-        String preferred = preferredOrbit(s);
-        lastGame = g;
-        lastMe = me;
-        double bestCost = Double.MAX_VALUE;
-        String refused = null;
-        for (int tanks : options) {
-            int steps = fuelSteps + (FuelTrack.massToStep(wetMass + tanks) - wetStep);
-            if (steps <= 0) continue;
-            Routes routes = ctx.routes(new RoutePlanner.Query(s.node, specs, dry, steps, g.cyclePos % 12));
-            for (String orbit : orbits(preferred)) {
-                if (!BernalStack.isHomeOrbit(orbit) || taken(g, orbit, me)) continue;
-                for (RoutePlan r : routes.all(orbit)) {
-                    double pLoss = com.hf4all.game.bot.BeltRisk.pFailOfWorst(s.cards, r.worstBelt);
-                    if (crewAboard && pLoss >= params.bernal.maxBeltLossP) { // never gamble the Home Bernal with the Crew aboard
-                        if (refused == null) refused = "home flight to " + orbit + " via a belt refused: belt loss p=" + String.format(java.util.Locale.ROOT, "%.2f", pLoss);
-                        continue;
-                    }
-                    RoutePlan.Leg leg = r.movingLegs().isEmpty() ? null : r.movingLegs().get(0);
-                    int need = Math.max(1, r.fuelSpent + (leg != null && leg.afterburn() ? eng.abSteps() : 0));
-                    int load = 0;
-                    if (need > fuelSteps) {
-                        if (!atBank) continue;
-                        Integer wet = FuelTrack.requiredWet(dry, need);
-                        load = wet == null ? tanks : Math.min(tanks, Math.max(1, wet - wetMass));
-                    }
-                    // The price: Turns, tanks, the belt risk to the whole Home; the card's own orbit first (a Turn's worth).
-                    double cost = cur.turns(r.turns) + cur.aquas(load) + beltRisk(pLoss) + (orbit.equals(preferred) ? -cur.turns(1) : 0)
-                            + (safe ? beltRisk(pLoss) : 0);
-                    if (best == null || cost < bestCost - 1e-9 || (Math.abs(cost - bestCost) < 1e-9 && Routes.SAFEST_FASTEST.compare(r, best.plan()) < 0)) {
-                        best = new HomeRoute(orbit, r, load, eng, uids, pLoss);
-                        bestCost = cost;
-                    }
-                }
-            }
-        }
-        lastRefusal = best == null ? refused : null;
-        return best;
-    }
-
-    /** Why the last {@link #homeRoute} found nothing although routes exist (every one crosses a belt too risky with the Crew aboard), or null. */
-    private String lastRefusal;
-
-    /** The belt risk of a home flight: {@code riskWeight x P(loss) x bernal.homeValue} (the whole Home is at stake). */
-    double beltRisk(double pLoss) { return params.planner.riskWeight * pLoss * cur.vp(params.bernal.homeValue); }
-
-    /** The Home Orbit the stack's Bernal card prefers ({@code bernal.cardOrbits}), or null. */
-    private String preferredOrbit(Stack s) {
-        for (CardInst c : s.cards) {
-            if (!BernalStack.isBernalCard(c)) continue;
-            String name = GameData.get().cards.def(c.id).front().name;
-            return params.bernal.cardOrbits == null ? null : params.bernal.cardOrbits.get(name);
-        }
-        return null;
-    }
-
-    /** {@code bernal.homeOrbits}, the preferred one first. */
-    private List<String> orbits(String preferred) {
-        List<String> out = new ArrayList<>();
-        if (preferred != null) out.add(preferred);
-        for (String o : params.bernal.homeOrbits) if (!o.equals(preferred) && (!params.bernal.remoteOrbits.contains(o) || sitesInReach(o))) out.add(o);
-        return out;
-    }
-
-    /**
-     * From a remote orbit, does the Crew's own engine (fuel loaded at the Bank) reach some Site within {@code planner.maxTurns}?
-     * A Home there with no target in reach leaves the Crew idle (7 P1 on 957). Memoised per plan.
-     */
-    private boolean sitesInReach(String orbit) {
-        if (ctx == null || ctx.routes() == null || lastGame == null) return true;
-        GameState g = lastGame;
-        int me = lastMe;
-        Map<Object, Object> m = memo();
-        Object mk = List.of("sitesInReach", me, orbit, g.cyclePos);
-        if (m != null && m.containsKey(mk)) return (Boolean) m.get(mk);
-        boolean ok = false;
-        RocketKit.EngineInfo crew = RocketKit.crewOnly(g, me, ctx);
-        if (crew != null) {
-            int fuel = RocketKit.stepsAfter(0, FuelTrack.massToStep(crew.dry()), params.claimsGlory.maxFuelTanks);
-            RocketKit.Ship ship = new RocketKit.Ship("rocket", orbit, crew.engine(), crew.dry(), fuel, FuelTrack.massToStep(crew.dry()), true);
-            com.hf4all.game.bot.Routes rt = RocketKit.routes(ctx, ship, orbit, fuel, g.cyclePos);
-            if (rt != null) for (String n : rt.reachable()) {
-                com.hf4all.game.data.GameMap.Node node = GameData.get().map.node(n);
-                if (node == null || !node.isSite()) continue;
-                RoutePlan r = rt.best(n);
-                if (r != null && r.turns <= params.planner.maxTurns) { ok = true; break; }
-            }
-        }
-        if (m != null) m.put(mk, ok);
-        return ok;
-    }
-
-    /** The position {@link #homeRoute} prices (for {@link #sitesInReach}). */
-    private GameState lastGame;
-    private int lastMe;
-
-    /** An orbit with an Anchored Bernal, or with a rival's Bernal Stack that will anchor there first. */
-    private static boolean taken(GameState g, String orbit, int me) {
-        for (Player q : g.players) for (String k : BernalStack.KEYS) {
-            Stack t = q.stacks.get(k);
-            if (t == null || !orbit.equals(t.node)) continue;
-            if (BernalStack.isAnchored(t) || (q.idx != me && BernalStack.holdsCard(t))) return true;
-        }
-        return false;
     }
 
     /* ---------------------------------------------------------------- supports */
@@ -994,7 +705,7 @@ public final class HomeBernalGoal implements Goal {
         if (!active(g, me) || Contracts.isContract(cardId)) return 0;
         int at = p.hand.indexOf(cardId);
         if (at >= 0 && !"bernal".equals(GameData.get().cards.deckOf(cardId)) && BernalKit.handIndex(p, "bernal") >= 0 && BernalKit.bernalStack(p) == null) {
-            BernalKit.Bundle b = bundle(g, me);
+            BernalKit.Bundle b = kit.bundle(g, me);
             if (b != null && !b.handIdxs().contains(at)) return 0;
         }
         return switch (GameData.get().cards.deckOf(cardId)) {

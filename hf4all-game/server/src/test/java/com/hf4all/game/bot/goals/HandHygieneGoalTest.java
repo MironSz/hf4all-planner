@@ -74,7 +74,7 @@ class HandHygieneGoalTest {
         HandHygieneGoal goal = new HandHygieneGoal(PARAMS);
         HomeBernalGoal bernal = new HomeBernalGoal(PARAMS);
         GoalPlanner planner = new GoalPlanner(PARAMS, null, null, null);
-        Goals.registerLeaves(planner, PARAMS);
+        Goals.registerFactories(planner, PARAMS);
         planner.begin(List.of(bernal, goal));
         GameState g = beforeYellow();
         int me = g.current;

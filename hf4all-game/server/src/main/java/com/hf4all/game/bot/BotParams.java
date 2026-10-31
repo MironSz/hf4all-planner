@@ -42,7 +42,7 @@ public final class BotParams {
     public Aquas aquas = new Aquas();
     public FuturesP futures = new FuturesP();
     public CrewHome crewHome = new CrewHome();
-    public Rocket rocket = new Rocket();
+    public GoodRocket goodRocket = new GoodRocket();
     public ClaimsGlory claimsGlory = new ClaimsGlory();
     public Dag dag = new Dag();
     /** Dotted keys ({@code "planner.horizon"}) a tuning harness must leave alone: configuration, not strategy. */
@@ -260,7 +260,7 @@ public final class BotParams {
     }
 
     /** The "better rocket" goal (WNIOSKI 7): one reusable ship, net thrust 9 or more, low fuel per Burn. */
-    public static final class Rocket {
+    public static final class GoodRocket {
         /** The goal is active while at least this many years are left. */
         public int minYearsLeft = 15;
         /** The net thrust a good ship has. */
