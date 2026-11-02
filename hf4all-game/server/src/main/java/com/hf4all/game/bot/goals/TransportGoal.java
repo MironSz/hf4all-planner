@@ -96,6 +96,8 @@ public final class TransportGoal extends Capability {
 
     private String stack() { return arg("stack", "rocket"); }
 
+    @Override public String carries() { return stack(); }
+
     private String to() { return arg("to", FlightLeaf.BANK); }
 
     @Override public boolean satisfies(GameState g, int me, Map<String, String> p) {

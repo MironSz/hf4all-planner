@@ -4,8 +4,10 @@ import com.hf4all.game.bot.Boost;
 import com.hf4all.game.bot.BotParams;
 import com.hf4all.game.bot.GoalContext;
 import com.hf4all.game.bot.GoalFactory;
+import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.bot.Sim;
 import com.hf4all.game.bot.goals.leaf.AcquireCardLeaf;
+import com.hf4all.game.bot.goals.leaf.AquasLeaf;
 import com.hf4all.game.bot.goals.leaf.BoostLeaf;
 import com.hf4all.game.bot.goals.leaf.DiscardCardLeaf;
 import com.hf4all.game.data.CardDb;
@@ -44,8 +46,8 @@ import java.util.Set;
  * The boost is priced before the kit is complete too, so the last card does not add it to the distance, nor does the anchoring
  * of a Bernal in flight ({@link #plannedQuote}: its supports count as Hand cards, the boost as one to the Home Bernal).
  * Boosts: a robonaut ({@code robonaut[isru<=99]} HIGH), the refinery or the support deck the pair lacks ({@code acquire-card}
- * HIGH, a cycle of a useless top with fewer than 3 patents), the kit's boost ({@code boost} MID) or a sale for its money
- * ({@code discard} MID).
+ * HIGH, a cycle of a useless top; a spare card sold first while the Hand stops the cycle, {@code discard}), the kit's boost
+ * ({@code boost} MID) or a sale for its money ({@code discard} MID).
  */
 public final class FactoryKitGoal extends Capability {
 
@@ -69,6 +71,14 @@ public final class FactoryKitGoal extends Capability {
         return decks * cur.card(1, params.research.assumedCost) + (kit.cycle() ? cur.turns(1) : 0) + cur.turns(1) + cur.aquas(plannedQuote(g, me, kit));
     }
 
+    /** The sale this goal asked for to make room for a cycle: a Turn of the wait saved. The sale's own leaf is this goal's executor, and the kit's distance does not see the Hand. */
+    @Override public double manualScore(GameState before, GameState after, MacroAction a, int me) {
+        if (!a.servedIds().contains(id()) || Contracts.patentHand(after.players.get(me)) >= Contracts.patentHand(before.players.get(me))) return 0;
+        Kit kit = kit(before, me, ctx);
+        if (kit.onMap() || kit.complete() || !kit.cycle() || kit.missing().isEmpty()) return 0;
+        return AcquireCardLeaf.handBlocksCycle(before, me, params, kit.missing().get(0)) ? cur.turns(1) : 0;
+    }
+
     @Override public String status(GameState g, int me) {
         Kit kit = kit(g, me, ctx);
         return kit.onMap() ? "on the map" : kit.complete() ? "in the Hand: " + names(kit) : "missing " + kit.missing();
@@ -82,7 +92,11 @@ public final class FactoryKitGoal extends Capability {
         if (kit.onMap()) return out;
         if (!kit.complete()) {
             String d = kit.missing().isEmpty() ? null : kit.missing().get(0);
-            if (d == null || !AcquireCardLeaf.researchable(g, me, d) || (kit.cycle() && Contracts.patentHand(p) >= 3)) return out;
+            if (d == null || !AcquireCardLeaf.researchable(g, me, d)) return out;
+            if (kit.cycle() && AcquireCardLeaf.handBlocksCycle(g, me, params, d)) {
+                if (AquasLeaf.spareCount(g, me, ctx) > 0) out.add(Asks.sale(this, params, "room in the Hand to cycle the " + d + " deck"));
+                return out;
+            }
             if ("robonaut".equals(d)) {
                 out.add(ask(RobonautGoal.NAME, Map.of("isru", "99"), Boost.Strength.HIGH, "a robonaut for the factory kit"));
                 return out;

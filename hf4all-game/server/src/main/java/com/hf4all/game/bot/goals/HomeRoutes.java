@@ -1,5 +1,6 @@
 package com.hf4all.game.bot.goals;
 
+import com.hf4all.game.bot.BeltRisk;
 import com.hf4all.game.bot.BotParams;
 import com.hf4all.game.bot.Currency;
 import com.hf4all.game.bot.Engines;
@@ -21,11 +22,13 @@ import com.hf4all.game.util.Json;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.IntUnaryOperator;
 
 /**
  * A Bernal Stack's engines and its routes to a free Home Orbit (v2's HomeBernalGoal, shared since BOT-KONCEPCJA-3 fragment 4 by
  * the Home Bernal, the Bernal kit and the Transport): the Bernal card's dirt-rocket triangle (never the Crew's, which only coasts
- * a belt), the tank options at the Bank, the belt risk with the Crew aboard, the preferred and the remote orbits. Answers are
+ * a belt), the tank options at the Bank, the belt risk priced roll by roll by what each roll takes ({@link #lossPrice}), with a limit
+ * for the Bernal card alone ({@code homeBernal.maxBeltLossP}), the preferred and the remote orbits. Answers are
  * memoised in the context's memo.
  */
 public final class HomeRoutes {
@@ -42,11 +45,22 @@ public final class HomeRoutes {
     /** Bind to the planner's context (its route planner and memo). */
     public void begin(GoalContext ctx) { this.ctx = ctx; }
 
+    /** What the cards {@code lost} of stack {@code key} cost when a Belt Roll takes them at Space {@code at}. */
+    public interface LossPrice { double of(GameState g, int me, String key, String at, List<CardInst> lost); }
+
+    private LossPrice lossPrice;
+
+    /** The price of a loss: the Home Bernal's, which knows the ferry and the rebuild. Without it any loss costs the whole Home. */
+    public void lossPrice(LossPrice price) { this.lossPrice = price; }
+
     private Map<Object, Object> memo() { return ctx == null ? null : ctx.memo(); }
 
     /** The best route of the Bernal Stack to a free Home Orbit with the tanks it needs. */
-    /** {@code pLoss}: the probability that a Belt Roll of the route takes a card of the stack ({@link com.hf4all.game.bot.BeltRisk}). */
-    public record HomeRoute(String orbit, RoutePlan plan, int load, Engines.Handle engine, List<Integer> uids, double pLoss) {
+    /**
+     * {@code pLoss}: the probability that a Belt Roll of the route takes a card of the stack ({@link BeltRisk});
+     * {@code risk}: what that is expected to cost ({@link #lossPrice}).
+     */
+    public record HomeRoute(String orbit, RoutePlan plan, int load, Engines.Handle engine, List<Integer> uids, double pLoss, double risk) {
         /** The card uid of the engine a leg activates ({@code RoutePlan.Leg.engine} indexes the request's engines). */
         public Integer uidOf(RoutePlan.Leg leg) { return leg.engine() >= 0 && leg.engine() < uids.size() ? uids.get(leg.engine()) : engine.uid(); }
     }
@@ -100,7 +114,16 @@ public final class HomeRoutes {
      * {@code safe}: rank by the expected belt loss weighed against Turns ({@link BeltRisk#riskAware}) instead of belt-free first,
      * then the fewest Turns. The planner gets the Bernal's engine and, with the Crew aboard, the Crew's coast-only triangle.
      */
-    public HomeRoute homeRoute(GameState g, int me, String key, Engines.Handle eng, boolean affordable, boolean safe) {
+    public HomeRoute homeRoute(GameState g, int me, String key, Engines.Handle eng, boolean affordable, boolean safe) { return search(g, me, key, eng, affordable, safe, true); }
+
+    /**
+     * The route of a Bernal not flying yet, for choosing the bundle: {@code homeBernal.maxBeltLossP} and this year's season hold for
+     * the flight, not for the set. Rejected on them, a set that crosses on the Crew's triangle or in another season was never boosted
+     * (GoalBotTest, seed 7: one Home Bernal by year 30).
+     */
+    public HomeRoute plannedRoute(GameState g, int me, String key, Engines.Handle eng) { return search(g, me, key, eng, false, false, false); }
+
+    private HomeRoute search(GameState g, int me, String key, Engines.Handle eng, boolean affordable, boolean safe, boolean flying) {
         RoutePlanner planner = ctx == null ? null : ctx.routes();
         if (planner == null) return null;
         Player p = g.players.get(me);
@@ -122,7 +145,6 @@ public final class HomeRoutes {
         Engines.Handle crew = crewEngine(g, me, key);
         List<com.hf4all.planner.api.EngineSpec> specs = crew == null ? List.of(eng.spec()) : List.of(eng.spec(), Engines.coastOnly(crew.spec()));
         List<Integer> uids = crew == null ? java.util.Collections.singletonList(eng.uid()) : java.util.Arrays.asList(eng.uid(), crew.uid());
-        boolean crewAboard = s.cards.stream().anyMatch(c -> c.crew != null);
         String preferred = preferredOrbit(s);
         lastGame = g;
         lastMe = me;
@@ -135,11 +157,16 @@ public final class HomeRoutes {
             for (String orbit : orbits(preferred)) {
                 if (!BernalStack.isHomeOrbit(orbit) || taken(g, orbit, me)) continue;
                 for (RoutePlan r : routes.all(orbit)) {
-                    double pLoss = com.hf4all.game.bot.BeltRisk.pFailOfWorst(s.cards, r.worstBelt);
-                    if (crewAboard && pLoss >= params.homeBernal.maxBeltLossP) { // never gamble the Home Bernal with the Crew aboard
-                        if (refused == null) refused = "home flight to " + orbit + " via a belt refused: belt loss p=" + String.format(java.util.Locale.ROOT, "%.2f", pLoss);
+                    IntUnaryOperator now = flying ? BeltRisk.now(g, p, r, firstLegNet(r, eng, crew)) : null;
+                    double pLoss = BeltRisk.pFailOfWorst(s.cards, r.worstBelt);
+                    if (now != null) pLoss = Math.max(pLoss, BeltRisk.pFail(s.cards, now, null));
+                    double pBernal = r.worstBelt <= 0 ? 0 : BeltRisk.pFailOf(s.cards, BeltRisk.ofWorst(r.worstBelt), BernalStack::isBernalCard);
+                    if (now != null) pBernal = Math.max(pBernal, BeltRisk.pFailOf(s.cards, now, BernalStack::isBernalCard));
+                    if (flying && pBernal >= params.homeBernal.maxBeltLossP) { // never gamble the Bernal card: wait for another season or orbit, or take the Crew's thrust; a support's loss is priced
+                        if (refused == null) refused = "home flight to " + orbit + " via a belt refused: Bernal card loss p=" + String.format(java.util.Locale.ROOT, "%.2f", pBernal);
                         continue;
                     }
+                    double risk = pLoss <= 0 ? 0 : params.planner.riskWeight * expectedLoss(g, me, key, r, now);
                     RoutePlan.Leg leg = r.movingLegs().isEmpty() ? null : r.movingLegs().get(0);
                     int need = Math.max(1, r.fuelSpent + (leg != null && leg.afterburn() ? eng.abSteps() : 0));
                     int load = 0;
@@ -148,11 +175,11 @@ public final class HomeRoutes {
                         Integer wet = FuelTrack.requiredWet(dry, need);
                         load = wet == null ? tanks : Math.min(tanks, Math.max(1, wet - wetMass));
                     }
-                    // The price: Turns, tanks, the belt risk to the whole Home; the card's own orbit first (a Turn's worth).
-                    double cost = cur.turns(r.turns) + cur.aquas(load) + beltRisk(pLoss) + (orbit.equals(preferred) ? -cur.turns(1) : 0)
-                            + (safe ? beltRisk(pLoss) : 0);
+                    // The price: Turns, tanks, the belt risk; the card's own orbit first (a Turn's worth).
+                    double cost = cur.turns(r.turns) + cur.aquas(load) + risk + (orbit.equals(preferred) ? -cur.turns(1) : 0)
+                            + (safe ? risk : 0);
                     if (best == null || cost < bestCost - 1e-9 || (Math.abs(cost - bestCost) < 1e-9 && Routes.SAFEST_FASTEST.compare(r, best.plan()) < 0)) {
-                        best = new HomeRoute(orbit, r, load, eng, uids, pLoss);
+                        best = new HomeRoute(orbit, r, load, eng, uids, pLoss, risk);
                         bestCost = cost;
                     }
                 }
@@ -162,14 +189,39 @@ public final class HomeRoutes {
         return best;
     }
 
-    /** Why the last {@link #homeRoute} found nothing although routes exist (every one crosses a belt too risky with the Crew aboard), or null. */
+    /** Why the last {@link #homeRoute} found nothing although routes exist (on every one a belt can take the Bernal card, {@code homeBernal.maxBeltLossP}), or null. */
     private String lastRefusal;
 
     /** Why the last {@link #homeRoute} found nothing although routes exist, or null. */
     public String lastRefusal() { return lastRefusal; }
 
-    /** The belt risk of a home flight: {@code riskWeight x P(loss) x bernal.homeValue} (the whole Home is at stake). */
-    public double beltRisk(double pLoss) { return params.planner.riskWeight * pLoss * cur.vp(params.homeBernal.homeValue); }
+    /** The net thrust of the route's first moving leg: the Crew's triangle when the leg coasts on it ({@code RoutePlan.Leg.engine} 1, see {@link #search}), else the Bernal card's. */
+    private static int firstLegNet(RoutePlan r, Engines.Handle eng, Engines.Handle crew) {
+        return !r.movingLegs().isEmpty() && r.movingLegs().get(0).engine() == 1 && crew != null ? crew.net() : eng.net();
+    }
+
+    /** {@link #expectedLoss(GameState, int, String, RoutePlan, IntUnaryOperator)} for a flight about to start: the engine of its first leg decides the rolls flown now. */
+    public double expectedLoss(GameState g, int me, String key, RoutePlan r) {
+        Engines.Handle eng = bestEngine(g, me, key);
+        return expectedLoss(g, me, key, r, eng == null ? null : BeltRisk.now(g, g.players.get(me), r, firstLegNet(r, eng, crewEngine(g, me, key))));
+    }
+
+    /** The belt risk of a flight on route {@code r}, before {@code riskWeight}: the average over the six rolls of what each takes, the planner's rolls or, when worse, those of the first leg flown now ({@code now}, may be null). */
+    private double expectedLoss(GameState g, int me, String key, RoutePlan r, IntUnaryOperator now) {
+        double planned = r.worstBelt <= 0 ? 0 : overRolls(g, me, key, r, BeltRisk.ofWorst(r.worstBelt));
+        return Math.max(planned, now == null ? 0 : overRolls(g, me, key, r, now));
+    }
+
+    private double overRolls(GameState g, int me, String key, RoutePlan r, IntUnaryOperator severityOfRoll) {
+        Stack s = g.players.get(me).stacks.get(key);
+        String belt = BeltRisk.firstBelt(r.legs);
+        double sum = 0;
+        for (int roll = 1; roll <= 6; roll++) {
+            List<CardInst> lost = BeltRisk.lost(s.cards, severityOfRoll.applyAsInt(roll));
+            if (!lost.isEmpty()) sum += lossPrice == null ? cur.vp(params.homeBernal.homeValue) : lossPrice.of(g, me, key, belt == null ? s.node : belt, lost);
+        }
+        return sum / 6;
+    }
 
     /** The Home Orbit the stack's Bernal card prefers ({@code homeBernal.cardOrbits}), or null. */
     private String preferredOrbit(Stack s) {

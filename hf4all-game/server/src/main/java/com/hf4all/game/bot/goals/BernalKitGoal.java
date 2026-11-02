@@ -134,6 +134,9 @@ public final class BernalKitGoal extends Capability {
      * The route the bundle's boosted stack would fly home (boosted on a copy, no dice, the Crew not aboard), as the Home Bernal
      * goal prices it once the stack is in LEO; null when none is known. Memoised per plan.
      */
+    /** The price of a Belt Roll's loss for the routes of this goal ({@link HomeRoutes#lossPrice}). */
+    void lossPrice(HomeRoutes.LossPrice price) { routes.lossPrice(price); }
+
     public HomeRoutes.HomeRoute route(GameState g, int me, BernalKit.Bundle b) {
         Player p = g.players.get(me);
         if (ctx == null || ctx.routes() == null || BernalStack.freeFigures(p).isEmpty()) return null;
@@ -153,7 +156,7 @@ public final class BernalKitGoal extends Capability {
             Operations.boost(c, items, fig, false, null);
             cp.aquas = p.aquas;
             Engines.Handle eng = routes.bestEngine(c, me, fig);
-            r = eng == null ? null : routes.homeRoute(c, me, fig, eng);
+            r = eng == null ? null : routes.plannedRoute(c, me, fig, eng);
         } catch (RuntimeException e) {
             // no route known
         }
@@ -206,7 +209,7 @@ public final class BernalKitGoal extends Capability {
             Operations.boost(c, items, fig, false, null);
             c.turn = com.hf4all.game.model.Turn.fresh();
             Engines.Handle eng = routes.bestEngine(c, me, fig);
-            if (eng != null && eng.net() >= params.homeBernal.minNetThrust && routes.homeRoute(c, me, fig, eng) != null) return null;
+            if (eng != null && eng.net() >= params.homeBernal.minNetThrust && routes.plannedRoute(c, me, fig, eng) != null) return null;
             // The reading for the log: the Bernal's triangle with the flight's fuel aboard.
             String wc = "";
             try {

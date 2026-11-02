@@ -15,7 +15,7 @@
   },
 
   "homeBernal": {
-    "_doc": "Home Bernal opening (WNIOSKI 1): anchored by maxYear, Cycler 91 or L1 80 first (cardOrbits: the orbit a card prefers; remoteOrbits only when the Crew reaches a Site from there within planner.maxTurns); the project is dropped after abandonAfterYear. The home flight is risk-priced: riskWeight x P(belt loss) x homeValue; with the Crew aboard no route with P(belt loss) >= maxBeltLossP (the Crew's triangle coasts the belts, else the Bernal waits). Distance (layer 1, coarse, BOT-KONCEPCJA-3 section 2) = vp(stageValue) summed over the stages not done: kit (a bundle that flies home owned, or the stack Operational in space), money (the boost and the flight's fuel money in hand, or boosted), atOrbit (in a free Home Orbit, ready to anchor), anchored; a stack with no way home counts every stage. The stage values sum to homeValue (10: what the Home is worth, the same stake the belt risk prices), split by what each stage secures: the kit 3 (the Bernal card and its supports, most of the research), the money 1 (a few Turns of income), the orbit 4 (the dangerous step: the flight through the belts with every card at risk), the anchoring 2 (a free action once there). The cards, Aquas, Turns and belt risk are priced only by the capability goals and leaves (bernal-kit, transport, flight, aquas).",
+    "_doc": "Home Bernal opening (WNIOSKI 1): anchored by maxYear, Cycler 91 or L1 80 first (cardOrbits: the orbit a card prefers; remoteOrbits only when the Crew reaches a Site from there within planner.maxTurns); the project is dropped after abandonAfterYear. The home flight is risk-priced roll by roll: riskWeight x the average over the six rolls of what each takes (nothing while the stack still flies, the ferry of a lost support, at most the rebuild, the rebuild with the Bernal card); no route on which a belt takes the Bernal card with P >= maxBeltLossP (the Crew's triangle coasts the belts, else the Bernal waits). Distance (layer 1, coarse, BOT-KONCEPCJA-3 section 2) = vp(stageValue) summed over the stages not done: kit (a bundle that flies home owned, or the stack Operational in space), money (the boost and the flight's fuel money in hand, or boosted), atOrbit (in a free Home Orbit, ready to anchor), anchored; a stack with no way home counts every stage. The stage values sum to homeValue (10: what the Home is worth), split by what each stage secures: the kit 3 (the Bernal card and its supports, most of the research), the money 1 (a few Turns of income), the orbit 4 (the dangerous step: the flight through the belts with every card at risk), the anchoring 2 (a free action once there). The cards, Aquas, Turns and belt risk are priced only by the capability goals and leaves (bernal-kit, transport, flight, aquas).",
     "_group": {"priority": "priority", "stageValue": "stage"},
     "maxYear": 7,
     "homeOrbits": ["91", "80", "96", "102", "117", "7", "953", "957"],
@@ -127,10 +127,10 @@
   },
 
   "writeOff": {
-    "_doc": "Write-off of a stack that sees no route (instead of an unreachable distance): turns(2) + aquas(boost again + fuel and FTs lost) + the Crew aboard (felony when a Felony is possible, else strandedCrew, 2.5: a minus, not a huge one - the user's rule, fragment 9, was 6); stuckBonus is added to a stuck goal's write-off actions (a share of the stuck goal's importance x VP, see planner).",
+    "_doc": "Write-off of a stack that sees no route (instead of an unreachable distance): turns(2) + aquas(boost again + fuel and FTs lost) + the Crew aboard (felony when a Felony is possible, else strandedCrew, 0.5: the Crew being there is a small plus, not a big one, it returns to the Bank by B6a - the user's rule, was 6, then 2.5); stuckBonus is added to a stuck goal's write-off actions (a share of the stuck goal's importance x VP, see planner).",
     "_group": {"stuckBonus": "decision"},
-    "felony": 1.0,
-    "strandedCrew": 2.5,
+    "felony": 0.2,
+    "strandedCrew": 0.5,
     "stuckBonus": 0.0661
   },
 
@@ -213,13 +213,14 @@
   },
 
   "planner": {
-    "_doc": "maxTurns: in-process route planner search depth in Turns (planner.search.max.turns is set to this when the JVM did not set it). The rest is the goal planner (BOT-KONCEPCJA-2, section 2): horizon in simulated Turns, plan memory, the continuation bonus (importance on the first Turn, 0 = off), the risk weight (dimensionless: risk = riskWeight x drop of P(all rolls succeed) x the stake, the stake in the same importance x VP units as the gains, so the unit sum leaves it unchanged), the candidate lines logged per decision of a planned Turn (logCandidates, the best first), stuckTurns (a goal unchanged and idle this many Turns is stuck) and neverWait (when \"nothing\" wins with the Operation free and aquas.reserveForResearch Aquas, the best research scored above neverWaitFloor is taken instead). Units (fragments 8 and 8b, BOT-KONCEPCJA-3 section 7a): the importances of a decision sum to 1 and the constants are relative to an importance of the decision: continuationBonus = the share of the continued goal's own importance it gets more, neverWaitFloor x the decision's largest importance = the lowest score of a forced research, writeOff.stuckBonus x the stuck goal's importance = the bonus of its write-off. Derived from the seed-7 game at fragment 7 (raw units, 116 importance blocks) so that the median decision sees the old values: the continued goal's raw importance had median 7.56 (55 blocks; quartiles 1.0 / 7.56 / 8.51), so the raw bonus 1 became 1 / 7.56 = 0.1323 and the raw stuck bonus 0.5 became 0.5 / 7.56 = 0.0661 (the served goals are of that size); the largest raw importance of a decision had median 14.6 (quartiles 13.4 / 14.6 / 15.6), so the raw floor -1 became -1 / 14.6 = -0.0685. (Fragment 8 had them as shares of the unit sum: 1 / 39.82; that made them twice as strong in a decision with many goals.)",
+    "_doc": "maxTurns: in-process route planner search depth in Turns (planner.search.max.turns is set to this when the JVM did not set it). The rest is the goal planner (BOT-KONCEPCJA-2, section 2): horizon in simulated Turns, plan memory, the continuation bonus (importance on the first Turn, 0 = off), foreignFlightWeight (the share of the change of a stack's other flights and transports counted for a move serving one of them, 0 = none), the risk weight (dimensionless: risk = riskWeight x drop of P(all rolls succeed) x the stake, the stake in the same importance x VP units as the gains, so the unit sum leaves it unchanged), the candidate lines logged per decision of a planned Turn (logCandidates, the best first), stuckTurns (a goal unchanged and idle this many Turns is stuck) and neverWait (when \"nothing\" wins with the Operation free and aquas.reserveForResearch Aquas, the best research scored above neverWaitFloor is taken instead). Units (fragments 8 and 8b, BOT-KONCEPCJA-3 section 7a): the importances of a decision sum to 1 and the constants are relative to an importance of the decision: continuationBonus = the share of the continued goal's own importance it gets more, neverWaitFloor x the decision's largest importance = the lowest score of a forced research, writeOff.stuckBonus x the stuck goal's importance = the bonus of its write-off. Derived from the seed-7 game at fragment 7 (raw units, 116 importance blocks) so that the median decision sees the old values: the continued goal's raw importance had median 7.56 (55 blocks; quartiles 1.0 / 7.56 / 8.51), so the raw bonus 1 became 1 / 7.56 = 0.1323 and the raw stuck bonus 0.5 became 0.5 / 7.56 = 0.0661 (the served goals are of that size); the largest raw importance of a decision had median 14.6 (quartiles 13.4 / 14.6 / 15.6), so the raw floor -1 became -1 / 14.6 = -0.0685. (Fragment 8 had them as shares of the unit sum: 1 / 39.82; that made them twice as strong in a decision with many goals.)",
     "_group": {"continuationBonus": "decision", "neverWaitFloor": "decision", "riskWeight": "currency"},
     "maxTurns": 6,
     "horizon": 10,
     "planMemory": true,
     "continuationBonus": 0.1323,
     "riskWeight": 1.0,
+    "foreignFlightWeight": 0,
     "logCandidates": 3,
     "stuckTurns": 3,
     "neverWait": true,
@@ -410,8 +411,8 @@
     "dirtside.stageValue.anchored": {"min": 0.5, "max": 8, "scale": "log"},
     "futures.priority": {"min": 0.1288, "max": 2.061, "scale": "log"},
     "futures.startYear": {"min": 5, "max": 72, "scale": "int"},
-    "writeOff.felony": {"min": 0.25, "max": 4, "scale": "log"},
-    "writeOff.strandedCrew": {"min": 1.5, "max": 24, "scale": "log"},
+    "writeOff.felony": {"min": 0.05, "max": 0.8, "scale": "log"},
+    "writeOff.strandedCrew": {"min": 0.125, "max": 2, "scale": "log"},
     "writeOff.stuckBonus": {"min": 0, "max": 0.5, "scale": "lin"},
     "glitch.penalty": {"min": 0.25, "max": 4, "scale": "log"},
     "glitchRepair.priority": {"min": 0.1932, "max": 3.091, "scale": "log"},
@@ -457,6 +458,7 @@
     "planner.maxTurns": {"min": 3, "max": 8, "scale": "int"},
     "planner.continuationBonus": {"min": 0, "max": 0.5, "scale": "lin"},
     "planner.riskWeight": {"min": 0.25, "max": 4, "scale": "log"},
+    "planner.foreignFlightWeight": {"min": 0, "max": 1, "scale": "lin"},
     "planner.stuckTurns": {"min": 1, "max": 8, "scale": "int"},
     "planner.neverWaitFloor": {"min": -0.5, "max": 0, "scale": "lin"},
     "goodRocket.minYearsLeft": {"min": 4, "max": 40, "scale": "int"},

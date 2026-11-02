@@ -127,7 +127,7 @@ own units) and asks the capability goals and the leaves (`goals.Asks`) for every
 | `GoodRocketGoal` (a helper: created by the boosts) | good-rocket | one reusable ship, net ≥ 9, low fuel per Burn | min(current ship, target ship + steps ahead: research of the thruster, supports (bonus supports free for a deck top), boost); ET-produced Black-Sides | `goodRocket.priority` × fade | research, `support-chain`, `boost`, `glitch-repair` |
 | `ClaimsGloryGoal` | claims-glory | glory chits and Claims by round trips | the shares of `reach, score` left (`claimsGlory.stageShare`); the target's VP less its price (round trip, tanks, FINAO, Size Rolls) chooses the target; a target with no way back and no Factory of ours is never flown to; the Crew flies during the Bernal's stage 3 while the boost is more than `claimsGlory.homeSavingShort` Aquas short | `claimsGlory.priority` × target VP | `flight` HIGH, `good-rocket[net]`, `crew-home`, `claim` MID, the Prospector's `transport` LOW/MID, `glitch-repair` |
 | `FactoryNetworkGoal` | factory-network | Factories on the most wanted Sites (the site map) | coarse stages `kit, money, atSite, claimed, built` (`factoryNetwork.stageValue`); the price (kit, boost, Site ranked by price + `vp(wantedTypeBonus × (1 − want / best want))`, prospect, industrialize) chooses the Site; open up to `factoryNetwork.maxFactories`, each next Factory times `nextFactoryShare` | `factoryNetwork.priority` × time factor × `nextFactoryShare` per Factory | `factory-kit`, `good-rocket[net]`, `robonaut[isru]`, `transport[kit]`, `transport[colonist:industrialist]`, `industrialize` HIGH, `claim`, `aquas` MID; the Engineer's transport by `producePlan` |
-| `CrewHomeGoal` (created by the boosts) | crew-home | the Crew at its own Bank node (`StateOps.bankNode`: the Home Bernal once anchored, else LEO) | `turns(back) + aquas(tanks + FINAO)` on the one stored route there (`RocketKit.returnToBank`; fuel is bought only where the Bank is, `RocketKit.sellsFuel`: never in LEO once a Home Bernal is anchored, 2B3a) | `crewHome.priority` (inactive while the Rocket is stuck: `stuck-ship` owns it) | `flight[to=Bank node]`, `refuel` |
+| `CrewHomeGoal` (created by the boosts) | crew-home | the Crew at its own Bank node (`StateOps.bankNode`: the Home Bernal once anchored, else LEO) | `turns(back) + aquas(tanks + FINAO)` on the one stored route there (`RocketKit.returnToBank`; fuel is bought only where the Bank is, `RocketKit.sellsFuel`: never in LEO once a Home Bernal is anchored, 2B3a) | `crewHome.priority`, 0 while the Crew has a target that pays for its round trip (`ClaimsGloryGoal.chasing`) or carries a kit: the way home is in that trip's price (inactive while the Rocket is stuck: `stuck-ship` owns it) | `flight[to=Bank node]`, `refuel` |
 | `GlitchRepairGoal` (created by the boosts) | glitch-repair | a glitched stack with no Human there | `turns(route + 1) + aquas(tanks)` per such stack | `glitchRepair.priority` + boosts | - |
 | `EndgameGoal` | endgame | VP now in the last years | vp(delegates from free cubes in the delegates' window, the Rocket figure in the last year) | `endgame.priority` rising | `cubes`, `rocket-figure` HIGH, `discard` (the sale) MID, `claims-glory` MID, `colonies`, `dirtside-bernal` LOW |
 | `ColoniesGoal` | colonies | a Colony on each bare Factory | per bare Factory vp(Colony VP × the shares of `atSite, founded` left) (`colonies.stageShare`) | `colonies.priority` rising over `colonies.years`; at least × `colonies.idleShare` earlier while nothing else is left for the Crew | `colony[site]`, the Crew's `transport` HIGH |
@@ -162,6 +162,8 @@ boosted by a capability goal is that capability's *executor* (`Importances.execu
 it proposes, but its distance gain is not scored - the capability's own distance moves by the same step. A capability boosted
 by another capability keeps its gain (it is the specialist for its part). Instances that are alternatives (`Goal.alternatives`:
 the flights of one stack, the robonaut readings) count only their largest gain: a leg toward three destinations is one leg.
+A move serving one trip of a stack (`Goal.carries`: a flight or a transport) is not scored on the stack's other trips, either way
+(`planner.foreignFlightWeight`, 0): a kit's first leg paid for leaving another target and scored below "nothing" (seed 11 P0 Y37-Y71).
 A cost stays in a distance until it is paid: it does not appear or vanish when the last card of a kit arrives.
 
 | Cost | Owner | Not priced by |
@@ -204,6 +206,12 @@ card in the Hand (`build-bernal`, its figure's VP).
 Free actions taken at the start of every Turn (real and simulated, `FreeActions`): contract steps, Glitch repairs with a
 Human present, the free prospects; after every flight the glory chit where the Crew stands (`FreeActions.gloryPickup`). Every capability goal adds `Glitches.penalty` for a glitched stack it relies on; every goal boosts `glitch-repair` for it (the strategic distances leave it to that boost).
 
+**A Bernal's belt risk.** A home flight prices its Belt Rolls roll by roll (`HomeBernalGoal.beltLoss`, the average over the six rolls,
+`× planner.riskWeight`): a card comes back to the Hand and a heavy radiator ablates (`Actions.decommission`, played on a copy), so a
+stack that still flies loses nothing, one without power pays the ferry of the missing support to the belt (`ferryAssessment`), at most
+the rebuild, and the Bernal card pays the rebuild. `homeBernal.maxBeltLossP` is a limit for the Bernal card alone. A stack in repair is
+written off only when the repair costs more than the rebuild: its coarse distance alone favours giving up (seed 7 P0 Y36).
+
 **Write-off instead of "unreachable".** A goal that sees no route for one of its stacks prices giving the stack up
 (`goals.WriteOff`): `turns(2) + aquas(the cards' boost cost + fuel and FTs lost) + the Crew aboard` (`turns(1) +
 writeOff.felony` when a Felony is possible, else `writeOff.strandedCrew`), plus its own stages rebuilt from the Hand. The
@@ -221,7 +229,7 @@ stuck when it stands away from the Bank node, our Factories and any Space where 
 takes it, nor the Crew alone with the cargo dropped, to one of them with the fuel aboard (`StuckShipGoal.stuck`, memoised per
 position). Once it was in trouble (stuck, or parked for its rescue) at the start of more than `stuckShip.confirmTurns` real Turns in a
 row, `stuck-ship[stack=K]` is active with importance `stuckShip.priority × stake` (the stake: the write-off cost, a Turn per card to
-research again, the Crew stranded, `writeOff.strandedCrew` 2.5). It prices three variants and boosts the cheapest HIGH, the others LOW:
+research again, the Crew stranded, `writeOff.strandedCrew` 0.5). It prices three variants and boosts the cheapest HIGH, the others LOW:
 the **rescue** (the Rocket only: park it as an Outpost where it stands with `actions.swapRocket`, its Fuel changed into FTs first; a
 relief Rocket built at the Bank from the Hand's cards, without the Crew, carrying the FTs the merged ship needs, flown there as a
 `transport`; the rendezvous: the relief ship's cards and FTs into the Outpost, the swap back, the FTs into Fuel - priced by the relief

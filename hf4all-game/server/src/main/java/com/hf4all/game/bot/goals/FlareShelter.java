@@ -37,6 +37,7 @@ public final class FlareShelter {
         Cards.Analysis an = Cards.analyze(cards, GameData.get().map.zoneOf(node));
         int n = 0;
         for (int i = 0; i < cards.size(); i++) {
+            if (cards.get(i).crew != null && cards.get(i).glory == null) continue; // the Crew goes back to the Bank (B6a), only a chit is lost
             CardStats st = Cards.stats(cards.get(i));
             if (st.ab("flareImmune") && Cards.operational(an, i)) continue;
             if (st.radOr0() < safeRad) n++;

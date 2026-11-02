@@ -89,7 +89,7 @@ public final class BotParams {
         public int maxFuelTanks = 4;
         /** VP-equivalent of the Home Bernal a Belt Roll can take (Home, the Crew aboard, the privilege, the income). */
         public double homeValue = 10.0;
-        /** With the Crew aboard, no home flight whose Belt Rolls take a card with this probability or more. */
+        /** No home flight whose Belt Rolls take the Bernal card with this probability or more (a support's loss is priced: its ferry). */
         public double maxBeltLossP = 0.1;
         /** The Home Orbit a Bernal card prefers (by card name); the other free orbits only when it is taken or out of reach. */
         public java.util.Map<String, String> cardOrbits = java.util.Map.of("L1 Climate Control Bernal", "80", "GEO Elevator Bernal", "96");
@@ -301,10 +301,10 @@ public final class BotParams {
 
     /** The write-off of a stack that sees no route (goals.WriteOff): its Crew, and the bonus once a goal is stuck. */
     public static final class WriteOffP {
-        /** VP-equivalent of Murder/Suicide of our own Crew (a Felony; it returns to the Bank). */
-        public double felony = 1.0;
-        /** VP-equivalent of a Crew stranded without a Felony to bring it home (a minus, not a huge one: the user's rule, fragment 9). */
-        public double strandedCrew = 2.5;
+        /** VP-equivalent of Murder/Suicide of our own Crew (a Felony; it returns to the Bank, so a small minus). */
+        public double felony = 0.2;
+        /** VP-equivalent of a Crew stranded without a Felony to bring it home (the Crew being there is a small plus, not a big one: the user's rule). */
+        public double strandedCrew = 0.5;
         /** Added to the score of a stuck goal's write-off macro-actions: this share of the stuck goal's importance (x VP). */
         public double stuckBonus = 0.0661;
     }
@@ -340,6 +340,8 @@ public final class BotParams {
         public double continuationBonus = 0.1323;
         /** Weight of the risk penalty: riskWeight x (drop of P(all rolls succeed)) x the stake. */
         public double riskWeight = 1.0;
+        /** Share of the change of a stack's other flights and transports that counts for a move serving one of them (0: none: seed 11 P0 sat Y37-Y71 with a kit, its first leg taxed by another target). */
+        public double foreignFlightWeight = 0;
         /** Real Turns without a change of a goal's distance and without its action before it counts as stuck. */
         public int stuckTurns = 3;
         /** "A player never waits while they can buy cards": when "nothing" wins with the Operation free, take the best research instead. */

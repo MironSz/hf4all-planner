@@ -22,6 +22,7 @@ import com.hf4all.game.bot.goals.leaf.TransferLeaf;
 import com.hf4all.game.bot.goals.leaf.WriteOffLeaf;
 import com.hf4all.game.data.CardDb;
 import com.hf4all.game.data.GameData;
+import com.hf4all.game.engine.Actions;
 import com.hf4all.game.engine.BernalStack;
 import com.hf4all.game.engine.Cards;
 import com.hf4all.game.engine.Contracts;
@@ -77,7 +78,8 @@ import java.util.Set;
  *       as the estimate before); no route = the write-off of the stack and its rebuild ({@link #rebuild}, {@link WriteOff});</li>
  *   <li>the anchoring: {@code turns(1)}.</li>
  * </ol>
- * A Bernal Stack that is not Operational (an event took a support) counts the missing support like stages 2-3 while it
+ * The belt risk of the flight is priced roll by roll by what each roll takes ({@link #beltLoss}): a support comes back to the Hand and is ferried.
+ * A Bernal Stack that is not Operational (an event or a belt took a support) counts the missing support like stages 2-3 while it
  * stands at the Bank in LEO; away from LEO the Crew's Rocket ferries it ({@link #ferryAssessment}). The Crew rides in the Bernal Stack from LEO (no Glitch event can target it) when the route has no radiation belt; a glitched stack is the Glitch repair's to price (boosted, {@link Glitches#boost}). Importance: {@code homeBernal.priority}
  * x a time factor of 1.0 up to {@code homeBernal.maxYear}, falling linearly to {@code homeBernal.importanceAtAbandon} at
  * {@code homeBernal.abandonAfterYear}.
@@ -114,6 +116,8 @@ public final class HomeBernalGoal implements Goal {
         this.cur = new Currency(params);
         this.routes = new HomeRoutes(params);
         this.kit = new BernalKitGoal(java.util.Map.of(), params);
+        routes.lossPrice(this::beltLoss);
+        kit.lossPrice(this::beltLoss);
     }
 
     @Override public String id() { return ID; }
@@ -131,6 +135,9 @@ public final class HomeBernalGoal implements Goal {
 
     /** The Bernal Stack's engines and routes home (shared with the Bernal kit and the Transport). */
     HomeRoutes routes() { return routes; }
+
+    /** The expected loss of a flight of stack {@code key} on route {@code r} ({@link #beltLoss} over the six rolls), before {@code riskWeight}. */
+    public double expectedBeltLoss(GameState g, int me, String key, RoutePlan r) { return routes.expectedLoss(g, me, key, r); }
 
     /** The bundle choice (the Bernal kit capability goal as a helper). */
     BernalKitGoal kit() { return kit; }
@@ -206,7 +213,7 @@ public final class HomeBernalGoal implements Goal {
                 if (r == null && FuelTrack.fuelSteps(s.fuel) == 0 && !StateOps.atBank(p, s.node)) return fuelFerryAssessment(g, me, s, key, eng, anchor);
                 if (r == null) return new Assessment(4, rebuild(g, me, key), "no free Home Orbit reachable from " + s.node + ": write-off", null, key);
                 int shortBy = Math.max(0, r.load() - (p.aquas - params.economy.reserveAquas));
-                return new Assessment(4, cur.turns(r.plan().turns) + cur.aquas(r.load() + shortBy) + routes.beltRisk(r.pLoss()) + anchor, "fly " + s.node + " -> " + r.orbit() + " in " + r.plan().turns + " Turns, load " + r.load()
+                return new Assessment(4, cur.turns(r.plan().turns) + cur.aquas(r.load() + shortBy) + r.risk() + anchor, "fly " + s.node + " -> " + r.orbit() + " in " + r.plan().turns + " Turns, load " + r.load()
                         + (r.pLoss() > 0 ? String.format(java.util.Locale.ROOT, ", belt loss p=%.2f", r.pLoss()) : ""), null, key);
             }
             // Not Operational (or too weak): the missing support, boosted to LEO and transferred into the stack.
@@ -226,7 +233,7 @@ public final class HomeBernalGoal implements Goal {
                 String wait = p.aquas >= need ? "" : ": waiting for " + (need - p.aquas) + " Aquas, research and sell";
                 // The flight as stage 4 will price it once the stack is in LEO (its Turns and belt risk), so boosting moves no hidden cost.
                 HomeRoutes.HomeRoute r = kit.route(g, me, b);
-                double flight = r == null ? cur.turns(FLIGHT_TURNS) : cur.turns(r.plan().turns) + routes.beltRisk(r.pLoss());
+                double flight = r == null ? cur.turns(FLIGHT_TURNS) : cur.turns(r.plan().turns) + r.risk();
                 return new Assessment(3, cur.turns(1) + cur.aquas(Math.max(0, need - p.aquas - spare)) + flight + cur.aquas(Math.max(0, fm - params.economy.reserveAquas)) + anchor, /* the tanks are spent in stage 4 too */ "boost " + b.names() + " for " + b.cost() + " + " + fm + " fuel money, have " + p.aquas + wait, null, null);
             }
             List<String> missing = BernalKit.bestBundle(g, me, memo()) != null ? List.of("generator") /* every flyable set rejected by its route */ : missingChain(g, p, p.hand, bi);
@@ -368,7 +375,7 @@ public final class HomeBernalGoal implements Goal {
                 else if (!StateOps.hasMoved(g, a.key())) out.addAll(flightAsks(g, me, a.key()));
             }
             case -1 -> {
-                out.add(Asks.writeOff(this, params, a.key(), false, a.detail())); // the alternative to every ferry: give the cards up and rebuild (a Crew aboard: stuck-ship)
+                if (a.price() >= rebuild(g, me, a.key()) - 1e-9) out.add(Asks.writeOff(this, params, a.key(), false, a.detail())); // only a repair dearer than the rebuild: the coarse distance alone favours giving up (seed 7 P0 Y36: a ferry of 0.92, written off for 9 -> 7) (a Crew aboard: stuck-ship)
                 String d = a.missingDeck();
                 int hi = supportInHand(g, p, d);
                 Stack bs = p.stacks.get(a.key());
@@ -430,7 +437,39 @@ public final class HomeBernalGoal implements Goal {
     private double flightRisk(GameState g, int me, String key) {
         Engines.Handle e = routes.bestEngine(g, me, key);
         HomeRoutes.HomeRoute r = e == null ? null : routes.homeRoute(g, me, key, e);
-        return r == null ? 0 : routes.beltRisk(r.pLoss());
+        return r == null ? 0 : r.risk();
+    }
+
+    /**
+     * What it costs when a Belt Roll takes the cards {@code lost} of stack {@code key} at Space {@code at}, as the engine does it
+     * ({@code Actions.decommission}: to the Hand, a heavy radiator ablates): nothing while the stack still flies; else the ferry of the
+     * missing support to that Space ({@link #ferryAssessment}), at most the rebuild; the rebuild with the Bernal card; and the VP of a
+     * glory chit the Crew dies with.
+     */
+    double beltLoss(GameState g, int me, String key, String at, List<CardInst> lost) {
+        Player p = g.players.get(me);
+        Stack s = p.stacks.get(key);
+        List<Integer> uids = new ArrayList<>();
+        for (CardInst c : lost) uids.add(c.uid);
+        StateOps.CrewLoc loc = RocketKit.crew(g, me);
+        Object mk = List.of("beltLoss", me, key, at, uids, com.hf4all.game.util.Json.write(s), List.copyOf(p.hand), p.aquas, String.valueOf(loc == null ? null : loc.key() + "@" + loc.node()), g.cyclePos);
+        Map<Object, Object> m = memo();
+        if (m != null && m.get(mk) instanceof Double d) return d;
+        double chit = 0;
+        for (CardInst c : lost) if (c.crew != null && c.glory != null) chit += cur.vp(Math.max(0, GameData.get().rules.zone(c.glory).gloryVp() - 1));
+        double rebuild = rebuild(g, me, key), price = rebuild;
+        if (lost.stream().noneMatch(BernalStack::isBernalCard)) {
+            GameState c = Sim.copy(g);
+            Player cp = c.players.get(me);
+            Stack cs = cp.stacks.get(key);
+            for (int i = cs.cards.size() - 1; i >= 0; i--) if (uids.contains(cs.cards.get(i).uid)) Actions.decommission(c, me, key, i, Actions.Decom.of(true, true, "radiation belt"));
+            cs.node = at;
+            Engines.Handle e = routes.bestEngine(c, me, key);
+            price = e != null && e.net() >= params.homeBernal.minNetThrust ? 0 : Math.min(rebuild, ferryAssessment(c, me, cs, key, missingInStack(c, cp, cs), 0).price());
+        }
+        double out = price + chit;
+        if (m != null) m.put(mk, out);
+        return out;
     }
 
     /** The Aquas short of the bundle's boost and its fuel money while the Bernal is still in the Hand (stage 3), else 0. */

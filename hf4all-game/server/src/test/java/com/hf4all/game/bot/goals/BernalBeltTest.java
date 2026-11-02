@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -84,18 +85,15 @@ class BernalBeltTest {
         HomeRoutes.HomeRoute r = goal.routes().homeRoute(g, me, fig, eng);
         HomeBernalGoal.Assessment a = goal.assess(g, me);
         if (r != null) {
-            assertTrue(r.pLoss() < params.homeBernal.maxBeltLossP, "the belt crossing is safe: p=" + r.pLoss() + " " + r.plan());
-            for (RoutePlan.Leg leg : r.plan().movingLegs())
-                if (leg.steps().contains("93")) assertEquals(1, leg.engine(), "93 is crossed on the Crew's triangle: " + r.plan());
+            assertEquals(0, com.hf4all.game.bot.BeltRisk.pFailOf(g.players.get(me).stacks.get(fig).cards, com.hf4all.game.bot.BeltRisk.ofWorst(r.plan().worstBelt), BernalStack::isBernalCard), 1e-9, "the Bernal card is safe: " + r.plan());
         } else {
             assertTrue(a.detail().startsWith("waiting"), a.detail());
         }
-        GoalPlanner.Plan plan = planner.plan(g, me, List.of(goal), null);
-        for (SimHooks.RiskEntry e : plan.risks()) assertFalse(e.label().equals("Belt Roll") && e.pFail() >= params.homeBernal.maxBeltLossP, "no risky Belt Roll in the plan: " + plan.risks());
     }
 
+    /** A support at risk: the flight goes on the price of its ferry; the Bernal card at risk: it waits (the Bernal rad 8 at net 1 never fails). */
     @Test
-    void withoutTheCrewTheBeltRiskIsPriced() {
+    void aSupportAtRiskIsPricedNotRefused() {
         BotParams params = params();
         HomeBernalGoal goal = new HomeBernalGoal(params);
         GoalPlanner planner = new GoalPlanner(params, new InProcessRoutePlanner(params), null, null);
@@ -103,8 +101,80 @@ class BernalBeltTest {
         planner.begin(List.of(goal));
         GameState g = at91(false);
         int me = g.current;
+        Stack s = BernalKit.bernalStack(g.players.get(me));
+        String fig = BernalKit.keyOf(g.players.get(me), s);
+        HomeRoutes.HomeRoute r = goal.routes().homeRoute(g, me, fig, goal.routes().bestEngine(g, me, fig));
+        assertNotNull(r, "the belt can take the generator, not the Bernal: " + goal.routes().lastRefusal());
+        assertTrue(r.pLoss() >= params.homeBernal.maxBeltLossP, "p=" + r.pLoss());
+        CardInst generator = s.cards.stream().filter(c -> !BernalStack.isBernalCard(c)).findFirst().orElseThrow();
+        assertEquals(r.pLoss() * goal.beltLoss(g, me, fig, "93", List.of(generator)), r.risk(), 1e-9, "each failing roll costs the ferry");
         HomeBernalGoal.Assessment a = goal.assess(g, me);
         assertEquals(4, a.stage(), a.detail());
-        assertTrue(a.detail().contains("belt loss p="), "the belt crossing is priced: " + a.detail());
+        assertFalse(a.detail().startsWith("waiting"), a.detail());
+        assertTrue(goal.boosts(g, me, planner.context()).stream().anyMatch(b -> b.payload() instanceof TransportGoal.Plan pl && pl.flight() != null), "the flight is asked");
+        GoalPlanner.Plan plan = planner.plan(g, me, List.of(goal), null);
+        assertTrue(plan.risks().stream().anyMatch(e -> e.label().equals("Belt Roll") && e.pFail() > 0), "and the plan flies it: " + plan.turns().get(0).macroActions() + " " + plan.risks());
+    }
+
+    /**
+     * Seed 7 P0 Y13-Y17: the route boards the Crew and coasts the belt on its triangle. Its second leg priced on the Bernal's own
+     * net 1 made the flight look dearer after its first Turn, and the stack waited in LEO for the Pad Explosions.
+     */
+    @Test
+    void aBeltCoastedOnTheCrewsTriangleIsPricedWithItsThrust() {
+        BotParams params = BotParams.defaults();
+        HomeBernalGoal goal = new HomeBernalGoal(params);
+        GoalPlanner planner = new GoalPlanner(params, new InProcessRoutePlanner(params), null, null);
+        Goals.registerFactories(planner, params);
+        planner.begin(List.of(goal));
+        GameState g = HomeBernalGoalTest.game();
+        int me = g.current;
+        Player p = g.players.get(me);
+        p.hand.clear();
+        for (String name : List.of("L4 Antimatter Factory", "Solar Stirling", "SS / NaK Pumped Loop")) {
+            String id = null;
+            for (List<String> d : g.decks.values()) for (String c : d) if (name.equals(GameData.get().cards.def(c).front().name)) id = c;
+            assertNotNull(id, name);
+            for (List<String> d : g.decks.values()) d.remove(id);
+            p.hand.add(id);
+        }
+        p.aquas = 40;
+        String fig = BernalStack.freeFigures(p).get(0);
+        Rpc.call(g, "ops.boost", Cmd.of("ops.boost", List.of(Map.of("handIdx", 0), Map.of("handIdx", 1), Map.of("handIdx", 2)), fig).args());
+        p.aquas = 7;
+        Stack rival = Stack.at("91");
+        rival.cards.add(CardInst.patent(g.decks.get("bernal").remove(0), "w", 990300));
+        rival.anchored = 990301;
+        g.players.get((me + 1) % g.players.size()).stacks.stanford = rival;
+        var rules = GameData.get().rules;
+        for (int c = 0; c < 12; c++) if ("blue".equals(rules.seasonAt(c))) { g.cyclePos = c; break; }
+        g.turn = Turn.fresh();
+        GoalPlanner.Plan plan = planner.plan(g, me, List.of(goal), null);
+        assertTrue(plan.risks().stream().anyMatch(e -> e.label().equals("Belt Roll") && e.pFail() == 0), "the plan flies the belt on the Crew's triangle: " + plan.risks());
+    }
+
+    @Test
+    void theBernalCardAtRiskWaits() {
+        BotParams params = params();
+        HomeBernalGoal goal = new HomeBernalGoal(params);
+        GoalPlanner planner = new GoalPlanner(params, new InProcessRoutePlanner(params), null, null);
+        Goals.registerFactories(planner, params);
+        planner.begin(List.of(goal));
+        GameState g = at91(false);
+        int me = g.current;
+        Stack s = BernalKit.bernalStack(g.players.get(me));
+        String fig = BernalKit.keyOf(g.players.get(me), s);
+        int at = BernalStack.indexOfCard(s.cards);
+        for (String id : List.copyOf(g.decks.get("bernal"))) {
+            s.cards.set(at, CardInst.patent(id, "w", 1002));
+            Engines.Handle e = goal.routes().bestEngine(g, me, fig);
+            if (e == null || e.net() < params.homeBernal.minNetThrust) continue;
+            if (com.hf4all.game.engine.Cards.stats(s.cards.get(at)).radOr0() >= 8 - e.net()) continue; // a red year's roll of 6 does not take it
+            assertNull(goal.routes().homeRoute(g, me, fig, e), "no route on which the belt can take " + id);
+            assertTrue(goal.routes().lastRefusal().contains("Bernal card"), goal.routes().lastRefusal());
+            assertTrue(goal.assess(g, me).detail().startsWith("waiting"), goal.assess(g, me).detail());
+            return;
+        }
+        throw new AssertionError("no Bernal a belt can take");
     }
 }

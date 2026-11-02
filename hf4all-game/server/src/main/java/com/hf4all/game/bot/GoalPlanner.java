@@ -7,9 +7,11 @@ import com.hf4all.game.model.SimHooks;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BiFunction;
 
 /**
@@ -291,10 +293,12 @@ public final class GoalPlanner {
         boolean gainAtStake = a.evidence() != null && Boolean.TRUE.equals(a.evidence().get(EV_GAIN_AT_STAKE));
         Map<String, Double> distAfter = new HashMap<>();
         Map<String, Goal> counted = new HashMap<>(); // per group of alternatives, the one with the largest gain
+        Set<String> flown = new HashSet<>(); // the stacks this action moves or loads on the way of a goal it serves
+        for (Goal g : active) if (g.carries() != null && a.servedIds().contains(g.id())) flown.add(g.carries());
         for (Goal g : active) {
             double af = Currency.capped(g.distance(after, me));
             distAfter.put(g.id(), af);
-            if (imps.executor(g.id())) continue; // its step is priced by the capability that boosts it (one owner per cost)
+            if (imps.executor(g.id()) || foreignFlight(g, a, flown)) continue; // an executor's step is priced by the capability that boosts it (one owner per cost)
             double gain = imp.get(g.id()) * (Currency.capped(distBefore.get(g.id())) - af);
             Goal top = counted.get(g.alternatives());
             if (top == null || gain > imp.get(top.id()) * (Currency.capped(distBefore.get(top.id())) - distAfter.get(top.id()))) counted.put(g.alternatives(), g);
@@ -304,7 +308,8 @@ public final class GoalPlanner {
             double af = distAfter.get(g.id());
             double i = imp.get(g.id());
             boolean gains = counted.get(g.alternatives()) == g;
-            double c = (gains ? i * (b - af) : 0) + i * g.manualScore(before, after, a, me);
+            double foreign = foreignFlight(g, a, flown) && !imps.executor(g.id()) ? params.planner.foreignFlightWeight * i * (b - af) : 0;
+            double c = (gains ? i * (b - af) : 0) + foreign + i * g.manualScore(before, after, a, me);
             if (af < b && gains) stake += i * (gainAtStake ? b - af : b); // what the risky path is worth to the goals it serves, weighted as their gains are
             if (c != 0) contrib.put(g.id(), c);
             total += c;
@@ -320,6 +325,11 @@ public final class GoalPlanner {
             total += bonus;
         }
         return new Scored(a, total - risk, contrib);
+    }
+
+    /** Another flight or transport of a stack the action works for: {@code planner.foreignFlightWeight} of its change counts, outside its group of alternatives. */
+    private static boolean foreignFlight(Goal g, MacroAction a, Set<String> flown) {
+        return g.carries() != null && flown.contains(g.carries()) && !a.servedIds().contains(g.id());
     }
 
     /** The largest importance of a decision (the never-wait floor is a share of it). */

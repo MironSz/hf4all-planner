@@ -12,11 +12,14 @@ import com.hf4all.game.bot.GoalFactory;
 import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.bot.RoutePlan;
 import com.hf4all.game.bot.Routes;
+import com.hf4all.game.bot.Goal;
 import com.hf4all.game.bot.goals.FlareShelter;
+import com.hf4all.game.bot.goals.HomeBernalGoal;
 import com.hf4all.game.bot.goals.RocketKit;
 import com.hf4all.game.bot.goals.WriteOff;
 import com.hf4all.game.data.GameData;
 import com.hf4all.game.engine.Actions;
+import com.hf4all.game.engine.BernalStack;
 import com.hf4all.game.engine.FuelTrack;
 import com.hf4all.game.engine.StateOps;
 import com.hf4all.game.model.CardInst;
@@ -96,6 +99,8 @@ public final class FlightLeaf extends Leaf {
 
     /** The flights of one stack are alternatives: a leg serves one destination, however many it also nears. */
     @Override public String alternatives() { return NAME + ":" + key(); }
+
+    @Override public String carries() { return key(); }
 
     /** Where the craft stands: the stack, or for the Crew's Rocket not assembled yet the Crew's Space; null when neither. */
     public static String craftNode(GameState g, int me, String key) {
@@ -220,8 +225,14 @@ public final class FlightLeaf extends Leaf {
         Stack s = g.players.get(me).stacks.get(key());
         if (pl == null) return s == null ? cur.turns(params.planner.horizon) : WriteOff.cost(g, me, key(), cur, params);
         RoutePlan r = pl.route();
-        double risk = s == null ? 0 : params.planner.riskWeight * BeltRisk.pFailOfWorst(s.cards, r.worstBelt) * WriteOff.cost(g, me, key(), cur, params);
+        double risk = s == null ? 0 : params.planner.riskWeight * beltLoss(g, me, r);
         return cur.turns(r.turns) + cur.aquas(pl.tanks() + pl.fts() + r.hazards * Actions.finaoCost(g, g.players.get(me))) + risk;
+    }
+
+    /** The expected loss on the route's belts: a Bernal Stack's roll by roll (a support is ferried, {@link HomeBernalGoal#beltLoss}), any other stack's write-off. */
+    private double beltLoss(GameState g, int me, RoutePlan r) {
+        if (BernalStack.isKey(key()) && ctx != null) for (Goal goal : ctx.goals()) if (goal instanceof HomeBernalGoal hb) return hb.expectedBeltLoss(g, me, key(), r);
+        return BeltRisk.pFailOfWorst(g.players.get(me).stacks.get(key()).cards, r.worstBelt) * WriteOff.cost(g, me, key(), cur, params);
     }
 
     /**

@@ -159,6 +159,9 @@ public final class StuckShipGoal implements Goal {
         Map<Object, Object> m = ctx == null ? null : ctx.memo();
         Object mk = List.of("stuck", me, key, RocketKit.stateKey(g, me), g.cyclePos);
         if (m != null && m.get(mk) instanceof Boolean b) return b;
+        // A flight under way, with its route still good, is not stuck for having no help point in reach (seed 11 P0 Y30 wrote off a kit 3 Turns from its Site).
+        RoutePlan underway = ctx == null ? null : ctx.remembered(key, s.node, FuelTrack.fuelSteps(s.fuel), g.cyclePos, null);
+        if (underway != null && !underway.movingLegs().isEmpty()) { if (m != null) m.put(mk, false); return false; }
         boolean out = !reachesHelp(g, me, ctx, RocketKit.shipOf(g, me, key, ctx));
         if (out && "rocket".equals(key)) {
             StateOps.CrewLoc loc = RocketKit.crew(g, me);

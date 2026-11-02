@@ -189,6 +189,16 @@ public final class AcquireCardLeaf extends Leaf {
         return out;
     }
 
+    /**
+     * Only the Hand stops the cycle of {@code deck}: its top can be sold, but we hold 3 patents or more, or too many for the next
+     * Budget Cuts. A bot with money sold nothing then, and its kit waited for a card (seed 19 P0, 4 cards, Y19-Y61).
+     */
+    public static boolean handBlocksCycle(GameState g, int me, BotParams params, String deck) {
+        List<String> d = g.decks.get(deck);
+        if (d == null || d.isEmpty() || Operations.freeMarketBlock(GameData.get().cards.def(d.get(0))) != null) return false;
+        return Contracts.patentHand(g.players.get(me)) >= 3 || saleResearches(g, me, params).stream().noneMatch(r -> r.deck().equals(deck));
+    }
+
     /** The bonus supports a researched card brings (I2g): one from each support deck its requirements name, while it has cards. */
     static int bonusCards(GameState g, String cardId) {
         CardDb.CardSide f = GameData.get().cards.def(cardId).front();

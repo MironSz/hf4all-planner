@@ -50,7 +50,8 @@ import java.util.Map;
  * {@code claimsGlory.minYearsLeft} years, and while the Home Bernal is about to be boosted, flown or anchored (stages 3-5:
  * the Crew stays home, WNIOSKI 1) unless the Crew is already away or the boost is more than {@code claimsGlory.homeSavingShort}
  * Aquas short. A target with no way back and no Factory of ours is priced but never flown to: the tanks of such a trip cover
- * only the way out, and the Crew turned back or waited for a season on the first leg (seeds 7, 11: Y48-Y83).
+ * only the way out, and the Crew turned back or waited for a season on the first leg (seeds 7, 11: Y48-Y83). Nor is a target whose
+ * VP do not pay for its round trip ({@link #worthIt}): the flight's score sees one leg at a time, this is where the launch sees both ways.
  */
 public final class ClaimsGloryGoal implements Goal {
 
@@ -140,7 +141,7 @@ public final class ClaimsGloryGoal implements Goal {
         Site here = g.sites.get(loc.node());
         if (GameData.get().map.isSite(loc.node()) && (here == null || here.claim == null))
             out.add(Asks.claim(this, params, loc.key(), loc.node(), "prospect " + GameData.get().map.name(loc.node()) + " for a Claim"));
-        if (!StateOps.atBank(p, loc.node())) out.add(Asks.to(this, params, CrewHomeGoal.ID, Map.of(), "the Crew is away"));
+        if (!StateOps.atBank(p, loc.node()) && !chasing(g, me)) out.add(Asks.to(this, params, CrewHomeGoal.ID, Map.of(), "the Crew is away"));
         Target chased = chase(g, me);
         if (chased != null && !"home".equals(chased.kind())) out.add(Asks.to(this, params, GoodRocketGoal.NAME, Map.of("net", String.valueOf(GameData.get().map.node(chased.node()).size + 1)), "a ship that lands on " + GameData.get().map.name(chased.node())));
         if (StateOps.hasMoved(g, "rocket")) return out;
@@ -148,7 +149,7 @@ public final class ClaimsGloryGoal implements Goal {
         int n = 0;
         java.util.function.Predicate<CardInst> board = "rocket".equals(loc.key()) ? null : x -> false;
         for (Target t : targets(g, me)) {
-            if (t.out() == null || n >= params.goals.maxProposals || oneWay(g, me, t)) continue;
+            if (t.out() == null || n >= params.goals.maxProposals || oneWay(g, me, t) || !worthIt(t)) continue;
             n++;
             String label = "home".equals(t.kind()) ? "fly the Crew home" : "fly the Crew to " + GameData.get().map.name(t.node()) + " for " + t.kind();
             out.add(Asks.flight(this, params, "rocket", t.out().end, null, FlightLeaf.Plan.of(t.out(), t.tanks(), board), label));
@@ -158,6 +159,15 @@ public final class ClaimsGloryGoal implements Goal {
 
     /** A target with no way back from it and no Factory of ours there to refuel at. */
     static boolean oneWay(GameState g, int me, Target t) { return !"home".equals(t.kind()) && t.back() == null && !ownFactory(g, me, t.node()); }
+
+    /** The target pays for its whole round trip: its VP above its {@code distance} (out, back, tanks, FINAO). The way home with a chit always does. */
+    boolean worthIt(Target t) { return "home".equals(t.kind()) || cur.vp(t.vp()) > t.distance(); }
+
+    /** The Crew has a target out there that pays for its round trip: the way home is in that price, {@code crew-home} adds nothing to it. */
+    public boolean chasing(GameState g, int me) {
+        Target t = chase(g, me);
+        return t != null && !"home".equals(t.kind()) && !oneWay(g, me, t) && worthIt(t);
+    }
 
     private static boolean ownFactory(GameState g, int me, String node) {
         Site s = g.sites.get(node);

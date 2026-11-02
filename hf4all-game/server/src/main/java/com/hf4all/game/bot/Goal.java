@@ -62,6 +62,9 @@ public interface Goal {
      */
     default String alternatives() { return id(); }
 
+    /** The stack whose trip this goal is, or null: a move that serves another trip of that stack is not scored on this one ({@code planner.foreignFlightWeight}). */
+    default String carries() { return null; }
+
     /** Only for goals without a computable distance: a hand score of the change, -10..10. */
     default double manualScore(GameState before, GameState after, MacroAction a, int me) { return 0; }
 

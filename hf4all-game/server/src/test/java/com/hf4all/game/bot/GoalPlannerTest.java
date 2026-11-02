@@ -79,6 +79,32 @@ class GoalPlannerTest {
         assertEquals(apart.contributions().get("a"), alternatives.score(), 1e-9);
     }
 
+    /** A trip of stack {@code stack}: its distance falls by {@code gain} per Aqua (or rises, negative), proposing a Fundraise only with {@code proposes}. */
+    private record Trip(String id, String stack, double gain, boolean proposes) implements Goal {
+        @Override public String carries() { return stack; }
+        @Override public boolean active(GameState g, int me) { return true; }
+        @Override public double importance(GameState g, int me) { return 1; }
+        @Override public double distance(GameState g, int me) { return 300 - gain * g.players.get(me).aquas; }
+        @Override public List<MacroAction> propose(GameState g, int me, GoalContext ctx) { return proposes ? List.of(MacroAction.of("fundraise", this, Cmd.of("ops.fundraise", (Object) null))) : List.of(); }
+    }
+
+    @Test
+    void aMoveForOneTripOfAStackIsNotScoredOnItsOtherTrips() {
+        GameState g = FeaturesTest.game();
+        int me = g.current;
+        Goal served = new Trip("served", "rocket", 2, true), taxed = new Trip("taxed", "rocket", -1, false), paid = new Trip("paid", "rocket", 5, false), other = new Trip("other", "kalpana", -1, false);
+        GoalPlanner.Scored s = fundraise(g, me, served, taxed, paid, other);
+        assertEquals(java.util.Set.of("served", "other"), s.contributions().keySet(), "its own trip and another stack's count, no matter the sign: " + s);
+
+        GoalPlanner.Scored untouched = fundraise(g, me, new Income("money", "money", 2), new Trip("taxed", "rocket", -1, false));
+        assertTrue(untouched.contributions().containsKey("taxed"), "an action that serves no trip of the stack still sees what it costs it: " + untouched);
+
+        BotParams full = BotParams.defaults();
+        full.planner.foreignFlightWeight = 1;
+        GoalPlanner.Scored weighted = new GoalPlanner(full, null, null, null).plan(g, me, List.of(served, taxed), null).turns().get(0).decisions().get(0).chosen();
+        assertEquals(java.util.Set.of("served", "taxed"), weighted.contributions().keySet(), "the weight is the parameter's: " + weighted);
+    }
+
     /** The deck tops after the top card of {@code deck} went to the bottom (a new card shows). */
     private static java.util.Set<String> withNewTop(GameState g, String deck) {
         GameState c = com.hf4all.game.bot.Sim.copy(g);

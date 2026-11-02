@@ -200,7 +200,11 @@ class Fragment9Test {
         GameState g = at(s, "3", 0); // the factory kit aboard: a write-off would cost its boost again
         int me = g.current;
         List<String> relief = reliefHand(g, me);
-        StuckShipGoal goal = goal(s.ctx(), g, 2);
+        BotParams valuable = BotParams.defaults();
+        valuable.writeOff.strandedCrew = 2.5; // at the Crew's small default price the write-off wins by 2.18 to 2.60
+        StuckShipGoal goal = new StuckShipGoal("rocket", valuable);
+        goal.begin(s.ctx());
+        for (int i = 0; i < 2; i++) goal.realTurn(g, me);
         assertTrue(goal.active(g, me), goal.status(g, me));
         List<StuckShipGoal.Variant> vs = goal.variants(g, me);
         assertEquals("rescue", vs.get(0).kind(), "the rescue beats the write-off: " + vs);

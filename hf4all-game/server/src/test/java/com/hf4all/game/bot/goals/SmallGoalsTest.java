@@ -101,7 +101,9 @@ class SmallGoalsTest {
         int me = g.current;
         Stack r = crewRocketAt(g, me, "116");
         assertTrue(FlareShelter.flareComing(g, me));
-        assertTrue(FlareShelter.exposed(g.players.get(me), r.cards, "116", PARAMS.flare.safeRad) > 0, "open space");
+        assertEquals(0, FlareShelter.exposed(g.players.get(me), r.cards, "116", PARAMS.flare.safeRad), "the Crew alone goes back to the Bank (B6a)");
+        r.cards.get(0).glory = "earth";
+        assertTrue(FlareShelter.exposed(g.players.get(me), r.cards, "116", PARAMS.flare.safeRad) > 0, "open space: a chit would lose its VP");
         assertEquals(0, FlareShelter.exposed(g.players.get(me), r.cards, "91", PARAMS.flare.safeRad), "the cycler Space is a shelter");
         assertTrue(FlareShelter.sheltered(g.players.get(me), GameData.get().map.leo));
     }
