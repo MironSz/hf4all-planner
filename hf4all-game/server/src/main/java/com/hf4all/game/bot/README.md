@@ -84,6 +84,7 @@ and the stuck write-off bonus):
 | `PromoteLeaf` | `promote[card=uid, at]` | 0 promoted or possible there, else `turns(1)` | `ops.promote` at our Colony / Lab |
 | `ElevatorLeaf` | `elevator[site]` | 0 built or possible, else `turns(1)` | `ops.epicHazard` with the first cube offered |
 | `EtProduceLeaf` | `et-produce[site, card \| deck]` | 0 produced or possible, else `turns(1)` | `ops.etProduce` with one extra card per Engineer (2C1d), `ops.deliver` without Module 1 |
+| `RescueLeaf` | `rescue[out, step=park \| rendezvous]` | 0 (the stuck-ship goal scores it) | the park (the Fuel into FTs, `actions.swapRocket`), the rendezvous (the relief ship's cards and FTs into the Outpost, the swap back, the FTs into Fuel) |
 | `TransferLeaf` | `transfer[from, to, cards]` | 0 (the booster scores it) | `actions.transfer` of the cards between two stacks on one Space |
 | `BuildBernalLeaf` | `build-bernal[card]` | 0 | `actions.buildBernal` at the Home Bernal (2B1b) |
 | `RocketFigureLeaf` | `rocket-figure` | 0 | the Crew into a Rocket at the Bank (the final Rocket VP) |
@@ -138,7 +139,7 @@ own units) and asks the capability goals and the leaves (`goals.Asks`) for every
 | `PowersatGoal` | powersat | Factories where a Powersat beams for a solar Rocket (M1) | vp(`powersatGoal.value`) until a Factory of ours in a Powersat zone | `powersatGoal.priority` / net thrust | `factory-network[powersat=yes]` (the site map applies `wPowersat`) |
 | `GwRocketGoal` | gw-rocket | a GW thruster with its isotopes (M1) | stages `card, isotopes` (`gwRocket.stageValue`) | `gwRocket.priority` | `good-rocket[gw=yes]` HIGH, `isotopes[n]` MID, `factory-network[type=H]` LOW |
 | `PromotionsGoal` | promotions | cards of ours promoted (M1/M2) | vp(`promotions.value`) per card with a dome | `promotions.priority` × such cards | `promote[card, at]` HIGH where offered, else `factory-network[type=dome type]` MID |
-| `StuckShipGoal` | stuck-ship[stack=K] (one per Rocket and Bernal Stack) | a stuck stack freed (section 9) | stake × `stuckShip.stageShare` left (`plan, help, free`) | `stuckShip.priority` × stake, once stuck for more than `stuckShip.confirmTurns` real Turns | the cheapest variant HIGH, the others LOW: `flight[stack, to=water Site]`, `write-off[stack]` |
+| `StuckShipGoal` | stuck-ship[stack=K] (one per Rocket and Bernal Stack) | a stuck stack freed (section 9) | stake × `stuckShip.stageShare` left (`plan, help, free`) | `stuckShip.priority` × stake, once stuck for more than `stuckShip.confirmTurns` real Turns | the cheapest variant HIGH, the others LOW: `rescue[out, step]`, `transport[cargo=fts, stack=rocket, to=Space]` and `good-rocket[mass]` (LOW) for the relief ship, `flight[stack, to=water Site]`, `write-off[stack]` |
 | `AquasLeaf` | aquas | money in the Bank | `aquas(max(0, target − aquas − spareCardValue × spare cards))`; proposes the research to sell | `aquas.priority`, × `aboveFactor` above `comfort` | - |
 
 **Coarse strategic distances** (BOT-KONCEPCJA-3 section 2): the distance of the Home Bernal, the factory network,
@@ -214,15 +215,19 @@ a goal that had proposals counts (a goal with nothing to do is not stuck). A kit
 reach a Bank. A stuck *stack* is the stuck-ship goal's alone (below): no other goal asks a write-off that takes the Crew.
 
 **The stuck-ship goal** (`StuckShipGoal`, BOT-KONCEPCJA-3 section 9, section `stuckShip`). A stack (the Rocket, a flying Bernal) is
-stuck when it stands away from the Bank node, our Factories and any Space where it refuels now, and no route of the planner's budget takes it, nor the Crew alone
-with the cargo dropped, to one of them with the fuel aboard (`StuckShipGoal.stuck`, memoised per position). Once it was stuck at
-the start of more than `stuckShip.confirmTurns` real Turns in a row, `stuck-ship[stack=K]` is active with importance
-`stuckShip.priority × stake` (the stake: the write-off cost, a Turn per card to research again, the Crew stranded,
-`writeOff.strandedCrew` 2.5). It prices two variants and boosts the cheapest HIGH, the other LOW: the flight to a water Site in
-reach where an Operational ISRU card aboard refuels (no Claim needed, I5b; the landing keeps the liftoff reserve; there it is no longer
-stuck); the write-off (the cards to the Hand, the Crew's Suicide when a Felony is possible), whose cost is its hand score so the
-stake nets against it. The rescue ship of section 9 (variant 1) is not modelled: a player has one Rocket slot, so it needs the
-stuck Rocket swapped into an Outpost (`actions.swapRocket`) and a second Rocket built and flown to it.
+stuck when it stands away from the Bank node, our Factories and any Space where it refuels now, and no route of the planner's budget
+takes it, nor the Crew alone with the cargo dropped, to one of them with the fuel aboard (`StuckShipGoal.stuck`, memoised per
+position). Once it was in trouble (stuck, or parked for its rescue) at the start of more than `stuckShip.confirmTurns` real Turns in a
+row, `stuck-ship[stack=K]` is active with importance `stuckShip.priority × stake` (the stake: the write-off cost, a Turn per card to
+research again, the Crew stranded, `writeOff.strandedCrew` 2.5). It prices three variants and boosts the cheapest HIGH, the others LOW:
+the **rescue** (the Rocket only: park it as an Outpost where it stands with `actions.swapRocket`, its Fuel changed into FTs first; a
+relief Rocket built at the Bank from the Hand's cards, without the Crew, carrying the FTs the merged ship needs, flown there as a
+`transport`; the rendezvous: the relief ship's cards and FTs into the Outpost, the swap back, the FTs into Fuel - priced by the relief
+route's Turns, the FTs, tanks, the boost and FINAO, absent when no relief ship from the Hand reaches the Space within
+`planner.maxTurns`); the flight to a **water** Site in reach where an Operational ISRU card aboard refuels (no Claim needed, I5b; the
+landing keeps the liftoff reserve; there it is no longer stuck); the **write-off** (the cards to the Hand, the Crew's Suicide when a
+Felony is possible), whose cost is its hand score so the stake nets against it. While the Crew is in a parked Outpost, crew-home leaves
+it to this goal, and the relief Rocket (`FlightLeaf.craftNode`, `RocketKit.assemble`) is assembled at the Bank without the Crew.
 
 **Route memory.** A multi-Turn flight (crew-home, claims-glory, the factory kit, the Colony trip, the second Bernal) continues on
 the route it was chosen on: `RocketKit.flyTo(ops, ctx, …)` stores the rest of the route after each flown leg in
@@ -317,6 +322,8 @@ Every command of `api/Rpc.java` with what decides it in the v3 bot (BOT-KONCEPCJ
 | `actions.ftToFuel` | `RefuelLeaf` |
 | `actions.jettisonFuel` | `Flight` (down to a lighter weight class when the leg asks for it) |
 | `actions.voluntaryDecommission` | `WriteOffLeaf` (`goals.WriteOff`), `AnchorLeaf` (a Rocket left in LEO) |
+| `actions.swapRocket` | `RescueLeaf` (the stuck-ship goal's rescue): the park and the swap back. Legal (G1e, `Actions.swapRocket`) on our own Turn as a free action (no Operation), anywhere on the map: the Rocket slot and Outpost slot `out1`/`out2` exchange their stacks (cards, the Crew, Glitches, FTs); the Fuel Strip is flushed (G2b: changed into FTs first), an Outpost becoming the Rocket gets its Dry and Wet Mass from its cards; one of the slots may be empty; at most 2 Outposts |
+| `actions.fuelToFt` | `RescueLeaf`: the Fuel into FTs before a swap (G2b) |
 | `actions.murder` | `WriteOffLeaf` (the Crew's Suicide) |
 | `actions.buildColony` | `ColonyLeaf` |
 | `actions.claimJump` | `ClaimLeaf` |
@@ -353,7 +360,7 @@ Every command of `api/Rpc.java` with what decides it in the v3 bot (BOT-KONCEPCJ
 | `ops.resolveAuction` | the sealed resolution of a research auction; the bot plays the open auction (`ops.bid` / `ops.pass`) |
 | `ops.sellTwo` | the solitaire Freedom Law (4G3h); the bot plays no solitaire |
 | `movement.saveEngine`, `deleteEngine`, `startEngine` | conveniences of the UI; `movement.start` takes the engine card directly |
-| `actions.fuelToFt`, `actions.jettisonFts` | Fuel back into FTs / FTs thrown away: the bot hands fuel over as FTs bought at the Bank, and FTs carried are always for a hand-over |
+| `actions.jettisonFts` | FTs thrown away: FTs carried are always for a hand-over |
 | `actions.discardFactory`, `actions.discardClaim` | give up a Factory or a Claim (G6a): a VP loss with no gain the goals model (the cubes for delegates come from the free ones) |
 | `events.awardHeroism` | the table's vote for a heroism chit, not a player's action |
 
@@ -361,7 +368,6 @@ Every command of `api/Rpc.java` with what decides it in the v3 bot (BOT-KONCEPCJ
 
 | Command | Why not yet |
 |---|---|
-| `actions.swapRocket` | the Rocket into an Outpost (G1e): only useful for the rescue ship of section 9 (the stuck Rocket parked as an Outpost, a new Rocket built and flown to it with fuel, the two swapped back), which the stuck-ship goal does not model yet; parking alone frees nothing (an Outpost does not fly) |
 | `actions.phileasFogg` | cards fed to the hopper (G2c): the Dry Mass falls, the Wet Mass stays, and all the Fuel becomes dirt grade; a stuck Rocket's last reach, but only a dirt thruster burns it, which the route search would have to price per engine (no quick win) |
 | `actions.dirtRefuel`, `actions.mooncable` | dirt refuel (G1c) on a Site with a Factory or an ISRU card / in LEO with the Mooncable privilege: every Fuel aboard becomes dirt grade, which the route search would have to price per engine; the Bank's water and `ops.refuel` cover the goals' flights |
 | `actions.radiatorToLight` | a heavy radiator rotated to light (G1g) to shed mass: the route search assumes the boosted side; needs an engine variant per radiator side |

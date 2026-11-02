@@ -60,10 +60,10 @@ public final class CrewHomeGoal implements Goal {
 
     @Override public void begin(GoalContext ctx) { this.ctx = ctx; }
 
-    /** Active with the Crew in play, unless its Rocket is stuck: then {@link StuckShipGoal} owns it (one owner per cost). */
+    /** Active with the Crew in play, unless its Rocket is stuck or parked for a rescue: then {@link StuckShipGoal} owns it (one owner per cost). */
     @Override public boolean active(GameState g, int me) {
         StateOps.CrewLoc loc = RocketKit.crew(g, me);
-        return loc != null && !("rocket".equals(loc.key()) && StuckShipGoal.stuck(g, me, ctx, "rocket", params));
+        return loc != null && !RocketKit.inOutpost(loc) && !("rocket".equals(loc.key()) && StuckShipGoal.stuck(g, me, ctx, "rocket", params));
     }
 
     @Override public double importance(GameState g, int me) { return params.crewHome.priority; }

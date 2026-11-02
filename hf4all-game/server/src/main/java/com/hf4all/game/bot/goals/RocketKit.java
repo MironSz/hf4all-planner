@@ -58,16 +58,21 @@ public final class RocketKit {
         return loc != null && loc.pi() == me ? loc : null;
     }
 
+    /** Is the Crew aboard an Outpost (a parked stuck Rocket waiting for its relief ship, section 9)? */
+    public static boolean inOutpost(StateOps.CrewLoc loc) { return loc != null && ("out1".equals(loc.key()) || "out2".equals(loc.key())); }
+
     /**
      * The Crew and the cards {@code want} accepts, from the stacks at the Crew's Space into the Rocket there (created when
-     * missing; the Rocket may already stand there). False when nothing moved or the Rocket stands elsewhere.
+     * missing; the Rocket may already stand there). With the Crew aboard an Outpost (a rescue), a relief Rocket without the Crew
+     * at the Bank node. False when nothing moved or the Rocket stands elsewhere.
      */
     public static boolean assemble(GameOps ops, Predicate<CardInst> want) {
         GameState g = ops.state();
         int me = ops.me();
-        StateOps.CrewLoc loc = crew(g, me);
-        if (loc == null) return false;
+        StateOps.CrewLoc crew = crew(g, me);
         Player p = g.players.get(me);
+        StateOps.CrewLoc loc = inOutpost(crew) ? new StateOps.CrewLoc(me, "bank", -1, StateOps.bankNode(p)) : crew;
+        if (loc == null) return false;
         if (p.stacks.rocket != null && !p.stacks.rocket.node.equals(loc.node())) return false;
         boolean did = false;
         for (String from : StateOps.STACKS) {

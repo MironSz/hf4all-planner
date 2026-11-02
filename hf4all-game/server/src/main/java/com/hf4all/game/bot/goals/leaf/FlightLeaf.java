@@ -100,6 +100,7 @@ public final class FlightLeaf extends Leaf {
         if (s != null) return s.node;
         if (!"rocket".equals(key)) return null;
         StateOps.CrewLoc loc = RocketKit.crew(g, me);
+        if (RocketKit.inOutpost(loc)) return StateOps.bankNode(g.players.get(me)); // a relief Rocket is assembled at the Bank (section 9)
         return loc == null ? null : loc.node();
     }
 
@@ -133,7 +134,7 @@ public final class FlightLeaf extends Leaf {
     /** The Crew's Rocket with the Crew not aboard yet: it is assembled at the Bank (the Crew alone) before the flight. */
     private boolean crewToAssemble(GameState g, int me) {
         StateOps.CrewLoc loc = RocketKit.crew(g, me);
-        return "rocket".equals(key()) && loc != null && !"rocket".equals(loc.key());
+        return "rocket".equals(key()) && loc != null && !"rocket".equals(loc.key()) && !RocketKit.inOutpost(loc);
     }
 
     /** The remembered route of the craft, else the leaf's own search (memoised by the position); null without a route. */

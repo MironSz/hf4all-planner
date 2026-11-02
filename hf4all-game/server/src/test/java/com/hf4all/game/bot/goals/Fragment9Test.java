@@ -4,19 +4,25 @@ import com.hf4all.game.TestSupport;
 import com.hf4all.game.bot.Boost;
 import com.hf4all.game.bot.BotParams;
 import com.hf4all.game.bot.GoalContext;
+import com.hf4all.game.bot.MacroAction;
+import com.hf4all.game.bot.Simulator;
 import com.hf4all.game.bot.goals.leaf.FlightLeaf;
+import com.hf4all.game.bot.goals.leaf.RescueLeaf;
 import com.hf4all.game.bot.goals.leaf.WriteOffLeaf;
 import com.hf4all.game.data.GameData;
 import com.hf4all.game.data.GameMap;
 import com.hf4all.game.engine.FuelTrack;
 import com.hf4all.game.engine.Operations;
 import com.hf4all.game.engine.StateOps;
+import com.hf4all.game.model.CardInst;
 import com.hf4all.game.model.GameState;
+import com.hf4all.game.model.Player;
 import com.hf4all.game.model.Stack;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -25,8 +31,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Fragment 9 (BOT-KONCEPCJA-3, section 9), the stuck-ship goal: a stack with no way to a Bank or a Factory of ours is stuck; the
- * goal acts once it was stuck for more than {@code stuckShip.confirmTurns} real Turns, prices its variants (the flight to a water
- * Site where its robonaut refuels, the write-off) and boosts the cheapest HIGH; no other goal asks a write-off with the Crew.
+ * goal acts once it was stuck for more than {@code stuckShip.confirmTurns} real Turns, prices its variants (the rescue by a relief
+ * ship, the flight to a water Site where its robonaut refuels, the write-off) and boosts the cheapest HIGH; no other goal asks a
+ * write-off with the Crew.
  */
 class Fragment9Test {
 
@@ -165,5 +172,126 @@ class Fragment9Test {
         assertFalse(home.boostsTo().contains(WriteOffLeaf.NAME), "crew-home has no write-off edge any more");
         StuckShipGoal goal = goal(s.ctx(), g, 3);
         assertFalse(goal.active(g, me), "not stuck: no rescue, no write-off");
+    }
+
+    /** Four thrusters from the deck into the Hand: the cards a relief ship is built from. */
+    private static List<String> reliefHand(GameState g, int me) {
+        List<String> ids = List.copyOf(g.decks.get("thruster").subList(0, 4));
+        for (String id : ids) { g.decks.get("thruster").remove(id); g.players.get(me).hand.add(id); }
+        return ids;
+    }
+
+    /** The one proposal of the rescue leaf the goal asks for with {@code ask}, run on a simulation; the state after it. */
+    private static GameState runRescue(Fragment7Test.Setup s, GameState g, Boost ask) {
+        RescueLeaf leaf = new RescueLeaf(ask.params(), PARAMS);
+        leaf.begin(s.ctx());
+        leaf.receive(g, g.current, List.of(ask));
+        List<MacroAction> ps = leaf.propose(g, g.current, s.ctx());
+        assertEquals(1, ps.size(), "the rescue step: " + ps);
+        Simulator sim = new Simulator(g, g.current, PARAMS);
+        assertTrue(ps.get(0).run(sim), ps.get(0).label());
+        assertTrue(sim.hardViolations().isEmpty(), "no invariant: " + sim.hardViolations());
+        return sim.state();
+    }
+
+    @Test
+    void aValuableRocketIsRescuedByAReliefShip() {
+        Fragment7Test.Setup s = Fragment7Test.setup();
+        GameState g = at(s, "3", 0); // the factory kit aboard: a write-off would cost its boost again
+        int me = g.current;
+        List<String> relief = reliefHand(g, me);
+        StuckShipGoal goal = goal(s.ctx(), g, 2);
+        assertTrue(goal.active(g, me), goal.status(g, me));
+        List<StuckShipGoal.Variant> vs = goal.variants(g, me);
+        assertEquals("rescue", vs.get(0).kind(), "the rescue beats the write-off: " + vs);
+        assertTrue(vs.stream().anyMatch(v -> "write-off".equals(v.kind())), "the write-off is priced too: " + vs);
+        StuckShipGoal.Variant rescue = vs.get(0);
+        assertTrue(rescue.fts() > 0, "the FTs the merged ship needs: " + rescue);
+        assertEquals(List.of("park", "relief", "free"), goal.stagesLeft(g, me));
+
+        // Step 1: park the Rocket as an Outpost where it stands.
+        Boost park = goal.boosts(g, me, s.ctx()).stream().filter(b -> RescueLeaf.NAME.equals(b.to())).findFirst().orElseThrow();
+        assertEquals(Boost.Strength.HIGH, park.strength());
+        assertEquals("park", park.params().get("step"));
+        GameState parked = runRescue(s, g, park);
+        Player pp = parked.players.get(me);
+        assertTrue(pp.stacks.rocket == null, "the Rocket slot is free");
+        assertEquals("3", pp.stacks.out1.node, "the Outpost stands where the Rocket was stuck");
+        assertTrue(pp.stacks.out1.cards.stream().anyMatch(c -> c.crew != null), "the Crew stays aboard the Outpost");
+        assertTrue(goal.active(parked, me), "parked: the rescue goes on");
+        assertTrue(goal.distance(parked, me) < goal.distance(g, me), "the park is a stage done");
+        CrewHomeGoal home = new CrewHomeGoal(PARAMS);
+        home.begin(s.ctx());
+        assertFalse(home.active(parked, me), "the Crew in a parked Outpost is the stuck-ship goal's");
+
+        // Step 2: the relief ship - its Hand cards, the FTs as cargo, the flight to the Outpost.
+        List<Boost> asks = goal.boosts(parked, me, s.ctx());
+        Boost t = asks.stream().filter(b -> TransportGoal.NAME.equals(b.to())).findFirst().orElseThrow(() -> new AssertionError("the relief transport: " + asks));
+        assertEquals(Boost.Strength.HIGH, t.strength());
+        assertEquals(Map.of("cargo", "fts", "stack", "rocket", "to", "3"), t.params());
+        TransportGoal.Plan plan = (TransportGoal.Plan) t.payload();
+        StuckShipGoal.Variant relief2 = goal.variants(parked, me).get(0);
+        assertEquals(relief2.fts(), plan.flight().fts(), "the FTs the stuck stack lacks");
+        assertTrue(relief.containsAll(plan.cards()) && !plan.cards().isEmpty(), "the relief ship's Hand cards are boosted: " + plan.cards());
+        assertTrue(asks.stream().anyMatch(b -> GoodRocketGoal.NAME.equals(b.to()) && b.params().containsKey("mass") && b.strength() == Boost.Strength.LOW), "good-rocket[mass] LOW: " + asks);
+
+        // Step 3: the relief ship arrives (built here by hand) and meets the Outpost.
+        Stack ship = Stack.at("3");
+        int uid = 990100;
+        for (String id : plan.cards()) { pp.hand.remove(id); ship.cards.add(CardInst.patent(id, "w", uid++)); }
+        ship.fts = plan.flight().fts();
+        pp.stacks.rocket = ship;
+        StateOps.syncRocketDry(pp);
+        Boost meet = goal.boosts(parked, me, s.ctx()).stream().filter(b -> RescueLeaf.NAME.equals(b.to())).findFirst().orElseThrow();
+        assertEquals("rendezvous", meet.params().get("step"));
+        assertEquals(List.of("free"), goal.stagesLeft(parked, me));
+        GameState freed = runRescue(s, parked, meet);
+        Player pf = freed.players.get(me);
+        assertTrue(pf.stacks.out1 == null, "the Outpost is the Rocket again");
+        assertTrue(pf.stacks.rocket.cards.stream().anyMatch(c -> c.crew != null), "the Crew aboard the Rocket");
+        assertTrue(FuelTrack.fuelSteps(pf.stacks.rocket.fuel) > 0, "the FTs became Fuel");
+        assertFalse(StuckShipGoal.stuck(freed, me, s.ctx(), "rocket", PARAMS), "free: a way to a help point");
+        assertEquals(0, goal.distance(freed, me), 1e-12);
+    }
+
+    @Test
+    void aCheapRocketIsStillWrittenOff() {
+        Fragment7Test.Setup s = Fragment7Test.setup();
+        StuckShipGoal goal = null;
+        GameState found = null;
+        for (String node : List.of("3", "11", "23", "8", "10")) { // the Crew alone: a write-off with a Felony is cheap
+            GameState g = at(s, node, 0);
+            int me = g.current;
+            Stack r = g.players.get(me).stacks.rocket;
+            r.cards.removeIf(c -> c.crew == null);
+            StateOps.syncRocketDry(g.players.get(me));
+            g.anarchy = true; // a Felony is possible: the Crew's Suicide brings it home
+            reliefHand(g, me);
+            if (!StuckShipGoal.stuck(g, me, s.ctx(), "rocket", PARAMS)) continue;
+            StuckShipGoal sg = goal(s.ctx(), g, 2);
+            if (sg.variants(g, me).stream().anyMatch(v -> "rescue".equals(v.kind()))) { goal = sg; found = g; break; }
+        }
+        assertNotNull(found, "a Space where the Crew alone is stuck and a rescue is priced");
+        List<StuckShipGoal.Variant> vs = goal.variants(found, found.current);
+        assertEquals("write-off", vs.get(0).kind(), "nothing worth a relief ship aboard: " + vs);
+        List<Boost> asks = goal.boosts(found, found.current, s.ctx());
+        assertTrue(asks.stream().anyMatch(b -> RescueLeaf.NAME.equals(b.to()) && b.strength() == Boost.Strength.LOW), "the rescue stays a LOW alternative: " + asks);
+    }
+
+    @Test
+    void noRescueWhenNoReliefShipReachesTheSpace() {
+        Fragment7Test.Setup s = Fragment7Test.setup();
+        GameState g = at(s, "3", 0);
+        int me = g.current;
+        reliefHand(g, me);
+        BotParams dry = BotParams.parse(PARAMS.toJson());
+        dry.stuckShip.maxReliefTanks = 0; // the relief ship leaves the Bank with no Fuel: it reaches nothing that needs a Burn
+        StuckShipGoal goal = new StuckShipGoal("rocket", dry);
+        goal.begin(s.ctx());
+        goal.realTurn(g, me);
+        goal.realTurn(g, me);
+        assertTrue(goal.active(g, me));
+        assertTrue(goal.variants(g, me).stream().noneMatch(v -> "rescue".equals(v.kind())), "no relief ship reaches the Space: " + goal.variants(g, me));
+        assertTrue(goal.variants(g, me).stream().anyMatch(v -> "write-off".equals(v.kind())), "the write-off decides");
     }
 }
