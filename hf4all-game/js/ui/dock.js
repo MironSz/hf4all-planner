@@ -200,10 +200,11 @@
             '<button class="btn xs" data-d="engines-bernal" data-key="' + k + '" data-tip="Engine builder for this Bernal">🔧</button>') + '</div></section>';
       }
       // The player's other stacks, wherever they are: those on the Rocket's Space take cargo, the others say where they are.
-      // LEO with a Home Bernal holds only cards (the Aquas are in the Bank there, 2B3a): shown when it has some.
+      // LEO is always there, empty too (with a Home Bernal it holds only cards: the Aquas are in the Bank, 2B3a).
       for (const k of ['leo', 'out1', 'out2', 'freighter']) {
         const s = p.stacks[k];
-        if (!s || (k === 'leo' && S.homeKey(p) && !s.cards.length && !S.stackIsoFts(p, k))) continue;
+        if (!s) continue;
+        const fts = k === 'leo' && S.homeKey(p) ? 0 : S.stackFts(p, k); // the Aquas are in the Bank then
         const sn = S.stackNode(p, k);
         const fl = k === 'freighter' ? S.freighterLoad(p) : null; // Module 1: Load used / limit, no Fuel Strip (1B3)
         h += '<section class="dock-stack dnd-zone" data-key="' + k + '"><div class="dk-h">' + (fl ? UI.bigCube(S.color(p), 18) + ' Freighter Stack' : S.STACK_NAME[k]) +
@@ -211,8 +212,8 @@
           (fl ? ' · <b data-tip="Load-limit: the Mass carried besides the Freighter card, FTs included">Load ' + fl.used + '/' + fl.limit + '</b>' +
             (fl.factoryOnly ? ' · <span data-tip="Cards can be added only at a Factory; taking them out is allowed anywhere">Factory loading only</span>' : '') : '') + '</span></div><div class="thumbs">' +
           s.cards.map((c, i) => { const st = HF.cards.statusAt(p.idx, k, i); return UI.cardThumb(c, { drag: act, status: st, statusOk: st === 'Operational', attrs: 'data-d="card" data-p="' + p.idx + '" data-key="' + k + '" data-i="' + i + '"' }); }).join('') +
-          UI.ftChip(p.idx, k, k === 'leo' && S.homeKey(p) ? 0 : S.stackFts(p, k), act) + UI.ftChip(p.idx, k, S.stackIsoFts(p, k), act, 'isotope') +
-          (s.cards.length || S.stackFts(p, k) || S.stackIsoFts(p, k) ? '' : '<span class="muted small">empty</span>') + '</div></section>';
+          UI.ftChip(p.idx, k, fts, act) + UI.ftChip(p.idx, k, S.stackIsoFts(p, k), act, 'isotope') +
+          (s.cards.length || fts || S.stackIsoFts(p, k) ? '' : '<span class="muted small">empty</span>') + '</div></section>';
       }
       // Free Outpost slots as drop targets (new Outpost on this Space)
       const free = ['out1', 'out2'].filter(k => !p.stacks[k]);

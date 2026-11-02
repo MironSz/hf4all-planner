@@ -398,7 +398,7 @@ Spacecraft can never stop on them and the drawn path follows the printed curves.
      fuel; "🔧 Build an engine" while a thruster needing supports has none) and the Move /
      Load fuel / Unload (Fuel -> FT Cargo) / Jettison / engine builder / Playmat buttons; card-art
      thumbnails with Operational dots, **every own stack wherever it is** (those away from the Rocket
-     say where), a "New outpost" slot and the Hand. The sections are **packed** with as little empty
+     say where; LEO always, empty too), a "New outpost" slot and the Hand. The sections are **packed** with as little empty
      space as possible, in any order (`Dock.pack`: bottom-left on a skyline; the given order and the
      tallest / widest / largest first are tried, then two sections swap while the dock gets lower),
      never sideways; a new dock width packs them again. A stack shows at most 5 cards in a row and
