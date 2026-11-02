@@ -219,7 +219,10 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             if (channel.state().pending != null) return true;
         }
         if (memo.stage == 1) {
-            if (memo.actions == null) memo.actions = turnActions();
+            if (memo.actions == null) {
+                memo.actions = turnActions();
+                log.turnChosen(pi, frozen(memo.actions));
+            }
             while (memo.next < memo.actions.size()) {
                 MacroAction a = memo.actions.get(memo.next++);
                 // A decision of the rivals (an auction we lost) can change what the plan assumed: check before every action.
@@ -270,6 +273,12 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         plans++;
         planTurn = 0;
         return take();
+    }
+
+    /** A "frozen" Turn (BOT-TUNING section 1): nothing but a plain Fundraise, or nothing at all, was chosen. */
+    static boolean frozen(List<MacroAction> actions) {
+        for (MacroAction a : actions) if (!a.isNothing() && !com.hf4all.game.bot.goals.leaf.AquasLeaf.FUNDRAISE.equals(a.label())) return false;
+        return true;
     }
 
     /** The decks whose visible top differs between two readings of {@link Simulator#visibleTops}. */

@@ -1,6 +1,8 @@
 package com.hf4all.game.bot;
 
+import com.hf4all.game.engine.BernalStack;
 import com.hf4all.game.model.GameState;
+import com.hf4all.game.model.Player;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -11,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * The bot's decision log: for every choice the candidates with their scores and the one taken, every command sent with
@@ -29,6 +32,9 @@ public final class DecisionLog {
     private int softViolations;
     /** The real Turn ({@link #where} and the seat) whose importances were printed last: one block per real Turn. */
     private String importancesTurn;
+    /** Per-seat counters for the tuning metrics ({@code bot.tune.GameMetrics}): kept here so no metric is parsed from text. */
+    private final TreeMap<Integer, int[]> bySeat = new TreeMap<>();
+    private static final int REFUSALS = 0, HARD = 1, SOFT = 2, TURNS = 3, FROZEN = 4, HOME_YEAR = 5;
 
     public DecisionLog() { this(false); }
 
@@ -61,12 +67,12 @@ public final class DecisionLog {
 
     public void command(GameState g, int pi, Cmd c, String refusal) {
         commands++;
-        if (refusal != null) refusals++;
+        if (refusal != null) { refusals++; seat(pi)[REFUSALS]++; }
         add("   " + where(g) + " P" + pi + " > " + c + (refusal != null ? "\n      REFUSED: " + refusal : ""));
     }
 
     public void violation(GameState g, int pi, Invariants.Violation v, Cmd c) {
-        if (v.hard()) hardViolations++; else softViolations++;
+        if (v.hard()) { hardViolations++; seat(pi)[HARD]++; } else { softViolations++; seat(pi)[SOFT]++; }
         add("   " + where(g) + " P" + pi + (v.hard() ? " !! INVARIANT " : " ! warning ") + v.rule() + ": " + v.message() + "  [" + c + "]");
     }
 
@@ -131,7 +137,34 @@ public final class DecisionLog {
         if (g.gameOver != null) for (var s : g.gameOver.scores) add("   P" + s.player + " " + g.players.get(s.player).name + ": " + s.total + " VP (" + s.aquas + " Aquas)");
     }
 
+    private int[] seat(int pi) { return bySeat.computeIfAbsent(pi, k -> new int[] {0, 0, 0, 0, 0, -1}); }
+
+    /**
+     * A real Turn's chosen actions were decided; {@code frozen}: they were only a plain Fundraise or nothing (the "frozen
+     * Turn" of BOT-TUNING section 1, an early warning of a stuck bot).
+     */
+    public void turnChosen(int pi, boolean frozen) {
+        seat(pi)[TURNS]++;
+        if (frozen) seat(pi)[FROZEN]++;
+    }
+
+    /** Records {@code year} for every seat whose first Home Bernal (2B3) stands in {@code g}; called by the runner after every act. */
+    public void homeBernals(GameState g, int year) {
+        for (Player p : g.players) {
+            int[] c = seat(p.idx);
+            if (c[HOME_YEAR] < 0 && BernalStack.homeKey(p) != null) c[HOME_YEAR] = year;
+        }
+    }
+
     public int commands() { return commands; }
+    public int refusals(int pi) { return seat(pi)[REFUSALS]; }
+    public int hardViolations(int pi) { return seat(pi)[HARD]; }
+    public int softViolations(int pi) { return seat(pi)[SOFT]; }
+    /** Real Turns the seat's {@link GoalBot} decided. */
+    public int turns(int pi) { return seat(pi)[TURNS]; }
+    public int frozenTurns(int pi) { return seat(pi)[FROZEN]; }
+    /** The year the seat's first Home Bernal was anchored, or -1. */
+    public int homeBernalYear(int pi) { return seat(pi)[HOME_YEAR]; }
     public int refusals() { return refusals; }
     public int hardViolations() { return hardViolations; }
     public int softViolations() { return softViolations; }

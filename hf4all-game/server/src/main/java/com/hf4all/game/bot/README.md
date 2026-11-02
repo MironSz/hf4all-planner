@@ -408,3 +408,109 @@ invariant hit; `BotGame` is the runner.
 - The safest-route proposal outside the Home Bernal goal (the other flights take the fastest safe route).
 - Budget Cuts and other events inside the simulation (the hand hygiene filter prices them instead).
 - The stuck-ship goal (BOT-KONCEPCJA-3 section 9) and the weight normalization (section 7a): later fragments.
+
+## Tuning harness (`bot.tune`)
+
+Plan: `playtests/BOT-TUNING.md`. Everything runs from `hf4all-game/server` after `mvn -q -B -o compile`, with the class path
+`target/classes;target/gson.jar` (copy `gson-2.11.0.jar` from `~/.m2` to `target/gson.jar`) and `-Dgame.root=<repo>/hf4all-game`.
+
+| Class | Role |
+|---|---|
+| `TuneGame` | one game: the candidate's `GoalBot` on one seat, the opponents on the others, a wall-clock limit -> `GameMetrics`; `main(seedsCsv, candidate.json, seat, opponent.json..., out.json)` plays in its own JVM |
+| `GameMetrics` | per game: setup, commit, pool and parameter hashes, per-seat VP and metrics, costs, `truncated` / `error` |
+| `ParamSpace` | the `_tune` section of `bot-params.json`: ranges, `get` / `with` (through the JSON tree, every result normalized by `Normalizer`), `clamp`, `encode` / `decode` to the unit cube, `hash`, the `_gauges` |
+| `Evaluator` | `J` over (seed x seat), racing, `results.csv` append and cache; the games through a `GameRunner` |
+| `ProcessGameRunner` | the `GameRunner` of the real runs: one JVM per game, `tune.parallel` at a time; a child past the hard limit + `tune.killGrace` is killed and counted as a failed (truncated) game |
+| `Optimizer` | screen, coordinate ascent, (1+λ)-ES on an `Evaluator`; `TuneState` (`state.json`) makes each resumable |
+| `League` | the opponent pool `tuning/pool/v<N>.json`, the held-out gate, the promotion to `bot-params.json`, the cross-play |
+| `Tune` | the command line |
+
+**Commands** (`java ... com.hf4all.game.bot.tune.Tune <command>`):
+
+- `determinism <seed>`: the same game twice in one process; the two decision logs are compared with every `<n> ms` replaced
+  (the plan timings) and the first differing entry is printed; both logs go to `tuning/determinism-<seed>-{a,b}.log`.
+  `TuneTest.theSameGameTwiceGivesTheSameLog` does the same on a 2-cycle game.
+- `baseline <seedsCsv>`: `BotParams.defaults()` as the candidate against a pool of the defaults, every seat of every seed,
+  through the process pool; prints the per-game table, `J`, its SE, the between-seed SE and games per hour.
+- `screen <seeds> [k1,k2,...]`: per key (default all) two probes - log x0.5 / x2, lin the range's bounds, int -/+ max(1, 25 %),
+  clamped - each raced against the parent. A probe whose candidate has more faults per game (refusals, hard invariant hits,
+  truncated games) than the parent is **faulty**: its J is the fault penalty, so it is reported, not ranked. `deltaJ` = the
+  larger |ΔJ| of the clean probes, `noise` = 2 SE of that difference (the probe's and the parent's SE over their games),
+  `significant` = `deltaJ > noise`. `tuning/screen.csv` (`key,lowValue,lowJ,lowFaults,highValue,highJ,highFaults,deltaJ,noise,significant,games`)
+  is ordered significant keys first, then the ones within the noise, then the keys with no clean probe (their range needs
+  narrowing), `deltaJ` down in each - so `top:N` takes significant, fault-free keys first. (The parent's between-seed SE is
+  no noise line: in self-play against the pool's copy of itself a seed's mean margin is 0 by symmetry.)
+- `ascent <seeds> <keys.csv | top:N | k1,k2> [--passes 2]`: coordinate ascent; per key x0.7 / x1.4 (log), -/+ 20 % of the
+  range (lin), -/+ 1 (int); the first trial whose `J` beats the parent's by more than its SE is the new parent.
+- `es <seeds> <keys> [--lambda 8] [--sigma 0.3] [--maxGen 1000] [--stall 5]`: (1+λ)-ES in the unit cube of the keys
+  (`ParamSpace.encode`; a Gaussian step there is log-normal in a log key, int keys rounded by the decoding), the best child
+  replaces the parent when its `J` is higher, sigma by the 1/5 success rule (x/÷ 1.22 within 0.01-0.5), stop after `--stall`
+  generations without a gain of 0.5.
+- `gate <candidate.json>`: the candidate on every seat of the held-out seeds (`tune.heldOut`, default
+  `101,103,107,109,113,127`) against the pool; passes with margin >= 0 and no refusal, hard invariant hit or truncated game.
+- `promote <candidate.json>`: the gate, then `mvn -o -q -B test` (`tune.mvn`, default the wrapper's Maven 3.9.9) with the
+  candidate's numbers written into `bot-params.json` in place (`League.install`: docs, `_tune` and layout kept); a failed suite
+  restores the file, a green one adds the candidate to the pool as the next `vN.json` and a row to `tuning/league.md`.
+- `league`: every pool version against every other on the held-out seeds (A on each seat, both rivals B); the table replaces
+  the `## Cross-play` section of `tuning/league.md` (the promotion rows stay).
+
+The parent of every search is `tuning/best.json` when present, else the defaults; `best.json` is written on every
+improvement, every trial is a line of `tuning/generations.log`. The pool is `tuning/pool/` (`v0.json` = the defaults, created
+when missing); the opponents of a game are a rotation over it, `pool[(seed + seat + i) mod size]` for the `i`-th opponent.
+A killed command resumes: `state.json` holds the command, its arguments, the next key / pass / generation, sigma and the
+parent's hash, and every game already in `results.csv` comes back without being played.
+
+**The night script** `hf4all-game/server/tune-night.sh` (Git Bash): `./tune-night.sh [--hours 10] [--seeds <12 training
+seeds>] [--screen-seeds 7,11,19,23] [--keys k1,k2,...] [--top 20] [--skip-es] [--dry-run]` compiles, then runs `screen`
+(on the screen seeds, only the `--keys` when given) -> `ascent top:N` -> `es top:N` (on the training seeds; not with
+`--skip-es`) while the budget lasts - inside a phase too: the searches get `-Dtune.deadline` (epoch ms) and stop, their
+state saved, before the first trial that would start after it, so a night ends at most one trial late - and ends with `Tune diff best.json` (the
+numbers that differ from the defaults, `key: old -> new`) and the `gate` of `best.json`; the log goes to `tuning/night-<date>.log`, `--dry-run` only prints the commands, `TUNE_OPTS` passes
+JVM options (`-Dtune.parallel=6`) to the driver.
+
+**System properties**: `tune.dir` (default `tuning`, git-ignored: `results.csv`, the work directory `games/` with the parameter
+files and each game's console output), `tune.parallel` (default 6), `tune.timeLimit` (900 s: the time penalty starts; above
+a game's 350-650 s on a loaded machine, so the load does not reach the penalty), `tune.hardLimit` (default twice the time
+limit: the game is stopped and marked `truncated`), `tune.cycles` (7; a shorter game is played without Futures, which always
+last 7 cycles), `tune.killGrace` (300 s: a game process still running this long after the hard limit - an act that never
+ends, a machine that slept - is killed, every seat 0 VP, `truncated`, the `error` names the kill), `tune.deadline` (epoch ms,
+none by default: the searches stop before a trial that would start after it), `tune.childJvmArgs` (default
+`-Xmx2g -XX:+UseParallelGC`), `tune.commit`.
+
+Throughput (2026-10-28, mains power, 16 logical cores, 34 GB): a game alone takes 270-310 s; 6 at a time with
+`-Xmx3g` (G1) 386 s each = 55 games/h, 6 with `-Xmx2g -XX:+UseParallelGC` 348 s = 62 games/h, 8 with `-Xmx2g` (G1) 560-630 s =
+45 games/h; 12 at a time nearly filled the memory (a game's JVM takes about 1.6 GB). Memory and the 8 physical cores are the
+limit, not the 16 threads.
+
+**Objective** (BOT-TUNING section 1), per game, averaged into `J` with SE = sd / sqrt(n):
+`VP(candidate) - mean VP(opponents) + 0.2 x VP(candidate) - 100 x (the candidate's engine refusals + hard invariant hits +
+1 for a truncated or failed game) - 1.0 x minutes over tune.timeLimit`. Racing: batches of 4 seeds x all seats; after each
+batch a candidate with `J < bestJ - 2 sqrt(2) SE(J)` is dropped.
+
+**Metrics** come from counters, not from the log text: `DecisionLog` counts per seat the refusals, hard / soft invariant hits,
+the real Turns `GoalBot` decided and the **frozen Turns** among them (the chosen actions were only the plain Fundraise of
+`AquasLeaf.FUNDRAISE`, or nothing; a Fundraise that elects a delegate is not frozen), and the year the seat's first Home
+Bernal stood (recorded by `BotGame` after every act, with the year before the act). VP, Claims, Factories and Colonies come
+from `gameOver.scores` (the live `Events.score` of a truncated game), parades = glory chits brought home, Aquas from the
+final state, route searches and their milliseconds from each seat's `InProcessRoutePlanner`.
+
+**`results.csv`**: one row per game, the header once; lists hold one value per seat joined by `;`. Columns: `commit`
+(`git rev-parse HEAD`, plus `+<sha1>` of the uncommitted diff and untracked sources when the tree is dirty), `poolHash`,
+`candidateHash`, `seed`, `seat`, `cycles`, `modules`, `futures`, `score` (the game's objective), `candidateVp`,
+`opponentsMeanVp`, `truncated`, `error`, `millis`, `commands`, `vp`, `paramsHash`, `homeBernalYear` (-1 = never),
+`frozenTurns`, `turns`, `aquas`, `factories`, `colonies`, `parades`, `claims`, `refusals`, `hardViolations`, `softViolations`,
+`routeSearches`, `routeMillis`. The cache key is (candidate hash, seed, seat, pool hash, commit, cycles): a game in the file is
+never replayed, results of another commit are never mixed in.
+
+**`_tune`** (in `bot-params.json`, ignored by `BotParams` like every `_` key): `"section.key": {"min", "max", "scale"}` for every
+tunable numeric key, the leaves of the tables included (`homeBernal.stageValue.kit`, `siteMap.wType.mars`,
+`dag.strength.low`), 140 keys (`ParamSpaceTest` checks the coverage, that the defaults lie inside and that exactly the `int`
+fields have the `int` scale). `log` for weights, priorities, values, stage values and shares (relative steps, min > 0),
+`lin` for probabilities, the decision constants (`planner.continuationBonus`, `writeOff.stuckBonus` in [0, 0.5],
+`planner.neverWaitFloor` in [-0.5, 0]) and values that may be 0, `int` for counts and years. Every candidate is normalized
+(`Normalizer.normalize`, as `BotParams.parse` does) after a step, so a weight moves in log space against the rest of its
+group (raising one priority lowers the others; a stage value keeps the table's sum) and the group's scale never drifts;
+`_tune._gauges` (`weights.vp`, `dag.strength.high`) are the keys the normalization pins to 1, so a step there would only
+rescale their group: they are tunable for `isTunable` but not searched. A value the normalization moves outside its range is
+clamped at the next `encode` / `decode`. The parameter hash covers every value `isTunable` allows,
+numeric or not, in a canonical form, and ignores `_doc`, `_tune` and the `notTunable` keys.

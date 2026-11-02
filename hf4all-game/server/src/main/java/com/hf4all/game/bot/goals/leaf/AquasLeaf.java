@@ -33,6 +33,8 @@ import java.util.Map;
 public final class AquasLeaf extends Leaf {
 
     public static final String NAME = "aquas";
+    /** The label of the plain Fundraise proposal (a Turn of nothing else counts as frozen, {@code DecisionLog.frozenTurns}). */
+    public static final String FUNDRAISE = "fundraise";
 
     private final int target;
 
@@ -121,7 +123,7 @@ public final class AquasLeaf extends Leaf {
         // Built directly (no LegalActions dry runs: the planner refuses what the engine refuses).
         List<MacroAction> out = new ArrayList<>();
         if (!opFree(g, me)) return out;
-        out.add(MacroAction.of("fundraise", this, Cmd.of("ops.fundraise", (Object) null)));
+        out.add(MacroAction.of(FUNDRAISE, this, Cmd.of("ops.fundraise", (Object) null)));
         if (g.players.get(me).aquas < params.aquas.comfort || waits(g, me)) out.addAll(AcquireCardLeaf.researchToSell(this, g, me, params, 2));
         List<String> hand = g.players.get(me).hand;
         for (int i : spareCards(g, me, ctx)) {
