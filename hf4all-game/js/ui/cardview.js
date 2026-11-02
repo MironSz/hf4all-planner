@@ -235,4 +235,82 @@
       '<p class="hint">White-Side is built on Earth and boosted to LEO; Black-Side is ET-produced at a Factory of spectral type <b>' + b.spec + '</b>.</p>';
     UI.modal({ title: esc(w.name), body: '<div class="card-pair">' + UI.cardFull(w) + UI.cardFull(b) + '</div>' + hint });
   };
+
+  /*
+   * Never a card name without the card: a card name anywhere in the page's text (the log, the turn report, events, hints, toasts,
+   * dialog texts) shows the card on hover, and a list (select) of cards shows the chosen card beside it. The names are unique per
+   * card side; a Crew card is left out (its name is a faction: the player's name).
+   */
+  let refRe, refBy;
+  const refIndex = () => {
+    if (refRe !== undefined) return refRe;
+    refBy = {};
+    for (const id of HF.cards.allIds()) for (const k of ['w', 'b', 'p', 'f', 'r']) { const d = HF.cards.def(id)[k]; if (d && d.name) refBy[d.name] = { id, side: k }; }
+    const names = Object.keys(refBy).sort((a, b) => b.length - a.length).map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    refRe = names.length ? new RegExp('(?<![\\w-])(?:' + names.join('|') + ')(?![\\w-])', 'g') : null;
+    return refRe;
+  };
+  const refTip = r => { const s = HF.cards.stats(r); return (UI.artSrc(s) ? UI.artTip(s) : '') + '<b>' + esc(s.name) + '</b>'; };
+  const NO_REFS = { SCRIPT: 1, STYLE: 1, TEXTAREA: 1, INPUT: 1, SELECT: 1, OPTION: 1 };
+  // The card is already there (the card, a picture tip, a reference made earlier) or the text is no page text (the map, the hover tip).
+  const shown = e => e instanceof SVGElement || NO_REFS[e.tagName] || e.classList.contains('card-ref') || e.classList.contains('cardwrap') ||
+    e.classList.contains('tooltip') || (e.hasAttribute('data-tip') && e.getAttribute('data-tip').includes('tip-card'));
+  const inShown = e => { for (; e && e !== document.body; e = e.parentElement) if (shown(e)) return true; return false; };
+
+  const wrapRefs = t => {
+    const s = t.data, re = refRe, frag = document.createDocumentFragment();
+    let m, at = 0;
+    re.lastIndex = 0;
+    while ((m = re.exec(s))) {
+      if (m.index > at) frag.appendChild(document.createTextNode(s.slice(at, m.index)));
+      const span = document.createElement('span');
+      span.className = 'card-ref';
+      span.setAttribute('data-tip', refTip(refBy[m[0]]));
+      span.textContent = m[0];
+      frag.appendChild(span);
+      at = m.index + m[0].length;
+    }
+    if (!at) return;
+    if (at < s.length) frag.appendChild(document.createTextNode(s.slice(at)));
+    t.parentNode.replaceChild(frag, t);
+  };
+
+  /** The card chosen in a list of cards, as a thumbnail beside the list (nothing for a list without cards). */
+  UI.selectArt = function (sel) {
+    if (!refIndex()) return;
+    const card = o => { refRe.lastIndex = 0; const m = o && refRe.exec(o.text); return m && refBy[m[0]]; };
+    if (!Array.from(sel.options).some(card)) return;
+    let box = sel.nextElementSibling;
+    if (!box || !box.classList.contains('sel-art')) { box = document.createElement('span'); box.className = 'sel-art'; sel.after(box); }
+    const r = card(sel.selectedOptions[0]);
+    box.innerHTML = r ? UI.cardThumb(r, { cls: 'eb-mini' }) : '';
+  };
+
+  /** Make the card names under `root` (an element or a text node) show their cards on hover. */
+  UI.cardRefs = function (root) {
+    if (!refIndex() || !root) return;
+    const el = root.nodeType === 1 ? root : root.parentElement;
+    if (!el || el instanceof SVGElement) return;
+    const list = el.closest('select');
+    if (list) return UI.selectArt(list);
+    if (inShown(el)) return;
+    if (root.nodeType === 3) { refRe.lastIndex = 0; if (refRe.test(root.data)) wrapRefs(root); return; }
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+      { acceptNode: n => n.nodeType === 3 ? NodeFilter.FILTER_ACCEPT : shown(n) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP });
+    const hits = [];
+    for (let n; (n = w.nextNode());) { refRe.lastIndex = 0; if (refRe.test(n.data)) hits.push(n); }
+    hits.forEach(wrapRefs);
+    root.querySelectorAll('select').forEach(UI.selectArt);
+  };
+
+  // Everything the client renders passes here; the references made are not looked at again.
+  const refObs = new MutationObserver(recs => {
+    for (const r of recs) {
+      if (r.type === 'characterData') { if (r.target.isConnected) UI.cardRefs(r.target); }
+      else for (const n of r.addedNodes) if (n.isConnected) UI.cardRefs(n);
+    }
+    refObs.takeRecords();
+  });
+  refObs.observe(document.body, { childList: true, subtree: true, characterData: true });
+  document.addEventListener('change', e => { if (e.target.tagName === 'SELECT') UI.selectArt(e.target); });
 })(window.HF = window.HF || {});

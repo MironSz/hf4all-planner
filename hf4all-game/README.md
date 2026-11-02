@@ -398,14 +398,25 @@ Spacecraft can never stop on them and the drawn path follows the printed curves.
      fuel; "🔧 Build an engine" while a thruster needing supports has none) and the Move /
      Load fuel / Unload (Fuel -> FT Cargo) / Jettison / engine builder / Playmat buttons; card-art
      thumbnails with Operational dots, **every own stack wherever it is** (those away from the Rocket
-     say where), a "New outpost" slot and the Hand. The sections wrap onto more lines instead of
-     scrolling sideways; a stack shows at most 5 cards in a row and 3 rows, then scrolls down.
+     say where), a "New outpost" slot and the Hand. The sections are **packed** with as little empty
+     space as possible, in any order (`Dock.pack`: bottom-left on a skyline; the given order and the
+     tallest / widest / largest first are tried, then two sections swap while the dock gets lower),
+     never sideways; a new dock width packs them again. A stack shows at most 5 cards in a row and
+     3 rows, then scrolls down. The **◂ Fuel** handle beside the Rocket's and each Bernal's Fuel Strip
+     hides / shows that strip (saved per stack in the settings); a hidden strip leaves its numbers,
+     engines and buttons, still a place to drop FTs on as fuel.
      Cards and FT chips are **dragged** between stacks; FTs dropped on the Fuel Strip are loaded as fuel.
      On a bot seat's Turn the side panel's Turn buttons, the dock and the playmat show that player's
      position read-only: their buttons are dimmed and a click says whose Turn it is (looking around,
      the log and negotiating stay open).
      Collapsible (`D`). During a movement it stays available, collapsed by default and
      read-only (the movement HUD sits above it).
+   - **Card names show their cards** - a card name anywhere in the page's text (the log, the turn
+     report, events, hints, toasts, dialog texts) is dotted-underlined and shows the card on hover
+     (Alt: the other side); a list (select) of cards shows the chosen card as a thumbnail beside it.
+     One MutationObserver does it for everything rendered (`UI.cardRefs`, `js/ui/cardview.js`); text
+     that already shows its card (thumbnails, full cards, picture tips) and the map are skipped. Crew
+     cards are left out: their names are the factions, the players' names. Pointing at a toast keeps it.
    - **Site inspector** - click a Site: size, spectral type, hydration, flags, landing and
      prospect thresholds, delivery cost, stock price, owner, every stack there.
    - **Movement HUD** - while moving: activated thruster, burn pips (used / limit), bonus
