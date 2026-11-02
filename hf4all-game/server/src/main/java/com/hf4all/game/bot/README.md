@@ -125,7 +125,7 @@ own units) and asks the capability goals and the leaves (`goals.Asks`) for every
 |---|---|---|---|---|---|
 | `HomeBernalGoal` | home-bernal | the Home Bernal anchored | coarse stages `kit, money, atOrbit, anchored` (`homeBernal.stageValue`); the price (research, chain, boost, risk-aware flight, ferries) chooses the asks | `homeBernal.priority` × time factor | `bernal-kit`, `transport`, `anchor`, `glitch-repair` HIGH, `aquas` MID, transfers |
 | `GoodRocketGoal` (a helper: created by the boosts) | good-rocket | one reusable ship, net ≥ 9, low fuel per Burn | min(current ship, target ship + steps ahead: research of the thruster, supports (bonus supports free for a deck top), boost); ET-produced Black-Sides | `goodRocket.priority` × fade | research, `support-chain`, `boost`, `glitch-repair` |
-| `ClaimsGloryGoal` | claims-glory | glory chits and Claims by round trips | the chased target's VP × the shares of `reach, score` left (`claimsGlory.stageShare`); the price (round trip, tanks, FINAO, Size Rolls) chooses the target | `claimsGlory.priority` × target VP | `flight` HIGH, `good-rocket[net]`, `crew-home`, `claim` MID, the Prospector's `transport` LOW/MID, `glitch-repair` |
+| `ClaimsGloryGoal` | claims-glory | glory chits and Claims by round trips | the shares of `reach, score` left (`claimsGlory.stageShare`); the target's VP less its price (round trip, tanks, FINAO, Size Rolls) chooses the target | `claimsGlory.priority` × target VP | `flight` HIGH, `good-rocket[net]`, `crew-home`, `claim` MID, the Prospector's `transport` LOW/MID, `glitch-repair` |
 | `FactoryNetworkGoal` | factory-network | Factories on the most wanted Sites (the site map) | coarse stages `kit, money, atSite, claimed, built` (`factoryNetwork.stageValue`); the price (kit, boost, Site ranked by price + `vp(wantedTypeBonus × (1 − want / best want))`, prospect, industrialize) chooses the Site | `factoryNetwork.priority` × time factor | `factory-kit`, `good-rocket[net]`, `robonaut[isru]`, `transport[kit]`, `transport[colonist:industrialist]`, `industrialize` HIGH, `claim`, `aquas` MID; the Engineer's transport by `producePlan` |
 | `CrewHomeGoal` (created by the boosts) | crew-home | the Crew at its own Bank node (`StateOps.bankNode`: the Home Bernal once anchored, else LEO) | `turns(back) + aquas(tanks + FINAO)` on the one stored route there (`RocketKit.returnToBank`; fuel is bought only where the Bank is, `RocketKit.sellsFuel`: never in LEO once a Home Bernal is anchored, 2B3a) | `crewHome.priority` (inactive while the Rocket is stuck: `stuck-ship` owns it) | `flight[to=Bank node]`, `refuel` |
 | `GlitchRepairGoal` (created by the boosts) | glitch-repair | a glitched stack with no Human there | `turns(route + 1) + aquas(tanks)` per such stack | `glitchRepair.priority` + boosts | - |
@@ -153,19 +153,21 @@ price (`Assessment.price`), which only chooses the asks (the Site, the write-off
 |---|---|
 | `HomeBernalGoal` | kit 3 (a bundle that flies home owned) · money 1 (its boost and fuel money in hand) · atOrbit 4 (ready to anchor in a free Home Orbit) · anchored 2 - sum 10 = `homeValue` |
 | `FactoryNetworkGoal` | kit 1.5 · money 0.5 · atSite 2 · claimed 1 · built 1 - sum 6 |
-| `ClaimsGloryGoal` | the target's VP × reach 0.5 (on the Site / the chit aboard) · score 0.5 (the parade / the Claim) |
+| `ClaimsGloryGoal` | reach 0.5 (on the Site / the chit aboard) · score 0.5 (the parade / the Claim); the target's VP is in the importance |
 | `ColoniesGoal` | each bare Factory's Colony VP × atSite 0.4 (a founder there) · founded 0.6 |
 | `DirtsideBernalGoal` | card 0.5 · built 1.5 · atAnchorage 1 · anchored 2 - sum 5 |
 
 **One owner per cost.** Every cost is priced by one goal; the planner counts a distance gain once. A leaf of no own importance
 boosted by a capability goal is that capability's *executor* (`Importances.executor`, "(executor: …)" in the importances log):
 it proposes, but its distance gain is not scored - the capability's own distance moves by the same step. A capability boosted
-by another capability keeps its gain (it is the specialist for its part).
+by another capability keeps its gain (it is the specialist for its part). Instances that are alternatives (`Goal.alternatives`:
+the flights of one stack, the robonaut readings) count only their largest gain: a leg toward three destinations is one leg.
+A cost stays in a distance until it is paid: it does not appear or vanish when the last card of a kit arrives.
 
 | Cost | Owner | Not priced by |
 |---|---|---|
 | a Bernal's support decks, deck by deck (the generator included) | `support-chain[card=bernal]` (boosted HIGH by `bernal-kit`) | the Home Bernal (coarse), `bernal-kit`, `acquire-card` under it (executor) |
-| the Bernal card, the boost's cost and the fuel money; a generator that makes a supported Bernal fly (no support missing, every set rejected by its route) | `bernal-kit` | the Home Bernal (coarse), `acquire-card` under it (executor) |
+| the Bernal card; a generator that makes a supported Bernal fly (no support missing, every set rejected by its route) | `bernal-kit` (the bundle's boost is `transport`'s, the money `aquas`') | the Home Bernal (coarse), `acquire-card` under it (executor) |
 | a factory kit's cards but the robonaut (refinery, supports), its boost quote | `factory-kit` | the factory network (coarse), `acquire-card` / `boost` / `discard` under it (executors) |
 | the engine gap of the good rocket (thruster, supports, the boost's cost) | `good-rocket` | `acquire-card`, `boost`, `discard` under it (executors) |
 | a robonaut card (asked by the front or the kit) | `robonaut` | `factory-kit` (it counts no robonaut deck), `acquire-card` under it (executor) |

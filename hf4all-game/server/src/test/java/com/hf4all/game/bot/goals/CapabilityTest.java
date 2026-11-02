@@ -63,6 +63,68 @@ class CapabilityTest {
     }
 
     @Test
+    void aBernalKitPricesNoBoostItsSupportsAreTheChains() {
+        GoalPlanner planner = planner();
+        planner.begin(List.of(new HomeBernalGoal(PARAMS)));
+        GameState g = HomeBernalGoalTest.game();
+        int me = g.current;
+        Player p = g.players.get(me);
+        String bernal = null;
+        for (String id : g.decks.get("bernal")) {
+            p.hand.clear();
+            p.hand.add(id);
+            if (!new SupportChainGoal(Map.of("card", id), PARAMS).satisfies(g, me, Map.of("card", id))) { bernal = id; break; }
+        }
+        assertNotNull(bernal, "a Bernal that needs a support");
+        BernalKitGoal kit = bound(new BernalKitGoal(Map.of("card", bernal), PARAMS), null, g, me, planner.context());
+        assertFalse(kit.satisfies(g, me, kit.params()));
+        assertEquals(0, kit.distance(g, me), 1e-9, "the support is the chain's, the boost the transport's: the last card removes no unpaid cost");
+    }
+
+    @Test
+    void anchoringTheBernalDoesNotMoveTheFactoryKitsDistance() {
+        GoalPlanner planner = planner();
+        planner.begin(List.of(new HomeBernalGoal(PARAMS)));
+        GameState g = HomeBernalGoalTest.game();
+        int me = g.current;
+        BernalKit.Bundle b = ClaimsGloryGoalTest.bundleInHand(g, me);
+        Player p = g.players.get(me);
+        String fig = com.hf4all.game.engine.BernalStack.freeFigures(p).get(0);
+        List<Map<String, Integer>> items = new ArrayList<>();
+        for (int i : b.handIdxs()) items.add(Map.of("handIdx", i));
+        com.hf4all.game.api.Rpc.call(g, "ops.boost", com.hf4all.game.bot.Cmd.of("ops.boost", items, fig).args());
+        p.stacks.get(fig).node = "91";
+        g.turn = com.hf4all.game.model.Turn.fresh();
+        FactoryKitGoal kit = bound(new FactoryKitGoal(Map.of("type", "any"), PARAMS), null, g, me, planner.context());
+        double inFlight = kit.distance(g, me);
+        com.hf4all.game.api.Rpc.call(g, "ops.anchor", com.hf4all.game.bot.Cmd.of("ops.anchor", fig, Map.of(), false, false).args());
+        assertTrue(com.hf4all.game.engine.BernalStack.hasHome(p));
+        assertEquals(inFlight, kit.distance(g, me), 1e-9, "the supports aboard count as Hand cards, the boost as one to the Home Bernal");
+    }
+
+    @Test
+    void aFactoryKitsLastCardDoesNotAddTheBoostToTheDistance() {
+        FactoryNetworkGoal network = FactoryNetworkGoalTest.goal();
+        GameState g = FactoryNetworkGoalTest.home();
+        int me = g.current;
+        List<String> kit = FactoryNetworkGoalTest.kitInHand(network, g, me);
+        GoalContext ctx = planner().context();
+        FactoryKitGoal goal = bound(new FactoryKitGoal(Map.of("type", "any"), PARAMS), null, g, me, ctx);
+        double complete = goal.distance(g, me);
+        int seen = 0;
+        for (String last : kit) { // with any one card of the kit still on top of its deck, the rest in the Hand
+            GameState c = com.hf4all.game.bot.Sim.copy(g);
+            c.players.get(me).hand.remove(last);
+            c.decks.get(GameData.get().cards.deckOf(last)).add(0, last);
+            FactoryKitGoal.Kit without = FactoryKitGoal.kit(c, me, ctx);
+            if (without.complete() || without.cards().isEmpty()) continue; // the kit does without this card, or its top completes no pair
+            seen++;
+            assertTrue(goal.distance(c, me) >= complete, "without " + last + ": " + goal.distance(c, me) + " against " + complete + " with the kit complete");
+        }
+        assertTrue(seen > 0, "a kit one visible top short");
+    }
+
+    @Test
     void aSupportChainMissingAReactorAsksForTheTopThatHelpsHighAndCyclesOtherwiseLow() {
         GoalContext ctx = planner().context();
         GameState base = HomeBernalGoalTest.game();

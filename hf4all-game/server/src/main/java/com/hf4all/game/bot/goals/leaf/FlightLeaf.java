@@ -94,6 +94,9 @@ public final class FlightLeaf extends Leaf {
 
     private String to() { return arg("to", BANK); }
 
+    /** The flights of one stack are alternatives: a leg serves one destination, however many it also nears. */
+    @Override public String alternatives() { return NAME + ":" + key(); }
+
     /** Where the craft stands: the stack, or for the Crew's Rocket not assembled yet the Crew's Space; null when neither. */
     public static String craftNode(GameState g, int me, String key) {
         Stack s = g.players.get(me).stacks.get(key);

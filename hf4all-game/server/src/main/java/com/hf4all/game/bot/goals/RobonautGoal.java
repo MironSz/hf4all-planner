@@ -45,6 +45,9 @@ public final class RobonautGoal extends Capability {
 
     private int isru(Map<String, String> p) { return Integer.parseInt(p.getOrDefault("isru", "99")); }
 
+    /** The readings asked for are alternatives: one researched robonaut serves every reading it meets. */
+    @Override public String alternatives() { return NAME; }
+
     /** Our robonauts with a reading of {@code isru} or better, the best first (as stack cards: Hand cards on their White-Side). */
     static List<CardInst> robonauts(GameState g, int me, int isru) {
         Player p = g.players.get(me);

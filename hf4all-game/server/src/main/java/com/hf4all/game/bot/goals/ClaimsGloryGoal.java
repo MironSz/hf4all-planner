@@ -31,7 +31,7 @@ import java.util.Map;
 /**
  * Claims and glory (WNIOSKI 6, 18): VP that come almost free with the Crew's Rocket. Two kinds of target, priced as a round
  * trip from where the Crew is (the planner's routes with up to {@code claimsGlory.maxFuelTanks} loaded at the Bank, the way
- * back to the Bank from the Site with the fuel left), the goal chases the cheapest:
+ * back to the Bank from the Site with the fuel left), the goal chases the one worth most after its price ({@code vp(target VP) - distance}):
  * <ul>
  *   <li>glory: a Site no Human visited in a zone whose glory chit is on the map:
  *       {@code turns(out + back + 1 for the parade) + aquas(tanks + FINAO per Hazard + the Aquas short)};</li>
@@ -40,10 +40,11 @@ import java.util.Map;
  *   <li>the Crew carrying a chit: the way home only ({@code turns(back + 1) + aquas(FINAO)}); the parade at the Bank scores it.</li>
  * </ul>
  * The price (a target's {@code distance}) only chooses the target. <b>The goal's distance</b> (BOT-KONCEPCJA-3, section 2) is
- * coarse: {@code vp(target VP x claimsGlory.stageShare[stage])} summed over the stages of the chased target not yet done
+ * coarse: {@code vp(claimsGlory.stageShare[stage])} summed over the stages of the chased target not yet done
  * ({@link #stagesLeft}): {@code reach} (the Crew stands on the Site, or carries the chit) and {@code score} (the parade at the
- * Bank, or the Claim); with no target, a Claim's worth. The route, the tanks and the FINAO are the flight's to price.
- * Importance: {@code claimsGlory.priority} x the chased target's VP (the zone's glory VP, {@code claimsGlory.claimVp}).
+ * Bank, or the Claim); with no target, both. The route, the tanks and the FINAO are the flight's to price.
+ * Importance: {@code claimsGlory.priority} x the chased target's VP (the zone's glory VP, {@code claimsGlory.claimVp}). The VP is
+ * in the importance alone: read once per decision, so a move that makes a poorer target the chased one gains nothing by that.
  * An action that completes a target (a parade, a Claim) scores by hand ({@link #manualScore}) what the switch to the next
  * target adds to the distance, so completing never looks like a loss. Inactive while a contract is held, in the last
  * {@code claimsGlory.minYearsLeft} years, and while the Home Bernal is about to be boosted, flown or anchored (stages 3-5:
@@ -99,18 +100,17 @@ public final class ClaimsGloryGoal implements Goal {
         return params.claimsGlory.priority * (t == null ? params.claimsGlory.claimVp : t.vp());
     }
 
-    /** The coarse distance: the chased target's VP times the shares of its stages left ({@link #stagesLeft}). */
+    /** The coarse distance: the shares of the chased target's stages left ({@link #stagesLeft}); its VP is in the {@link #importance}. */
     @Override public double distance(GameState g, int me) {
-        Target t = chase(g, me);
-        double vp = t == null ? params.claimsGlory.claimVp : t.vp(), share = 0;
+        double share = 0;
         for (String stage : stagesLeft(g, me)) share += params.claimsGlory.stage(stage);
-        return cur.vp(vp * share);
+        return cur.vp(share);
     }
 
     /** The stages of the chased target not yet done: {@code reach} (on the Site, or the chit aboard) and {@code score}. */
     public List<String> stagesLeft(GameState g, int me) {
         Target t = chase(g, me);
-        if (t == null) return List.of("reach", "score");
+        if (t == null || ("home".equals(t.kind()) && t.vp() == 0)) return List.of("reach", "score"); // the way home with no chit is no target
         if ("home".equals(t.kind())) return t.out() == null && t.distance() == 0 ? List.of() : List.of("score"); // the parade at the Bank scores it
         StateOps.CrewLoc loc = RocketKit.crew(g, me);
         return loc != null && loc.node().equals(t.node()) ? List.of("score") : List.of("reach", "score");
@@ -155,14 +155,15 @@ public final class ClaimsGloryGoal implements Goal {
 
     /**
      * A completed target (a glory parade, a new Claim): the jump of the distance to the next target is not a loss. A Crew that
-     * died with a glory chit (a write-off) scored its low side: the VP lost, {@code vp(full - 1)}, is a loss.
+     * died with a glory chit (a write-off) scored its low side: the VP lost, {@code vp(full - 1)}, is a loss (as a share of the
+     * chit's VP: the importance carries them).
      */
     @Override public double manualScore(GameState before, GameState after, MacroAction a, int me) {
         Player pb = before.players.get(me), pa = after.players.get(me);
         CardInst crewBefore = RocketKit.crewCard(pb);
         if (crewBefore != null && crewBefore.glory != null && pa.glories.size() > pb.glories.size() && pa.glories.get(pa.glories.size() - 1).vp <= 1) {
             int full = GameData.get().rules.zone(crewBefore.glory).gloryVp();
-            return -cur.vp(Math.max(0, full - 1));
+            return -cur.vp(Math.max(0, full - 1) / (double) Math.max(1, full));
         }
         boolean done = pa.glories.size() > pb.glories.size() || StateOps.counts(after, me).claims() > StateOps.counts(before, me).claims();
         if (!done) return 0;
@@ -188,13 +189,16 @@ public final class ClaimsGloryGoal implements Goal {
         return true;
     }
 
-    /** The cheapest target now (memoised per position of the Crew's craft), or null. */
+    /** The target worth most after its price now (memoised per position of the Crew's craft), or null. */
     public Target chase(GameState g, int me) {
         List<Target> all = targets(g, me);
         return all.isEmpty() ? null : all.get(0);
     }
 
-    /** Every priced target, cheapest first. */
+    /** The best target first: the least {@code distance - vp(target VP)}, both in the VP-equivalent of {@link Currency}. */
+    private Comparator<Target> bestFirst() { return Comparator.comparingDouble(t -> t.distance() - cur.vp(t.vp())); }
+
+    /** Every priced target, the best first ({@link #bestFirst}). */
     public List<Target> targets(GameState g, int me) {
         Player p = g.players.get(me);
         RocketKit.Ship ship = RocketKit.crewShip(g, me, ctx);
@@ -208,7 +212,7 @@ public final class ClaimsGloryGoal implements Goal {
         }
         List<Target> out = new ArrayList<>(compute(g, me, ship, null));
         out.removeIf(t -> banned.contains(t.node()) && !"home".equals(t.kind()));
-        out.sort(Comparator.comparingDouble(Target::distance));
+        out.sort(bestFirst());
         if (m != null) m.put(mk, out);
         return out;
     }
@@ -221,13 +225,13 @@ public final class ClaimsGloryGoal implements Goal {
         return b.toString();
     }
 
-    /** The price of the targets at one Site (glory or Claim, whatever it offers), cheapest first; empty when it offers none or is out of reach. */
+    /** The price of the targets at one Site (glory or Claim, whatever it offers), the best first; empty when it offers none or is out of reach. */
     public List<Target> price(GameState g, int me, String node) {
         RocketKit.Ship ship = RocketKit.crewShip(g, me, ctx);
         if (ship == null) return List.of();
         List<Target> out = new ArrayList<>();
         for (Target t : compute(g, me, ship, node)) if (t.node().equals(node)) out.add(t);
-        out.sort(Comparator.comparingDouble(Target::distance));
+        out.sort(bestFirst());
         return out;
     }
 

@@ -55,6 +55,30 @@ class GoalPlannerTest {
                 "the bonus is a share of the continued goal's own importance");
     }
 
+    /** A leaf whose distance falls by {@code perAqua} per Aqua, proposing a Fundraise; {@code group}: its {@link Goal#alternatives}. */
+    private record Income(String id, String group, double perAqua) implements Goal {
+        @Override public String alternatives() { return group; }
+        @Override public boolean active(GameState g, int me) { return true; }
+        @Override public double importance(GameState g, int me) { return 1; }
+        @Override public double distance(GameState g, int me) { return perAqua * (100 - g.players.get(me).aquas); }
+        @Override public List<MacroAction> propose(GameState g, int me, GoalContext ctx) { return List.of(MacroAction.of("fundraise", this, Cmd.of("ops.fundraise", (Object) null))); }
+    }
+
+    private static GoalPlanner.Scored fundraise(GameState g, int me, Goal... goals) {
+        return new GoalPlanner(BotParams.defaults(), null, null, null).plan(g, me, List.of(goals), null).turns().get(0).decisions().get(0).chosen();
+    }
+
+    @Test
+    void ofAlternativeInstancesOnlyTheLargestGainCounts() {
+        GameState g = FeaturesTest.game();
+        int me = g.current;
+        GoalPlanner.Scored apart = fundraise(g, me, new Income("a", "a", 2), new Income("b", "b", 1));
+        assertEquals(java.util.Set.of("a", "b"), apart.contributions().keySet(), "different goals both count: " + apart);
+        GoalPlanner.Scored alternatives = fundraise(g, me, new Income("a", "x", 2), new Income("b", "x", 1));
+        assertEquals(java.util.Set.of("a"), alternatives.contributions().keySet(), "one action serves the alternatives once: " + alternatives);
+        assertEquals(apart.contributions().get("a"), alternatives.score(), 1e-9);
+    }
+
     /** The deck tops after the top card of {@code deck} went to the bottom (a new card shows). */
     private static java.util.Set<String> withNewTop(GameState g, String deck) {
         GameState c = com.hf4all.game.bot.Sim.copy(g);

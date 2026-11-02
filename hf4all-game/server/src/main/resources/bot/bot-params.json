@@ -243,7 +243,7 @@
   },
 
   "claimsGlory": {
-    "_doc": "Claims and glory (WNIOSKI 6, 18): the Crew's Rocket flies a round trip to a Site for a glory chit or a Claim; importance = priority x the target's VP (glory VP of the zone, claimVp); route search with maxFuelTanks, the nearest candidates Sites priced with the way back; the price chooses the target. Distance (layer 1, coarse) = vp(target VP x stageShare of the stages left): reach (on the Site, or the chit aboard) 0.5, score (the parade at the Bank, or the Claim) 0.5 - the halves of the target's own VP (the way out and the way back are about equal; the flight's Turns, tanks and FINAO are the flight leaf's to price).",
+    "_doc": "Claims and glory (WNIOSKI 6, 18): the Crew's Rocket flies a round trip to a Site for a glory chit or a Claim; importance = priority x the target's VP (glory VP of the zone, claimVp); route search with maxFuelTanks, the nearest candidates Sites priced with the way back; the target's VP less its price chooses the target. Distance (layer 1, coarse) = vp(stageShare of the stages left): reach (on the Site, or the chit aboard) 0.5, score (the parade at the Bank, or the Claim) 0.5 - the target's VP is in the importance alone, so a move that makes a poorer target the chased one gains nothing (the way out and the way back are about equal; the flight's Turns, tanks and FINAO are the flight leaf's to price).",
     "_group": {"priority": "priority", "stageShare": "stage"},
     "priority": 0.25757575757575757,
     "stageShare": {"reach": 0.5, "score": 0.5},

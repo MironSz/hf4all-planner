@@ -231,7 +231,11 @@ class StrategicTest {
         ClaimsGloryGoal.Target t = cg.chase(g, me);
         assertNotNull(t, "a target for the Crew");
         assertEquals(List.of("reach", "score"), cg.stagesLeft(g, me));
-        assertEquals(CUR.vp(t.vp() * (PARAMS.claimsGlory.stage("reach") + PARAMS.claimsGlory.stage("score"))), cg.distance(g, me), 1e-9, t.describe());
+        assertEquals(CUR.vp(PARAMS.claimsGlory.stage("reach") + PARAMS.claimsGlory.stage("score")), cg.distance(g, me), 1e-9, "the VP is in the importance alone: " + t.describe());
+        assertEquals(PARAMS.claimsGlory.priority * t.vp(), cg.importance(g, me), 1e-9, t.describe());
+        List<ClaimsGloryGoal.Target> targets = cg.targets(g, me);
+        for (int i = 1; i < targets.size(); i++)
+            assertTrue(targets.get(i - 1).distance() - CUR.vp(targets.get(i - 1).vp()) <= targets.get(i).distance() - CUR.vp(targets.get(i).vp()), "the best after its price first: " + targets);
     }
 
     @Test

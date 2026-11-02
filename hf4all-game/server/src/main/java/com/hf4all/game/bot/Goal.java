@@ -56,6 +56,12 @@ public interface Goal {
      */
     double distance(GameState g, int me);
 
+    /**
+     * The instances that are alternatives to one another (flights of one stack to different places, robonauts of different ISRU)
+     * share this key: one action serves them once, so the planner counts only the largest distance gain among them.
+     */
+    default String alternatives() { return id(); }
+
     /** Only for goals without a computable distance: a hand score of the change, -10..10. */
     default double manualScore(GameState before, GameState after, MacroAction a, int me) { return 0; }
 

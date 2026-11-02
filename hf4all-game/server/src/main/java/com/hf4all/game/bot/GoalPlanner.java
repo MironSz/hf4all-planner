@@ -6,6 +6,7 @@ import com.hf4all.game.model.SimHooks;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,7 +32,8 @@ import java.util.function.BiFunction;
  * </pre>
  * The goals of a decision are the active goals of the list and the parameterized instances ({@link GoalRegistry}) the
  * propagation boosted. An executor ({@link Importances#executor}: a leaf of no own importance boosted by a capability goal) adds no
- * distance gain: the capability that boosts it prices the same step (one owner per cost).
+ * distance gain: the capability that boosts it prices the same step (one owner per cost). Of the instances that are alternatives to
+ * one another ({@link Goal#alternatives}) only the largest gain counts: a leg toward three possible destinations is one leg.
  * An infinite distance counts as {@link Currency#UNREACHABLE}; an action that does nothing or throws scores −∞, and so does one
  * that hits a hard {@link Invariants} rule on the way and carries on (as {@link GoalBot}'s dry run of a stored plan rejects it:
  * a flight stopped short of a landing below the liftoff reserve, then the Crew written off, 7 P2 Y26-Y74). The
@@ -287,13 +289,23 @@ public final class GoalPlanner {
         Map<String, Double> contrib = new LinkedHashMap<>();
         double total = 0, stake = 0;
         boolean gainAtStake = a.evidence() != null && Boolean.TRUE.equals(a.evidence().get(EV_GAIN_AT_STAKE));
+        Map<String, Double> distAfter = new HashMap<>();
+        Map<String, Goal> counted = new HashMap<>(); // per group of alternatives, the one with the largest gain
+        for (Goal g : active) {
+            double af = Currency.capped(g.distance(after, me));
+            distAfter.put(g.id(), af);
+            if (imps.executor(g.id())) continue; // its step is priced by the capability that boosts it (one owner per cost)
+            double gain = imp.get(g.id()) * (Currency.capped(distBefore.get(g.id())) - af);
+            Goal top = counted.get(g.alternatives());
+            if (top == null || gain > imp.get(top.id()) * (Currency.capped(distBefore.get(top.id())) - distAfter.get(top.id()))) counted.put(g.alternatives(), g);
+        }
         for (Goal g : active) {
             double b = Currency.capped(distBefore.get(g.id()));
-            double af = Currency.capped(g.distance(after, me));
+            double af = distAfter.get(g.id());
             double i = imp.get(g.id());
-            boolean executor = imps.executor(g.id()); // its step is priced by the capability that boosts it (one owner per cost)
-            double c = (executor ? 0 : i * (b - af)) + i * g.manualScore(before, after, a, me);
-            if (af < b && !executor) stake += i * (gainAtStake ? b - af : b); // what the risky path is worth to the goals it serves, weighted as their gains are
+            boolean gains = counted.get(g.alternatives()) == g;
+            double c = (gains ? i * (b - af) : 0) + i * g.manualScore(before, after, a, me);
+            if (af < b && gains) stake += i * (gainAtStake ? b - af : b); // what the risky path is worth to the goals it serves, weighted as their gains are
             if (c != 0) contrib.put(g.id(), c);
             total += c;
         }

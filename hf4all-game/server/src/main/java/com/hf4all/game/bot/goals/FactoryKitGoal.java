@@ -35,11 +35,14 @@ import java.util.Set;
  * works ({@link #industrializes}). Satisfied once the kit is on the map. The type names the instance (the Factory network's wanted
  * type); the kit itself is of any type, as in v2.
  * <pre>
- *   distance = (missing decks but the robonaut) x card(1 Turn, research.assumedCost) + turns(1) to cycle a useless top + turns(1) for the boost
+ *   distance = (missing decks but the robonaut) x card(1 Turn, research.assumedCost) + turns(1) to cycle a useless top
  *              (the robonaut deck is the robonaut goal's to price: one owner per deck)
+ *              + turns(1) + aquas(quote of the kit with the deck tops it assumes taken; with no pair in sight the Hand's kit cards + CARD_COST x missing decks) for the boost
  *              turns(1) + aquas(quote) with the kit complete in the Hand; 0 on the map
  * </pre>
  * The quote is the boost's cost, not the Aquas short of it: the money in hand is the Aquas leaf's to price (one owner per cost).
+ * The boost is priced before the kit is complete too, so the last card does not add it to the distance, nor does the anchoring
+ * of a Bernal in flight ({@link #plannedQuote}: its supports count as Hand cards, the boost as one to the Home Bernal).
  * Boosts: a robonaut ({@code robonaut[isru<=99]} HIGH), the refinery or the support deck the pair lacks ({@code acquire-card}
  * HIGH, a cycle of a useless top with fewer than 3 patents), the kit's boost ({@code boost} MID) or a sale for its money
  * ({@code discard} MID).
@@ -61,9 +64,9 @@ public final class FactoryKitGoal extends Capability {
     @Override public double distance(GameState g, int me) {
         Kit kit = kit(g, me, ctx);
         if (kit.onMap()) return 0;
-        if (kit.complete()) return cur.turns(1) + cur.aquas(quote(g, me, kit, 0, ctx));
+        if (kit.complete()) return cur.turns(1) + cur.aquas(plannedQuote(g, me, kit));
         long decks = kit.missing().stream().filter(d -> !"robonaut".equals(d)).count();
-        return decks * cur.card(1, params.research.assumedCost) + (kit.cycle() ? cur.turns(1) : 0) + cur.turns(1);
+        return decks * cur.card(1, params.research.assumedCost) + (kit.cycle() ? cur.turns(1) : 0) + cur.turns(1) + cur.aquas(plannedQuote(g, me, kit));
     }
 
     @Override public String status(GameState g, int me) {
@@ -300,6 +303,36 @@ public final class FactoryKitGoal extends Capability {
         }
         if (crew == null) crew = RocketKit.crewCard(g.players.get(me));
         return crew == null ? null : pair(crew, own, zone);
+    }
+
+    /**
+     * The boost of the kit as it will be, for the distance: the quote (on a copy) with the Hand cards to be in the Hand - the deck
+     * tops it assumes taken, the flying Bernal's supports - and doubled for a Bernal in flight, the Home Bernal the kit will go to,
+     * so neither the last card nor the anchoring moves it. When no top completes a pair: every kit card of the Hand and
+     * {@link #CARD_COST} per missing deck.
+     */
+    private int plannedQuote(GameState g, int me, Kit kit) {
+        Player p = g.players.get(me);
+        boolean noPair = kit.cards().isEmpty() && !kit.complete();
+        List<GoodRocketGoal.Owned> held = noPair ? owned(g, me) : kit.cards();
+        boolean inFlight = !BernalStack.hasHome(p) && BernalKit.bernalStack(p) != null;
+        List<String> sig = new ArrayList<>();
+        for (GoodRocketGoal.Owned o : held) if (o.handIdx() >= 0) sig.add(o.card().id);
+        Object mk = List.of("plannedQuote", me, sig, List.copyOf(p.hand), noPair ? kit.missing().size() : 0, inFlight, BernalStack.hasHome(p));
+        Map<Object, Object> m = ctx == null ? null : ctx.memo();
+        if (m != null && m.containsKey(mk)) return (Integer) m.get(mk);
+        GameState c = Sim.asCurrent(g, me);
+        List<String> hand = c.players.get(me).hand;
+        List<GoodRocketGoal.Owned> cards = new ArrayList<>();
+        for (GoodRocketGoal.Owned o : held) {
+            if (o.handIdx() < 0) continue; // on the map: nothing to boost
+            if (o.handIdx() < p.hand.size()) { cards.add(o); continue; }
+            hand.add(o.card().id);
+            cards.add(new GoodRocketGoal.Owned(o.card(), hand.size() - 1, o.deck()));
+        }
+        int q = quote(c, me, new Kit(cards, true, List.of(), false, kit.isru()), 0, ctx) * (inFlight ? BernalStack.HOME_BOOST_FACTOR : 1) + (noPair ? CARD_COST * kit.missing().size() : 0);
+        if (m != null) m.put(mk, q);
+        return q;
     }
 
     /** What boosting the kit's Hand cards costs (to the Home Bernal when there is one), plus {@code extra}. */

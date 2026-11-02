@@ -24,13 +24,14 @@ import java.util.Set;
  * of HomeBernalGoal): every flyable set of the Bernal card {@code ID} and the Hand's supports ({@link BernalKit#bundles}), cheapest
  * first, validated by its route - the set boosted on a copy must reach a free Home Orbit with the fuel its flight loads, after
  * the weight class ({@link HomeRoutes#homeRoute}). Satisfied while such a bundle is in the Hand (or the Bernal is in space).
- * One owner per cost (fragment 6): the support decks of the chain are priced by {@code support-chain[card=ID]} alone; this goal
- * prices the Bernal card, the generator that makes a supported Bernal fly (when every supported set is rejected by its route)
- * and the boost's cost with the flight's fuel money:
+ * One owner per cost (fragment 6): the support decks of the chain are priced by {@code support-chain[card=ID]} alone, the boost
+ * by {@link TransportGoal} and the Aquas in hand by {@code aquas} (the goal is done before the boost is paid: a cost in this distance
+ * would vanish unpaid with the last card); this goal prices the Bernal card and the generator that makes a supported Bernal fly
+ * (when every supported set is rejected by its route):
  * <pre>
  *   distance = card(1) without the Bernal card
- *            + card(1) (+ turns(1) to cycle a useless top) for the generator that makes it fly
- *            + aquas(BERNAL_COST + fuel money)                                  0 with a valid bundle
+ *            or card(1) (+ turns(1) to cycle a useless top) for the generator that makes it fly
+ *            0 with a valid bundle, and while a support is missing (the chain's)
  * </pre>
  * Boosts: the support chain ({@code support-chain[card=ID]} HIGH) while a support is missing, else the generator that makes it
  * fly ({@code acquire-card[generator]} MID, a cycle of a useless top).
@@ -79,11 +80,10 @@ public final class BernalKitGoal extends Capability {
         if (satisfies(g, me, params())) return 0;
         Player p = g.players.get(me);
         int bi = handIdx(g, me);
-        double boost = cur.aquas(HomeBernalGoal.BERNAL_COST + fuelMoney(params));
-        if (bi < 0) return cur.card(1, params.research.assumedCost) + boost;
-        if (!ownDeck(g, me)) return boost; // a support is missing: the support chain prices it
+        if (bi < 0) return cur.card(1, params.research.assumedCost);
+        if (!ownDeck(g, me)) return 0; // a support is missing: the support chain prices it
         String d = missingDeck(g, me);
-        return cur.card(1, params.research.assumedCost) + (d != null && BernalKit.uselessTop(g, p, d) ? cur.turns(1) : 0) + boost;
+        return cur.card(1, params.research.assumedCost) + (d != null && BernalKit.uselessTop(g, p, d) ? cur.turns(1) : 0);
     }
 
     /**
