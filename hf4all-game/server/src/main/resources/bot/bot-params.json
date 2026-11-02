@@ -422,7 +422,8 @@
     "siteMap.wSafety": {"min": 0.075, "max": 1, "scale": "log"},
     "stuckShip.priority": {"min": 0.25, "max": 4, "scale": "log"},
     "stuckShip.stageShare.plan": {"min": 0.05, "max": 0.8, "scale": "log"},
-    "stuckShip.stageShare.help": {"min": 0.075, "max": 1, "scale": "log"},
+    "stuckShip.stageShare.park": {"min": 0.025, "max": 0.4, "scale": "log"},
+    "stuckShip.stageShare.relief": {"min": 0.05, "max": 0.8, "scale": "log"},
     "stuckShip.stageShare.free": {"min": 0.125, "max": 1, "scale": "log"},
     "colonies.years": {"min": 4, "max": 24, "scale": "int"},
     "colonies.priority": {"min": 0.2576, "max": 4.121, "scale": "log"},
@@ -488,5 +489,5 @@
     "dag.instanceTtlTurns": {"min": 1, "max": 8, "scale": "int"}
   },
 
-  "notTunable": ["goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "claimsGlory.candidates", "factoryNetwork.candidates", "stuckShip.confirmTurns"]
+  "notTunable": ["goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "claimsGlory.candidates", "factoryNetwork.candidates", "stuckShip.confirmTurns", "stuckShip.maxRescueFts", "stuckShip.maxReliefTanks"]
 }

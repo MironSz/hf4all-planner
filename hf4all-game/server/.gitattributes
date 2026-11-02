@@ -1,0 +1,2 @@
+# bash cannot read this script with CRLF line ends (core.autocrlf on a Windows checkout)
+tune-night.sh text eol=lf

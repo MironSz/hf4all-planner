@@ -56,7 +56,7 @@ public final class BotParams {
     public StuckShip stuckShip = new StuckShip();
     /** Dotted keys ({@code "planner.horizon"}) a tuning harness must leave alone: configuration, not strategy. */
     public List<String> notTunable = List.of("goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "claimsGlory.candidates", "factoryNetwork.candidates",
-            "stuckShip.confirmTurns");
+            "stuckShip.confirmTurns", "stuckShip.maxRescueFts", "stuckShip.maxReliefTanks");
 
     /** A stage table (name -> value) in the given order. */
     static java.util.Map<String, Double> stages(Object... kv) {

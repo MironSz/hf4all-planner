@@ -510,7 +510,7 @@ never replayed, results of another commit are never mixed in.
 
 **`_tune`** (in `bot-params.json`, ignored by `BotParams` like every `_` key): `"section.key": {"min", "max", "scale"}` for every
 tunable numeric key, the leaves of the tables included (`homeBernal.stageValue.kit`, `siteMap.wType.mars`,
-`dag.strength.low`), 140 keys (`ParamSpaceTest` checks the coverage, that the defaults lie inside and that exactly the `int`
+`dag.strength.low`), 141 keys (`ParamSpaceTest` checks the coverage, that the defaults lie inside and that exactly the `int`
 fields have the `int` scale). `log` for weights, priorities, values, stage values and shares (relative steps, min > 0),
 `lin` for probabilities, the decision constants (`planner.continuationBonus`, `writeOff.stuckBonus` in [0, 0.5],
 `planner.neverWaitFloor` in [-0.5, 0]) and values that may be 0, `int` for counts and years. Every candidate is normalized
