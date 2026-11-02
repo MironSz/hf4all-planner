@@ -172,8 +172,15 @@ public final class BotParams {
         public double priority = 1.0;
         /** Real Turns in a row a stack must already have been stuck before the goal acts (a transient reason waits). */
         public int confirmTurns = 1;
-        /** Shares of the stake per stage of the coarse distance (plan: a variant that keeps the stack in reach, help: it stands where it refuels, free). */
-        public java.util.Map<String, Double> stageShare = stages("plan", 0.2, "help", 0.3, "free", 0.5);
+        /**
+         * Shares of the stake per stage of the coarse distance: plan (a variant that keeps the stack), park (the stuck Rocket an
+         * Outpost for its rescue), relief (the relief ship at the Outpost, or the water a Turn away), free.
+         */
+        public java.util.Map<String, Double> stageShare = stages("plan", 0.2, "park", 0.1, "relief", 0.2, "free", 0.5);
+        /** The most FTs a relief ship brings to a stuck Rocket (the rescue, section 9 variant 1). */
+        public int maxRescueFts = 12;
+        /** Tanks the route search assumes the relief ship may load at the Bank. */
+        public int maxReliefTanks = 24;
 
         public double stage(String stage) { return BotParams.stage(stageShare, stage, "stuckShip"); }
     }
