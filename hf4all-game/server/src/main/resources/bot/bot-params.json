@@ -168,17 +168,20 @@
   },
 
   "colonies": {
-    "_doc": "A Colony on each of our Factories (layer 1): importance = priority x (years - yearsLeft + 1) / years in the last years (a Crew founding one is decommissioned); distance (coarse) = sum over the bare Factories of vp(Colony VP x the shares of its stages left), stageShare: atSite (a founder - the Crew or a Human Colonist - stands there) 0.4, founded 0.6 (the shares of the Colony's own VP: the trip is most of the work but the founding scores; the trip's Turns are the transport's to price).",
+    "_doc": "A Colony on each of our Factories (layer 1): importance = priority x (years - yearsLeft + 1) / years in the last years (a Crew founding one is decommissioned), and before them at least priority x idleShare while the Crew has nothing else to do (no Home Bernal, Factory or target in reach, read at the Bank; the Rocket stays on the Site); distance (coarse) = sum over the bare Factories of vp(Colony VP x the shares of its stages left), stageShare: atSite (a founder - the Crew or a Human Colonist - stands there) 0.4, founded 0.6 (the shares of the Colony's own VP: the trip is most of the work but the founding scores; the trip's Turns are the transport's to price).",
     "_group": {"priority": "priority", "stageShare": "stage"},
     "years": 12,
     "priority": 1.0303030303030303,
+    "idleShare": 0.5,
     "stageShare": {"atSite": 0.4, "founded": 0.6}
   },
 
   "factoryNetwork": {
-    "_doc": "The factory network (layer 1; v2 first factory): a Factory of ours on the Site the site map wants (the wanted type - the best thruster's Black-Side - is a weight there, wantedTypeBonus): a Factory of any type completes the goal; targets = the front Sites whose hydration and landing it asks for. Distance (layer 1, coarse) = vp(stageValue) summed over the stages not done: kit (a working kit owned or on the map), money (its boost quote in hand above the reserve, or boosted), atSite (the kit and the Crew on the Site), claimed, built; a stranded kit or one with no Site counts every stage. The values sum to 6, what a first Factory is worth in VP-equivalents (its 1-2 VP, the ET production, the refuel base and the Colony and Dirtside it opens), split by what each stage secures: the kit 1.5 (the research), the money 0.5, the Site 2 (the flight with the kit at risk), the Claim 1 (a Size Roll), the Factory 1. The price (the v2 distance: kit research + boost + the best Site - route, tanks, FINAO, smallSizePenalty below minSize, ranked over the site map's want; Size <= 2 only with a way back, none after a Bust - + prospect + industrialize, + cubePenaltyPerMissing per stage and cube short of 3) chooses the Site and the asks; importance = priority, full above fullYearsLeft, 0 at minYearsLeft; priority 12 (was 6): with the coarse distances the seed-7 game scored 18/21/25 at 6 and 34/19/21 at 12 (fragment 5b tuning; strength x0.5 gave 25/22/24, boostCap 6 gave 25/19/13).",
+    "_doc": "The factory network (layer 1; v2 first factory): a Factory of ours on the Site the site map wants (the wanted type - the best thruster's Black-Side - is a weight there, wantedTypeBonus): maxFactories Factories of any type complete the goal, the distance and the importance of the next one times nextFactoryShare per Factory built; targets = the front Sites whose hydration and landing it asks for. Distance (layer 1, coarse) = vp(stageValue) summed over the stages not done: kit (a working kit owned or on the map), money (its boost quote in hand above the reserve, or boosted), atSite (the kit and the Crew on the Site), claimed, built; a stranded kit or one with no Site counts every stage. The values sum to 6, what a first Factory is worth in VP-equivalents (its 1-2 VP, the ET production, the refuel base and the Colony and Dirtside it opens), split by what each stage secures: the kit 1.5 (the research), the money 0.5, the Site 2 (the flight with the kit at risk), the Claim 1 (a Size Roll), the Factory 1. The price (the v2 distance: kit research + boost + the best Site - route, tanks, FINAO, smallSizePenalty below minSize, ranked over the site map's want; Size <= 2 only with a way back, none after a Bust - + prospect + industrialize, + cubePenaltyPerMissing per stage and cube short of 3) chooses the Site and the asks; importance = priority, full above fullYearsLeft, 0 at minYearsLeft; priority 12 (was 6): with the coarse distances the seed-7 game scored 18/21/25 at 6 and 34/19/21 at 12 (fragment 5b tuning; strength x0.5 gave 25/22/24, boostCap 6 gave 25/19/13).",
     "_group": {"priority": "priority", "stageValue": "stage"},
     "targets": 2,
+    "maxFactories": 2,
+    "nextFactoryShare": 0.5,
     "minSize": 6,
     "minYearsLeft": 12,
     "fullYearsLeft": 24,
@@ -243,14 +246,15 @@
   },
 
   "claimsGlory": {
-    "_doc": "Claims and glory (WNIOSKI 6, 18): the Crew's Rocket flies a round trip to a Site for a glory chit or a Claim; importance = priority x the target's VP (glory VP of the zone, claimVp); route search with maxFuelTanks, the nearest candidates Sites priced with the way back; the target's VP less its price chooses the target. Distance (layer 1, coarse) = vp(stageShare of the stages left): reach (on the Site, or the chit aboard) 0.5, score (the parade at the Bank, or the Claim) 0.5 - the target's VP is in the importance alone, so a move that makes a poorer target the chased one gains nothing (the way out and the way back are about equal; the flight's Turns, tanks and FINAO are the flight leaf's to price).",
+    "_doc": "Claims and glory (WNIOSKI 6, 18): the Crew's Rocket flies a round trip to a Site for a glory chit or a Claim; importance = priority x the target's VP (glory VP of the zone, claimVp); route search with maxFuelTanks, the nearest candidates Sites priced with the way back; the target's VP less its price chooses the target, a target with no way back and no Factory of ours is never flown to; the Crew stays home for the Home Bernal's boost only once it is at most homeSavingShort Aquas short. Distance (layer 1, coarse) = vp(stageShare of the stages left): reach (on the Site, or the chit aboard) 0.5, score (the parade at the Bank, or the Claim) 0.5 - the target's VP is in the importance alone, so a move that makes a poorer target the chased one gains nothing (the way out and the way back are about equal; the flight's Turns, tanks and FINAO are the flight leaf's to price).",
     "_group": {"priority": "priority", "stageShare": "stage"},
     "priority": 0.25757575757575757,
     "stageShare": {"reach": 0.5, "score": 0.5},
     "claimVp": 1.0,
     "minYearsLeft": 3,
     "maxFuelTanks": 12,
-    "candidates": 4
+    "candidates": 4,
+    "homeSavingShort": 6
   },
 
   "freighter": {
@@ -427,9 +431,12 @@
     "stuckShip.stageShare.free": {"min": 0.125, "max": 1, "scale": "log"},
     "colonies.years": {"min": 4, "max": 24, "scale": "int"},
     "colonies.priority": {"min": 0.2576, "max": 4.121, "scale": "log"},
+    "colonies.idleShare": {"min": 0, "max": 1, "scale": "lin"},
     "colonies.stageShare.atSite": {"min": 0.1, "max": 1, "scale": "log"},
     "colonies.stageShare.founded": {"min": 0.15, "max": 1, "scale": "log"},
     "factoryNetwork.targets": {"min": 1, "max": 4, "scale": "int"},
+    "factoryNetwork.maxFactories": {"min": 1, "max": 4, "scale": "int"},
+    "factoryNetwork.nextFactoryShare": {"min": 0.1, "max": 1, "scale": "lin"},
     "factoryNetwork.minSize": {"min": 1, "max": 10, "scale": "int"},
     "factoryNetwork.minYearsLeft": {"min": 4, "max": 30, "scale": "int"},
     "factoryNetwork.fullYearsLeft": {"min": 12, "max": 60, "scale": "int"},
@@ -467,6 +474,7 @@
     "claimsGlory.claimVp": {"min": 0.25, "max": 4, "scale": "log"},
     "claimsGlory.minYearsLeft": {"min": 0, "max": 12, "scale": "int"},
     "claimsGlory.maxFuelTanks": {"min": 4, "max": 36, "scale": "int"},
+    "claimsGlory.homeSavingShort": {"min": 0, "max": 30, "scale": "int"},
     "freighter.priority": {"min": 0.1288, "max": 2.061, "scale": "log"},
     "freighter.value": {"min": 0.5, "max": 8, "scale": "log"},
     "freighter.stageValue.card": {"min": 0.125, "max": 2, "scale": "log"},

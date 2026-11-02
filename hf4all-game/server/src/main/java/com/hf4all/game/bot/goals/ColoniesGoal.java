@@ -21,9 +21,10 @@ import java.util.Set;
 /**
  * A Colony on each of our Factories (BOT-KONCEPCJA-3, section 3, layer 1; v2's Colony trip of the endgame): 1 VP and the Site's
  * bonus (Submarine +2, Astrobiology +1) each. A Crew founding one is decommissioned (G3), so the Crew's trip waits for the last
- * {@code colonies.years}; a Human Colonist of ours may found one any time.
+ * {@code colonies.years}, or earlier while nothing else is left for the Crew to do; a Human Colonist of ours may found one any time.
  * <pre>
- *   importance = colonies.priority x min(1, (colonies.years - yearsLeft + 1) / colonies.years)     (0 before the window)
+ *   importance = colonies.priority x min(1, (colonies.years - yearsLeft + 1) / colonies.years)     (0 before the window;
+ *                at least colonies.priority x colonies.idleShare while the Crew has nothing else to do)
  *   distance   = Σ over the bare Factories vp(Colony VP x the shares of its stages left)      (colonies.stageShare)
  *                atSite: a founder stands there (the Colony leaf is ready), founded: the Colony stands
  * </pre>
@@ -51,11 +52,32 @@ public final class ColoniesGoal implements Goal {
 
     private static int yearsLeft(GameState g) { return g.config.cycles * 12 - g.year; }
 
-    @Override public boolean active(GameState g, int me) { return !bareFactories(g, me).isEmpty() && yearsLeft(g) <= params.colonies.years; }
+    @Override public boolean active(GameState g, int me) {
+        return !bareFactories(g, me).isEmpty() && (yearsLeft(g) <= params.colonies.years || (crewIdle && params.colonies.idleShare > 0));
+    }
 
     @Override public double importance(GameState g, int me) {
         int y = params.colonies.years;
-        return params.colonies.priority * Math.min(1.0, (y - yearsLeft(g) + 1) / (double) Math.max(1, y));
+        double share = (y - yearsLeft(g) + 1) / (double) Math.max(1, y);
+        return params.colonies.priority * Math.min(1.0, crewIdle ? Math.max(share, params.colonies.idleShare) : share);
+    }
+
+    /** Read at the Bank on every real Turn and kept while the Crew flies: a target seen on the way does not turn the founder back. */
+    private boolean crewIdle;
+
+    @Override public void realTurn(GameState g, int me) {
+        if (FactoryNetworkGoal.crewAtBankNode(g, me)) crewIdle = nothingElseForTheCrew(g, me);
+    }
+
+    /** No Home Bernal to build, no Factory to pursue, no glory or Claim in reach: founding a Colony (it leaves the Rocket on the Site) costs nothing. */
+    private boolean nothingElseForTheCrew(GameState g, int me) {
+        if (ctx == null) return false;
+        for (Goal goal : ctx.goals()) {
+            if (goal instanceof HomeBernalGoal hb && hb.active(g, me)) return false;
+            if (goal instanceof FactoryNetworkGoal fg && fg.active(g, me) && fg.assess(g, me).stage() != 0) return false;
+            if (goal instanceof ClaimsGloryGoal cg && cg.active(g, me) && cg.chase(g, me) != null) return false;
+        }
+        return true;
     }
 
     /** VP of a Colony on this Site: 1 + the Site's bonus. */

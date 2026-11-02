@@ -33,7 +33,9 @@ import java.util.Set;
  *   distance = turns(1) + aquas(Mass) of the cargo's cards still in the Hand
  *            + the flight's distance while the stack is not there ({@link FlightLeaf#bestDistance}: the Turns left on the cheaper of
  *              the route from where the stack stands - the booster's or the remembered rest - and a fresh search from there, plus
- *              aquas(tanks + FTs + FINAO) and the belt risk; the write-off without a route), turns(1) while the stack is not on the map
+ *              aquas(tanks + FTs + FINAO) and the belt risk; the write-off without a route), turns(1) while the stack is not on the map,
+ *              plus the asked route's price when one was asked (a stack written off has not delivered its cargo)
+ *            + the way home and the whole flight again for a kit the Crew flew away from
  * </pre>
  * The flight part is fine-grained (fragment 7): every leg flown along the route gains its Turns, a leg off the route loses what
  * the new route from there costs more.
@@ -121,8 +123,22 @@ public final class TransportGoal extends Capability {
             d += cur.turns(1) + cur.aquas(mass);
         }
         if (satisfies(g, me, params()) || !place()) return d;
-        if (FlightLeaf.craftNode(g, me, stack()) == null) return d + cur.turns(1); // the stack is not on the map yet
-        return d + flight(plan).bestDistance(g, me);
+        FlightLeaf f = flight(plan);
+        boolean routed = plan != null && plan.flight() != null && plan.flight().route() != null;
+        if (FlightLeaf.craftNode(g, me, stack()) == null) // not on the map: with a route asked for, the stack was and its flight is still ahead (a write-off delivers nothing)
+            return d + cur.turns(1) + (routed ? f.priced(g, me, plan.flight()) : 0);
+        if (kitLeftBehind(g, me)) { // the Crew flew off without the kit: the way home first, then the whole flight
+            FlightLeaf home = new FlightLeaf(FlightLeaf.args(stack(), StateOps.bankNode(g.players.get(me)), null), params); // the Crew's own Bank node, as crew-home asks
+            home.begin(ctx);
+            return d + home.bestDistance(g, me) + (routed ? f.priced(g, me, plan.flight()) : f.bestDistance(g, me));
+        }
+        return d + f.bestDistance(g, me);
+    }
+
+    /** A kit bound for a Site while the Crew is away from the Bank node without it (the rendezvous at the Bank is not such a flight). */
+    private boolean kitLeftBehind(GameState g, int me) {
+        return "kit".equals(arg("cargo", null)) && !FlightLeaf.BANK.equals(to()) && !to().equals(StateOps.bankNode(g.players.get(me)))
+                && !FactoryNetworkGoal.crewAtBankNode(g, me) && !FactoryNetworkGoal.kitWithCrew(g, me);
     }
 
     /** The destination is a Space of the map or any Bank (not a choice left to the booster, like a free Home Orbit). */

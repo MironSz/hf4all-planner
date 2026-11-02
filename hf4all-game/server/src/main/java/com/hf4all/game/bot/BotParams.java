@@ -191,6 +191,8 @@ public final class BotParams {
         public int years = 12;
         /** Importance, rising linearly to this on the last year. */
         public double priority = 4.0;
+        /** Before the window, the share of {@code priority} while the Crew has nothing else to do (0: wait for the window). */
+        public double idleShare = 0.5;
         /** Shares of a Colony's VP per stage of the coarse distance (atSite: a founder stands there, founded). */
         public java.util.Map<String, Double> stageShare = stages("atSite", 0.4, "founded", 0.6);
 
@@ -219,6 +221,10 @@ public final class BotParams {
         public double stage(String stage) { return BotParams.stage(stageValue, stage, "factoryNetwork"); }
         /** A Site below this Size adds {@code smallSizePenalty} (prospecting can fail). */
         public int minSize = 6;
+        /** The Factories of ours that complete the goal (1: the first Factory only). */
+        public int maxFactories = 2;
+        /** The next Factory's distance and importance against the one before it. */
+        public double nextFactoryShare = 0.5;
         /** The goal is active while at least this many years are left. */
         public int minYearsLeft = 12;
         /** The importance is full while more years than this are left, then falls linearly to 0 at {@code minYearsLeft}. */
@@ -380,6 +386,8 @@ public final class BotParams {
         public int maxFuelTanks = 12;
         /** Candidate Sites (nearest first) priced with a full round trip. */
         public int candidates = 4;
+        /** The Crew stays home for the Home Bernal's boost only once it is at most this many Aquas short. */
+        public int homeSavingShort = 6;
     }
 
     /** The goal DAG of version 3 (BOT-KONCEPCJA-3, sections 2 and 7). */

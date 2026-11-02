@@ -85,7 +85,7 @@ class BotParamsTest {
             // probabilities
             "homeBernal.maxBeltLossP", "hazard.maxPWithoutFinao",
             // shape factors inside one goal's own importance
-            "homeBernal.importanceAtAbandon", "aquas.aboveFactor");
+            "homeBernal.importanceAtAbandon", "aquas.aboveFactor", "colonies.idleShare", "factoryNetwork.nextFactoryShare");
 
     /** Every weight of the parameters (a double, or a table of doubles) is in exactly one group of the Normalizer, or a listed non-weight. */
     @Test

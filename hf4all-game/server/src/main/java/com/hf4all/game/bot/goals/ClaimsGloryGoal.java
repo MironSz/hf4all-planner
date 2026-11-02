@@ -48,7 +48,9 @@ import java.util.Map;
  * An action that completes a target (a parade, a Claim) scores by hand ({@link #manualScore}) what the switch to the next
  * target adds to the distance, so completing never looks like a loss. Inactive while a contract is held, in the last
  * {@code claimsGlory.minYearsLeft} years, and while the Home Bernal is about to be boosted, flown or anchored (stages 3-5:
- * the Crew stays home, WNIOSKI 1) unless the Crew is already away.
+ * the Crew stays home, WNIOSKI 1) unless the Crew is already away or the boost is more than {@code claimsGlory.homeSavingShort}
+ * Aquas short. A target with no way back and no Factory of ours is priced but never flown to: the tanks of such a trip cover
+ * only the way out, and the Crew turned back or waited for a season on the first leg (seeds 7, 11: Y48-Y83).
  */
 public final class ClaimsGloryGoal implements Goal {
 
@@ -89,6 +91,7 @@ public final class ClaimsGloryGoal implements Goal {
         if (ctx != null) for (Goal goal : ctx.goals()) {
             if (goal instanceof HomeBernalGoal hb && hb.active(g, me)) {
                 int stage = hb.assess(g, me).stage();
+                if (stage == 3 && hb.moneyShort(g, me) > params.claimsGlory.homeSavingShort) continue; // the boost is far off: a trip now costs the Bernal no Turn
                 if (stage >= 3 && stage <= 5) return false;
             }
         }
@@ -141,16 +144,24 @@ public final class ClaimsGloryGoal implements Goal {
         Target chased = chase(g, me);
         if (chased != null && !"home".equals(chased.kind())) out.add(Asks.to(this, params, GoodRocketGoal.NAME, Map.of("net", String.valueOf(GameData.get().map.node(chased.node()).size + 1)), "a ship that lands on " + GameData.get().map.name(chased.node())));
         if (StateOps.hasMoved(g, "rocket")) return out;
-        if (chased != null && "claim".equals(chased.kind()) && chased.out() != null) out.addAll(prospectorAlong(g, me, loc, chased));
+        if (chased != null && "claim".equals(chased.kind()) && chased.out() != null && !oneWay(g, me, chased)) out.addAll(prospectorAlong(g, me, loc, chased));
         int n = 0;
         java.util.function.Predicate<CardInst> board = "rocket".equals(loc.key()) ? null : x -> false;
         for (Target t : targets(g, me)) {
-            if (t.out() == null || n >= params.goals.maxProposals) continue;
+            if (t.out() == null || n >= params.goals.maxProposals || oneWay(g, me, t)) continue;
             n++;
             String label = "home".equals(t.kind()) ? "fly the Crew home" : "fly the Crew to " + GameData.get().map.name(t.node()) + " for " + t.kind();
             out.add(Asks.flight(this, params, "rocket", t.out().end, null, FlightLeaf.Plan.of(t.out(), t.tanks(), board), label));
         }
         return out;
+    }
+
+    /** A target with no way back from it and no Factory of ours there to refuel at. */
+    static boolean oneWay(GameState g, int me, Target t) { return !"home".equals(t.kind()) && t.back() == null && !ownFactory(g, me, t.node()); }
+
+    private static boolean ownFactory(GameState g, int me, String node) {
+        Site s = g.sites.get(node);
+        return s != null && s.factory && s.claim != null && s.claim == me;
     }
 
     /**
@@ -300,10 +311,8 @@ public final class ClaimsGloryGoal implements Goal {
                     RoutePlan r = home.best(node);
                     if (r != null && (back == null || Routes.SAFEST_FASTEST.compare(r, back) < 0)) back = r;
                 }
-                Site there = g.sites.get(c.node());
-                boolean ownFactory = there != null && there.factory && there.claim != null && there.claim == me; // a sure fuel source (a factory refuel)
                 double stranded = 0;
-                if (back == null && !ownFactory) stranded = WriteOff.cost(g, me, "rocket", cur, params) + WriteOff.crewCost(g, p, cur, params); // never "for free"
+                if (back == null && !ownFactory(g, me, c.node())) stranded = WriteOff.cost(g, me, "rocket", cur, params) + WriteOff.crewCost(g, p, cur, params); // never "for free"
                 int spent = c.plan().fuelSpent + (back == null ? 0 : back.fuelSpent);
                 int tanks = 0;
                 if (spent > ship.fuelSteps()) {

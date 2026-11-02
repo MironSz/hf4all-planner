@@ -106,13 +106,13 @@ class FactoryNetworkGoalTest {
         assertEquals(5, claimed.stage(), claimed.detail());
         Site s = g.sites.get(site);
         s.factory = true;
-        double built = goal.distance(g, me); // coarse: 0 with the Factory
+        double built = goal.distance(g, me); // coarse: the next Factory's share of a first one
 
         assertTrue(none > inHand, none + " > " + inHand);
         assertTrue(inHand > boosted.price(), inHand + " > " + boosted.price() + " " + boosted.detail() + " score " + boosted.site().score());
         assertTrue(boosted.price() > atSite.price(), boosted.price() + " > " + atSite.price());
         assertTrue(atSite.price() > claimed.price(), atSite.price() + " > " + claimed.price());
-        assertEquals(0, built);
+        assertEquals(new com.hf4all.game.bot.Currency(PARAMS).vp(PARAMS.factoryNetwork.value) * PARAMS.factoryNetwork.nextFactoryShare, built, 1e-9);
     }
 
     @Test

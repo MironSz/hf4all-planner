@@ -363,7 +363,7 @@ public final class HomeBernalGoal implements Goal {
                 else out.add(Asks.sale(this, params, "money for the Bernal boost"));
             }
             case 4 -> {
-                if (a.detail().contains("write-off") || a.price() >= rebuild(g, me, a.key()) - 1e-9) out.add(Asks.writeOff(this, params, a.key(), false, a.detail())); // no route: the cards' write-off is the alternative (a Crew aboard: stuck-ship)
+                if (a.detail().contains("write-off") || a.price() - flightRisk(g, me, a.key()) >= rebuild(g, me, a.key()) - 1e-9) out.add(Asks.writeOff(this, params, a.key(), false, a.detail())); // no route: the cards' write-off is the alternative (a Crew aboard: stuck-ship)
                 if (FUEL.equals(a.missingDeck())) out.addAll(fuelFerryAsks(g, me, a.key()));
                 else if (!StateOps.hasMoved(g, a.key())) out.addAll(flightAsks(g, me, a.key()));
             }
@@ -424,6 +424,21 @@ public final class HomeBernalGoal implements Goal {
         Stack s = g.players.get(me).stacks.get(key);
         if (s != null && s.cards.stream().anyMatch(c -> c.crew != null)) crew = WriteOff.crewCost(g, g.players.get(me), cur, params);
         return WriteOff.cost(g, me, key, cur, params) - crew + cur.turns(FLIGHT_TURNS) + cur.aquas(FLIGHT_TANKS) + cur.turns(1);
+    }
+
+    /** The belt risk in the price of the stack's home flight: a rebuilt stack flies the same route, so the risk does not favour the write-off. */
+    private double flightRisk(GameState g, int me, String key) {
+        Engines.Handle e = routes.bestEngine(g, me, key);
+        HomeRoutes.HomeRoute r = e == null ? null : routes.homeRoute(g, me, key, e);
+        return r == null ? 0 : routes.beltRisk(r.pLoss());
+    }
+
+    /** The Aquas short of the bundle's boost and its fuel money while the Bernal is still in the Hand (stage 3), else 0. */
+    public int moneyShort(GameState g, int me) {
+        Player p = g.players.get(me);
+        if (BernalKit.bernalStack(p) != null || BernalKit.handIndex(p, "bernal") < 0) return 0;
+        BernalKit.Bundle b = kit.bundle(g, me);
+        return b == null ? 0 : Math.max(0, b.cost() + kit.fuelMoney(g, me, b) - p.aquas);
     }
 
     /* ---------------------------------------------------------------- the fuel ferry: water FTs to a Bernal Stack with an empty tank */

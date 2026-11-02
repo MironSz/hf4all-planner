@@ -5,6 +5,7 @@ import com.hf4all.game.bot.BotParams;
 import com.hf4all.game.bot.Currency;
 import com.hf4all.game.bot.Goal;
 import com.hf4all.game.bot.GoalContext;
+import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.bot.RoutePlan;
 import com.hf4all.game.bot.Routes;
 import com.hf4all.game.bot.Sim;
@@ -81,8 +82,9 @@ import java.util.Set;
  * </ol>
  * Inactive while the Home Bernal goal is active (WNIOSKI 1: the Bernal first; it also keeps the Crew home in its stages 3-5),
  * without the Crew, without a free cube, and in the last {@code factoryNetwork.minYearsLeft} years.
- * Every stage still ahead adds {@code cubePenaltyPerMissing x max(0, 3 - free cubes)} to the price. A Factory of any type owned
- * = 0 (the wanted type is a bonus in the Site's price, not a condition). The supports aboard our flying Bernal count as Hand cards
+ * Every stage still ahead adds {@code cubePenaltyPerMissing x max(0, 3 - free cubes)} to the price. {@code factoryNetwork.maxFactories}
+ * Factories of any type owned = 0 (the wanted type is a bonus in the Site's price, not a condition); before that the goal opens again
+ * for the next one, its distance and importance times {@code factoryNetwork.nextFactoryShare} per Factory. The supports aboard our flying Bernal count as Hand cards
  * (anchoring decommissions them to the Hand): anchoring does not move the distance.
  * Importance: {@code factoryNetwork.priority} x 1 while more than {@code fullYearsLeft} years are left, falling linearly to 0 at
  * {@code minYearsLeft}. Boosts (each a weighted edge, strengths in {@code dag.edges}): the factory kit of the wanted type, a robonaut
@@ -144,7 +146,25 @@ public final class FactoryNetworkGoal implements Goal {
         BotParams.FactoryNetwork f = params.factoryNetwork;
         int left = yearsLeft(g);
         double t = left >= f.fullYearsLeft ? 1 : Math.max(0, (left - f.minYearsLeft) / (double) Math.max(1, f.fullYearsLeft - f.minYearsLeft));
-        return f.priority * t;
+        return f.priority * t * nextShare(g, me);
+    }
+
+    /** {@code factoryNetwork.nextFactoryShare} per Factory of ours: the worth of the next one against the first. */
+    private double nextShare(GameState g, int me) { return Math.pow(params.factoryNetwork.nextFactoryShare, factories(g, me)); }
+
+    /** Our Factories. */
+    static int factories(GameState g, int me) {
+        int n = 0;
+        for (String id : StateOps.siteIds(g)) {
+            Site s = g.sites.get(id);
+            if (s != null && s.factory && s.claim != null && s.claim == me) n++;
+        }
+        return n;
+    }
+
+    /** A Factory built: the next one's whole distance opening is not a loss (the built stage scores the Factory). */
+    @Override public double manualScore(GameState before, GameState after, MacroAction a, int me) {
+        return factories(after, me) > factories(before, me) ? Math.min(10, Currency.capped(distance(after, me))) : 0;
     }
 
     /** The other strategic goals' wishes (BOT-KONCEPCJA-3, fragment 6): the Powersat factor, a Factory type; read from the boosts received. */
@@ -217,7 +237,7 @@ public final class FactoryNetworkGoal implements Goal {
     @Override public double distance(GameState g, int me) {
         double d = 0;
         for (String stage : stagesLeft(g, me)) d += cur.vp(params.factoryNetwork.stage(stage));
-        return d;
+        return d * nextShare(g, me);
     }
 
     /** The stages not yet done ({@link #STAGES}), read from the position's assessment. */
@@ -336,8 +356,8 @@ public final class FactoryNetworkGoal implements Goal {
     private Assessment assessNow(GameState g, int me) {
         Player p = g.players.get(me);
         String type = wantedType(g, me);
-        String done = ownsFactory(g, me, null); // any type completes the goal
-        if (done != null) return new Assessment(0, 0, "a Factory at " + GameData.get().map.name(done), null, null);
+        String done = ownsFactory(g, me, null); // any type counts
+        if (done != null && factories(g, me) >= params.factoryNetwork.maxFactories) return new Assessment(0, 0, "a Factory at " + GameData.get().map.name(done), null, null);
         GameMap map = GameData.get().map;
         StateOps.CrewLoc loc = RocketKit.crew(g, me);
         if (loc == null) return new Assessment(-1, cur.turns(params.planner.horizon), "no Crew", null, null);

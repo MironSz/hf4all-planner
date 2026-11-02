@@ -216,7 +216,7 @@ public final class FlightLeaf extends Leaf {
     }
 
     /** {@code turns(route) + aquas(tanks + FTs + FINAO) + belt risk} of a plan; the write-off without one. */
-    private double priced(GameState g, int me, Plan pl) {
+    public double priced(GameState g, int me, Plan pl) {
         Stack s = g.players.get(me).stacks.get(key());
         if (pl == null) return s == null ? cur.turns(params.planner.horizon) : WriteOff.cost(g, me, key(), cur, params);
         RoutePlan r = pl.route();

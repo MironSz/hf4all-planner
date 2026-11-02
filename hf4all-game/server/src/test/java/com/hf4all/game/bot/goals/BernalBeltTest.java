@@ -34,14 +34,14 @@ class BernalBeltTest {
     static void data() { TestSupport.data(); }
 
     /** Only the Cycler (taken by a rival) and L1 80 are Home Orbits: 80 is the only free one, behind the 93 belt. */
-    private static BotParams params() {
+    static BotParams params() {
         BotParams p = BotParams.defaults();
         p.homeBernal.homeOrbits = List.of("91", "80");
         return p;
     }
 
     /** L2 Collimator + Photon Tether Rectenna (net 1) boosted with 3 tanks, the Crew aboard, standing at 91 in a red year. */
-    private static GameState at91(boolean crewAboard) {
+    static GameState at91(boolean crewAboard) {
         GameState g = HomeBernalGoalTest.game();
         int me = g.current;
         Player p = g.players.get(me);
