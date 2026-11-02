@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # The night run of the bot tuning harness (playtests/BOT-TUNING.md section 5): build, then screen -> ascent on the top keys
 # -> (1+lambda)-ES, each phase started only while the wall-clock budget lasts, then the held-out gate of tuning/best.json.
-# Every phase resumes from tuning/state.json and replays nothing that tuning/results.csv already holds, so a killed night
-# continues where it stopped. The budget binds inside a phase too (-Dtune.deadline): a search stops before a trial that would
-# start after it, so the night ends at most one trial (<= 3 rounds of games) late, then the gate runs. Run from
-# hf4all-game/server in Git Bash:
+# Every phase resumes from tuning/state-<phase>.json, a finished phase does nothing and nothing that tuning/results.csv already
+# holds is replayed, so a killed night continues where it stopped; started again with the same --hours it keeps its budget
+# (tuning/night-budget, removed when the night ends; delete it, or give other --hours, for a new budget). The budget binds inside
+# a phase too (-Dtune.deadline): a search stops before a trial that would start after it, so the night ends at most one trial
+# (<= 3 rounds of games) late, then the gate runs. Run from hf4all-game/server in Git Bash:
 #
 #   ./tune-night.sh [--hours 10] [--seeds 7,11,...] [--screen-seeds 7,11,19,23] [--keys k1,k2,...] [--top 20] [--skip-es] [--dry-run]
 #
@@ -39,6 +40,15 @@ mkdir -p tuning
 LOG="tuning/night-$(date +%Y-%m-%d).log"
 START=$(date +%s)
 BUDGET=$(awk "BEGIN { printf \"%d\", $HOURS * 3600 }")
+BUDGET_FILE=tuning/night-budget
+if [ "$DRY" = 0 ]; then
+  if [ -f "$BUDGET_FILE" ] && [ "$(cut -d' ' -f1 "$BUDGET_FILE")" = "$HOURS" ]; then
+    START=$(cut -d' ' -f2 "$BUDGET_FILE")
+    RESUMED=1
+  else
+    echo "$HOURS $START" > "$BUDGET_FILE"
+  fi
+fi
 
 # mvnw is broken on this machine (JDK 26 / wrapper): the wrapper's Maven distribution, else Maven from the PATH.
 MVN=$(ls "$HOME"/.m2/wrapper/dists/apache-maven-3.9.9-bin/*/apache-maven-3.9.9/bin/mvn.cmd 2>/dev/null | head -1 || true)
@@ -68,6 +78,7 @@ phase() { # phase <name> <command...>: run while the budget lasts
 }
 
 say "night run: $HOURS h, seeds $SEEDS, screen seeds $SCREEN_SEEDS, screen keys ${KEYS:-all}, top $TOP$([ "$SKIP_ES" = 1 ] && echo ', no es')"
+if [ "${RESUMED:-0}" = 1 ]; then say "started again: the budget began $(( ($(date +%s) - START) / 60 )) min ago ($BUDGET_FILE)"; fi
 run "$MVN" -o -q -B compile
 if [ ! -f target/gson.jar ]; then run cp "$HOME/.m2/repository/com/google/code/gson/gson/2.11.0/gson-2.11.0.jar" target/gson.jar; fi
 
@@ -87,4 +98,5 @@ if [ -f tuning/best.json ]; then
 else
   say "no candidate beat the parent: tuning/best.json was not written"
 fi
+rm -f "$BUDGET_FILE"
 say "night run done after $(( ($(date +%s) - START) / 60 )) min"

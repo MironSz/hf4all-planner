@@ -1,9 +1,12 @@
 package com.hf4all.game.bot.tune;
 
 import com.hf4all.game.Main;
+import com.hf4all.game.bot.BotFactory;
 import com.hf4all.game.bot.BotGame;
 import com.hf4all.game.bot.BotParams;
+import com.hf4all.game.bot.BotPlayer;
 import com.hf4all.game.bot.DecisionLog;
+import com.hf4all.game.bot.GameChannel;
 import com.hf4all.game.bot.GoalBot;
 import com.hf4all.game.bot.InProcessRoutePlanner;
 import com.hf4all.game.data.GameData;
@@ -62,11 +65,12 @@ public final class TuneGame {
         long t0 = System.currentTimeMillis();
         BotGame.Result r = null;
         String error = null;
+        int[] acting = {-1};
         try {
-            r = BotGame.play(cfg, params, log, 200_000, t0 + timeLimitMillis, (seat, p, routes, l) -> {
+            r = BotGame.play(cfg, params, log, 200_000, t0 + timeLimitMillis, tracking((seat, p, routes, l) -> {
                 if (routes instanceof InProcessRoutePlanner ip) planners[seat] = ip;
                 return new GoalBot(seat, p, routes, l);
-            });
+            }, acting));
         } catch (RuntimeException e) {
             error = e.getClass().getSimpleName() + ": " + e.getMessage();
         }
@@ -97,8 +101,23 @@ public final class TuneGame {
         }
         GameMetrics m = new GameMetrics(seed, g != null ? g.config.cycles : cfg.cycles(), cfg.modules(), cfg.futures(), candidateSeat, commit(), "", hashes, vp, home, frozen, turns, aquas,
                 factories, colonies, parades, claims, refusals, hard, soft, searches, searchMillis, log.commands(), millis,
-                error != null || r.truncated(), error);
+                error != null || r.truncated(), error, error != null ? acting[0] : -1, r != null && r.truncated() && millis >= timeLimitMillis);
         return new Played(m, log);
+    }
+
+    /** The factory's bots with {@code acting[0]} set to the seat about to act: when the game throws, the seat to blame. */
+    static BotFactory tracking(BotFactory factory, int[] acting) {
+        return (seat, p, routes, l) -> {
+            BotPlayer bot = factory.create(seat, p, routes, l);
+            return new BotPlayer() {
+                @Override public int seat() { return bot.seat(); }
+
+                @Override public boolean act(GameChannel channel) {
+                    acting[0] = seat;
+                    return bot.act(channel);
+                }
+            };
+        };
     }
 
     /** The seat's final score, or the live preview when the game did not end. */

@@ -25,8 +25,8 @@ import java.util.concurrent.TimeUnit;
  * output go to a work directory ({@code <name>.log} next to {@code <name>.json}); the child inherits this JVM's class path,
  * {@code game.root} and {@code tune.childJvmArgs} (default {@code -Xmx2g -XX:+UseParallelGC}). The child stops its game
  * itself at the hard limit, but only between acts; a child still running {@link #killGraceSeconds} after it (one act that
- * never ends, a machine that slept) is killed, and a killed or failed child counts as a truncated game
- * ({@link GameMetrics#failed}) instead of stopping the run.
+ * never ends, a machine that slept) is killed, and a killed or failed child counts as a truncated, interrupted game
+ * ({@link GameMetrics#failed}) instead of stopping the run: the {@link Evaluator} plays it once more and does not keep it.
  */
 public final class ProcessGameRunner implements Evaluator.GameRunner {
 

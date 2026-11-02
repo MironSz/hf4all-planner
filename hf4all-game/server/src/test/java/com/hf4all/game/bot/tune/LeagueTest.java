@@ -94,6 +94,55 @@ class LeagueTest {
     }
 
     @Test
+    void installWritesEveryKeyOfTheSpaceTableLeavesToo() throws Exception {
+        String file;
+        try (InputStream in = BotParams.class.getResourceAsStream(BotParams.RESOURCE)) { file = new String(in.readAllBytes(), StandardCharsets.UTF_8); }
+        ParamSpace space = ParamSpace.bundled();
+        BotParams d = BotParams.defaults();
+        assertTrue(space.keys().contains("homeBernal.stageValue.kit"), "a table leaf is in the space");
+        int moved = 0;
+        for (String k : space.keys()) {
+            ParamSpace.Range r = space.range(k);
+            double v = space.get(d, k);
+            double t = r.clamp(r.scale() == ParamSpace.Scale.INT ? v + 1 : v * 1.1);
+            if (t == v) t = r.clamp(r.scale() == ParamSpace.Scale.INT ? v - 1 : v * 0.9);
+            if (t == v) continue;
+            BotParams c = space.with(d, k, t);
+            String out = League.install(file, c, space);
+            assertEquals(ParamSpace.hash(c), ParamSpace.hash(BotParams.parse(out)), k);
+            assertEquals(file.lines().count(), out.lines().count(), k + ": line for line");
+            moved++;
+        }
+        assertTrue(moved > 100, "the keys moved: " + moved);
+        // every key moved at once, as an es child does
+        java.util.Random rnd = new java.util.Random(1);
+        for (int n = 0; n < 20; n++) {
+            double[] u = space.encode(d);
+            for (int i = 0; i < u.length; i++) u[i] = Math.max(0, Math.min(1, u[i] + 0.3 * rnd.nextGaussian()));
+            BotParams c = space.decode(d, u);
+            assertEquals(ParamSpace.hash(c), ParamSpace.hash(BotParams.parse(League.install(file, c, space))), "child " + n);
+        }
+    }
+
+    @Test
+    void theGateLeavesOutAGameARivalCrashed(@TempDir Path dir) {
+        BotParams d = BotParams.defaults();
+        Evaluator.GameRunner runner = jobs -> {
+            List<GameMetrics> out = new ArrayList<>();
+            for (Evaluator.Job j : jobs) {
+                GameMetrics m = TuneTest.game(j.seed(), j.candidateSeat(), 22, 20, ParamSpace.hash(j.candidate()));
+                out.add(j.seed() == 101L && j.candidateSeat() == 2 ? TuneTest.crashed(j.seed(), j.candidateSeat(), 0, ParamSpace.hash(j.candidate())) : m);
+            }
+            return out;
+        };
+        League.Gate g = League.gate(evaluator(runner, dir), d, League.heldOut(), List.of(d));
+        assertEquals(17, g.games(), "the crashed game does not count");
+        assertEquals(0, g.faults());
+        assertEquals(2.0, g.margin(), 1e-9);
+        assertTrue(g.passed());
+    }
+
+    @Test
     void thePoolAndTheLeagueFile(@TempDir Path dir) throws Exception {
         League league = new League(dir);
         assertEquals(1, league.pool().size(), "v0 is created");

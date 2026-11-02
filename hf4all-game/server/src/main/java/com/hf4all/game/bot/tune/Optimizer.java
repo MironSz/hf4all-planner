@@ -22,7 +22,8 @@ import java.util.Random;
  * coordinate ascent and a (1+λ)-ES, all on an {@link Evaluator} (racing, the results cache). The parent of every search is
  * {@code best.json} in the tuning directory when present, else {@code BotParams.defaults()}. Outputs in the tuning
  * directory: {@code screen.csv}, {@code best.json} (written on every improvement), {@code generations.log} (one line per
- * trial) and {@code state.json} ({@link TuneState}: a killed command resumes where it stopped). With a deadline
+ * trial) and {@code state-<command>.json} ({@link TuneState}: a killed command resumes where it stopped, a finished one does
+ * nothing, so a night started again goes straight to the phase it was killed in). With a deadline
  * ({@code tune.deadline}, epoch milliseconds: the night script's wall-clock budget) a search stops before the first trial
  * that would start after it, its state saved, so the next run of the same command resumes there.
  */
@@ -85,10 +86,13 @@ public final class Optimizer {
 
     public Path bestFile() { return dir.resolve("best.json"); }
 
-    public Path stateFile() { return dir.resolve("state.json"); }
+    public Path stateFile(String command) { return dir.resolve("state-" + command + ".json"); }
 
     /** {@code best.json}, else the defaults. */
     public BotParams parent() { return Files.exists(bestFile()) ? BotParams.load(bestFile()) : BotParams.defaults(); }
+
+    /** What a state's signature takes from the run: a new pool or new code starts every phase again. */
+    private String runId() { return " pool=" + Evaluator.poolHash(pool) + " commit=" + evaluator.commit(); }
 
     /* ------------------------------------------------------------------ screen */
 
@@ -110,19 +114,26 @@ public final class Optimizer {
      * (so {@code top:N} takes significant, fault-free keys first). A probe is significant when its |ΔJ| exceeds 2 SE of the
      * difference (the probe's and the baseline's SE over their games; the between-seed SE of the baseline is no noise line: in
      * self-play its per-seed mean margin is 0 by symmetry). A probe equal to the baseline value (at a bound) is not played.
+     * A screen that finished with these arguments is not repeated (no rows, {@code screen.csv} stays), whatever {@code best.json}
+     * holds now: deleting {@code state-screen.json} screens the new parent.
      */
     public List<ScreenRow> screen(List<String> keys) {
+        String sig = "seeds=" + seeds + " keys=" + keys + runId();
+        TuneState st = TuneState.load(stateFile("screen"));
+        if (st != null && st.resumes("screen", sig) && st.finished()) {
+            out.println("screen: already done with these arguments; screen.csv stays");
+            return List.of();
+        }
         BotParams base = parent();
         Evaluator.Evaluation b = evaluator.evaluate(base, seeds, pool, Double.NaN);
         double baseFaults = Evaluator.faultRate(b.metrics());
-        String sig = "seeds=" + seeds + " keys=" + keys + " parent=" + ParamSpace.hash(base);
-        TuneState st = TuneState.load(stateFile());
-        int from = st != null && st.resumes("screen", sig) ? st.index() : 0;
+        int from = st != null && st.resumes("screen", sig) && st.parentHash().equals(ParamSpace.hash(base)) ? st.index() : 0;
         if (from > 0) out.println("screen: resuming at key " + (from + 1) + " of " + keys.size());
         st = TuneState.fresh("screen", sig, ParamSpace.hash(base), b.j(), b.se(), 0);
         List<ScreenRow> rows = new ArrayList<>();
+        boolean complete = true;
         for (int i = 0; i < keys.size(); i++) {
-            if (i >= from && timeUp("screen")) break;
+            if (i >= from && timeUp("screen")) { complete = false; break; }
             String key = keys.get(i);
             double v = space.get(base, key);
             double[] p = probes(key, v);
@@ -145,11 +156,12 @@ public final class Optimizer {
             }
             rows.add(new ScreenRow(key, p[0], js[0], fs[0], p[1], js[1], fs[1], delta, noise, !Double.isNaN(delta) && delta > noise, games));
             st = st.withStep(i + 1, 0);
-            st.save(stateFile());
+            st.save(stateFile("screen"));
             writeScreen(rows);
         }
         rows.sort(SCREEN_ORDER);
         writeScreen(rows);
+        if (complete) st.done().save(stateFile("screen"));
         out.println(String.format(Locale.ROOT, "baseline J %.3f (SE %.3f, %d games, %.2f faults per game); a key is significant when |dJ| > 2 SE of the difference",
                 b.j(), b.se(), b.games(), baseFaults));
         String[] heads = {"significant", "within the noise", "no clean probe (more faults per game than the baseline: narrow the range)"};
@@ -197,13 +209,18 @@ public final class Optimizer {
 
     /**
      * Coordinate ascent: for each key in order the two trials, the first whose {@code J} beats the parent's by more than the
-     * trial's SE replaces the parent ({@code best.json}); {@code passes} passes over the keys.
+     * trial's SE replaces the parent ({@code best.json}); {@code passes} passes over the keys. An ascent that finished with
+     * these arguments is not repeated, even when a later phase moved {@code best.json}.
      */
     public Outcome ascent(List<String> keys, int passes) {
         BotParams parent = parent();
-        String sig = "seeds=" + seeds + " keys=" + keys + " passes=" + passes;
-        TuneState st = TuneState.load(stateFile());
+        String sig = "seeds=" + seeds + " keys=" + keys + " passes=" + passes + runId();
+        TuneState st = TuneState.load(stateFile("ascent"));
         Evaluator.Evaluation pe = evaluator.evaluate(parent, seeds, pool, Double.NaN);
+        if (st != null && st.resumes("ascent", sig) && st.finished()) {
+            out.println("ascent: already done with these arguments");
+            return new Outcome(parent, pe.j(), pe.se(), 0, 0, false);
+        }
         if (st != null && st.resumes("ascent", sig) && st.parentHash().equals(ParamSpace.hash(parent))) {
             out.println("ascent: resuming at pass " + (st.pass() + 1) + ", key " + (st.index() + 1));
         } else {
@@ -233,11 +250,12 @@ public final class Optimizer {
                     }
                 }
                 st = st.withParent(ParamSpace.hash(parent), bestJ, bestSe).withStep(i + 1, pass);
-                st.save(stateFile());
+                st.save(stateFile("ascent"));
             }
             st = st.withStep(0, pass + 1);
-            st.save(stateFile());
+            st.save(stateFile("ascent"));
         }
+        st.done().save(stateFile("ascent"));
         return new Outcome(parent, bestJ, bestSe, trials, 0, false);
     }
 
@@ -253,9 +271,9 @@ public final class Optimizer {
      */
     public Outcome es(List<String> keys, int lambda, double sigma0, int maxGen, int stallLimit) {
         BotParams parent = parent();
-        String sig = "seeds=" + seeds + " keys=" + keys + " lambda=" + lambda + " sigma=" + sigma0;
+        String sig = "seeds=" + seeds + " keys=" + keys + " lambda=" + lambda + " sigma=" + sigma0 + runId();
         Evaluator.Evaluation pe = evaluator.evaluate(parent, seeds, pool, Double.NaN);
-        TuneState st = TuneState.load(stateFile());
+        TuneState st = TuneState.load(stateFile("es"));
         if (st != null && st.resumes("es", sig) && st.parentHash().equals(ParamSpace.hash(parent))) {
             out.println("es: resuming at generation " + (st.generation() + 1) + ", sigma " + st.sigma());
         } else {
@@ -284,7 +302,7 @@ public final class Optimizer {
                 trials++;
                 if (e.j() > parentJ && !e.dropped()) successes++;
                 log("es g" + (gen + 1), "child " + (c + 1), sigma, e, false);
-                if (!e.dropped() && (bestEval == null || e.j() > bestEval.j())) { bestChild = child; bestEval = e; }
+                if (!e.dropped() && !Double.isNaN(e.j()) && (bestEval == null || e.j() > bestEval.j())) { bestChild = child; bestEval = e; }
             }
             if (bestEval != null && bestEval.j() > parentJ) {
                 parent = bestChild;
@@ -300,7 +318,7 @@ public final class Optimizer {
             out.println(String.format(Locale.ROOT, "es: generation %d: parent J %.3f (SE %.3f), %d/%d children better, sigma %.3f, stall %d",
                     gen, parentJ, parentSe, successes, lambda, sigma, stall));
             st = st.withParent(ParamSpace.hash(parent), parentJ, parentSe).withGeneration(gen, sigma, stall, stallRef);
-            st.save(stateFile());
+            st.save(stateFile("es"));
         }
         return new Outcome(parent, parentJ, parentSe, trials, gen, stall >= stallLimit);
     }

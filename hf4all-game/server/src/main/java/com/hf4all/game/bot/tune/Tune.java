@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
  *       prints J, SE, the games and games per hour.</li>
  *   <li>{@code screen <seedsCsv> [keys]}, {@code ascent <seedsCsv> <keys.csv|top:N|k1,k2> [--passes 2]},
  *       {@code es <seedsCsv> <keys> [--lambda 8] [--sigma 0.3] [--maxGen 1000] [--stall 5]}: the {@link Optimizer}'s searches,
- *       resumable through {@code state.json}.</li>
+ *       resumable through {@code state-<command>.json}.</li>
  *   <li>{@code gate <candidate.json>}, {@code promote <candidate.json>}, {@code league}: the {@link League}'s held-out gate,
  *       the promotion to {@code bot-params.json} and the pool (gate, the JUnit suite with the candidate installed, then the
  *       pool and {@code league.md}), the cross-play of the pool versions.</li>

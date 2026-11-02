@@ -60,18 +60,20 @@ public final class League {
         return out;
     }
 
-    /** The candidate on every seat of the held-out seeds against the pool: passes with margin >= 0 and no faults. */
+    /**
+     * The candidate on every seat of the held-out seeds against the pool: passes with margin >= 0 and no faults. A game a rival
+     * crashed says nothing of the candidate and is left out ({@link Evaluator#rivalCrashed}).
+     */
     public static Gate gate(Evaluator ev, BotParams candidate, List<Long> seeds, List<BotParams> pool) {
-        Evaluator.Evaluation e = ev.evaluate(candidate, seeds, pool, Double.NaN);
-        int n = e.metrics().size(), faults = 0;
+        List<GameMetrics> games = Evaluator.scored(ev.evaluate(candidate, seeds, pool, Double.NaN).metrics());
+        int n = games.size(), faults = 0;
         double sum = 0, sq = 0;
-        for (GameMetrics m : e.metrics()) {
-            int c = m.candidateSeat();
-            faults += m.refusals().get(c) + m.hardViolations().get(c) + (m.truncated() ? 1 : 0);
+        for (GameMetrics m : games) {
+            faults += Evaluator.faults(m);
             sum += m.candidateVp() - m.opponentsMeanVp();
         }
         double mean = n == 0 ? Double.NaN : sum / n;
-        for (GameMetrics m : e.metrics()) { double d = m.candidateVp() - m.opponentsMeanVp() - mean; sq += d * d; }
+        for (GameMetrics m : games) { double d = m.candidateVp() - m.opponentsMeanVp() - mean; sq += d * d; }
         double se = n > 1 ? Math.sqrt(sq / (n - 1) / n) : Double.POSITIVE_INFINITY;
         return new Gate(mean, se, faults, n, n > 0 && mean >= 0 && faults == 0);
     }
@@ -93,7 +95,11 @@ public final class League {
             while (sec.find()) if (sec.group(1).equals(k[0])) { start = sec.end(); break; }
             if (start < 0) throw new IllegalStateException("No section " + k[0] + " in the parameter file");
             int end = text.indexOf("\n  }", start);
-            Matcher val = Pattern.compile("\"" + Pattern.quote(k[1]) + "\": (-?[0-9.eE+-]+)").matcher(text).region(start, end);
+            for (int i = 1; i < k.length - 1; i++) { // a leaf of a table ("section.table.entry"): inside the table's braces
+                Matcher open = Pattern.compile("\"" + Pattern.quote(k[i]) + "\": \\{").matcher(text).region(start, end);
+                if (open.find()) { start = open.end(); end = closingBrace(text, start); } else end = start;
+            }
+            Matcher val = Pattern.compile("\"" + Pattern.quote(k[k.length - 1]) + "\": (-?[0-9.eE+-]+)").matcher(text).region(start, end);
             double v = space.get(candidate, key);
             // int fields have the int scale (ParamSpaceTest), the others are written as doubles ("14.0").
             String num = space.range(key).scale() == ParamSpace.Scale.INT ? String.valueOf(Math.round(v)) : Double.toString(v);
@@ -107,6 +113,17 @@ public final class League {
         if (!ParamSpace.hash(BotParams.parse(text)).equals(ParamSpace.hash(candidate)))
             throw new IllegalStateException("The candidate differs from the parameter file in a value the harness does not write (a list, a switch or a string)");
         return text;
+    }
+
+    /** The index of the brace that closes the object whose content starts at {@code from}. */
+    private static int closingBrace(String text, int from) {
+        int depth = 1;
+        for (int i = from; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '{') depth++;
+            else if (c == '}' && --depth == 0) return i;
+        }
+        throw new IllegalStateException("Unbalanced braces in the parameter file");
     }
 
     /** Appends {@code candidate} to the pool as the next version; returns its name ({@code v3}). */

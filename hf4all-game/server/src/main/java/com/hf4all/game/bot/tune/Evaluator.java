@@ -21,8 +21,10 @@ import java.util.function.Function;
  * Evaluates a candidate (BOT-TUNING sections 1 and 3.2-3.3): it plays every seat of every seed against opponents drawn
  * from a pool by rotation ({@link #opponents}), scores each game by {@link #gameScore} and averages them into {@code J}. Every game is appended to a CSV
  * file (one row, the header once) and served from it again for the same (parameters hash, seed, seat, pool hash, commit,
- * cycles), so no game is replayed. Racing: the seeds go in batches of {@link #BATCH_SEEDS}; after each batch a candidate
- * whose {@code J} is below {@code bestJ - 2 SE(diff)} is dropped.
+ * cycles), so no game is replayed. An {@linkplain GameMetrics#interrupted interrupted} game is the exception: it may say more of
+ * the machine than of the parameters, so it is played once more at once and, interrupted again, counts for this evaluation only.
+ * A game a rival crashed ({@link #rivalCrashed}) stays in the file but not in {@code J}. Racing: the seeds go in batches of
+ * {@link #BATCH_SEEDS}; after each batch a candidate whose {@code J} is below {@code bestJ - 2 SE(diff)} is dropped.
  */
 public final class Evaluator {
 
@@ -54,7 +56,7 @@ public final class Evaluator {
     private final Map<String, GameMetrics> cache = new HashMap<>();
 
     /**
-     * @param csv             the results file ({@code tuning/results.csv}); read now for the cache, appended to after every game
+     * @param csv             the results file ({@code tuning/results.csv}); read now for the cache, appended to after every batch
      * @param timeLimitMillis the game time over which {@link #TIME_PENALTY_PER_MINUTE} applies
      */
     public Evaluator(GameRunner runner, BotGame.Config base, Path csv, String commit, long timeLimitMillis) {
@@ -66,8 +68,22 @@ public final class Evaluator {
         for (GameMetrics m : ResultsCsv.read(csv)) cache.put(key(m.candidateHash(), m.seed(), m.candidateSeat(), m.poolHash(), m.commit(), m.cycles()), m);
     }
 
-    /** The candidate's faults in one game: engine refusals + hard invariant hits + 1 for a truncated (or killed) game. */
+    /** The id of the code that plays (a part of the cache's key). */
+    public String commit() { return commit; }
+
+    /** Another seat's act threw or made no progress: the game ended there, every seat 0 VP, and says nothing of the candidate. */
+    public static boolean rivalCrashed(GameMetrics m) { return m.crashSeat() >= 0 && m.crashSeat() != m.candidateSeat(); }
+
+    /** The games that count for the candidate: all but the ones a rival crashed. */
+    public static List<GameMetrics> scored(List<GameMetrics> games) {
+        List<GameMetrics> out = new ArrayList<>();
+        for (GameMetrics m : games) if (!rivalCrashed(m)) out.add(m);
+        return out;
+    }
+
+    /** The candidate's faults in one game: engine refusals + hard invariant hits + 1 for a truncated (or killed) game; none in a game a rival crashed. */
     public static int faults(GameMetrics m) {
+        if (rivalCrashed(m)) return 0;
         int c = m.candidateSeat();
         return m.refusals().get(c) + m.hardViolations().get(c) + (m.truncated() ? 1 : 0);
     }
@@ -87,14 +103,15 @@ public final class Evaluator {
         return m.candidateVp() - m.opponentsMeanVp() + LAMBDA_ABS * m.candidateVp() - FAULT_PENALTY * faults - TIME_PENALTY_PER_MINUTE * overMinutes;
     }
 
-    /** {@code J} (the mean game score) and its standard error over the games. */
+    /** {@code J} (the mean game score) and its standard error over the games that count ({@link #scored}); NaN when none does. */
     public static double[] jAndSe(List<GameMetrics> games, long timeLimitMillis) {
-        int n = games.size();
+        List<GameMetrics> counted = scored(games);
+        int n = counted.size();
         if (n == 0) return new double[] {Double.NaN, Double.NaN};
         double sum = 0, sq = 0;
-        for (GameMetrics m : games) sum += gameScore(m, timeLimitMillis);
+        for (GameMetrics m : counted) sum += gameScore(m, timeLimitMillis);
         double mean = sum / n;
-        for (GameMetrics m : games) { double d = gameScore(m, timeLimitMillis) - mean; sq += d * d; }
+        for (GameMetrics m : counted) { double d = gameScore(m, timeLimitMillis) - mean; sq += d * d; }
         double se = n > 1 ? Math.sqrt(sq / (n - 1) / n) : Double.POSITIVE_INFINITY;
         return new double[] {mean, se};
     }
@@ -106,7 +123,7 @@ public final class Evaluator {
      */
     public static double seedSe(List<GameMetrics> games, long timeLimitMillis) {
         Map<Long, double[]> bySeed = new LinkedHashMap<>();
-        for (GameMetrics m : games) {
+        for (GameMetrics m : scored(games)) {
             double[] a = bySeed.computeIfAbsent(m.seed(), k -> new double[2]);
             a[0] += gameScore(m, timeLimitMillis);
             a[1]++;
@@ -163,15 +180,16 @@ public final class Evaluator {
                 }
             }
             if (!todo.isEmpty()) {
-                List<GameMetrics> out = runner.run(todo);
+                List<GameMetrics> out = runOrRetry(todo);
                 int k = 0;
                 for (Map.Entry<Integer, GameMetrics> e : batch.entrySet()) {
                     if (e.getValue() != null) continue;
                     GameMetrics m = out.get(k++).withRun(commit, pool0);
                     e.setValue(m);
+                    played++;
+                    if (m.interrupted()) continue;
                     cache.put(key(hash, m.seed(), m.candidateSeat(), pool0, commit, m.cycles()), m);
                     ResultsCsv.append(csv, m, gameScore(m, timeLimitMillis));
-                    played++;
                 }
             }
             games.addAll(batch.values());
@@ -180,6 +198,22 @@ public final class Evaluator {
         }
         double[] js = jAndSe(games, timeLimitMillis);
         return new Evaluation(js[0], js[1], games.size(), played, dropped, games);
+    }
+
+    /** The jobs' games, the interrupted ones played once more (in their places: the second result stands). */
+    private List<GameMetrics> runOrRetry(List<Job> jobs) {
+        List<GameMetrics> out = new ArrayList<>(runner.run(jobs));
+        List<Job> again = new ArrayList<>();
+        List<Integer> places = new ArrayList<>();
+        for (int i = 0; i < out.size(); i++) {
+            if (!out.get(i).interrupted()) continue;
+            again.add(jobs.get(i));
+            places.add(i);
+        }
+        if (again.isEmpty()) return out;
+        List<GameMetrics> second = runner.run(again);
+        for (int i = 0; i < places.size(); i++) out.set(places.get(i), second.get(i));
+        return out;
     }
 
     private static String key(String hash, long seed, int seat, String pool, String commit, int cycles) {
@@ -191,7 +225,7 @@ public final class Evaluator {
         static final List<String> HEADER = List.of("commit", "poolHash", "candidateHash", "seed", "seat", "cycles", "modules", "futures",
                 "score", "candidateVp", "opponentsMeanVp", "truncated", "error", "millis", "commands",
                 "vp", "paramsHash", "homeBernalYear", "frozenTurns", "turns", "aquas", "factories", "colonies", "parades", "claims",
-                "refusals", "hardViolations", "softViolations", "routeSearches", "routeMillis");
+                "refusals", "hardViolations", "softViolations", "routeSearches", "routeMillis", "crashSeat");
 
         private ResultsCsv() {}
 
@@ -207,7 +241,7 @@ public final class Evaluator {
                         m.error() == null ? "" : m.error().replaceAll("[,;\\r\\n\"]", " "), String.valueOf(m.millis()), String.valueOf(m.commands()),
                         list(m.vp()), String.join(";", m.paramsHash()), list(m.homeBernalYear()), list(m.frozenTurns()), list(m.turns()), list(m.aquas()),
                         list(m.factories()), list(m.colonies()), list(m.parades()), list(m.claims()),
-                        list(m.refusals()), list(m.hardViolations()), list(m.softViolations()), list(m.routeSearches()), list(m.routeMillis()));
+                        list(m.refusals()), list(m.hardViolations()), list(m.softViolations()), list(m.routeSearches()), list(m.routeMillis()), String.valueOf(m.crashSeat()));
                 b.append(String.join(",", row)).append('\n');
                 Files.writeString(csv, b.toString(), StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
             } catch (IOException e) {
@@ -239,7 +273,8 @@ public final class Evaluator {
                         ints(f.apply("turns")), ints(f.apply("aquas")), ints(f.apply("factories")), ints(f.apply("colonies")), ints(f.apply("parades")),
                         ints(f.apply("claims")), ints(f.apply("refusals")), ints(f.apply("hardViolations")), ints(f.apply("softViolations")),
                         longs(f.apply("routeSearches")), longs(f.apply("routeMillis")), Integer.parseInt(f.apply("commands")),
-                        Long.parseLong(f.apply("millis")), Boolean.parseBoolean(f.apply("truncated")), f.apply("error").isEmpty() ? null : f.apply("error")));
+                        Long.parseLong(f.apply("millis")), Boolean.parseBoolean(f.apply("truncated")), f.apply("error").isEmpty() ? null : f.apply("error"),
+                        col.containsKey("crashSeat") ? Integer.parseInt(f.apply("crashSeat")) : -1, false));
             }
             return out;
         }

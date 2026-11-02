@@ -15,6 +15,9 @@ import java.util.List;
  * @param frozenTurns    real Turns whose chosen actions were only a plain Fundraise or nothing
  * @param turns          real Turns the seat's bot decided
  * @param parades        glory chits brought home (ticker tape parades)
+ * @param crashSeat      the seat whose act threw or made no progress (with {@code error}), -1 when no seat is to blame
+ * @param interrupted    the wall clock stopped the game, or its process was killed or failed: as likely the machine (it slept, it
+ *                       ran out of memory) as the parameters, so the game is played once more and never kept in the results
  */
 public record GameMetrics(
         long seed, int cycles, List<String> modules, boolean futures, int candidateSeat, String commit, String poolHash,
@@ -22,7 +25,18 @@ public record GameMetrics(
         List<Integer> homeBernalYear, List<Integer> frozenTurns, List<Integer> turns, List<Integer> aquas,
         List<Integer> factories, List<Integer> colonies, List<Integer> parades, List<Integer> claims,
         List<Integer> refusals, List<Integer> hardViolations, List<Integer> softViolations, List<Long> routeSearches, List<Long> routeMillis,
-        int commands, long millis, boolean truncated, String error) {
+        int commands, long millis, boolean truncated, String error, int crashSeat, boolean interrupted) {
+
+    /** A game no seat crashed and nothing interrupted. */
+    public GameMetrics(long seed, int cycles, List<String> modules, boolean futures, int candidateSeat, String commit, String poolHash,
+                       List<String> paramsHash, List<Integer> vp,
+                       List<Integer> homeBernalYear, List<Integer> frozenTurns, List<Integer> turns, List<Integer> aquas,
+                       List<Integer> factories, List<Integer> colonies, List<Integer> parades, List<Integer> claims,
+                       List<Integer> refusals, List<Integer> hardViolations, List<Integer> softViolations, List<Long> routeSearches, List<Long> routeMillis,
+                       int commands, long millis, boolean truncated, String error) {
+        this(seed, cycles, modules, futures, candidateSeat, commit, poolHash, paramsHash, vp, homeBernalYear, frozenTurns, turns, aquas, factories, colonies, parades, claims,
+                refusals, hardViolations, softViolations, routeSearches, routeMillis, commands, millis, truncated, error, -1, false);
+    }
 
     public int seats() { return vp.size(); }
 
@@ -40,19 +54,19 @@ public record GameMetrics(
     /** The same game with the run-specific fields set (the child process does not know the pool's or the commit's id). */
     public GameMetrics withRun(String commit, String poolHash) {
         return new GameMetrics(seed, cycles, modules, futures, candidateSeat, commit, poolHash, paramsHash, vp, homeBernalYear, frozenTurns, turns, aquas,
-                factories, colonies, parades, claims, refusals, hardViolations, softViolations, routeSearches, routeMillis, commands, millis, truncated, error);
+                factories, colonies, parades, claims, refusals, hardViolations, softViolations, routeSearches, routeMillis, commands, millis, truncated, error, crashSeat, interrupted);
     }
 
     /**
-     * A game that left no metrics (its process was killed or failed): every seat 0 VP, {@code truncated}, the {@code error};
-     * the candidate's fault penalty prices it like any truncated game.
+     * A game that left no metrics (its process was killed or failed): every seat 0 VP, {@code truncated}, {@code interrupted}, the
+     * {@code error}; the candidate's fault penalty prices it like any truncated game.
      */
     public static GameMetrics failed(long seed, BotGame.Config base, int candidateSeat, List<String> paramsHash, long millis, String error) {
         int n = paramsHash.size();
         List<Integer> zeros = java.util.Collections.nCopies(n, 0), never = java.util.Collections.nCopies(n, -1);
         List<Long> none = java.util.Collections.nCopies(n, 0L);
         return new GameMetrics(seed, base.cycles(), base.modules(), base.futures(), candidateSeat, "", "", List.copyOf(paramsHash), zeros, never, zeros, zeros,
-                zeros, zeros, zeros, zeros, zeros, zeros, zeros, zeros, none, none, 0, millis, true, error);
+                zeros, zeros, zeros, zeros, zeros, zeros, zeros, zeros, none, none, 0, millis, true, error, -1, true);
     }
 
     public String toJson() { return Json.GSON.toJson(this); }

@@ -32,14 +32,102 @@ class TuneTest {
                 zero, zero, zero, List.of(100L, 200L, 300L), List.of(1000L, 2000L, 3000L), 5000, 200_000, false, null);
     }
 
+    /** A game the bot of {@code crashSeat} crashed: every seat 0 VP, truncated, the error. */
+    static GameMetrics crashed(long seed, int seat, int crashSeat, String hash) {
+        GameMetrics m = game(seed, seat, 0, 0, hash);
+        return new GameMetrics(m.seed(), m.cycles(), m.modules(), m.futures(), m.candidateSeat(), m.commit(), m.poolHash(), m.paramsHash(), m.vp(),
+                m.homeBernalYear(), m.frozenTurns(), m.turns(), m.aquas(), m.factories(), m.colonies(), m.parades(), m.claims(), m.refusals(), m.hardViolations(),
+                m.softViolations(), m.routeSearches(), m.routeMillis(), m.commands(), m.millis(), true, "IllegalStateException: Bot " + crashSeat + " makes no progress", crashSeat, false);
+    }
+
     @Test
     void aFailedGameIsATruncatedFault() {
         GameMetrics m = GameMetrics.failed(7, BotGame.Config.standard(0), 1, List.of("o", "c", "o"), 1_500_000, "killed after 1500 s");
         assertEquals(List.of(0, 0, 0), m.vp());
         assertEquals("c", m.candidateHash());
         assertTrue(m.truncated());
+        assertTrue(m.interrupted());
         assertEquals(1, Evaluator.faults(m), "a killed game is one fault");
         assertEquals(m, GameMetrics.fromJson(m.toJson()));
+    }
+
+    /** Plays a scripted first answer per game (the runner's second call and on: a clean game). */
+    private static final class FlakyRunner implements Evaluator.GameRunner {
+        final boolean always;
+        int played;
+        FlakyRunner(boolean always) { this.always = always; }
+
+        @Override public List<GameMetrics> run(List<Evaluator.Job> jobs) {
+            boolean first = played == 0;
+            List<GameMetrics> out = new ArrayList<>();
+            for (Evaluator.Job j : jobs) {
+                String h = ParamSpace.hash(j.candidate());
+                boolean cut = j.candidateSeat() == 0 && (always || first);
+                out.add(cut ? GameMetrics.failed(j.seed(), BotGame.Config.standard(0), 0, List.of(h, "o", "o"), 1000, "killed") : game(j.seed(), j.candidateSeat(), 25, 20, h));
+            }
+            played += jobs.size();
+            return out;
+        }
+    }
+
+    @Test
+    void anInterruptedGameIsPlayedOnceMoreAndTheCleanResultStands(@TempDir Path dir) {
+        BotParams d = BotParams.defaults();
+        FlakyRunner flaky = new FlakyRunner(false);
+        Evaluator.Evaluation e = new Evaluator(flaky, BotGame.Config.standard(0), dir.resolve("results.csv"), "c", LIMIT).evaluate(d, List.of(3L), List.of(d), Double.NaN);
+        assertEquals(4, flaky.played, "3 seats and the interrupted one again");
+        assertEquals(3, e.games());
+        assertEquals(3, e.played());
+        assertEquals(0.0, Evaluator.faultRate(e.metrics()), 1e-9, "no fault is left of the machine's trouble");
+        FlakyRunner next = new FlakyRunner(false);
+        new Evaluator(next, BotGame.Config.standard(0), dir.resolve("results.csv"), "c", LIMIT).evaluate(d, List.of(3L), List.of(d), Double.NaN);
+        assertEquals(0, next.played, "the clean games are kept");
+    }
+
+    @Test
+    void aGameInterruptedTwiceCountsNowButIsNotKept(@TempDir Path dir) {
+        BotParams d = BotParams.defaults();
+        FlakyRunner flaky = new FlakyRunner(true);
+        Evaluator ev = new Evaluator(flaky, BotGame.Config.standard(0), dir.resolve("results.csv"), "c", LIMIT);
+        Evaluator.Evaluation e = ev.evaluate(d, List.of(3L), List.of(d), Double.NaN);
+        assertEquals(4, flaky.played);
+        assertEquals(1.0 / 3, Evaluator.faultRate(e.metrics()), 1e-9, "it counts as a fault in this evaluation");
+        FlakyRunner next = new FlakyRunner(false);
+        next.played = 1; // past its scripted first answer: every game clean
+        Evaluator.Evaluation f = new Evaluator(next, BotGame.Config.standard(0), dir.resolve("results.csv"), "c", LIMIT).evaluate(d, List.of(3L), List.of(d), Double.NaN);
+        assertEquals(2, next.played, "only the interrupted game is played again after a restart");
+        assertEquals(0.0, Evaluator.faultRate(f.metrics()), 1e-9, "and nothing of the old trouble is left");
+    }
+
+    @Test
+    void aGameARivalCrashedDoesNotCountAgainstTheCandidate(@TempDir Path dir) {
+        GameMetrics rival = crashed(7, 2, 0, "h"), own = crashed(7, 0, 0, "h");
+        assertTrue(Evaluator.rivalCrashed(rival) && !Evaluator.rivalCrashed(own));
+        assertEquals(0, Evaluator.faults(rival), "the rival's crash is no fault of the candidate");
+        assertEquals(1, Evaluator.faults(own), "its own is");
+        double[] js = Evaluator.jAndSe(List.of(rival, game(1, 0, 20, 10, "h")), LIMIT);
+        assertEquals(14.0, js[0], 1e-9, "J over the other game only");
+        assertTrue(Double.isNaN(Evaluator.jAndSe(List.of(rival), LIMIT)[0]), "no game counts: no J");
+
+        Path csv = dir.resolve("results.csv");
+        Evaluator.ResultsCsv.append(csv, rival, 0);
+        assertEquals(List.of(rival), Evaluator.ResultsCsv.read(csv), "the seat to blame survives the results file");
+    }
+
+    @Test
+    void theTrackingFactoryNamesTheSeatThatCrashed() {
+        TestSupport.data();
+        BotParams d = BotParams.defaults();
+        int[] acting = {-1};
+        // bots that never send a command: the runner gives up on the seat that may act first
+        com.hf4all.game.bot.BotFactory stubs = (seat, p, routes, l) -> new com.hf4all.game.bot.BotPlayer() {
+            @Override public int seat() { return seat; }
+            @Override public boolean act(com.hf4all.game.bot.GameChannel channel) { return false; }
+        };
+        BotGame.Config cfg = new BotGame.Config(7, 2, BotGame.Config.standard(7).crews(), BotGame.Config.standard(7).modules(), false);
+        IllegalStateException e = org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                () -> BotGame.play(cfg, List.of(d), new com.hf4all.game.bot.DecisionLog(), 100, TuneGame.tracking(stubs, acting)));
+        assertTrue(e.getMessage().contains("Bot " + acting[0] + " makes no progress"), e.getMessage() + " / seat " + acting[0]);
     }
 
     @Test

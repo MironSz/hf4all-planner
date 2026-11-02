@@ -11,8 +11,11 @@ import java.nio.file.Path;
 /**
  * The loop state of a running optimiser command ({@code tuning/state.json}), written after every step so a killed run
  * continues where it stopped: the games themselves come back free from {@code results.csv}, this file says which step
- * comes next. A state is resumed only by the same command with the same arguments ({@code signature}).
+ * comes next. A state is resumed only by the same command with the same arguments ({@code signature}). Every command keeps its
+ * own file ({@code state-<command>.json}), so the next phase of a night does not erase what a restart must know of the last.
  *
+ * @param finished   the command ran to its end: the same command with the same arguments does nothing, even after a later
+ *                   phase moved {@code best.json}
  * @param index      screen / ascent: the next key's index
  * @param pass       ascent: the current pass (0-based)
  * @param generation es: the next generation
@@ -21,22 +24,26 @@ import java.nio.file.Path;
  * @param stallRefJ  es: the parent's {@code J} at the last such improvement
  */
 public record TuneState(String command, String signature, int index, int pass, int generation, double sigma,
-                        String parentHash, double parentJ, double parentSe, int stall, double stallRefJ) {
+                        String parentHash, double parentJ, double parentSe, int stall, double stallRefJ, boolean finished) {
 
     public static TuneState fresh(String command, String signature, String parentHash, double parentJ, double parentSe, double sigma) {
-        return new TuneState(command, signature, 0, 0, 0, sigma, parentHash, parentJ, parentSe, 0, parentJ);
+        return new TuneState(command, signature, 0, 0, 0, sigma, parentHash, parentJ, parentSe, 0, parentJ, false);
     }
 
     public TuneState withStep(int index, int pass) {
-        return new TuneState(command, signature, index, pass, generation, sigma, parentHash, parentJ, parentSe, stall, stallRefJ);
+        return new TuneState(command, signature, index, pass, generation, sigma, parentHash, parentJ, parentSe, stall, stallRefJ, finished);
     }
 
     public TuneState withParent(String hash, double j, double se) {
-        return new TuneState(command, signature, index, pass, generation, sigma, hash, j, se, stall, stallRefJ);
+        return new TuneState(command, signature, index, pass, generation, sigma, hash, j, se, stall, stallRefJ, finished);
     }
 
     public TuneState withGeneration(int generation, double sigma, int stall, double stallRefJ) {
-        return new TuneState(command, signature, index, pass, generation, sigma, parentHash, parentJ, parentSe, stall, stallRefJ);
+        return new TuneState(command, signature, index, pass, generation, sigma, parentHash, parentJ, parentSe, stall, stallRefJ, finished);
+    }
+
+    public TuneState done() {
+        return new TuneState(command, signature, index, pass, generation, sigma, parentHash, parentJ, parentSe, stall, stallRefJ, true);
     }
 
     /** Is this the state of {@code command} run with the same arguments? */

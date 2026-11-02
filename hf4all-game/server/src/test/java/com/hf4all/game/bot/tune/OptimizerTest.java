@@ -15,6 +15,7 @@ import java.util.Random;
 import java.util.function.ToDoubleFunction;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The searches of the {@link Optimizer} on fake games whose candidate VP is a known function of the parameters. */
@@ -34,10 +35,13 @@ class OptimizerTest {
         /** Engine refusals of the candidate per game (none by default). */
         java.util.function.ToIntFunction<BotParams> refusals = p -> 0;
         int played;
+        /** The driver dies when a round would take the games played past this. */
+        int killAt = Integer.MAX_VALUE;
         Fake(ToDoubleFunction<BotParams> vp) { this(vp, false); }
         Fake(ToDoubleFunction<BotParams> vp, boolean paramNoise) { this.vp = vp; this.paramNoise = paramNoise; }
 
         @Override public List<GameMetrics> run(List<Evaluator.Job> jobs) {
+            if (played + jobs.size() > killAt) throw new IllegalStateException("killed");
             List<GameMetrics> out = new ArrayList<>();
             for (Evaluator.Job j : jobs) {
                 int noise = new Random(j.seed() * 7 + j.candidateSeat() + (paramNoise ? ParamSpace.hash(j.candidate()).hashCode() : 0)).nextInt(3) - 1;
@@ -104,6 +108,55 @@ class OptimizerTest {
     }
 
     @Test
+    void aNightStartedAgainGoesStraightToThePhaseItWasKilledIn(@TempDir Path dir) throws Exception {
+        List<String> keys = List.of("weights.turn", "weights.aqua");
+        Fake fake = new Fake(p -> 20 + 30 * Math.min(p.weights.turn, 0.28));
+        optimizer(fake, dir).screen(keys);
+        String screen = Files.readString(dir.resolve("screen.csv"));
+
+        // killed in the ascent, after both trials of weights.turn: the second moved best.json
+        fake.killAt = fake.played + 2 * SEEDS.size() * 3;
+        assertThrows(IllegalStateException.class, () -> optimizer(fake, dir).ascent(keys, 1));
+        assertEquals(0.28, BotParams.load(dir.resolve("best.json")).weights.turn, 1e-9);
+        fake.killAt = Integer.MAX_VALUE;
+
+        int before = fake.played;
+        assertTrue(optimizer(fake, dir).screen(keys).isEmpty(), "the finished screen does not start again for the new best.json");
+        assertEquals(before, fake.played, "and plays nothing");
+        assertEquals(screen, Files.readString(dir.resolve("screen.csv")), "its ranking stays");
+
+        Optimizer.Outcome resumed = optimizer(fake, dir).ascent(keys, 1);
+        assertEquals(0.28, resumed.best().weights.turn, 1e-9);
+        assertTrue(fake.played - before <= 2 * SEEDS.size() * 3, "only the trials of weights.aqua are left: " + (fake.played - before));
+
+        // the es phase moves best.json too: neither finished phase starts again
+        Fake better = new Fake(p -> 20 + 30 * Math.min(p.weights.turn, 0.28) + 50 * p.goodRocket.wNet);
+        optimizer(better, dir).es(List.of("goodRocket.wNet"), 4, 0.3, 2, 2);
+        int afterEs = better.played;
+        String best = Files.readString(dir.resolve("best.json"));
+        assertTrue(optimizer(better, dir).screen(keys).isEmpty());
+        Optimizer.Outcome done = optimizer(better, dir).ascent(keys, 1);
+        assertEquals(0, done.trials(), "the finished ascent has no trials");
+        assertEquals(afterEs, better.played, "the parent comes from results.csv");
+        assertEquals(best, Files.readString(dir.resolve("best.json")));
+    }
+
+    @Test
+    void aNewPoolOrNewCodeStartsThePhasesAgain(@TempDir Path dir) {
+        List<String> keys = List.of("weights.aqua");
+        Fake fake = new Fake(p -> 20);
+        optimizer(fake, dir).screen(keys);
+        int before = fake.played;
+        Evaluator newCode = new Evaluator(fake, BotGame.Config.standard(0), dir.resolve("results.csv"), "d", LIMIT);
+        new Optimizer(newCode, space, dir, SEEDS, List.of(BotParams.defaults()), new PrintStream(new ByteArrayOutputStream())).screen(keys);
+        assertTrue(fake.played > before, "the results of another commit are no result");
+        before = fake.played;
+        List<BotParams> pool = List.of(BotParams.defaults(), space.with(BotParams.defaults(), "weights.turn", 0.3));
+        new Optimizer(newCode, space, dir, SEEDS, pool, new PrintStream(new ByteArrayOutputStream())).screen(keys);
+        assertTrue(fake.played > before, "a new pool is a new screen");
+    }
+
+    @Test
     void ascentAcceptsAnImprovementAndRejectsNoise(@TempDir Path dir) throws Exception {
         // weights.turn: more is better up to its x1.4 step (+2.4 J); weights.aqua: a step costs 1 VP, within the per-game noise
         // (which also changes with the parameters' hash, so a lucky hash must not make a worse step look better)
@@ -132,7 +185,7 @@ class OptimizerTest {
         double end = 40 - 100 * Math.pow(o.best().weights.turn - 0.6, 2) - 200 * Math.pow(o.best().goodRocket.wNet - 0.4, 2);
         assertTrue(end > start + 5, "the objective rose from " + start + " to " + end);
         assertEquals(BotParams.defaults().weights.vp, o.best().weights.vp, "keys outside the search stay");
-        TuneState st = TuneState.load(opt.stateFile());
+        TuneState st = TuneState.load(opt.stateFile("es"));
         assertEquals(o.generations(), st.generation());
         int before = fake.played;
         Optimizer.Outcome again = optimizer(fake, dir).es(List.of("weights.turn", "goodRocket.wNet"), 6, 0.3, 60, 4);
@@ -147,5 +200,8 @@ class OptimizerTest {
         assertEquals(s, TuneState.load(dir.resolve("state.json")));
         assertTrue(s.resumes("es", "seeds=[1]"));
         assertTrue(!s.resumes("ascent", "seeds=[1]") && !s.resumes("es", "seeds=[2]"));
+        assertTrue(!s.finished() && s.done().finished());
+        s.done().save(dir.resolve("state.json"));
+        assertEquals(s.done(), TuneState.load(dir.resolve("state.json")));
     }
 }

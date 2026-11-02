@@ -427,7 +427,7 @@ Plan: `playtests/BOT-TUNING.md`. Everything runs from `hf4all-game/server` after
 | `ParamSpace` | the `_tune` section of `bot-params.json`: ranges, `get` / `with` (through the JSON tree, every result normalized by `Normalizer`), `clamp`, `encode` / `decode` to the unit cube, `hash`, the `_gauges` |
 | `Evaluator` | `J` over (seed x seat), racing, `results.csv` append and cache; the games through a `GameRunner` |
 | `ProcessGameRunner` | the `GameRunner` of the real runs: one JVM per game, `tune.parallel` at a time; a child past the hard limit + `tune.killGrace` is killed and counted as a failed (truncated) game |
-| `Optimizer` | screen, coordinate ascent, (1+λ)-ES on an `Evaluator`; `TuneState` (`state.json`) makes each resumable |
+| `Optimizer` | screen, coordinate ascent, (1+λ)-ES on an `Evaluator`; `TuneState` (`state-<command>.json`) makes each resumable |
 | `League` | the opponent pool `tuning/pool/v<N>.json`, the held-out gate, the promotion to `bot-params.json`, the cross-play |
 | `Tune` | the command line |
 
@@ -463,8 +463,10 @@ Plan: `playtests/BOT-TUNING.md`. Everything runs from `hf4all-game/server` after
 The parent of every search is `tuning/best.json` when present, else the defaults; `best.json` is written on every
 improvement, every trial is a line of `tuning/generations.log`. The pool is `tuning/pool/` (`v0.json` = the defaults, created
 when missing); the opponents of a game are a rotation over it, `pool[(seed + seat + i) mod size]` for the `i`-th opponent.
-A killed command resumes: `state.json` holds the command, its arguments, the next key / pass / generation, sigma and the
-parent's hash, and every game already in `results.csv` comes back without being played.
+A killed command resumes: `state-<command>.json` holds the command, its arguments (with the pool's hash and the commit), the next
+key / pass / generation, sigma and the parent's hash, and every game already in `results.csv` comes back without being played.
+A `screen` or `ascent` that finished with the same arguments does nothing, even when a later phase moved `best.json`, so a night
+started again goes straight to the phase it was killed in; to screen a new parent, delete `state-screen.json`.
 
 **The night script** `hf4all-game/server/tune-night.sh` (Git Bash): `./tune-night.sh [--hours 10] [--seeds <12 training
 seeds>] [--screen-seeds 7,11,19,23] [--keys k1,k2,...] [--top 20] [--skip-es] [--dry-run]` compiles, then runs `screen`
@@ -472,14 +474,15 @@ seeds>] [--screen-seeds 7,11,19,23] [--keys k1,k2,...] [--top 20] [--skip-es] [-
 `--skip-es`) while the budget lasts - inside a phase too: the searches get `-Dtune.deadline` (epoch ms) and stop, their
 state saved, before the first trial that would start after it, so a night ends at most one trial late - and ends with `Tune diff best.json` (the
 numbers that differ from the defaults, `key: old -> new`) and the `gate` of `best.json`; the log goes to `tuning/night-<date>.log`, `--dry-run` only prints the commands, `TUNE_OPTS` passes
-JVM options (`-Dtune.parallel=6`) to the driver.
+JVM options (`-Dtune.parallel=6`) to the driver. A killed night started again with the same `--hours` keeps its budget
+(`tuning/night-budget`, removed when the night ends; delete it, or give other `--hours`, for a new budget).
 
 **System properties**: `tune.dir` (default `tuning`, git-ignored: `results.csv`, the work directory `games/` with the parameter
 files and each game's console output), `tune.parallel` (default 6), `tune.timeLimit` (900 s: the time penalty starts; above
 a game's 350-650 s on a loaded machine, so the load does not reach the penalty), `tune.hardLimit` (default twice the time
-limit: the game is stopped and marked `truncated`), `tune.cycles` (7; a shorter game is played without Futures, which always
+limit: the game is stopped and marked `truncated`, `interrupted`), `tune.cycles` (7; a shorter game is played without Futures, which always
 last 7 cycles), `tune.killGrace` (300 s: a game process still running this long after the hard limit - an act that never
-ends, a machine that slept - is killed, every seat 0 VP, `truncated`, the `error` names the kill), `tune.deadline` (epoch ms,
+ends, a machine that slept - is killed, every seat 0 VP, `truncated`, `interrupted`, the `error` names the kill), `tune.deadline` (epoch ms,
 none by default: the searches stop before a trial that would start after it), `tune.childJvmArgs` (default
 `-Xmx2g -XX:+UseParallelGC`), `tune.commit`.
 
@@ -493,6 +496,11 @@ limit, not the 16 threads.
 1 for a truncated or failed game) - 1.0 x minutes over tune.timeLimit`. Racing: batches of 4 seeds x all seats; after each
 batch a candidate with `J < bestJ - 2 sqrt(2) SE(J)` is dropped.
 
+An **interrupted** game (the wall clock stopped it, or its process was killed or failed: as likely the machine as the parameters) is
+played once more at once and the second result stands; interrupted again it counts as a fault in this evaluation but never goes to
+`results.csv`, so a restart plays it again. A game whose **bot crashed** (an act threw or made no progress) stays in `results.csv`
+with the seat to blame: the candidate's own crash is a fault, a rival's is left out of `J`, of the faults and of the gate.
+
 **Metrics** come from counters, not from the log text: `DecisionLog` counts per seat the refusals, hard / soft invariant hits,
 the real Turns `GoalBot` decided and the **frozen Turns** among them (the chosen actions were only the plain Fundraise of
 `AquasLeaf.FUNDRAISE`, or nothing; a Fundraise that elects a delegate is not frozen), and the year the seat's first Home
@@ -505,7 +513,7 @@ final state, route searches and their milliseconds from each seat's `InProcessRo
 `candidateHash`, `seed`, `seat`, `cycles`, `modules`, `futures`, `score` (the game's objective), `candidateVp`,
 `opponentsMeanVp`, `truncated`, `error`, `millis`, `commands`, `vp`, `paramsHash`, `homeBernalYear` (-1 = never),
 `frozenTurns`, `turns`, `aquas`, `factories`, `colonies`, `parades`, `claims`, `refusals`, `hardViolations`, `softViolations`,
-`routeSearches`, `routeMillis`. The cache key is (candidate hash, seed, seat, pool hash, commit, cycles): a game in the file is
+`routeSearches`, `routeMillis`, `crashSeat` (-1 = none). The cache key is (candidate hash, seed, seat, pool hash, commit, cycles): a game in the file is
 never replayed, results of another commit are never mixed in.
 
 **`_tune`** (in `bot-params.json`, ignored by `BotParams` like every `_` key): `"section.key": {"min", "max", "scale"}` for every
