@@ -127,11 +127,11 @@
   },
 
   "writeOff": {
-    "_doc": "Write-off of a stack that sees no route (instead of an unreachable distance): turns(2) + aquas(boost again + fuel and FTs lost) + the Crew aboard (felony when a Felony is possible, else strandedCrew); stuckBonus is added to a stuck goal's write-off actions (score units: a share of the decision's unit importance x VP, see planner).",
+    "_doc": "Write-off of a stack that sees no route (instead of an unreachable distance): turns(2) + aquas(boost again + fuel and FTs lost) + the Crew aboard (felony when a Felony is possible, else strandedCrew, 2.5: a minus, not a huge one - the user's rule, fragment 9, was 6); stuckBonus is added to a stuck goal's write-off actions (a share of the stuck goal's importance x VP, see planner).",
     "_group": {"stuckBonus": "decision"},
     "felony": 1.0,
-    "strandedCrew": 6.0,
-    "stuckBonus": 0.0126
+    "strandedCrew": 2.5,
+    "stuckBonus": 0.0661
   },
 
   "glitch": {
@@ -155,6 +155,14 @@
     "wPowersat": 0.5,
     "wCompetition": 1.0,
     "wSafety": 0.3
+  },
+
+  "stuckShip": {
+    "_doc": "Free a stuck ship (BOT-KONCEPCJA-3 section 9, layer 1; goals.StuckShipGoal, stuck-ship[stack], one per Rocket and Bernal Stack): stuck = away from the Bank node, our Factories and any Space where it refuels now, with no route of the planner's budget (planner.maxTurns) to one with the fuel aboard, nor for the Crew alone with the cargo dropped; active once stuck at the start of more than confirmTurns real Turns in a row (configuration, not tuned). Importance = priority x the stake (the write-off cost + turns(1) per card researched again + writeOff.strandedCrew for the Crew); priority 1.0 keeps the 17 other priorities as they were (the sum stays the number of goals). Distance = stake x the stageShare of the stages left: plan (a water Site in reach keeps the stack), help (it stands where it refuels), free. Variants, cheapest HIGH, the others LOW: the flight to a water Site where an Operational ISRU card aboard refuels (turns(route + 1) + aquas(FINAO) + the belt risk; on the Site it refuels where it stands, so it is no longer stuck); the write-off (writeOff cost: the cards to the Hand, the Crew's Suicide when a Felony is possible), its cost the hand score so the stake nets against it. The rescue ship of section 9 is not modelled (one Rocket slot).",
+    "_group": {"priority": "priority", "stageShare": "stage"},
+    "priority": 1.0,
+    "confirmTurns": 1,
+    "stageShare": {"plan": 0.2, "help": 0.3, "free": 0.5}
   },
 
   "colonies": {
@@ -200,17 +208,17 @@
   },
 
   "planner": {
-    "_doc": "maxTurns: in-process route planner search depth in Turns (planner.search.max.turns is set to this when the JVM did not set it). The rest is the goal planner (BOT-KONCEPCJA-2, section 2): horizon in simulated Turns, plan memory, the continuation bonus (importance on the first Turn, 0 = off), the risk weight (dimensionless: risk = riskWeight x drop of P(all rolls succeed) x the stake, the stake in the same importance x VP units as the gains, so the unit sum leaves it unchanged), the candidate lines logged per decision of a planned Turn (logCandidates, the best first), stuckTurns (a goal unchanged and idle this many Turns is stuck) and neverWait (when \"nothing\" wins with the Operation free and aquas.reserveForResearch Aquas, the best research scored above neverWaitFloor is taken instead). Units (fragment 8, BOT-KONCEPCJA-3 section 7a): the importances of a decision sum to 1, so continuationBonus (importance), neverWaitFloor and writeOff.stuckBonus (score = importance x VP) are shares of a decision's whole importance. Derived from the seed-7 game at fragment 7 (116 importance blocks): the median sum of the raw importances of a decision was 39.82 (quartiles 27.6 / 39.8 / 57.1), so the raw continuationBonus 1, neverWaitFloor -1 and stuckBonus 0.5 became 1 / 39.82 = 0.0251, -0.0251 and 0.5 / 39.82 = 0.0126.",
+    "_doc": "maxTurns: in-process route planner search depth in Turns (planner.search.max.turns is set to this when the JVM did not set it). The rest is the goal planner (BOT-KONCEPCJA-2, section 2): horizon in simulated Turns, plan memory, the continuation bonus (importance on the first Turn, 0 = off), the risk weight (dimensionless: risk = riskWeight x drop of P(all rolls succeed) x the stake, the stake in the same importance x VP units as the gains, so the unit sum leaves it unchanged), the candidate lines logged per decision of a planned Turn (logCandidates, the best first), stuckTurns (a goal unchanged and idle this many Turns is stuck) and neverWait (when \"nothing\" wins with the Operation free and aquas.reserveForResearch Aquas, the best research scored above neverWaitFloor is taken instead). Units (fragments 8 and 8b, BOT-KONCEPCJA-3 section 7a): the importances of a decision sum to 1 and the constants are relative to an importance of the decision: continuationBonus = the share of the continued goal's own importance it gets more, neverWaitFloor x the decision's largest importance = the lowest score of a forced research, writeOff.stuckBonus x the stuck goal's importance = the bonus of its write-off. Derived from the seed-7 game at fragment 7 (raw units, 116 importance blocks) so that the median decision sees the old values: the continued goal's raw importance had median 7.56 (55 blocks; quartiles 1.0 / 7.56 / 8.51), so the raw bonus 1 became 1 / 7.56 = 0.1323 and the raw stuck bonus 0.5 became 0.5 / 7.56 = 0.0661 (the served goals are of that size); the largest raw importance of a decision had median 14.6 (quartiles 13.4 / 14.6 / 15.6), so the raw floor -1 became -1 / 14.6 = -0.0685. (Fragment 8 had them as shares of the unit sum: 1 / 39.82; that made them twice as strong in a decision with many goals.)",
     "_group": {"continuationBonus": "decision", "neverWaitFloor": "decision", "riskWeight": "currency"},
     "maxTurns": 6,
     "horizon": 10,
     "planMemory": true,
-    "continuationBonus": 0.0251,
+    "continuationBonus": 0.1323,
     "riskWeight": 1.0,
     "logCandidates": 3,
     "stuckTurns": 3,
     "neverWait": true,
-    "neverWaitFloor": -0.0251
+    "neverWaitFloor": -0.0685
   },
 
   "goals": {
@@ -333,5 +341,5 @@
     "defaultStrength": "low"
   },
 
-  "notTunable": ["goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "claimsGlory.candidates", "factoryNetwork.candidates"]
+  "notTunable": ["goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "claimsGlory.candidates", "factoryNetwork.candidates", "stuckShip.confirmTurns"]
 }

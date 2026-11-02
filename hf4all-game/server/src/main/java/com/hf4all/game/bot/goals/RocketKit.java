@@ -213,6 +213,21 @@ public final class RocketKit {
      */
     public static boolean sellsFuel(Player p, String node) { return bankNode(p, node); }
 
+    /**
+     * Does route {@code r} of {@code ship} end where the craft may stop (the invariant fuel-for-return, WNIOSKI 5): anywhere but a
+     * Site of Size 1 or more, or such a Site that is a Bank or a Factory of ours, or one landed on with net thrust above its Size and
+     * the liftoff reserve ({@code landing.minBurnsReserve} Burns) left.
+     */
+    public static boolean landsSafely(GameState g, int me, Ship ship, RoutePlan r, com.hf4all.game.bot.BotParams params) {
+        com.hf4all.game.data.GameMap.Node n = com.hf4all.game.data.GameData.get().map.node(r.end);
+        Player p = g.players.get(me);
+        if (n == null || !n.isSite() || n.size <= 0 || StateOps.atBank(p, r.end)) return true;
+        com.hf4all.game.model.Site site = g.sites.get(r.end);
+        if (site != null && site.factory && site.claim != null && site.claim == me) return true;
+        int reserve = (int) Math.ceil(ship.engine().fuelCons() - 1e-9) * params.landing.minBurnsReserve;
+        return ship.engine().net() > n.size && r.fuelLeft >= reserve;
+    }
+
     /** Routes of {@code ship} with {@code fuelSteps} aboard from {@code node} at Sunspot position {@code cyclePos} (memoised; null without a planner). */
     public static Routes routes(GoalContext ctx, Ship ship, String node, int fuelSteps, int cyclePos) {
         RoutePlanner planner = ctx == null ? null : ctx.routes();

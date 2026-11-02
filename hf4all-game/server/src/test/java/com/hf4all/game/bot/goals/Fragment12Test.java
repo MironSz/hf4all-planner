@@ -49,8 +49,8 @@ class Fragment12Test {
     }
 
     @Test
-    void aStuckCrewHomeProposesTheCrewsWriteOff() {
-        CrewHomeGoal goal = new CrewHomeGoal(PARAMS);
+    void aStuckRocketsWriteOffComesFromTheStuckShipGoal() {
+        StuckShipGoal goal = new StuckShipGoal("rocket", PARAMS);
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
         Goals.registerFactories(planner, PARAMS);
         planner.begin(List.of(goal));
@@ -58,12 +58,14 @@ class Fragment12Test {
         int me = g.current;
         strand(g, me);
         g.anarchy = true; // a Felony is possible
-        assertTrue(Proposals.of(goal, g, me, planner.context()).stream().noneMatch(a -> a.label().startsWith("write off the Crew")), "not before it is stuck");
-        planner.setStuck(Set.of(CrewHomeGoal.ID), Set.of());
+        assertNotNull(Fragment9Test.strandFar(g, me, planner.context()), "off Mars (the Crew's ISRU refuels there): a dry Space");
+        goal.realTurn(g, me);
+        assertTrue(Proposals.of(goal, g, me, planner.context()).isEmpty(), "stuck for one real Turn: not yet (stuckShip.confirmTurns)");
+        goal.realTurn(g, me);
         List<MacroAction> ps = Proposals.of(goal, g, me, planner.context());
-        assertTrue(ps.stream().anyMatch(a -> a.label().startsWith("write off the Crew")), "proposals: " + ps);
+        assertTrue(ps.stream().anyMatch(a -> a.label().startsWith("write off the rocket")), "proposals: " + ps);
         g.anarchy = false;
-        assertTrue(Proposals.of(goal, g, me, planner.context()).stream().noneMatch(a -> a.label().startsWith("write off the Crew")), "no Felony: no Suicide");
+        assertTrue(Proposals.of(goal, g, me, planner.context()).stream().noneMatch(a -> a.label().startsWith("write off")), "the Crew alone and no Felony: nothing to write off");
     }
 
     /** Every robonaut, refinery and support card into the Hand, then only the kit's: the kit in the Hand (stage 2). */

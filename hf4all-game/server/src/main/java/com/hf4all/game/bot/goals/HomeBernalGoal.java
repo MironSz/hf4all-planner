@@ -363,12 +363,12 @@ public final class HomeBernalGoal implements Goal {
                 else out.add(Asks.sale(this, params, "money for the Bernal boost"));
             }
             case 4 -> {
-                if (a.detail().contains("write-off") || a.price() >= rebuild(g, me, a.key()) - 1e-9) out.add(Asks.writeOff(this, params, a.key(), true, a.detail())); // no route: the write-off is the alternative
+                if (a.detail().contains("write-off") || a.price() >= rebuild(g, me, a.key()) - 1e-9) out.add(Asks.writeOff(this, params, a.key(), false, a.detail())); // no route: the cards' write-off is the alternative (a Crew aboard: stuck-ship)
                 if (FUEL.equals(a.missingDeck())) out.addAll(fuelFerryAsks(g, me, a.key()));
                 else if (!StateOps.hasMoved(g, a.key())) out.addAll(flightAsks(g, me, a.key()));
             }
             case -1 -> {
-                out.add(Asks.writeOff(this, params, a.key(), true, a.detail())); // the alternative to every ferry: give the stack up and rebuild
+                out.add(Asks.writeOff(this, params, a.key(), false, a.detail())); // the alternative to every ferry: give the cards up and rebuild (a Crew aboard: stuck-ship)
                 String d = a.missingDeck();
                 int hi = supportInHand(g, p, d);
                 Stack bs = p.stacks.get(a.key());

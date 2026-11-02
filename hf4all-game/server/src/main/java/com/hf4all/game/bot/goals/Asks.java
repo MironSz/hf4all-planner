@@ -88,10 +88,6 @@ final class Asks {
         return ask(from, params, WriteOffLeaf.NAME, Map.of("stack", stack, "cards", "only", "uids", String.join(",", u)), why);
     }
 
-    static Boost writeOffCrew(Goal from, BotParams params, String why) {
-        return ask(from, params, WriteOffLeaf.NAME, Map.of("crew", "yes"), why);
-    }
-
     /** Delegates: {@code n} of ours in the Assembly. */
     static Boost delegates(Goal from, BotParams params, int n, String label) {
         return ask(from, params, CubesLeaf.NAME, Map.of("n", String.valueOf(n)), label);

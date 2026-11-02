@@ -12,11 +12,11 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Giving a stack up, the leaf {@code write-off[stack=KEY | crew=yes, cards=only, uids=U,U]} (BOT-KONCEPCJA-3, section 3; v2's
- * {@link WriteOff} actions): every card of stack {@code KEY} voluntarily decommissioned to the Hand (the Bernal card last),
- * then the Suicide of our Crew aboard when a Felony is possible (not with {@code cards=only}); {@code crew=yes}: the Crew alone
- * (Murder/Suicide where it stands, E7c: it returns to the Bank); {@code uids}: only these cards of the stack (a kit that waited too long). The boosters decide when (no route, stuck); its distance is
- * 0, so the boosters' distances and the planner's stuck bonus score it.
+ * Giving a stack up, the leaf {@code write-off[stack=KEY, cards=only, uids=U,U]} (BOT-KONCEPCJA-3, section 3; {@link WriteOff}):
+ * every card of stack {@code KEY} voluntarily decommissioned to the Hand (the Bernal card last), then the Suicide of our Crew
+ * aboard when a Felony is possible (not with {@code cards=only}); {@code uids}: only these cards of the stack (a kit that waited
+ * too long). The boosters decide when; only the stuck-ship goal asks a write-off that takes the Crew along (fragment 9: a write-off
+ * is no ride home). Its distance is 0, so the boosters' distances and hand scores price it.
  */
 public final class WriteOffLeaf extends Leaf {
 
@@ -43,8 +43,7 @@ public final class WriteOffLeaf extends Leaf {
         List<MacroAction> out = new ArrayList<>();
         if (!ourTurn(g, me)) return out;
         String why = label("asked");
-        MacroAction a = "yes".equals(arg("crew", null)) ? WriteOff.crewAction(g, me, this, why)
-                : WriteOff.action(g, me, arg("stack", "rocket"), this, why, !"only".equals(arg("cards", null)), uids());
+        MacroAction a = WriteOff.action(g, me, arg("stack", "rocket"), this, why, !"only".equals(arg("cards", null)), uids());
         if (a != null) out.add(a);
         return tagAll(out);
     }

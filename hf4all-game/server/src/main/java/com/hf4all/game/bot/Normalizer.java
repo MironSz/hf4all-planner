@@ -15,9 +15,9 @@ import java.util.Map;
  * <pre>
  *   priority  every goal's own importance constant (*.priority): sum = the number of them (mean 1); the scale cannot change a
  *             decision, the importances of a decision being a unit sum ({@link Importances})
- *   decision  the constants in units of a decision's unit importance sum: planner.continuationBonus >= 0 (importance),
- *             writeOff.stuckBonus >= 0 and planner.neverWaitFloor <= 0 (score = importance x VP), dag.boostCap > 0 (a share of
- *             the strongest parent's importance)
+ *   decision  the planner's relative constants, shares of an importance of the decision: planner.continuationBonus in [0, 1]
+ *             (of the continued goal's), writeOff.stuckBonus in [0, 1] (of the stuck goal's), planner.neverWaitFloor in [-1, 0] (of
+ *             the decision's largest importance, x VP), dag.boostCap > 0 (of the strongest parent's importance)
  *   stage     the coarse stages of a strategic goal (*.stageValue): sum = the goal's VP-equivalent (homeBernal.homeValue,
  *             *.value); the shares of a VP (*.stageShare): sum = 1; ratios kept
  *   currency  weights.*: VP = 1 is the anchor (every utility weight divided by weights.vp), weights.turn and weights.aqua in
@@ -40,9 +40,9 @@ public final class Normalizer {
     public static final List<String> PRIORITIES = List.of("homeBernal.priority", "factoryNetwork.priority", "claimsGlory.priority",
             "colonies.priority", "dirtside.priority", "endgame.priority", "politics.priority", "futures.priority", "freighter.priority",
             "elevator.priority", "powersatGoal.priority", "gwRocket.priority", "promotions.priority", "goodRocket.priority",
-            "crewHome.priority", "glitchRepair.priority", "aquas.priority");
+            "crewHome.priority", "glitchRepair.priority", "aquas.priority", "stuckShip.priority");
 
-    /** The constants in units of a decision's unit importance sum. */
+    /** The planner's relative constants (shares of an importance of the decision). */
     public static final List<String> DECISION = List.of("dag.boostCap", "planner.continuationBonus", "writeOff.stuckBonus", "planner.neverWaitFloor");
 
     /** The stage tables (dotted key) with the dotted key of the VP-equivalent they sum to (null: a share table, sum 1). */
@@ -71,6 +71,7 @@ public final class Normalizer {
         m.put("gwRocket.stageValue", "gwRocket.value");
         m.put("colonies.stageShare", null);
         m.put("claimsGlory.stageShare", null);
+        m.put("stuckShip.stageShare", null);
         return m;
     }
 
@@ -125,9 +126,9 @@ public final class Normalizer {
     /** The decision-unit constants within their signs (a cap of 0 would silence every boost: the smallest positive step). */
     private static void decision(BotParams p) {
         if (p.dag.boostCap <= 0) p.dag.boostCap = 1e-6;
-        p.planner.continuationBonus = Math.max(0, p.planner.continuationBonus);
-        p.writeOff.stuckBonus = Math.max(0, p.writeOff.stuckBonus);
-        p.planner.neverWaitFloor = Math.min(0, p.planner.neverWaitFloor);
+        p.planner.continuationBonus = Math.max(0, Math.min(1, p.planner.continuationBonus)); // shares of an importance: at most all of it
+        p.writeOff.stuckBonus = Math.max(0, Math.min(1, p.writeOff.stuckBonus));
+        p.planner.neverWaitFloor = Math.min(0, Math.max(-1, p.planner.neverWaitFloor));
     }
 
     /** A stage table scaled to sum to its goal's VP-equivalent ({@code valueKey}, null: 1), ratios kept. */

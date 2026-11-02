@@ -27,7 +27,7 @@ import java.util.function.BiFunction;
  *              attempt only (a prospect: the Bust leaves the kit and the Crew where they are), so it scores P(success) × its gain
  *   imp_g    = the propagation over the goal DAG ({@link Importances}, BOT-KONCEPCJA-3 section 2):
  *              own importance_g(s) + the boosts of the goals above it (capped)
- *            + continuationBonus for the goal the last real Turn served, on the first planned Turn only
+ *            + continuationBonus x imp_g for the goal the last real Turn served, on the first planned Turn only
  * </pre>
  * The goals of a decision are the active goals of the list and the parameterized instances ({@link GoalRegistry}) the
  * propagation boosted. An executor ({@link Importances#executor}: a leaf of no own importance boosted by a capability goal) adds no
@@ -231,7 +231,7 @@ public final class GoalPlanner {
         boolean rich = before.players.get(me).aquas >= params.aquas.comfort && "fundraise".equals(best.action().label());
         if (mayResearch && (best.action().isNothing() || best.score() <= 0 || rich)) {
             for (Scored s : scored) {
-                if (!isResearch(s.action()) || !(s.score() > params.planner.neverWaitFloor)) continue;
+                if (!isResearch(s.action()) || !(s.score() > params.planner.neverWaitFloor * maxImportance(imps))) continue;
                 Map<String, Double> c = new LinkedHashMap<>(s.contributions());
                 c.put(NEVER_WAIT, 0.0);
                 Scored forced = new Scored(s.action(), s.score(), c);
@@ -301,10 +301,20 @@ public final class GoalPlanner {
         if (risk != 0) contrib.put("risk", -risk);
         // A stuck goal's write-off: the bonus that frees the asset instead of freezing it.
         if (a.evidence() != null && a.evidence().containsKey(com.hf4all.game.bot.goals.WriteOff.EVIDENCE) && a.servedIds().stream().anyMatch(stuck::contains)) {
-            contrib.put("stuck", params.writeOff.stuckBonus);
-            total += params.writeOff.stuckBonus;
+            double served = 0; // the bonus is a share of the stuck goal's importance (fragment 8b)
+            for (String id : a.servedIds()) if (stuck.contains(id)) served = Math.max(served, imp.getOrDefault(id, 0.0));
+            double bonus = params.writeOff.stuckBonus * served;
+            contrib.put("stuck", bonus);
+            total += bonus;
         }
         return new Scored(a, total - risk, contrib);
+    }
+
+    /** The largest importance of a decision (the never-wait floor is a share of it). */
+    static double maxImportance(Importances imps) {
+        double m = 0;
+        for (double v : imps.values().values()) m = Math.max(m, v);
+        return m;
     }
 
     /** The importances of {@code active} and the instances they boost, by id ({@link #propagate}). */

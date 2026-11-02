@@ -76,7 +76,7 @@ and the stuck write-off bonus):
 | `RefuelLeaf` | `refuel[stack, steps \| fts \| from]` | the tanks / FTs still missing; 0 for a refuel where the stack stands | tanks at the Bank, FTs as cargo, FTs handed over, the refuels on the spot |
 | `DiscardCardLeaf` | `discard[card, discard]` (+ `n`) | `turns(1) × min(n, cards of the kind in the Hand)` | the sale (two with the Free Trade Act, any number with the Artificial Consciousness Future), a discard only with `discard=yes` |
 | `CubesLeaf` | `cubes` (+ `n`) | `turns(1) × (n − delegates)` | a Fundraise that elects a delegate |
-| `WriteOffLeaf` | `write-off[stack \| crew, cards]` | 0 (the boosters score it) | the decommissions, the Crew's Suicide |
+| `WriteOffLeaf` | `write-off[stack, cards, uids]` | 0 (the boosters score it) | the decommissions, the Crew's Suicide (asked with the Crew only by `stuck-ship`) |
 | `AnchorLeaf` | `anchor[stack, at]` | 0 anchored or ready there, else `turns(1)` | `ops.anchor` (no push); the first Home Bernal takes along a Crew that would be stranded in LEO (2B3a) |
 | `ClaimLeaf` | `claim[stack, site]` | 0 claimed or a prospect possible there, else `turns(1)` | the prospect (lowest ISRU option, Luna only as 1st Player; its risk priced on the gain), the Claim Jump where legal |
 | `IndustrializeLeaf` | `industrialize[site]` | 0 our Factory or possible there, else `turns(1)` | `ops.industrialize` (the robonaut + refinery pair without an engine clash), `ops.nanofacture` |
@@ -126,7 +126,7 @@ own units) and asks the capability goals and the leaves (`goals.Asks`) for every
 | `GoodRocketGoal` (a helper: created by the boosts) | good-rocket | one reusable ship, net ≥ 9, low fuel per Burn | min(current ship, target ship + steps ahead: research of the thruster, supports (bonus supports free for a deck top), boost); ET-produced Black-Sides | `goodRocket.priority` × fade | research, `support-chain`, `boost`, `glitch-repair` |
 | `ClaimsGloryGoal` | claims-glory | glory chits and Claims by round trips | the chased target's VP × the shares of `reach, score` left (`claimsGlory.stageShare`); the price (round trip, tanks, FINAO, Size Rolls) chooses the target | `claimsGlory.priority` × target VP | `flight` HIGH, `good-rocket[net]`, `crew-home`, `claim` MID, the Prospector's `transport` LOW/MID, `glitch-repair` |
 | `FactoryNetworkGoal` | factory-network | Factories on the most wanted Sites (the site map) | coarse stages `kit, money, atSite, claimed, built` (`factoryNetwork.stageValue`); the price (kit, boost, Site ranked by price + `vp(wantedTypeBonus × (1 − want / best want))`, prospect, industrialize) chooses the Site | `factoryNetwork.priority` × time factor | `factory-kit`, `good-rocket[net]`, `robonaut[isru]`, `transport[kit]`, `transport[colonist:industrialist]`, `industrialize` HIGH, `claim`, `aquas` MID; the Engineer's transport by `producePlan` |
-| `CrewHomeGoal` (created by the boosts) | crew-home | the Crew at its own Bank node (`StateOps.bankNode`: the Home Bernal once anchored, else LEO) | `turns(back) + aquas(tanks + FINAO)` on the one stored route there (`RocketKit.returnToBank`; fuel is bought only where the Bank is, `RocketKit.sellsFuel`: never in LEO once a Home Bernal is anchored, 2B3a) | `crewHome.priority` | `flight[to=Bank node]`, `refuel`, `write-off` |
+| `CrewHomeGoal` (created by the boosts) | crew-home | the Crew at its own Bank node (`StateOps.bankNode`: the Home Bernal once anchored, else LEO) | `turns(back) + aquas(tanks + FINAO)` on the one stored route there (`RocketKit.returnToBank`; fuel is bought only where the Bank is, `RocketKit.sellsFuel`: never in LEO once a Home Bernal is anchored, 2B3a) | `crewHome.priority` (inactive while the Rocket is stuck: `stuck-ship` owns it) | `flight[to=Bank node]`, `refuel` |
 | `GlitchRepairGoal` (created by the boosts) | glitch-repair | a glitched stack with no Human there | `turns(route + 1) + aquas(tanks)` per such stack | `glitchRepair.priority` + boosts | - |
 | `EndgameGoal` | endgame | VP now in the last years | vp(delegates from free cubes in the delegates' window, the Rocket figure in the last year) | `endgame.priority` rising | `cubes`, `rocket-figure` HIGH, `discard` (the sale) MID, `claims-glory` MID, `colonies`, `dirtside-bernal` LOW |
 | `ColoniesGoal` | colonies | a Colony on each bare Factory | per bare Factory vp(Colony VP × the shares of `atSite, founded` left) (`colonies.stageShare`) | `colonies.priority` rising over `colonies.years` | `colony[site]`, the Crew's `transport` HIGH |
@@ -138,6 +138,7 @@ own units) and asks the capability goals and the leaves (`goals.Asks`) for every
 | `PowersatGoal` | powersat | Factories where a Powersat beams for a solar Rocket (M1) | vp(`powersatGoal.value`) until a Factory of ours in a Powersat zone | `powersatGoal.priority` / net thrust | `factory-network[powersat=yes]` (the site map applies `wPowersat`) |
 | `GwRocketGoal` | gw-rocket | a GW thruster with its isotopes (M1) | stages `card, isotopes` (`gwRocket.stageValue`) | `gwRocket.priority` | `good-rocket[gw=yes]` HIGH, `isotopes[n]` MID, `factory-network[type=H]` LOW |
 | `PromotionsGoal` | promotions | cards of ours promoted (M1/M2) | vp(`promotions.value`) per card with a dome | `promotions.priority` × such cards | `promote[card, at]` HIGH where offered, else `factory-network[type=dome type]` MID |
+| `StuckShipGoal` | stuck-ship[stack=K] (one per Rocket and Bernal Stack) | a stuck stack freed (section 9) | stake × `stuckShip.stageShare` left (`plan, help, free`) | `stuckShip.priority` × stake, once stuck for more than `stuckShip.confirmTurns` real Turns | the cheapest variant HIGH, the others LOW: `flight[stack, to=water Site]`, `write-off[stack]` |
 | `AquasLeaf` | aquas | money in the Bank | `aquas(max(0, target − aquas − spareCardValue × spare cards))`; proposes the research to sell | `aquas.priority`, × `aboveFactor` above `comfort` | - |
 
 **Coarse strategic distances** (BOT-KONCEPCJA-3 section 2): the distance of the Home Bernal, the factory network,
@@ -170,6 +171,7 @@ by another capability keeps its gain (it is the specialist for its part).
 | a robonaut's supports | `support-chain[card=robonaut]` (boosted by `robonaut`) | `robonaut` (0 once one is owned) |
 | a cargo's boost and its flight (Turns, tanks, FINAO, belt risk) | `transport` | the strategic booster (coarse), `boost` / `flight` / `refuel` under it (executors) |
 | the Crew's way home | `crew-home` | `flight` / `refuel` under it (executors) |
+| a stuck stack: its rescue or its write-off (the cards, the Crew's Suicide) | `stuck-ship[stack]` | `crew-home` (inactive while the Rocket is stuck), every other goal (they ask cards-only write-offs at most) |
 | a glitched stack's repair trip | `glitch-repair` | the goals that boost it (no penalty in the coarse distances) |
 | a flight a strategic goal asks directly (claims and glory) | `flight` | the claims goal (coarse) |
 | the Aquas in hand (short of a target) | `aquas` (own importance: never an executor) | `factory-kit` and `good-rocket` (they price the boost's cost, not the money short of it) |
@@ -208,9 +210,19 @@ when a Felony is possible. `Currency.UNREACHABLE` is left for what is impossible
 **Stuck detection** (`GoalBot.stuckCheck`). A goal whose distance stays unchanged with none of its actions run for
 `planner.stuckTurns` real Turns is stuck: it re-targets once (`Goal.retarget`: another Site, orbit or ship); still stuck,
 or with no other target, its write-off actions score `writeOff.stuckBonus` more. The log says "stuck: <goal> since Y…". Only
-a goal that had proposals counts (a goal with nothing to do is not stuck). A stuck crew-home or claims-glory goal proposes
-"write off the Crew" (Suicide when a Felony is possible: the Crew returns to the Bank, a glory chit aboard scores its low side,
-priced as a loss); a kit is not boosted again while the Crew cannot reach a Bank.
+a goal that had proposals counts (a goal with nothing to do is not stuck). A kit is not boosted again while the Crew cannot
+reach a Bank. A stuck *stack* is the stuck-ship goal's alone (below): no other goal asks a write-off that takes the Crew.
+
+**The stuck-ship goal** (`StuckShipGoal`, BOT-KONCEPCJA-3 section 9, section `stuckShip`). A stack (the Rocket, a flying Bernal) is
+stuck when it stands away from the Bank node, our Factories and any Space where it refuels now, and no route of the planner's budget takes it, nor the Crew alone
+with the cargo dropped, to one of them with the fuel aboard (`StuckShipGoal.stuck`, memoised per position). Once it was stuck at
+the start of more than `stuckShip.confirmTurns` real Turns in a row, `stuck-ship[stack=K]` is active with importance
+`stuckShip.priority × stake` (the stake: the write-off cost, a Turn per card to research again, the Crew stranded,
+`writeOff.strandedCrew` 2.5). It prices two variants and boosts the cheapest HIGH, the other LOW: the flight to a water Site in
+reach where an Operational ISRU card aboard refuels (no Claim needed, I5b; the landing keeps the liftoff reserve; there it is no longer
+stuck); the write-off (the cards to the Hand, the Crew's Suicide when a Felony is possible), whose cost is its hand score so the
+stake nets against it. The rescue ship of section 9 (variant 1) is not modelled: a player has one Rocket slot, so it needs the
+stuck Rocket swapped into an Outpost (`actions.swapRocket`) and a second Rocket built and flown to it.
 
 **Route memory.** A multi-Turn flight (crew-home, claims-glory, the factory kit, the Colony trip, the second Bernal) continues on
 the route it was chosen on: `RocketKit.flyTo(ops, ctx, …)` stores the rest of the route after each flown leg in
@@ -278,15 +290,16 @@ normalized (a section's `"_group"` maps its keys to their groups; `NormalizerTes
 | Group | Keys | Invariant | Changes behaviour? |
 |---|---|---|---|
 | `priority` | every goal's own importance constant `*.priority` (17, the leaf `aquas` and the standing capabilities included) | sum = their number (mean 1) | no: the importances of a decision are a unit sum |
-| `decision` | `planner.continuationBonus`, `writeOff.stuckBonus`, `planner.neverWaitFloor`, `dag.boostCap` | signs (bonus, stuck bonus >= 0, floor <= 0, cap > 0); they are shares of a decision's unit importance (the cap: of the strongest parent's) | the values do |
+| `decision` | `planner.continuationBonus`, `writeOff.stuckBonus`, `planner.neverWaitFloor`, `dag.boostCap` | signs (bonus, stuck bonus >= 0, floor <= 0, cap > 0); each a share of an importance of the decision: the continued goal's own, the stuck goal's, the largest one (the floor), the strongest parent's (the cap) | the values do |
 | `stage` | `*.stageValue`, `*.stageShare` | sum = the goal's VP-equivalent (`homeBernal.homeValue`, `*.value`), shares sum to 1, ratios kept | no, until a stage changes |
 | `currency` | `weights.*`, `planner.riskWeight` | VP = 1 (every utility weight divided by `weights.vp`), turn and aqua in (0, 1], riskWeight >= 0 | no |
 | `siteMap` | `siteMap.w*` | shape only: `wType` > 0, `wZone`, `wSafety` in (0, 1], the others >= 0 (the want is a product read by its order and by want / the best want: a factor's scale cannot matter, so the spec's median = 1 is moot) | no |
 | `edges` | `dag.strength.*`, `dag.edges` | the strongest level = 1; per source of `dag.edges` its strongest edge is at the strongest level | yes, recomputed |
 
-The decision constants come from the seed-7 game at fragment 7: the median raw importance sum of a decision was 39.82, so the
-continuation bonus 1, the never-wait floor -1 and the stuck bonus 0.5 became 0.0251, -0.0251 and 0.0126; the cap 15 over the median
-strongest parent (12.15) became `boostCap` 1.25 (it never bound). Outside every group, as values and not weights: VP constants
+The decision constants come from the seed-7 game at fragment 7 (raw units), chosen so the median decision sees the old values: the
+continued goal's importance had median 7.56, so the continuation bonus 1 became 1 / 7.56 = 0.1323 of the continued goal's importance
+and the stuck bonus 0.5 became 0.0661 of the stuck goal's; the largest importance of a decision had median 14.6, so the never-wait
+floor -1 became -0.0685 of it; the cap 15 over the median strongest parent (12.15) became `boostCap` 1.25 (it never bound). Outside every group, as values and not weights: VP constants
 (`*.value`, `homeValue`, `claimVp`), prices in the currency's units (VP-, Turn- and Aqua-equivalents such as `writeOff.felony`,
 `glitch.penalty`, `goodRocket.wNet`), probabilities (`hazard.maxPWithoutFinao`, `homeBernal.maxBeltLossP`), shape factors inside one
 goal's importance (`homeBernal.importanceAtAbandon`, `aquas.aboveFactor`), and every integer (counts, years, limits, Aquas).
@@ -348,8 +361,8 @@ Every command of `api/Rpc.java` with what decides it in the v3 bot (BOT-KONCEPCJ
 
 | Command | Why not yet |
 |---|---|
-| `actions.swapRocket` | the Rocket into an Outpost (G1e): the rescue variant (a) of the stuck-ship goal, section 9 (a later fragment) |
-| `actions.phileasFogg` | cards ground into dirt fuel (G2c): a stranded Rocket's last fuel, the stuck-ship goal too |
+| `actions.swapRocket` | the Rocket into an Outpost (G1e): only useful for the rescue ship of section 9 (the stuck Rocket parked as an Outpost, a new Rocket built and flown to it with fuel, the two swapped back), which the stuck-ship goal does not model yet; parking alone frees nothing (an Outpost does not fly) |
+| `actions.phileasFogg` | cards fed to the hopper (G2c): the Dry Mass falls, the Wet Mass stays, and all the Fuel becomes dirt grade; a stuck Rocket's last reach, but only a dirt thruster burns it, which the route search would have to price per engine (no quick win) |
 | `actions.dirtRefuel`, `actions.mooncable` | dirt refuel (G1c) on a Site with a Factory or an ISRU card / in LEO with the Mooncable privilege: every Fuel aboard becomes dirt grade, which the route search would have to price per engine; the Bank's water and `ops.refuel` cover the goals' flights |
 | `actions.radiatorToLight` | a heavy radiator rotated to light (G1g) to shed mass: the route search assumes the boosted side; needs an engine variant per radiator side |
 | `actions.swapStacks`, `movement.startFreighter` | moves of the Freighter Stack (1B4): the Freighter goal stops at a Freighter ET-produced at our Factory; Freighter delivery runs are a goal of their own |

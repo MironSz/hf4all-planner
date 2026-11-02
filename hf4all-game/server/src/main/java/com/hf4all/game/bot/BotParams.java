@@ -53,8 +53,10 @@ public final class BotParams {
     public Promotions promotions = new Promotions();
     public SiteMap siteMap = new SiteMap();
     public Colonies colonies = new Colonies();
+    public StuckShip stuckShip = new StuckShip();
     /** Dotted keys ({@code "planner.horizon"}) a tuning harness must leave alone: configuration, not strategy. */
-    public List<String> notTunable = List.of("goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "claimsGlory.candidates", "factoryNetwork.candidates");
+    public List<String> notTunable = List.of("goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "claimsGlory.candidates", "factoryNetwork.candidates",
+            "stuckShip.confirmTurns");
 
     /** A stage table (name -> value) in the given order. */
     static java.util.Map<String, Double> stages(Object... kv) {
@@ -162,6 +164,18 @@ public final class BotParams {
         public double wCompetition = 1.0;
         /** The factor of a Site of Size 2 or less. */
         public double wSafety = 0.3;
+    }
+
+    /** Free a stuck ship (BOT-KONCEPCJA-3, section 9; layer 1, {@code goals.StuckShipGoal}). */
+    public static final class StuckShip {
+        /** Importance x the stack's stake while it is stuck. */
+        public double priority = 1.0;
+        /** Real Turns in a row a stack must already have been stuck before the goal acts (a transient reason waits). */
+        public int confirmTurns = 1;
+        /** Shares of the stake per stage of the coarse distance (plan: a variant that keeps the stack in reach, help: it stands where it refuels, free). */
+        public java.util.Map<String, Double> stageShare = stages("plan", 0.2, "help", 0.3, "free", 0.5);
+
+        public double stage(String stage) { return BotParams.stage(stageShare, stage, "stuckShip"); }
     }
 
     /** A Colony on each of our Factories (BOT-KONCEPCJA-3, layer 1). */
@@ -276,10 +290,10 @@ public final class BotParams {
     public static final class WriteOffP {
         /** VP-equivalent of Murder/Suicide of our own Crew (a Felony; it returns to the Bank). */
         public double felony = 1.0;
-        /** VP-equivalent of a Crew stranded without a Felony to bring it home. */
-        public double strandedCrew = 6.0;
-        /** Added to the score of a stuck goal's write-off macro-actions (score units: a share of the decision's unit importance x VP). */
-        public double stuckBonus = 0.0126;
+        /** VP-equivalent of a Crew stranded without a Felony to bring it home (a minus, not a huge one: the user's rule, fragment 9). */
+        public double strandedCrew = 2.5;
+        /** Added to the score of a stuck goal's write-off macro-actions: this share of the stuck goal's importance (x VP). */
+        public double stuckBonus = 0.0661;
     }
 
     /** The Glitch penalty every goal adds for a glitched stack it relies on. */
@@ -309,16 +323,16 @@ public final class BotParams {
         public int horizon = 10;
         /** Keep executing the stored plan while its next Turn validates, instead of planning every Turn. */
         public boolean planMemory = true;
-        /** Importance added on the first planned Turn to the goal the last executed Turn served, a share of the decision's unit sum (0 = off). */
-        public double continuationBonus = 0.0251;
+        /** The goal the last executed Turn served gets this share of its own importance more on the first planned Turn (0 = off). */
+        public double continuationBonus = 0.1323;
         /** Weight of the risk penalty: riskWeight x (drop of P(all rolls succeed)) x the stake. */
         public double riskWeight = 1.0;
         /** Real Turns without a change of a goal's distance and without its action before it counts as stuck. */
         public int stuckTurns = 3;
         /** "A player never waits while they can buy cards": when "nothing" wins with the Operation free, take the best research instead. */
         public boolean neverWait = true;
-        /** The never-wait rule takes no research scored below this (score units: a share of the decision's unit importance x VP). */
-        public double neverWaitFloor = -0.0251;
+        /** The never-wait rule takes no research scored below this share of the decision's largest importance (x VP). */
+        public double neverWaitFloor = -0.0685;
         /** Candidate lines per decision of a planned Turn in the decision log (the best first, with every goal's contribution). */
         public int logCandidates = 3;
     }

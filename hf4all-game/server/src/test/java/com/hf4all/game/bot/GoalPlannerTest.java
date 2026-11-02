@@ -51,7 +51,8 @@ class GoalPlannerTest {
         GoalPlanner planner = new GoalPlanner(params, null, null, null);
         double own = planner.importances(g, 0, List.of(goal), null).get(goal.id());
         assertEquals(1.0, own, 1e-9, "the only goal: the whole unit sum");
-        assertEquals(own + params.planner.continuationBonus, planner.importances(g, 0, List.of(goal), goal).get(goal.id()), 1e-9);
+        assertEquals(own * (1 + params.planner.continuationBonus), planner.importances(g, 0, List.of(goal), goal).get(goal.id()), 1e-9,
+                "the bonus is a share of the continued goal's own importance");
     }
 
     /** The deck tops after the top card of {@code deck} went to the bottom (a new card shows). */

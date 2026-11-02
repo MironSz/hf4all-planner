@@ -36,6 +36,7 @@ class NormalizerTest {
         assertTrue(p.siteMap.wType.values().stream().allMatch(v -> v > 0));
         assertEquals(1.0, Math.max(p.dag.strength.high, Math.max(p.dag.strength.mid, p.dag.strength.low)), 1e-12, "the strongest edge is 1");
         assertTrue(p.dag.boostCap > 0 && p.planner.continuationBonus >= 0 && p.writeOff.stuckBonus >= 0 && p.planner.neverWaitFloor <= 0);
+        assertTrue(p.planner.continuationBonus < 1 && p.writeOff.stuckBonus < 1 && p.planner.neverWaitFloor > -1, "shares of an importance");
     }
 
     @Test

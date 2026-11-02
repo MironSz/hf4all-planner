@@ -52,9 +52,9 @@ class Fragment7Test {
     private static final Currency CUR = new Currency(PARAMS);
 
     /** A factory network bound to a fresh planner's context (with the Home Bernal goal, as the bot lists them). */
-    private record Setup(FactoryNetworkGoal goal, GoalContext ctx) {}
+    record Setup(FactoryNetworkGoal goal, GoalContext ctx) {}
 
-    private static Setup setup() {
+    static Setup setup() {
         FactoryNetworkGoal goal = new FactoryNetworkGoal(PARAMS);
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
         Goals.registerFactories(planner, PARAMS);
@@ -66,7 +66,7 @@ class Fragment7Test {
      * The Home Bernal at 91 and the factory kit boosted there; with {@code fuel >= 0} assembled with the Crew into a Rocket with
      * {@code fuel} tanks.
      */
-    private static GameState kitRocketAtHome(Setup s, int fuel) {
+    static GameState kitRocketAtHome(Setup s, int fuel) {
         GameState g = FactoryNetworkGoalTest.home();
         int me = g.current;
         Player p = g.players.get(me);

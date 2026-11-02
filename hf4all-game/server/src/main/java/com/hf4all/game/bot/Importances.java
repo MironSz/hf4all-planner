@@ -22,8 +22,9 @@ import java.util.PriorityQueue;
  * </pre>
  * The cap is a share of the strongest parent's importance (a goal boosted by several sources may rise above any one of them, by
  * {@code dag.boostCap - 1} of the strongest at most). The division by {@code S} makes the importances of a decision a unit sum, so
- * the planner's constants in importance units ({@code planner.continuationBonus}) and score units ({@code writeOff.stuckBonus},
- * {@code planner.neverWaitFloor}) are shares of the decision's whole importance.
+ * the planner's constants are relative: the continuation bonus a share of the continued goal's own importance
+ * ({@code planner.continuationBonus}), the never-wait floor of the decision's largest importance, the stuck bonus of the stuck
+ * goal's importance (both in {@link GoalPlanner}).
  * The goals are visited in the order of the {@link BoostGraph} (layer, then topological), so a source's importance is final
  * before its boosts are read. Boosts to the same receiver are merged per source goal name by {@code max} (two instances
  * of one goal, or two boosts of one goal, count once) and summed over the different source names, then capped. A receiver
@@ -109,7 +110,7 @@ public final class Importances {
 
     /**
      * Propagate over {@code active} (the active goals of the bot's list) in position {@code g}: see the class comment.
-     * {@code lastGoal} gets {@code continuation} on top (0 = none).
+     * {@code lastGoal} gets {@code continuation} x its own (unit-sum) importance on top (0 = none).
      */
     public static Importances propagate(GameState g, int me, List<Goal> active, Goal lastGoal, double continuation,
                                         BoostGraph graph, GoalRegistry registry, BotParams.Dag dag, GoalContext ctx) {
@@ -165,7 +166,8 @@ public final class Importances {
         out.toUnitSum();
         if (lastGoal != null && continuation > 0 && out.entries.containsKey(lastGoal.id())) {
             Entry e = out.entries.get(lastGoal.id());
-            out.entries.put(e.id(), new Entry(e.id(), e.own(), e.bySource(), e.capped(), continuation, e.total() + continuation, e.executor()));
+            double bonus = continuation * e.total();
+            out.entries.put(e.id(), new Entry(e.id(), e.own(), e.bySource(), e.capped(), bonus, e.total() + bonus, e.executor()));
         }
         return out;
     }

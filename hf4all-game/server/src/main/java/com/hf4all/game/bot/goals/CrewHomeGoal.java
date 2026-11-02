@@ -24,8 +24,8 @@ import java.util.List;
  * sense of {@link StateOps#bankNode}: the anchored Home Bernal, else LEO): when the Crew's Rocket stands away from that node, the
  * distance is the one stored route there ({@link RocketKit#returnToBank}: the remembered rest of the flight first, LEO's fuel for
  * the last hop when it stands in LEO), {@code turns(back) + aquas(tanks + FINAO per Hazard)}, flown leg by leg by the flight leaf
- * (an intermediate stop only where the stored route goes on with the fuel aboard); with no such route the write-off; 0 at the
- * Bank node. The goals that fly the Crew out (claims and glory, the first factory)
+ * (an intermediate stop only where the stored route goes on with the fuel aboard); with no such route a refuel where it stands
+ * and the way home after it ({@code turns(1 + route)}), else the write-off; 0 at the Bank node. The goals that fly the Crew out (claims and glory, the first factory)
  * outweigh it while they still gain; once their target is done, this goal flies the Crew home. Importance:
  * {@code crewHome.priority}.
  */
@@ -49,7 +49,7 @@ public final class CrewHomeGoal implements Goal {
         return new com.hf4all.game.bot.GoalFactory() {
             @Override public String name() { return ID; }
             @Override public int layer() { return CAPABILITY; }
-            @Override public java.util.Set<String> boostsTo() { return java.util.Set.of(RefuelLeaf.NAME, WriteOffLeaf.NAME, FlightLeaf.NAME); }
+            @Override public java.util.Set<String> boostsTo() { return java.util.Set.of(RefuelLeaf.NAME, FlightLeaf.NAME); }
             @Override public java.util.Map<String, String> identity(java.util.Map<String, String> p) { return java.util.Map.of(); }
             @Override public Goal create(java.util.Map<String, String> p) { return new CrewHomeGoal(params); }
         };
@@ -60,7 +60,11 @@ public final class CrewHomeGoal implements Goal {
 
     @Override public void begin(GoalContext ctx) { this.ctx = ctx; }
 
-    @Override public boolean active(GameState g, int me) { return RocketKit.crew(g, me) != null; }
+    /** Active with the Crew in play, unless its Rocket is stuck: then {@link StuckShipGoal} owns it (one owner per cost). */
+    @Override public boolean active(GameState g, int me) {
+        StateOps.CrewLoc loc = RocketKit.crew(g, me);
+        return loc != null && !("rocket".equals(loc.key()) && StuckShipGoal.stuck(g, me, ctx, "rocket", params));
+    }
 
     @Override public double importance(GameState g, int me) { return params.crewHome.priority; }
 
@@ -75,13 +79,12 @@ public final class CrewHomeGoal implements Goal {
 
     @Override public double distance(GameState g, int me) { return raw(g, me) + Glitches.penalty(g, me, cur, params, "rocket"); }
 
-    @Override public java.util.Set<String> boostsTo() { return java.util.Set.of(RefuelLeaf.NAME, WriteOffLeaf.NAME, FlightLeaf.NAME); }
+    @Override public java.util.Set<String> boostsTo() { return java.util.Set.of(RefuelLeaf.NAME, FlightLeaf.NAME); }
 
     /**
      * The dependency on the Glitch repair for the stacks this goal relies on ({@link Glitches#boost}) and, with the Crew's Rocket
-     * away, the asks: every refuel where it stands (each scored as the difference of the way home without and with its fuel),
-     * the write-off when no way home is left, the Crew's write-off when the goal is stuck (the way home it sees is no usable
-     * one), the flight home.
+     * away, the asks: every refuel where it stands (each scored as the difference of the way home without and with its fuel), the
+     * flight home. No write-off: a Rocket with no way home is stuck, and {@link StuckShipGoal} decides (fragment 9).
      */
     @Override public List<Boost> boosts(GameState g, int me, GoalContext c) {
         List<Boost> out = new ArrayList<>(Glitches.boost(g, me, this, params, "rocket"));
@@ -90,8 +93,6 @@ public final class CrewHomeGoal implements Goal {
         if (ship == null) return out;
         out.add(Asks.refuel(this, params, "rocket", java.util.Map.of(), "refuel for the way home"));
         RoutePlan back = home(g, me, ship);
-        if (back == null) out.add(Asks.writeOff(this, params, "rocket", true, "no way home"));
-        if (ctx != null && ctx.stuck(ID)) out.add(Asks.writeOffCrew(this, params, "crew-home stuck"));
         if (back != null && !StateOps.hasMoved(g, "rocket"))
             out.add(Asks.flight(this, params, "rocket", StateOps.bankNode(g.players.get(me)), null, FlightLeaf.Plan.of(back, tanks(g, me, ship, back), null), "fly the Crew home from " + ship.node()));
         return out;
@@ -110,8 +111,26 @@ public final class CrewHomeGoal implements Goal {
         RoutePlan back = home(g, me, ship);
         if (back == null && crewOnly != null)
             back = home(g, me, new RocketKit.Ship("rocket", ship.node(), crewOnly.engine(), crewOnly.dry(), ship.fuelSteps(), ship.wetStep(), false));
-        if (back == null) return WriteOff.cost(g, me, "rocket", cur, params); // stranded: the price of giving the Rocket up
+        if (back == null) { // a refuel where it stands (an ISRU card on a watered Site, the Crew's own) first, then the way home
+            RoutePlan after = afterRefuel(g, me, ship);
+            if (after != null) return cur.turns(1 + after.turns) + cur.aquas(after.hazards * Actions.finaoCost(g, g.players.get(me)));
+            return WriteOff.cost(g, me, "rocket", cur, params); // stranded: the price of giving the Rocket up (stuck-ship decides)
+        }
         return cur.turns(back.turns) + cur.aquas(tanks(g, me, ship, back) + back.hazards * Actions.finaoCost(g, g.players.get(me)));
+    }
+
+    /**
+     * The way home after the best refuel where the Rocket stands (the most FTs of the engine's refuel options, turned into Fuel), or
+     * null without a refuel or a way home after it. Before fragment 9 a stranded Crew was priced {@code writeOff.strandedCrew} 6 and
+     * outweighed any refuel; at 2.5 the refuel and the way home must be priced as such (7 P2 Y32-Y45 sat on Mars with its ISRU).
+     */
+    private RoutePlan afterRefuel(GameState g, int me, RocketKit.Ship ship) {
+        if (g.current != me) return null;
+        int fts = 0;
+        for (com.hf4all.game.engine.Operations.RefuelOpt o : com.hf4all.game.engine.Operations.refuelOptions(g)) if ("rocket".equals(o.key)) fts = Math.max(fts, o.fts);
+        if (fts <= 0) return null;
+        com.hf4all.game.bot.Routes rt = RocketKit.routes(ctx, ship, ship.node(), RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), fts), g.cyclePos);
+        return rt == null ? null : rt.best(StateOps.bankNode(g.players.get(me)));
     }
 
     /** The one stored route to the Bank node ({@link RocketKit#returnToBank}, tanks bought where the Rocket stands at a Bank). */

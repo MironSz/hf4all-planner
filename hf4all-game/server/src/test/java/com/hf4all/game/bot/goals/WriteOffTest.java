@@ -35,6 +35,17 @@ class WriteOffTest {
     /** Mars: Hellas Basin, a Site a Rocket without fuel cannot leave. */
     private static final String MARS = "342";
 
+    /** The stuck-ship goal of the Rocket (fragment 9: the only one that asks a write-off with the Crew), stuck for two real Turns. */
+    private static StuckShipGoal stuckShip(GoalPlanner planner, GameState g) {
+        StuckShipGoal goal = new StuckShipGoal("rocket", PARAMS);
+        planner.begin(List.of(goal));
+        goal.begin(planner.context());
+        assertNotNull(Fragment9Test.strandFar(g, g.current, planner.context()), "a dry Space where the Rocket is stuck");
+        goal.realTurn(g, g.current);
+        goal.realTurn(g, g.current);
+        return goal;
+    }
+
     private static GoalPlanner planner(com.hf4all.game.bot.Goal... goals) {
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
         Goals.registerFactories(planner, PARAMS);
@@ -75,15 +86,18 @@ class WriteOffTest {
 
     @Test
     void withAFelonyTheWriteOffIsTheSuicideAndItIsProposed() {
-        CrewHomeGoal goal = new CrewHomeGoal(PARAMS);
-        GoalPlanner planner = planner(goal);
+        CrewHomeGoal home = new CrewHomeGoal(PARAMS);
+        GoalPlanner planner = planner(home);
         GameState g = HomeBernalGoalTest.game();
         int me = g.current;
         stranded(g, me);
         g.anarchy = true; // Felonious replaces the faction privilege
         assertTrue(StateOps.canFelony(g, g.players.get(me)));
-        double d = goal.distance(g, me);
+        double d = home.distance(g, me);
         assertEquals(CUR.turns(2) + CUR.turns(1) + PARAMS.writeOff.felony, d, 1e-9, "the Murder/Suicide option");
+        StuckShipGoal goal = stuckShip(planner, g);
+        assertFalse(home.active(g, me), "the Rocket is stuck: crew-home leaves it to stuck-ship");
+        assertTrue(goal.active(g, me));
         List<MacroAction> ps = Proposals.of(goal, g, me, planner.context());
         MacroAction w = writeOff(ps);
         assertNotNull(w, "proposals: " + ps);
@@ -95,16 +109,16 @@ class WriteOffTest {
 
     @Test
     void aStrandedKitIsDecommissionedToTheHand() {
-        CrewHomeGoal goal = new CrewHomeGoal(PARAMS);
-        GoalPlanner planner = planner(goal);
+        CrewHomeGoal home = new CrewHomeGoal(PARAMS);
+        GoalPlanner planner = planner(home);
         GameState g = HomeBernalGoalTest.game();
         int me = g.current;
         String rad = g.decks.get("radiator").remove(0);
         String robo = g.decks.get("robonaut").remove(0);
         Stack r = stranded(g, me, CardInst.patent(rad, "w", 990001), CardInst.patent(robo, "w", 990002));
         int mass = Cards.massOf(r.cards.get(1)) + Cards.massOf(r.cards.get(2));
-        assertEquals(CUR.turns(2) + CUR.aquas(mass) + PARAMS.writeOff.strandedCrew, goal.distance(g, me), 1e-9, "boosted again: the cards' mass");
-        List<MacroAction> ps = Proposals.of(goal, g, me, planner.context());
+        assertEquals(CUR.turns(2) + CUR.aquas(mass) + PARAMS.writeOff.strandedCrew, home.distance(g, me), 1e-9, "boosted again: the cards' mass");
+        List<MacroAction> ps = Proposals.of(stuckShip(planner, g), g, me, planner.context());
         MacroAction w = writeOff(ps);
         assertNotNull(w, "the decommission-and-rebuild: " + ps);
         Simulator sim = new Simulator(g, me, PARAMS);

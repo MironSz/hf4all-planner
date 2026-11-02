@@ -229,10 +229,11 @@ class DagCoreTest {
         List<Goal> goals = List.of(kit, rocket);
         planner.begin(goals);
         Importances imps = planner.propagate(g, 0, goals, rocket);
-        // Raw 2.1 = 0 + 1.5 + 0.6, the kit 1.5 and the rocket 1: the unit sum divides by 4.6; the continuation is added after.
+        // Raw 2.1 = 0 + 1.5 + 0.6, the kit 1.5 and the rocket 1: the unit sum divides by 4.6; the continuation (a share of 1 = the
+        // continued goal's own importance again) is added after.
         assertEquals(4.6, imps.unitSum(), 1e-9);
         assertEquals("leaf[deck=reactor, not=x]: 0.457 = own 0 + factory-kit 0.326 + good-rocket 0.13 (executor: its gain is priced by the capability)", imps.entry("leaf[deck=reactor, not=x]").line());
-        assertEquals("good-rocket: 1.217 = own 0.217 + continuation 1", imps.entry("good-rocket").line());
+        assertEquals("good-rocket: 0.435 = own 0.217 + continuation 0.217", imps.entry("good-rocket").line());
         DecisionLog log = new DecisionLog();
         log.importances(g, 0, imps);
         String text = log.text();

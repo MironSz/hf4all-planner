@@ -164,7 +164,7 @@ class CapabilityTest {
     }
 
     @Test
-    void crewHomeAsksForTheWriteOffOnceStuck() {
+    void crewHomeAsksNoWriteOffTheStuckShipGoalDoes() {
         GoalPlanner planner = planner();
         CrewHomeGoal goal = new CrewHomeGoal(PARAMS);
         planner.begin(List.of(goal));
@@ -172,11 +172,18 @@ class CapabilityTest {
         int me = g.current;
         crewRocket(g, me, "342", 0); // Mars without fuel: no way home
         g.anarchy = true;
-        List<Boost> before = goal.boosts(g, me, planner.context());
-        assertTrue(before.stream().noneMatch(b -> b.to().equals(WriteOffLeaf.NAME) && "yes".equals(b.params().get("crew"))), "not before it is stuck: " + before);
         planner.setStuck(Set.of(CrewHomeGoal.ID), Set.of());
-        List<Boost> after = goal.boosts(g, me, planner.context());
-        assertTrue(after.stream().anyMatch(b -> b.to().equals(WriteOffLeaf.NAME) && "yes".equals(b.params().get("crew"))), "after planner.stuckTurns: " + after);
+        List<Boost> asks = goal.boosts(g, me, planner.context());
+        assertTrue(asks.stream().noneMatch(b -> b.to().equals(WriteOffLeaf.NAME)), "crew-home asks no write-off, stuck or not (fragment 9): " + asks);
+        StuckShipGoal stuck = new StuckShipGoal("rocket", PARAMS);
+        planner.begin(List.of(stuck));
+        stuck.begin(planner.context());
+        assertNotNull(Fragment9Test.strandFar(g, me, planner.context()), "off Mars (the Crew's ISRU refuels there): a dry Space");
+        assertFalse(goal.active(g, me), "the stuck Rocket is the stuck-ship goal's");
+        stuck.realTurn(g, me);
+        stuck.realTurn(g, me);
+        List<Boost> rescue = stuck.boosts(g, me, planner.context());
+        assertTrue(rescue.stream().anyMatch(b -> b.to().equals(WriteOffLeaf.NAME) && "rocket".equals(b.params().get("stack"))), "stuck-ship: " + rescue);
     }
 
     @Test

@@ -167,6 +167,7 @@ public final class FlightLeaf extends Leaf {
         RoutePlan best = null;
         for (RoutePlan r : rt.all(to())) {
             if (BeltRisk.pFailOfWorst(cards, r.worstBelt) > maxP) continue;
+            if (!RocketKit.landsSafely(g, me, ship, r, params)) continue; // a landing below the liftoff reserve is refused (7 P1 Y36-Y39: a 1-Turn route no leg could fly)
             if ("any-bank".equals(arg("back", null)) && !StateOps.atBank(p, to()) && !wayBack(g, me, ship, r)) continue;
             if (best == null || Routes.SAFEST_FASTEST.compare(r, best) < 0) best = r;
         }

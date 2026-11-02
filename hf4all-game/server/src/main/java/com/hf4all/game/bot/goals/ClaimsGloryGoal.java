@@ -134,7 +134,6 @@ public final class ClaimsGloryGoal implements Goal {
         Player p = g.players.get(me);
         StateOps.CrewLoc loc = RocketKit.crew(g, me);
         if (loc == null) return out;
-        if (ctx != null && ctx.stuck(ID) && !StateOps.atBank(p, loc.node())) out.add(Asks.writeOffCrew(this, params, "claims-glory stuck"));
         Site here = g.sites.get(loc.node());
         if (GameData.get().map.isSite(loc.node()) && (here == null || here.claim == null))
             out.add(Asks.claim(this, params, loc.key(), loc.node(), "prospect " + GameData.get().map.name(loc.node()) + " for a Claim"));
