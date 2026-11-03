@@ -6,6 +6,7 @@ import com.hf4all.game.data.GameMap;
 import com.hf4all.game.engine.BernalStack;
 import com.hf4all.game.engine.CardStats;
 import com.hf4all.game.engine.Cards;
+import com.hf4all.game.engine.Contracts;
 import com.hf4all.game.engine.Futures;
 import com.hf4all.game.model.CardInst;
 import com.hf4all.game.model.GameState;
@@ -43,6 +44,20 @@ public final class FlareShelter {
             if (st.radOr0() < safeRad) n++;
         }
         return n;
+    }
+
+    /** Could a Solar Flare of any severity take one of {@code cards} on {@code node} (the worst CME Roll, as in {@code Events.solarFlare})? */
+    public static boolean canLoseAny(GameState g, Player p, List<CardInst> cards, String node) {
+        if (sheltered(p, node) || Futures.has(g, p, "ignoreFlares")) return false;
+        GameMap.Node n = GameData.get().map.node(node);
+        int worst = 6 + GameData.get().rules.zone(n.z).flare() - Contracts.shieldedBy(g, p);
+        Cards.Analysis an = Cards.analyze(cards, n.z);
+        for (int i = 0; i < cards.size(); i++) {
+            CardStats st = Cards.stats(cards.get(i));
+            if (st.ab("flareImmune") && Cards.operational(an, i)) continue;
+            if (st.radOr0() < worst) return true;
+        }
+        return false;
     }
 
     /** Is a flare a risk for us at the end of this year (a red Event Roll next, no Future that ignores flares)? */

@@ -179,6 +179,25 @@ public final class RocketKit {
         return out;
     }
 
+    /**
+     * Every thrust option of a hypothetical Rocket on {@code node} of exactly {@code cards} (copies; no Crew unless among them: a
+     * relief ship flies without it), on a copy of the game with one tank aboard. Empty when nothing flies.
+     */
+    public static List<EngineInfo> enginesOfExactly(GameState g, int me, List<CardInst> cards, String node) {
+        GameState c = Sim.asCurrent(g, me);
+        Player p = c.players.get(me);
+        Stack r = Stack.at(node);
+        for (CardInst x : cards) r.cards.add(Json.read(Json.write(x), CardInst.class));
+        p.stacks.rocket = r;
+        List<EngineInfo> out = new ArrayList<>();
+        if (r.cards.isEmpty() || StateOps.cargoMass(p, "rocket") >= FuelTrack.MAX_MASS) return out;
+        StateOps.syncRocketDry(p);
+        withFuel(p, "rocket", r);
+        int dry = r.fuel.dry;
+        for (Engines.Handle h : Engines.of(c, "rocket")) out.add(new EngineInfo(h, h.net(), h.fuelCons(), dry));
+        return out;
+    }
+
     /** The Crew's Rocket with nothing else aboard (memoised per plan): its best engine and Dry Mass, or null. */
     public static EngineInfo crewOnly(GameState g, int me, GoalContext ctx) {
         Map<Object, Object> m = ctx == null ? null : ctx.memo();

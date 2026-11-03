@@ -10,6 +10,7 @@ import com.hf4all.game.bot.GoalId;
 import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.bot.RoutePlan;
 import com.hf4all.game.bot.Routes;
+import com.hf4all.game.bot.goals.leaf.AquasLeaf;
 import com.hf4all.game.bot.goals.leaf.FlightLeaf;
 import com.hf4all.game.bot.goals.leaf.RescueLeaf;
 import com.hf4all.game.bot.goals.leaf.WriteOffLeaf;
@@ -49,13 +50,14 @@ import java.util.Set;
  * <ol>
  *   <li>(section 9, variant 1, the Rocket only) <b>rescue</b>: the stuck Rocket parked as an Outpost where it stands
  *       ({@link RescueLeaf}: its Fuel into FTs, {@code actions.swapRocket}, G1e - legal anywhere, a free action; the Rocket slot is
- *       freed), a relief Rocket built at the Bank from the Hand's cards (boosted; no Crew needed to fly) carrying the FTs the
- *       stuck stack lacks, flown to it ({@code transport[cargo=fts, stack=rocket, to=Space]}, the relief ship's cargo and tanks in
- *       the plan; {@code good-rocket[mass]} LOW for a better one), then the rendezvous ({@link RescueLeaf}: the relief ship's cards,
- *       Fuel and FTs into the Outpost, the swap back, the FTs into Fuel). Priced
- *       {@code turns(relief route + 1) + aquas(the FTs + the relief tanks + the boost of its cards + FINAO) + the belt risk};
- *       available when the Hand's cards make a relief ship that reaches the stuck Space within {@code planner.maxTurns} with the
- *       FTs (at most {@code stuckShip.maxRescueFts}) that take the merged ship to a help point;</li>
+ *       freed), a relief Rocket built at the Bank ({@link #reliefShips}: one thruster and the supports it needs, no Crew: the cards
+ *       already at the Bank first, the Hand's boosted only for what they lack) carrying the FTs the stuck stack lacks, flown to it
+ *       ({@code transport[cargo=fts, stack=rocket, to=Space]}, the relief ship's cargo and tanks in the plan; {@code good-rocket[mass]}
+ *       LOW for a better one), then the rendezvous ({@link RescueLeaf}: the relief ship's cards, Fuel and FTs into the Outpost, the
+ *       swap back, the FTs into Fuel). Priced {@code turns(wait + relief route + 1) + aquas(the FTs + the relief tanks + the boost of
+ *       its cards + FINAO)}; available when a relief ship has a route of {@code planner.maxTurns} that is sure to arrive
+ *       ({@link #sureToArrive}), now or after a wait at the Bank, with the FTs (at most {@code stuckShip.maxRescueFts}) that take the
+ *       merged ship to a help point. It leaves with all its tanks, FTs and FINAO in the purse;</li>
  *   <li>(variant 3) <b>water</b>: a Site in reach where an Operational ISRU card aboard refuels (ISRU at most the hydration; no
  *       Claim needed, I5b): {@code turns(route + 1) + aquas(FINAO x Hazards) + the belt risk}; asks {@code flight[stack, to=Site]};
  *       on the Site the stack is no longer stuck and the goals that fly it refuel there;</li>
@@ -83,11 +85,14 @@ public final class StuckShipGoal implements Goal {
 
     /**
      * A priced variant: the water Site and its route; for the rescue the Outpost slot, the relief route from the Bank, the FTs it
-     * carries, its tanks and its Hand cards.
+     * carries, its tanks, its cards (at the Bank or in the Hand) and the years it waits at the Bank for a route sure to arrive.
      */
-    public record Variant(String kind, double price, String site, RoutePlan route, String out, int fts, int tanks, List<String> cards) {
-        static Variant writeOff(double price) { return new Variant("write-off", price, null, null, null, 0, 0, List.of()); }
+    public record Variant(String kind, double price, String site, RoutePlan route, String out, int fts, int tanks, List<String> cards, int delay) {
+        static Variant writeOff(double price) { return new Variant("write-off", price, null, null, null, 0, 0, List.of(), 0); }
     }
+
+    /** What a Hand card of the relief ship is worth keeping (as a robonaut or refinery of a planned kit, {@link FactoryNetworkGoal#cardValue}). */
+    private static final double RELIEF_CARD_VALUE = 30;
 
     private final BotParams params;
     private final Currency cur;
@@ -115,7 +120,7 @@ public final class StuckShipGoal implements Goal {
     @Override public void begin(GoalContext ctx) { this.ctx = ctx; }
 
     @Override public Set<String> boostsTo() {
-        return Set.of(WriteOffLeaf.NAME, FlightLeaf.NAME, RescueLeaf.NAME, TransportGoal.NAME, GoodRocketGoal.NAME, GlitchRepairGoal.ID);
+        return Set.of(WriteOffLeaf.NAME, FlightLeaf.NAME, RescueLeaf.NAME, TransportGoal.NAME, GoodRocketGoal.NAME, GlitchRepairGoal.ID, AquasLeaf.NAME);
     }
 
     @Override public void realTurn(GameState g, int me) { stuckTurns = inTrouble(g, me) ? stuckTurns + 1 : 0; }
@@ -270,15 +275,15 @@ public final class StuckShipGoal implements Goal {
                 if (!RocketKit.landsSafely(g, me, ship, r, params)) continue; // the landing keeps the liftoff reserve (WNIOSKI 5)
                 double price = cur.turns(r.turns + 1) + cur.aquas(r.hazards * finao)
                         + params.planner.riskWeight * BeltRisk.pFailOfWorst(s.cards, r.worstBelt) * WriteOff.cost(g, me, key, cur, params);
-                if (best == null || price < best.price()) best = new Variant("water", price, node, r, null, 0, 0, List.of());
+                if (best == null || price < best.price()) best = new Variant("water", price, node, r, null, 0, 0, List.of(), 0);
             }
         }
         return best;
     }
 
     /**
-     * The rescue mission (the Rocket only, see the class comment), or null: no free Outpost slot, no relief ship from the Hand's
-     * cards, no route from the Bank within {@code planner.maxTurns}, or no FTs that take the merged ship to a help point.
+     * The rescue mission (the Rocket only, see the class comment), or null: no free Outpost slot, no relief ship from the cards at
+     * the Bank and in the Hand, no route sure to arrive, or no FTs that take the merged ship to a help point.
      */
     Variant rescue(GameState g, int me) {
         if (!"rocket".equals(key)) return null;
@@ -292,27 +297,26 @@ public final class StuckShipGoal implements Goal {
         }
         Stack s = p.stacks.get(parkedNow ? out : "rocket");
         String node = s.node;
-        // The relief ship: the Hand's cards (boosted), no Crew.
-        List<String> hand = new ArrayList<>();
-        List<CardInst> relief = new ArrayList<>();
-        int boost = 0;
-        for (String id : p.hand) {
-            if (Contracts.isContract(id) || BernalStack.isBernalCard(CardInst.patent(id, "w", 0))) continue;
-            CardInst c = CardInst.patent(id, "w", 900000 + relief.size());
-            hand.add(id);
-            relief.add(c);
-            boost += Cards.massOf(c);
-        }
         Stack rocketNow = p.stacks.rocket;
         if (parkedNow && rocketNow != null && rocketNow.node.equals(node)) // the relief ship is there: the rendezvous is due
-            return new Variant("rescue", 0, node, null, out, 0, 0, List.of());
-        if (relief.isEmpty()) return null;
-        RocketKit.EngineInfo e = RocketKit.bestEngineOf(g, me, relief);
-        if (e == null) return null;
+            return new Variant("rescue", 0, node, null, out, 0, 0, List.of(), 0);
+        if (parkedNow && rocketNow != null && !StateOps.bankNode(p).equals(rocketNow.node)) return inFlight(g, me, out, node);
+        for (ReliefShip ship : reliefShips(g, me, parkedNow ? rocketNow : null)) {
+            Variant v = rescueBy(ship, g, me, s, node, out);
+            if (v != null) return v;
+        }
+        return null;
+    }
+
+    /** The relief ship {@code ship} to the stuck stack {@code s} on {@code node}, the merged ship on to a help point; null when either fails. */
+    private Variant rescueBy(ReliefShip ship, GameState g, int me, Stack s, String node, String out) {
+        Player p = g.players.get(me);
+        String bank = StateOps.bankNode(p);
         // The FTs the merged ship (the stuck stack and the relief cards) needs to reach a help point from the stuck Space.
         List<CardInst> merged = new ArrayList<>(s.cards);
-        merged.addAll(relief);
-        RocketKit.EngineInfo me2 = RocketKit.bestEngineOf(g, me, merged);
+        merged.addAll(ship.cards());
+        RocketKit.EngineInfo me2 = null;
+        for (RocketKit.EngineInfo x : RocketKit.enginesOfExactly(g, me, merged, bank)) if (me2 == null || x.net() > me2.net()) me2 = x;
         if (me2 == null) return null;
         int own = s.ftsOr0() + fuelAsFts(s);
         int fts = -1;
@@ -323,24 +327,159 @@ public final class StuckShipGoal implements Goal {
             if (reachesHelp(g, me, ctx, new RocketKit.Ship("rocket", node, me2.engine(), me2.dry(), steps, wet, false))) { fts = t; break; }
         }
         if (fts < 0) return null;
-        // The relief ship from the Bank with the FTs as cargo and its tanks.
-        String bank = StateOps.bankNode(p);
+        // The relief ship from the Bank with the FTs as cargo and its tanks: the first year with a route sure to arrive.
+        RocketKit.EngineInfo e = ship.engine();
         int dry = e.dry() + fts;
         int wet0 = FuelTrack.massToStep(dry);
         int fuel = RocketKit.stepsAfter(0, wet0, params.stuckShip.maxReliefTanks);
-        RocketKit.Ship reliefShip = new RocketKit.Ship("rocket", bank, e.engine(), dry, fuel, wet0 + fuel, true);
-        Routes rt = RocketKit.routes(ctx, reliefShip, bank, fuel, g.cyclePos);
-        RoutePrice routePrice = RoutePrice.of(g, me, ctx, reliefShip, params).with(relief);
-        RoutePlan best = null;
-        if (rt != null) for (RoutePlan r : rt.all(node)) { // a relief ship must arrive: a route without a belt loss goes first
-            if (best == null || Double.compare(BeltRisk.pFailOfWorst(relief, r.worstBelt), BeltRisk.pFailOfWorst(relief, best.worstBelt)) < 0
-                    || (BeltRisk.pFailOfWorst(relief, r.worstBelt) == BeltRisk.pFailOfWorst(relief, best.worstBelt) && routePrice.order().compare(r, best) < 0)) best = r;
+        RocketKit.Ship relief = new RocketKit.Ship("rocket", bank, e.engine(), dry, fuel, wet0 + fuel, true);
+        RoutePrice routePrice = RoutePrice.of(g, me, ctx, relief, params).with(ship.cards());
+        var target = GameData.get().map.node(node);
+        int keep = target != null && target.isSite() && target.size > 0 ? (int) Math.ceil(e.engine().fuelCons() - 1e-9) * params.landing.minBurnsReserve : 0; // RocketKit.landsSafely
+        for (int wait = 0; wait < 12; wait++) {
+            Routes rt = RocketKit.routes(ctx, relief, bank, fuel, g.cyclePos + wait);
+            if (rt == null || (wait == 0 && rt.all(node).isEmpty())) return null; // out of reach, not a matter of the year
+            RoutePlan best = null;
+            for (RoutePlan r : rt.all(node))
+                if (sureToArrive(g, me, relief, ship.cards(), r, g.cyclePos + wait) && (best == null || routePrice.order().compare(r, best) < 0)) best = r;
+            if (best == null) continue;
+            int tanks = RocketKit.tanksFor(dry, FuelTrack.stepToPos(wet0).mass(), best.fuelSpent + keep);
+            if (tanks == Integer.MAX_VALUE) continue;
+            double price = cur.turns(wait + routePrice.turns(best) + 1) + cur.aquas(fts + tanks + ship.boost() + best.hazards * Actions.finaoCost(g, p));
+            return new Variant("rescue", price, node, best, out, fts, tanks, ship.ids(), wait);
         }
-        if (best == null) return null;
-        int tanks = RocketKit.tanksFor(dry, FuelTrack.stepToPos(wet0).mass(), best.fuelSpent);
-        if (tanks == Integer.MAX_VALUE) return null;
-        double price = cur.turns(1 + routePrice.turns(best)) + cur.aquas(fts + boost);
-        return new Variant("rescue", price, node, best, out, fts, tanks, hand);
+        return null;
+    }
+
+    /** The relief ship on its way to the Outpost on {@code node}: the remembered rest of its route, else the least risky one from where it stands; null when it is stranded. */
+    private Variant inFlight(GameState g, int me, String out, String node) {
+        RocketKit.Ship ship = RocketKit.shipOf(g, me, "rocket", ctx);
+        if (ship == null) return null;
+        RoutePlan r = ctx == null ? null : ctx.remembered("rocket", ship.node(), ship.fuelSteps(), g.cyclePos, node);
+        if (r == null || r.movingLegs().isEmpty()) {
+            Routes rt = RocketKit.routes(ctx, ship, ship.node(), ship.fuelSteps(), g.cyclePos);
+            r = rt == null ? null : rt.best(node, BeltRisk.riskAware(g.players.get(me).stacks.rocket.cards, params));
+        }
+        if (r == null) return null;
+        double price = cur.turns(r.turns + 1) + cur.aquas(r.hazards * Actions.finaoCost(g, g.players.get(me)));
+        return new Variant("rescue", price, node, r, out, 0, 0, List.of(), 0);
+    }
+
+    /** A possible relief ship: its cards (copies or the stacks' own, no Crew), their ids, the boost of those still in the Hand, its engine. */
+    private record ReliefShip(List<CardInst> cards, List<String> ids, int boost, RocketKit.EngineInfo engine) {}
+
+    /**
+     * The relief ships the player could send: per thruster at the Bank or in the Hand, it and the supports it needs (the Hand's given
+     * up first). {@code assembled} is a Rocket of ours standing at the Bank, whose cards are aboard anyway. The ships needing the
+     * fewest Aquas of boost first: the cards boosted for this rescue are used before the Hand is touched again. A ship flies on its
+     * own thruster: the Crew stays aboard the Outpost, so its triangle does not count.
+     */
+    private List<ReliefShip> reliefShips(GameState g, int me, Stack assembled) {
+        Player p = g.players.get(me);
+        String bank = StateOps.bankNode(p);
+        List<CardInst> aboard = assembled == null ? List.of() : assembled.cards;
+        List<CardInst> atBank = new ArrayList<>(); // as RocketKit.assemble takes them
+        for (String from : StateOps.STACKS) {
+            if (from.equals("rocket")) continue;
+            Stack st = p.stacks.get(from);
+            if (st == null || !bank.equals(StateOps.stackNode(p, from)) || (BernalStack.isKey(from) && !BernalStack.isAnchored(st))) continue;
+            for (CardInst c : st.cards) if (c.crew == null && !BernalStack.isBernalCard(c)) atBank.add(c);
+        }
+        List<CardInst> inHand = new ArrayList<>();
+        for (String id : p.hand) {
+            if (Contracts.isContract(id) || BernalStack.isBernalCard(CardInst.patent(id, "w", 0))) continue;
+            inHand.add(CardInst.patent(id, "w", 900000 + inHand.size()));
+        }
+        List<ReliefShip> out = new ArrayList<>();
+        for (List<CardInst> pool : List.of(aboard, atBank, inHand)) for (CardInst thruster : pool) {
+            if (Cards.stats(thruster).thrust == null) continue;
+            ReliefShip ship = relief(g, me, thruster, aboard, atBank, inHand);
+            if (ship != null) out.add(ship);
+        }
+        out.sort(java.util.Comparator.comparingInt(ReliefShip::boost).thenComparingDouble(x -> -x.engine().net()));
+        return out;
+    }
+
+    /** {@code thruster} with the cards {@code aboard} and the supports of {@code inHand} and {@code atBank} it cannot fly without, or null when it does not fly. */
+    private ReliefShip relief(GameState g, int me, CardInst thruster, List<CardInst> aboard, List<CardInst> atBank, List<CardInst> inHand) {
+        List<CardInst> ship = new ArrayList<>(aboard);
+        if (!ship.contains(thruster)) ship.add(thruster);
+        List<CardInst> optional = new ArrayList<>();
+        for (List<CardInst> pool : List.of(inHand, atBank)) { // given up in this order, the heaviest of each first
+            List<CardInst> supports = new ArrayList<>();
+            for (CardInst c : pool) if (GoodRocketGoal.SUPPORTS.contains(GameData.get().cards.deckOf(c.id)) && !ship.contains(c)) supports.add(c);
+            supports.sort(java.util.Comparator.comparingInt((CardInst c) -> -Cards.massOf(c)));
+            optional.addAll(supports);
+        }
+        ship.addAll(optional);
+        if (reliefEngine(g, me, ship, thruster) == null) return null;
+        for (CardInst c : optional) {
+            ship.remove(c);
+            if (reliefEngine(g, me, ship, thruster) == null) ship.add(c);
+        }
+        RocketKit.EngineInfo e = reliefEngine(g, me, ship, thruster);
+        if (e == null) return null;
+        int boost = 0;
+        List<String> ids = new ArrayList<>();
+        for (CardInst c : ship) {
+            ids.add(c.id);
+            if (inHand.contains(c)) boost += Cards.massOf(c);
+        }
+        return new ReliefShip(ship, ids, boost, e);
+    }
+
+    /** The thrust option of {@code thruster} in a Rocket of exactly {@code ship} at the Bank, or null. */
+    private static RocketKit.EngineInfo reliefEngine(GameState g, int me, List<CardInst> ship, CardInst thruster) {
+        int idx = ship.indexOf(thruster);
+        for (RocketKit.EngineInfo e : RocketKit.enginesOfExactly(g, me, ship, StateOps.bankNode(g.players.get(me)))) if (e.engine().idx() == idx) return e;
+        return null;
+    }
+
+    /**
+     * Nothing can stop the relief ship on route {@code r} leaving at Sunspot position {@code cyclePos} (the money for tanks, FTs and
+     * FINAO is the flight's own condition, {@link #rescueAsks}; a Hazard flown with FINAO is safe, H7):
+     * <ul>
+     *   <li>no Belt Roll can take a card (H10);</li>
+     *   <li>the landing keeps its reserve;</li>
+     *   <li>its thruster and supports work in every zone a leg starts from;</li>
+     *   <li>no Turn ends, before the last, where a Solar Flare at the Event Roll after it could take a card (K2d);</li>
+     *   <li>no flyby after an Event Roll on the way: the relief ship has no Humans aboard, so a Glitch event picks it (K2b) and a
+     *       flyby's Glitch Roll can take a card (H8g).</li>
+     * </ul>
+     */
+    private boolean sureToArrive(GameState g, int me, RocketKit.Ship ship, List<CardInst> cards, RoutePlan r, int cyclePos) {
+        if (r.movingLegs().isEmpty() || BeltRisk.pFailOfWorst(cards, r.worstBelt) > 0 || !RocketKit.landsSafely(g, me, ship, r, params)) return false;
+        Player p = g.players.get(me);
+        var map = GameData.get().map;
+        var cycle = GameData.get().rules.cycle;
+        Set<String> zones = new java.util.HashSet<>();
+        boolean glitchable = false;
+        String at = r.start;
+        int turn = 0;
+        for (RoutePlan.Leg leg : r.movingLegs()) {
+            if (zones.add(map.zoneOf(leg.from())) && !worksAt(g, me, cards, ship, leg.from())) return false;
+            for (turn++; turn < leg.turn(); turn++) { // a Turn without a move: its Event Roll finds the ship where it stands
+                var space = cycle.get((cyclePos + turn) % cycle.size());
+                if (space.event() && "red".equals(space.season()) && FlareShelter.canLoseAny(g, p, cards, at)) return false;
+                glitchable |= space.event();
+            }
+            for (String step : leg.steps()) {
+                var n = map.node(step);
+                if (glitchable && n != null && ("flyby".equals(n.t) || "venus".equals(n.t))) return false;
+            }
+            at = leg.to();
+            if (leg.turn() == r.turns) break; // arrived: the rendezvous follows
+            var space = cycle.get((cyclePos + leg.turn()) % cycle.size());
+            if (space.event() && "red".equals(space.season()) && FlareShelter.canLoseAny(g, p, cards, at)) return false;
+            glitchable |= space.event();
+        }
+        return true;
+    }
+
+    /** The relief ship's engine still works on {@code node} (its zone may switch off a support). */
+    private static boolean worksAt(GameState g, int me, List<CardInst> cards, RocketKit.Ship ship, String node) {
+        for (RocketKit.EngineInfo e : RocketKit.enginesOfExactly(g, me, cards, node)) if (e.engine().idx() == ship.engine().idx()) return true;
+        return false;
     }
 
     /** The FTs the Fuel of stack {@code s} would make (G2b), 0 without Fuel or with dirt Fuel. */
@@ -430,18 +569,33 @@ public final class StuckShipGoal implements Goal {
         }
         // Step 2: the relief ship - its Hand cards boosted to the Bank, assembled without the Crew, the FTs as cargo, the tanks, the flight.
         Player p = g.players.get(me);
+        boolean onItsWay = p.stacks.rocket != null && !StateOps.bankNode(p).equals(p.stacks.rocket.node);
         Set<String> ids = Set.copyOf(v.cards());
-        FlightLeaf.Plan flight = new FlightLeaf.Plan(v.route(), null, v.tanks(), x -> x.crew == null && ids.contains(x.id), v.fts(), false);
+        FlightLeaf.Plan flight = onItsWay ? FlightLeaf.Plan.of(v.route()) : new FlightLeaf.Plan(v.route(), null, v.tanks(), x -> x.crew == null && ids.contains(x.id), v.fts(), false);
         String boostTo = BernalStack.homeKey(p) != null ? "home" : "leo";
         List<String> inHand = new ArrayList<>();
         for (String id : v.cards()) if (p.hand.contains(id)) inHand.add(id);
-        TransportGoal.Plan plan = new TransportGoal.Plan(inHand, boostTo, null, v.fts() + v.tanks(), null, flight, null);
-        out.add(Boost.of(from, TransportGoal.NAME, TransportGoal.args("fts", "rocket", v.site(), null), st,
-                "the relief ship with " + v.fts() + " FTs to " + GameData.get().map.name(v.site())).with(plan));
+        int purse = v.fts() + v.tanks() + v.route().hazards * Actions.finaoCost(g, p);
+        boolean paid = p.aquas - params.economy.reserveAquas >= purse;
+        if (!inHand.isEmpty() || onItsWay || (v.delay() == 0 && paid)) { // else the flight is not sure yet: the ship waits at the Bank
+            TransportGoal.Plan plan = new TransportGoal.Plan(inHand, boostTo, null, purse, null, flight, null);
+            out.add(Boost.of(from, TransportGoal.NAME, TransportGoal.args("fts", "rocket", v.site(), null), st,
+                    "the relief ship with " + v.fts() + " FTs to " + GameData.get().map.name(v.site())).with(plan));
+        } else if (!paid) {
+            out.add(Boost.of(from, AquasLeaf.NAME, Map.of("amount", String.valueOf(purse + params.economy.reserveAquas), "by", String.valueOf(g.year)), st,
+                    purse + " Aquas of tanks, FTs and FINAO for the relief ship"));
+        }
         int mass = v.fts();
         for (String id : v.cards()) mass += Cards.massOf(CardInst.patent(id, "w", 0));
         out.add(Boost.of(from, GoodRocketGoal.NAME, Map.of("mass", String.valueOf(mass)), Boost.Strength.LOW, "a relief ship for " + mass + " Mass"));
         return out;
+    }
+
+    /** The Hand cards of the relief ship are not for sale while the Rocket waits for it. */
+    @Override public double cardValue(GameState g, int me, String cardId) {
+        if (parked(g, me) == null) return 0;
+        for (Variant v : variants(g, me)) if ("rescue".equals(v.kind()) && v.cards().contains(cardId)) return RELIEF_CARD_VALUE;
+        return 0;
     }
 
     @Override public String status(GameState g, int me) {
@@ -450,7 +604,8 @@ public final class StuckShipGoal implements Goal {
         String k = troubled(g, me);
         StringBuilder b = new StringBuilder("the " + k + (k.equals(key) ? " is stuck" : " is parked for its rescue") + " (" + stuckTurns + " real Turns, stake "
                 + String.format(java.util.Locale.ROOT, "%.2f", stake(g, me)) + ")");
-        for (Variant v : vs) b.append(String.format(java.util.Locale.ROOT, "; %s %.2f", v.site() == null ? v.kind() : v.kind() + " at " + GameData.get().map.name(v.site()), v.price()));
+        for (Variant v : vs) b.append(String.format(java.util.Locale.ROOT, "; %s %.2f", v.site() == null ? v.kind() : v.kind() + " at " + GameData.get().map.name(v.site()), v.price()))
+                .append(v.delay() > 0 ? " (leaves in " + v.delay() + " years)" : "");
         return b.toString();
     }
 }
