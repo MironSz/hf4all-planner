@@ -106,10 +106,10 @@ public final class BernalKitGoal extends Capability {
         if (!ourTurn(g, me) || satisfies(g, me, params())) return out;
         Player p = g.players.get(me);
         String d = missingDeck(g, me);
-        if (d == null || !AcquireCardLeaf.researchable(g, me, d)) return out;
+        if (d == null || !AcquireCardLeaf.available(g, me, d)) return out;
         if (ownDeck(g, me)) { // supported, but no set flies home: the deck the Bernal needs (a generator that makes it fly)
             if (!BernalKit.uselessTop(g, p, d)) out.add(ask(AcquireCardLeaf.NAME, Map.of("deck", d), Boost.Strength.MID, "research a " + d + " for the Bernal"));
-            else if (Contracts.patentHand(p) < 3) out.add(ask(AcquireCardLeaf.NAME, Map.of("deck", d, "cycle", "yes"), Boost.Strength.MID, "cycle the " + d + " deck (research the useless " + BernalKit.topName(g, d) + " to sell)"));
+            else out.add(ask(AcquireCardLeaf.NAME, Map.of("deck", d, "cycle", "yes"), Boost.Strength.MID, "cycle the " + d + " deck (research the useless " + BernalKit.topName(g, d) + " to sell)"));
         } else {
             out.add(ask(SupportChainGoal.NAME, Map.of("card", arg("card", null)), Boost.Strength.HIGH, "the Bernal's " + d));
         }

@@ -25,6 +25,7 @@ public final class BotParams {
     public Research research = new Research();
     public Hazard hazard = new Hazard();
     public Hand hand = new Hand();
+    public HandHygiene handHygiene = new HandHygiene();
     public Landing landing = new Landing();
     public Economy economy = new Economy();
     public Politics politics = new Politics();
@@ -43,6 +44,7 @@ public final class BotParams {
     public FuturesP futures = new FuturesP();
     public CrewHome crewHome = new CrewHome();
     public GoodRocket goodRocket = new GoodRocket();
+    public RoutePriceWeights routePrice = new RoutePriceWeights();
     public ClaimsGlory claimsGlory = new ClaimsGlory();
     public Dag dag = new Dag();
     public Transport transport = new Transport();
@@ -128,6 +130,15 @@ public final class BotParams {
     public static final class Hand {
         /** Patent cards at most in the Hand before a yellow Event Roll (Budget Cuts): a research filter and a soft invariant. */
         public int maxCardsYellowEven = 1;
+    }
+
+    public static final class HandHygiene {
+        /** The own importance of room in the Hand while the academia limit (I2a) bars research. */
+        public double priority = 0.25;
+        /** VP a hygiene boost scores per research the limit blocks, before its cost in Aquas. */
+        public double boostBonus = 1.0;
+        /** At most this many blocked researches count toward the bonus. */
+        public int collectorsCounted = 2;
     }
 
     public static final class Landing {
@@ -221,10 +232,14 @@ public final class BotParams {
         public double stage(String stage) { return BotParams.stage(stageValue, stage, "factoryNetwork"); }
         /** A Site below this Size adds {@code smallSizePenalty} (prospecting can fail). */
         public int minSize = 6;
-        /** The Factories of ours that complete the goal (1: the first Factory only). */
-        public int maxFactories = 2;
         /** The next Factory's distance and importance against the one before it. */
         public double nextFactoryShare = 0.5;
+        /** The importance while the Home Bernal goal is active, against the importance after it (the goal works from the start, low until then). */
+        public double beforeHomeShare = 0.15;
+        /** VP-equivalent of the Crew aboard the kit's ship: it repairs a Glitch, founds a Colony, lands on a heavy Site as a second engine. A small bonus, not a requirement. */
+        public double crewBonus = 0.3;
+        /** VP-equivalent a Site costs more with no way home from it (a Factory there refuels the ship; a Bust would strand it). */
+        public double noWayHome = 0.5;
         /** The goal is active while at least this many years are left. */
         public int minYearsLeft = 12;
         /** The importance is full while more years than this are left, then falls linearly to 0 at {@code minYearsLeft}. */
@@ -237,7 +252,7 @@ public final class BotParams {
         public double wantedTypeBonus = 1.0;
         /** Turns-equivalent added for a Site below {@code minSize}. */
         public double smallSizePenalty = 3.0;
-        /** Candidate Sites (nearest first) priced with the Crew's way home. */
+        /** Candidate Sites (nearest first) priced per ship. */
         public int candidates = 6;
         /** Tanks the route search assumes the kit's ship may load at the Bank (the money is counted separately); a kit is heavy. */
         public int maxFuelTanks = 24;
@@ -340,8 +355,8 @@ public final class BotParams {
         public double continuationBonus = 0.1323;
         /** Weight of the risk penalty: riskWeight x (drop of P(all rolls succeed)) x the stake. */
         public double riskWeight = 1.0;
-        /** Share of the change of a stack's other flights and transports that counts for a move serving one of them (0: none: seed 11 P0 sat Y37-Y71 with a kit, its first leg taxed by another target). */
-        public double foreignFlightWeight = 0;
+        /** The Turns "nothing" costs while the Operation is free: {@code idleTurns x turns(1) x} the decision's largest importance. */
+        public double idleTurns = 1;
         /** Real Turns without a change of a goal's distance and without its action before it counts as stuck. */
         public int stuckTurns = 3;
         /** "A player never waits while they can buy cards": when "nothing" wins with the Operation free, take the best research instead. */
@@ -356,21 +371,40 @@ public final class BotParams {
     public static final class GoodRocket {
         /** The goal is active while at least this many years are left. */
         public int minYearsLeft = 15;
-        /** The net thrust a good ship has. */
-        public int targetNet = 9;
-        /** VP-equivalent per point of net thrust short of {@code targetNet}. */
+        /** The net thrust a good ship has at the start of the game. */
+        public int targetNet = 7;
+        /** The net thrust a good ship has at the end of the game (the wanted net rises linearly with the year). */
+        public int finalNet = 17;
+        /** VP-equivalent per point of the strongest engine's net thrust short of the wanted net. */
         public double wNet = 0.2;
-        /** VP-equivalent per fuel step a Burn costs. */
+        /** VP-equivalent per fuel step a Burn of the thriftiest engine costs. */
         public double wFuel = 0.1;
+        /** Fuel per Burn from which an engine is no thrifty one. */
+        public int thriftyFuel = 4;
+        /** VP-equivalent, on top of {@code wFuel}, per fuel step a Burn of the thriftiest engine costs above {@code thriftyFuel}. */
+        public double wFuelOver = 0.1;
         /** VP-equivalent per point of the ship's Dry Mass. */
         public double wMass = 0.02;
-        public double priority = 3.0;
+        /** The importance of a thrifty engine for the way (cruise-engine). */
+        public double cruisePriority = 1.5;
+        /** The importance of a strong engine for the landing (lander-engine). */
+        public double landerPriority = 1.5;
         /** Years over which the importance falls from 1 to 0 as {@code yearsLeft} approaches {@code minYearsLeft}. */
         public int fadeYears = 30;
         /** Mass assumed for a support no visible card provides. */
         public int assumedSupportMass = 2;
         /** The target ship changes only for a candidate better by more than this (VP-equivalent). */
         public double switchMargin = 0.3;
+    }
+
+    /** What a Rocket's route costs, in Turns ({@code goals.RoutePrice}). */
+    public static final class RoutePriceWeights {
+        /** Turns per Turn flown. */
+        public double flightTurn = 0.5;
+        /** Turns per point of the whole ship's mass, taken by a Belt Roll's loss. */
+        public double riskMass = 1;
+        /** Turns per black or purple card aboard, taken by a Belt Roll's loss. */
+        public double riskRareCard = 6;
     }
 
     /** The "claims and glory" goal (WNIOSKI 6, 18): the Crew's Rocket lands for a glory chit or a Claim and comes home. */

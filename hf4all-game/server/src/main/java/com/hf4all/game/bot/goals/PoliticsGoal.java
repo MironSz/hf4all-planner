@@ -44,8 +44,9 @@ public final class PoliticsGoal implements Goal {
 
     @Override public double importance(GameState g, int me) { return params.politics.priority; }
 
-    /** How many delegates our faction's ideology trails the leading ideology by (0 when it leads). */
+    /** How many delegates our faction's ideology trails the leading ideology by (0 when it leads or without Module 0: the planner reads every goal's distance). */
     int behind(GameState g, int me) {
+        if (!Politics.active(g)) return 0;
         int best = 0;
         for (String id : Politics.ids()) best = Math.max(best, Politics.count(g, id));
         return Math.max(0, best - Politics.count(g, Politics.factionIdeology(g.players.get(me))));

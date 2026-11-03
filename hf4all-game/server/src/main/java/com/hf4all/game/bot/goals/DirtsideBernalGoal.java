@@ -221,7 +221,7 @@ public final class DirtsideBernalGoal implements Goal {
         }
         int bi = BernalKit.handIndex(p, "bernal");
         if (bi >= 0) out.add(Asks.to(this, params, BuildBernalLeaf.NAME, Map.of("card", p.hand.get(bi)), "construct the second Bernal at the Home Bernal"));
-        else if (AcquireCardLeaf.researchable(g, me, "bernal")) out.add(Asks.research(this, params, "bernal", false, "research a second Bernal"));
+        else if (AcquireCardLeaf.available(g, me, "bernal")) out.add(Asks.research(this, params, "bernal", false, "research a second Bernal"));
         return out;
     }
 

@@ -106,4 +106,17 @@ class PlanMemoryTest {
         MacroAction fundraise = MacroAction.of("fundraise", null, Cmd.of("ops.fundraise", (Object) null));
         assertNull(GoalBot.dryRun(new Simulator(g, 0, PARAMS), 0, List.of(fundraise)));
     }
+
+    /** Seed 7 P0 Y28-Y36: nine stored empty Turns were replayed while auctions changed the Hand. */
+    @Test
+    void anEmptyStoredTurnOrAnotherHandIsPlannedAnew() {
+        GameState g = InvariantsTest.game();
+        List<GoalPlanner.Scored> fundraise = List.of(new GoalPlanner.Scored(MacroAction.of("fundraise", null, Cmd.of("ops.fundraise", (Object) null)), 1, Map.of()));
+        List<String> hand = GoalPlanner.sortedHand(g, 0);
+        assertNull(GoalBot.stale(new GoalPlanner.TurnPlan(g.year, fundraise, List.of(), hand), g, 0), "the Hand as planned: the Turn stays");
+        assertNull(GoalBot.stale(new GoalPlanner.TurnPlan(g.year, fundraise, List.of()), g, 0), "no Hand stored: nothing to compare");
+        assertNotNull(GoalBot.stale(new GoalPlanner.TurnPlan(g.year, List.of(), List.of(), hand), g, 0), "an empty Turn is looked at again");
+        g.players.get(0).hand.add(g.decks.get("robonaut").remove(0));
+        assertNotNull(GoalBot.stale(new GoalPlanner.TurnPlan(g.year, fundraise, List.of(), hand), g, 0), "a card the plan did not expect");
+    }
 }

@@ -91,7 +91,7 @@ public final class FreighterGoal implements Goal {
         if (g.current != me || g.move != null || g.pending != null) return out;
         Player p = g.players.get(me);
         if (p.stacks.freighter != null) return out;
-        if (!cardInHand(p) && AcquireCardLeaf.researchable(g, me, "freighter")) out.add(Asks.research(this, params, "freighter", false, "research a freighter"));
+        if (!cardInHand(p) && AcquireCardLeaf.available(g, me, "freighter")) out.add(Asks.research(this, params, "freighter", false, "research a freighter"));
         if (cardInHand(p)) for (String site : factories(g, me))
             out.add(Asks.to(this, params, EtProduceLeaf.NAME, Map.of("site", site, "deck", "freighter"), "produce the Freighter at " + GameData.get().map.name(site)));
         return out;

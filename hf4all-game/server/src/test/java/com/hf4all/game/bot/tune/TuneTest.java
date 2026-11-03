@@ -41,6 +41,14 @@ class TuneTest {
     }
 
     @Test
+    void fewerSeatsTakeTheirCrewsByRotationOverTheSeeds() {
+        assertEquals(BotGame.Config.standard(0).crews(), TuneGame.crews(7, 3), "all the crews, in their order");
+        assertEquals(List.of("CY", "CP"), TuneGame.crews(7, 2));
+        assertEquals(List.of("CP", "CW"), TuneGame.crews(11, 2));
+        assertEquals(List.of("CW", "CY"), TuneGame.crews(12, 2));
+    }
+
+    @Test
     void aFailedGameIsATruncatedFault() {
         GameMetrics m = GameMetrics.failed(7, BotGame.Config.standard(0), 1, List.of("o", "c", "o"), 1_500_000, "killed after 1500 s");
         assertEquals(List.of(0, 0, 0), m.vp());
@@ -208,8 +216,10 @@ class TuneTest {
         BotParams d = BotParams.defaults();
         // 2 cycles (24 years, ~1 min a game): without Futures, which always last 7 cycles (1E1)
         BotGame.Config two = new BotGame.Config(7, 2, BotGame.Config.standard(7).crews(), BotGame.Config.standard(7).modules(), false);
-        TuneGame.Played a = TuneGame.run(7, d, 0, List.of(d, d), two, Long.MAX_VALUE / 4);
+        // Side by side: faster, and state shared between two games would show as a difference.
+        java.util.concurrent.CompletableFuture<TuneGame.Played> first = java.util.concurrent.CompletableFuture.supplyAsync(() -> TuneGame.run(7, d, 0, List.of(d, d), two, Long.MAX_VALUE / 4));
         TuneGame.Played b = TuneGame.run(7, d, 0, List.of(d, d), two, Long.MAX_VALUE / 4);
+        TuneGame.Played a = first.join();
         int i = Tune.firstDifference(a.log(), b.log());
         assertEquals(-1, i, () -> "the logs differ at entry " + i + ":\n  " + a.log().lines().get(i) + "\n  " + b.log().lines().get(i));
         assertEquals(a.metrics().vp(), b.metrics().vp());

@@ -99,6 +99,12 @@ public final class FuelTrack {
         return new Fuel(d, STEP[d], null);
     }
 
+    /**
+     * {@link #create} for a stack only read, never loaded: an anchored Bernal has no Fuel Strip (2A5) and may hold more than fits on
+     * one. Over the strip the chit stands at its end, still above {@link #MAX_DRY_TO_MOVE}: nothing on such a stack flies.
+     */
+    public static Fuel preview(int dry) { return create(Math.min(dry, MAX_MASS)); }
+
     /** Move a chit n masses along the dashed red line (one per FT / cargo mass). */
     public static int redShift(int step, int n) {
         Pos p = stepToPos(step);

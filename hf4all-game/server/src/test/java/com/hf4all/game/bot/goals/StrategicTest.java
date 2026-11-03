@@ -48,6 +48,7 @@ class StrategicTest {
     static void data() { TestSupport.data(); }
 
     private static final BotParams PARAMS = BotParams.defaults();
+    static { PARAMS.factoryNetwork.maxFuelTanks = 24; } // this fixture's Rocket reaches no Site on fewer
     private static final Currency CUR = new Currency(PARAMS);
     /** An Industrialist Colonist (2C1). */
     private static final String MALCOLM = "M2C183";
@@ -309,5 +310,18 @@ class StrategicTest {
         List<Boost> bs = to(goal.boosts(g, me, null), CubesLeaf.NAME);
         assertEquals(1, bs.size());
         assertEquals(String.valueOf(Politics.delegates(g, me) + 1), bs.get(0).params().get("n"));
+    }
+
+    /** The planner reads the distance of every goal, active or not: a game without Module 0 has no assembly. */
+    @Test
+    void politicsHasNoDistanceWithoutModule0() {
+        BotParams params = BotParams.defaults();
+        PoliticsGoal goal = new PoliticsGoal(params);
+        begin(params, goal);
+        GameState g = StateOps.newGame(7, 7, List.of(new StateOps.PlayerConfig("A", "CW", 0), new StateOps.PlayerConfig("B", "CY", 0)), null);
+        int me = g.current;
+        assertFalse(goal.active(g, me));
+        assertEquals(0, goal.distance(g, me), 1e-9);
+        assertTrue(goal.status(g, me).contains("0"), goal.status(g, me));
     }
 }

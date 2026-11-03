@@ -53,6 +53,14 @@ public final class GoalContext {
         return dest == null || dest.equals(r.end) ? r : null;
     }
 
+    /** Water per Turn at the last source each stack stood at, kept across plans and real Turns ({@code goals.RoutePrice}). */
+    private final Map<String, Double> waterRates = new HashMap<>();
+
+    /** The water per Turn at the last source stack {@code key} stood at (1 before any: what a Bank sells). */
+    public double waterRate(String key) { return waterRates.getOrDefault(key, 1.0); }
+
+    public void waterRate(String key, double rate) { waterRates.put(key, rate); }
+
     /** Route searches kept by {@link #routes(RoutePlanner.Query)}. */
     public static final int ROUTE_CACHE_SIZE = 3000;
     private List<Goal> goals = List.of();

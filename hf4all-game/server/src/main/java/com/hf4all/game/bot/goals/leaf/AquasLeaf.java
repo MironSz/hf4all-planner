@@ -50,6 +50,9 @@ public final class AquasLeaf extends Leaf {
     /** One instance whatever the boost's parameters: the amounts are summed. */
     public static GoalFactory factory(BotParams params) { return factory(NAME, p -> Map.of(), p -> new AquasLeaf(params)); }
 
+    /** Every action that spends pays here: the purse below its target and the demands costs what this goal says. */
+    @Override public boolean resource() { return true; }
+
     @Override public double importance(GameState g, int me) {
         int have = g.players.get(me).aquas;
         if (have < params.aquas.comfort) return params.aquas.priority;

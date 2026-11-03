@@ -347,8 +347,8 @@ public final class HomeBernalGoal implements Goal {
         boolean opFree = g.turn.op == null;
         switch (a.stage()) {
             case 1 -> {
-                if (AcquireCardLeaf.researchable(g, me, "bernal")) out.add(Asks.research(this, params, "bernal", false, "research a Bernal"));
-                else if (opFree && !Operations.canBid(g, me)) out.add(Asks.sale(this, params, "under the academia limit"));
+                if (AcquireCardLeaf.available(g, me, "bernal")) out.add(Asks.research(this, params, "bernal", false, "research a Bernal"));
+                if (opFree && !Operations.canBid(g, me)) out.add(Asks.sale(this, params, "under the academia limit"));
             }
             case 2 -> {
                 out.add(Asks.bernalKit(this, params, p.hand.get(BernalKit.handIndex(p, "bernal")), "a Bernal bundle that flies home"));
@@ -386,7 +386,7 @@ public final class HomeBernalGoal implements Goal {
                 if (at >= 0) out.add(Asks.transfer(this, params, "rocket", a.key(), List.of(r.cards.get(at).uid), "hand the " + d + " to the Bernal"));
                 else if (away && (hi >= 0 || underway)) out.addAll(ferryAsks(g, me, a.key(), d));
                 else if (hi >= 0 && bs != null) out.add(Asks.boost(this, params, List.of(p.hand.get(hi)), "leo", a.key(), 0, "boost a " + d + " and transfer it into the Bernal"));
-                else if (AcquireCardLeaf.researchable(g, me, d)) out.add(Asks.research(this, params, d, false, "research a " + d + " for the Bernal"));
+                else if (AcquireCardLeaf.available(g, me, d)) out.add(Asks.research(this, params, d, false, "research a " + d + " for the Bernal"));
             }
             case 5 -> out.add(Asks.anchor(this, params, a.key(), BernalKit.bernalStack(p).node, "anchor the Home Bernal at " + BernalKit.bernalStack(p).node));
             default -> { }
@@ -442,9 +442,9 @@ public final class HomeBernalGoal implements Goal {
 
     /**
      * What it costs when a Belt Roll takes the cards {@code lost} of stack {@code key} at Space {@code at}, as the engine does it
-     * ({@code Actions.decommission}: to the Hand, a heavy radiator ablates): nothing while the stack still flies; else the ferry of the
-     * missing support to that Space ({@link #ferryAssessment}), at most the rebuild; the rebuild with the Bernal card; and the VP of a
-     * glory chit the Crew dies with.
+     * ({@code Actions.decommission}: to the Hand, a heavy radiator ablates): nothing while the stack still flies; else the rebuild, the
+     * Bernal card's loss or a support's that leaves it adrift (a ferry to a stack past the belt has never arrived: seed 19 P1 Y27 lost
+     * its generator at 93, wrote the Bernal off at Y31 and ended with 3 VP); and the VP of a glory chit the Crew dies with.
      */
     double beltLoss(GameState g, int me, String key, String at, List<CardInst> lost) {
         Player p = g.players.get(me);
@@ -460,12 +460,11 @@ public final class HomeBernalGoal implements Goal {
         double rebuild = rebuild(g, me, key), price = rebuild;
         if (lost.stream().noneMatch(BernalStack::isBernalCard)) {
             GameState c = Sim.copy(g);
-            Player cp = c.players.get(me);
-            Stack cs = cp.stacks.get(key);
+            Stack cs = c.players.get(me).stacks.get(key);
             for (int i = cs.cards.size() - 1; i >= 0; i--) if (uids.contains(cs.cards.get(i).uid)) Actions.decommission(c, me, key, i, Actions.Decom.of(true, true, "radiation belt"));
             cs.node = at;
             Engines.Handle e = routes.bestEngine(c, me, key);
-            price = e != null && e.net() >= params.homeBernal.minNetThrust ? 0 : Math.min(rebuild, ferryAssessment(c, me, cs, key, missingInStack(c, cp, cs), 0).price());
+            if (e != null && e.net() >= params.homeBernal.minNetThrust) price = 0;
         }
         double out = price + chit;
         if (m != null) m.put(mk, out);
@@ -502,7 +501,7 @@ public final class HomeBernalGoal implements Goal {
         for (int t = 2; t <= 2 * params.homeBernal.maxFuelTanks && out == null; t += 2) {
             GameState c = Sim.asCurrent(g, me);
             Stack cs = c.players.get(me).stacks.get(key);
-            if (cs.fuel == null) cs.fuel = FuelTrack.create(Math.max(1, StateOps.cargoMass(c.players.get(me), key)));
+            if (cs.fuel == null) cs.fuel = FuelTrack.preview(Math.max(1, StateOps.cargoMass(c.players.get(me), key)));
             FuelTrack.addFuel(cs.fuel, t, "dirt");
             HomeRoutes.HomeRoute r = routes.homeRoute(c, me, key, eng, false, true);
             if (r != null) out = new FuelNeed(t, r);
@@ -802,11 +801,13 @@ public final class HomeBernalGoal implements Goal {
 
     /**
      * Bernal 100; a good generator 40; a radiator 15 while a Bernal is owned and not anchored; a reactor 10 while a generator in
-     * the Hand needs one. Once a bundle is chosen (stage 3) the supports outside it are spare: their sale pays for the boost.
+     * the Hand needs one. Once a bundle is chosen (stage 3) the supports outside it are spare: their sale pays for the boost. A card of
+     * the deck a Bernal Stack that cannot fly lacks is worth a good generator (seed 19 P1 Y29 sold the card it had researched for the ferry).
      */
     @Override public double cardValue(GameState g, int me, String cardId) {
         Player p = g.players.get(me);
         if (!active(g, me) || Contracts.isContract(cardId)) return 0;
+        if (lackedByTheStack(g, me, cardId)) return 40;
         int at = p.hand.indexOf(cardId);
         if (at >= 0 && !"bernal".equals(GameData.get().cards.deckOf(cardId)) && BernalKit.handIndex(p, "bernal") >= 0 && BernalKit.bernalStack(p) == null) {
             BernalKit.Bundle b = kit.bundle(g, me);
@@ -819,5 +820,15 @@ public final class HomeBernalGoal implements Goal {
             case "reactor" -> BernalKit.generatorNeedsReactor(p) ? 10 : 0;
             default -> 0;
         };
+    }
+
+    /** A Bernal Stack of ours cannot fly and lacks a support of this card's deck. */
+    private boolean lackedByTheStack(GameState g, int me, String cardId) {
+        Player p = g.players.get(me);
+        Stack s = BernalKit.bernalStack(p);
+        String deck = GameData.get().cards.deckOf(cardId);
+        if (s == null || !List.of("generator", "reactor", "radiator").contains(deck)) return false;
+        Engines.Handle e = routes.bestEngine(g, me, BernalKit.keyOf(p, s));
+        return (e == null || e.net() < params.homeBernal.minNetThrust) && deck.equals(missingInStack(g, p, s));
     }
 }

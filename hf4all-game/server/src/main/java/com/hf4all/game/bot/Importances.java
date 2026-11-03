@@ -5,11 +5,13 @@ import com.hf4all.game.model.GameState;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.PriorityQueue;
+import java.util.Set;
 
 /**
  * The importances of the goals in one position: one propagation over the goal DAG (BOT-KONCEPCJA-3, section 2), run once
@@ -64,10 +66,20 @@ public final class Importances {
 
     private final Map<String, Entry> entries = new LinkedHashMap<>();
     private final List<Goal> goals = new ArrayList<>();
+    /** Per goal id, the ids of the goals whose boost it accepted in this position. */
+    private final Map<String, Set<String>> sources = new HashMap<>();
     /** The sum the propagated importances were divided by ({@link #toUnitSum}); 1 when it was 0. */
     private double unitSum = 1;
 
     private Importances() {}
+
+    /** {@code ids} and every goal above them: the goals that boosted them, and those that boosted those. */
+    public Set<String> withSources(Set<String> ids) {
+        Set<String> out = new HashSet<>(ids);
+        List<String> open = new ArrayList<>(ids);
+        while (!open.isEmpty()) for (String from : sources.getOrDefault(open.remove(open.size() - 1), Set.of())) if (out.add(from)) open.add(from);
+        return out;
+    }
 
     /** The sum of the propagated importances before the division (the raw scale of this decision; the log's "importance sum"). */
     public double unitSum() { return unitSum; }
@@ -135,6 +147,7 @@ public final class Importances {
             for (Boost b : goal.boosts(g, me, ctx)) {
                 if (!graph.declared(goal.name(), b.to())) throw new IllegalStateException("Undeclared boost " + goal.id() + " -> " + b.to() + " (Goal.boostsTo)");
                 Goal to = byName.get(b.to());
+                if (to != null && registry.knows(b.to()) && !registry.idOf(b.to(), b.params()).toString().equals(to.id())) to = null; // another instance than the listed one
                 if (to == null && registry.knows(b.to())) {
                     GoalId id = registry.idOf(b.to(), b.params());
                     to = instances.get(id.toString());
@@ -157,6 +170,7 @@ public final class Importances {
                 in.weighted.merge(goal.name(), b.strength().weight(dag) * e.total(), Math::max);
                 in.maxSource = Math.max(in.maxSource, e.total());
                 in.accepted.add(b);
+                out.sources.computeIfAbsent(to.id(), k -> new HashSet<>()).add(goal.id());
                 if (goal.layer() == Goal.CAPABILITY) in.fromCapability = true;
             }
         }

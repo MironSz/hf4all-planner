@@ -125,11 +125,11 @@ class Fragment6Test {
     }
 
     @Test
-    void theKitWaitsForTheCrewAndIsWrittenOffAfterMaxWaitTurns() {
+    void theKitWaitsForTheRocketAndIsWrittenOffAfterMaxWaitTurns() {
         GameState g = FactoryNetworkGoalTest.home();
         int me = g.current;
         FactoryNetworkGoal goal = kitBoostedCrewAway(g, me);
-        assertTrue(goal.assess(g, me).detail().startsWith("the kit waits for the Crew"), goal.assess(g, me).detail());
+        assertTrue(goal.assess(g, me).detail().startsWith(FactoryNetworkGoal.WAITS), goal.assess(g, me).detail());
         List<Boost> bs = goal.boosts(g, me, null);
         Boost t = to(bs, TransportGoal.NAME).stream().filter(b -> "kit".equals(b.params().get("cargo"))).findFirst().orElseThrow(() -> new AssertionError("the kit's transport: " + bs));
         assertEquals(StateOps.bankNode(g.players.get(me)), t.params().get("to"));

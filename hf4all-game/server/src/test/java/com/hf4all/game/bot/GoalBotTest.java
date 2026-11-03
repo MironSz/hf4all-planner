@@ -52,13 +52,22 @@ class GoalBotTest {
         return out;
     }
 
+    /** The opening of the standard game; the whole of it takes a quarter of an hour: {@link GoalBotFullGameChecks}. */
     @Test
     void standardGoalsAnchorHomeBernals() {
+        Standard s = standardGame(30);
+        assertTrue(s.result().truncated() && s.result().state().year >= 30, "stopped at year 30: " + s.result().state().year);
+    }
+
+    /** A standard game with the standard goals, played until {@code untilYear}, and what any part of it must show. */
+    record Standard(BotGame.Result result, DecisionLog log) {}
+
+    static Standard standardGame(int untilYear) {
         DecisionLog log = new DecisionLog();
         BotGame.Result r;
         List<RoutePlanner> planners = new java.util.ArrayList<>();
         try {
-            r = BotGame.play(BotGame.Config.standard(7), List.of(BotParams.defaults()), log, 200_000, (seat, params, routes, l) -> {
+            r = BotGame.play(BotGame.Config.standard(7), List.of(BotParams.defaults()), log, 200_000, Long.MAX_VALUE, untilYear, (seat, params, routes, l) -> {
                 planners.add(routes);
                 List<Goal> goals = new java.util.ArrayList<>(com.hf4all.game.bot.goals.Goals.standard(params));
                 return new GoalBot(seat, params, routes, l, goals);
@@ -66,8 +75,6 @@ class GoalBotTest {
         } finally {
             log.writeTo(Path.of("target", "goal-bot-standard-7.log"));
         }
-        GameState g = r.state();
-        assertNotNull(g.gameOver, "the game ended");
         assertEquals(0, log.refusals(), "no command was refused by the engine (see target/goal-bot-standard-7.log)");
         assertEquals(0, log.hardViolations(), "no hard invariant was hit");
         java.util.Map<Integer, Integer> years = anchoringYears(log);
@@ -75,10 +82,9 @@ class GoalBotTest {
         long early = years.values().stream().filter(y -> y <= 30).count();
         for (RoutePlanner rp : planners) if (rp instanceof InProcessRoutePlanner ip) System.out.println("route searches " + ip.searches() + " in " + ip.millis() + " ms");
         System.out.println("game " + r.millis() + " ms, " + r.commands() + " commands");
-        List<String> vp = vpEvents(log);
-        vp.forEach(System.out::println);
+        vpEvents(log).forEach(System.out::println);
         assertTrue(early >= 2, "at least two Home Bernals anchored by year 30: " + years);
-        assertTrue(vp.stream().anyMatch(x -> x.contains("glory chit") || x.contains(" claims ")), "a glory chit or a Claim was taken: " + vp);
+        return new Standard(r, log);
     }
 
     /** The glory chits taken and the Claims placed, with the year ("Y26 P0: ... takes the Jupiter glory chit!"). */

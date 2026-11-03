@@ -182,7 +182,7 @@ class ThreeGamesFixesTest {
     /* ------------------------------------------------------------------------------ the factories */
 
     @Test
-    void theSecondFactoryIsWorthItsShareAndTheLimitClosesTheGoal() {
+    void everyNextFactoryIsWorthItsShareAndNoLimitClosesTheGoal() {
         FactoryNetworkGoal goal = FactoryNetworkGoalTest.goal();
         GameState g = FactoryNetworkGoalTest.home();
         int me = g.current;
@@ -196,9 +196,25 @@ class ThreeGamesFixesTest {
         assertTrue(goal.assess(g, me).stage() != 0, goal.assess(g, me).detail());
         assertTrue(goal.distance(g, me) > 0, "a next Factory to pursue");
 
-        for (int i = 1; i < PARAMS.factoryNetwork.maxFactories; i++) ownFactory(g, me, sites.get(i));
-        assertEquals(0, goal.assess(g, me).stage(), goal.assess(g, me).detail());
-        assertEquals(0, goal.distance(g, me), 1e-9);
+        for (int i = 1; i < 4; i++) ownFactory(g, me, sites.get(i));
+        assertTrue(goal.active(g, me), "only the free cubes close it");
+        assertEquals(first * Math.pow(PARAMS.factoryNetwork.nextFactoryShare, 4), goal.importance(g, me), 1e-9);
+        assertTrue(goal.distance(g, me) > 0, "a next Factory to pursue");
+    }
+
+    @Test
+    void aCrewWithNoNextKitIsIdleForAColony() {
+        ColoniesGoal goal = new ColoniesGoal(PARAMS);
+        FactoryNetworkGoal network = new FactoryNetworkGoal(PARAMS);
+        planner(PARAMS, goal, network);
+        GameState g = FactoryNetworkGoalTest.home();
+        int me = g.current;
+        crewAt(g, me, StateOps.bankNode(g.players.get(me)));
+        goal.realTurn(g, me);
+        assertFalse(goal.active(g, me), "the first Factory calls on the Crew");
+        ownFactory(g, me, freeSites(FactoryNetworkGoalTest.goal(), g, me).get(0));
+        goal.realTurn(g, me);
+        assertTrue(goal.active(g, me), "no kit for the next one yet: " + network.assess(g, me).detail());
     }
 
     @Test

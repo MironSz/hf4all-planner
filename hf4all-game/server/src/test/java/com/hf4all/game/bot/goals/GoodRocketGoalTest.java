@@ -36,7 +36,7 @@ class GoodRocketGoalTest {
     }
 
     /** The thruster (and at most one support) that improves the Crew's ship most when held in the Hand; ids, or null. */
-    private static List<String> bestPair(GoodRocketGoal goal, GameState g, int me) {
+    static List<String> bestPair(GoodRocketGoal goal, GameState g, int me) {
         Player p = g.players.get(me);
         double base = goal.distance(g, me);
         List<String> best = null;
@@ -51,6 +51,23 @@ class GoodRocketGoalTest {
                 double d = goal.distance(g, me);
                 p.hand.removeAll(ids);
                 if (d < bestD - 1e-9) { bestD = d; best = ids; }
+            }
+        }
+        return best;
+    }
+
+    /** The thruster that does not fly alone and its support that improve the Crew's ship most in the Hand; ids, or null. */
+    private static List<String> bestWithSupport(GoodRocketGoal goal, GameState g, int me) {
+        Player p = g.players.get(me);
+        List<String> best = null;
+        double bestD = goal.distance(g, me);
+        for (String t : g.decks.get("thruster")) {
+            if (RocketKit.enginesOf(g, me, List.of(com.hf4all.game.model.CardInst.patent(t, "w", 998000))).stream().anyMatch(e -> e.engine().idx() == 1 && e.net() >= 1)) continue;
+            for (String d : GoodRocketGoal.SUPPORTS) for (String s : g.decks.get(d)) {
+                p.hand.addAll(List.of(t, s));
+                double dist = goal.distance(g, me);
+                p.hand.removeAll(List.of(t, s));
+                if (dist < bestD - 1e-9) { bestD = dist; best = List.of(t, s); }
             }
         }
         return best;
@@ -100,9 +117,8 @@ class GoodRocketGoalTest {
     void aTopThrusterWithItsGeneratorLowersTheDistanceWhenWonAndAgainWhenBoosted() {
         // The best thruster + support pair (as in the tests above), both on top of their decks.
         GameState probe = HomeBernalGoalTest.game();
-        List<String> pair = bestPair(goal(), probe, probe.current);
-        assertNotNull(pair);
-        assertEquals(2, pair.size(), "a thruster that needs a support: " + pair);
+        List<String> pair = bestWithSupport(goal(), probe, probe.current);
+        assertNotNull(pair, "a thruster that needs a support");
         GoodRocketGoal goal = goal();
         GameState g = HomeBernalGoalTest.game();
         int me = g.current;
@@ -133,7 +149,8 @@ class GoodRocketGoalTest {
         GoodRocketGoal.Target a = new GoodRocketGoal.Target("A", true, false, List.of(), 1.0, 0.0, 1.0, "A");
         GoodRocketGoal.Target b = new GoodRocketGoal.Target("B", true, false, List.of(), 0.8, 0.0, 0.8, "B");
         GoodRocketGoal.Target c = new GoodRocketGoal.Target("C", true, false, List.of(), 0.6, 0.0, 0.6, "C");
-        assertEquals("A", GoodRocketGoal.keep(a, b, PARAMS.goodRocket.switchMargin).thrusterId(), "0.2 better: kept");
-        assertEquals("C", GoodRocketGoal.keep(a, c, PARAMS.goodRocket.switchMargin).thrusterId(), "0.4 better: switched");
+        double margin = 0.3;
+        assertEquals("A", GoodRocketGoal.keep(a, b, margin).thrusterId(), "0.2 better: kept");
+        assertEquals("C", GoodRocketGoal.keep(a, c, margin).thrusterId(), "0.4 better: switched");
     }
 }

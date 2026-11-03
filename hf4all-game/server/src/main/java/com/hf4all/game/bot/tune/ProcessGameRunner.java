@@ -85,6 +85,7 @@ public final class ProcessGameRunner implements Evaluator.GameRunner {
         cmd.add("-Dgame.root=" + Main.gameRoot());
         cmd.add("-Dtune.commit=" + commit);
         cmd.add("-Dtune.cycles=" + base.cycles());
+        cmd.add("-Dtune.seats=" + base.crews().size());
         cmd.add("-Dtune.hardLimit=" + hardLimitSeconds);
         cmd.add("-cp");
         cmd.add(System.getProperty("java.class.path"));

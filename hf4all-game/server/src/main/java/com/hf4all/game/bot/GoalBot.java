@@ -17,8 +17,8 @@ import java.util.List;
 /**
  * The goal-driven player (BOT-KONCEPCJA-2): every Turn it executes the first Turn of a plan from the {@link GoalPlanner}.
  * With {@code params.planner.planMemory} a stored plan is kept while its next Turn still validates (each action checked
- * and dry-run in order on a simulation copy, a hard invariant hit in the dry run dropping it: "stored plan dropped") and no new
- * card showed on top of a deck; any failure re-plans. Decisions outside the Turn go through the stage-1
+ * and dry-run in order on a simulation copy, a hard invariant hit in the dry run dropping it: "stored plan dropped"), no new
+ * card showed on top of a deck and the Turn is neither empty nor planned with another Hand ({@link #stale}); any failure re-plans. Decisions outside the Turn go through the stage-1
  * {@link OutOfTurn} tables, advised by the goals. Like {@link Bot}, {@link #act} does one unit of work and keeps a memo of
  * the Turn in progress, so a decision opened mid-Turn (an auction) resumes the Turn where it stopped.
  */
@@ -262,7 +262,9 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         if (plan != null && planTurn < plan.turns().size() && params.planner.planMemory) {
             java.util.Set<String> changed = changedDecks(plan.visibleTops(), Simulator.visibleTops(g));
             changed.retainAll(plan.usedDecks());
-            String why = changed.isEmpty() ? invalid(plan.turns().get(planTurn)) : "new cards are visible on the decks " + changed + " (planned without them)";
+            GoalPlanner.TurnPlan next = plan.turns().get(planTurn);
+            String why = !changed.isEmpty() ? "new cards are visible on the decks " + changed + " (planned without them)" : stale(next, g, pi);
+            if (why == null) why = invalid(next);
             if (why == null) {
                 log.note(g, pi, "plan memory: Turn " + (planTurn + 1) + " of the stored plan is still valid");
                 return take();
@@ -273,6 +275,15 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         plans++;
         planTurn = 0;
         return take();
+    }
+
+    /**
+     * Why a stored Turn is not worth keeping though it could be executed, or null: an empty Turn is looked at again (seed 7 P0 Y28-Y36
+     * replayed nine of them with the money for a research), and a Hand the plan did not expect (an auction won or lost) is planned anew.
+     */
+    static String stale(GoalPlanner.TurnPlan next, GameState g, int me) {
+        if (next.actions().isEmpty()) return "the stored Turn does nothing";
+        return next.hand() != null && !next.hand().equals(GoalPlanner.sortedHand(g, me)) ? "the Hand is not the one planned with" : null;
     }
 
     /** A "frozen" Turn (BOT-TUNING section 1): nothing but a plain Fundraise, or nothing at all, was chosen. */

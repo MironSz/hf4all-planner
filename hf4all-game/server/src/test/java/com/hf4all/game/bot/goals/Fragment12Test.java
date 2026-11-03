@@ -155,13 +155,14 @@ class Fragment12Test {
         p.hand.clear();
         p.aquas = 2;
         for (int i = 0; i < 6; i++) p.hand.add(g.decks.get("thruster").remove(0));
-        assertEquals(6, AquasLeaf.spareCount(g, me, planner.context()));
+        int spare = AquasLeaf.spareCount(g, me, planner.context()); // a thruster of the good rocket's target is not spare
+        assertTrue(spare > PARAMS.aquas.spareCardsValued, "more spare cards than count: " + spare);
         double d = goal.distance(g, me);
         assertEquals(CUR.aquas(PARAMS.aquas.target - 2 - PARAMS.aquas.spareCardValue * PARAMS.aquas.spareCardsValued), d, 1e-9, "only " + PARAMS.aquas.spareCardsValued + " cards count");
         // A Bernal card is never spare.
         p.hand.add(g.decks.get("bernal").remove(0));
         planner.begin(List.of(goal));
-        assertEquals(6, AquasLeaf.spareCount(g, me, planner.context()));
+        assertEquals(spare, AquasLeaf.spareCount(g, me, planner.context()));
     }
 
     @Test

@@ -43,9 +43,10 @@ import java.util.Set;
  * ({@code refuel} MID), the Aquas the flight's tanks and FINAO take beyond the purse ({@code aquas[amount]} MID), the Glitch repair
  * of the stack ({@code glitch-repair} MID), a ship for the mass ({@code good-rocket} MID, also without a route) and the fuel where
  * the stack stands away from a Bank ({@code refuel} MID) when no route is left.
- * The factory kit's rendezvous ({@code cargo=kit}): while the Crew is away from the Bank node without the kit the kit waits (in the
- * Hand, or boosted at the Bank) and the transport asks {@code crew-home} HIGH first; the kit flies with the Crew once it is back, and
- * leg after leg from wherever the Rocket carrying both stands ({@link FactoryNetworkGoal#kitWithCrew}).
+ * The factory kit's rendezvous ({@code cargo=kit}): there is one Rocket, so while it is away from the Bank node without the kit the kit
+ * waits (in the Hand, or boosted at the Bank): the transport asks {@code crew-home} HIGH first when the Crew rides it, else the Rocket's
+ * flight home; the kit flies once the Rocket is free, and leg after leg from wherever the Rocket carrying it stands
+ * ({@link FactoryNetworkGoal#kitAboard}).
  */
 public final class TransportGoal extends Capability {
 
@@ -96,8 +97,6 @@ public final class TransportGoal extends Capability {
 
     private String stack() { return arg("stack", "rocket"); }
 
-    @Override public String carries() { return stack(); }
-
     private String to() { return arg("to", FlightLeaf.BANK); }
 
     @Override public boolean satisfies(GameState g, int me, Map<String, String> p) {
@@ -137,10 +136,10 @@ public final class TransportGoal extends Capability {
         return d + f.bestDistance(g, me);
     }
 
-    /** A kit bound for a Site while the Crew is away from the Bank node without it (the rendezvous at the Bank is not such a flight). */
+    /** A kit bound for a Site while the Rocket is away from the Bank node without it (the rendezvous at the Bank is not such a flight). */
     private boolean kitLeftBehind(GameState g, int me) {
         return "kit".equals(arg("cargo", null)) && !FlightLeaf.BANK.equals(to()) && !to().equals(StateOps.bankNode(g.players.get(me)))
-                && !FactoryNetworkGoal.crewAtBankNode(g, me) && !FactoryNetworkGoal.kitWithCrew(g, me);
+                && !FactoryNetworkGoal.rocketFree(g, me) && !FactoryNetworkGoal.kitAboard(g, me);
     }
 
     /** The destination is a Space of the map or any Bank (not a choice left to the booster, like a free Home Orbit). */
@@ -175,9 +174,12 @@ public final class TransportGoal extends Capability {
         for (Boost b : incoming) if (b.note() != null) { note = b.note(); break; }
         List<String> hand = inHand(g, me, plan);
         Player p = g.players.get(me);
-        if ("kit".equals(arg("cargo", null)) && !FactoryNetworkGoal.crewAtBankNode(g, me) && !FactoryNetworkGoal.kitWithCrew(g, me)) { // the rendezvous: the Crew comes home first
-            out.add(ask(CrewHomeGoal.ID, Map.of(), Boost.Strength.HIGH, "the Crew home to fly the factory kit"));
-            return out;
+        if ("kit".equals(arg("cargo", null)) && !FactoryNetworkGoal.rocketFree(g, me) && !FactoryNetworkGoal.kitAboard(g, me)) { // the rendezvous: the Rocket comes home first
+            StateOps.CrewLoc crew = RocketKit.crew(g, me);
+            if (crew != null && "rocket".equals(crew.key())) {
+                out.add(ask(CrewHomeGoal.ID, Map.of(), Boost.Strength.HIGH, "the Crew home to fly the factory kit"));
+                return out;
+            }
         }
         if (!hand.isEmpty()) {
             Map<String, String> m = BoostLeaf.args(plan.cards(), plan.boostTo(), plan.into());

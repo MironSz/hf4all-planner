@@ -43,9 +43,16 @@ public abstract class Leaf implements Goal {
     /** A factory of a leaf: its name, layer 3, no outgoing edges, the identity and the constructor. */
     static GoalFactory factory(String name, java.util.function.Function<Map<String, String>, Map<String, String>> identity,
                                java.util.function.Function<Map<String, String>, Goal> create) {
+        return factory(name, Set.of(), identity, create);
+    }
+
+    /** A factory of a leaf with outgoing edges (to another leaf of the layer). */
+    static GoalFactory factory(String name, Set<String> edges, java.util.function.Function<Map<String, String>, Map<String, String>> identity,
+                               java.util.function.Function<Map<String, String>, Goal> create) {
         return new GoalFactory() {
             @Override public String name() { return name; }
             @Override public int layer() { return LEAF; }
+            @Override public Set<String> boostsTo() { return edges; }
             @Override public Map<String, String> identity(Map<String, String> params) { return identity.apply(params); }
             @Override public Goal create(Map<String, String> params) { return create.apply(params); }
         };

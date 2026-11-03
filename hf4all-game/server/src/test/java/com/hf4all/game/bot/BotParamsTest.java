@@ -79,13 +79,13 @@ class BotParamsTest {
             "homeBernal.homeValue", "homeBernal.estimatedVp", "factoryNetwork.value", "dirtside.value", "freighter.value", "gwRocket.value",
             "claimsGlory.claimVp", "powersatGoal.value", "promotions.value",
             // prices in the currency's units
-            "factoryNetwork.wantedTypeBonus", "factoryNetwork.smallSizePenalty", "factoryNetwork.cubePenalty", "factoryNetwork.cubePenaltyPerMissing",
+            "factoryNetwork.wantedTypeBonus", "factoryNetwork.crewBonus", "factoryNetwork.noWayHome", "factoryNetwork.smallSizePenalty", "factoryNetwork.cubePenalty", "factoryNetwork.cubePenaltyPerMissing",
             "competition.weight", "glitch.penalty", "writeOff.felony", "writeOff.strandedCrew", "goodRocket.wNet", "goodRocket.wFuel",
-            "goodRocket.wMass", "goodRocket.switchMargin", "aquas.spareCardValue",
+            "goodRocket.wMass", "goodRocket.wFuelOver", "goodRocket.switchMargin", "routePrice.flightTurn", "routePrice.riskMass", "routePrice.riskRareCard", "aquas.spareCardValue", "handHygiene.boostBonus",
             // probabilities
             "homeBernal.maxBeltLossP", "hazard.maxPWithoutFinao",
             // shape factors inside one goal's own importance
-            "homeBernal.importanceAtAbandon", "aquas.aboveFactor", "colonies.idleShare", "factoryNetwork.nextFactoryShare", "planner.foreignFlightWeight");
+            "homeBernal.importanceAtAbandon", "aquas.aboveFactor", "colonies.idleShare", "factoryNetwork.nextFactoryShare", "factoryNetwork.beforeHomeShare", "planner.idleTurns");
 
     /** Every weight of the parameters (a double, or a table of doubles) is in exactly one group of the Normalizer, or a listed non-weight. */
     @Test

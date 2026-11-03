@@ -17,6 +17,7 @@ import com.hf4all.game.bot.goals.leaf.ElevatorLeaf;
 import com.hf4all.game.bot.goals.leaf.EtProduceLeaf;
 import com.hf4all.game.bot.goals.leaf.FlightLeaf;
 import com.hf4all.game.bot.goals.leaf.FutureAttemptLeaf;
+import com.hf4all.game.bot.goals.leaf.HandHygieneLeaf;
 import com.hf4all.game.bot.goals.leaf.IndustrializeLeaf;
 import com.hf4all.game.bot.goals.leaf.PromoteLeaf;
 import com.hf4all.game.bot.goals.leaf.RefuelLeaf;
@@ -35,13 +36,14 @@ public final class Goals {
     /**
      * The standard set (BOT-KONCEPCJA-3, section 8.6): the layer-1 goals - the Home Bernal, claims and glory, the factory network,
      * the endgame, the Dirtside Bernal, Futures, the Colonies, politics, the freighter, the elevator, Powersat, the GW rocket, the
-     * promotions - and the standing money leaf ({@link AquasLeaf}). Everything else is created by the boosts
+     * promotions - the standing good rocket (it works from the start, by its own importance), and the standing leaves of money
+     * ({@link AquasLeaf}) and room in the Hand ({@link HandHygieneLeaf}). Everything else is created by the boosts
      * ({@link #registerFactories}).
      */
     public static List<Goal> standard(BotParams params) {
         return List.of(new HomeBernalGoal(params), new ClaimsGloryGoal(params), new FactoryNetworkGoal(params), new EndgameGoal(params),
                 new DirtsideBernalGoal(params), new FuturesGoal(params), new ColoniesGoal(params), new PoliticsGoal(params), new FreighterGoal(params),
-                new ElevatorGoal(params), new PowersatGoal(params), new GwRocketGoal(params), new PromotionsGoal(params), new AquasLeaf(params),
+                new ElevatorGoal(params), new PowersatGoal(params), new GwRocketGoal(params), new PromotionsGoal(params), new CruiseEngineGoal(params), new LanderEngineGoal(params), new AquasLeaf(params), new HandHygieneLeaf(params),
                 new StuckShipGoal("rocket", params), new StuckShipGoal(com.hf4all.game.engine.BernalStack.KALPANA, params),
                 new StuckShipGoal(com.hf4all.game.engine.BernalStack.STANFORD, params));
     }
@@ -65,7 +67,8 @@ public final class Goals {
 
     /**
      * Register the factories of the leaves and the capability goals with the planner's registry, and the standing good rocket as a
-     * helper the goals consult (its card values, its reach and type: {@link GoalPlanner#setHelpers}); the bot does it, tests too.
+     * helper the goals consult when a goal set does not list it (its card values, its reach and type: {@link GoalPlanner#setHelpers});
+     * the bot does it, tests too.
      */
     public static void registerFactories(GoalPlanner planner, BotParams params) {
         for (GoalFactory f : leaves(params)) planner.registry().register(f);

@@ -82,7 +82,7 @@ public final class GlitchRepairGoal implements Goal {
             if (!FreeActions.needsVisit(g, me, key)) continue; // repaired at once by the free action
             Visit v = visit(g, me, key);
             if (v == null) { d += WriteOff.cost(g, me, key, cur, params); continue; } // the Crew cannot get there: the stack is written off
-            d += cur.turns(v.plan().turns + 1) + cur.aquas(v.tanks());
+            d += cur.turns(1 + RoutePrice.of(g, me, ctx, v.ship(), params).turns(v.plan()));
         }
         return d;
     }
@@ -100,7 +100,7 @@ public final class GlitchRepairGoal implements Goal {
         if (ship == null || node == null) return null;
         int fuel = ship.atBank() ? RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), params.claimsGlory.maxFuelTanks) : ship.fuelSteps();
         Routes rt = RocketKit.routes(ctx, ship, ship.node(), fuel, g.cyclePos);
-        RoutePlan plan = rt == null ? null : rt.best(node);
+        RoutePlan plan = rt == null ? null : RoutePrice.of(g, me, ctx, ship, params).best(rt, node);
         if (plan == null) return null;
         int tanks = ship.atBank() && plan.fuelSpent > ship.fuelSteps() ? RocketKit.tanksFor(ship.dry(), ship.wetMass(), plan.fuelSpent) : 0;
         return new Visit(key, node, plan, tanks, ship);
@@ -118,7 +118,7 @@ public final class GlitchRepairGoal implements Goal {
         StateOps.CrewLoc loc = RocketKit.crew(g, me);
         Player p = g.players.get(me);
         if (loc == null || !StateOps.bankNode(p).equals(loc.node()) || StateOps.hasMoved(g, "rocket")) return out;
-        java.util.function.Predicate<com.hf4all.game.model.CardInst> board = "rocket".equals(loc.key()) ? null : x -> false;
+        java.util.function.Predicate<com.hf4all.game.model.CardInst> board = "rocket".equals(loc.key()) ? null : RocketKit.crewKit(g, me, ctx);
         for (String key : glitched(g, me)) {
             if (!FreeActions.needsVisit(g, me, key)) continue;
             Visit v = visit(g, me, key);

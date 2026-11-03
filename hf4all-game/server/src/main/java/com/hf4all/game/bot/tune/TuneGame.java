@@ -51,7 +51,7 @@ public final class TuneGame {
     }
 
     static Played run(long seed, BotParams candidate, int candidateSeat, List<BotParams> opponents, BotGame.Config base, long timeLimitMillis) {
-        BotGame.Config cfg = new BotGame.Config(seed, base.cycles(), base.crews(), base.modules(), base.futures());
+        BotGame.Config cfg = new BotGame.Config(seed, base.cycles(), crews(seed, base.crews().size()), base.modules(), base.futures());
         int seats = cfg.crews().size();
         if (candidateSeat < 0 || candidateSeat >= seats) throw new IllegalArgumentException("Candidate seat " + candidateSeat + " of " + seats);
         if (opponents.size() != seats - 1) throw new IllegalArgumentException("Need " + (seats - 1) + " opponents, got " + opponents.size());
@@ -186,7 +186,16 @@ public final class TuneGame {
     static BotGame.Config baseConfig() {
         BotGame.Config std = BotGame.Config.standard(0);
         int cycles = Integer.getInteger("tune.cycles", std.cycles());
-        return new BotGame.Config(0, cycles, std.crews(), std.modules(), std.futures() && cycles == std.cycles());
+        return new BotGame.Config(0, cycles, crews(0, Integer.getInteger("tune.seats", std.crews().size())), std.modules(), std.futures() && cycles == std.cycles());
+    }
+
+    /** The crews of a game of {@code seats} seats: all of the standard ones in their order, fewer by rotation over the seeds, so no pair is tuned alone. */
+    static List<String> crews(long seed, int seats) {
+        List<String> std = BotGame.Config.standard(0).crews();
+        if (seats >= std.size()) return std;
+        List<String> out = new ArrayList<>();
+        for (int i = 0; i < seats; i++) out.add(std.get((int) Math.floorMod(seed + i, (long) std.size())));
+        return out;
     }
 
     public static void main(String[] args) {

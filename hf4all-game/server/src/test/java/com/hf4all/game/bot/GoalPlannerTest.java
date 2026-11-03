@@ -55,13 +55,13 @@ class GoalPlannerTest {
                 "the bonus is a share of the continued goal's own importance");
     }
 
-    /** A leaf whose distance falls by {@code perAqua} per Aqua, proposing a Fundraise; {@code group}: its {@link Goal#alternatives}. */
+    /** A leaf whose distance falls by {@code perAqua} per Aqua, proposing a Fundraise for itself and goals {@code a} and {@code b}; {@code group}: its {@link Goal#alternatives}. */
     private record Income(String id, String group, double perAqua) implements Goal {
         @Override public String alternatives() { return group; }
         @Override public boolean active(GameState g, int me) { return true; }
         @Override public double importance(GameState g, int me) { return 1; }
         @Override public double distance(GameState g, int me) { return perAqua * (100 - g.players.get(me).aquas); }
-        @Override public List<MacroAction> propose(GameState g, int me, GoalContext ctx) { return List.of(MacroAction.of("fundraise", this, Cmd.of("ops.fundraise", (Object) null))); }
+        @Override public List<MacroAction> propose(GameState g, int me, GoalContext ctx) { return List.of(MacroAction.of("fundraise", this, Cmd.of("ops.fundraise", (Object) null)).serving(List.of("a", "b"))); }
     }
 
     private static GoalPlanner.Scored fundraise(GameState g, int me, Goal... goals) {
@@ -79,9 +79,9 @@ class GoalPlannerTest {
         assertEquals(apart.contributions().get("a"), alternatives.score(), 1e-9);
     }
 
-    /** A trip of stack {@code stack}: its distance falls by {@code gain} per Aqua (or rises, negative), proposing a Fundraise only with {@code proposes}. */
-    private record Trip(String id, String stack, double gain, boolean proposes) implements Goal {
-        @Override public String carries() { return stack; }
+    /** A goal whose distance falls by {@code gain} per Aqua (or rises, negative), proposing a Fundraise only with {@code proposes}; {@code resource}: {@link Goal#resource}. */
+    private record Trip(String id, double gain, boolean proposes, boolean resource) implements Goal {
+        Trip(String id, double gain, boolean proposes) { this(id, gain, proposes, false); }
         @Override public boolean active(GameState g, int me) { return true; }
         @Override public double importance(GameState g, int me) { return 1; }
         @Override public double distance(GameState g, int me) { return 300 - gain * g.players.get(me).aquas; }
@@ -89,20 +89,93 @@ class GoalPlannerTest {
     }
 
     @Test
-    void aMoveForOneTripOfAStackIsNotScoredOnItsOtherTrips() {
+    void anActionIsScoredOnTheGoalsItServesAndTheResources() {
         GameState g = FeaturesTest.game();
         int me = g.current;
-        Goal served = new Trip("served", "rocket", 2, true), taxed = new Trip("taxed", "rocket", -1, false), paid = new Trip("paid", "rocket", 5, false), other = new Trip("other", "kalpana", -1, false);
-        GoalPlanner.Scored s = fundraise(g, me, served, taxed, paid, other);
-        assertEquals(java.util.Set.of("served", "other"), s.contributions().keySet(), "its own trip and another stack's count, no matter the sign: " + s);
+        GoalPlanner.Scored s = fundraise(g, me, new Trip("served", 2, true), new Trip("away", -1, false), new Trip("nearer", 5, false));
+        assertEquals(java.util.Set.of("served"), s.contributions().keySet(), "another goal's change is what the Turn was not spent on: " + s);
 
-        GoalPlanner.Scored untouched = fundraise(g, me, new Income("money", "money", 2), new Trip("taxed", "rocket", -1, false));
-        assertTrue(untouched.contributions().containsKey("taxed"), "an action that serves no trip of the stack still sees what it costs it: " + untouched);
+        GoalPlanner.Scored r = fundraise(g, me, new Trip("served", 2, true), new Trip("purse", -1, false, true));
+        assertEquals(java.util.Set.of("served", "purse"), r.contributions().keySet(), "a resource counts for every action: " + r);
+    }
 
-        BotParams full = BotParams.defaults();
-        full.planner.foreignFlightWeight = 1;
-        GoalPlanner.Scored weighted = new GoalPlanner(full, null, null, null).plan(g, me, List.of(served, taxed), null).turns().get(0).decisions().get(0).chosen();
-        assertEquals(java.util.Set.of("served", "taxed"), weighted.contributions().keySet(), "the weight is the parameter's: " + weighted);
+    /** {@code served} proposes a Fundraise, {@code parent} boosts it; the parent's distance follows {@code perAqua}. */
+    private record Parent(double perAqua, Goal served) implements Goal {
+        @Override public String id() { return "parent"; }
+        @Override public int layer() { return STRATEGIC; }
+        @Override public boolean active(GameState g, int me) { return true; }
+        @Override public double importance(GameState g, int me) { return 1; }
+        @Override public double distance(GameState g, int me) { return 300 - perAqua * g.players.get(me).aquas; }
+        @Override public java.util.Set<String> boostsTo() { return java.util.Set.of(served.id()); }
+        @Override public List<Boost> boosts(GameState g, int me, GoalContext ctx) { return List.of(Boost.of(GoalId.of(this), served.id(), java.util.Map.of(), Boost.Strength.HIGH, null)); }
+    }
+
+    @Test
+    void aGoalAboveCountsItsGainNotItsLoss() {
+        GameState g = FeaturesTest.game();
+        int me = g.current;
+        Goal leaf = new Trip("served", 2, true);
+        assertTrue(fundraise(g, me, new Parent(1, leaf), leaf).contributions().containsKey("parent"), "the boosting goal gains through the step");
+        assertFalse(fundraise(g, me, new Parent(-1, leaf), leaf).contributions().containsKey("parent"), "a measure of the goal above that moves away is not the step's loss");
+    }
+
+    /** Proposes the sale of the first Hand card; its distance falls with the Aquas. */
+    private record Seller(String id) implements Goal {
+        @Override public boolean active(GameState g, int me) { return true; }
+        @Override public double importance(GameState g, int me) { return 1; }
+        @Override public double distance(GameState g, int me) { return 100 - g.players.get(me).aquas; }
+        @Override public List<MacroAction> propose(GameState g, int me, GoalContext ctx) { return g.players.get(me).hand.isEmpty() ? List.of() : List.of(MacroAction.of("sell", this, Cmd.of("ops.sellHand", 0))); }
+    }
+
+    /** Its distance rises with every card less in the Hand. */
+    private record NeedsCards(String id) implements Goal {
+        @Override public boolean active(GameState g, int me) { return true; }
+        @Override public double importance(GameState g, int me) { return 1; }
+        @Override public double distance(GameState g, int me) { return 50 - g.players.get(me).hand.size(); }
+    }
+
+    @Test
+    void aCardLostIsALossOfEveryGoalCountingOnIt() {
+        GameState g = FeaturesTest.game();
+        int me = g.current;
+        g.players.get(me).hand.clear();
+        g.players.get(me).hand.add(g.decks.get(com.hf4all.game.engine.StateOps.patentDecks(g).get(0)).remove(0));
+        GoalPlanner.Scored s = new GoalPlanner(BotParams.defaults(), null, null, null).plan(g, me, List.of(new Seller("seller"), new NeedsCards("needs")), null).turns().get(0).decisions().get(0).candidates()
+                .stream().filter(x -> x.action().label().equals("sell")).findFirst().orElseThrow();
+        assertTrue(s.contributions().get("needs") < 0, "the sale costs the goal that needs the card: " + s);
+    }
+
+    /** Its distance falls with a Fundraise but the purse (a resource) falls by more. */
+    @Test
+    void anActionThatHelpsBeatsWastingTheTurnEvenAtAPrice() {
+        GameState g = FeaturesTest.game();
+        int me = g.current;
+        Goal helps = new Trip("helps", 1, true);
+        Goal dear = new Trip("purse", -1.01, false, true);
+        GoalPlanner.Decision d = new GoalPlanner(BotParams.defaults(), null, null, null).plan(g, me, List.of(helps, dear), null).turns().get(0).decisions().get(0);
+        assertTrue(d.chosen().score() < 0, "it costs a little more than it gains: " + d.chosen());
+        assertEquals("fundraise", d.chosen().action().label(), "still better than a wasted Turn");
+
+        BotParams free = BotParams.defaults();
+        free.planner.idleTurns = 0;
+        GoalPlanner.Decision idle = new GoalPlanner(free, null, null, null).plan(g, me, List.of(helps, dear), null).turns().get(0).decisions().get(0);
+        assertTrue(idle.chosen().action().isNothing(), "a Turn that costs nothing is kept: " + idle.chosen());
+
+        GoalPlanner.Decision noHelp = new GoalPlanner(BotParams.defaults(), null, null, null).plan(g, me, List.of(new Trip("useless", 0, true)), null).turns().get(0).decisions().get(0);
+        assertTrue(noHelp.chosen().action().isNothing(), "an action that helps no goal does not beat it: " + noHelp.chosen());
+    }
+
+    /** Seed 7 P0 Y28-Y36: with the purse full the Fundraise helps no goal, and "nothing" won nine Turns in a row. */
+    @Test
+    void aFundraiseBeatsAnEmptyTurnWithThePurseFull() {
+        GameState g = FeaturesTest.game();
+        int me = g.current;
+        g.players.get(me).aquas = 60;
+        BotParams params = BotParams.defaults();
+        Goal aquas = new com.hf4all.game.bot.goals.leaf.AquasLeaf(30, params);
+        GoalPlanner.Decision d = new GoalPlanner(params, null, null, null).plan(g, me, List.of(aquas, new Trip("other", 0, false)), null).turns().get(0).decisions().get(0);
+        assertEquals("fundraise", d.chosen().action().label(), "better than a wasted Turn: " + d.candidates());
+        assertEquals(0, d.chosen().score(), 1e-9);
     }
 
     /** The deck tops after the top card of {@code deck} went to the bottom (a new card shows). */

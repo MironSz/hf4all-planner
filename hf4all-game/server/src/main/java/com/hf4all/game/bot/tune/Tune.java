@@ -34,7 +34,7 @@ import java.util.regex.Pattern;
  * System properties: {@code tune.dir} (default {@code tuning}: {@code results.csv} and the work directory {@code games/}),
  * {@code tune.parallel}, {@code tune.timeLimit} (seconds, default 900: above a game's time on a loaded machine, so the load
  * does not reach the penalty), {@code tune.hardLimit} (seconds, default twice the time limit: the game is stopped and counted
- * as a fault), {@code tune.cycles}, {@code tune.childJvmArgs}.
+ * as a fault), {@code tune.cycles}, {@code tune.seats}, {@code tune.childJvmArgs}.
  */
 public final class Tune {
 

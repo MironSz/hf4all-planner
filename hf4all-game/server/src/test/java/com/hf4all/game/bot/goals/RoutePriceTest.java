@@ -1,0 +1,211 @@
+package com.hf4all.game.bot.goals;
+
+import com.hf4all.game.TestSupport;
+import com.hf4all.game.bot.BeltRisk;
+import com.hf4all.game.bot.BotParams;
+import com.hf4all.game.bot.Currency;
+import com.hf4all.game.bot.GoalContext;
+import com.hf4all.game.bot.GoalPlanner;
+import com.hf4all.game.bot.InProcessRoutePlanner;
+import com.hf4all.game.bot.RoutePlan;
+import com.hf4all.game.bot.Routes;
+import com.hf4all.game.bot.TestRoutes;
+import com.hf4all.game.bot.goals.leaf.FlightLeaf;
+import com.hf4all.game.data.GameData;
+import com.hf4all.game.engine.Actions;
+import com.hf4all.game.engine.FuelTrack;
+import com.hf4all.game.engine.Operations;
+import com.hf4all.game.engine.StateOps;
+import com.hf4all.game.model.CardInst;
+import com.hf4all.game.model.GameState;
+import com.hf4all.game.model.Player;
+import com.hf4all.game.model.Stack;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** A route's price: the Turns to get the water it burns, half the Turns flown, FINAO in Turns and a heavy risk. */
+class RoutePriceTest {
+
+    @BeforeAll
+    static void data() { TestSupport.data(); }
+
+    private static final BotParams PARAMS = BotParams.defaults();
+
+    private record Setup(GoalContext ctx, FactoryNetworkGoal goal) {}
+
+    private static Setup setup() {
+        FactoryNetworkGoal goal = new FactoryNetworkGoal(PARAMS);
+        GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
+        Goals.registerFactories(planner, PARAMS);
+        planner.begin(List.of(new HomeBernalGoal(PARAMS), goal));
+        return new Setup(planner.context(), goal);
+    }
+
+    private static RocketKit.Ship ship(GameState g, int me, String node, int dry, int fuel, boolean atBank) {
+        RocketKit.EngineInfo crew = RocketKit.bestEngineOf(g, me, List.of());
+        return new RocketKit.Ship("rocket", node, crew.engine(), dry, fuel, FuelTrack.massToStep(dry) + fuel, atBank);
+    }
+
+    private static CardInst rocket(GameState g, int me, String side, int uid, String node) {
+        Player p = g.players.get(me);
+        CardInst card = CardInst.patent(g.decks.get("generator").get(0), side, uid);
+        Stack r = p.stacks.rocket != null ? p.stacks.rocket : Stack.at(node);
+        r.cards.add(card);
+        p.stacks.rocket = r;
+        return card;
+    }
+
+    @Test
+    void waterIsWhatTheStepsHoldFromTheBottomOfTheStrip() {
+        assertEquals(2, RoutePrice.water(5, FuelTrack.massToStep(7) - FuelTrack.massToStep(5)), 1e-9);
+        int interval = FuelTrack.interval(5);
+        assertEquals(1.0 / interval, RoutePrice.water(5, 1), 1e-9, "a step inside an interval counts as its share");
+        assertEquals(0, RoutePrice.water(5, 0), 1e-9);
+    }
+
+    @Test
+    void atABankAnAquaIsATurnAFlightTurnIsHalfOneAndFinaoIsPaidInTurns() {
+        GameState g = FactoryNetworkGoalTest.home();
+        int me = g.current;
+        Player p = g.players.get(me);
+        p.stacks.rocket = null;
+        RocketKit.Ship ship = ship(g, me, StateOps.bankNode(p), 5, 0, true);
+        int steps = FuelTrack.massToStep(9) - FuelTrack.massToStep(5);
+        RoutePlan r = TestRoutes.route("a", "b", 3, 2, 0, steps);
+        double price = RoutePrice.of(g, me, null, ship, PARAMS).turns(r);
+        assertEquals(0.5 * 3 + 4 + 2 * Actions.finaoCost(g, p), price, 1e-9);
+    }
+
+    @Test
+    void aSlowThriftyRouteBeatsAFastThirstyOne() {
+        GameState g = FactoryNetworkGoalTest.home();
+        int me = g.current;
+        Player p = g.players.get(me);
+        p.stacks.rocket = null;
+        RocketKit.Ship ship = ship(g, me, StateOps.bankNode(p), 5, 0, true);
+        RoutePlan fast = TestRoutes.route("a", "b", 1, 0, 0, FuelTrack.massToStep(11) - FuelTrack.massToStep(5));
+        RoutePlan slow = TestRoutes.route("a", "b", 4, 0, 0, FuelTrack.massToStep(7) - FuelTrack.massToStep(5));
+        RoutePrice price = RoutePrice.of(g, me, null, ship, PARAMS);
+        assertTrue(price.order().compare(slow, fast) < 0, price.turns(slow) + " < " + price.turns(fast));
+    }
+
+    @Test
+    void theRiskGrowsWithTheWholeShipsMassAndItsBlackAndPurpleCards() {
+        GameState g = FactoryNetworkGoalTest.home();
+        int me = g.current;
+        Player p = g.players.get(me);
+        String bank = StateOps.bankNode(p);
+        p.stacks.rocket = null;
+        CardInst white = rocket(g, me, "w", 995000, bank);
+        int belt = 20;
+        double pFail = BeltRisk.pFailOfWorst(List.of(white), belt);
+        assertTrue(pFail > 0, "the belt can take the card");
+        RoutePlan r = TestRoutes.route("a", "b", 0, 0, belt, 0);
+
+        RocketKit.Ship light = ship(g, me, bank, 5, 0, true), heavy = ship(g, me, bank, 12, 0, true);
+        assertEquals(pFail * 5, RoutePrice.of(g, me, null, light, PARAMS).turns(r), 1e-9);
+        assertEquals(pFail * 12, RoutePrice.of(g, me, null, heavy, PARAMS).turns(r), 1e-9);
+
+        white.side = "b";
+        assertEquals(pFail * (5 + 6), RoutePrice.of(g, me, null, light, PARAMS).turns(r), 1e-9, "a black card");
+        String purple = GameData.get().cards.allIds().stream().filter(id -> GameData.get().cards.def(id).p != null).findFirst().orElseThrow();
+        p.stacks.rocket.cards.add(CardInst.patent(purple, "p", 995001));
+        double pBoth = BeltRisk.pFailOfWorst(p.stacks.rocket.cards, belt);
+        assertEquals(pBoth * (5 + 12), RoutePrice.of(g, me, null, light, PARAMS).turns(r), 1e-9, "and a purple one");
+    }
+
+    @Test
+    void onAWateredSiteTheWaterCostsWhatARefuelThereYieldsAndALegOffItIsNotDearer() {
+        Setup s = setup();
+        GameState g = FactoryNetworkGoalTest.home();
+        int me = g.current;
+        Player p = g.players.get(me);
+        List<String> ids = FactoryNetworkGoalTest.kitInHand(s.goal(), g, me);
+        List<CardInst> kit = new ArrayList<>();
+        for (String id : ids) { p.hand.remove(id); kit.add(CardInst.patent(id, "w", 996000 + kit.size())); }
+        Stack probe = Stack.at(GameData.get().map.leo);
+        probe.cards.addAll(kit);
+        int isru = FactoryKitGoal.kitIn(g, me, probe, "earth").isru();
+        String site = null;
+        for (var n : GameData.get().map.sites()) if (n.size >= 3 && Operations.siteWater(g, p, n.id) > isru && !Operations.isLuna(n.id)) { site = n.id; break; }
+        assertNotNull(site, "a Site with water above the kit's ISRU");
+        Stack r = Stack.at(site);
+        r.cards.addAll(kit);
+        p.stacks.rocket = r;
+        StateOps.syncRocketDry(p);
+
+        int yield = Operations.refuelOptions(com.hf4all.game.bot.Sim.asCurrent(g, me)).stream().filter(o -> "rocket".equals(o.key) && o.grade == null).mapToInt(o -> o.fts).max().orElse(0);
+        assertTrue(yield > 1, "the refuel yields more than the Bank's Aqua a Turn: " + yield);
+        RocketKit.Ship ship = ship(g, me, site, 5, 0, false);
+        int steps = FuelTrack.massToStep(9) - FuelTrack.massToStep(5);
+        RoutePlan whole = TestRoutes.route(site, "b", 2, 0, 0, steps);
+        double onSite = RoutePrice.of(g, me, s.ctx(), ship, PARAMS).turns(whole);
+        assertEquals(0.5 * 2 + 4.0 / yield, onSite, 1e-9);
+
+        // The leg off it: the water aboard came from that Site, the rest of the route is no dearer.
+        r.node = "116";
+        RocketKit.Ship off = ship(g, me, "116", 5, 0, false);
+        RoutePlan rest = TestRoutes.route("116", "b", 1, 0, 0, steps / 2);
+        assertEquals(yield, RoutePrice.waterPerTurn(g, me, s.ctx(), off), 1e-9, "the last source's rate");
+        assertTrue(RoutePrice.of(g, me, s.ctx(), off, PARAMS).turns(rest) < onSite);
+    }
+
+    @Test
+    void aSimulationDoesNotMoveTheRememberedRate() {
+        Setup s = setup();
+        s.ctx().waterRate("rocket", 7);
+        GameState g = FactoryNetworkGoalTest.home();
+        int me = g.current;
+        RocketKit.Ship off = ship(g, me, "116", 5, 0, false);
+        assertEquals(7, RoutePrice.waterPerTurn(g, me, s.ctx(), off), 1e-9, "open space reads it");
+        assertEquals(1, RoutePrice.waterPerTurn(g, me, null, off), 1e-9, "1 without a memory");
+    }
+
+    @Test
+    void theFlightLeafAndTheWayHomeUseThePrice() {
+        Setup s = setup();
+        GameState g = FactoryNetworkGoalTest.home();
+        int me = g.current;
+        Player p = g.players.get(me);
+        StateOps.CrewLoc loc = StateOps.crewLocation(g, p);
+        Stack r = Stack.at("116");
+        r.cards.add(p.stacks.get(loc.key()).cards.remove(loc.idx()));
+        p.stacks.rocket = r;
+        StateOps.syncRocketDry(p);
+        FuelTrack.addFuel(r.fuel, 12, "water");
+
+        RocketKit.Ship ship = RocketKit.shipOf(g, me, "rocket", s.ctx());
+        assertNotNull(ship);
+        RoutePlan home = RocketKit.returnHome(g, me, s.ctx(), ship);
+        assertNotNull(home, "the Crew has a way home");
+        RoutePrice price = RoutePrice.of(g, me, s.ctx(), ship, PARAMS);
+        Routes routes = RocketKit.routes(s.ctx(), ship, ship.node(), ship.fuelSteps(), g.cyclePos);
+        RoutePlan cheapest = routes.all(StateOps.bankNode(p)).stream().min(Comparator.comparingDouble(x -> price.turns(x))).orElseThrow();
+        assertTrue(price.turns(home) <= price.turns(cheapest) + 1 + 1e-9, "the cheapest, or one leg within a Turn of it: " + home + " vs " + cheapest);
+
+        FlightLeaf leaf = new FlightLeaf(FlightLeaf.args("rocket", StateOps.bankNode(p), null), PARAMS);
+        leaf.begin(s.ctx());
+        assertEquals(new Currency(PARAMS).turns(price.turns(home)), leaf.priced(g, me, FlightLeaf.Plan.of(home)), 1e-9);
+    }
+
+    @Test
+    void theRiskIsPricedOnTheKitOfAShipNotOnTheMapYet() {
+        GameState g = FactoryNetworkGoalTest.home();
+        int me = g.current;
+        Player p = g.players.get(me);
+        p.stacks.rocket = null;
+        RocketKit.Ship ship = new RocketKit.Ship(null, StateOps.bankNode(p), RocketKit.bestEngineOf(g, me, List.of()).engine(), 5, 0, FuelTrack.massToStep(5), true);
+        CardInst card = CardInst.patent(g.decks.get("generator").get(0), "w", 995100);
+        RoutePlan r = TestRoutes.route("a", "b", 0, 0, 20, 0);
+        assertEquals(0, RoutePrice.of(g, me, null, ship, PARAMS).turns(r), 1e-9, "nothing aboard");
+        assertTrue(RoutePrice.of(g, me, null, ship, PARAMS).with(List.of(card)).turns(r) > 0, "the kit aboard");
+    }
+}

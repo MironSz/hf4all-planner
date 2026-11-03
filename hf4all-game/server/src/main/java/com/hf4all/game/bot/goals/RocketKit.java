@@ -32,9 +32,30 @@ public final class RocketKit {
 
     private RocketKit() {}
 
-    /** A craft as the route search sees it: where, the best engine, Dry Mass, fuel steps aboard, the Wet Mass chit's step. */
-    public record Ship(String key, String node, Engines.Handle engine, int dry, int fuelSteps, int wetStep, boolean atBank) {
+    /**
+     * A craft as the route search sees it: where, the strongest engine, Dry Mass, fuel steps aboard, the Wet Mass chit's step, and
+     * every engine a route may use, leg by leg ({@link #chosen}; the Crew's triangle is one of them when the Crew is aboard).
+     */
+    public record Ship(String key, String node, Engines.Handle engine, int dry, int fuelSteps, int wetStep, boolean atBank, List<Engines.Handle> engines) {
+        /** A craft that flies on one engine. */
+        public Ship(String key, String node, Engines.Handle engine, int dry, int fuelSteps, int wetStep, boolean atBank) {
+            this(key, node, engine, dry, fuelSteps, wetStep, atBank, List.of(engine));
+        }
+
         public int wetMass() { return FuelTrack.stepToPos(wetStep).mass(); }
+
+        /** The engine of this craft a leg of a route was planned on: the one with its spec, else the strongest. */
+        public Engines.Handle engineOf(RoutePlan r, RoutePlan.Leg leg) {
+            com.hf4all.planner.api.EngineSpec spec = r.engineOf(leg);
+            if (spec != null) for (Engines.Handle h : engines) if (spec.equals(h.spec())) return h;
+            return engine;
+        }
+
+        /** The engine that lands at the end of {@code r} (the engine of its last moving leg). */
+        public Engines.Handle landing(RoutePlan r) {
+            List<RoutePlan.Leg> legs = r.movingLegs();
+            return legs.isEmpty() ? engine : engineOf(r, legs.get(legs.size() - 1));
+        }
     }
 
     /** The best thrust option of a Rocket: its engine, net thrust, fuel per Burn and Dry Mass. */
@@ -66,15 +87,26 @@ public final class RocketKit {
      * missing; the Rocket may already stand there). With the Crew aboard an Outpost (a rescue), a relief Rocket without the Crew
      * at the Bank node. False when nothing moved or the Rocket stands elsewhere.
      */
-    public static boolean assemble(GameOps ops, Predicate<CardInst> want) {
+    public static boolean assemble(GameOps ops, Predicate<CardInst> want) { return assemble(ops, want, false); }
+
+    /**
+     * {@link #assemble(GameOps, Predicate)}; with {@code leaveCrew} a Rocket without the Crew at the Bank node (E5: a Crew is not
+     * required): a Crew aboard it there steps out first.
+     */
+    public static boolean assemble(GameOps ops, Predicate<CardInst> want, boolean leaveCrew) {
         GameState g = ops.state();
         int me = ops.me();
         StateOps.CrewLoc crew = crew(g, me);
         Player p = g.players.get(me);
-        StateOps.CrewLoc loc = inOutpost(crew) ? new StateOps.CrewLoc(me, "bank", -1, StateOps.bankNode(p)) : crew;
+        StateOps.CrewLoc loc = leaveCrew || inOutpost(crew) ? new StateOps.CrewLoc(me, "bank", -1, StateOps.bankNode(p)) : crew;
         if (loc == null) return false;
         if (p.stacks.rocket != null && !p.stacks.rocket.node.equals(loc.node())) return false;
         boolean did = false;
+        if (leaveCrew && crew != null && "rocket".equals(crew.key())) {
+            String home = BernalStack.homeKey(p);
+            if (!ops.exec(Cmd.of("actions.transfer", "rocket", home != null ? home : "leo", List.of(crew.idx()), 0, 0).labeled("the Crew stays at the Bank"))) return false;
+            did = true;
+        }
         for (String from : StateOps.STACKS) {
             if (from.equals("rocket")) continue;
             Player np = ops.state().players.get(me);
@@ -84,7 +116,7 @@ public final class RocketKit {
             List<Integer> idxs = new ArrayList<>();
             for (int i = 0; i < s.cards.size(); i++) {
                 CardInst c = s.cards.get(i);
-                boolean crewCard = c.crew != null && c.crew.equals(np.crew);
+                boolean crewCard = !leaveCrew && c.crew != null && c.crew.equals(np.crew);
                 if (crewCard || (c.crew == null && !BernalStack.isBernalCard(c) && want.test(c))) idxs.add(i);
             }
             if (idxs.isEmpty()) continue;
@@ -117,7 +149,7 @@ public final class RocketKit {
 
     private static void withFuel(Player p, String key, Stack s) {
         if (FuelTrack.fuelSteps(s.fuel) > 0) return; // an empty tank hides the engine: one tank shows it
-        if (s.fuel == null) s.fuel = FuelTrack.create(Math.max(1, StateOps.cargoMass(p, key)));
+        if (s.fuel == null) s.fuel = FuelTrack.preview(Math.max(1, StateOps.cargoMass(p, key)));
         FuelTrack.addFuel(s.fuel, 1, BernalStack.isKey(key) ? "dirt" : "water");
     }
 
@@ -125,15 +157,19 @@ public final class RocketKit {
      * Every thrust option of a hypothetical Rocket at the Bank: the Crew and {@code cards} (copies; Hand cards as their
      * White-Side), on a copy of the game with one tank aboard. Empty when nothing flies.
      */
-    public static List<EngineInfo> enginesOf(GameState g, int me, List<CardInst> cards) {
+    public static List<EngineInfo> enginesOf(GameState g, int me, List<CardInst> cards) { return enginesOf(g, me, cards, true); }
+
+    /** {@link #enginesOf(GameState, int, List)} with the Crew aboard or not (E5: a Rocket Stack needs an activated thruster, not a Crew). */
+    public static List<EngineInfo> enginesOf(GameState g, int me, List<CardInst> cards, boolean withCrew) {
         GameState c = Sim.asCurrent(g, me);
         Player p = c.players.get(me);
         CardInst crew = crewCard(p);
         List<EngineInfo> out = new ArrayList<>();
-        if (crew == null) return out;
+        if (withCrew && crew == null) return out;
         Stack r = Stack.at(StateOps.bankNode(p));
-        r.cards.add(Json.read(Json.write(crew), CardInst.class));
+        if (withCrew) r.cards.add(Json.read(Json.write(crew), CardInst.class));
         for (CardInst x : cards) r.cards.add(Json.read(Json.write(x), CardInst.class));
+        if (r.cards.isEmpty()) return out;
         p.stacks.rocket = r;
         if (StateOps.cargoMass(p, "rocket") >= FuelTrack.MAX_MASS) return out; // no room on the Fuel Strip for the kit and a tank (F2a, F3a): nothing flies
         StateOps.syncRocketDry(p);
@@ -158,6 +194,40 @@ public final class RocketKit {
         EngineInfo best = null;
         for (EngineInfo e : enginesOf(g, me, cards)) if (best == null || e.net() > best.net()) best = e;
         return best;
+    }
+
+    /** Engines a route search gets at most: every engine more makes the search larger. */
+    static final int MAX_ENGINES = 3;
+
+    /**
+     * The engines a craft's routes may use: with more than {@link #MAX_ENGINES}, the strongest now, the strongest on the card, the
+     * thriftiest, then by thrust; in the order of their cards, so the same craft asks the same search.
+     */
+    static List<Engines.Handle> chosen(List<Engines.Handle> all, Engines.Handle strongest) {
+        if (all.size() <= 1) return all;
+        List<Engines.Handle> byThrust = new ArrayList<>(all);
+        byThrust.sort(java.util.Comparator.comparingDouble((Engines.Handle h) -> -h.spec().baseThrust()).thenComparingDouble(Engines.Handle::fuelCons));
+        Engines.Handle thrifty = all.stream().min(java.util.Comparator.comparingDouble(Engines.Handle::fuelCons)).orElseThrow();
+        java.util.LinkedHashSet<Engines.Handle> out = new java.util.LinkedHashSet<>(List.of(strongest));
+        out.add(byThrust.get(0));
+        out.add(thrifty);
+        for (Engines.Handle h : byThrust) if (out.size() < MAX_ENGINES) out.add(h);
+        List<Engines.Handle> list = new ArrayList<>(out);
+        list.sort(java.util.Comparator.comparingInt((Engines.Handle h) -> h.uid() == null ? Integer.MAX_VALUE : h.uid()).thenComparingDouble(h -> -h.spec().baseThrust()));
+        return list;
+    }
+
+    /** The hypothetical Rocket of these thrust options on {@code node} with {@code fuel} steps aboard, standing at a Bank; null when nothing flies. */
+    public static Ship shipAt(String node, List<EngineInfo> options, int fuel) {
+        EngineInfo best = null;
+        List<Engines.Handle> all = new ArrayList<>();
+        for (EngineInfo e : options) {
+            all.add(e.engine());
+            if (best == null || e.net() > best.net()) best = e;
+        }
+        if (best == null) return null;
+        // A Cargo transfer moves both markers (F2b): the fuel steps stay, the Wet Mass chit stands that many steps above the new Dry Mass.
+        return new Ship(null, node, best.engine(), best.dry(), fuel, FuelTrack.massToStep(best.dry()) + fuel, true, chosen(all, best.engine()));
     }
 
     /* ---------------------------------------------------------------- the Crew's craft and routes */
@@ -188,26 +258,61 @@ public final class RocketKit {
         StateOps.CrewLoc loc = crew(g, me);
         if (loc == null) return null;
         Player p = g.players.get(me);
-        if ("rocket".equals(loc.key())) return shipOf(g, me, "rocket", ctx);
-        if (!StateOps.bankNode(p).equals(loc.node())) return null;
-        List<CardInst> extra = new ArrayList<>();
-        int fuel = 0;
-        if (p.stacks.rocket != null) {
-            if (!p.stacks.rocket.node.equals(loc.node())) return null;
-            for (CardInst c : p.stacks.rocket.cards) if (c.crew == null) extra.add(c);
-            fuel = FuelTrack.fuelSteps(p.stacks.rocket.fuel);
+        if (!StateOps.bankNode(p).equals(loc.node())) return "rocket".equals(loc.key()) ? shipOf(g, me, "rocket", ctx) : null;
+        return assembled(g, me, crewKit(g, me, ctx), false, ctx);
+    }
+
+    /**
+     * The cards the Crew's Rocket takes along from the Bank, so the Crew flies the best ship on the map: the good rocket's best kit of the cards
+     * there, once it beats the Crew's own engine by {@code goodRocket.switchMargin}. No card while the Home Bernal goal is active (its ferries stay light).
+     */
+    public static Predicate<CardInst> crewKit(GameState g, int me, GoalContext ctx) {
+        if (ctx == null || FactoryNetworkGoal.homeFirst(g, me, ctx)) return c -> false;
+        for (com.hf4all.game.bot.Goal goal : ctx.goals()) {
+            if (!(goal instanceof GoodRocketGoal rg) || !rg.params().isEmpty()) continue;
+            java.util.Set<Integer> uids = rg.flyingKit(g, me);
+            return c -> c.uid != null && uids.contains(c.uid);
         }
+        return c -> false;
+    }
+
+    /**
+     * The Rocket as {@link #assemble(GameOps, Predicate, boolean)} would leave it at the Bank node (synthesized on a copy, the fuel it holds there
+     * aboard), so a flight's price sees the ship that flies. Null when the Rocket stands elsewhere, the Crew it needs is away, or nothing flies.
+     */
+    public static Ship assembled(GameState g, int me, Predicate<CardInst> want, boolean leaveCrew, GoalContext ctx) {
+        Player p = g.players.get(me);
+        String bank = StateOps.bankNode(p);
+        Stack r = p.stacks.rocket;
+        if (r != null && !r.node.equals(bank)) return null;
+        StateOps.CrewLoc loc = crew(g, me);
+        if (!leaveCrew && (loc == null || !bank.equals(loc.node()))) return null;
+        List<CardInst> cards = assembledCards(g, me, want);
+        if (r != null && (loc != null && "rocket".equals(loc.key())) != leaveCrew && cards.size() == r.cards.stream().filter(c -> c.crew == null).count()) return shipOf(g, me, "rocket", ctx); // nothing to assemble: the Rocket as it stands
         Map<Object, Object> m = ctx == null ? null : ctx.memo();
-        Object mk = List.of("crewShip", me, loc.node(), Json.write(extra), g.cyclePos);
-        EngineInfo e;
-        if (m != null && m.containsKey(mk)) e = (EngineInfo) m.get(mk);
-        else {
-            e = bestEngineOf(g, me, extra);
-            if (m != null) m.put(mk, e);
+        Object mk = List.of("assembledShip", me, bank, Json.write(cards), leaveCrew, g.cyclePos);
+        List<EngineInfo> options;
+        if (m != null && m.containsKey(mk)) {
+            @SuppressWarnings("unchecked") List<EngineInfo> hit = (List<EngineInfo>) m.get(mk);
+            options = hit;
+        } else {
+            options = enginesOf(g, me, cards, !leaveCrew);
+            if (m != null) m.put(mk, options);
         }
-        if (e == null) return null;
-        // A Cargo transfer moves both markers (F2b): the fuel steps stay, the Wet Mass chit stands that many steps above the new Dry Mass.
-        return new Ship(null, loc.node(), e.engine(), e.dry(), fuel, FuelTrack.massToStep(e.dry()) + fuel, true);
+        return shipAt(bank, options, r == null ? 0 : FuelTrack.fuelSteps(r.fuel));
+    }
+
+    /** The cards other than Crews the Rocket would hold at the Bank node: its own and those {@code want} accepts from the stacks there (see {@link #assemble(GameOps, Predicate, boolean)}). */
+    public static List<CardInst> assembledCards(GameState g, int me, Predicate<CardInst> want) {
+        Player p = g.players.get(me);
+        String bank = StateOps.bankNode(p);
+        List<CardInst> out = new ArrayList<>();
+        for (String from : StateOps.STACKS) {
+            Stack s = p.stacks.get(from);
+            if (s == null || !bank.equals(StateOps.stackNode(p, from)) || (BernalStack.isKey(from) && !BernalStack.isAnchored(s))) continue;
+            for (CardInst c : s.cards) if (c.crew == null && !BernalStack.isBernalCard(c) && ("rocket".equals(from) || want.test(c))) out.add(c);
+        }
+        return out;
     }
 
     private static boolean bankNode(Player p, String node) { return StateOps.bankNode(p).equals(node); }
@@ -229,15 +334,16 @@ public final class RocketKit {
         if (n == null || !n.isSite() || n.size <= 0 || StateOps.atBank(p, r.end)) return true;
         com.hf4all.game.model.Site site = g.sites.get(r.end);
         if (site != null && site.factory && site.claim != null && site.claim == me) return true;
-        int reserve = (int) Math.ceil(ship.engine().fuelCons() - 1e-9) * params.landing.minBurnsReserve;
-        return ship.engine().net() > n.size && r.fuelLeft >= reserve;
+        Engines.Handle lands = ship.landing(r);
+        int reserve = (int) Math.ceil(lands.fuelCons() - 1e-9) * params.landing.minBurnsReserve;
+        return lands.net() > n.size && r.fuelLeft >= reserve;
     }
 
     /** Routes of {@code ship} with {@code fuelSteps} aboard from {@code node} at Sunspot position {@code cyclePos} (memoised; null without a planner). */
     public static Routes routes(GoalContext ctx, Ship ship, String node, int fuelSteps, int cyclePos) {
         RoutePlanner planner = ctx == null ? null : ctx.routes();
         if (planner == null || fuelSteps <= 0) return null;
-        return ctx.routes(new RoutePlanner.Query(node, List.of(ship.engine().spec()), ship.dry(), fuelSteps, cyclePos % 12));
+        return ctx.routes(new RoutePlanner.Query(node, ship.engines().stream().map(Engines.Handle::spec).toList(), ship.dry(), fuelSteps, cyclePos % 12));
     }
 
     /** The routes of the stack {@code key} from where it stands, with {@code fuelStepsAssumed} aboard (memoised). */
@@ -263,7 +369,24 @@ public final class RocketKit {
         Engines.Handle e = bestEngine(g, me, key, ctx);
         if (e == null) return null;
         int dry = s.fuel != null ? s.fuel.dry : Math.max(1, StateOps.cargoMass(p, key));
-        return new Ship(key, s.node, e, dry, FuelTrack.fuelSteps(s.fuel), s.fuel != null ? s.fuel.wet : FuelTrack.massToStep(dry), bankNode(p, s.node));
+        List<Engines.Handle> engines = "rocket".equals(key) ? rocketEngines(g, me, ctx, e) : List.of(e);
+        return new Ship(key, s.node, e, dry, FuelTrack.fuelSteps(s.fuel), s.fuel != null ? s.fuel.wet : FuelTrack.massToStep(dry), bankNode(p, s.node), engines);
+    }
+
+    /** The Rocket's engines ({@link #chosen}), read as {@link #bestEngine} reads them. */
+    private static List<Engines.Handle> rocketEngines(GameState g, int me, GoalContext ctx, Engines.Handle strongest) {
+        Stack s = g.players.get(me).stacks.rocket;
+        Map<Object, Object> m = ctx == null ? null : ctx.memo();
+        Object mk = List.of("rocketEngines", me, Json.write(s), g.cyclePos);
+        if (m != null && m.containsKey(mk)) {
+            @SuppressWarnings("unchecked") List<Engines.Handle> hit = (List<Engines.Handle>) m.get(mk);
+            return hit;
+        }
+        GameState c = Sim.asCurrent(g, me);
+        withFuel(c.players.get(me), "rocket", c.players.get(me).stacks.rocket);
+        List<Engines.Handle> out = chosen(Engines.of(c, "rocket"), strongest);
+        if (m != null) m.put(mk, out);
+        return out;
     }
 
     /* ---------------------------------------------------------------- fuel */
@@ -300,10 +423,13 @@ public final class RocketKit {
         return ship != null && returnHome(g, me, ctx, ship) != null;
     }
 
-    /** The fastest safe way back to the Bank (or LEO) for {@code ship} with the fuel aboard (the remembered one first), or null. */
+    /**
+     * The fastest safe way back to the player's own Bank node for {@code ship} with the fuel aboard (the remembered one first), or
+     * null. Never LEO once a Home Bernal is anchored: no Aquas there (2B3a), an empty tank would strand the ship.
+     */
     public static RoutePlan returnHome(GameState g, int me, GoalContext ctx, Ship ship) {
         Player p = g.players.get(me);
-        return wayTo(g, ctx, ship, List.of(StateOps.bankNode(p), GameData.get().map.leo), ship.fuelSteps());
+        return wayTo(g, me, ctx, ship, List.of(StateOps.bankNode(p)), ship.fuelSteps());
     }
 
     /**
@@ -314,29 +440,30 @@ public final class RocketKit {
     public static RoutePlan returnToBank(GameState g, int me, GoalContext ctx, Ship ship, int maxTanks) {
         Player p = g.players.get(me);
         int fuel = sellsFuel(p, ship.node()) ? stepsAfter(ship.fuelSteps(), ship.wetStep(), maxTanks) : ship.fuelSteps();
-        return wayTo(g, ctx, ship, List.of(StateOps.bankNode(p)), fuel);
+        return wayTo(g, me, ctx, ship, List.of(StateOps.bankNode(p)), fuel);
     }
 
-    /** The best route of {@code ship} to one of {@code banks} with {@code fuel} steps (the remembered one first; one leg when no riskier). */
-    private static RoutePlan wayTo(GameState g, GoalContext ctx, Ship ship, List<String> banks, int fuel) {
+    /** The cheapest route of {@code ship} to one of {@code banks} with {@code fuel} steps ({@link RoutePrice}; the remembered one first; one leg when no riskier and at most a Turn dearer). */
+    private static RoutePlan wayTo(GameState g, int me, GoalContext ctx, Ship ship, List<String> banks, int fuel) {
         if (ctx != null) for (String node : banks) { // the route the flight home was chosen on, continued
             RoutePlan m = ctx.remembered(ship.key(), ship.node(), ship.fuelSteps(), g.cyclePos, node);
             if (m != null) return m;
         }
         Routes rt = routes(ctx, ship, ship.node(), fuel, g.cyclePos);
         if (rt == null) return null;
+        RoutePrice price = RoutePrice.of(g, me, ctx, ship, ctx.params());
         RoutePlan back = null;
         for (String node : banks) {
-            RoutePlan r = rt.best(node);
-            if (r != null && (back == null || Routes.SAFEST_FASTEST.compare(r, back) < 0)) back = r;
+            RoutePlan r = price.best(rt, node);
+            if (r != null && (back == null || price.order().compare(r, back) < 0)) back = r;
         }
         if (back == null || back.movingLegs().size() <= 1) return back;
         // A one-leg route home, when there is one no riskier: no stop from which nothing continues (7 P0 Y71: 482 -> 80 in one Burn).
         RoutePlan one = null;
         for (String node : banks) for (RoutePlan r : rt.all(node)) {
             if (r.movingLegs().size() != 1 || r.hazards > back.hazards || r.worstBelt > back.worstBelt) continue;
-            if (one == null || Routes.SAFEST_FASTEST.compare(r, one) < 0) one = r;
+            if (one == null || price.order().compare(r, one) < 0) one = r;
         }
-        return one != null ? one : back;
+        return one != null && price.turns(one) <= price.turns(back) + 1 ? one : back;
     }
 }

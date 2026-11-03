@@ -49,6 +49,7 @@ class Fragment7Test {
     static void data() { TestSupport.data(); }
 
     private static final BotParams PARAMS = BotParams.defaults();
+    static { PARAMS.factoryNetwork.maxFuelTanks = 24; } // this fixture's Rocket reaches no Site on fewer
     private static final Currency CUR = new Currency(PARAMS);
 
     /** A factory network bound to a fresh planner's context (with the Home Bernal goal, as the bot lists them). */

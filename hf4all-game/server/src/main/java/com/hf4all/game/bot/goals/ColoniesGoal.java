@@ -74,7 +74,7 @@ public final class ColoniesGoal implements Goal {
         if (ctx == null) return false;
         for (Goal goal : ctx.goals()) {
             if (goal instanceof HomeBernalGoal hb && hb.active(g, me)) return false;
-            if (goal instanceof FactoryNetworkGoal fg && fg.active(g, me) && fg.assess(g, me).stage() != 0) return false;
+            if (goal instanceof FactoryNetworkGoal fg && fg.active(g, me) && fg.pursuing(g, me)) return false;
             if (goal instanceof ClaimsGloryGoal cg && cg.active(g, me) && cg.chase(g, me) != null) return false;
         }
         return true;
@@ -107,7 +107,7 @@ public final class ColoniesGoal implements Goal {
         if (m != null) return m.turns; // the trip in progress
         int fuel = ship.atBank() ? RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), params.claimsGlory.maxFuelTanks) : ship.fuelSteps();
         Routes rt = RocketKit.routes(ctx, ship, ship.node(), fuel, g.cyclePos);
-        RoutePlan r = rt == null ? null : rt.best(node);
+        RoutePlan r = rt == null ? null : RoutePrice.of(g, me, ctx, ship, params).best(rt, node);
         return r == null ? -1 : r.turns;
     }
 

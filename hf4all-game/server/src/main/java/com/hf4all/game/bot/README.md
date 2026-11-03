@@ -105,7 +105,8 @@ The capability goals (layer 2, `goals`, base `Capability`, factories in `Goals.c
 | Goal | Instance | Distance | Boosts |
 |---|---|---|---|
 | `SupportChainGoal` | `support-chain[card]` | `card(1)` per support deck still missing (owned supports count) | `acquire-card[deck, card=top]` HIGH when the top helps, else `acquire-card[deck, cycle]` LOW |
-| `GoodRocketGoal` | `good-rocket` (standing) / `good-rocket[net \| mass]` | the ship quality / the net still short | research, `support-chain[thruster]`, the kit's boost or a sale |
+| `GoodRocketGoal` | `good-rocket` (the whole ship, created by the boosts, no importance of its own) / `good-rocket[net \| mass]` (instances of their own) | both parts of the ship / the net still short | research, `support-chain[thruster]`, the kit's boost (to the Bank, not before the Home Bernal) or a sale |
+| `CruiseEngineGoal`, `LanderEngineGoal` | `cruise-engine`, `lander-engine` (listed: they work from the start) | the cruise / the lander part of the one ship, half its steps each | as `good-rocket`; only `lander-engine` answers for the Rocket's Glitch |
 | `FactoryKitGoal` | `factory-kit[type]` | the kit's research, then its boost | `robonaut`, `acquire-card` HIGH, `boost` / `discard` MID |
 | `RobonautGoal` | `robonaut[isru]` | `card(1)`, or the owned one's support chain | `acquire-card[robonaut, feature=isru<=Y]`, `support-chain` HIGH |
 | `BernalKitGoal` | `bernal-kit[card]` | the missing chain (the bundle chosen by weight class, validated by the route home) | a generator MID, `support-chain[bernal]` HIGH |
@@ -124,9 +125,10 @@ own units) and asks the capability goals and the leaves (`goals.Asks`) for every
 | Goal | Id | Purpose | Distance (one line) | Importance | Boosts |
 |---|---|---|---|---|---|
 | `HomeBernalGoal` | home-bernal | the Home Bernal anchored | coarse stages `kit, money, atOrbit, anchored` (`homeBernal.stageValue`); the price (research, chain, boost, risk-aware flight, ferries) chooses the asks | `homeBernal.priority` × time factor | `bernal-kit`, `transport`, `anchor`, `glitch-repair` HIGH, `aquas` MID, transfers |
-| `GoodRocketGoal` (a helper: created by the boosts) | good-rocket | one reusable ship, net ≥ 9, low fuel per Burn | min(current ship, target ship + steps ahead: research of the thruster, supports (bonus supports free for a deck top), boost); ET-produced Black-Sides | `goodRocket.priority` × fade | research, `support-chain`, `boost`, `glitch-repair` |
+| `GoodRocketGoal` (a helper: created by the boosts) | good-rocket | one reusable ship, on one engine or two: a thrifty one for the way, a strong one for the landing | min(current ship, target ship + steps ahead: research of the thruster, supports (bonus supports free for a deck top), boost); ET-produced Black-Sides | `goodRocket.priority` × fade | research, `support-chain`, `boost`, `glitch-repair` |
+| `CruiseEngineGoal`, `LanderEngineGoal` | cruise-engine, lander-engine | a thrifty engine (fuel per Burn below `goodRocket.thriftyFuel`, near 0 is better), a strong one (net rising from `goodRocket.targetNet` to `goodRocket.finalNet` over the game) | the part of the best ship each reads, or of its own target ship with the steps ahead; importance `goodRocket.cruisePriority`, `landerPriority` x the fade |
 | `ClaimsGloryGoal` | claims-glory | glory chits and Claims by round trips | the shares of `reach, score` left (`claimsGlory.stageShare`); the target's VP less its price (round trip, tanks, FINAO, Size Rolls) chooses the target; a target with no way back and no Factory of ours is never flown to; the Crew flies during the Bernal's stage 3 while the boost is more than `claimsGlory.homeSavingShort` Aquas short | `claimsGlory.priority` × target VP | `flight` HIGH, `good-rocket[net]`, `crew-home`, `claim` MID, the Prospector's `transport` LOW/MID, `glitch-repair` |
-| `FactoryNetworkGoal` | factory-network | Factories on the most wanted Sites (the site map) | coarse stages `kit, money, atSite, claimed, built` (`factoryNetwork.stageValue`); the price (kit, boost, Site ranked by price + `vp(wantedTypeBonus × (1 − want / best want))`, prospect, industrialize) chooses the Site; open up to `factoryNetwork.maxFactories`, each next Factory times `nextFactoryShare` | `factoryNetwork.priority` × time factor × `nextFactoryShare` per Factory | `factory-kit`, `good-rocket[net]`, `robonaut[isru]`, `transport[kit]`, `transport[colonist:industrialist]`, `industrialize` HIGH, `claim`, `aquas` MID; the Engineer's transport by `producePlan` |
+| `FactoryNetworkGoal` | factory-network | Factories on the most wanted Sites (the site map) | coarse stages `kit, money, atSite, claimed, built` (`factoryNetwork.stageValue`); the price (kit, boost, Site ranked by price + `vp(wantedTypeBonus × (1 − want / best want))`, prospect, industrialize) chooses the Site; no limit but the free cubes, each next Factory times `nextFactoryShare` | `factoryNetwork.priority` × time factor × `nextFactoryShare` per Factory, × `beforeHomeShare` while the Home Bernal goal is active | `factory-kit`, `good-rocket[net]`, `robonaut[isru]`, `transport[kit]`, `transport[colonist:industrialist]`, `industrialize` HIGH, `claim`, `aquas` MID; `transport[ship]` a Rocket left away without the Crew home; the Engineer's transport by `producePlan` |
 | `CrewHomeGoal` (created by the boosts) | crew-home | the Crew at its own Bank node (`StateOps.bankNode`: the Home Bernal once anchored, else LEO) | `turns(back) + aquas(tanks + FINAO)` on the one stored route there (`RocketKit.returnToBank`; fuel is bought only where the Bank is, `RocketKit.sellsFuel`: never in LEO once a Home Bernal is anchored, 2B3a) | `crewHome.priority`, 0 while the Crew has a target that pays for its round trip (`ClaimsGloryGoal.chasing`) or carries a kit: the way home is in that trip's price (inactive while the Rocket is stuck: `stuck-ship` owns it) | `flight[to=Bank node]`, `refuel` |
 | `GlitchRepairGoal` (created by the boosts) | glitch-repair | a glitched stack with no Human there | `turns(route + 1) + aquas(tanks)` per such stack | `glitchRepair.priority` + boosts | - |
 | `EndgameGoal` | endgame | VP now in the last years | vp(delegates from free cubes in the delegates' window, the Rocket figure in the last year) | `endgame.priority` rising | `cubes`, `rocket-figure` HIGH, `discard` (the sale) MID, `claims-glory` MID, `colonies`, `dirtside-bernal` LOW |
@@ -162,8 +164,13 @@ boosted by a capability goal is that capability's *executor* (`Importances.execu
 it proposes, but its distance gain is not scored - the capability's own distance moves by the same step. A capability boosted
 by another capability keeps its gain (it is the specialist for its part). Instances that are alternatives (`Goal.alternatives`:
 the flights of one stack, the robonaut readings) count only their largest gain: a leg toward three destinations is one leg.
-A move serving one trip of a stack (`Goal.carries`: a flight or a transport) is not scored on the stack's other trips, either way
-(`planner.foreignFlightWeight`, 0): a kit's first leg paid for leaving another target and scored below "nothing" (seed 11 P0 Y37-Y71).
+**What counts for an action.** A gain counts on the goals the action serves (`MacroAction.servedIds`), the goals above them in the
+decision's DAG (`Importances.withSources`) and the resources (`Goal.resource`: the purse, room in the Hand). A loss counts on the goals it serves and
+the resources; on every goal only when the action leaves us without a card we owned. Moving away from another goal is what the Turn was
+not spent on, not a loss: taxing it made "nothing", the one candidate nothing could tax, win with money and a kit in hand (seed 7 P1
+Y42-Y71). "Nothing" costs `planner.idleTurns × turns(1) ×` the decision's largest importance while the Operation is free, and an action
+beats it with a negative score only when some goal gains from it, or when it is the Fundraise. The plan memory does not keep a stored
+Turn that does nothing or was planned with another Hand (`GoalBot.stale`).
 A cost stays in a distance until it is paid: it does not appear or vanish when the last card of a kit arrives.
 
 | Cost | Owner | Not priced by |
@@ -191,13 +198,19 @@ Its first `factoryNetwork.targets` Sites set the robonaut's ISRU and the good ro
 
 ### Behaviours across the goals
 
-`Goals.standard` lists only the layer-1 goals and the standing `aquas` leaf; the capability goals are created by
+`Goals.standard` lists only the layer-1 goals and the standing `aquas` and `hand-hygiene` leaves; the capability goals are created by
 the boosts (the standing good rocket is also a planner helper for card values and the site map's reach, `GoalPlanner.setHelpers`).
-The hand hygiene and the flare are filters, not goals: no research right before Budget Cuts that leaves more than
+Room in the Hand: `hand-hygiene` (`HandHygieneLeaf`) is active while the academia limit (I2a, 4 patents in the Hand) bars research.
+The goals that collect cards keep asking at the limit (`AcquireCardLeaf.available`) and each blocked `acquire-card` boosts it, so its
+importance follows the strongest collector. Its distance is a Turn per patent over 3, which a spare card's sale (`aquas`) earns; it
+proposes the boost of a card someone needs (to the Home Bernal once anchored, else LEO), scored `handHygiene.boostBonus` per blocked
+research (at most `handHygiene.collectorsCounted`) less the cost, never while a Bernal card waits in the Hand for its Home; Pad
+Explosions are not priced yet.
+The Budget Cuts limit and the flare are filters, not goals: no research right before Budget Cuts that leaves more than
 `hand.maxCardsYellowEven` patents (`AcquireCardLeaf`), no leg that leaves a sheltered stack in open space before a red Event Roll
-(`FlightLeaf`, `FlareShelter`) and the soft invariant `flare-exposed`. The factory kit's rendezvous: while the Crew is away from
-the Bank node without the kit, the kit stays in the Hand and the transport asks `crew-home` HIGH (once the kit is aboard the Crew's
-Rocket it flies on leg by leg, `FactoryNetworkGoal.kitWithCrew`); a kit boosted that waits more than
+(`FlightLeaf`, `FlareShelter`) and the soft invariant `flare-exposed`. The factory kit's rendezvous: one Rocket flies at a time, so while it is away from
+the Bank node without the kit, the kit stays in the Hand and the transport asks `crew-home` HIGH with the Crew aboard, else the Rocket's flight home (once the kit is aboard the
+Rocket it flies on leg by leg, `FactoryNetworkGoal.kitAboard`); a kit boosted that waits more than
 `transport.maxWaitTurns` real Turns (`Goal.realTurn`) is written off to the Hand (`write-off[cards=only, uids]`). No hoarding: the
 `aquas` leaf's own importance is 0 above `aquas.comfort` + the open demands, the never-wait rule takes a research over a Fundraise
 above comfort, and from `endgame.conversionYears` the endgame asks every free cube as a delegate and the construction of a Bernal
@@ -249,8 +262,31 @@ FTs into Fuel, so the planner scores it by the way home it opens.
 stored route; the second Bernal's distance includes what it still has to score (figure, dome, hydration, delegate), its supports
 are boosted into it in one macro-action, and `dirtside` runs into the last years (`minYearsLeft` 4).
 
-**One kit per card.** The rocket kit is boosted only with the Crew at the Bank, when it beats the Crew's engine by
-`goodRocket.switchMargin`, and never with a card of the factory kit; a factory kit goes to LEO only with the Crew there. The remote
+**The Crew is an engine like any other.** No Rocket, prospect or Factory needs a Human (E5, I6, I7): the factory kit is checked
+without the Crew, and its ship (`FactoryNetworkGoal.kitShips`: the kit with the good rocket's kit on the map at the Bank) is priced both
+ways, with the Crew (its mass in the routes, its triangle one more engine) and without it plus `vp(factoryNetwork.crewBonus)` (the Glitch
+repair, the Colony, the second engine on a heavy Site). A ship's routes may change engines leg by leg (`RocketKit.Ship.engines`, at most
+three; a leg finds its engine by the spec it was planned on, `Ship.engineOf`). The way home is priced, not required: the cheaper of its
+tanks and `vp(factoryNetwork.noWayHome)`, a Site of Size 2 or less only with one. A Rocket left away without the Crew comes home
+(`transport[ship]`), or is written off when it no longer flies. Not modelled yet: a Glitch on a Rocket with no Human aboard waits for
+the Crew's visit, and a Rocket slot held by a crewless trip keeps the Crew at the Bank (no parking by `swapRocket`).
+
+**The two engines.** A ship may fly a thrifty engine on the way and land on a strong one (`RocketKit.Ship.engines`). `GoodRocketGoal.bestKit` weighs the Crew alone, each thruster
+with its supports and the thriftiest thrusters paired with the strongest, by the sum of the parts and the steps ahead, so a second engine's mass
+counts against what it brings. `cruise = thriftiest fuel per Burn x wFuel + what is above thriftyFuel x wFuelOver + Dry Mass x wMass`;
+`lander = max(0, wanted net - strongest net) x wNet`. One engine good at both fills both. The Crew's triangle is one of the engines: a Crew with a strong, thirsty
+engine fills the lander part until the wanted net passes it, and the cruise goal asks to replace it.
+
+**The route's price.** A Rocket's route is chosen and enters the distances by one price in Turns (`RoutePrice`): `routePrice.flightTurn x Turns + water burnt / water per Turn
++ FINAO Aquas + P(belt loss) x (the whole ship's mass x riskMass + its black and purple cards x riskRareCard)`. Water per Turn: 1 at a Bank; on a Site the FTs of the stack's best
+water refuel; elsewhere the rate of the last source it stood at (`GoalContext.waterRate`, moved on the real game only), so a leg off a watered Site never looks dearer than
+staying. A trip's way back is priced at the rate where the trip starts (the refuel on a Site not reached yet is not known). Aquas short of the trip still count on top and real
+purchases still check the purse. Not on this price: Bernal Stacks and their routes (`HomeRoutes`, `BeltRisk.riskAware`), contract trips (`ContractEvaluator`, deadlines), and the
+route length: `planner.maxTurns` still bounds the search.
+
+**One kit per card.** The rocket kit is boosted only with the Rocket free at the Bank, when it beats the Crew's engine by
+`goodRocket.switchMargin`, and never with a card of the factory kit; a factory kit goes to the Bank only when a ship there can fly it at
+once. Before the Home Bernal neither is boosted (LEO has no fuel once a Home Bernal is anchored, 2B3a), the research goes on. The remote
 Home Orbits (`homeBernal.remoteOrbits`, L3) are homes only when the Crew reaches a Site from there within `planner.maxTurns`.
 
 **Never wait while you can buy cards.** A spare Hand card (no goal values it, never a Bernal card) counts as
@@ -259,7 +295,7 @@ bonus supports, sold on later Turns, a sale being an Operation too) beats a Fund
 Operation free and `aquas.reserveForResearch` Aquas, `GoalPlanner` takes the best research candidate scored above
 `planner.neverWaitFloor` (`planner.neverWait`; the plan line shows "no better move: research instead of waiting"). The
 research to sell is proposed only below `aquas.comfort` or while a goal waits for Aquas (an `aquas[amount]` boost above the Aquas held), and never when
-its cards could not all be sold before a yellow Event Roll (Budget Cuts); the hand hygiene sells, it never discards.
+its cards could not all be sold before a yellow Event Roll (Budget Cuts).
 
 **Plan memory.** A stored plan's next Turn is re-validated on the real state before it runs (`GoalBot.dryRun`): every
 macro-action is checked and dry-run in order on a `Simulator`, and one that hits a hard `Invariants` rule fails the Turn even
@@ -288,7 +324,7 @@ file of the same shape with `BotParams.load(path)` (missing keys keep the defaul
 | `goals` | `maxProposals` per goal and decision |
 | `homeBernal`, `factoryNetwork`, `siteMap`, `claimsGlory`, `colonies`, `dirtside`, `endgame`, `politics`, `futures`, `freighter`, `elevator`, `powersatGoal`, `gwRocket`, `promotions` | the strategic goals (layer 1): priority, stage values, targets |
 | `goodRocket`, `transport`, `crewHome`, `glitchRepair` | the capability goals (layer 2) |
-| `aquas`, `research`, `hand`, `economy` | money, research bids, the Hand limit before Budget Cuts, the reserve |
+| `aquas`, `research`, `hand`, `handHygiene`, `economy` | money, research bids, the Hand limit before Budget Cuts, room in the Hand at the academia limit, the reserve |
 | `hazard`, `landing`, `flare`, `glitch`, `writeOff`, `competition` | risks and penalties: Hazard Rolls, the liftoff reserve, the Solar Flare shelter, glitches, the write-off, rivals |
 | `contract`, `terawatt` | the stage-1 bot's contract loop and GW mode (Module 4 is not played by the v3 bot) |
 
@@ -421,8 +457,8 @@ invariant hit; `BotGame` is the runner.
 - Rivals' decisions in the simulation (they are frozen) and their competition beyond a light Site penalty.
 - Module 4 (contracts, the isobank and isotope monetization) in the v3 bot; Futures' requirements (only Futures the engine reports
   ready are attempted).
-- The safest-route proposal outside the Home Bernal goal (the other flights take the fastest safe route).
-- Budget Cuts and other events inside the simulation (the hand hygiene filter prices them instead).
+- The safest-route proposal outside the Home Bernal goal (a Rocket's other flights take the cheapest route by `RoutePrice`).
+- Budget Cuts and other events inside the simulation (the `hand.maxCardsYellowEven` filter prices them instead).
 - The stuck-ship goal (BOT-KONCEPCJA-3 section 9) and the weight normalization (section 7a): later fragments.
 
 ## Tuning harness (`bot.tune`)
@@ -491,7 +527,7 @@ JVM options (`-Dtune.parallel=6`) to the driver. A killed night started again wi
 files and each game's console output), `tune.parallel` (default 6), `tune.timeLimit` (900 s: the time penalty starts; above
 a game's 350-650 s on a loaded machine, so the load does not reach the penalty), `tune.hardLimit` (default twice the time
 limit: the game is stopped and marked `truncated`, `interrupted`), `tune.cycles` (7; a shorter game is played without Futures, which always
-last 7 cycles), `tune.killGrace` (300 s: a game process still running this long after the hard limit - an act that never
+last 7 cycles), `tune.seats` (3; fewer seats take their crews by rotation over the seeds), `tune.killGrace` (300 s: a game process still running this long after the hard limit - an act that never
 ends, a machine that slept - is killed, every seat 0 VP, `truncated`, `interrupted`, the `error` names the kill), `tune.deadline` (epoch ms,
 none by default: the searches stop before a trial that would start after it), `tune.childJvmArgs` (default
 `-Xmx2g -XX:+UseParallelGC`), `tune.commit`.
@@ -535,6 +571,7 @@ fields have the `int` scale). `log` for weights, priorities, values, stage value
 (`Normalizer.normalize`, as `BotParams.parse` does) after a step, so a weight moves in log space against the rest of its
 group (raising one priority lowers the others; a stage value keeps the table's sum) and the group's scale never drifts;
 `_tune._gauges` (`weights.vp`, `dag.strength.high`) are the keys the normalization pins to 1, so a step there would only
-rescale their group: they are tunable for `isTunable` but not searched. A value the normalization moves outside its range is
+rescale their group: they are tunable for `isTunable` but not searched. A range with `min` = `max` holds a key still
+(`claimsGlory.priority`: glory is switched off for now). A value the normalization moves outside its range is
 clamped at the next `encode` / `decode`. The parameter hash covers every value `isTunable` allows,
 numeric or not, in a canonical form, and ignores `_doc`, `_tune` and the `notTunable` keys.

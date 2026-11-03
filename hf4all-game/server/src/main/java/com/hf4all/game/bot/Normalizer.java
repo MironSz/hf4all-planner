@@ -39,8 +39,8 @@ public final class Normalizer {
     /** Every goal's own importance constant (the {@code priority} group). */
     public static final List<String> PRIORITIES = List.of("homeBernal.priority", "factoryNetwork.priority", "claimsGlory.priority",
             "colonies.priority", "dirtside.priority", "endgame.priority", "politics.priority", "futures.priority", "freighter.priority",
-            "elevator.priority", "powersatGoal.priority", "gwRocket.priority", "promotions.priority", "goodRocket.priority",
-            "crewHome.priority", "glitchRepair.priority", "aquas.priority", "stuckShip.priority");
+            "elevator.priority", "powersatGoal.priority", "gwRocket.priority", "promotions.priority", "goodRocket.cruisePriority", "goodRocket.landerPriority",
+            "crewHome.priority", "glitchRepair.priority", "aquas.priority", "handHygiene.priority", "stuckShip.priority");
 
     /** The planner's relative constants (shares of an importance of the decision). */
     public static final List<String> DECISION = List.of("dag.boostCap", "planner.continuationBonus", "writeOff.stuckBonus", "planner.neverWaitFloor");

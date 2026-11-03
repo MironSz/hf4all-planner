@@ -125,6 +125,21 @@ class DagCoreTest {
     }
 
     @Test
+    void aBoostWithParametersOfAListedGoalGoesToItsOwnInstance() {
+        GameState g = FeaturesTest.game();
+        GoalPlanner planner = planner(params());
+        Stub big = new Stub("big", Goal.STRATEGIC, 2, "leaf")
+                .boost("leaf", Map.of(), Boost.Strength.HIGH)
+                .boost("leaf", Map.of("net", "9"), Boost.Strength.MID);
+        Stub standing = new Stub("leaf", Goal.LEAF, 0.5);
+        List<Goal> goals = List.of(big, standing);
+        planner.begin(goals);
+        Importances imps = planner.propagate(g, 0, goals, null);
+        assertEquals(0.5 + 2.0, raw(imps, "leaf"), 1e-9, "no parameters: the listed goal: " + imps.values());
+        assertEquals(1.2, raw(imps, "leaf[net=9]"), 1e-9, "parameters: an instance of their own: " + imps.values());
+    }
+
+    @Test
     void boostsMergeByMaxPerSourceSumAcrossSourcesAndSaturate() {
         GameState g = FeaturesTest.game();
         BotParams p = params();

@@ -1,10 +1,12 @@
 package com.hf4all.game.bot.goals.leaf;
 
+import com.hf4all.game.bot.Boost;
 import com.hf4all.game.bot.BotParams;
 import com.hf4all.game.bot.Cmd;
 import com.hf4all.game.bot.Goal;
 import com.hf4all.game.bot.GoalContext;
 import com.hf4all.game.bot.GoalFactory;
+import com.hf4all.game.bot.GoalId;
 import com.hf4all.game.bot.GoalPlanner;
 import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.data.CardDb;
@@ -21,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * A card to get, the leaf {@code acquire-card[deck=D, card=ID | not=ID | feature=F, cycle=yes]} (BOT-KONCEPCJA-3, section 3): the research
@@ -45,11 +48,20 @@ public final class AcquireCardLeaf extends Leaf {
 
     public AcquireCardLeaf(Map<String, String> args, BotParams params) { super(NAME, args, params); }
 
-    public static GoalFactory factory(BotParams params) { return factory(NAME, p -> p, p -> new AcquireCardLeaf(p, params)); }
+    private static final Set<String> EDGES = Set.of(HandHygieneLeaf.NAME);
+
+    public static GoalFactory factory(BotParams params) { return factory(NAME, EDGES, p -> p, p -> new AcquireCardLeaf(p, params)); }
 
     private String deck() { return arg("deck", null); }
 
     @Override public boolean active(GameState g, int me) { return g.decks.get(deck()) != null; }
+
+    @Override public Set<String> boostsTo() { return EDGES; }
+
+    /** A research the academia limit blocks asks for room in the Hand (the limit gone, no boost: {@code hand-hygiene} is inactive). */
+    @Override public List<Boost> boosts(GameState g, int me, GoalContext ctx) {
+        return Operations.canBid(g, me) ? List.of() : List.of(Boost.of(GoalId.of(name(), params()), HandHygieneLeaf.NAME, Map.of(), params.dag.strength(NAME, HandHygieneLeaf.NAME), "research of the " + deck() + " deck"));
+    }
 
     @Override public void receive(GameState g, int me, List<com.hf4all.game.bot.Boost> boosts) {
         super.receive(g, me, boosts);
@@ -148,6 +160,14 @@ public final class AcquireCardLeaf extends Leaf {
         return deck != null && g.decks.get(deck) != null && !g.decks.get(deck).isEmpty() && Operations.bidBlock(g, me, deck) == null;
     }
 
+    /**
+     * The deck is worth asking for, the academia limit aside: the goal that asks keeps its demand while the Hand is full, and the
+     * blocked research boosts {@code hand-hygiene}. The leaf itself proposes only what is {@link #researchable}.
+     */
+    public static boolean available(GameState g, int me, String deck) {
+        return deck != null && g.decks.get(deck) != null && !g.decks.get(deck).isEmpty() && Operations.limitBlock(g.players.get(me), deck) == null;
+    }
+
     /* ---------------------------------------------------------------- the research to sell and the Hand limit */
 
     /**
@@ -187,16 +207,6 @@ public final class AcquireCardLeaf extends Leaf {
         }
         out.sort(Comparator.comparingInt(SaleResearch::cards).reversed());
         return out;
-    }
-
-    /**
-     * Only the Hand stops the cycle of {@code deck}: its top can be sold, but we hold 3 patents or more, or too many for the next
-     * Budget Cuts. A bot with money sold nothing then, and its kit waited for a card (seed 19 P0, 4 cards, Y19-Y61).
-     */
-    public static boolean handBlocksCycle(GameState g, int me, BotParams params, String deck) {
-        List<String> d = g.decks.get(deck);
-        if (d == null || d.isEmpty() || Operations.freeMarketBlock(GameData.get().cards.def(d.get(0))) != null) return false;
-        return Contracts.patentHand(g.players.get(me)) >= 3 || saleResearches(g, me, params).stream().noneMatch(r -> r.deck().equals(deck));
     }
 
     /** The bonus supports a researched card brings (I2g): one from each support deck its requirements name, while it has cards. */

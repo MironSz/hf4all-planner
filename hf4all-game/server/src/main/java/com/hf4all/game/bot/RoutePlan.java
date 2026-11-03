@@ -1,6 +1,7 @@
 package com.hf4all.game.bot;
 
 import com.hf4all.game.data.GameData;
+import com.hf4all.planner.api.EngineSpec;
 import com.hf4all.planner.api.PathNode;
 
 import java.util.ArrayList;
@@ -26,8 +27,14 @@ public final class RoutePlan {
     public final int fuelSpent;
     public final int fuelLeft;
     public final List<Leg> legs;
+    /** The request's engine list, the one {@link Leg#engine} indexes (empty when not known). */
+    public final List<EngineSpec> engines;
 
     RoutePlan(String start, String end, int turns, int hazards, int worstBelt, int fuelSpent, int fuelLeft, List<Leg> legs) {
+        this(start, end, turns, hazards, worstBelt, fuelSpent, fuelLeft, legs, List.of());
+    }
+
+    RoutePlan(String start, String end, int turns, int hazards, int worstBelt, int fuelSpent, int fuelLeft, List<Leg> legs, List<EngineSpec> engines) {
         this.start = start;
         this.end = end;
         this.turns = turns;
@@ -36,10 +43,14 @@ public final class RoutePlan {
         this.fuelSpent = fuelSpent;
         this.fuelLeft = fuelLeft;
         this.legs = legs;
+        this.engines = engines;
     }
 
+    /** The engine a leg was planned on, or null when not known. */
+    public EngineSpec engineOf(Leg leg) { return leg.engine() >= 0 && leg.engine() < engines.size() ? engines.get(leg.engine()) : null; }
+
     /** The route of a root-to-leaf path ({@code path.get(0)} is the start). */
-    static RoutePlan of(List<PathNode> path) {
+    static RoutePlan of(List<PathNode> path, List<EngineSpec> engines) {
         var map = GameData.get().map;
         List<Leg> legs = new ArrayList<>();
         int i = 0;
@@ -80,7 +91,7 @@ public final class RoutePlan {
         PathNode end = path.get(path.size() - 1);
         int turns = 0;
         for (Leg l : legs) if (l.moves()) turns = Math.max(turns, l.turn());
-        return new RoutePlan(path.get(0).nodeId(), end.nodeId(), turns, end.hazards(), end.worstRadRoll(), end.fuelSpent(), end.fuelStepsRemaining(), legs);
+        return new RoutePlan(path.get(0).nodeId(), end.nodeId(), turns, end.hazards(), end.worstRadRoll(), end.fuelSpent(), end.fuelStepsRemaining(), legs, engines);
     }
 
     /**
@@ -101,7 +112,7 @@ public final class RoutePlan {
             if (r.moves()) { turns = Math.max(turns, r.turn()); hazards += r.hazards(); }
         }
         if (rest.stream().noneMatch(Leg::moves)) return null;
-        return new RoutePlan(flown.to(), end, turns, hazards, worstBelt, Math.max(0, flown.fuelAfter() - fuelLeft), fuelLeft, rest);
+        return new RoutePlan(flown.to(), end, turns, hazards, worstBelt, Math.max(0, flown.fuelAfter() - fuelLeft), fuelLeft, rest, engines);
     }
 
     /** The legs that actually move (a leg without steps is a Turn of waiting at the same Space). */

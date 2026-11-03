@@ -148,12 +148,12 @@ class SecondRoundFixesTest {
     }
 
     @Test
-    void aSupportLostInABeltCostsItsFerryAndTheBernalCardTheRebuild() {
+    void aSupportWhoseLossLeavesNoThrustAndTheBernalCardCostTheRebuild() {
         Bernal b = new Bernal();
         double rebuild = b.goal.rebuild(b.g, b.me, b.key);
-        double ferry = b.goal.beltLoss(b.g, b.me, b.key, "93", List.of(b.generator));
-        assertTrue(ferry > 0 && ferry < rebuild, "the generator is back in the Hand, the Rocket takes it there: " + ferry + " < " + rebuild);
-        assertTrue(ferry < PARAMS.homeBernal.homeValue, "not the whole Home");
+        double adrift = b.goal.beltLoss(b.g, b.me, b.key, "93", List.of(b.generator));
+        assertEquals(rebuild, adrift, 1e-9, "the generator was its only thrust");
+        assertTrue(adrift < PARAMS.homeBernal.homeValue, "not the whole Home");
         assertEquals(rebuild, b.goal.beltLoss(b.g, b.me, b.key, "93", List.of(b.card)), 1e-9);
         assertTrue(b.g.players.get(b.me).hand.isEmpty() || !b.g.players.get(b.me).hand.contains(b.generator.id), "priced on a copy");
         assertEquals(2, b.stack.cards.size(), "priced on a copy");

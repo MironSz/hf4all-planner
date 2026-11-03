@@ -4,10 +4,7 @@ import com.hf4all.game.bot.Boost;
 import com.hf4all.game.bot.BotParams;
 import com.hf4all.game.bot.GoalContext;
 import com.hf4all.game.bot.GoalFactory;
-import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.bot.goals.leaf.AcquireCardLeaf;
-import com.hf4all.game.bot.goals.leaf.AquasLeaf;
-import com.hf4all.game.bot.goals.leaf.DiscardCardLeaf;
 import com.hf4all.game.data.CardDb;
 import com.hf4all.game.data.GameData;
 import com.hf4all.game.engine.Cards;
@@ -33,8 +30,7 @@ import java.util.Set;
  *   distance = card(1 Turn, research.assumedCost) per support deck still missing (each deck's visible top assumed taken)
  * </pre>
  * Boosts: the missing deck's visible top when it makes progress, {@code acquire-card[deck, card=top]} HIGH; else the deck past its
- * useless top, {@code acquire-card[deck, cycle=yes]} LOW (the "!x" of the spec); a spare card sold first while the Hand stops that
- * cycle, {@code discard}.
+ * useless top, {@code acquire-card[deck, cycle=yes]} LOW (the "!x" of the spec).
  */
 public final class SupportChainGoal extends Capability {
 
@@ -43,13 +39,11 @@ public final class SupportChainGoal extends Capability {
 
     public SupportChainGoal(Map<String, String> args, BotParams params) { super(NAME, args, params); }
 
-    private static final Set<String> EDGES = Set.of(AcquireCardLeaf.NAME, DiscardCardLeaf.NAME);
-
-    public static GoalFactory factory(BotParams params) { return factory(NAME, EDGES, p -> p, p -> new SupportChainGoal(p, params)); }
+    public static GoalFactory factory(BotParams params) { return factory(NAME, Set.of(AcquireCardLeaf.NAME), p -> p, p -> new SupportChainGoal(p, params)); }
 
     private String card() { return arg("card", null); }
 
-    @Override public Set<String> boostsTo() { return EDGES; }
+    @Override public Set<String> boostsTo() { return Set.of(AcquireCardLeaf.NAME); }
 
     /** The supports we own as stack cards (Hand cards on their White-Side). */
     static List<CardInst> ownedSupports(GameState g, int me) {
@@ -141,16 +135,7 @@ public final class SupportChainGoal extends Capability {
         }
         String name = GameData.get().cards.def(card()).front().name;
         if (helps) out.add(ask(AcquireCardLeaf.NAME, Map.of("deck", d, "card", top), Boost.Strength.HIGH, "research a " + d + " for " + name));
-        else if (AcquireCardLeaf.handBlocksCycle(g, me, params, d)) {
-            if (AquasLeaf.spareCount(g, me, ctx) > 0) out.add(Asks.sale(this, params, "room in the Hand to cycle the " + d + " deck for " + name));
-        } else out.add(ask(AcquireCardLeaf.NAME, Map.of("deck", d, "cycle", "yes"), Boost.Strength.LOW, "cycle the " + d + " deck for " + name));
+        else out.add(ask(AcquireCardLeaf.NAME, Map.of("deck", d, "cycle", "yes"), Boost.Strength.LOW, "cycle the " + d + " deck for " + name));
         return out;
-    }
-
-    /** The sale this goal asked for to make room for a cycle: a Turn of the wait saved (its leaf is this goal's executor, and the distance does not see the Hand). */
-    @Override public double manualScore(GameState before, GameState after, MacroAction a, int me) {
-        if (!a.servedIds().contains(id()) || Contracts.patentHand(after.players.get(me)) >= Contracts.patentHand(before.players.get(me))) return 0;
-        String d = missing(subject(before, me), ownedSupports(before, me), zone(before, me));
-        return d != null && AcquireCardLeaf.handBlocksCycle(before, me, params, d) ? cur.turns(1) : 0;
     }
 }

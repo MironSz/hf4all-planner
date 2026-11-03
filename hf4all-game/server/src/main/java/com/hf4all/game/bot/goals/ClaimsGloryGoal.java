@@ -147,7 +147,7 @@ public final class ClaimsGloryGoal implements Goal {
         if (StateOps.hasMoved(g, "rocket")) return out;
         if (chased != null && "claim".equals(chased.kind()) && chased.out() != null && !oneWay(g, me, chased)) out.addAll(prospectorAlong(g, me, loc, chased));
         int n = 0;
-        java.util.function.Predicate<CardInst> board = "rocket".equals(loc.key()) ? null : x -> false;
+        java.util.function.Predicate<CardInst> board = "rocket".equals(loc.key()) ? null : RocketKit.crewKit(g, me, ctx);
         for (Target t : targets(g, me)) {
             if (t.out() == null || n >= params.goals.maxProposals || oneWay(g, me, t) || !worthIt(t)) continue;
             n++;
@@ -270,17 +270,18 @@ public final class ClaimsGloryGoal implements Goal {
             if (ship.atBank()) { out.add(new Target(ship.node(), "home", vp, 0, null, null, 0)); return out; }
             RoutePlan back = RocketKit.returnHome(g, me, ctx, ship);
             if (back == null) { out.add(new Target(ship.node(), "home", vp, WriteOff.cost(g, me, ship.key(), cur, params), null, null, 0)); return out; }
-            out.add(new Target(back.end, "home", vp, cur.turns(back.turns + 1) + cur.aquas(back.hazards * finao), back, null, 0));
+            out.add(new Target(back.end, "home", vp, cur.turns(1 + RoutePrice.of(g, me, ctx, ship, params).turns(back)), back, null, 0));
             return out;
         }
         // Landed on a Site this Turn as the first Humans: the chit is there to take.
         if (g.turn.gloryEligible != null && g.turn.gloryEligible.equals(ship.node()) && Boolean.TRUE.equals(g.glory.get(map.zoneOf(ship.node())))) {
             RoutePlan back = RocketKit.returnHome(g, me, ctx, ship);
             double vp = GameData.get().rules.zone(map.zoneOf(ship.node())).gloryVp();
-            out.add(new Target(ship.node(), "glory", vp, cur.turns(1) + (back == null ? WriteOff.cost(g, me, ship.key(), cur, params) : cur.turns(back.turns + 1) + cur.aquas(back.hazards * finao)), null, back, 0));
+            out.add(new Target(ship.node(), "glory", vp, cur.turns(1) + (back == null ? WriteOff.cost(g, me, ship.key(), cur, params) : cur.turns(1 + RoutePrice.of(g, me, ctx, ship, params).turns(back))), null, back, 0));
         }
         int fuel = ship.atBank() ? RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), params.claimsGlory.maxFuelTanks) : ship.fuelSteps();
         Routes rt = RocketKit.routes(ctx, ship, ship.node(), fuel, g.cyclePos);
+        RoutePrice price = RoutePrice.of(g, me, ctx, ship, params);
         CardStats crewStats = Cards.stats(crew);
         int isru = crewStats.isru == null ? 99 : crewStats.isru.r;
         // The liftoff reserve the fuel-for-return invariant asks (WNIOSKI 5), plus one Burn of margin: the planner and the game may count a step differently.
@@ -290,7 +291,7 @@ public final class ClaimsGloryGoal implements Goal {
             RoutePlan back = RocketKit.returnHome(g, me, ctx, ship);
             int size = Math.max(1, map.node(ship.node()).size);
             double tries = size >= 6 ? 1 : 6.0 / size;
-            out.add(new Target(ship.node(), "claim", params.claimsGlory.claimVp, cur.turns(tries) + (back == null ? WriteOff.cost(g, me, ship.key(), cur, params) : cur.turns(back.turns) + cur.aquas(back.hazards * finao)), null, back, 0));
+            out.add(new Target(ship.node(), "claim", params.claimsGlory.claimVp, cur.turns(tries) + (back == null ? WriteOff.cost(g, me, ship.key(), cur, params) : cur.turns(RoutePrice.of(g, me, ctx, ship, params).turns(back))), null, back, 0));
         }
         if (rt != null) {
             record Cand(String node, String kind, RoutePlan plan) {}
@@ -307,20 +308,16 @@ public final class ClaimsGloryGoal implements Goal {
                 if (plan != null && plan.fuelLeft < reserve) plan = null;
                 if (plan == null) for (RoutePlan c : rt.all(node)) {
                     if (c.fuelLeft < reserve) continue; // WNIOSKI 5: fuel for the liftoff
-                    if (plan == null || Routes.SAFEST_FASTEST.compare(c, plan) < 0) plan = c;
+                    if (plan == null || price.order().compare(c, plan) < 0) plan = c;
                 }
                 if (plan == null) continue;
                 cands.add(new Cand(node, glory ? "glory" : "claim", plan));
             }
-            cands.sort(Comparator.comparingInt((Cand c) -> c.plan().turns).thenComparingInt(c -> c.plan().hazards));
+            cands.sort(Comparator.comparingDouble((Cand c) -> price.turns(c.plan())));
             for (Cand c : cands.subList(0, Math.min(cands.size(), params.claimsGlory.candidates))) {
                 Routes home = RocketKit.routes(ctx, ship, c.node(), c.plan().fuelLeft, g.cyclePos + c.plan().turns);
                 if (home == null) continue;
-                RoutePlan back = null;
-                for (String node : List.of(StateOps.bankNode(p), map.leo)) {
-                    RoutePlan r = home.best(node);
-                    if (r != null && (back == null || Routes.SAFEST_FASTEST.compare(r, back) < 0)) back = r;
-                }
+                RoutePlan back = price.best(home, StateOps.bankNode(p));
                 double stranded = 0;
                 if (back == null && !ownFactory(g, me, c.node())) stranded = WriteOff.cost(g, me, "rocket", cur, params) + WriteOff.crewCost(g, p, cur, params); // never "for free"
                 int spent = c.plan().fuelSpent + (back == null ? 0 : back.fuelSpent);
@@ -332,7 +329,7 @@ public final class ClaimsGloryGoal implements Goal {
                 }
                 int money = tanks + finao * (c.plan().hazards + (back == null ? 0 : back.hazards));
                 int shortBy = Math.max(0, money - purse);
-                double base = cur.turns(c.plan().turns + (back == null ? 0 : back.turns)) + cur.aquas(money + shortBy) + stranded;
+                double base = cur.turns(price.turns(c.plan(), back)) + cur.aquas(shortBy) + stranded;
                 if (c.kind().equals("glory")) {
                     double vp = GameData.get().rules.zone(map.zoneOf(c.node())).gloryVp();
                     out.add(new Target(c.node(), "glory", vp, base + cur.turns(1), c.plan(), back, tanks));
@@ -346,7 +343,7 @@ public final class ClaimsGloryGoal implements Goal {
         // Nothing to do out there: the way home.
         if (out.isEmpty() && !ship.atBank()) {
             RoutePlan back = RocketKit.returnHome(g, me, ctx, ship);
-            out.add(new Target(back == null ? ship.node() : back.end, "home", 0, back == null ? WriteOff.cost(g, me, ship.key(), cur, params) : cur.turns(back.turns) + cur.aquas(back.hazards * finao), back, null, 0));
+            out.add(new Target(back == null ? ship.node() : back.end, "home", 0, back == null ? WriteOff.cost(g, me, ship.key(), cur, params) : cur.turns(RoutePrice.of(g, me, ctx, ship, params).turns(back)), back, null, 0));
         }
         return out;
     }

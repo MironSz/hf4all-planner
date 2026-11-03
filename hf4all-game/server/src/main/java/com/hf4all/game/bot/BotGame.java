@@ -60,6 +60,11 @@ public final class BotGame {
      * stops in the middle of a bot's unit of work).
      */
     public static Result play(Config cfg, List<BotParams> params, DecisionLog log, int maxActs, long deadlineMillis, BotFactory factory) {
+        return play(cfg, params, log, maxActs, deadlineMillis, Integer.MAX_VALUE, factory);
+    }
+
+    /** {@link #play(Config, List, DecisionLog, int, long, BotFactory)}, stopped (and marked truncated) too once the year reaches {@code untilYear}. */
+    public static Result play(Config cfg, List<BotParams> params, DecisionLog log, int maxActs, long deadlineMillis, int untilYear, BotFactory factory) {
         GameData.load(Main.gameRoot());
         List<StateOps.PlayerConfig> ps = new ArrayList<>();
         for (String c : cfg.crews()) ps.add(new StateOps.PlayerConfig(null, c, 0));
@@ -73,7 +78,7 @@ public final class BotGame {
         long t0 = System.currentTimeMillis();
         int acts = 0;
         int idle = 0;
-        while (channel.state().gameOver == null && acts < maxActs && System.currentTimeMillis() < deadlineMillis) {
+        while (channel.state().gameOver == null && channel.state().year < untilYear && acts < maxActs && System.currentTimeMillis() < deadlineMillis) {
             GameState s = channel.state();
             int seat = s.pending != null ? Pendings.seat(s) : s.current;
             int before = channel.commands();

@@ -66,16 +66,18 @@ public final class IndustrializeLeaf extends Leaf {
 
     /**
      * The industrialization at {@code node}: the option there and a robonaut / refinery pair (card indices in the stack) whose
-     * support chains do not take the generator or reactor the stack's engine needs when the Crew's own engine cannot fly it home.
+     * support chains do not take the generator or reactor the stack's engine needs when no Crew aboard can fly it home; with no such
+     * pair, the first one (the ship then waits for its way home at the Factory).
      */
     public static Cmd industrializeCmd(GameState g, int me, String node, GoalContext ctx) {
         if (g.move != null || node == null) return null;
         List<Operations.IndustrializeOpt> opts = Operations.industrializeOptions(g);
-        boolean crewFlies = RocketKit.crewOnly(g, me, ctx) != null;
         for (int i = 0; i < opts.size(); i++) {
             Operations.IndustrializeOpt o = opts.get(i);
             if (!o.node.equals(node)) continue;
             Set<Integer> engineChain = new HashSet<>();
+            com.hf4all.game.engine.StateOps.CrewLoc crew = RocketKit.crew(g, me);
+            boolean crewFlies = crew != null && o.key.equals(crew.key()) && RocketKit.crewOnly(g, me, ctx) != null;
             if (!crewFlies) {
                 Engines.Handle e = RocketKit.bestEngine(g, me, o.key, ctx);
                 if (e != null) engineChain.addAll(Cards.chain(o.an, e.idx(), null));
@@ -87,6 +89,7 @@ public final class IndustrializeLeaf extends Leaf {
                 for (int u : used) if (engineChain.contains(u) && !"radiator".equals(o.an.st.get(u).deck)) clash = true;
                 if (!clash) return Cmd.of("ops.industrialize", i, r, f);
             }
+            if (!crewFlies && !o.robos.isEmpty() && !o.refs.isEmpty()) return Cmd.of("ops.industrialize", i, o.robos.get(0), o.refs.get(0)); // the Factory is worth more than the ship that brought it
         }
         return null;
     }

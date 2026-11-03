@@ -161,18 +161,6 @@ class CapabilityTest {
             assertEquals(Boost.Strength.LOW, low.strength());
             assertEquals(Map.of("deck", "reactor", "cycle", "yes"), low.params(), "the deck past its useless top (!x)");
 
-            int handBefore = p.hand.size();
-            while (com.hf4all.game.engine.Contracts.patentHand(p) < 3) p.hand.add(g.decks.get("thruster").remove(0));
-            assertTrue(AcquireCardLeaf.handBlocksCycle(g, me, PARAMS, "reactor"), "3 patents: no room for the cycle");
-            Boost sale = only(chain.boosts(g, me, ctx), com.hf4all.game.bot.goals.leaf.DiscardCardLeaf.NAME);
-            assertEquals(com.hf4all.game.bot.goals.leaf.DiscardCardLeaf.SPARE, sale.params().get("card"), "a spare card makes the room");
-            GameState sold = com.hf4all.game.bot.Sim.copy(g);
-            sold.players.get(me).hand.remove(sold.players.get(me).hand.size() - 1);
-            com.hf4all.game.bot.MacroAction sell = com.hf4all.game.bot.MacroAction.of("sell", chain, com.hf4all.game.bot.Cmd.of("ops.sellHand", 0));
-            assertEquals(CUR.turns(1), chain.manualScore(g, sold, sell, me), 1e-9, "its leaf is an executor: the goal scores the Turn saved");
-            assertEquals(0, chain.manualScore(g, com.hf4all.game.bot.Sim.copy(g), sell, me), 1e-9, "nothing left the Hand");
-            while (p.hand.size() > handBefore) p.hand.remove(p.hand.size() - 1);
-
             p.hand.add(helping);
             assertTrue(chain.satisfies(g, me, chain.params()) || !"missing a reactor".equals(chain.status(g, me)), "what owned cards satisfy is ignored");
             return;
@@ -231,7 +219,7 @@ class CapabilityTest {
         Boost f = only(home.boosts(g, me, ctx), FlightLeaf.NAME);
         assertEquals(Boost.Strength.HIGH, f.strength());
         assertTrue(f.payload() == stored, "the flight on the stored route");
-        assertEquals(CUR.turns(back.turns), home.distance(g, me), 1e-9);
+        assertEquals(CUR.turns(RoutePrice.of(g, me, ctx, RocketKit.shipOf(g, me, "rocket", ctx), PARAMS).turns(back)), home.distance(g, me), 1e-9);
         assertFalse(home.satisfies(g, me, home.params()));
         p.stacks.rocket.glitch = true;
         assertEquals(Boost.Strength.MID, only(home.boosts(g, me, ctx), GlitchRepairGoal.ID).strength(), "the stack's Glitch repair");

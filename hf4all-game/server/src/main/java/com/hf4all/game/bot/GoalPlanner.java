@@ -1,13 +1,16 @@
 package com.hf4all.game.bot;
 
 import com.hf4all.game.api.Pendings;
+import com.hf4all.game.engine.StateOps;
+import com.hf4all.game.model.CardInst;
 import com.hf4all.game.model.GameState;
+import com.hf4all.game.model.Player;
 import com.hf4all.game.model.SimHooks;
+import com.hf4all.game.model.Stack;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,24 +25,32 @@ import java.util.function.BiFunction;
  *
  * <p>The score of a macro-action {@code a} in the position {@code s} (the result {@code s'}):
  * <pre>
- *   score(a) = Σ_g imp_g × (dist_g(s) − dist_g(s'))            the distance each active goal gained
+ *   score(a) = Σ_g∈counted imp_g × (dist_g(s) − dist_g(s'))    the distance the goals that count gained or lost
  *            + Σ_g imp_g × manual_g(s, s', a)                  hand scores of goals without a distance
  *            − riskWeight × (P(s) − P(s')) × stake              P = Π(1 − pFail) of the simulated rolls so far
- *   stake    = Σ imp_g × dist_g(s) over the goals whose distance dropped (what the risky path is worth, weighted like the gains);
+ *   counted  = a gain: the goals the action serves ({@link MacroAction#servedIds}), the goals above them in this decision's DAG and
+ *              the {@linkplain Goal#resource resources};
+ *              a loss: the goals it serves and the resources, every goal once the action loses a card we own ({@link #losesCard})
+ *   stake    = Σ imp_g × dist_g(s) over the counted goals whose distance dropped (what the risky path is worth, weighted like the gains);
  *              Σ imp_g × (dist_g(s) − dist_g(s')) for an action marked {@link #EV_GAIN_AT_STAKE}, whose failed roll costs the
  *              attempt only (a prospect: the Bust leaves the kit and the Crew where they are), so it scores P(success) × its gain
  *   imp_g    = the propagation over the goal DAG ({@link Importances}, BOT-KONCEPCJA-3 section 2):
  *              own importance_g(s) + the boosts of the goals above it (capped)
  *            + continuationBonus x imp_g for the goal the last real Turn served, on the first planned Turn only
  * </pre>
+ * Moving away from a goal the action does not work for is what the Turn was not spent on, not a loss: taxing it made "nothing", the one
+ * candidate no goal could tax, win with money and a kit in hand (7 P1 Y42-Y71). What the action really uses up is paid once: the
+ * money by the resource {@code aquas}, a card by the goals that lose it.
  * The goals of a decision are the active goals of the list and the parameterized instances ({@link GoalRegistry}) the
  * propagation boosted. An executor ({@link Importances#executor}: a leaf of no own importance boosted by a capability goal) adds no
  * distance gain: the capability that boosts it prices the same step (one owner per cost). Of the instances that are alternatives to
  * one another ({@link Goal#alternatives}) only the largest gain counts: a leg toward three possible destinations is one leg.
  * An infinite distance counts as {@link Currency#UNREACHABLE}; an action that does nothing or throws scores −∞, and so does one
  * that hits a hard {@link Invariants} rule on the way and carries on (as {@link GoalBot}'s dry run of a stored plan rejects it:
- * a flight stopped short of a landing below the liftoff reserve, then the Crew written off, 7 P2 Y26-Y74). The
- * candidate "nothing" scores 0, so the Turn ends when no action improves the goals - with one exception, "a player never
+ * a flight stopped short of a landing below the liftoff reserve, then the Crew written off, 7 P2 Y26-Y74).
+ * The candidate "nothing" scores 0 once the Operation is taken; while it is free it costs the Turn it wastes,
+ * {@code planner.idleTurns x turns(1) x the decision's largest importance}. An action wins over it with a score above that (negative
+ * then) only when some goal gains from it ({@link #progress}) or it is the Fundraise ({@link #isFundraise}), so the Turn ends when no action helps any goal - with one exception, "a player never
  * waits while they can buy cards" ({@code planner.neverWait}): when "nothing" wins with the Operation free and at least
  * {@code aquas.reserveForResearch} Aquas (or a Fundraise wins with {@code aquas.comfort} Aquas or more), the best research candidate ({@link #EV_RESEARCH}) scored above
  * {@code planner.neverWaitFloor} is taken instead (contribution {@link #NEVER_WAIT}).
@@ -68,8 +79,10 @@ public final class GoalPlanner {
     /** One decision inside a planned Turn: every candidate, best first, the chosen one and the goals' importances. */
     public record Decision(List<Scored> candidates, Scored chosen, Importances importances) {}
 
-    /** One planned Turn: the year, the actions chosen in order and the decisions behind them. */
-    public record TurnPlan(int year, List<Scored> actions, List<Decision> decisions) {
+    /** One planned Turn: the year, the actions chosen in order, the decisions behind them and the Hand they were planned with ({@link #sortedHand}, null: unknown). */
+    public record TurnPlan(int year, List<Scored> actions, List<Decision> decisions, List<String> hand) {
+        public TurnPlan(int year, List<Scored> actions, List<Decision> decisions) { this(year, actions, decisions, null); }
+
         public List<MacroAction> macroActions() {
             List<MacroAction> out = new ArrayList<>();
             for (Scored s : actions) out.add(s.action());
@@ -173,16 +186,17 @@ public final class GoalPlanner {
             FreeActions.glitchRepairs(sim); // free and always taken, as in the real Turn
             FreeActions.freeProspects(sim);
             if (sim.state().pending != null) sim.resolvePending();
+            List<String> hand = sortedHand(sim.state(), me);
             for (int k = 0; k < MAX_ACTIONS_PER_TURN; k++) {
                 Decision d = decide(sim, me, goals, t == 0 ? lastGoal : null);
                 decisions.add(d);
-                if (d.chosen().action().isNothing() || (d.chosen().score() <= 0 && !forced(d.chosen()))) break;
+                if (d.chosen().action().isNothing()) break;
                 int mark = sim.executed().size();
                 if (!apply(sim, d.chosen().action())) { stopped = "the chosen action " + d.chosen().action().label() + " failed on its re-run"; break; }
                 for (java.util.Set<String> ds : sim.executed().subList(mark, sim.executed().size())) used.addAll(ds);
                 chosen.add(d.chosen());
             }
-            turns.add(new TurnPlan(year, chosen, decisions));
+            turns.add(new TurnPlan(year, chosen, decisions, hand));
             if (stopped != null) break;
             try {
                 sim.endTurn();
@@ -213,9 +227,11 @@ public final class GoalPlanner {
             for (int i = 0; i < mine.size() && i < params.goals.maxProposals; i++) proposals.add(mine.get(i));
         }
         List<Scored> scored = new ArrayList<>();
-        scored.add(new Scored(MacroAction.NOTHING, 0, Map.of()));
         // Read before the trials: a trial changes the live copy.
-        boolean mayResearch = params.planner.neverWait && before.turn.op == null && before.players.get(me).aquas >= params.aquas.reserveForResearch;
+        boolean opFree = before.turn.op == null;
+        boolean mayResearch = params.planner.neverWait && opFree && before.players.get(me).aquas >= params.aquas.reserveForResearch;
+        double idle = opFree ? params.planner.idleTurns * currency.turns(1) * maxImportance(imps) : 0; // what "nothing" wastes: the free Operation's Turn
+        scored.add(new Scored(MacroAction.NOTHING, -idle, Map.of()));
         String snap = sim.snapshot();
         GameState frozen = Sim.copy(before); // a trial changes the live copy: the goals' hand scores compare with this one
         for (MacroAction a : proposals) {
@@ -231,9 +247,13 @@ public final class GoalPlanner {
         }
         scored.sort(Comparator.comparingDouble(Scored::score).reversed());
         Scored best = scored.get(0);
+        for (Scored s : scored) { // the best candidate that may end the search: a positive score, what beats wasting the Turn by helping some goal, or a Fundraise (never worse than an empty Turn)
+            best = s;
+            if (s.action().isNothing() || s.score() > 0 || progress(s) || isFundraise(s.action())) break;
+        }
         // Above aquas.comfort a research (its cards sell later, or serve) beats a Fundraise: no hoarding.
         boolean rich = before.players.get(me).aquas >= params.aquas.comfort && "fundraise".equals(best.action().label());
-        if (mayResearch && (best.action().isNothing() || best.score() <= 0 || rich)) {
+        if (mayResearch && (best.action().isNothing() || rich)) {
             for (Scored s : scored) {
                 if (!isResearch(s.action()) || !(s.score() > params.planner.neverWaitFloor * maxImportance(imps))) continue;
                 Map<String, Double> c = new LinkedHashMap<>(s.contributions());
@@ -271,8 +291,42 @@ public final class GoalPlanner {
     /** A research macro-action (marked with {@link #EV_RESEARCH}). */
     static boolean isResearch(MacroAction a) { return a.evidence() != null && Boolean.TRUE.equals(a.evidence().get(EV_RESEARCH)); }
 
-    /** Taken by the never-wait rule. */
-    static boolean forced(Scored s) { return s.contributions().containsKey(NEVER_WAIT); }
+    /** The Fundraise of the {@link com.hf4all.game.bot.goals.leaf.AquasLeaf money leaf}: with the purse at its target it helps no goal, yet a Turn on it is not wasted. */
+    private static boolean isFundraise(MacroAction a) {
+        return a.source() instanceof com.hf4all.game.bot.goals.leaf.AquasLeaf && com.hf4all.game.bot.goals.leaf.AquasLeaf.FUNDRAISE.equals(a.label());
+    }
+
+    /** The Hand of seat {@code me}, sorted: what a stored Turn of a plan is compared with. */
+    static List<String> sortedHand(GameState g, int me) {
+        List<String> out = new ArrayList<>(g.players.get(me).hand);
+        java.util.Collections.sort(out);
+        return out;
+    }
+
+    /** Some goal gains from the candidate. */
+    private static boolean progress(Scored s) {
+        for (double c : s.contributions().values()) if (c > 0) return true;
+        return false;
+    }
+
+    /** The cards of ours (Crews aside: they respawn, B6a) in the Hand and the stacks, by id. */
+    private static Map<String, Integer> ownedCards(GameState g, int me) {
+        Map<String, Integer> out = new HashMap<>();
+        Player p = g.players.get(me);
+        for (String id : p.hand) out.merge(id, 1, Integer::sum);
+        for (String k : StateOps.STACKS) {
+            Stack s = p.stacks.get(k);
+            if (s != null) for (CardInst c : s.cards) if (c.crew == null) out.merge(c.id, 1, Integer::sum);
+        }
+        return out;
+    }
+
+    /** The action leaves us without a card we owned (sold, discarded, written off): the one thing all the goals counting on it really lose. */
+    private static boolean losesCard(GameState before, GameState after, int me) {
+        Map<String, Integer> now = ownedCards(after, me);
+        for (Map.Entry<String, Integer> e : ownedCards(before, me).entrySet()) if (now.getOrDefault(e.getKey(), 0) < e.getValue()) return true;
+        return false;
+    }
 
     /** Run the action on the simulation and answer the decisions it opened; false when it did nothing or failed. */
     private static boolean apply(Simulator sim, MacroAction a) {
@@ -293,13 +347,16 @@ public final class GoalPlanner {
         boolean gainAtStake = a.evidence() != null && Boolean.TRUE.equals(a.evidence().get(EV_GAIN_AT_STAKE));
         Map<String, Double> distAfter = new HashMap<>();
         Map<String, Goal> counted = new HashMap<>(); // per group of alternatives, the one with the largest gain
-        Set<String> flown = new HashSet<>(); // the stacks this action moves or loads on the way of a goal it serves
-        for (Goal g : active) if (g.carries() != null && a.servedIds().contains(g.id())) flown.add(g.carries());
+        Set<String> serves = a.servedIds();
+        Set<String> above = imps.withSources(serves);
+        boolean loses = losesCard(before, after, me);
         for (Goal g : active) {
             double af = Currency.capped(g.distance(after, me));
             distAfter.put(g.id(), af);
-            if (imps.executor(g.id()) || foreignFlight(g, a, flown)) continue; // an executor's step is priced by the capability that boosts it (one owner per cost)
-            double gain = imp.get(g.id()) * (Currency.capped(distBefore.get(g.id())) - af);
+            if (imps.executor(g.id())) continue; // an executor's step is priced by the capability that boosts it (one owner per cost)
+            double change = Currency.capped(distBefore.get(g.id())) - af;
+            if (!(change > 0 ? above.contains(g.id()) || g.resource() : serves.contains(g.id()) || g.resource() || loses)) continue;
+            double gain = imp.get(g.id()) * change;
             Goal top = counted.get(g.alternatives());
             if (top == null || gain > imp.get(top.id()) * (Currency.capped(distBefore.get(top.id())) - distAfter.get(top.id()))) counted.put(g.alternatives(), g);
         }
@@ -308,8 +365,7 @@ public final class GoalPlanner {
             double af = distAfter.get(g.id());
             double i = imp.get(g.id());
             boolean gains = counted.get(g.alternatives()) == g;
-            double foreign = foreignFlight(g, a, flown) && !imps.executor(g.id()) ? params.planner.foreignFlightWeight * i * (b - af) : 0;
-            double c = (gains ? i * (b - af) : 0) + foreign + i * g.manualScore(before, after, a, me);
+            double c = (gains ? i * (b - af) : 0) + i * g.manualScore(before, after, a, me);
             if (af < b && gains) stake += i * (gainAtStake ? b - af : b); // what the risky path is worth to the goals it serves, weighted as their gains are
             if (c != 0) contrib.put(g.id(), c);
             total += c;
@@ -325,11 +381,6 @@ public final class GoalPlanner {
             total += bonus;
         }
         return new Scored(a, total - risk, contrib);
-    }
-
-    /** Another flight or transport of a stack the action works for: {@code planner.foreignFlightWeight} of its change counts, outside its group of alternatives. */
-    private static boolean foreignFlight(Goal g, MacroAction a, Set<String> flown) {
-        return g.carries() != null && flown.contains(g.carries()) && !a.servedIds().contains(g.id());
     }
 
     /** The largest importance of a decision (the never-wait floor is a share of it). */

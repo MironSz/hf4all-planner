@@ -162,6 +162,8 @@ public final class StuckShipGoal implements Goal {
         // A flight under way, with its route still good, is not stuck for having no help point in reach (seed 11 P0 Y30 wrote off a kit 3 Turns from its Site).
         RoutePlan underway = ctx == null ? null : ctx.remembered(key, s.node, FuelTrack.fuelSteps(s.fuel), g.cyclePos, null);
         if (underway != null && !underway.movingLegs().isEmpty()) { if (m != null) m.put(mk, false); return false; }
+        // A Bernal whose ferry is worth more than the rebuild waits for it: no write-off 3 Turns in (seed 19 P1 Y31).
+        if (underRepair(g, me, ctx, key)) { if (m != null) m.put(mk, false); return false; }
         boolean out = !reachesHelp(g, me, ctx, RocketKit.shipOf(g, me, key, ctx));
         if (out && "rocket".equals(key)) {
             StateOps.CrewLoc loc = RocketKit.crew(g, me);
@@ -172,6 +174,17 @@ public final class StuckShipGoal implements Goal {
         }
         if (m != null) m.put(mk, out);
         return out;
+    }
+
+    /** The Home Bernal goal repairs stack {@code key}: a support is on its way (stage -1) for less than the rebuild. */
+    private static boolean underRepair(GameState g, int me, GoalContext ctx, String key) {
+        if (ctx == null || !BernalStack.isKey(key)) return false;
+        for (com.hf4all.game.bot.Goal goal : ctx.goals()) {
+            if (!(goal instanceof HomeBernalGoal home)) continue;
+            HomeBernalGoal.Assessment a = home.assess(g, me);
+            return a.stage() == -1 && key.equals(a.key()) && a.price() < home.rebuild(g, me, key) - 1e-9;
+        }
+        return false;
     }
 
     private static boolean hasParked(GameState g, int me) {
@@ -315,13 +328,18 @@ public final class StuckShipGoal implements Goal {
         int dry = e.dry() + fts;
         int wet0 = FuelTrack.massToStep(dry);
         int fuel = RocketKit.stepsAfter(0, wet0, params.stuckShip.maxReliefTanks);
-        Routes rt = RocketKit.routes(ctx, new RocketKit.Ship("rocket", bank, e.engine(), dry, fuel, wet0 + fuel, true), bank, fuel, g.cyclePos);
-        RoutePlan best = rt == null ? null : rt.best(node);
+        RocketKit.Ship reliefShip = new RocketKit.Ship("rocket", bank, e.engine(), dry, fuel, wet0 + fuel, true);
+        Routes rt = RocketKit.routes(ctx, reliefShip, bank, fuel, g.cyclePos);
+        RoutePrice routePrice = RoutePrice.of(g, me, ctx, reliefShip, params).with(relief);
+        RoutePlan best = null;
+        if (rt != null) for (RoutePlan r : rt.all(node)) { // a relief ship must arrive: a route without a belt loss goes first
+            if (best == null || Double.compare(BeltRisk.pFailOfWorst(relief, r.worstBelt), BeltRisk.pFailOfWorst(relief, best.worstBelt)) < 0
+                    || (BeltRisk.pFailOfWorst(relief, r.worstBelt) == BeltRisk.pFailOfWorst(relief, best.worstBelt) && routePrice.order().compare(r, best) < 0)) best = r;
+        }
         if (best == null) return null;
         int tanks = RocketKit.tanksFor(dry, FuelTrack.stepToPos(wet0).mass(), best.fuelSpent);
         if (tanks == Integer.MAX_VALUE) return null;
-        double price = cur.turns(best.turns + 1) + cur.aquas(fts + tanks + boost + best.hazards * Actions.finaoCost(g, p))
-                + params.planner.riskWeight * BeltRisk.pFailOfWorst(relief, best.worstBelt) * WriteOff.cost(g, me, parkedNow ? out : "rocket", cur, params);
+        double price = cur.turns(1 + routePrice.turns(best)) + cur.aquas(fts + boost);
         return new Variant("rescue", price, node, best, out, fts, tanks, hand);
     }
 

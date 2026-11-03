@@ -9,7 +9,6 @@ import com.hf4all.game.bot.RoutePlan;
 import com.hf4all.game.bot.goals.leaf.FlightLeaf;
 import com.hf4all.game.bot.goals.leaf.RefuelLeaf;
 import com.hf4all.game.bot.goals.leaf.WriteOffLeaf;
-import com.hf4all.game.engine.Actions;
 import com.hf4all.game.engine.BernalStack;
 import com.hf4all.game.engine.StateOps;
 import com.hf4all.game.model.GameState;
@@ -122,10 +121,10 @@ public final class CrewHomeGoal implements Goal {
             back = home(g, me, new RocketKit.Ship("rocket", ship.node(), crewOnly.engine(), crewOnly.dry(), ship.fuelSteps(), ship.wetStep(), false));
         if (back == null) { // a refuel where it stands (an ISRU card on a watered Site, the Crew's own) first, then the way home
             RoutePlan after = afterRefuel(g, me, ship);
-            if (after != null) return cur.turns(1 + after.turns) + cur.aquas(after.hazards * Actions.finaoCost(g, g.players.get(me)));
+            if (after != null) return cur.turns(1 + RoutePrice.of(g, me, ctx, ship, params).turns(after));
             return WriteOff.cost(g, me, "rocket", cur, params); // stranded: the price of giving the Rocket up (stuck-ship decides)
         }
-        return cur.turns(back.turns) + cur.aquas(tanks(g, me, ship, back) + back.hazards * Actions.finaoCost(g, g.players.get(me)));
+        return cur.turns(RoutePrice.of(g, me, ctx, ship, params).turns(back));
     }
 
     /**
@@ -139,7 +138,7 @@ public final class CrewHomeGoal implements Goal {
         for (com.hf4all.game.engine.Operations.RefuelOpt o : com.hf4all.game.engine.Operations.refuelOptions(g)) if ("rocket".equals(o.key)) fts = Math.max(fts, o.fts);
         if (fts <= 0) return null;
         com.hf4all.game.bot.Routes rt = RocketKit.routes(ctx, ship, ship.node(), RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), fts), g.cyclePos);
-        return rt == null ? null : rt.best(StateOps.bankNode(g.players.get(me)));
+        return rt == null ? null : RoutePrice.of(g, me, ctx, ship, params).best(rt, StateOps.bankNode(g.players.get(me)));
     }
 
     /** The one stored route to the Bank node ({@link RocketKit#returnToBank}, tanks bought where the Rocket stands at a Bank). */

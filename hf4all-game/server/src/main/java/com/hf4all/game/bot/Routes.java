@@ -44,7 +44,7 @@ public final class Routes {
             List<PathNode> path = new ArrayList<>();
             for (Integer x = id; x != null; x = parent.get(x)) path.add(0, byId.get(x));
             if (path.isEmpty() || path.size() == 1) continue;
-            out.add(RoutePlan.of(path));
+            out.add(RoutePlan.of(path, query.engines()));
         }
         return out;
     }
