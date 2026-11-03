@@ -90,6 +90,18 @@ class BernalAbilitiesTest {
         return s;
     }
 
+    /* ------------------------------------------------------------------ an Anchored Bernal has no Fuel Strip (2A5) */
+
+    @Test
+    void anAnchoredBernalHeavierThanTheFuelStripShowsItsThrustOptions() {
+        GameState g = game(List.of("m0", "m1", "m2"));
+        Player p = cur(g);
+        Stack s = anch(g, p, BernalStack.KALPANA, ANTIMATTER, "w", CYCLER);
+        s.cards.add(card(g, MOTH, "w"));
+        while (StateOps.cargoMass(p, BernalStack.KALPANA) <= FuelTrack.MAX_MASS) s.cards.add(card(g, RAD, "w"));
+        assertFalse(Movement.thrustOptions(g, null, BernalStack.KALPANA).isEmpty());
+    }
+
     /* ------------------------------------------------------------------ promotion (2A3b) and the Lab (2A3c) */
 
     @Test

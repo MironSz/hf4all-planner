@@ -251,7 +251,8 @@ public final class Movement {
             res.fail("needs " + thermsNeeded + " therms of cooling (" + an.therms + " available" +
                     (res.canAfterburn && !afterburn && thermsNeeded == an.therms + 1 ? " - afterburn gives +1" : "") + ")");
         }
-        Fuel tank = r.fuel != null ? r.fuel : FuelTrack.create(Math.max(1, StateOps.cargoMass(p, ck)));
+        // No Fuel Strip (an Anchored Bernal may hold more than it shows): the preview caps the mass, a craft that heavy cannot move anyway.
+        Fuel tank = r.fuel != null ? r.fuel : FuelTrack.create(Math.max(1, Math.min(FuelTrack.MAX_MASS, StateOps.cargoMass(p, ck))));
         int fuel = FuelTrack.fuelSteps(tank);
         if (tank.dry > FuelTrack.MAX_DRY_TO_MOVE) res.fail("Dry Mass " + tank.dry + " exceeds 23 (F2a)");
 
