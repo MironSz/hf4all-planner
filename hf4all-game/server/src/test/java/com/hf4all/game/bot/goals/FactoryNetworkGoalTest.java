@@ -116,6 +116,41 @@ class FactoryNetworkGoalTest {
         assertEquals(new com.hf4all.game.bot.Currency(PARAMS).vp(PARAMS.factoryNetwork.value) * PARAMS.factoryNetwork.nextFactoryShare, built, 1e-9);
     }
 
+    /** A robonaut, a refinery and a generator that needs a reactor in the Hand; on the decks a reactor and a radiator too few to cool them. */
+    private static GameState halfAKit() {
+        GameState g = home();
+        Player p = g.players.get(g.current);
+        for (String id : List.of("CB066", "CF070", "CG108")) { g.decks.get(GameData.get().cards.deckOf(id)).remove(id); p.hand.add(id); }
+        for (String id : List.of("CX086", "CD095", "CD097")) { List<String> deck = g.decks.get(GameData.get().cards.deckOf(id)); deck.remove(id); deck.add(0, id); }
+        return g;
+    }
+
+    @Test
+    void aGeneratorThatLacksAReactorMissesTheReactorAndARadiatorTooFewIsNoUselessTop() {
+        GameState g = halfAKit();
+        int me = g.current;
+        FactoryKitGoal.Kit kit = FactoryKitGoal.kit(g, me, null);
+        assertEquals(List.of("reactor", "radiator", "radiator"), kit.missing());
+        assertFalse(kit.cycle());
+        FactoryKitGoal goal = new FactoryKitGoal(Map.of("type", "any"), PARAMS);
+        double before = goal.distance(g, me);
+        g.decks.get("reactor").remove("CX086");
+        g.players.get(me).hand.add("CX086");
+        assertEquals(List.of("radiator", "radiator"), FactoryKitGoal.kit(g, me, null).missing());
+        assertTrue(goal.distance(g, me) < before, "the reactor researched: " + goal.distance(g, me) + " < " + before);
+    }
+
+    @Test
+    void theHandsKitCardsAreNotSpareWithNoPairInSight() {
+        FactoryNetworkGoal goal = goal();
+        GameState g = halfAKit();
+        int me = g.current;
+        assertTrue(goal.kit(g, me).cards().isEmpty(), "no pair in sight");
+        for (String id : List.of("CB066", "CF070", "CG108")) assertTrue(goal.cardValue(g, me, id) > 0, id);
+        g.players.get(me).hand.add(0, g.decks.get("robonaut").remove(0));
+        assertEquals(0, goal.cardValue(g, me, "CB066"), 1e-9, "a second robonaut is: the plan works from the first");
+    }
+
     @Test
     void theKitResearchComesFirst() {
         FactoryNetworkGoal goal = goal();

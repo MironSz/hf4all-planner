@@ -956,14 +956,14 @@ public final class FactoryNetworkGoal implements Goal {
 
     /* ---------------------------------------------------------------- card values */
 
-    /** A robonaut / refinery of the planned kit (or of a deck it misses) 30, a support 15, while the goal is active and the kit is not on the map (x {@code beforeHomeShare} before the Home Bernal). */
+    /** A robonaut / refinery the planned kit counts on (or of a deck it misses) 30, a support 15, while the goal is active and the kit is not on the map (x {@code beforeHomeShare} before the Home Bernal). */
     @Override public double cardValue(GameState g, int me, String cardId) {
         if (Contracts.isContract(cardId) || !active(g, me)) return 0;
         String deck = GameData.get().cards.deckOf(cardId);
         if (!FactoryKitGoal.kitDeck(deck)) return 0;
         FactoryKitGoal.Kit kit = kit(g, me);
         if (kit.onMap()) return 0;
-        boolean inKit = kit.cards().stream().anyMatch(o -> o.card().id.equals(cardId));
+        boolean inKit = FactoryKitGoal.countsOn(kit, g, me, cardId);
         boolean wanted = kit.missing().contains(deck);
         if (!inKit && !wanted) return 0;
         double value = "robonaut".equals(deck) || "refinery".equals(deck) ? 30 : 15;

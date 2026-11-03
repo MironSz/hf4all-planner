@@ -189,7 +189,12 @@ public final class FactoryKitGoal extends Capability {
         boolean cycle = false;
         for (int k = 0; k < 4; k++) {
             String d = missingDeck(h, zone);
-            if (!missing.isEmpty() && missing.get(missing.size() - 1).equals(d)) { cycle = missing.size() == 1; break; } // the top taken did not help
+            if (!missing.isEmpty() && missing.get(missing.size() - 1).equals(d)) { // the top taken was not enough
+                Integer therms = Cards.stats(h.get(h.size() - 1).card()).therms;
+                if ("radiator".equals(d) && therms != null && therms > 0) missing.add(d); // its Therms count: one more radiator, not a useless top
+                else cycle = missing.size() == 1;
+                break;
+            }
             missing.add(d);
             List<String> deck = g.decks.get(d);
             if (deck == null || deck.isEmpty() || !SimHooks.visible(g, deck.get(0))) break;
@@ -266,6 +271,20 @@ public final class FactoryKitGoal extends Capability {
         }
     }
 
+    /**
+     * Does the plan count on this owned card? A card of the kit; with no pair in sight what {@link #missingDeck} works from: the
+     * first robonaut, the first refinery, every support.
+     */
+    static boolean countsOn(Kit kit, GameState g, int me, String cardId) {
+        if (!kit.cards().isEmpty()) return kit.cards().stream().anyMatch(o -> o.card().id.equals(cardId));
+        List<GoodRocketGoal.Owned> own = owned(g, me);
+        for (String d : List.of("robonaut", "refinery")) {
+            GoodRocketGoal.Owned first = own.stream().filter(o -> d.equals(o.deck())).findFirst().orElse(null);
+            if (first != null && first.card().id.equals(cardId)) return true;
+        }
+        return own.stream().anyMatch(o -> SUPPORTS.contains(o.deck()) && o.card().id.equals(cardId));
+    }
+
     /** The deck the kit needs next: a robonaut, a refinery, or the support its pair lacks. */
     static String missingDeck(List<GoodRocketGoal.Owned> own, String zone) {
         GoodRocketGoal.Owned r = own.stream().filter(o -> "robonaut".equals(o.deck())).findFirst().orElse(null);
@@ -277,7 +296,11 @@ public final class FactoryKitGoal extends Capability {
         Cards.Analysis an = Cards.analyze(cards, zone);
         String why = (an.supported[0] ? "" : String.join(" ", an.reasons.get(0))) + " " + (an.supported[1] ? "" : String.join(" ", an.reasons.get(1)));
         if (why.contains("reactor")) return "reactor";
-        if (why.contains("generator")) return "generator";
+        if (why.contains("generator")) {
+            for (int j = 2; j < cards.size(); j++) // a generator of ours that lacks a reactor: the reactor is what is missing (as SupportChainGoal.missing)
+                if ("generator".equals(GameData.get().cards.deckOf(cards.get(j).id)) && !an.supported[j] && String.join(" ", an.reasons.get(j)).contains("reactor")) return "reactor";
+            return "generator";
+        }
         if (an.supported[0] && an.supported[1]) return "radiator"; // supported but short of Therms
         return "generator";
     }
