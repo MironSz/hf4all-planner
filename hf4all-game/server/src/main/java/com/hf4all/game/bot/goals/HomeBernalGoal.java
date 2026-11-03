@@ -355,6 +355,14 @@ public final class HomeBernalGoal implements Goal {
                 out.add(Asks.sale(this, params, "money for the Bernal"));
                 String surplus = opFree && !Operations.canBid(g, me) ? surplusCard(g, p) : null;
                 if (surplus != null) out.add(Asks.sale(this, params, surplus, "under the academia limit: a card the Bernal does not need"));
+                List<Integer> parts = supportsAndBernal(g, p);
+                if (opFree && !Operations.canBid(g, me) && parts.size() >= 4 && !BernalStack.freeFigures(p).isEmpty()) {
+                    // The Bernal's own cards fill the Hand: no sale opens the research (I2a), so they go up and the rest follows into the stack at LEO (seed 7 P0 Y7-Y27, seed 11 P1 Y9-Y41).
+                    int cost = quote(g, me, parts);
+                    out.add(Asks.aquas(this, params, cost, g.year, "the Bernal's cards out of the Hand"));
+                    if (p.aquas >= cost) out.add(Asks.transport(this, params, TransportGoal.args("bernal", BernalStack.freeFigures(p).get(0), "home-orbit", null),
+                            TransportGoal.Plan.boost(cardIds(p, parts), "bernal", null, 0, null), "boost the Bernal and its supports " + cardIds(p, parts) + ": the academia limit bars the next research"));
+                }
             }
             case 3 -> {
                 BernalKit.Bundle b = kit.bundle(g, me);
@@ -367,7 +375,12 @@ public final class HomeBernalGoal implements Goal {
                 });
                 if (p.aquas >= b.cost() + fm) out.add(Asks.transport(this, params, TransportGoal.args("bernal", BernalStack.freeFigures(p).isEmpty() ? BernalStack.KALPANA : BernalStack.freeFigures(p).get(0), "home-orbit", null),
                         TransportGoal.Plan.boost(cardIds(p, b.handIdxs()), "bernal", null, fm, check), "boost the Bernal bundle " + b.names() + " for " + b.cost() + " Aquas"));
-                else out.add(Asks.sale(this, params, "money for the Bernal boost"));
+                else {
+                    out.add(Asks.sale(this, params, "money for the Bernal boost"));
+                    // Fundraising 1 Aqua a Turn is the slow way: a card that does not fly in the bundle pays for several such Turns (seeds 7, 11, 19 Y5-Y15).
+                    String surplus = opFree ? surplusCard(g, p) : null;
+                    if (surplus != null) out.add(Asks.sale(this, params, surplus, "money for the Bernal boost: a card the bundle does not need"));
+                }
             }
             case 4 -> {
                 if (a.detail().contains("write-off") || a.price() - flightRisk(g, me, a.key()) >= rebuild(g, me, a.key()) - 1e-9) out.add(Asks.writeOff(this, params, a.key(), false, a.detail())); // no route: the cards' write-off is the alternative (a Crew aboard: stuck-ship)

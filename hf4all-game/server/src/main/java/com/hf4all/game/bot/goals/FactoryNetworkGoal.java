@@ -121,6 +121,8 @@ public final class FactoryNetworkGoal implements Goal {
 
     /** The start of the reading while no ship can fly the kit. */
     static final String WAITS = "the kit waits for a ship";
+    /** The start of the reading while the kit aboard the Rocket has no Site from where it stands and flies home. */
+    static final String COMES_HOME = "no Site from here: the kit flies home";
 
     /** Where the goal stands: the stage (1-5), the distance, a reading for the log, the kit and the Site. */
     public record Assessment(int stage, double price, String detail, FactoryKitGoal.Kit kit, SiteChoice site) {}
@@ -396,6 +398,8 @@ public final class FactoryNetworkGoal implements Goal {
             if (!kitFlies(g, me, kit, ctx)) // the Rocket is away (another trip) or nothing at the Bank flies: the kit waits there
                 return new Assessment(3, cur.turns(2) + estFlight + tail + cubeExtra(g, me, 3), WAITS + " (" + typeText + ")", kit, null);
             SiteChoice s = bestSite(g, me, kit, type);
+            if (s == null && kitComesHome(g, me)) // no Site from here, but the way home is there: the Bank's fuel opens the map again
+                return new Assessment(3, cur.turns(2) + estFlight + tail + cubeExtra(g, me, 3), COMES_HOME + " (" + typeText + ")", kit, null);
             if (s == null) { // no Site in reach: the kit is written off (decommissioned to the Hand) and boosted again
                 double w = kitWriteOff(kit);
                 return new Assessment(3, w + estFlight + tail + cubeExtra(g, me, 3), "no Site for the kit (" + typeText + "): write-off " + String.format(java.util.Locale.ROOT, "%.2f", w), kit, null);
@@ -422,6 +426,14 @@ public final class FactoryNetworkGoal implements Goal {
                 "missing " + kit.missing() + (kit.cycle() ? " (cycle a useless top)" : "") + ", " + typeText, kit, null);
     }
 
+    /** The kit aboard the Rocket, away from the Bank, with a way home for the whole stack. */
+    private boolean kitComesHome(GameState g, int me) {
+        Player p = g.players.get(me);
+        if (p.stacks.rocket == null || StateOps.atBank(p, p.stacks.rocket.node) || !kitAboard(g, me)) return false;
+        RocketKit.Ship ship = RocketKit.shipOf(g, me, "rocket", ctx);
+        return ship != null && RocketKit.returnHome(g, me, ctx, ship) != null;
+    }
+
     /** The kit given up and boosted again: {@code turns(2) + aquas(its boost cost)} (WriteOff without the Crew: it flies home). */
     private double kitWriteOff(FactoryKitGoal.Kit kit) {
         int mass = 0;
@@ -435,7 +447,7 @@ public final class FactoryNetworkGoal implements Goal {
     }
 
     /** A Site the kit can prospect: no Claim, not busted, Hydration at least the robonaut's ISRU; Luna only as the 1st Player. */
-    private static boolean claimable(GameState g, int me, String node, int isru) {
+    public static boolean claimable(GameState g, int me, String node, int isru) {
         GameMap.Node n = GameData.get().map.node(node);
         if (n == null || !n.isSite()) return false;
         Site site = g.sites.get(node);
@@ -519,7 +531,7 @@ public final class FactoryNetworkGoal implements Goal {
         RocketKit.Ship ship = kitShip.ship();
         Player p = g.players.get(me);
         GameMap map = GameData.get().map;
-        int fuel = ship.atBank() ? RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), params.factoryNetwork.maxFuelTanks) : ship.fuelSteps();
+        int fuel = ship.atBank() ? RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), tankCap(p)) : ship.fuelSteps();
         Routes rt = RocketKit.routes(ctx, ship, ship.node(), fuel, g.cyclePos);
         if (rt == null) return List.of();
         record Cand(String node, RoutePlan plan) {}
@@ -534,7 +546,7 @@ public final class FactoryNetworkGoal implements Goal {
             if (busted && n.size <= SMALL_SIZE) continue; // a Bust taught us: no walk through the other small Sites
             RoutePlan plan = null;
             for (RoutePlan c : rt.all(node)) { // the engine that lands has the thrust and keeps the liftoff reserve of the invariant (WNIOSKI 5); the way home is priced below
-                if (ship.landing(c).net() <= n.size || c.fuelLeft < landingReserve(ship, c)) continue;
+                if (ship.landing(c).net() <= n.size || c.fuelLeft < landingReserve(ship, c, n)) continue;
                 if (plan == null || price.order().compare(c, plan) < 0) plan = c;
             }
             if (plan != null) cands.add(new Cand(node, plan));
@@ -556,9 +568,11 @@ public final class FactoryNetworkGoal implements Goal {
             // With the way home in the tanks.
             Routes home = RocketKit.routes(ctx, homeShip, c.node(), c.plan().fuelLeft, g.cyclePos + c.plan().turns);
             RoutePlan back = home == null ? null : price.best(home, StateOps.bankNode(p));
-            int withBack = back == null ? -1 : tanksFor(ship, c.plan().fuelSpent + back.fuelSpent);
+            int withBack = back == null ? -1 : tanksFor(p, ship, c.plan().fuelSpent + back.fuelSpent);
             // Without it: the landing's reserve only (a Factory there refuels the ship; a Bust would strand it).
-            int oneWay = n.size <= SMALL_SIZE ? -1 : tanksFor(ship, c.plan().fuelSpent + landingReserve(ship, c.plan()));
+            int oneWay = n.size <= SMALL_SIZE ? -1 : tanksFor(p, ship, c.plan().fuelSpent + landingReserve(ship, c.plan(), n));
+            if (withBack >= 0 && !landsLoaded(ship, c.plan(), withBack, n.size)) withBack = -1;
+            if (oneWay >= 0 && !landsLoaded(ship, c.plan(), oneWay, n.size)) oneWay = -1;
             double priceBack = withBack < 0 ? Double.POSITIVE_INFINITY : base + cur.turns(price.turns(c.plan(), back)) + shortOf(withBack + hazardMoney, purse);
             double priceOneWay = oneWay < 0 ? Double.POSITIVE_INFINITY : base + cur.turns(price.turns(c.plan())) + shortOf(oneWay + hazardMoney, purse) + cur.vp(params.factoryNetwork.noWayHome);
             if (Double.isInfinite(priceBack) && Double.isInfinite(priceOneWay)) continue;
@@ -568,15 +582,42 @@ public final class FactoryNetworkGoal implements Goal {
         return out;
     }
 
+    /**
+     * The engine that lands on the end of {@code r} still beats Size {@code size} with {@code tanks} loaded at the Bank: the tanks can
+     * cost a weight class the engine read on an almost empty ship does not show (seed 11 P0 Y27: net 11 at the Bank, 10 with its 10 tanks,
+     * so Mars was out of reach after the first leg and the kit was written off).
+     */
+    private static boolean landsLoaded(RocketKit.Ship ship, RoutePlan r, int tanks, int size) {
+        if (!ship.atBank() || tanks <= 0) return true;
+        int read = ship.fuelSteps() > 0 ? ship.wetStep() : com.hf4all.game.engine.FuelTrack.massToStep(ship.wetMass() + 1);
+        int loaded = com.hf4all.game.engine.FuelTrack.massToStep(Math.min(com.hf4all.game.engine.FuelTrack.MAX_MASS, ship.wetMass() + tanks));
+        int change = com.hf4all.game.engine.FuelTrack.weightClass(loaded).mod() - com.hf4all.game.engine.FuelTrack.weightClass(read).mod();
+        return ship.landing(r).net() + change > size;
+    }
+
     /** The fuel the engine that lands on the end of {@code r} keeps for the liftoff (the invariant, WNIOSKI 5). */
-    private int landingReserve(RocketKit.Ship ship, RoutePlan r) { return (int) Math.ceil(ship.landing(r).fuelCons() - 1e-9) * params.landing.minBurnsReserve; }
+    private int landingReserve(RocketKit.Ship ship, RoutePlan r, GameMap.Node n) {
+        if (n.size >= com.hf4all.game.bot.Invariants.SURE_PROSPECT_SIZE) return 0;
+        double cons = ship.landing(r).fuelCons();
+        for (com.hf4all.game.bot.Engines.Handle h : ship.engines()) if (h.net() > n.size) cons = Math.min(cons, h.fuelCons());
+        return (int) Math.ceil(cons - 1e-9) * params.landing.minBurnsReserve;
+    }
 
     /** The tanks the ship needs for {@code steps} fuel steps, -1 when it cannot have them. */
-    private int tanksFor(RocketKit.Ship ship, int steps) {
+    private int tanksFor(Player p, RocketKit.Ship ship, int steps) {
         if (steps <= ship.fuelSteps()) return 0;
         if (!ship.atBank()) return -1;
         int tanks = RocketKit.tanksFor(ship.dry(), ship.wetMass(), steps);
-        return tanks > params.factoryNetwork.maxFuelTanks ? -1 : tanks;
+        return tanks > tankCap(p) ? -1 : tanks;
+    }
+
+    /**
+     * The tanks a trip may load: {@code factoryNetwork.maxFuelTanks}, one and a half or twice that when the purse pays for them (bands, so the
+     * route search is not redone with every Aqua). Seed 11 P0 Y35-Y72: 83 Aquas, every Site barred by the 15 steps of 12 tanks.
+     */
+    private int tankCap(Player p) {
+        int cap = params.factoryNetwork.maxFuelTanks, purse = p.aquas - params.economy.reserveAquas;
+        return purse >= 2 * cap ? 2 * cap : purse >= cap + cap / 2 ? cap + cap / 2 : cap;
     }
 
     /** The Aquas of the trip beyond the purse (the trip itself is in the route's price). */
@@ -806,7 +847,8 @@ public final class FactoryNetworkGoal implements Goal {
                 out.addAll(frontAsks(g, me));
             }
             case 3 -> {
-                if (a.site() == null && rocket != null && FactoryKitGoal.kitIn(g, me, rocket, GameData.get().map.zoneOf(rocket.node)) != null) out.add(Asks.writeOff(this, params, "rocket", false, "no Site for the kit"));
+                if (a.detail().startsWith(COMES_HOME)) out.add(Asks.transport(this, params, TransportGoal.args("kit", "rocket", StateOps.bankNode(p), null), null, "the factory kit home: no Site from here"));
+                else if (a.site() == null && rocket != null && FactoryKitGoal.kitIn(g, me, rocket, GameData.get().map.zoneOf(rocket.node)) != null) out.add(Asks.writeOff(this, params, "rocket", false, "no Site for the kit"));
                 if (!rocketFree(g, me) && a.detail().startsWith(WAITS)) { // the rendezvous: the boosted kit waits at the Bank for the Rocket
                     out.add(Asks.transport(this, params, TransportGoal.args("kit", "rocket", StateOps.bankNode(p), null), null, "the factory kit waits for the Rocket at the Bank"));
                     if (kitWaited(g) > params.transport.maxWaitTurns) out.addAll(kitWriteOffs(g, me, a.kit()));

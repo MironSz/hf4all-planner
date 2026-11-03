@@ -83,7 +83,7 @@ public final class Invariants {
         int reserve = (int) Math.ceil(m.fuelCons - 1e-9) * params.landing.minBurnsReserve;
         // Entering a lander burn commits the move (it cannot stop there, H5e): when every way on from it is a landing that
         // breaks the liftoff reserve, the reserve is broken here - refusing only the landing would leave the move unfinishable.
-        if (B != null && B.land > 0 && Boolean.TRUE.equals(opt.cantStop) && fuelAfter < reserve && !escapes(g, p, to, reserve))
+        if (B != null && B.land > 0 && Boolean.TRUE.equals(opt.cantStop) && fuelAfter < reserve && !escapes(g, p, key, to, reserve))
             out.add(new Violation("fuel-for-return", true, "entering the lander burn " + to + " would leave " + fuelAfter + " fuel steps, below the reserve of " + reserve + " for the liftoff, and every way on is a landing (WNIOSKI 5)"));
         if (B != null && B.isSite() && B.size > 0 && Boolean.TRUE.equals(opt.endsMove) && !StateOps.atBank(p, to)) {
             Site site = g.sites.get(to);
@@ -92,14 +92,35 @@ public final class Invariants {
             GameMap.Node here = map.node(m.node);
             boolean committed = here != null && here.land > 0;
             if (!ownFactory) {
-                if (fuelAfter < reserve) out.add(new Violation("fuel-for-return", !committed, "landing on " + B.name + " would leave " + fuelAfter + " fuel steps, below the reserve of " + reserve + " for the liftoff (WNIOSKI 5)" + (committed ? " - the only way out of the lander burn" : "")));
+                if (fuelAfter < liftoffReserve(g, p, key, B, reserve)) out.add(new Violation("fuel-for-return", !committed, "landing on " + B.name + " would leave " + fuelAfter + " fuel steps, below the reserve of " + reserve + " for the liftoff (WNIOSKI 5)" + (committed ? " - the only way out of the lander burn" : "")));
                 if (m.net <= B.size) out.add(new Violation("fuel-for-return", !committed, "landing on " + B.name + " (Size " + B.size + ") with net thrust " + m.net + ": no powered liftoff and no Factory there (WNIOSKI 5)" + (committed ? " - the only way out of the lander burn" : "")));
             }
         }
     }
 
+    /** A Size the prospect cannot fail on (I6.3: the roll of 1d6 is at most the Size). */
+    public static final int SURE_PROSPECT_SIZE = 6;
+
+    /**
+     * The fuel steps a landing on {@code site} must leave. None for a factory kit on a Site whose prospect cannot fail: its Factory refuels the
+     * ship. Else one Burn of the thriftiest engine of the stack that lifts off from that Size, at most {@code reserve} (the engine that lands).
+     */
+    private int liftoffReserve(GameState g, Player p, String key, GameMap.Node site, int reserve) {
+        Stack s = p.stacks.get(key);
+        if (s == null) return reserve;
+        com.hf4all.game.bot.goals.FactoryKitGoal.Kit kit = com.hf4all.game.bot.goals.FactoryKitGoal.kitIn(g, p.idx, s, GameData.get().map.zoneOf(site.id));
+        if (site.size >= SURE_PROSPECT_SIZE && kit != null && com.hf4all.game.bot.goals.FactoryNetworkGoal.claimable(g, p.idx, site.id, kit.isru())) return 0;
+        int out = reserve;
+        try {
+            for (Engines.Handle h : Engines.of(g, key)) if (h.net() > site.size) out = Math.min(out, (int) Math.ceil(h.fuelCons() - 1e-9) * params.landing.minBurnsReserve);
+        } catch (RuntimeException e) {
+            return reserve;
+        }
+        return out;
+    }
+
     /** On a copy, after the step into the lander burn {@code to}: is there a legal way on that is not a landing below the reserve? */
-    private static boolean escapes(GameState g, Player p, String to, int reserve) {
+    private boolean escapes(GameState g, Player p, String key, String to, int reserve) {
         GameState c = com.hf4all.game.bot.Sim.copy(g);
         try {
             Movement.step(c, to, null);
@@ -115,7 +136,7 @@ public final class Invariants {
             Site st = landing ? c.sites.get(o.to) : null;
             boolean ownFactory = st != null && st.factory && st.claim != null && st.claim == p.idx;
             int left = c.move.fuelAvail - (int) Math.ceil(o.next.spent - 1e-9);
-            if (!landing || ownFactory || left >= reserve) return true;
+            if (!landing || ownFactory || left >= liftoffReserve(c, p, key, n, reserve)) return true;
         }
         return false;
     }

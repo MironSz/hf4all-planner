@@ -84,9 +84,11 @@ public final class HandHygieneLeaf extends Leaf {
     private static List<String> keepers(GameState g, int me, GoalContext ctx) {
         Player p = g.players.get(me);
         List<String> out = new ArrayList<>();
-        if (!BernalStack.hasHome(p)) for (String id : p.hand) if ("bernal".equals(GameData.get().cards.deckOf(id))) return out;
+        boolean bernalWaits = false;
+        if (!BernalStack.hasHome(p)) for (String id : p.hand) if ("bernal".equals(GameData.get().cards.deckOf(id))) bernalWaits = true;
         for (String id : p.hand) {
             if (AquasLeaf.neverSpare(id)) continue;
+            if (bernalWaits && List.of("bernal", "generator", "reactor", "radiator").contains(GameData.get().cards.deckOf(id))) continue;
             if (FactoryKitGoal.kitDeck(GameData.get().cards.deckOf(id)) || (ctx != null && ctx.cardValue(g, me, id) > 0)) out.add(id);
         }
         return out;

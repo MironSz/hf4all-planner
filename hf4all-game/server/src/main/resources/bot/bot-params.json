@@ -333,6 +333,7 @@
       "home-bernal->anchor": "high",
       "home-bernal->aquas": "mid",
       "home-bernal->glitch-repair": "high",
+      "home-bernal->discard": "high",
       "factory-network->good-rocket": "high",
       "factory-network->factory-kit": "high",
       "factory-network->robonaut": "high",
