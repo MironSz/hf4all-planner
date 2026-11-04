@@ -77,7 +77,7 @@ class BotParamsTest {
     static final java.util.Set<String> NOT_WEIGHTS = java.util.Set.of(
             // VP constants of the rules / the goal's worth (the stage group's sums)
             "homeBernal.homeValue", "homeBernal.estimatedVp", "factoryNetwork.value", "dirtside.value", "freighter.value", "gwRocket.value",
-            "claimsGlory.claimVp", "powersatGoal.value", "promotions.value",
+            "powersatGoal.value", "promotions.value",
             // prices in the currency's units
             "factoryNetwork.wantedTypeBonus", "factoryNetwork.crewBonus", "factoryNetwork.noWayHome", "factoryNetwork.smallSizePenalty", "factoryNetwork.cubePenalty", "factoryNetwork.cubePenaltyPerMissing",
             "competition.weight", "glitch.penalty", "writeOff.felony", "writeOff.strandedCrew", "goodRocket.wNet", "goodRocket.wFuel",

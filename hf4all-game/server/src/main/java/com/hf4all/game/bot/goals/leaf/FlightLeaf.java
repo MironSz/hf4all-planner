@@ -41,7 +41,7 @@ import java.util.function.Predicate;
  * the Crew is not aboard yet) to {@code NODE} or to any Bank. The route is the booster's ({@link Plan} as the boost's payload:
  * its own route choice, belt risk and engines, with the steps before the flight), else the remembered rest of the flight in
  * progress ({@link GoalContext#remembered}), else the leaf's own search: the safest-fastest route with the fuel aboard (and at
- * the Bank {@code claimsGlory.maxFuelTanks} tanks), never one past {@code risk} (a boost parameter: the largest probability that
+ * the Bank {@code factoryNetwork.maxFuelTanks} tanks), never one past {@code risk} (a boost parameter: the largest probability that
  * a Belt Roll takes a card), and with {@code back=any-bank} only to a destination from which the fuel left reaches a Bank (never
  * strand a ship). FINAO pays every Hazard; the rest of the route is remembered after a leg; a Glitch is repaired where a Human
  * arrives, the glory chit taken where the Crew lands first.
@@ -212,7 +212,7 @@ public final class FlightLeaf extends Leaf {
             RoutePlan back = RocketKit.returnHome(g, me, ctx, ship);
             return back == null ? null : Plan.of(back);
         }
-        int fuel = ship.atBank() ? RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), params.claimsGlory.maxFuelTanks) : ship.fuelSteps();
+        int fuel = ship.atBank() ? RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), params.factoryNetwork.maxFuelTanks) : ship.fuelSteps();
         Routes rt = RocketKit.routes(ctx, ship, ship.node(), fuel, g.cyclePos);
         if (rt == null) return null;
         List<CardInst> cards = new ArrayList<>(p.stacks.get(key()) == null ? List.of() : p.stacks.get(key()).cards);

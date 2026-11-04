@@ -1,5 +1,5 @@
 {
-  "_doc": "Parameters of the deterministic HF4A bot (com.hf4all.game.bot). Starting values follow playtests/2026-10-ai-game-3/WNIOSKI-GRA3.md. Loaded by BotParams.load(); every key maps to a field of the same name. Weight groups (BOT-KONCEPCJA-3 section 7a; com.hf4all.game.bot.Normalizer restores their invariants on every load, after a tuning step and after matching human moves; a section's _group maps its keys to their group; this file is already normalized): priority = every goal's own importance constant (*.priority), sum = their number (17, mean 1): a pure gauge, the importances of a decision being divided to a unit sum - the values quoted in the sections' _doc are the raw ones before the first normalization (all x 17/66); decision = the constants in units of a decision's unit importance sum: planner.continuationBonus >= 0, writeOff.stuckBonus >= 0, planner.neverWaitFloor <= 0, dag.boostCap > 0 (a share of the strongest parent's importance); stage = the coarse stages of a strategic goal (*.stageValue) sum to its VP-equivalent (homeBernal.homeValue, *.value), the shares (*.stageShare) to 1, ratios kept; currency = weights.*: VP = 1 is the anchor (every utility weight divided by weights.vp), weights.turn and weights.aqua in (0, 1], planner.riskWeight >= 0; siteMap = siteMap.w*: the want is a product of factors read only by its order and by want / the best want, so a factor's scale cannot matter - the invariant is the shape: wType > 0, wZone and wSafety in (0, 1], the other w* >= 0; edges = dag.strength: the strongest = 1, the others fractions of it, and per source goal of dag.edges its strongest edge is the strongest level.",
+  "_doc": "Parameters of the deterministic HF4A bot (com.hf4all.game.bot). Starting values follow playtests/2026-10-ai-game-3/WNIOSKI-GRA3.md. Loaded by BotParams.load(); every key maps to a field of the same name. Weight groups (BOT-KONCEPCJA-3 section 7a; com.hf4all.game.bot.Normalizer restores their invariants on every load, after a tuning step and after matching human moves; a section's _group maps its keys to their group; this file is already normalized): priority = every goal's own importance constant (*.priority), sum = their number (19, mean 1): a pure gauge, the importances of a decision being divided to a unit sum - the values quoted in the sections' _doc are the raw ones before the first normalization (all x 17/66); decision = the constants in units of a decision's unit importance sum: planner.continuationBonus >= 0, writeOff.stuckBonus >= 0, planner.neverWaitFloor <= 0, dag.boostCap > 0 (a share of the strongest parent's importance); stage = the coarse stages of a strategic goal (*.stageValue) sum to its VP-equivalent (homeBernal.homeValue, *.value), the shares (*.stageShare) to 1, ratios kept; currency = weights.*: VP = 1 is the anchor (every utility weight divided by weights.vp), weights.turn and weights.aqua in (0, 1], planner.riskWeight >= 0; siteMap = siteMap.w*: the want is a product of factors read only by its order and by want / the best want, so a factor's scale cannot matter - the invariant is the shape: wType > 0, wZone and wSafety in (0, 1], the other w* >= 0; edges = dag.strength: the strongest = 1, the others fractions of it, and per source goal of dag.edges its strongest edge is the strongest level.",
 
   "weights": {
     "_doc": "Project utility = vp*vp - turns*turn - aquas*aqua - risk*risk (+ continuation for the project already running).",
@@ -15,11 +15,11 @@
   },
 
   "homeBernal": {
-    "_doc": "Home Bernal opening (WNIOSKI 1): anchored by maxYear, Cycler 91 or L1 80 first (cardOrbits: the orbit a card prefers; remoteOrbits only when the Crew reaches a Site from there within planner.maxTurns); the project is dropped after abandonAfterYear. The home flight is risk-priced roll by roll: riskWeight x the average over the six rolls of what each takes (nothing while the stack still flies, the ferry of a lost support, at most the rebuild, the rebuild with the Bernal card); no route on which a belt takes the Bernal card with P >= maxBeltLossP (the Crew's triangle coasts the belts, else the Bernal waits). Distance (layer 1, coarse, BOT-KONCEPCJA-3 section 2) = vp(stageValue) summed over the stages not done: kit (a bundle that flies home owned, or the stack Operational in space), money (the boost and the flight's fuel money in hand, or boosted), atOrbit (in a free Home Orbit, ready to anchor), anchored; a stack with no way home counts every stage. The stage values sum to homeValue (10: what the Home is worth), split by what each stage secures: the kit 3 (the Bernal card and its supports, most of the research), the money 1 (a few Turns of income), the orbit 4 (the dangerous step: the flight through the belts with every card at risk), the anchoring 2 (a free action once there). The cards, Aquas, Turns and belt risk are priced only by the capability goals and leaves (bernal-kit, transport, flight, aquas).",
+    "_doc": "Home Bernal opening (WNIOSKI 1): anchored by maxYear, Cycler 91 or L1 80 first (cardOrbits: the orbit a card prefers; remoteOrbits only when the Crew reaches a Site from there within planner.maxTurns); the project is dropped after abandonAfterYear. The home flight is risk-priced roll by roll: riskWeight x the average over the six rolls of what each takes (nothing while the stack still flies, the ferry of a lost support, at most the rebuild, the rebuild with the Bernal card); no route on which a belt takes the Bernal card with P >= maxBeltLossP (the Crew's triangle coasts the belts, else the Bernal waits). Distance (layer 1, coarse, BOT-KONCEPCJA-3 section 2) = vp(stageValue) summed over the stages not done: card (the Bernal card owned), kit (a bundle that flies home owned, or the stack Operational in space), money (the boost and the flight's fuel money in hand, or boosted), atOrbit (in a free Home Orbit, ready to anchor), anchored; a stack with no way home counts every stage. The stage values sum to homeValue (10: what the Home is worth), split by what each stage secures: the card 2 (the Bernal card: the first research, so the research scores before the chain is complete), the kit 1 (its supports), the money 1 (a few Turns of income), the orbit 4 (the dangerous step: the flight through the belts with every card at risk), the anchoring 2 (a free action once there). The cards, Aquas, Turns and belt risk are priced only by the capability goals and leaves (bernal-kit, transport, flight, aquas).",
     "_group": {"priority": "priority", "stageValue": "stage"},
     "maxYear": 7,
     "homeOrbits": ["91", "80", "96", "102", "117", "7", "953", "957"],
-    "priority": 3.5240986155326866,
+    "priority": 5.692704727135394,
     "estimatedVp": 10.0,
     "maxResearchTries": 4,
     "minNetThrust": 1,
@@ -30,7 +30,7 @@
     "maxBeltLossP": 0.1,
     "cardOrbits": {"L1 Climate Control Bernal": "80", "GEO Elevator Bernal": "96"},
     "remoteOrbits": ["953", "957"],
-    "stageValue": {"kit": 3.0, "money": 1.0, "atOrbit": 4.0, "anchored": 2.0}
+    "stageValue": {"card": 2.0, "kit": 1.0, "money": 1.0, "atOrbit": 4.0, "anchored": 2.0}
   },
 
   "contract": {
@@ -67,7 +67,7 @@
   "handHygiene": {
     "_doc": "Room in the Hand (leaf hand-hygiene), active while the academia limit I2a (4 patents in the Hand) bars research: distance = turn(patents - 3); importance = priority + the boosts of the blocked acquire-card leaves. A boost of a card someone needs (to the Home Bernal once anchored, else LEO) also scores boostBonus x min(blocked researches, collectorsCounted) - aquas(quote), all times that importance.",
     "_group": {"priority": "priority"},
-    "priority": 0.24431776116087958,
+    "priority": 0.19733115125574371,
     "boostBonus": 1.0,
     "collectorsCounted": 2
   },
@@ -93,10 +93,10 @@
   },
 
   "endgame": {
-    "_doc": "VP now (WNIOSKI 17) in the last years (layer 1): distance = vp(the conversions still open: a delegate per free cube in the delegates' window, the Rocket figure in the last year); importance = priority x (years - yearsLeft + 1) / years; it boosts cubes, discard (the sale), rocket-figure, claims-glory, colonies and dirtside-bernal (strengths in dag.edges).",
+    "_doc": "VP now (WNIOSKI 17) in the last years (layer 1): distance = vp(the conversions still open: a delegate per free cube in the delegates' window, the Rocket figure in the last year); importance = priority x (years - yearsLeft + 1) / years; it boosts cubes, discard (the sale), rocket-figure, colonies and dirtside-bernal (strengths in dag.edges).",
     "_group": {"priority": "priority"},
     "years": 12,
-    "priority": 1.0068853187236249,
+    "priority": 0.8132435324479135,
     "conversionYears": 12
   },
 
@@ -109,7 +109,7 @@
     "_doc": "Money in the Bank: distance = aquas(max(0, target - aquas - spareCardValue x spare Hand cards)); importance = priority below comfort Aquas, priority x aboveFactor above. A spare card (no goal values it, never a Bernal) counts as spareCardValue Aquas (sold for 3, less the Turn of the sale) for at most spareCardsValued cards, so a research to sell beats a Fundraise; research to sell only while a goal waits for Aquas or below comfort. reserveForResearch: the planner's never-wait rule needs this many Aquas.",
     "_group": {"priority": "priority"},
     "target": 20,
-    "priority": 0.2517213296809062,
+    "priority": 0.20331088311197837,
     "comfort": 20,
     "aboveFactor": 0.05,
     "spareCardValue": 1.5,
@@ -122,7 +122,7 @@
     "_group": {"priority": "priority", "stageValue": "stage"},
     "minYearsLeft": 4,
     "fadeYears": 4,
-    "priority": 1.510327978085437,
+    "priority": 1.21986529867187,
     "value": 5.0,
     "stageValue": {"card": 0.5, "built": 1.5, "atAnchorage": 1.0, "anchored": 2.0}
   },
@@ -130,7 +130,7 @@
   "futures": {
     "_doc": "Futures (1D): only Futures whose requirements the engine reports met are attempted (Epic Hazard with FINAO); importance = priority x printed VP x a factor rising from 0 at startYear to 1 when 12 years are left.",
     "_group": {"priority": "priority"},
-    "priority": 0.5034426593618124,
+    "priority": 0.40662176622395674,
     "startYear": 25
   },
 
@@ -150,7 +150,7 @@
   "glitchRepair": {
     "_doc": "A glitched stack with no Human of ours on its Space: the Crew flies there (with a Human there the repair is a free action taken at the start of every Turn).",
     "_group": {"priority": "priority"},
-    "priority": 0.7551639890427185
+    "priority": 0.609932649335935
   },
 
   "siteMap": {
@@ -168,7 +168,7 @@
   "stuckShip": {
     "_doc": "Free a stuck ship (BOT-KONCEPCJA-3 section 9, layer 1; goals.StuckShipGoal, stuck-ship[stack], one per Rocket and Bernal Stack): stuck = away from the Bank node, our Factories and any Space where it refuels now, with no route of the planner's budget (planner.maxTurns) to one with the fuel aboard, nor for the Crew alone with the cargo dropped; active once stuck at the start of more than confirmTurns real Turns in a row (configuration, not tuned). Importance = priority x the stake (the write-off cost + turns(1) per card researched again + writeOff.strandedCrew for the Crew); priority 1.0 keeps the 17 other priorities as they were (the sum stays the number of goals). Distance = stake x the stageShare of the stages left: plan (no variant keeps the stack: only the write-off), park (the rescue chosen, the Rocket not parked yet), relief (the relief ship not at the Outpost yet; for the water, the Site more than a Turn away), free. Variants, cheapest HIGH, the others LOW: the flight to a water Site where an Operational ISRU card aboard refuels (turns(route + 1) + aquas(FINAO) + the belt risk; on the Site it refuels where it stands, so it is no longer stuck); the write-off (writeOff cost: the cards to the Hand, the Crew's Suicide when a Felony is possible), its cost the hand score so the stake nets against it. The rescue (section 9 variant 1, the Rocket only): park the stuck Rocket as an Outpost (its Fuel into FTs, actions.swapRocket, G1e: legal anywhere as a free action, the Fuel Strip flushed), a relief Rocket of one thruster and the supports it needs, no Crew (the cards at the Bank first, the Hand's boosted for what they lack) with the FTs the merged ship needs (at most maxRescueFts) and its tanks (at most maxReliefTanks) flown from the Bank (transport, good-rocket[mass] LOW), the rendezvous (its cards and FTs into the Outpost, the swap back, the FTs into Fuel); priced turns(wait + relief route + 1) + aquas(FTs + tanks + the boost + FINAO); absent when no relief ship has a route within planner.maxTurns sure to arrive (no card at risk from a Belt Roll, a Solar Flare or a flyby's Glitch Roll, the engine working in every zone), now or after waiting at the Bank; it leaves with all the money for the flight in the purse.",
     "_group": {"priority": "priority", "stageShare": "stage"},
-    "priority": 0.9772710446435183,
+    "priority": 0.7893246050229749,
     "confirmTurns": 1,
     "maxRescueFts": 12,
     "maxReliefTanks": 24,
@@ -179,7 +179,7 @@
     "_doc": "A Colony on each of our Factories (layer 1): importance = priority x (years - yearsLeft + 1) / years in the last years (a Crew founding one is decommissioned), and before them at least priority x idleShare while the Crew has nothing else to do (no Home Bernal, Factory or target in reach, read at the Bank; the Rocket stays on the Site); distance (coarse) = sum over the bare Factories of vp(Colony VP x the shares of its stages left), stageShare: atSite (a founder - the Crew or a Human Colonist - stands there) 0.4, founded 0.6 (the shares of the Colony's own VP: the trip is most of the work but the founding scores; the trip's Turns are the transport's to price).",
     "_group": {"priority": "priority", "stageShare": "stage"},
     "years": 12,
-    "priority": 1.0068853187236249,
+    "priority": 0.8132435324479135,
     "idleShare": 0.5,
     "stageShare": {"atSite": 0.4, "founded": 0.6}
   },
@@ -195,7 +195,7 @@
     "minSize": 6,
     "minYearsLeft": 12,
     "fullYearsLeft": 24,
-    "priority": 3.9268527430221365,
+    "priority": 3.1716497765468623,
     "wantedTypeBonus": 1.0,
     "smallSizePenalty": 3.0,
     "candidates": 6,
@@ -214,7 +214,7 @@
   "crewHome": {
     "_doc": "Bring the Crew home when its Rocket is away from the Bank: importance priority.",
     "_group": {"priority": "priority"},
-    "priority": 0.5034426593618124
+    "priority": 0.40662176622395674
   },
 
   "terawatt": {
@@ -253,8 +253,8 @@
     "thriftyFuel": 4,
     "wFuelOver": 0.1,
     "wMass": 0.02,
-    "cruisePriority": 1.1327459835640776,
-    "landerPriority": 1.1327459835640776,
+    "cruisePriority": 0.9148989740039024,
+    "landerPriority": 0.9148989740039024,
     "fadeYears": 30,
     "assumedSupportMass": 2,
     "switchMargin": 0.1
@@ -267,22 +267,10 @@
     "riskRareCard": 6
   },
 
-  "claimsGlory": {
-    "_doc": "Claims and glory (WNIOSKI 6, 18): the Crew's Rocket flies a round trip to a Site for a glory chit or a Claim; importance = priority x the target's VP (glory VP of the zone, claimVp); route search with maxFuelTanks, the nearest candidates Sites priced with the way back; the target's VP less its price chooses the target, a target with no way back and no Factory of ours is never flown to; the Crew stays home for the Home Bernal's boost only once it is at most homeSavingShort Aquas short. Distance (layer 1, coarse) = vp(stageShare of the stages left): reach (on the Site, or the chit aboard) 0.5, score (the parade at the Bank, or the Claim) 0.5 - the target's VP is in the importance alone, so a move that makes a poorer target the chased one gains nothing (the way out and the way back are about equal; the flight's Turns, tanks and FINAO are the flight leaf's to price).",
-    "_group": {"priority": "priority", "stageShare": "stage"},
-    "priority": 0.0,
-    "stageShare": {"reach": 0.5, "score": 0.5},
-    "claimVp": 1.0,
-    "minYearsLeft": 3,
-    "maxFuelTanks": 12,
-    "candidates": 4,
-    "homeSavingShort": 6
-  },
-
   "freighter": {
     "_doc": "A Freighter working for our Factories (Module 1, layer 1): active with a Factory of ours and a freighter card to be had; importance = priority; distance (coarse) = vp(stageValue) of the stages not done: card (a freighter card owned) 0.5, boosted (the Freighter Stack on the map) 0.5, working (at a Factory of ours) 1 - the Freighter's worth is the Factory production it carries; boosts acquire-card[freighter], boost of the card, et-produce[freighter] at our Factory (MID).",
     "_group": {"priority": "priority", "stageValue": "stage"},
-    "priority": 0.5034426593618124,
+    "priority": 0.40662176622395674,
     "value": 2.0,
     "stageValue": {"card": 0.5, "boosted": 0.5, "working": 1.0}
   },
@@ -290,20 +278,20 @@
   "elevator": {
     "_doc": "A Space Elevator at a Factory of ours (Module 1, 1B9): importance = priority per Factory at an elevator end not built yet; distance = vp(the Factory's stock price) per such Site (1B9d: the stock counts double); boosts elevator[site] HIGH, cubes[1] LOW.",
     "_group": {"priority": "priority"},
-    "priority": 0.5034426593618124
+    "priority": 0.40662176622395674
   },
 
   "powersatGoal": {
     "_doc": "Powersat (Module 1): a solar-powered engine (the Crew's or the good rocket's) wants Factories in the Powersat zones; importance = priority / net thrust of that engine; distance = vp(value) until a Factory of ours stands in a Powersat zone; its one boost is factory-network[powersat=yes]: the site map applies wPowersat.",
     "_group": {"priority": "priority"},
-    "priority": 1.510327978085437,
+    "priority": 1.21986529867187,
     "value": 1.0
   },
 
   "gwRocket": {
     "_doc": "A GW rocket (Module 1): active while a GW thruster is in the deck and we have an isotope source (the isobank, isotope FTs) or an H Factory; importance = priority; distance (coarse) = vp(stageValue): card (a GW thruster owned) 1, isotopes (isotopes FTs held) 1; boosts good-rocket[gw=yes] HIGH, isotopes[n] MID, factory-network[type=H] LOW.",
     "_group": {"priority": "priority", "stageValue": "stage"},
-    "priority": 0.5034426593618124,
+    "priority": 0.40662176622395674,
     "isotopes": 4,
     "value": 2.0,
     "stageValue": {"card": 1.0, "isotopes": 1.0}
@@ -312,7 +300,7 @@
   "promotions": {
     "_doc": "Promotions (Module 1/2): per card of ours that can be promoted (the engine's ops.promote options) importance = priority; distance = vp(value) per such card; boosts promote[card, at] HIGH and factory-network[type=the card's type] MID for a promotable card not at a Colony of its type yet.",
     "_group": {"priority": "priority"},
-    "priority": 0.5034426593618124,
+    "priority": 0.40662176622395674,
     "value": 1.0
   },
 
@@ -342,11 +330,6 @@
       "factory-network->industrialize": "high",
       "factory-network->aquas": "mid",
       "factory-network->glitch-repair": "high",
-      "claims-glory->good-rocket": "mid",
-      "claims-glory->flight": "high",
-      "claims-glory->crew-home": "mid",
-      "claims-glory->claim": "mid",
-      "claims-glory->glitch-repair": "high",
       "colonies->colony": "high",
       "colonies->transport": "high",
       "colonies->glitch-repair": "high",
@@ -361,7 +344,6 @@
       "endgame->discard": "mid",
       "endgame->colonies": "low",
       "endgame->dirtside-bernal": "low",
-      "endgame->claims-glory": "mid",
       "endgame->rocket-figure": "high", "endgame->build-bernal": "mid",
       "futures->future-attempt": "high",
       "politics->cubes": "high",
@@ -392,7 +374,8 @@
     "homeBernal.maxFuelTanks": {"min": 0, "max": 12, "scale": "int"},
     "homeBernal.homeValue": {"min": 2.5, "max": 40, "scale": "log"},
     "homeBernal.maxBeltLossP": {"min": 0, "max": 0.5, "scale": "lin"},
-    "homeBernal.stageValue.kit": {"min": 0.75, "max": 12, "scale": "log"},
+    "homeBernal.stageValue.card": {"min": 0.5, "max": 8, "scale": "log"},
+    "homeBernal.stageValue.kit": {"min": 0.25, "max": 4, "scale": "log"},
     "homeBernal.stageValue.money": {"min": 0.25, "max": 4, "scale": "log"},
     "homeBernal.stageValue.atOrbit": {"min": 1, "max": 16, "scale": "log"},
     "homeBernal.stageValue.anchored": {"min": 0.5, "max": 8, "scale": "log"},
@@ -506,13 +489,6 @@
     "goodRocket.fadeYears": {"min": 6, "max": 60, "scale": "int"},
     "goodRocket.assumedSupportMass": {"min": 0, "max": 6, "scale": "int"},
     "goodRocket.switchMargin": {"min": 0, "max": 2, "scale": "lin"},
-    "claimsGlory.priority": {"min": 0, "max": 0, "scale": "lin"},
-    "claimsGlory.stageShare.reach": {"min": 0.125, "max": 1, "scale": "log"},
-    "claimsGlory.stageShare.score": {"min": 0.125, "max": 1, "scale": "log"},
-    "claimsGlory.claimVp": {"min": 0.25, "max": 4, "scale": "log"},
-    "claimsGlory.minYearsLeft": {"min": 0, "max": 12, "scale": "int"},
-    "claimsGlory.maxFuelTanks": {"min": 4, "max": 36, "scale": "int"},
-    "claimsGlory.homeSavingShort": {"min": 0, "max": 30, "scale": "int"},
     "freighter.priority": {"min": 0.1288, "max": 2.061, "scale": "log"},
     "freighter.value": {"min": 0.5, "max": 8, "scale": "log"},
     "freighter.stageValue.card": {"min": 0.125, "max": 2, "scale": "log"},
@@ -535,5 +511,5 @@
     "dag.instanceTtlTurns": {"min": 1, "max": 8, "scale": "int"}
   },
 
-  "notTunable": ["goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "claimsGlory.candidates", "factoryNetwork.candidates", "stuckShip.confirmTurns", "stuckShip.maxRescueFts", "stuckShip.maxReliefTanks"]
+  "notTunable": ["goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "factoryNetwork.candidates", "stuckShip.confirmTurns", "stuckShip.maxRescueFts", "stuckShip.maxReliefTanks"]
 }

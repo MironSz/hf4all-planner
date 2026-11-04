@@ -107,8 +107,8 @@ class HomeBernalGoalTest {
 
         // The coarse distance moves only when a stage is delivered (BOT-KONCEPCJA-3, section 2).
         BotParams.HomeBernal v = PARAMS.homeBernal;
-        assertEquals(v.stage("kit") + v.stage("money") + v.stage("atOrbit") + v.stage("anchored"), none, 1e-9);
-        assertEquals(none, badGen, 1e-9, "a useless generator delivers no stage");
+        assertEquals(v.stage("card") + v.stage("kit") + v.stage("money") + v.stage("atOrbit") + v.stage("anchored"), none, 1e-9);
+        assertEquals(none - v.stage("card"), badGen, 1e-9, "the Bernal card delivers its stage, a useless generator none");
         assertEquals(v.stage("atOrbit") + v.stage("anchored"), flyable, 1e-9, "the kit and its money (40 Aquas) are in hand");
         assertEquals(flyable, inLeo, 1e-9, "the boost delivers no stage: the transport prices it");
         assertEquals(v.stage("anchored"), atOrbit, 1e-9);
@@ -174,7 +174,7 @@ class HomeBernalGoalTest {
         GameState g = game();
         int me = g.current;
         Player p = g.players.get(me);
-        BernalKit.Bundle b = ClaimsGloryGoalTest.bundleInHand(g, me);
+        BernalKit.Bundle b = HomeFixtures.bundleInHand(g, me);
         String fig = BernalStack.freeFigures(p).get(0);
         List<Map<String, Integer>> items = new ArrayList<>();
         for (int i : b.handIdxs()) items.add(Map.of("handIdx", i));

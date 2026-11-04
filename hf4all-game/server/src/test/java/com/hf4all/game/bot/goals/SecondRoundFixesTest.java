@@ -72,46 +72,6 @@ class SecondRoundFixesTest {
 
     /* ------------------------------------------------------------------------------ the way home */
 
-    @Test
-    void theWayHomeHasNoImportanceOfItsOwnWhileTheCrewChasesATarget() {
-        CrewHomeGoal home = new CrewHomeGoal(PARAMS);
-        ClaimsGloryGoal claims = new ClaimsGloryGoal(PARAMS);
-        planner(PARAMS, home, claims);
-        GameState g = FactoryNetworkGoalTest.home();
-        int me = g.current;
-        crewAt(g, me, StateOps.bankNode(g.players.get(me)));
-        assertTrue(claims.chasing(g, me), claims.status(g, me));
-        assertEquals(0, home.importance(g, me), 1e-9);
-
-        CrewHomeGoal alone = new CrewHomeGoal(PARAMS);
-        planner(PARAMS, alone);
-        assertEquals(PARAMS.crewHome.priority, alone.importance(g, me), 1e-9, "no target: the way home is the goal");
-    }
-
-    @Test
-    void aTargetPaysForItsWholeRoundTrip() {
-        ClaimsGloryGoal goal = new ClaimsGloryGoal(PARAMS);
-        assertTrue(goal.worthIt(new ClaimsGloryGoal.Target("3", "glory", 3, 2.9, null, null, 0)));
-        assertFalse(goal.worthIt(new ClaimsGloryGoal.Target("3", "glory", 3, 3.0, null, null, 0)));
-        assertTrue(goal.worthIt(new ClaimsGloryGoal.Target("3", "home", 0, 3.0, null, null, 0)), "the way home is no trip out");
-    }
-
-    @Test
-    void noFlightIsAskedToATargetThatDoesNotPay() {
-        BotParams dear = BotParams.defaults();
-        dear.weights.turn = 5; // no round trip pays at this price of a Turn
-        CrewHomeGoal home = new CrewHomeGoal(dear);
-        ClaimsGloryGoal goal = new ClaimsGloryGoal(dear);
-        GoalPlanner planner = planner(dear, home, goal);
-        GameState g = FactoryNetworkGoalTest.home();
-        int me = g.current;
-        crewAt(g, me, StateOps.bankNode(g.players.get(me)));
-        assertNotNull(goal.chase(g, me), "a target is still priced");
-        assertFalse(goal.chasing(g, me), goal.status(g, me));
-        for (Boost b : goal.boosts(g, me, planner.context())) assertFalse(FlightLeaf.NAME.equals(b.to()), b.toString());
-        assertEquals(dear.crewHome.priority, home.importance(g, me), 1e-9, "and the way home keeps its importance");
-    }
-
     /* ------------------------------------------------------------------------------ the stuck ship */
 
     @Test

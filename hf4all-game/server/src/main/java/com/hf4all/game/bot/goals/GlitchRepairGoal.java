@@ -98,7 +98,7 @@ public final class GlitchRepairGoal implements Goal {
         String node = StateOps.stackNode(p, key);
         RocketKit.Ship ship = RocketKit.crewShip(g, me, ctx);
         if (ship == null || node == null) return null;
-        int fuel = ship.atBank() ? RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), params.claimsGlory.maxFuelTanks) : ship.fuelSteps();
+        int fuel = ship.atBank() ? RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), params.factoryNetwork.maxFuelTanks) : ship.fuelSteps();
         Routes rt = RocketKit.routes(ctx, ship, ship.node(), fuel, g.cyclePos);
         RoutePlan plan = rt == null ? null : RoutePrice.of(g, me, ctx, ship, params).best(rt, node);
         if (plan == null) return null;

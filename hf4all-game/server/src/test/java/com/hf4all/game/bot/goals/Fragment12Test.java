@@ -88,7 +88,7 @@ class Fragment12Test {
         planner.begin(List.of(new HomeBernalGoal(PARAMS), goal));
         GameState g = HomeBernalGoalTest.game();
         int me = g.current;
-        ClaimsGloryGoalTest.anchorHome(g, me);
+        HomeFixtures.anchorHome(g, me);
         g.players.get(me).hand.clear();
         kitInHand(goal, g, me);
         g.players.get(me).aquas = 40;
@@ -110,7 +110,7 @@ class Fragment12Test {
         GameState g = HomeBernalGoalTest.game();
         int me = g.current;
         Player p = g.players.get(me);
-        ClaimsGloryGoalTest.anchorHome(g, me);
+        HomeFixtures.anchorHome(g, me);
         p.hand.clear();
         kitInHand(goal, g, me);
         // A claimed Size-9 Site of another type than the wanted one (any other than "M" when nothing is wanted).

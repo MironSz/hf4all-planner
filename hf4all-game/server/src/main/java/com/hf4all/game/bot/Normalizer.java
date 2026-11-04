@@ -37,7 +37,7 @@ public final class Normalizer {
     static final double TOLERANCE = 1e-9;
 
     /** Every goal's own importance constant (the {@code priority} group). */
-    public static final List<String> PRIORITIES = List.of("homeBernal.priority", "factoryNetwork.priority", "claimsGlory.priority",
+    public static final List<String> PRIORITIES = List.of("homeBernal.priority", "factoryNetwork.priority",
             "colonies.priority", "dirtside.priority", "endgame.priority", "politics.priority", "futures.priority", "freighter.priority",
             "elevator.priority", "powersatGoal.priority", "gwRocket.priority", "promotions.priority", "goodRocket.cruisePriority", "goodRocket.landerPriority",
             "crewHome.priority", "glitchRepair.priority", "aquas.priority", "handHygiene.priority", "stuckShip.priority");
@@ -70,7 +70,6 @@ public final class Normalizer {
         m.put("freighter.stageValue", "freighter.value");
         m.put("gwRocket.stageValue", "gwRocket.value");
         m.put("colonies.stageShare", null);
-        m.put("claimsGlory.stageShare", null);
         m.put("stuckShip.stageShare", null);
         return m;
     }

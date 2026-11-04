@@ -397,7 +397,8 @@ public final class FactoryNetworkGoal implements Goal {
         if (kit.onMap()) {
             if (!kitFlies(g, me, kit, ctx)) // the Rocket is away (another trip) or nothing at the Bank flies: the kit waits there
                 return new Assessment(3, cur.turns(2) + estFlight + tail + cubeExtra(g, me, 3), WAITS + " (" + typeText + ")", kit, null);
-            SiteChoice s = bestSite(g, me, kit, type);
+            SiteChoice s = rememberedSite(g, me, kit); // the flight under way continues on the route it was chosen on
+            if (s == null) s = bestSite(g, me, kit, type);
             if (s == null && kitComesHome(g, me)) // no Site from here, but the way home is there: the Bank's fuel opens the map again
                 return new Assessment(3, cur.turns(2) + estFlight + tail + cubeExtra(g, me, 3), COMES_HOME + " (" + typeText + ")", kit, null);
             if (s == null) { // no Site in reach: the kit is written off (decommissioned to the Hand) and boosted again
@@ -424,6 +425,33 @@ public final class FactoryNetworkGoal implements Goal {
         if (kit.cycle()) research += cur.turns(1);
         return new Assessment(1, research + cur.turns(1) + ahead + cubeExtra(g, me, 5),
                 "missing " + kit.missing() + (kit.cycle() ? " (cycle a useless top)" : "") + ", " + typeText, kit, null);
+    }
+
+    /**
+     * The Site the kit is already flying to: the remembered rest of the Rocket's route ({@link GoalContext#remembered}: a flight
+     * continues on the route it was chosen on) while the Rocket carries the kit away from the Bank and the route still ends on a
+     * Site the kit can claim and its landing engine can land on. Priced by the rest of the route from here ({@link RoutePrice}); the
+     * way home was priced at the launch and is not re-judged mid-flight (the way home with the tanks of the launch, null here).
+     * Without it a fresh search from the first leg's end (the tanks already bought, {@code tanksFor} -1 away from the Bank) found no
+     * Site, the goal fell back to every stage and the planner never flew the kit (seed 7 P2 Y48-Y71: "fly the factory kit to Hygiea
+     * -0.009 = factory-network -0.458 + transport +0.449", 24 Turns at the Bank with 25-47 Aquas). Null when none applies.
+     */
+    SiteChoice rememberedSite(GameState g, int me, FactoryKitGoal.Kit kit) {
+        Player p = g.players.get(me);
+        Stack r = p.stacks.rocket;
+        if (ctx == null || r == null || StateOps.atBank(p, r.node) || !kitAboard(g, me)) return null;
+        RocketKit.Ship ship = RocketKit.shipOf(g, me, "rocket", ctx);
+        if (ship == null) return null;
+        RoutePlan rest = ctx.remembered("rocket", r.node, com.hf4all.game.engine.FuelTrack.fuelSteps(r.fuel), g.cyclePos, null);
+        if (rest == null || rest.movingLegs().isEmpty()) return null;
+        GameMap.Node n = GameData.get().map.node(rest.end);
+        if (n == null || !n.isSite() || !claimable(g, me, rest.end, kit.isru()) || ship.landing(rest).net() <= n.size) return null;
+        StateOps.CrewLoc loc = RocketKit.crew(g, me);
+        boolean crewAboard = loc != null && "rocket".equals(loc.key());
+        double base = n.size < params.factoryNetwork.minSize ? cur.turns(params.factoryNetwork.smallSizePenalty) : 0;
+        if (!crewAboard) base += cur.vp(params.factoryNetwork.crewBonus);
+        double price = cur.turns(RoutePrice.of(g, me, ctx, ship, params).turns(rest));
+        return new SiteChoice(rest.end, base + price, rest, null, 0, tries(rest.end), crewAboard, Set.of());
     }
 
     /** The kit aboard the Rocket, away from the Bank, with a way home for the whole stack. */

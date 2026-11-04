@@ -81,7 +81,7 @@ class LeagueTest {
         try (InputStream in = BotParams.class.getResourceAsStream(BotParams.RESOURCE)) { file = new String(in.readAllBytes(), StandardCharsets.UTF_8); }
         ParamSpace space = ParamSpace.bundled();
         BotParams d = BotParams.defaults();
-        BotParams c = space.with(space.with(space.with(d, "weights.turn", 0.35), "planner.stuckTurns", 5), "claimsGlory.priority", 1.5);
+        BotParams c = space.with(space.with(space.with(d, "weights.turn", 0.35), "planner.stuckTurns", 5), "factoryNetwork.priority", 1.5);
         String out = League.install(file, c, space);
         assertEquals(ParamSpace.hash(c), ParamSpace.hash(BotParams.parse(out)));
         assertTrue(out.contains("\"turn\": 0.35,") && out.contains("\"stuckTurns\": 5,"), "the values in place");

@@ -24,9 +24,9 @@ import java.util.List;
  * distance is the one stored route there ({@link RocketKit#returnToBank}: the remembered rest of the flight first, LEO's fuel for
  * the last hop when it stands in LEO), {@code turns(back) + aquas(tanks + FINAO per Hazard)}, flown leg by leg by the flight leaf
  * (an intermediate stop only where the stored route goes on with the fuel aboard); with no such route a refuel where it stands
- * and the way home after it ({@code turns(1 + route)}), else the write-off; 0 at the Bank node. The goals that fly the Crew out (claims and glory, the first factory)
+ * and the way home after it ({@code turns(1 + route)}), else the write-off; 0 at the Bank node. The goals that fly the Crew out (the first factory)
  * outweigh it while they still gain; once their target is done, this goal flies the Crew home. Importance:
- * {@code crewHome.priority}, 0 while the Crew has a target worth its round trip or carries a factory kit (a Crew turned back halfway
+ * {@code crewHome.priority}, 0 while the Crew carries a factory kit (a Crew turned back halfway
  * by this goal's own distance parked for 42 years, seed 19 P0 Y19-Y61).
  */
 public final class CrewHomeGoal implements Goal {
@@ -69,12 +69,8 @@ public final class CrewHomeGoal implements Goal {
     /** 0 while the Crew flies for a target or with a kit: the way home is in the price of that trip (one owner per cost). */
     @Override public double importance(GameState g, int me) { return busy(g, me) ? 0 : params.crewHome.priority; }
 
-    /** The Crew has a target worth its round trip ({@link ClaimsGloryGoal#chasing}) or carries a factory kit. */
-    private boolean busy(GameState g, int me) {
-        if (FactoryNetworkGoal.kitWithCrew(g, me)) return true;
-        if (ctx != null) for (Goal goal : ctx.goals()) if (goal instanceof ClaimsGloryGoal cg && cg.active(g, me) && cg.chasing(g, me)) return true;
-        return false;
-    }
+    /** The Crew carries a factory kit: the way home is in the price of that trip. */
+    private boolean busy(GameState g, int me) { return FactoryNetworkGoal.kitWithCrew(g, me); }
 
     /** The Crew in its Rocket away from the Bank (null otherwise). */
     private RocketKit.Ship away(GameState g, int me) {
@@ -142,7 +138,7 @@ public final class CrewHomeGoal implements Goal {
     }
 
     /** The one stored route to the Bank node ({@link RocketKit#returnToBank}, tanks bought where the Rocket stands at a Bank). */
-    private RoutePlan home(GameState g, int me, RocketKit.Ship ship) { return RocketKit.returnToBank(g, me, ctx, ship, params.claimsGlory.maxFuelTanks); }
+    private RoutePlan home(GameState g, int me, RocketKit.Ship ship) { return RocketKit.returnToBank(g, me, ctx, ship, params.factoryNetwork.maxFuelTanks); }
 
     /** The tanks the route needs beyond the fuel aboard (bought where the Bank sells fuel, {@link RocketKit#sellsFuel}), 0 elsewhere. */
     private static int tanks(GameState g, int me, RocketKit.Ship ship, RoutePlan back) {

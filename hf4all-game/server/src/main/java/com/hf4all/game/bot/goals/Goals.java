@@ -34,14 +34,14 @@ public final class Goals {
     private Goals() {}
 
     /**
-     * The standard set (BOT-KONCEPCJA-3, section 8.6): the layer-1 goals - the Home Bernal, claims and glory, the factory network,
+     * The standard set (BOT-KONCEPCJA-3, section 8.6): the layer-1 goals - the Home Bernal, the factory network,
      * the endgame, the Dirtside Bernal, Futures, the Colonies, politics, the freighter, the elevator, Powersat, the GW rocket, the
      * promotions - the standing good rocket (it works from the start, by its own importance), and the standing leaves of money
      * ({@link AquasLeaf}) and room in the Hand ({@link HandHygieneLeaf}). Everything else is created by the boosts
      * ({@link #registerFactories}).
      */
     public static List<Goal> standard(BotParams params) {
-        return List.of(new HomeBernalGoal(params), new ClaimsGloryGoal(params), new FactoryNetworkGoal(params), new EndgameGoal(params),
+        return List.of(new HomeBernalGoal(params), new FactoryNetworkGoal(params), new EndgameGoal(params),
                 new DirtsideBernalGoal(params), new FuturesGoal(params), new ColoniesGoal(params), new PoliticsGoal(params), new FreighterGoal(params),
                 new ElevatorGoal(params), new PowersatGoal(params), new GwRocketGoal(params), new PromotionsGoal(params), new CruiseEngineGoal(params), new LanderEngineGoal(params), new AquasLeaf(params), new HandHygieneLeaf(params),
                 new StuckShipGoal("rocket", params), new StuckShipGoal(com.hf4all.game.engine.BernalStack.KALPANA, params),

@@ -153,7 +153,7 @@ public final class TuneGame {
             StringBuilder dirty = new StringBuilder(git(root, "diff", "HEAD"));
             for (String f : git(root, "ls-files", "--full-name", "-o", "--exclude-standard", "--", top + "/hf4all-game/server/src", top + "/src/main").split("\n")) {
                 if (f.isBlank()) continue;
-                dirty.append("\n+++ ").append(f).append('\n').append(Files.readString(Path.of(top).resolve(f.trim()), StandardCharsets.UTF_8));
+                dirty.append("\n+++ ").append(f).append('\n').append(new String(Files.readAllBytes(Path.of(top).resolve(f.trim())), StandardCharsets.ISO_8859_1)); // bytes as chars: an untracked binary (a PNG under src/main) is no UTF-8
             }
             return dirty.isEmpty() ? head : head + "+" + ParamSpace.sha1(dirty.toString()).substring(0, 10);
         } catch (IOException | RuntimeException e) {
@@ -165,7 +165,7 @@ public final class TuneGame {
     private static String git(Path dir, String... args) throws IOException {
         List<String> cmd = new ArrayList<>(List.of("git", "-C", dir.toString()));
         cmd.addAll(Arrays.asList(args));
-        Process p = new ProcessBuilder(cmd).redirectErrorStream(false).start();
+        Process p = new ProcessBuilder(cmd).redirectError(ProcessBuilder.Redirect.DISCARD).start(); // stderr unread would fill its pipe and block git (CRLF warnings on a dirty tree)
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try (InputStream in = p.getInputStream()) { in.transferTo(out); }
         try {

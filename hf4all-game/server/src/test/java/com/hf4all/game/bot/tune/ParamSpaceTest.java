@@ -53,7 +53,7 @@ class ParamSpaceTest {
         covered.addAll(space.gauges());
         assertEquals(tunable, covered, "the _tune section and its gauges cover exactly the tunable numeric keys");
         for (String g : space.gauges()) assertTrue(!space.keys().contains(g), g + ": a gauge is not searched");
-        assertEquals(158, space.keys().size());
+        assertEquals(152, space.keys().size());
         for (String k : space.keys()) {
             ParamSpace.Range r = space.range(k);
             double v = space.get(d, k);
@@ -87,11 +87,11 @@ class ParamSpaceTest {
         assertEquals(com.hf4all.game.bot.Normalizer.PRIORITIES.size(), sum, 1e-9, "the priorities still sum to their number");
         assertTrue(p.factoryNetwork.priority > d.factoryNetwork.priority && p.homeBernal.priority < d.homeBernal.priority,
                 "raising one priority lowers the others");
-        BotParams s = space.with(d, "homeBernal.stageValue.kit", 6.0);
+        BotParams s = space.with(d, "homeBernal.stageValue.card", 6.0);
         double stages = 0;
         for (double v : s.homeBernal.stageValue.values()) stages += v;
         assertEquals(s.homeBernal.homeValue, stages, 1e-9, "a stage table leaf is tunable and the table still sums to its value");
-        assertTrue(s.homeBernal.stageValue.get("kit") > s.homeBernal.stageValue.get("atOrbit"), "and the step's ratio is kept");
+        assertTrue(s.homeBernal.stageValue.get("card") > s.homeBernal.stageValue.get("atOrbit"), "and the step's ratio is kept");
     }
 
     @Test

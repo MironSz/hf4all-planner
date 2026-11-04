@@ -129,55 +129,6 @@ class ThreeGamesFixesTest {
         assertTrue(kit > other, "the way home comes on top of the flight: " + kit + " > " + other);
     }
 
-    /* ------------------------------------------------------------------------------ claims and glory */
-
-    @Test
-    void aTargetWithNoWayBackIsOneWayUnlessAFactoryOfOursStandsThere() {
-        GameState g = FactoryNetworkGoalTest.home();
-        int me = g.current;
-        String site = freeSites(FactoryNetworkGoalTest.goal(), g, me).get(0);
-        ClaimsGloryGoal.Target noWayBack = new ClaimsGloryGoal.Target(site, "claim", 1, 1, null, null, 2);
-        assertTrue(ClaimsGloryGoal.oneWay(g, me, noWayBack));
-        assertFalse(ClaimsGloryGoal.oneWay(g, me, new ClaimsGloryGoal.Target(site, "home", 1, 1, null, null, 0)), "the way home is no trip out");
-        ownFactory(g, me, site);
-        assertFalse(ClaimsGloryGoal.oneWay(g, me, noWayBack), "a Factory of ours refuels the way back");
-    }
-
-    @Test
-    void noFlightIsAskedToAOneWayTarget() {
-        HomeBernalGoal bernal = new HomeBernalGoal(PARAMS);
-        ClaimsGloryGoal goal = new ClaimsGloryGoal(PARAMS);
-        GoalPlanner planner = planner(PARAMS, bernal, goal);
-        GameState g = FactoryNetworkGoalTest.home();
-        int me = g.current;
-        List<String> oneWay = new ArrayList<>();
-        for (ClaimsGloryGoal.Target t : goal.targets(g, me)) if (ClaimsGloryGoal.oneWay(g, me, t)) oneWay.add(t.node());
-        for (Boost b : goal.boosts(g, me, planner.context()))
-            if (FlightLeaf.NAME.equals(b.to())) assertFalse(oneWay.contains(b.params().get("to")), b + " is one way: " + oneWay);
-    }
-
-    @Test
-    void theCrewFliesWhileTheBernalsBoostIsFarOff() {
-        HomeBernalGoal bernal = new HomeBernalGoal(PARAMS);
-        ClaimsGloryGoal goal = new ClaimsGloryGoal(PARAMS);
-        planner(PARAMS, bernal, goal);
-        GameState g = HomeBernalGoalTest.game();
-        int me = g.current;
-        Player p = g.players.get(me);
-        ClaimsGloryGoalTest.bundleInHand(g, me);
-        assertEquals(3, bernal.assess(g, me).stage());
-        assertFalse(goal.active(g, me), "the money in hand: the Crew stays home");
-
-        p.aquas = 0;
-        int need = bernal.moneyShort(g, me);
-        assertTrue(need > PARAMS.claimsGlory.homeSavingShort, "the bundle costs " + need);
-        assertEquals(3, bernal.assess(g, me).stage());
-        assertTrue(goal.active(g, me), need + " Aquas short: a trip costs the Bernal no Turn");
-
-        p.aquas = need - PARAMS.claimsGlory.homeSavingShort;
-        assertEquals(PARAMS.claimsGlory.homeSavingShort, bernal.moneyShort(g, me));
-        assertFalse(goal.active(g, me), "within the saving: the Crew stays home");
-    }
 
     /* ------------------------------------------------------------------------------ the factories */
 
@@ -249,20 +200,6 @@ class ThreeGamesFixesTest {
         g.players.get(me).stacks.rocket.node = "80";
         goal.realTurn(g, me);
         assertTrue(goal.active(g, me), "a target seen on the way does not turn the founder back");
-    }
-
-    @Test
-    void aCrewWithATargetWaitsForTheWindow() {
-        ColoniesGoal goal = new ColoniesGoal(PARAMS);
-        ClaimsGloryGoal claims = new ClaimsGloryGoal(PARAMS);
-        planner(PARAMS, goal, claims);
-        GameState g = FactoryNetworkGoalTest.home();
-        int me = g.current;
-        ownFactory(g, me, freeSites(FactoryNetworkGoalTest.goal(), g, me).get(0));
-        crewAt(g, me, StateOps.bankNode(g.players.get(me)));
-        assertTrue(claims.active(g, me) && claims.chase(g, me) != null, "a target for the Crew");
-        goal.realTurn(g, me);
-        assertFalse(goal.active(g, me));
     }
 
     @Test

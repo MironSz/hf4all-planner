@@ -191,7 +191,7 @@ public final class Invariants {
         }
     }
 
-    /* ---------------------------------------------------------------- boost: the engine's generator stays with the engine */
+    /* ---------------------------------------------------------------- boost: the Rocket's engine keeps its generator (a thruster parked in LEO flies nothing) */
 
     private static void generatorNotToBernal(GameState g, Player p, Cmd c, List<Violation> out) {
         if (c.args().isEmpty() || !c.args().get(0).isJsonArray()) return;
@@ -220,6 +220,7 @@ public final class Invariants {
                 CardInst x = s.cards.get(i);
                 if (x.crew != null) continue;
                 if ("generator".equals(db.deckOf(x.id))) owned++;
+                if (!"rocket".equals(k)) continue; // a thruster parked in LEO or at the Bank flies nothing: only the Rocket's engine keeps its generator
                 var st = an.st.get(i);
                 if (st.thrust != null && st.hasReq("gen") && !an.supported[i] && !com.hf4all.game.engine.BernalStack.isBernalCard(x)) starving = true;
             }

@@ -58,7 +58,7 @@ class DirtsideFuturesGoalTest {
         planner(goal);
         GameState g = HomeBernalGoalTest.game();
         int me = g.current;
-        ClaimsGloryGoalTest.anchorHome(g, me);
+        HomeFixtures.anchorHome(g, me);
         assertFalse(goal.active(g, me), "no Factory of ours: pointless");
         String site = factorySite();
         Site s = StateOps.site(g, site);

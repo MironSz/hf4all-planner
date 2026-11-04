@@ -42,7 +42,7 @@ class BeltCoastTest {
         GameState g = HomeBernalGoalTest.game();
         int me = g.current;
         Player p = g.players.get(me);
-        BernalKit.Bundle b = ClaimsGloryGoalTest.bundleInHand(g, me);
+        BernalKit.Bundle b = HomeFixtures.bundleInHand(g, me);
         String fig = BernalStack.freeFigures(p).get(0);
         List<Map<String, Integer>> items = new ArrayList<>();
         for (int i : b.handIdxs()) items.add(Map.of("handIdx", i));

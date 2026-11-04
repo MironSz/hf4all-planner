@@ -45,7 +45,6 @@ public final class BotParams {
     public CrewHome crewHome = new CrewHome();
     public GoodRocket goodRocket = new GoodRocket();
     public RoutePriceWeights routePrice = new RoutePriceWeights();
-    public ClaimsGlory claimsGlory = new ClaimsGlory();
     public Dag dag = new Dag();
     public Transport transport = new Transport();
     public Freighter freighter = new Freighter();
@@ -57,7 +56,7 @@ public final class BotParams {
     public Colonies colonies = new Colonies();
     public StuckShip stuckShip = new StuckShip();
     /** Dotted keys ({@code "planner.horizon"}) a tuning harness must leave alone: configuration, not strategy. */
-    public List<String> notTunable = List.of("goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "claimsGlory.candidates", "factoryNetwork.candidates",
+    public List<String> notTunable = List.of("goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "factoryNetwork.candidates",
             "stuckShip.confirmTurns", "stuckShip.maxRescueFts", "stuckShip.maxReliefTanks");
 
     /** A stage table (name -> value) in the given order. */
@@ -98,7 +97,7 @@ public final class BotParams {
         /** Remote Home Orbits (L3): a home only when the Crew reaches a Site from there within {@code planner.maxTurns} (7 P1 on 957: no target from Y57). */
         public List<String> remoteOrbits = List.of("953", "957");
         /** VP-equivalent of each stage of the goal's coarse distance (kit, money, atOrbit, anchored); they sum to {@code homeValue}. */
-        public java.util.Map<String, Double> stageValue = stages("kit", 3.0, "money", 1.0, "atOrbit", 4.0, "anchored", 2.0);
+        public java.util.Map<String, Double> stageValue = stages("card", 2.0, "kit", 1.0, "money", 1.0, "atOrbit", 4.0, "anchored", 2.0);
 
         public double stage(String stage) { return BotParams.stage(stageValue, stage, "homeBernal"); }
     }
@@ -405,25 +404,6 @@ public final class BotParams {
         public double riskMass = 1;
         /** Turns per black or purple card aboard, taken by a Belt Roll's loss. */
         public double riskRareCard = 6;
-    }
-
-    /** The "claims and glory" goal (WNIOSKI 6, 18): the Crew's Rocket lands for a glory chit or a Claim and comes home. */
-    public static final class ClaimsGlory {
-        public double priority = 1.0;
-        /** Shares of the chased target's VP per stage of the coarse distance (reach: at the Site / the chit aboard; score: the parade or the Claim). */
-        public java.util.Map<String, Double> stageShare = stages("reach", 0.5, "score", 0.5);
-
-        public double stage(String stage) { return BotParams.stage(stageShare, stage, "claimsGlory"); }
-        /** VP of a Claim (the importance of a Claim target). */
-        public double claimVp = 1.0;
-        /** Inactive in the last years of the game. */
-        public int minYearsLeft = 3;
-        /** Tanks the route search assumes the Rocket may load at the Bank (the money is counted separately). */
-        public int maxFuelTanks = 12;
-        /** Candidate Sites (nearest first) priced with a full round trip. */
-        public int candidates = 4;
-        /** The Crew stays home for the Home Bernal's boost only once it is at most this many Aquas short. */
-        public int homeSavingShort = 6;
     }
 
     /** The goal DAG of version 3 (BOT-KONCEPCJA-3, sections 2 and 7). */

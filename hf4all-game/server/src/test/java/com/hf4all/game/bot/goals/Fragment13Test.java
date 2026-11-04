@@ -39,7 +39,7 @@ class Fragment13Test {
         GameState g = HomeBernalGoalTest.game();
         int me = g.current;
         Player p = g.players.get(me);
-        ClaimsGloryGoalTest.anchorHome(g, me);
+        HomeFixtures.anchorHome(g, me);
         g.year = g.config.cycles * 12 - 10; // 10 years left
         p.aquas = 25;
         p.hand.clear();
@@ -73,7 +73,7 @@ class Fragment13Test {
         GameState g = HomeBernalGoalTest.game();
         int me = g.current;
         Player p = g.players.get(me);
-        ClaimsGloryGoalTest.anchorHome(g, me);
+        HomeFixtures.anchorHome(g, me);
         p.hand.clear();
         p.aquas = 40;
         // The factory kit's cards in the Hand, then every thruster in turn: a rocket kit that takes one of them is never boosted.

@@ -123,7 +123,7 @@ class GoalPromotionChecks {
     /** A flyable Bernal kit in the Hand, the Home Bernal not started. */
     private static GameState bernalKitInHand() {
         GameState g = HomeBernalGoalTest.game();
-        ClaimsGloryGoalTest.bundleInHand(g, g.current);
+        HomeFixtures.bundleInHand(g, g.current);
         return g;
     }
 

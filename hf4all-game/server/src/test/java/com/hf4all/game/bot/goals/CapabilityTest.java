@@ -87,7 +87,7 @@ class CapabilityTest {
         planner.begin(List.of(new HomeBernalGoal(PARAMS)));
         GameState g = HomeBernalGoalTest.game();
         int me = g.current;
-        BernalKit.Bundle b = ClaimsGloryGoalTest.bundleInHand(g, me);
+        BernalKit.Bundle b = HomeFixtures.bundleInHand(g, me);
         Player p = g.players.get(me);
         String fig = com.hf4all.game.engine.BernalStack.freeFigures(p).get(0);
         List<Map<String, Integer>> items = new ArrayList<>();
@@ -280,7 +280,7 @@ class CapabilityTest {
         planner.begin(List.of(hb));
         GameState g = HomeBernalGoalTest.game();
         int me = g.current;
-        BernalKit.Bundle b = ClaimsGloryGoalTest.bundleInHand(g, me);
+        BernalKit.Bundle b = HomeFixtures.bundleInHand(g, me);
         String bernal = g.players.get(me).hand.get(BernalKit.handIndex(g.players.get(me), "bernal"));
         BernalKitGoal kit = bound(new BernalKitGoal(Map.of("card", bernal), PARAMS), null, g, me, planner.context());
         assertTrue(kit.satisfies(g, me, kit.params()), "a bundle that flies: " + b.names());

@@ -255,7 +255,7 @@ public final class HomeRoutes {
         boolean ok = false;
         RocketKit.EngineInfo crew = RocketKit.crewOnly(g, me, ctx);
         if (crew != null) {
-            int fuel = RocketKit.stepsAfter(0, FuelTrack.massToStep(crew.dry()), params.claimsGlory.maxFuelTanks);
+            int fuel = RocketKit.stepsAfter(0, FuelTrack.massToStep(crew.dry()), params.factoryNetwork.maxFuelTanks);
             RocketKit.Ship ship = new RocketKit.Ship("rocket", orbit, crew.engine(), crew.dry(), fuel, FuelTrack.massToStep(crew.dry()), true);
             com.hf4all.game.bot.Routes rt = RocketKit.routes(ctx, ship, orbit, fuel, g.cyclePos);
             if (rt != null) for (String n : rt.reachable()) {

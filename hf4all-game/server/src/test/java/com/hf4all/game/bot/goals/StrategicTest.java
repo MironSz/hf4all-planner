@@ -197,7 +197,7 @@ class StrategicTest {
         GameState g = HomeBernalGoalTest.game();
         int me = g.current;
         Player p = g.players.get(me);
-        BernalKit.Bundle b = ClaimsGloryGoalTest.bundleInHand(g, me);
+        BernalKit.Bundle b = HomeFixtures.bundleInHand(g, me);
         p.aquas = 0; // the money stage stays open
         List<String> kit = new ArrayList<>(p.hand);
         assertNotNull(hb.kit().bundle(g, me), "a bundle that flies home: " + b.names());
@@ -227,16 +227,6 @@ class StrategicTest {
         double all = 0;
         for (double v : PARAMS.factoryNetwork.stageValue.values()) all += v;
         assertEquals(CUR.vp(all), fn.distance(g, me), 1e-9);
-        ClaimsGloryGoal cg = new ClaimsGloryGoal(PARAMS);
-        begin(PARAMS, cg);
-        ClaimsGloryGoal.Target t = cg.chase(g, me);
-        assertNotNull(t, "a target for the Crew");
-        assertEquals(List.of("reach", "score"), cg.stagesLeft(g, me));
-        assertEquals(CUR.vp(PARAMS.claimsGlory.stage("reach") + PARAMS.claimsGlory.stage("score")), cg.distance(g, me), 1e-9, "the VP is in the importance alone: " + t.describe());
-        assertEquals(PARAMS.claimsGlory.priority * t.vp(), cg.importance(g, me), 1e-9, t.describe());
-        List<ClaimsGloryGoal.Target> targets = cg.targets(g, me);
-        for (int i = 1; i < targets.size(); i++)
-            assertTrue(targets.get(i - 1).distance() - CUR.vp(targets.get(i - 1).vp()) <= targets.get(i).distance() - CUR.vp(targets.get(i).vp()), "the best after its price first: " + targets);
     }
 
     @Test
@@ -279,7 +269,7 @@ class StrategicTest {
         assertTrue(goal.active(g, me));
         assertEquals(PARAMS.endgame.priority / PARAMS.endgame.years, goal.importance(g, me), 1e-9);
         List<Boost> bs = goal.boosts(g, me, null);
-        for (String t : List.of(ClaimsGloryGoal.ID, ColoniesGoal.ID, DirtsideBernalGoal.ID)) assertEquals(1, to(bs, t).size(), t + ": " + bs);
+        for (String t : List.of(ColoniesGoal.ID, DirtsideBernalGoal.ID)) assertEquals(1, to(bs, t).size(), t + ": " + bs);
         assertTrue(to(bs, RocketFigureLeaf.NAME).isEmpty(), "no Rocket figure before the last year");
         g.year = end;
         g.players.get(me).stacks.rocket = null;

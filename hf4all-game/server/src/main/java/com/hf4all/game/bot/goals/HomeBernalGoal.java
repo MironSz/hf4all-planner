@@ -48,6 +48,7 @@ import java.util.Set;
  * <b>The distance</b> (BOT-KONCEPCJA-3, section 2: a strategic goal measures in its own units) is coarse: the sum of
  * {@code vp(homeBernal.stageValue[stage])} over the stages not yet done ({@link #stagesLeft}):
  * <pre>
+ *   card      the Bernal card is owned (in the Hand or in a stack of ours)
  *   kit       a bundle that flies home is owned (the Bernal kit is satisfied) or the Bernal Stack is Operational in space
  *   money     the Aquas for the bundle's boost and its flight's fuel are in hand, or the bundle is boosted
  *   atOrbit   the Bernal Stack stands in a free Home Orbit where it can anchor
@@ -101,7 +102,9 @@ public final class HomeBernalGoal implements Goal {
     public record Assessment(int stage, double price, String detail, String missingDeck, String key) {}
 
     /** The coarse stages of the distance, in order ({@code homeBernal.stageValue}). */
-    public static final List<String> STAGES = List.of("kit", "money", "atOrbit", "anchored");
+    public static final List<String> STAGES = List.of("card", "kit", "money", "atOrbit", "anchored");
+    /** The stages once the Bernal card is owned (in the Hand or in a stack of ours). */
+    public static final List<String> FROM_KIT = STAGES.subList(1, STAGES.size());
 
     private final BotParams params;
     private final Currency cur;
@@ -171,13 +174,14 @@ public final class HomeBernalGoal implements Goal {
         return switch (a.stage()) {
             case 0 -> List.of();
             case 5 -> List.of("anchored");
-            case 4 -> stranded(g, me, a) ? STAGES : List.of("atOrbit", "anchored");
-            case -1 -> stranded(g, me, a) ? STAGES : List.of("kit", "atOrbit", "anchored");
+            case 4 -> stranded(g, me, a) ? FROM_KIT : List.of("atOrbit", "anchored");
+            case -1 -> stranded(g, me, a) ? FROM_KIT : List.of("kit", "atOrbit", "anchored");
             case 3 -> {
                 BernalKit.Bundle b = kit.bundle(g, me);
                 boolean paid = b != null && p.aquas >= b.cost() + kit.fuelMoney(g, me, b);
                 yield paid ? List.of("atOrbit", "anchored") : List.of("money", "atOrbit", "anchored");
             }
+            case 2 -> FROM_KIT;
             default -> STAGES;
         };
     }
@@ -552,7 +556,7 @@ public final class HomeBernalGoal implements Goal {
         }
         int dry = ship.dry() + need.fts(); // FTs ride as cargo (their mass counts)
         RocketKit.Ship loaded = new RocketKit.Ship(ship.key(), leo, ship.engine(), dry, 0, FuelTrack.massToStep(dry), true);
-        int full = RocketKit.stepsAfter(0, loaded.wetStep(), params.claimsGlory.maxFuelTanks);
+        int full = RocketKit.stepsAfter(0, loaded.wetStep(), params.factoryNetwork.maxFuelTanks);
         RoutePlan out = route(g, loaded, leo, s.node, full);
         if (out == null) return new Assessment(4, rebuild(g, me, key), "the Crew's Rocket with " + need.fts() + " FTs cannot reach the Bernal at " + s.node, FUEL, key);
         int tanks = RocketKit.tanksFor(dry, FuelTrack.stepToPos(loaded.wetStep()).mass(), out.fuelSpent);
@@ -643,7 +647,7 @@ public final class HomeBernalGoal implements Goal {
                 if (r == null) return new Assessment(-1, rebuild(g, me, key), "the Crew cannot fly to LEO to fetch the " + deck, deck, key);
                 toLeo = cur.turns(r.turns);
             }
-            int full = RocketKit.stepsAfter(0, FuelTrack.massToStep(ship.dry()), params.claimsGlory.maxFuelTanks);
+            int full = RocketKit.stepsAfter(0, FuelTrack.massToStep(ship.dry()), params.factoryNetwork.maxFuelTanks);
             RoutePlan out = route(g, ship, leo, s.node, full);
             if (out == null) return new Assessment(-1, rebuild(g, me, key), "the Crew's Rocket cannot reach the Bernal at " + s.node, deck, key);
             int tanks = RocketKit.tanksFor(ship.dry(), FuelTrack.stepToPos(FuelTrack.massToStep(ship.dry())).mass(), out.fuelSpent);

@@ -99,7 +99,7 @@ class CrewlessFactoryTest {
         int me = g.current;
         assertTrue(s.goal().active(g, me), "active before the Home Bernal");
         double before = s.goal().importance(g, me);
-        ClaimsGloryGoalTest.anchorHome(g, me);
+        HomeFixtures.anchorHome(g, me);
         double after = s.goal().importance(g, me);
         assertEquals(after * PARAMS.factoryNetwork.beforeHomeShare, before, 1e-9, "the low share until the Home Bernal stands");
         assertTrue(after > before);
@@ -123,7 +123,7 @@ class CrewlessFactoryTest {
         FactoryKitGoal kit = new FactoryKitGoal(Map.of("type", "any"), PARAMS);
         kit.begin(s.planner().context());
         assertTrue(to(kit.boosts(g, me, s.planner().context()), BoostLeaf.NAME).isEmpty(), "no kit waits in LEO for a Home Bernal that ends LEO's fuel (2B3a)");
-        ClaimsGloryGoalTest.anchorHome(g, me);
+        HomeFixtures.anchorHome(g, me);
         assertFalse(to(kit.boosts(g, me, s.planner().context()), BoostLeaf.NAME).isEmpty(), "boosted once the Home Bernal stands");
     }
 
@@ -326,7 +326,7 @@ class CrewlessFactoryTest {
         RocketKit.Ship ship = RocketKit.crewShip(g, me, ctx);
         assertTrue(ship.engines().stream().anyMatch(e -> thruster.uid.equals(e.uid())), "its engines: " + ship.engines());
 
-        int fuel = RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), PARAMS.claimsGlory.maxFuelTanks);
+        int fuel = RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), PARAMS.factoryNetwork.maxFuelTanks);
         var routes = RocketKit.routes(ctx, ship, ship.node(), fuel, g.cyclePos);
         assertNotNull(routes, "the ship has routes");
         String to = routes.reachable().stream().filter(n -> !n.equals(ship.node()) && routes.best(n) != null && !routes.best(n).movingLegs().isEmpty()).findFirst().orElseThrow();

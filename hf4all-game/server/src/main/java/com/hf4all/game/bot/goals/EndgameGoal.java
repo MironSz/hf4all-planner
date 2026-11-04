@@ -33,7 +33,7 @@ import java.util.Set;
  * the second Bernal) LOW / MID. Importance: {@code endgame.priority x (years - yearsLeft + 1) / years}, 1 at most.
  * Boosts: from {@code endgame.conversionYears} left a delegate from every free cube ({@code cubes[n]} HIGH), the sale of spare
  * cards MID and the construction of a Bernal card in the Hand ({@code build-bernal}); {@code rocket-figure} on the last year;
- * {@code colonies}, {@code dirtside-bernal}, {@code claims-glory}.
+ * {@code colonies}, {@code dirtside-bernal}.
  */
 public final class EndgameGoal implements Goal {
 
@@ -99,12 +99,11 @@ public final class EndgameGoal implements Goal {
     }
 
     @Override public Set<String> boostsTo() {
-        return Set.of(CubesLeaf.NAME, DiscardCardLeaf.NAME, RocketFigureLeaf.NAME, ColoniesGoal.ID, DirtsideBernalGoal.ID, ClaimsGloryGoal.ID, BuildBernalLeaf.NAME, CrewHomeGoal.ID);
+        return Set.of(CubesLeaf.NAME, DiscardCardLeaf.NAME, RocketFigureLeaf.NAME, ColoniesGoal.ID, DirtsideBernalGoal.ID, BuildBernalLeaf.NAME, CrewHomeGoal.ID);
     }
 
     @Override public List<Boost> boosts(GameState g, int me, GoalContext c) {
         List<Boost> out = new ArrayList<>();
-        out.add(Asks.to(this, params, ClaimsGloryGoal.ID, Map.of(), "the last glory flights"));
         out.add(Asks.to(this, params, ColoniesGoal.ID, Map.of(), "the last Colonies"));
         out.add(Asks.to(this, params, DirtsideBernalGoal.ID, Map.of(), "the second Bernal's VP"));
         StateOps.CrewLoc loc = RocketKit.crew(g, me);

@@ -47,7 +47,7 @@ class FactoryNetworkGoalTest {
     static GameState home() {
         GameState g = HomeBernalGoalTest.game();
         int me = g.current;
-        ClaimsGloryGoalTest.anchorHome(g, me);
+        HomeFixtures.anchorHome(g, me);
         g.players.get(me).hand.clear();
         return g;
     }
@@ -194,4 +194,61 @@ class FactoryNetworkGoalTest {
     }
 
     private static String spec(FactoryNetworkGoal.SiteChoice s) { return GameData.get().map.node(s.node()).spec; }
+
+    /**
+     * The kit aboard the Rocket one leg into its flight keeps the Site of the remembered route and stage 3: no fresh search from the
+     * intermediate Space, which found no Site and dropped the goal to every stage, so the planner never flew the kit (seed 7 P2 Y48-Y71).
+     */
+    @Test
+    void theKitInFlightKeepsItsRememberedSite() {
+        GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
+        Goals.registerFactories(planner, PARAMS);
+        FactoryNetworkGoal goal = new FactoryNetworkGoal(PARAMS);
+        planner.begin(List.of(new HomeBernalGoal(PARAMS), goal));
+        GameState g = home();
+        int me = g.current;
+        Player p = g.players.get(me);
+        kitInHand(goal, g, me);
+        List<Map<String, Integer>> items = new ArrayList<>();
+        for (int i = 0; i < p.hand.size(); i++) items.add(Map.of("handIdx", i));
+        p.aquas = 40;
+        Rpc.call(g, "ops.boost", Cmd.of("ops.boost", items, null, true).args());
+        p.aquas = 30;
+        g.turn = com.hf4all.game.model.Turn.fresh();
+        FactoryNetworkGoal.Assessment boosted = goal.assess(g, me);
+        assertEquals(3, boosted.stage(), boosted.detail());
+        assertNotNull(boosted.site(), boosted.detail());
+        com.hf4all.game.bot.RoutePlan out = boosted.site().out();
+        com.hf4all.game.bot.RoutePlan.Leg first = out.movingLegs().get(0);
+        // The Rocket one leg along the route: at the first leg's end with the rest remembered, or (a one-leg route) one Space in with the way on.
+        com.hf4all.game.bot.RoutePlan rest = out.rest();
+        String node = first.to();
+        if (rest == null) {
+            org.junit.jupiter.api.Assumptions.assumeTrue(first.steps().size() >= 2, "a route of more than one Space: " + out);
+            node = first.steps().get(0);
+            rest = com.hf4all.game.bot.TestRoutes.oneLeg(node, first.steps().subList(1, first.steps().size()), 0);
+        }
+        Stack home = p.stacks.get(StateOps.crewLocation(g, p).key());
+        Stack r = Stack.at(node);
+        for (int i = home.cards.size() - 1; i >= 0; i--) {
+            CardInst c = home.cards.get(i);
+            if (c.crew != null || !com.hf4all.game.engine.BernalStack.isBernalCard(c)) r.cards.add(0, home.cards.remove(i));
+        }
+        p.stacks.rocket = r;
+        StateOps.syncRocketDry(p);
+        FuelTrack.addFuel(r.fuel, 4, "water");
+        planner.context().remember("rocket", node, FuelTrack.fuelSteps(r.fuel), g.cyclePos, rest);
+        planner.context().memo().clear();
+        FactoryNetworkGoal.Assessment flying = goal.assess(g, me);
+        assertEquals(3, flying.stage(), flying.detail());
+        assertNotNull(flying.site(), flying.detail());
+        assertEquals(rest.end, flying.site().node(), flying.detail());
+        org.junit.jupiter.api.Assertions.assertSame(rest, flying.site().out(), "the remembered rest of the route, not a fresh search");
+        assertEquals(List.of("atSite", "claimed", "built"), goal.stagesLeft(g, me), flying.detail());
+        // Without the memory the goal is on its own again (whatever a fresh search finds, the stages are not the remembered route's).
+        planner.context().forget("rocket", node, FuelTrack.fuelSteps(r.fuel));
+        planner.context().memo().clear();
+        FactoryNetworkGoal.Assessment fresh = goal.assess(g, me);
+        assertTrue(fresh.site() == null || fresh.site().out() != rest, fresh.detail());
+    }
 }
