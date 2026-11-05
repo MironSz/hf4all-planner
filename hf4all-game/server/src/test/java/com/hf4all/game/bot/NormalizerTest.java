@@ -32,7 +32,7 @@ class NormalizerTest {
         assertEquals(1.0, p.weights.vp, 1e-12, "VP is the anchor");
         assertTrue(p.weights.turn > 0 && p.weights.turn <= 1 && p.weights.aqua > 0 && p.weights.aqua <= 1, "turn and aqua in (0, 1]");
         assertTrue(p.planner.riskWeight >= 0);
-        assertTrue(p.siteMap.wZone > 0 && p.siteMap.wZone <= 1 && p.siteMap.wSafety > 0 && p.siteMap.wSafety <= 1);
+        assertTrue(p.siteMap.wZone > 0 && p.siteMap.wZone <= 1);
         assertTrue(p.siteMap.wType.values().stream().allMatch(v -> v > 0));
         assertEquals(1.0, Math.max(p.dag.strength.high, Math.max(p.dag.strength.mid, p.dag.strength.low)), 1e-12, "the strongest edge is 1");
         assertTrue(p.dag.boostCap > 0 && p.planner.continuationBonus >= 0 && p.writeOff.stuckBonus >= 0 && p.planner.neverWaitFloor <= 0);
@@ -68,7 +68,7 @@ class NormalizerTest {
                 Normalizer.set(p, key, Normalizer.get(p, key) * f);
                 assertInvariants(Normalizer.normalize(p));
             }
-            for (String key : List.of("weights.vp", "weights.turn", "weights.aqua", "siteMap.wZone", "siteMap.wSafety", "siteMap.wHydration")) {
+            for (String key : List.of("weights.vp", "weights.turn", "weights.aqua", "siteMap.wZone", "siteMap.wHydration")) {
                 BotParams p = BotParams.defaults();
                 Normalizer.set(p, key, Normalizer.get(p, key) * f);
                 assertInvariants(Normalizer.normalize(p));

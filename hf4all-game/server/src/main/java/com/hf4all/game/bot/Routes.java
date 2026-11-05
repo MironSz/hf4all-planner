@@ -15,14 +15,35 @@ public final class Routes {
 
     public final RoutePlanner.Query query;
     public final TraverseResponse response;
-    private final Map<Integer, PathNode> byId = new HashMap<>();
-    private final Map<Integer, Integer> parent = new HashMap<>();
+    private final Map<Integer, PathNode> byId;
+    private final Map<Integer, Integer> parent;
+    /** Only the routes that burn at most this many fuel steps are answered ({@link #withFuel}); the search's own budget when unbounded. */
+    private final int maxFuel;
+    private Set<String> reachable;
 
     Routes(RoutePlanner.Query query, TraverseResponse response) {
         this.query = query;
         this.response = response;
+        this.byId = new HashMap<>();
+        this.parent = new HashMap<>();
+        this.maxFuel = Integer.MAX_VALUE;
         if (response.tree() != null) index(response.tree(), null);
     }
+
+    private Routes(Routes base, int maxFuel) {
+        this.query = base.query;
+        this.response = base.response;
+        this.byId = base.byId;
+        this.parent = base.parent;
+        this.maxFuel = maxFuel;
+    }
+
+    /**
+     * These routes for a craft with {@code fuel} steps aboard instead of the query's: the ones that burn no more than that (a route found for
+     * a heavier load of the same weight class is feasible with a lighter one - the same thrust at the start, a lighter craft sooner;
+     * {@link GoalContext#fuelBand}).
+     */
+    public Routes withFuel(int fuel) { return fuel >= query.fuelSteps() ? this : new Routes(this, fuel); }
 
     private void index(PathNode n, Integer parentId) {
         byId.put(n.id(), n);
@@ -30,10 +51,19 @@ public final class Routes {
         for (PathNode c : n.children()) index(c, n.id());
     }
 
-    /** The Spaces a move can end at (endpoint keys of the planner). */
-    public Set<String> reachable() { return response.endpoints() == null ? Set.of() : response.endpoints().keySet(); }
+    /** The Spaces a move can end at (endpoint keys of the planner), within the fuel bound. */
+    public Set<String> reachable() {
+        if (response.endpoints() == null) return Set.of();
+        if (maxFuel == Integer.MAX_VALUE) return response.endpoints().keySet();
+        if (reachable == null) {
+            Set<String> out = new java.util.TreeSet<>();
+            for (String node : response.endpoints().keySet()) if (!all(node).isEmpty()) out.add(node);
+            reachable = out;
+        }
+        return reachable;
+    }
 
-    public boolean reaches(String node) { return response.endpoints() != null && response.endpoints().containsKey(node); }
+    public boolean reaches(String node) { return maxFuel == Integer.MAX_VALUE ? response.endpoints() != null && response.endpoints().containsKey(node) : reachable().contains(node); }
 
     /** Every Pareto route to {@code node}. */
     public List<RoutePlan> all(String node) {
@@ -44,7 +74,8 @@ public final class Routes {
             List<PathNode> path = new ArrayList<>();
             for (Integer x = id; x != null; x = parent.get(x)) path.add(0, byId.get(x));
             if (path.isEmpty() || path.size() == 1) continue;
-            out.add(RoutePlan.of(path, query.engines()));
+            RoutePlan r = RoutePlan.of(path, query.engines());
+            if (r.fuelSpent <= maxFuel) out.add(r);
         }
         return out;
     }

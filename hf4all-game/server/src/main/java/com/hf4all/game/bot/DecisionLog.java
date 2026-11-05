@@ -85,7 +85,7 @@ public final class DecisionLog {
      */
     public void plan(GameState g, int pi, GoalPlanner.Plan plan, int perDecision) {
         StringBuilder b = new StringBuilder("   " + where(g) + " P" + pi + " plan: " + plan.turns().size() + " Turns in " + plan.millis() + " ms"
-                + (plan.stopped() != null ? " (stopped: " + plan.stopped() + ")" : ""));
+                + (plan.stopped() != null ? " (stopped: " + plan.stopped() + ")" : "") + (plan.timing() != null ? " [" + plan.timing() + "]" : ""));
         int t = 0;
         for (GoalPlanner.TurnPlan tp : plan.turns()) {
             t++;

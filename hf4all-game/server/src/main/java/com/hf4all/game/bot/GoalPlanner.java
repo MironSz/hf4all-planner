@@ -28,6 +28,7 @@ import java.util.function.BiFunction;
  *   score(a) = Σ_g∈counted imp_g × (dist_g(s) − dist_g(s'))    the distance the goals that count gained or lost
  *            + Σ_g imp_g × manual_g(s, s', a)                  hand scores of goals without a distance
  *            − riskWeight × (P(s) − P(s')) × stake              P = Π(1 − pFail) of the simulated rolls so far
+ *            − turns(route change) × max imp_g                  a flight off its remembered route ({@link #EV_ROUTE_SWITCH})
  *   counted  = a gain: the goals the action serves ({@link MacroAction#servedIds}), the goals above them in this decision's DAG and
  *              the {@linkplain Goal#resource resources};
  *              a loss: the goals it serves and the resources, every goal once the action loses a card we own ({@link #losesCard})
@@ -59,6 +60,19 @@ public final class GoalPlanner {
 
     /** The evidence key that marks a research macro-action (the never-wait rule looks for it). */
     public static final String EV_RESEARCH = "research";
+
+    /**
+     * The evidence key of a flight that leaves its remembered route ({@code goals.leaf.FlightLeaf}): the Turns the change throws away
+     * (at least {@code planner.routeSwitchTurns}), charged as {@code turns(n) x} the decision's largest importance.
+     */
+    public static final String EV_ROUTE_SWITCH = "routeSwitch";
+
+    /** Evidence of what an action does, for {@link PlanPruning}: the card ids it boosts from the Hand. */
+    public static final String EV_BOOSTS = "boosts";
+    /** The card ids it sells, discards or decommissions to the Hand. */
+    public static final String EV_DISCARDS = "discards";
+    /** The stack a flight moves and the Space its leg ends at. */
+    public static final String EV_FLIGHT_STACK = "flightStack", EV_FLIGHT_TO = "flightTo";
 
     /**
      * The evidence key of an action whose failed roll loses only what it would gain (a prospect's Size Roll, I6): its risk is
@@ -97,7 +111,7 @@ public final class GoalPlanner {
      */
     public record Plan(List<TurnPlan> turns, Map<String, Double> initialDistances, Map<String, Double> finalDistances,
                        List<SimHooks.RiskEntry> risks, long millis, String stopped, java.util.Set<String> visibleTops,
-                       java.util.Set<String> usedDecks) {}
+                       java.util.Set<String> usedDecks, String timing) {}
 
     private final BotParams params;
     private final Currency currency;
@@ -170,10 +184,13 @@ public final class GoalPlanner {
     /** Plan {@code params.planner.horizon} Turns for seat {@code me} from the real position (never changed). */
     public Plan plan(GameState real, int me, List<Goal> goals, Goal lastGoal) {
         long t0 = System.currentTimeMillis();
+        Profile.reset();
         begin(goals);
         Simulator sim = new Simulator(real, me, params);
         if (decider != null) sim.setDecider(pv -> decider.apply(sim.state(), pv));
         Map<String, Double> initial = distances(sim.state(), me, goals);
+        PlanPruning pruning = new PlanPruning(params.planner, me);
+        pruning.turnStart(sim.state(), 0, initial);
         List<TurnPlan> turns = new ArrayList<>();
         String stopped = null;
         java.util.Set<String> used = new java.util.TreeSet<>();
@@ -188,11 +205,13 @@ public final class GoalPlanner {
             if (sim.state().pending != null) sim.resolvePending();
             List<String> hand = sortedHand(sim.state(), me);
             for (int k = 0; k < MAX_ACTIONS_PER_TURN; k++) {
-                Decision d = decide(sim, me, goals, t == 0 ? lastGoal : null);
+                Decision d = decide(sim, me, goals, t == 0 ? lastGoal : null, pruning, t);
                 decisions.add(d);
                 if (d.chosen().action().isNothing()) break;
                 int mark = sim.executed().size();
+                Map<String, String> ownedBefore = PlanPruning.owned(sim.state(), me);
                 if (!apply(sim, d.chosen().action())) { stopped = "the chosen action " + d.chosen().action().label() + " failed on its re-run"; break; }
+                pruning.applied(ownedBefore, PlanPruning.owned(sim.state(), me), t + 1);
                 for (java.util.Set<String> ds : sim.executed().subList(mark, sim.executed().size())) used.addAll(ds);
                 chosen.add(d.chosen());
             }
@@ -204,15 +223,23 @@ public final class GoalPlanner {
                 stopped = "the simulation cannot end the Turn: " + e.getMessage();
             }
             if (sim.state().gameOver != null) stopped = "game over";
+            if (stopped == null) pruning.turnStart(sim.state(), t + 1, distances(sim.state(), me, goals));
         }
         if (log != null && !turns.isEmpty() && !turns.get(0).decisions().isEmpty()) log.importances(real, me, turns.get(0).decisions().get(0).importances());
-        Plan plan = new Plan(turns, initial, distances(sim.state(), me, goals), new ArrayList<>(sim.risks()), System.currentTimeMillis() - t0, stopped, Simulator.visibleTops(real), used);
+        Plan plan = new Plan(turns, initial, distances(sim.state(), me, goals), new ArrayList<>(sim.risks()), System.currentTimeMillis() - t0, stopped, Simulator.visibleTops(real), used, Profile.line());
         if (log != null) log.plan(real, me, plan, params.planner.logCandidates);
         return plan;
     }
 
-    /** Score every proposal of the active goals (and "nothing") in the simulation's position; the best first. */
-    Decision decide(Simulator sim, int me, List<Goal> goals, Goal lastGoal) {
+    /** {@link #decide(Simulator, int, List, Goal, PlanPruning, int)} without pruning (outside a plan). */
+    Decision decide(Simulator sim, int me, List<Goal> goals, Goal lastGoal) { return decide(sim, me, goals, lastGoal, PlanPruning.off(me), 0); }
+
+    /**
+     * Score every proposal of the active goals (and "nothing") in the simulation's position; the best first. {@code pruning}: the plan's
+     * record for {@link PlanPruning} ({@code turn}: the plan's Turn, 0-based) - a proposal that undoes a step of the plan is not tried, a
+     * trial that ends no better than an earlier Turn scores −∞.
+     */
+    Decision decide(Simulator sim, int me, List<Goal> goals, Goal lastGoal, PlanPruning pruning, int turn) {
         GameState before = sim.state();
         List<Goal> listed = new ArrayList<>();
         for (Goal g : goals) if (g.active(before, me)) listed.add(g);
@@ -235,13 +262,23 @@ public final class GoalPlanner {
         String snap = sim.snapshot();
         GameState frozen = Sim.copy(before); // a trial changes the live copy: the goals' hand scores compare with this one
         for (MacroAction a : proposals) {
+            String undo = pruning.undoes(a, before);
+            if (undo != null) { // mechanism 2: not even tried
+                Profile.add(Profile.SKIPPED, 1);
+                scored.add(new Scored(a, Double.NEGATIVE_INFINITY, Map.of(undo, 0.0)));
+                continue;
+            }
+            Profile.add(Profile.TRIALS, 1);
             int hits = sim.hardViolations().size();
             if (!apply(sim, a)) {
                 scored.add(new Scored(a, Double.NEGATIVE_INFINITY, Map.of("refused", 0.0)));
             } else if (sim.hardViolations().size() > hits) { // it carried on past a hard invariant (a landing below the liftoff reserve)
                 scored.add(new Scored(a, Double.NEGATIVE_INFINITY, Map.of("invariant", 0.0)));
             } else {
-                scored.add(score(a, frozen, sim.state(), me, active, imps, distBefore, pBefore, sim.pSuccess()));
+                Scored s = score(a, frozen, sim.state(), me, active, imps, distBefore, pBefore, sim.pSuccess());
+                String why = pruning.pruned(sim.state(), lastDistAfter, turn); // mechanisms 1 and 3
+                if (why != null) { Profile.add(Profile.PRUNED, 1); s = new Scored(a, Double.NEGATIVE_INFINITY, Map.of(why, 0.0)); }
+                scored.add(s);
             }
             sim.restore(snap);
         }
@@ -339,6 +376,9 @@ public final class GoalPlanner {
         }
     }
 
+    /** The goals' distances after the last scored trial ({@link #score}), for the pruning. */
+    private Map<String, Double> lastDistAfter = Map.of();
+
     private Scored score(MacroAction a, GameState before, GameState after, int me, List<Goal> active, Importances imps,
                          Map<String, Double> distBefore, double pBefore, double pAfter) {
         Map<String, Double> imp = imps.values();
@@ -346,10 +386,12 @@ public final class GoalPlanner {
         double total = 0, stake = 0;
         boolean gainAtStake = a.evidence() != null && Boolean.TRUE.equals(a.evidence().get(EV_GAIN_AT_STAKE));
         Map<String, Double> distAfter = new HashMap<>();
+        lastDistAfter = distAfter;
         Map<String, Goal> counted = new HashMap<>(); // per group of alternatives, the one with the largest gain
         Set<String> serves = a.servedIds();
         Set<String> above = imps.withSources(serves);
         boolean loses = losesCard(before, after, me);
+        long tDist = System.nanoTime();
         for (Goal g : active) {
             double af = Currency.capped(g.distance(after, me));
             distAfter.put(g.id(), af);
@@ -360,6 +402,7 @@ public final class GoalPlanner {
             Goal top = counted.get(g.alternatives());
             if (top == null || gain > imp.get(top.id()) * (Currency.capped(distBefore.get(top.id())) - distAfter.get(top.id()))) counted.put(g.alternatives(), g);
         }
+        Profile.add(Profile.DISTANCES, System.nanoTime() - tDist);
         for (Goal g : active) {
             double b = Currency.capped(distBefore.get(g.id()));
             double af = distAfter.get(g.id());
@@ -372,6 +415,13 @@ public final class GoalPlanner {
         }
         double risk = params.planner.riskWeight * Math.max(0, pBefore - pAfter) * stake;
         if (risk != 0) contrib.put("risk", -risk);
+        // A route change throws the trip so far away: a flight off the remembered route pays its Turns (the out-and-back trips, 2026-11-04).
+        Object sw = a.evidence() == null ? null : a.evidence().get(EV_ROUTE_SWITCH);
+        if (sw instanceof Number n && n.doubleValue() > 0) {
+            double pen = currency.turns(n.doubleValue()) * maxImportance(imps);
+            contrib.put("route-switch", -pen);
+            total -= pen;
+        }
         // A stuck goal's write-off: the bonus that frees the asset instead of freezing it.
         if (a.evidence() != null && a.evidence().containsKey(com.hf4all.game.bot.goals.WriteOff.EVIDENCE) && a.servedIds().stream().anyMatch(stuck::contains)) {
             double served = 0; // the bonus is a share of the stuck goal's importance (fragment 8b)
@@ -400,8 +450,10 @@ public final class GoalPlanner {
     }
 
     private static Map<String, Double> distances(GameState g, int me, List<Goal> goals) {
+        long t0 = System.nanoTime();
         Map<String, Double> out = new LinkedHashMap<>();
         for (Goal goal : goals) out.put(goal.id(), goal.distance(g, me));
+        Profile.add(Profile.DISTANCES, System.nanoTime() - t0);
         return out;
     }
 }

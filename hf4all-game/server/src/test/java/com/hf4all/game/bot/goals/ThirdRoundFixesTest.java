@@ -11,6 +11,7 @@ import com.hf4all.game.bot.InProcessRoutePlanner;
 import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.bot.goals.leaf.AcquireCardLeaf;
 import com.hf4all.game.bot.goals.leaf.HandHygieneLeaf;
+import com.hf4all.game.data.GameData;
 import com.hf4all.game.engine.BernalStack;
 import com.hf4all.game.engine.Contracts;
 import com.hf4all.game.engine.FuelTrack;
@@ -121,12 +122,13 @@ class ThirdRoundFixesTest {
         GoalPlanner planner = planner(new HomeBernalGoal(PARAMS), leaf);
         GoalContext ctx = planner.context();
         leaf.begin(ctx);
-        GameState g = withHand("refinery", 5); // a robonaut has no Mass: its boost is free
+        GameState g = withHand("refinery", 4); // a robonaut has no Mass: its boost is free
         int me = g.current;
+        g.players.get(me).hand.add(g.decks.get("robonaut").remove(0)); // the factory kit's pair: before a Home only a kit's cards go up
         List<MacroAction> first = leaf.propose(g, me, ctx);
-        assertEquals(2, first.size(), "both cards over the limit, or the cheapest: " + first);
-        assertTrue(first.get(1).label().contains("to LEO"), first.get(1).label());
-        MacroAction one = first.get(1);
+        assertEquals(1, first.size(), "one boost of every planned card the purse pays for (2026-11-04): " + first);
+        assertTrue(first.get(0).label().contains("to LEO"), first.get(0).label());
+        MacroAction one = first.get(0);
         leaf.receive(g, me, List.of());
         double alone = leaf.manualScore(g, g, one, me);
         assertTrue(alone < 0, "no collector: only its cost, " + alone);
@@ -153,8 +155,13 @@ class ThirdRoundFixesTest {
         MacroAction a = leaf.propose(g, me, ctx).get(0);
         assertTrue(a.label().contains("to the Home Bernal"), a.label());
         leaf.receive(g, me, List.of());
-        assertTrue(a.evidence().values().stream().anyMatch(q -> q.equals(Operations.boostQuote(com.hf4all.game.bot.Sim.asCurrent(g, me),
-                List.of(new Operations.BoostItem(cheapest(g, me), null)), true, null))), "the doubled quote: " + a.evidence());
+        // As many planned cards as the purse pays for (2026-11-04): the quote in the evidence is the doubled quote of every card boosted.
+        @SuppressWarnings("unchecked") List<String> boosted = (List<String>) a.evidence().get(com.hf4all.game.bot.GoalPlanner.EV_BOOSTS);
+        assertTrue(boosted.size() >= 2, "several planned cards at once: " + boosted);
+        List<Operations.BoostItem> items = new ArrayList<>();
+        for (String id : boosted) items.add(new Operations.BoostItem(p.hand.indexOf(id), null));
+        assertEquals(Operations.boostQuote(com.hf4all.game.bot.Sim.asCurrent(g, me), items, true, null), a.evidence().get("handHygieneQuote"), "the doubled quote: " + a.evidence());
+        assertTrue(p.hand.indexOf(boosted.get(0)) == cheapest(g, me) || boosted.size() == p.hand.size(), "the cheapest first: " + boosted);
         Stack home = p.stacks.get(BernalStack.homeKey(p));
         List<String> robonauts = new ArrayList<>(g.decks.get("radiator"));
         for (String id : robonauts) {
@@ -186,23 +193,48 @@ class ThirdRoundFixesTest {
         p.hand.add(g.decks.get("thruster").remove(0));
         p.hand.add(g.decks.get("thruster").remove(0));
         assertEquals(4, Contracts.patentHand(p));
-        assertTrue(leaf.propose(g, me, planner.context()).isEmpty(), "two Bernal cards and two thrusters no goal values: the sale's business");
+        // Two Bernal cards and two thrusters no goal values: the sale's business - unless a thruster has Mass 0, which goes up for free (2026-11-04).
+        for (MacroAction a : leaf.propose(g, me, planner.context())) {
+            @SuppressWarnings("unchecked") List<String> ids = (List<String>) a.evidence().get(com.hf4all.game.bot.GoalPlanner.EV_BOOSTS);
+            for (String id : ids) {
+                assertFalse("bernal".equals(GameData.get().cards.deckOf(id)), "a Bernal card never goes up for room: " + a.label());
+                assertEquals(0, com.hf4all.game.engine.Cards.massOf(CardInst.patent(id, "w", 0)), "an unwanted card goes up only for free: " + a.label());
+            }
+        }
     }
 
-    /** Seed 7 P0 Y24, seed 19 P1 Y3: the boost for room took a card of the bundle that was being put together. */
+    /**
+     * Seed 7 P0 Y24, seed 19 P1 Y3: the boost for room took a card of the bundle that was being put together; seed 7 Y3-Y15: thrusters
+     * merely valued toward a target ship went up while the Bernal waited for the Aquas. Before a Home only a chosen kit's cards go up.
+     */
     @Test
-    void noBoostForRoomWhileABernalCardWaitsForItsHome() {
+    void beforeAHomeOnlyAKitsCardsGoUpForRoom() {
         HandHygieneLeaf leaf = new HandHygieneLeaf(PARAMS);
-        GoalPlanner planner = planner(leaf);
+        GoalPlanner planner = planner(new HomeBernalGoal(PARAMS), new CruiseEngineGoal(PARAMS), leaf);
         leaf.begin(planner.context());
-        GameState g = withHand("robonaut", 3);
+        GameState g = withHand("robonaut", 1);
         int me = g.current;
         Player p = g.players.get(me);
         p.aquas = 60;
         p.hand.add(g.decks.get("bernal").remove(0));
-        assertEquals(4, Contracts.patentHand(p));
-        assertTrue(leaf.propose(g, me, planner.context()).isEmpty(), "no Home yet, a Bernal card in the Hand");
+        p.hand.add(g.decks.get("generator").remove(0));
+        p.hand.add(g.decks.get("radiator").remove(0));
+        p.hand.add(g.decks.get("radiator").remove(0));
+        assertEquals(5, Contracts.patentHand(p));
+        List<MacroAction> before = leaf.propose(g, me, planner.context());
+        String robonaut = GameData.get().cards.def(p.hand.get(0)).front().name;
+        assertEquals(1, before.size(), "only the factory kit's robonaut, not the Bernal's decks: " + before);
+        assertTrue(before.get(0).label().contains(robonaut), before.get(0).label());
+        p.hand.remove(0);
+        p.hand.add(g.decks.get("thruster").remove(0));
+        List<MacroAction> thruster = leaf.propose(g, me, planner.context());
+        for (MacroAction a : thruster) assertFalse(a.label().contains("Bernal") || !a.label().contains(GameData.get().cards.def(p.hand.get(p.hand.size() - 1)).front().name), a.label());
+        boolean inKit = HandHygieneLeaf.plannedKits(g, me, planner.context()).contains(p.hand.get(p.hand.size() - 1));
+        boolean free = com.hf4all.game.engine.Cards.massOf(CardInst.patent(p.hand.get(p.hand.size() - 1), "w", 0)) == 0; // a Mass-0 card rides along for free (2026-11-04)
+        assertEquals(inKit || free, !thruster.isEmpty(), "a thruster goes up only as the cruise engine's chosen kit, or for free: " + thruster);
         anchorHome(g, me);
+        p.hand.remove(p.hand.size() - 1);
+        p.hand.add(g.decks.get("robonaut").remove(0));
         assertFalse(leaf.propose(g, me, planner.context()).isEmpty(), "with a Home the kit cards go up");
     }
 

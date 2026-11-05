@@ -79,7 +79,7 @@ class BotParamsTest {
             "homeBernal.homeValue", "homeBernal.estimatedVp", "factoryNetwork.value", "dirtside.value", "freighter.value", "gwRocket.value",
             "powersatGoal.value", "promotions.value",
             // prices in the currency's units
-            "factoryNetwork.wantedTypeBonus", "factoryNetwork.crewBonus", "factoryNetwork.noWayHome", "factoryNetwork.smallSizePenalty", "factoryNetwork.cubePenalty", "factoryNetwork.cubePenaltyPerMissing",
+            "factoryNetwork.wantedTypeBonus", "factoryNetwork.crewBonus", "factoryNetwork.noWayHome", "factoryNetwork.prospectStake", "factoryNetwork.cubePenalty", "factoryNetwork.cubePenaltyPerMissing",
             "competition.weight", "glitch.penalty", "writeOff.felony", "writeOff.strandedCrew", "goodRocket.wNet", "goodRocket.wFuel",
             "goodRocket.wMass", "goodRocket.wFuelOver", "goodRocket.switchMargin", "routePrice.flightTurn", "routePrice.riskMass", "routePrice.riskRareCard", "aquas.spareCardValue", "handHygiene.boostBonus",
             // probabilities

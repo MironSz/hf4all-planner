@@ -310,6 +310,26 @@ class Fragment9Test {
         assertTrue(goal.variants(g, me).stream().anyMatch(v -> "write-off".equals(v.kind())), "the write-off decides");
     }
 
+    /** A parked Outpost whose relief never comes (no thruster, no money) is written off instead of waiting (seed 11 P0, 2026-11-04: the Crew sat in out1 at the Cycler for 40 years). */
+    @Test
+    void aParkedOutpostWithoutAReliefShipIsWrittenOff() {
+        Fragment7Test.Setup s = Fragment7Test.setup();
+        GameState g = at(s, "3", 0);
+        int me = g.current;
+        StuckShipGoal goal = goal(s.ctx(), g, 2);
+        GameState parked = parkedWithReliefHand(s, goal, g);
+        Player p = parked.players.get(me);
+        p.hand.clear();
+        p.aquas = 0;
+        if (p.stacks.leo != null) p.stacks.leo.cards.removeIf(c -> c.crew == null);
+        goal.realTurn(parked, me);
+        List<StuckShipGoal.Variant> vs = goal.variants(parked, me);
+        assertTrue(vs.stream().anyMatch(v -> "write-off".equals(v.kind())), "the Outpost's write-off is priced: " + vs);
+        Boost wo = goal.boosts(parked, me, s.ctx()).stream().filter(b -> WriteOffLeaf.NAME.equals(b.to())).findFirst().orElse(null);
+        assertNotNull(wo, "a write-off ask: " + goal.boosts(parked, me, s.ctx()));
+        assertEquals("out1", wo.params().get("stack"), "of the parked Outpost, not the empty Rocket slot");
+    }
+
     /** The Rocket parked for its rescue with a Hand of thrusters and the money for the flight. */
     private static GameState parkedWithReliefHand(Fragment7Test.Setup s, StuckShipGoal goal, GameState g) {
         int me = g.current;

@@ -82,6 +82,11 @@ public final class StateOps {
 
     /** {@code heroism}: false plays without the heroism chits even with 3+ players (none are set up or awardable); null = with 3+ players. */
     public static GameState newGame(long seed, int cycles, List<PlayerConfig> players, List<String> modules, boolean quickStart, boolean futures, Boolean heroism) {
+        return newGame(seed, cycles, players, modules, quickStart, futures, heroism, false);
+    }
+
+    /** {@code noPadExplosion}: the house rule of the bots' test games - a Pad Explosion Event Roll takes nothing ({@code config.noPadExplosion}). */
+    public static GameState newGame(long seed, int cycles, List<PlayerConfig> players, List<String> modules, boolean quickStart, boolean futures, Boolean heroism, boolean noPadExplosion) {
         boolean m4 = modules != null && modules.contains("m4");
         if (m4) RuleError.check(modules.contains("m0"), "Module 4 (Exodus) needs Module 0 (Politics) (4A1).");
         if (futures) {
@@ -100,6 +105,7 @@ public final class StateOps {
             g.config.modules = new ArrayList<>(MODULES.stream().filter(modules::contains).toList()); // any combination, in a fixed order
         }
         if (futures) g.config.futures = true;
+        if (noPadExplosion) g.config.noPadExplosion = true;
         g.year = 1;
         g.cyclePos = 0;
         g.seniority = g.config.cycles;

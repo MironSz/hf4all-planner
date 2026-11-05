@@ -18,7 +18,7 @@ Contents: [Endpoints](#endpoints) - [The response](#the-response) - [Seats, vers
 | `GET /api/rpc` | - | every command and query: `[{name, kind: "command"|"query", args, description}]` - the reference below, machine-readable |
 | `GET /api/data/cards` `/map` `/rules` `/fuelrules` | - | the static reference data of the browser client as JSON: the card database (`decks`, `crews`, ids, sides, numbers), the map (nodes, routes), the rule tables (zones, ideologies, spectral types, cycle, exits...), the Fuel Strip table |
 | `GET /api/games` | - | saved games `[{id, version, updated, year, totalYears, current, gameOver, players:[{name, faction, color}]}]`, newest first |
-| `POST /api/games` | `{players:[{name?, crew, face?}] (1-5), cycles? (default 4), seed?, modules?: ["m0","m1","m2","m4"], quickStart?, futures?, heroism?}` | `201` the new game (see [the response](#the-response)). `crew` is a Crew card id (`CW` NASA / ISRO, `CY` UN / B612, `CP` Taikonauts ... see `/api/data/cards` `crews`), `face` 0 or 1. Module 4 needs Module 0 and 4-5 cycles (6-7 with `futures`, which needs Modules 0, 1, 2); Quick Start needs 3+ cycles. `heroism: false` plays without heroism chits even with 3+ players (none are set up, `config.heroism` is false, `events.awardHeroism` is refused); omitted = heroism with 3+ players |
+| `POST /api/games` | `{players:[{name?, crew, face?}] (1-5), cycles? (default 4), seed?, modules?: ["m0","m1","m2","m4"], quickStart?, futures?, heroism?, noPadExplosion?}` | `201` the new game (see [the response](#the-response)). `crew` is a Crew card id (`CW` NASA / ISRO, `CY` UN / B612, `CP` Taikonauts ... see `/api/data/cards` `crews`), `face` 0 or 1. Module 4 needs Module 0 and 4-5 cycles (6-7 with `futures`, which needs Modules 0, 1, 2); Quick Start needs 3+ cycles. `heroism: false` plays without heroism chits even with 3+ players (none are set up, `config.heroism` is false, `events.awardHeroism` is refused); omitted = heroism with 3+ players. `noPadExplosion: true` is a house rule for test games: an Event Roll of 4 (Pad Explosion / Space Debris) takes nothing (`config.noPadExplosion` is true) |
 | `POST /api/games/demo` | `{scenario?}` | `201` a demo position (testing aid); `GET /api/scenarios` lists them |
 | `POST /api/games/import` | `{state}` | `201` a game from a state exported earlier |
 | `GET /api/games/{id}` | - | the game (see [the response](#the-response)) |
@@ -85,7 +85,7 @@ seniority, the 12-year legacy and final vote in Module 0 games - those open pend
 
 | Key | Meaning |
 |---|---|
-| `config` | `{cycles, heroism, modules: ["m0",...], futures?}`; the game lasts `cycles * 12` years |
+| `config` | `{cycles, heroism, modules: ["m0",...], futures?, noPadExplosion?}`; the game lasts `cycles * 12` years |
 | `year`, `cyclePos`, `seniority`, `anarchy`, `war`, `turnNo` | the calendar: year, the Sunspot Cube's space 0-11 (the season comes from `view.season`), Seniority Disks left, Anarchy flag, the War of Independence, a counter of Turns |
 | `firstPlayer`, `current` | the 1st Player and the player whose Turn it is (0-based indices) |
 | `turn` | what the current player did: `{op, moved, movedCraft, lobbied, contractDone, exchanged, ...}`; `turn.op` is the Operation performed this Turn (null = not yet), `turn.moved` whether the Rocket moved |

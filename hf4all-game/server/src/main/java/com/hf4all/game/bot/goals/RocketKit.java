@@ -150,7 +150,7 @@ public final class RocketKit {
     private static void withFuel(Player p, String key, Stack s) {
         if (FuelTrack.fuelSteps(s.fuel) > 0) return; // an empty tank hides the engine: one tank shows it
         if (s.fuel == null) s.fuel = FuelTrack.preview(Math.max(1, StateOps.cargoMass(p, key)));
-        FuelTrack.addFuel(s.fuel, 1, BernalStack.isKey(key) ? "dirt" : "water");
+        if (FuelTrack.stepToPos(s.fuel.wet).mass() < FuelTrack.MAX_MASS) FuelTrack.addFuel(s.fuel, 1, BernalStack.isKey(key) ? "dirt" : "water");
     }
 
     /**
@@ -236,8 +236,8 @@ public final class RocketKit {
         return list;
     }
 
-    /** The hypothetical Rocket of these thrust options on {@code node} with {@code fuel} steps aboard, standing at a Bank; null when nothing flies. */
-    public static Ship shipAt(String node, List<EngineInfo> options, int fuel) {
+    /** The hypothetical Rocket of these thrust options on {@code node} with the Rocket's {@code fuel} aboard (null: none), standing at a Bank; null when nothing flies. */
+    public static Ship shipAt(String node, List<EngineInfo> options, com.hf4all.game.model.Fuel fuel) {
         EngineInfo best = null;
         List<Engines.Handle> all = new ArrayList<>();
         for (EngineInfo e : options) {
@@ -245,8 +245,10 @@ public final class RocketKit {
             if (best == null || e.net() > best.net()) best = e;
         }
         if (best == null) return null;
-        // A Cargo transfer moves both markers (F2b): the fuel steps stay, the Wet Mass chit stands that many steps above the new Dry Mass.
-        return new Ship(null, node, best.engine(), best.dry(), fuel, FuelTrack.massToStep(best.dry()) + fuel, true, chosen(all, best.engine()));
+        // A Cargo transfer moves both markers by the same mass along the red line (F2b), which is not the same number of steps: seed 7 P1 Y40 had
+        // 2 steps at Dry Mass 10 and 1 once the kit made it 12, on a route planned for the 2 with no tank loaded.
+        int wet = fuel == null ? FuelTrack.massToStep(best.dry()) : Math.max(FuelTrack.massToStep(best.dry()), FuelTrack.redShift(fuel.wet, best.dry() - fuel.dry));
+        return new Ship(null, node, best.engine(), best.dry(), wet - FuelTrack.massToStep(best.dry()), wet, true, chosen(all, best.engine()));
     }
 
     /* ---------------------------------------------------------------- the Crew's craft and routes */
@@ -318,7 +320,7 @@ public final class RocketKit {
             options = enginesOf(g, me, cards, !leaveCrew);
             if (m != null) m.put(mk, options);
         }
-        return shipAt(bank, options, r == null ? 0 : FuelTrack.fuelSteps(r.fuel));
+        return shipAt(bank, options, r == null ? null : r.fuel);
     }
 
     /** The cards other than Crews the Rocket would hold at the Bank node: its own and those {@code want} accepts from the stacks there (see {@link #assemble(GameOps, Predicate, boolean)}). */
@@ -345,7 +347,7 @@ public final class RocketKit {
     /**
      * Does route {@code r} of {@code ship} end where the craft may stop (the invariant fuel-for-return, WNIOSKI 5): anywhere but a
      * Site of Size 1 or more, or such a Site that is a Bank or a Factory of ours, or one landed on with net thrust above its Size and
-     * the liftoff reserve ({@code landing.minBurnsReserve} Burns) left.
+     * the liftoff reserve ({@link #liftoffReserve}) left, unless no reserve is needed there ({@link #needsNoReserve}).
      */
     public static boolean landsSafely(GameState g, int me, Ship ship, RoutePlan r, com.hf4all.game.bot.BotParams params) {
         com.hf4all.game.data.GameMap.Node n = com.hf4all.game.data.GameData.get().map.node(r.end);
@@ -353,9 +355,26 @@ public final class RocketKit {
         if (n == null || !n.isSite() || n.size <= 0 || StateOps.atBank(p, r.end)) return true;
         com.hf4all.game.model.Site site = g.sites.get(r.end);
         if (site != null && site.factory && site.claim != null && site.claim == me) return true;
-        Engines.Handle lands = ship.landing(r);
-        int reserve = (int) Math.ceil(lands.fuelCons() - 1e-9) * params.landing.minBurnsReserve;
-        return lands.net() > n.size && r.fuelLeft >= reserve;
+        if (ship.landing(r).net() <= n.size) return false;
+        Stack s = ship.key() == null ? null : p.stacks.get(ship.key());
+        return (s != null && needsNoReserve(g, p, s, r.end)) || r.fuelLeft >= liftoffReserve(ship, r, n, params);
+    }
+
+    /**
+     * One landing with stack {@code s} on Site {@code node} needs no fuel kept for the liftoff: a powered liftoff burns none (H6a) and the stack
+     * refuels there ({@code Operations.refuelsOn}), or the kit it holds builds its Factory on our Claim, which refuels it. Game L of 2026-11-04.
+     */
+    public static boolean needsNoReserve(GameState g, Player p, Stack s, String node) {
+        if (com.hf4all.game.engine.Operations.refuelsOn(g, p, s, node)) return true;
+        com.hf4all.game.model.Site site = g.sites.get(node);
+        return site != null && site.claim != null && site.claim == p.idx && FactoryKitGoal.kitIn(g, p.idx, s, com.hf4all.game.data.GameData.get().map.zoneOf(node)) != null;
+    }
+
+    /** The fuel a landing keeps where it cannot refuel: {@code landing.minBurnsReserve} Burns of the thriftiest engine that lifts off from that Size. */
+    public static int liftoffReserve(Ship ship, RoutePlan r, com.hf4all.game.data.GameMap.Node n, com.hf4all.game.bot.BotParams params) {
+        double cons = ship.landing(r).fuelCons();
+        for (Engines.Handle h : ship.engines()) if (h.net() > n.size) cons = Math.min(cons, h.fuelCons());
+        return (int) Math.ceil(cons - 1e-9) * params.landing.minBurnsReserve;
     }
 
     /** Routes of {@code ship} with {@code fuelSteps} aboard from {@code node} at Sunspot position {@code cyclePos} (memoised; null without a planner). */

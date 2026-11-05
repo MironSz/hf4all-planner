@@ -73,17 +73,17 @@ public final class DiscardCardLeaf extends Leaf {
             int i = sellable.get(0);
             String name = GameData.get().cards.def(p.hand.get(i)).front().name;
             String why = label(null);
-            out.add(MacroAction.of("sell " + name + (why == null ? "" : " (" + why + ")"), this, Cmd.of("ops.sellHand", i)));
+            out.add(MacroAction.of("sell " + name + (why == null ? "" : " (" + why + ")"), this, Cmd.of("ops.sellHand", i).withEvidence(com.hf4all.game.bot.GoalPlanner.EV_DISCARDS, List.of(p.hand.get(i)))));
             int n = Math.min(intArg("n", 1), sellable.size());
             if (n >= 2 && Futures.has(g, p, "freeMarketAny")) // the Artificial Consciousness Future: every card to go in one Operation (I3)
-                out.add(MacroAction.of("sell " + n + " cards (Artificial Consciousness)", this, Cmd.of("ops.sellMany", List.copyOf(sellable.subList(0, n)))));
+                out.add(MacroAction.of("sell " + n + " cards (Artificial Consciousness)", this, Cmd.of("ops.sellMany", List.copyOf(sellable.subList(0, n))).withEvidence(com.hf4all.game.bot.GoalPlanner.EV_DISCARDS, sellable.subList(0, n).stream().map(p.hand::get).toList())));
             if (sellable.size() >= 2 && intArg("n", 1) >= 2 && Politics.lawInForce(g, me, "freedom")) {
                 int j = sellable.get(1);
-                out.add(MacroAction.of("sell " + name + " and " + GameData.get().cards.def(p.hand.get(j)).front().name + " (Free Trade Act)", this, Cmd.of("ops.sellHand", i, j)));
+                out.add(MacroAction.of("sell " + name + " and " + GameData.get().cards.def(p.hand.get(j)).front().name + " (Free Trade Act)", this, Cmd.of("ops.sellHand", i, j).withEvidence(com.hf4all.game.bot.GoalPlanner.EV_DISCARDS, List.of(p.hand.get(i), p.hand.get(j)))));
             }
         } else if (g.turn.op != null && "yes".equals(arg("discard", null)) && !candidates(g, me).isEmpty()) {
             int i = candidates(g, me).get(0);
-            out.add(MacroAction.of("discard " + GameData.get().cards.def(p.hand.get(i)).front().name, this, Cmd.of("actions.discardHand", i)));
+            out.add(MacroAction.of("discard " + GameData.get().cards.def(p.hand.get(i)).front().name, this, Cmd.of("actions.discardHand", i).withEvidence(com.hf4all.game.bot.GoalPlanner.EV_DISCARDS, List.of(p.hand.get(i)))));
         }
         return tagAll(out);
     }

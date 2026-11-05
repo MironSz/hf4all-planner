@@ -8,6 +8,7 @@ import com.hf4all.game.bot.GoalPlanner;
 import com.hf4all.game.bot.InProcessRoutePlanner;
 import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.data.GameData;
+import com.hf4all.game.data.GameMap;
 import com.hf4all.game.engine.FuelTrack;
 import com.hf4all.game.engine.StateOps;
 import com.hf4all.game.model.CardInst;
@@ -73,10 +74,12 @@ class FactoryNetworkGoalTest {
         Player p = g.players.get(me);
         assertTrue(goal.active(g, me));
         double none = goal.assess(g, me).price();
+        double noneDistance = goal.distance(g, me);
         assertEquals(1, goal.assess(g, me).stage(), goal.assess(g, me).detail());
 
         kitInHand(goal, g, me);
         double inHand = goal.assess(g, me).price();
+        double inHandDistance = goal.distance(g, me);
         assertEquals(2, goal.assess(g, me).stage(), goal.assess(g, me).detail());
 
         List<Map<String, Integer>> items = new ArrayList<>();
@@ -88,9 +91,12 @@ class FactoryNetworkGoalTest {
         FactoryNetworkGoal.Assessment boosted = goal.assess(g, me);
         assertEquals(3, boosted.stage(), boosted.detail());
         assertNotNull(boosted.site(), boosted.detail());
+        double boostedDistance = goal.distance(g, me);
 
-        // The Crew and the kit in the Rocket on the chosen Site: first unclaimed (prospect), then claimed (industrialize).
+        // The Crew and the kit in the Rocket on the chosen Site: first unclaimed (prospect), then claimed (industrialize). A laser kit may
+        // have chosen a hub Space (2026-11-04): then its biggest Site in reach.
         String site = boosted.site().node();
+        if (!GameData.get().map.isSite(site)) site = FactoryNetworkGoal.biggest(ProspectOdds.planned(g, me, goal.kit(g, me), List.of()).read(site, t -> true).targets());
         Stack home = p.stacks.get(StateOps.crewLocation(g, p).key());
         Stack r = Stack.at(site);
         for (int i = home.cards.size() - 1; i >= 0; i--) {
@@ -107,10 +113,15 @@ class FactoryNetworkGoalTest {
         assertEquals(5, claimed.stage(), claimed.detail());
         Site s = g.sites.get(site);
         s.factory = true;
+        r.cards.removeIf(c -> "robonaut".equals(com.hf4all.game.data.GameData.get().cards.deckOf(c.id))); // I7: the Factory took the robonaut, no kit is left for the next Site
         double built = goal.distance(g, me); // coarse: the next Factory's share of a first one
 
-        assertTrue(none > inHand, none + " > " + inHand);
-        assertTrue(inHand > boosted.price(), inHand + " > " + boosted.price() + " " + boosted.detail() + " score " + boosted.site().score());
+        // Stage 1 prices the trip by an estimate (FLIGHT_TURNS, maxFuelTanks), stage 2 by the Site the kit will fly to - a farther one may cost more
+        // than the estimate; the coarse distance the planner scores falls with every stage.
+        assertTrue(noneDistance > inHandDistance, noneDistance + " > " + inHandDistance);
+        // The fine price may rise with the boost when the Site the boosted kit flies to is farther than the one the Hand's kit was priced on (Luna
+        // is never a trip's target); the coarse distance the planner scores falls with the stage.
+        assertTrue(inHandDistance >= boostedDistance, inHandDistance + " >= " + boostedDistance + " " + boosted.detail()); // equal when the boost was paid for (the money stage counts as done)
         assertTrue(boosted.price() > atSite.price(), boosted.price() + " > " + atSite.price());
         assertTrue(atSite.price() > claimed.price(), atSite.price() + " > " + claimed.price());
         assertEquals(new com.hf4all.game.bot.Currency(PARAMS).vp(PARAMS.factoryNetwork.value) * PARAMS.factoryNetwork.nextFactoryShare, built, 1e-9);
@@ -182,18 +193,27 @@ class FactoryNetworkGoalTest {
         FactoryNetworkGoal.SiteChoice a = any.get(0);
         String own = spec(a);
         String other = own.equals("C") ? "S" : "C";
-        assertTrue(goal.siteMap(g, me, own).get(a.node()) > goal.siteMap(g, me, other).get(a.node()), "the wanted type is wanted more (site map)");
+        String sn = GameData.get().map.isSite(a.node()) ? a.node() : FactoryNetworkGoal.biggest(ProspectOdds.planned(g, me, kit, List.of()).read(a.node(), t -> true).targets()); // a laser hub: its biggest Site
+        assertTrue(goal.siteMap(g, me, own).get(sn) > goal.siteMap(g, me, other).get(sn), "the wanted type is wanted more (site map)");
         double asWanted = goal.sites(g, me, kit, own).stream().filter(x -> x.node().equals(a.node())).findFirst().orElseThrow().score();
         double asOther = goal.sites(g, me, kit, other).stream().filter(x -> x.node().equals(a.node())).findFirst().orElseThrow().score();
         assertTrue(asWanted <= asOther + 1e-9, "the wanted type pays no more: " + asWanted + " <= " + asOther);
         // Two Sites of different types at the same price: the wanted one ranks first.
         for (FactoryNetworkGoal.SiteChoice b : any) {
-            if (spec(b).equals(own) || Math.abs(b.score() - a.score()) > 1e-9 || Math.abs(b.tries() - a.tries()) > 1e-9) continue;
+            if (spec(b).equals(own) || Math.abs(b.score() - a.score()) > 1e-9 || Math.abs(b.prospect() - a.prospect()) > 1e-9) continue;
             assertEquals(b.node(), goal.sites(g, me, kit, spec(b)).get(0).node(), "at the same price the wanted type wins");
         }
     }
 
-    private static String spec(FactoryNetworkGoal.SiteChoice s) { return GameData.get().map.node(s.node()).spec; }
+    /** The spectral type of the choice: a Site's own, a laser hub's that of its biggest Site in reach. */
+    private static String spec(FactoryNetworkGoal.SiteChoice s) {
+        GameMap.Node n = GameData.get().map.node(s.node());
+        if (n.isSite()) return n.spec;
+        List<String> targets = GameData.get().map.adjacentSites(s.node());
+        String best = null;
+        for (String id : targets) if (GameData.get().map.node(id).isSite() && (best == null || GameData.get().map.node(id).size > GameData.get().map.node(best).size)) best = id;
+        return best == null ? null : GameData.get().map.node(best).spec;
+    }
 
     /**
      * The kit aboard the Rocket one leg into its flight keeps the Site of the remembered route and stage 3: no fresh search from the

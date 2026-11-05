@@ -10,6 +10,7 @@ import com.hf4all.game.bot.FreeActions;
 import com.hf4all.game.bot.GameOps;
 import com.hf4all.game.bot.GoalContext;
 import com.hf4all.game.bot.GoalFactory;
+import com.hf4all.game.bot.GoalPlanner;
 import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.bot.RoutePlan;
 import com.hf4all.game.bot.Routes;
@@ -44,7 +45,8 @@ import java.util.function.Predicate;
  * the Bank {@code factoryNetwork.maxFuelTanks} tanks), never one past {@code risk} (a boost parameter: the largest probability that
  * a Belt Roll takes a card), and with {@code back=any-bank} only to a destination from which the fuel left reaches a Bank (never
  * strand a ship). FINAO pays every Hazard; the rest of the route is remembered after a leg; a Glitch is repaired where a Human
- * arrives, the glory chit taken where the Crew lands first.
+ * arrives, the glory chit taken where the Crew lands first. A leg whose destination is not the remembered route's carries the
+ * evidence {@link GoalPlanner#EV_ROUTE_SWITCH} ({@link #routeSwitch}): the planner charges the trip the change throws away.
  * <pre>
  *   distance = turns(route) + aquas(tanks + FINAO x Hazards) + riskWeight x P(belt loss) x write-off(stack)
  *              0 at the destination; without a route the write-off of the stack ({@link WriteOff#cost}), or
@@ -162,7 +164,7 @@ public final class FlightLeaf extends Leaf {
         RocketKit.Ship ship = ship(g, me);
         if (ship == null) return null;
         String dest = BANK.equals(to()) ? null : to();
-        RoutePlan m = ctx == null || ship.key() == null ? null : ctx.remembered(ship.key(), ship.node(), ship.fuelSteps(), g.cyclePos, dest);
+        RoutePlan m = ctx == null || ship.key() == null ? null : ctx.remembered(ship.key(), ship.node(), ship.fuelSteps(), GoalContext.cardsOf(g.players.get(me).stacks.get(ship.key())), g.cyclePos, dest, false);
         if (m != null && (dest != null || StateOps.atBank(g.players.get(me), m.end))) return Plan.of(m);
         return searched(g, me, ship);
     }
@@ -262,9 +264,23 @@ public final class FlightLeaf extends Leaf {
         String node = craftNode(g, me, key());
         if (node == null || arrived(g, me, node, to())) return 0;
         double d = distance(g, me);
+        if (underway(g, me) != null) return d; // the flight continues on its remembered route: no fresh search (2026-11-04; the route-switch penalty guards the to-and-fro)
         RocketKit.Ship ship = ship(g, me);
         Plan fresh = ship == null ? null : searched(g, me, ship);
         return fresh == null ? d : Math.min(d, priced(g, me, fresh));
+    }
+
+    /**
+     * The flight under way: the remembered rest of the route for this stack, stored in this very season with the cards it holds now and whose
+     * destination is still open ({@link #stillOpen}); null otherwise (a changed stack, another season, a destination taken: the fresh search decides).
+     */
+    public RoutePlan underway(GameState g, int me) {
+        Stack s = g.players.get(me).stacks.get(key());
+        if (ctx == null || s == null) return null;
+        String dest = BANK.equals(to()) ? null : to();
+        RoutePlan m = ctx.remembered(key(), s.node, FuelTrack.fuelSteps(s.fuel), GoalContext.cardsOf(s), g.cyclePos, dest, true);
+        if (m == null || !stillOpen(g, me, m.end)) return null;
+        return dest != null || StateOps.atBank(g.players.get(me), m.end) ? m : null;
     }
 
     /**
@@ -321,13 +337,40 @@ public final class FlightLeaf extends Leaf {
         String from = pl.route().start;
         List<Integer> planned = cards(g, me, key);
         String dest = BANK.equals(to()) ? "a Bank" : GameData.get().map.name(to());
+        Map<String, Object> ev = new LinkedHashMap<>();
+        ev.put(GoalPlanner.EV_FLIGHT_STACK, key);
+        ev.put(GoalPlanner.EV_FLIGHT_TO, pl.route().movingLegs().get(0).to());
+        Map<String, Object> sw = routeSwitch(g, me, pl);
+        if (sw != null) ev.putAll(sw);
         out.add(new MacroAction(label("fly the " + key + " to " + dest), this, ops -> fly(ops, pl), (gg, pi) -> {
             if (!from.equals(craftNode(gg, pi, key))) return "the " + key + " is not at " + from;
             if (StateOps.hasMoved(gg, key)) return "the " + key + " moved this Turn";
             // A plan stored Turns ago names the cards of the simulation: the stack must still hold the cards it was planned for.
             return planned.equals(cards(gg, pi, key)) ? null : "the " + key + " holds other cards than the route was planned for";
-        }, null));
+        }, ev));
         return tagAll(out);
+    }
+
+    /**
+     * The evidence of a route change ({@link GoalPlanner#EV_ROUTE_SWITCH}): the plan's destination is not the remembered route's
+     * ({@link GoalContext#remembered}) while that destination is still open (a Site neither claimed by another nor busted) - the Turns
+     * the change throws away, {@code max(planner.routeSwitchTurns, legs flown since the Bank + the Turns the remembered route had left)}.
+     * Null for a flight on its route, from a Bank, or without a remembered route (one the engine refused is forgotten, {@link #leg}).
+     */
+    Map<String, Object> routeSwitch(GameState g, int me, Plan pl) {
+        Player p = g.players.get(me);
+        Stack s = p.stacks.get(key());
+        if (ctx == null || s == null || pl == null || pl.route() == null || StateOps.atBank(p, s.node)) return null;
+        RoutePlan mem = ctx.remembered(key(), s.node, FuelTrack.fuelSteps(s.fuel), g.cyclePos, null);
+        if (mem == null || mem.end.equals(pl.route().end) || !stillOpen(g, me, mem.end)) return null;
+        int turns = Math.max(params.planner.routeSwitchTurns, ctx.legsFlown(key()) + mem.turns);
+        return turns > 0 ? Map.of(GoalPlanner.EV_ROUTE_SWITCH, turns) : null;
+    }
+
+    /** Is a remembered destination still worth reaching: a Site neither claimed by another nor busted (any other Space is). */
+    private static boolean stillOpen(GameState g, int me, String node) {
+        com.hf4all.game.model.Site site = g.sites.get(node);
+        return site == null || (!site.busted && (site.claim == null || site.claim == me));
     }
 
     /**
@@ -429,7 +472,8 @@ public final class FlightLeaf extends Leaf {
         if (ctx != null && o == Flight.Outcome.NOT_STARTED) ctx.forget(key, from, fuel);
         if (ctx != null && o == Flight.Outcome.FLOWN) {
             Stack s = ops.state().players.get(me).stacks.get(key);
-            if (s != null) ctx.remember(key, s.node, FuelTrack.fuelSteps(s.fuel), ops.state().cyclePos, pl.route().rest());
+            if (s != null) ctx.remember(key, s.node, FuelTrack.fuelSteps(s.fuel), GoalContext.cardsOf(s), s.fuel == null ? 0 : s.fuel.dry, ops.state().cyclePos, pl.route().rest());
+            if (s != null && ops.state().sim == null) ctx.legFlown(key, StateOps.atBank(ops.state().players.get(me), s.node)); // the trip's length, on the real game only
         }
         return o;
     }

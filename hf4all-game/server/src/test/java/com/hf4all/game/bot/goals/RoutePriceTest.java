@@ -84,6 +84,25 @@ class RoutePriceTest {
         assertEquals(0.5 * 3 + 4 + 2 * Actions.finaoCost(g, p), price, 1e-9);
     }
 
+    /** Fix of 2026-11-04: the water aboard is paid for; a route the fuel aboard covers costs its Turns and risk only, and a leg flown never makes the rest dearer. */
+    @Test
+    void theWaterAboardIsNotPricedAgain() {
+        GameState g = FactoryNetworkGoalTest.home();
+        int me = g.current;
+        Player p = g.players.get(me);
+        p.stacks.rocket = null;
+        int steps = FuelTrack.massToStep(9) - FuelTrack.massToStep(5);
+        RoutePlan whole = TestRoutes.route("a", "b", 3, 0, 0, steps);
+        RocketKit.Ship empty = ship(g, me, "116", 5, 0, false);
+        RocketKit.Ship full = ship(g, me, "116", 5, steps, false);
+        assertEquals(0.5 * 3 + 4, RoutePrice.of(g, me, null, empty, PARAMS).turns(whole), 1e-9, "no fuel aboard: the whole route's water");
+        assertEquals(0.5 * 3, RoutePrice.of(g, me, null, full, PARAMS).turns(whole), 1e-9, "the fuel aboard covers it: the Turns only");
+        RocketKit.Ship half = ship(g, me, "116", 5, steps / 2, false);
+        assertEquals(0.5 * 3 + RoutePrice.water(5, steps - steps / 2), RoutePrice.of(g, me, null, half, PARAMS).turns(whole), 1e-9, "only the shortfall");
+        RoutePlan rest = TestRoutes.route("c", "b", 2, 0, 0, steps - 1);
+        assertTrue(RoutePrice.of(g, me, null, full, PARAMS).turns(rest) < RoutePrice.of(g, me, null, full, PARAMS).turns(whole), "a leg flown: the rest is cheaper");
+    }
+
     @Test
     void aSlowThriftyRouteBeatsAFastThirstyOne() {
         GameState g = FactoryNetworkGoalTest.home();

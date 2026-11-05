@@ -99,6 +99,12 @@ public interface Goal {
      */
     default boolean retarget(GameState g, int me, GoalContext ctx) { return false; }
 
+    /**
+     * The goal waits for something it knows how to get (the Aquas of the step it chose, the Rocket on its way back): its distance
+     * stands still, but it is not stuck - no re-target, no write-off bonus ({@code GoalBot.stuckCheck}).
+     */
+    default boolean waiting(GameState g, int me) { return false; }
+
     /** Called once at the start of every real Turn of ours (never in a simulation): goals that count real Turns read the position here. */
     default void realTurn(GameState g, int me) {}
 

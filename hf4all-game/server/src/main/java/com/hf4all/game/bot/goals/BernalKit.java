@@ -122,6 +122,16 @@ public final class BernalKit {
 
     /** Boost the cards on a copy (no dice) and read the Bernal Stack's engines there. */
     static Bundle tryBundle(GameState g, int pi, List<Integer> idxs, String fig) {
+        long t0 = System.nanoTime();
+        try {
+            return tryBundleNow(g, pi, idxs, fig);
+        } finally {
+            com.hf4all.game.bot.Profile.add(com.hf4all.game.bot.Profile.BUNDLES, System.nanoTime() - t0);
+            com.hf4all.game.bot.Profile.add(com.hf4all.game.bot.Profile.BUNDLE_N, 1);
+        }
+    }
+
+    private static Bundle tryBundleNow(GameState g, int pi, List<Integer> idxs, String fig) {
         GameState sc = Sim.asCurrent(g, pi);
         Player sp = sc.players.get(pi);
         sp.aquas = 999;
@@ -141,6 +151,57 @@ public final class BernalKit {
         for (Engines.Handle h : Engines.of(sc, fig)) net = Math.max(net, h.net());
         if (net < 1) return null;
         return new Bundle(idxs, names, cost, net);
+    }
+
+    /**
+     * The Hand cards the Home Bernal has first claim on while no Home is anchored: the rocket, the factory kit and a support chain
+     * do not count them as theirs (the Bernal comes first; a support it needs is not also the engine's). With a Bernal card in the
+     * Hand: its support chain (the generator and the reactor it uses) when it is supported, with every radiator in the Hand when its
+     * Therms are short; else the first good generator and the reactor it needs. With an unanchored Bernal Stack on the map that
+     * is not Operational: every Hand card of the support deck it lacks. Empty once a Home is anchored.
+     */
+    public static java.util.Set<String> reserved(GameState g, int me) {
+        Player p = g.players.get(me);
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        if (BernalStack.hasHome(p)) return out;
+        CardDb db = GameData.get().cards;
+        int bi = handIndex(p, "bernal");
+        if (bi >= 0) {
+            List<CardInst> cards = new ArrayList<>();
+            for (int i = 0; i < p.hand.size(); i++) {
+                String id = p.hand.get(i);
+                if (Contracts.isContract(id)) continue;
+                String deck = db.deckOf(id);
+                if (i == bi || "generator".equals(deck) || "reactor".equals(deck) || "radiator".equals(deck)) cards.add(CardInst.patent(id, "w", 9000 + i));
+            }
+            Cards.Analysis an = Cards.analyze(cards, "earth");
+            int ci = -1;
+            for (int i = 0; i < cards.size(); i++) if (cards.get(i).uid == 9000 + bi) ci = i;
+            if (ci >= 0 && an.supported[ci]) {
+                List<Integer> chain = Cards.chain(an, ci, null);
+                for (int j : chain) if (j != ci) out.add(cards.get(j).id);
+                if (Cards.chainTherms(an, chain) > an.therms) for (String id : p.hand) if (!Contracts.isContract(id) && "radiator".equals(db.deckOf(id))) out.add(id);
+            } else {
+                String gen = null;
+                for (String id : p.hand) if (!Contracts.isContract(id) && "generator".equals(db.deckOf(id)) && goodGenerator(g, p, id)) { gen = id; break; }
+                if (gen != null) {
+                    out.add(gen);
+                    CardDb.CardSide w = db.def(gen).w != null ? db.def(gen).w : db.def(gen).front();
+                    List<String> need = w.req != null && w.req.reactor != null ? w.req.reactor : List.of();
+                    if (!need.isEmpty()) for (String id : p.hand) if (reactorProvides(id, need)) { out.add(id); break; }
+                }
+            }
+        }
+        Stack s = bernalStack(p);
+        if (s != null) {
+            Cards.Analysis an = Cards.analyze(s.cards, GameData.get().map.zoneOf(s.node));
+            int si = BernalStack.indexOfCard(s.cards);
+            if (si >= 0 && !Cards.operational(an, si)) {
+                String d = HomeBernalGoal.missingInStack(g, p, s);
+                for (String id : p.hand) if (!Contracts.isContract(id) && d.equals(db.deckOf(id))) out.add(id);
+            }
+        }
+        return out;
     }
 
     /** What the Bernal still lacks to be Operational with every support in the Hand: "generator", "reactor" or "radiator"; null when it is something else. */

@@ -43,6 +43,7 @@ import java.util.TreeSet;
  *       atmospheric, push, centaur), read from the same data-hf4-v2.json;</li>
  *   <li>heliocentric zones from data/map.js (built from the planner's
  *       solarMod, -6 marking the Neptune zone);</li>
+ *   <li>the raygun hubs, a fixed table in data/raygunhubs.js;</li>
  *   <li>routes: decorative bend points collapsed into routes between real
  *       Spaces, with the lane labels at both ends.</li>
  * </ul>
@@ -57,6 +58,7 @@ public final class GameMap {
     private final Map<String, List<String>> adj = new HashMap<>();
     private final Map<String, List<Route>> routes = new HashMap<>();
     private final Map<String, String> synodic = new HashMap<>();
+    private final Map<String, List<String>> raygunHubs = new LinkedHashMap<>();
     public final String leo;
     private final Rules rules;
 
@@ -93,7 +95,7 @@ public final class GameMap {
         public boolean oneWay, viaDeco;
     }
 
-    public GameMap(Path mapJs, Rules rules) {
+    public GameMap(Path mapJs, Path raygunHubsJs, Rules rules) {
         this.rules = rules;
         this.leo = rules.leo;
         this.solar = MapLoader.loadDefault();
@@ -174,6 +176,12 @@ public final class GameMap {
         for (Node n : nodes.values()) {
             Season s = solar.synodicGate(n.planner);
             if (s != null) synodic.put(n.id, s.name().toLowerCase(Locale.ROOT));
+        }
+        JsonObject hubs = Json.readJsData(raygunHubsJs).getAsJsonObject().getAsJsonObject("hubs");
+        for (String hub : hubs.keySet()) {
+            List<String> reach = new ArrayList<>();
+            for (var site : hubs.getAsJsonArray(hub)) reach.add(site.getAsString());
+            raygunHubs.put(hub, List.copyOf(reach));
         }
     }
 
@@ -302,6 +310,15 @@ public final class GameMap {
     public boolean isPlanetBelt(String id) { Node n = nodes.get(id); return n != null && n.t.equals("radhaz") && !n.z.equals("mercury"); }
 
     /**
+     * The laser hubs: every Space a raygun can prospect more than one Site from in one Operation (I6a), with those Sites: the Site it stands
+     * on and the Adjacent Sites that are not Atmospheric (opaque: range zero only). Geometry alone, a fixed table (data/raygunhubs.js): whether a
+     * Site is free and its Hydration reaches the ISRU is the position's. Decorative points, crash hazards and lander burns are no Spaces here.
+     */
+    public Map<String, List<String>> raygunHubs() { return raygunHubs; }
+
+    private static boolean seeThrough(Node n) { return n.t.equals("decorative") || n.land > 0 || "crash".equals(n.haz); }
+
+    /**
      * Sites Adjacent to a Space (glossary: Adjacent): reachable without passing
      * another Space, looking through decorative points, crash hazards and lander burns.
      */
@@ -314,9 +331,8 @@ public final class GameMap {
         while (!stack.isEmpty()) {
             String n = stack.pollLast();
             Node node = nodes.get(n);
-            boolean transparent = node.t.equals("decorative") || node.land > 0 || "crash".equals(node.haz);
             if (node.isSite()) out.add(n);
-            if (transparent) {
+            if (seeThrough(node)) {
                 for (String h : adj(n)) if (seen.add(h)) stack.addLast(h);
             }
         }

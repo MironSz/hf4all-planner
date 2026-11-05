@@ -77,6 +77,7 @@ public final class WriteOff {
         if (s == null) return null;
         java.util.function.Predicate<CardInst> mine = c -> c.crew == null && (uids == null || (c.uid != null && uids.contains(c.uid)));
         boolean cards = s.cards.stream().anyMatch(mine);
+        List<String> ids = s.cards.stream().filter(mine).map(c -> c.id).toList(); // what goes back to the Hand (PlanPruning)
         boolean crew = withCrew && s.cards.stream().anyMatch(c -> c.crew != null && c.crew.equals(p.crew)) && StateOps.canFelony(g, p);
         if (!cards && !crew) return null;
         return new MacroAction("write off the " + key + " (" + why + ")", source, ops -> {
@@ -97,7 +98,7 @@ public final class WriteOff {
                 if (ops.exec(Cmd.of("actions.murder", me, loc.key(), loc.idx()).labeled("write-off: Suicide of the Crew (it returns to the Bank)"))) did = true;
             }
             return did;
-        }, null, Map.of(EVIDENCE, true));
+        }, null, Map.of(EVIDENCE, true, com.hf4all.game.bot.GoalPlanner.EV_DISCARDS, ids));
     }
 
     /** The write-off actions of several stacks (the ones that exist). */

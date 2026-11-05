@@ -252,7 +252,7 @@ class Fragment7Test {
         GoalPlanner.Plan plan = planner.plan(g, me, List.of(new HomeBernalGoal(PARAMS), goal), null);
         List<GoalPlanner.Scored> first = plan.turns().get(0).actions();
         assertFalse(first.isEmpty(), "the first Turn acts: " + plan.turns().get(0).decisions().get(0).candidates());
-        assertTrue(first.get(0).action().label().contains("prospect"), "P(success) 1/2 x the Claim beats waiting on the Site: " + first.get(0).action().label());
+        assertTrue(first.get(0).action().label().contains("prospect"), "P(success) 1/2 x the Claim beats waiting on the Site: " + first.get(0).action().label() + " " + plan.turns().get(0).decisions().get(0).candidates());
         assertEquals(Boolean.TRUE, first.get(0).action().evidence().get(GoalPlanner.EV_GAIN_AT_STAKE), "the prospect's risk is priced on its gain");
     }
 }

@@ -81,7 +81,7 @@ public final class HomeRoutes {
         Stack cs = c.players.get(me).stacks.get(key);
         if (FuelTrack.fuelSteps(cs.fuel) == 0) { // an empty tank hides the engine: read it with one tank of dirt fuel
             if (cs.fuel == null) cs.fuel = FuelTrack.preview(Math.max(1, StateOps.cargoMass(c.players.get(me), key)));
-            FuelTrack.addFuel(cs.fuel, 1, "dirt");
+            if (FuelTrack.stepToPos(cs.fuel.wet).mass() < FuelTrack.MAX_MASS) FuelTrack.addFuel(cs.fuel, 1, "dirt");
         }
         Engines.Handle best = null, crew = null;
         for (Engines.Handle h : Engines.of(c, key)) {

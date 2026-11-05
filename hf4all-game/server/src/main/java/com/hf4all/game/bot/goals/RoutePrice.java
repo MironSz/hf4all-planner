@@ -32,9 +32,11 @@ import java.util.Map;
  *         + Aquas for FINAO (1 Aqua = 1 Turn)
  *         + P(belt loss) x (the whole ship's mass x routePrice.riskMass + its black and purple cards x routePrice.riskRareCard)
  * </pre>
- * The water burnt is what the route's fuel steps hold from the bottom of the Fuel Strip (spare fuel aboard does not change a route's
- * price). Water per Turn: 1 at a Bank; on a Site, the FTs of the stack's best water refuel there; elsewhere the rate of the last source
- * the ship stood at ({@link GoalContext#waterRate}), so a leg off a watered Site is not dearer than staying on it.
+ * The water burnt is what the route's fuel steps hold from the bottom of the Fuel Strip - the steps the ship does not hold yet (2026-11-04:
+ * the water aboard is paid for; counting it again priced the rest of a route from open space dearer than the whole route from the
+ * watered Site it left, and every leg away scored a loss, so kits sat on Sites and at Lagrange points for the rest of the game).
+ * Water per Turn: 1 at a Bank; on a Site, the FTs of the stack's best water refuel there; elsewhere the rate of the last source
+ * the ship stood at ({@link GoalContext#waterRate}).
  */
 public final class RoutePrice {
 
@@ -122,7 +124,7 @@ public final class RoutePrice {
             money += r.hazards * finao;
             risk += BeltRisk.pFailOfWorst(cards, r.worstBelt) * atRisk;
         }
-        return flown * params.routePrice.flightTurn + water(dry, (int) spent) / waterPerTurn + money + risk;
+        return flown * params.routePrice.flightTurn + water(dry, (int) Math.max(0, spent - fuel)) / waterPerTurn + money + risk;
     }
 
     private int rareCards() {

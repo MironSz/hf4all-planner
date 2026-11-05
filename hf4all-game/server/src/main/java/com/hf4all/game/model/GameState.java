@@ -106,6 +106,8 @@ public final class GameState {
         public Boolean quickStart;
         /** Futures (Module 1, 1D) are played: needs Modules 0, 1 and 2; the game lasts 7 Solar Cycles. Null otherwise. */
         public Boolean futures;
+        /** House rule for test games: an Event Roll of 4 (Pad Explosion / Space Debris, K2c) takes nothing. Null otherwise. */
+        public Boolean noPadExplosion;
     }
 
     public static final class GameOver {

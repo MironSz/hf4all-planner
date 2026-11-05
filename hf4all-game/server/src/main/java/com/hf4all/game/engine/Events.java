@@ -203,6 +203,9 @@ public final class Events {
             g.lastEvent = new GameState.EventInfo(v, "Glitch", hits.isEmpty() && tied.isEmpty() ? "No stack was eligible."
                     : (hits.isEmpty() ? "" : "Glitched: " + String.join(", ", hits)) + (tied.isEmpty() ? "" : (hits.isEmpty() ? "" : ". ") + choose + "."));
             if (!choosers.isEmpty()) Politics.setPendingFirst(g, Pending.glitchEvent(choosers, glitchCandidates(g, choosers.get(0))));
+        } else if (v == 4 && Boolean.TRUE.equals(g.config.noPadExplosion)) { // the house rule of test games: nothing is lost
+            Dice.log(g, "Event: Pad Explosion / Space Debris - ignored (house rule: no Pad Explosions in this game).", null, "event");
+            g.lastEvent = new GameState.EventInfo(v, "Pad Explosion", "Ignored: this game plays without Pad Explosions (house rule).");
         } else if (v == 4) {
             List<String> hits = new ArrayList<>();
             List<Integer> choosers = new ArrayList<>();

@@ -60,7 +60,7 @@ public final class AquasLeaf extends Leaf {
     }
 
     /** The Aquas the boosters ask for in the Bank, summed. */
-    int demand() {
+    public int demand() {
         int d = 0;
         for (Boost b : incoming) if (b.params().containsKey("amount")) d += Integer.parseInt(b.params().get("amount"));
         return d;
@@ -131,7 +131,7 @@ public final class AquasLeaf extends Leaf {
         List<String> hand = g.players.get(me).hand;
         for (int i : spareCards(g, me, ctx)) {
             if (out.size() >= ctx.maxProposals()) break;
-            out.add(MacroAction.of("sell hand " + i + " (" + GameData.get().cards.def(hand.get(i)).front().name + ", spare)", this, Cmd.of("ops.sellHand", i))); // never a card another goal needs
+            out.add(MacroAction.of("sell hand " + i + " (" + GameData.get().cards.def(hand.get(i)).front().name + ", spare)", this, Cmd.of("ops.sellHand", i).withEvidence(com.hf4all.game.bot.GoalPlanner.EV_DISCARDS, List.of(hand.get(i))))); // never a card another goal needs
         }
         return out; // its own proposals: the money serves every goal, none is credited with them
     }

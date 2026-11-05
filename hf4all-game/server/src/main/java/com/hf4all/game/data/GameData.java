@@ -16,7 +16,7 @@ public final class GameData {
         this.root = root;
         this.rules = new Rules(root.resolve("data").resolve("rules.js"));
         this.cards = new CardDb(root.resolve("data").resolve("cards.js"));
-        this.map = new GameMap(root.resolve("data").resolve("map.js"), rules);
+        this.map = new GameMap(root.resolve("data").resolve("map.js"), root.resolve("data").resolve("raygunhubs.js"), rules);
     }
 
     public static synchronized GameData load(Path root) {

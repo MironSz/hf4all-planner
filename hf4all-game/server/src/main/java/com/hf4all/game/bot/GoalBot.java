@@ -85,6 +85,10 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
     private TurnMemo memo = new TurnMemo("");
     private GoalPlanner.Plan plan;
     private int planTurn;
+    /** The ids of the goals active when the stored plan was made: a goal that woke up or went away since (the factory network after the Home Bernal) plans anew. */
+    private java.util.Set<String> planActive = java.util.Set.of();
+    /** The Aquas in the Bank and the Aquas the goals asked for when the stored plan was made: the money arriving plans anew. */
+    private int planAquas, planDemand;
     private Goal lastGoal;
     /** Per goal: its distance at the start of the last Turn, the Turns it stood still, the year it got stuck. */
     private final java.util.Map<String, Double> lastDistance = new java.util.HashMap<>();
@@ -95,19 +99,25 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
     /** The goals whose actions the last Turn executed. */
     private final java.util.Set<String> actedLastTurn = new java.util.HashSet<>();
     private final java.util.Set<String> noOtherTarget = new java.util.HashSet<>();
+    /** Why this Turn's stuck check makes the stored plan stale (a strategic goal's stage completed or lost, a goal got stuck), or null. */
+    private String replanWhy;
 
     /**
      * Stuck detection: a goal whose distance did not change and none of whose actions ran for {@code planner.stuckTurns} Turns
-     * re-targets once; still stuck after as many Turns again, its write-off actions get {@code writeOff.stuckBonus}.
+     * re-targets once; still stuck after as many Turns again, its write-off actions get {@code writeOff.stuckBonus}. A goal that is
+     * {@linkplain Goal#waiting waiting} (short of the Aquas for the step it chose) is not stuck: its count starts over.
      */
     private void stuckCheck(GameState g) {
         java.util.Set<String> bonus = new java.util.HashSet<>(), stuckIds = new java.util.HashSet<>();
         int n = Math.max(1, params.planner.stuckTurns);
+        replanWhy = null;
         for (Goal goal : goals) {
             String id = goal.id();
             if (!goal.active(g, pi)) { still.remove(id); stuckSince.remove(id); lastDistance.remove(id); continue; }
             double d = goal.distance(g, pi);
             Double prev = lastDistance.put(id, d);
+            if (replanWhy == null) replanWhy = stageChanged(goal, prev, d);
+            if (goal.waiting(g, pi)) { still.put(id, 0); stuckSince.remove(id); noOtherTarget.remove(id); continue; } // waiting is not stuck
             // Stuck only with proposals that all scored no more than "nothing" (a goal with nothing to do is not stuck).
             boolean same = prev != null && Math.abs(prev - d) < 1e-9 && !actedLastTurn.contains(id) && proposedLastTurn.contains(id) && d > 0;
             int k = same ? still.getOrDefault(id, 0) + 1 : 0;
@@ -118,16 +128,41 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 boolean changed = goal.retarget(g, pi, planner.context());
                 if (!changed) noOtherTarget.add(id);
                 log.note(g, pi, "stuck: " + id + " since Y" + (g.year - n) + (changed ? " - re-targeted" : " - no other target: its write-off gets the stuck bonus"));
+                if (replanWhy == null) replanWhy = id + " is stuck since Y" + (g.year - n) + " (the stored plan has no way out)";
             }
             if (k >= n) stuckIds.add(id);
             if (k >= 2 * n || (k >= n && noOtherTarget.contains(id))) {
                 bonus.add(id);
-                if (k == 2 * n) log.note(g, pi, "stuck: " + id + " since Y" + stuckSince.get(id) + " - its write-off gets the stuck bonus");
+                if (k == 2 * n) {
+                    log.note(g, pi, "stuck: " + id + " since Y" + stuckSince.get(id) + " - its write-off gets the stuck bonus");
+                    if (replanWhy == null) replanWhy = id + " is stuck since Y" + stuckSince.get(id) + ": its write-off gets the stuck bonus now";
+                }
             }
         }
         planner.setStuck(stuckIds, bonus);
         actedLastTurn.clear();
         proposedLastTurn.clear();
+    }
+
+    /**
+     * Why a stored plan made with {@code planAquas} in the Bank and {@code demand} asked for is stale now that {@code now} are held, or null:
+     * the money the plan could not pay for has arrived (seed 19 P0 Y16-Y25, 2026-11-04: a plan of ten Fundraises made with 1 Aqua replayed to
+     * its end while the Bernal's six tanks were affordable from year 22).
+     */
+    static String aquasArrived(int planAquas, int demand, int now) {
+        if (demand <= planAquas || now < demand) return null;
+        return "the " + demand + " Aquas asked for are in the Bank now (" + planAquas + " when planned)";
+    }
+
+    /**
+     * Why a strategic goal's distance moving from {@code prev} (the last real Turn's; null on its first) to {@code d} makes the stored plan
+     * stale, or null: a whole stage completed or lost (game D of 2026-11-04, P1: the plan of Y44 built the Factory as planned at Y46 and then
+     * replayed seven Turns of sales and Fundraise with the Rocket idle at the Factory - the simulation's view of the position after the
+     * milestone is the least reliable part of a plan, and a fresh one is a few seconds). Capability goals and leaves move by fractions.
+     */
+    static String stageChanged(Goal goal, Double prev, double d) {
+        if (goal.layer() != Goal.STRATEGIC || prev == null || Math.abs(prev - d) < 1 - 1e-9) return null;
+        return goal.id() + (d < prev ? " completed a stage" : " lost a stage") + String.format(java.util.Locale.ROOT, " (distance %.2f -> %.2f) since the last Turn", prev, d);
     }
     private int plans;
 
@@ -263,7 +298,10 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             java.util.Set<String> changed = changedDecks(plan.visibleTops(), Simulator.visibleTops(g));
             changed.retainAll(plan.usedDecks());
             GoalPlanner.TurnPlan next = plan.turns().get(planTurn);
-            String why = !changed.isEmpty() ? "new cards are visible on the decks " + changed + " (planned without them)" : stale(next, g, pi);
+            String why = !changed.isEmpty() ? "new cards are visible on the decks " + changed + " (planned without them)" : changedGoals(planActive, activeIds(g));
+            if (why == null) why = replanWhy;
+            if (why == null) why = aquasArrived(planAquas, planDemand, g.players.get(pi).aquas);
+            if (why == null) why = stale(next, g, pi);
             if (why == null) why = invalid(next);
             if (why == null) {
                 log.note(g, pi, "plan memory: Turn " + (planTurn + 1) + " of the stored plan is still valid");
@@ -272,9 +310,37 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             log.note(g, pi, (why.startsWith(INVARIANT) ? "stored plan dropped: " : "plan invalidated: ") + why);
         }
         plan = planner.plan(g, pi, goals, lastGoal);
+        planActive = activeIds(g);
+        planAquas = g.players.get(pi).aquas;
+        planDemand = 0;
+        // The leaves hold the asks of the plan's last simulated Turn: the real position's asks again, for the Aquas demanded now.
+        planner.importances(g, pi, goals.stream().filter(x -> x.active(g, pi)).toList(), lastGoal);
+        for (Goal goal : goals) if (goal instanceof com.hf4all.game.bot.goals.leaf.AquasLeaf a) planDemand = Math.max(planDemand, a.demand());
+        if (planDemand > planAquas) log.note(g, pi, "plan memory: " + planDemand + " Aquas asked for, " + planAquas + " in the Bank - the plan ends when they arrive");
+        replanWhy = null;
         plans++;
         planTurn = 0;
         return take();
+    }
+
+    /** The ids of the listed strategic and capability goals active in {@code g} (a leaf such as hand-hygiene comes and goes with the Hand: not a reason to plan anew). */
+    private java.util.Set<String> activeIds(GameState g) {
+        java.util.Set<String> out = new java.util.TreeSet<>();
+        for (Goal goal : goals) if (!goal.isLeaf() && goal.active(g, pi)) out.add(goal.id());
+        return out;
+    }
+
+    /**
+     * Why a stored plan made with the goals {@code planned} active is stale now that {@code now} are, or null: a goal woke up or went away
+     * (game D of 2026-11-04, P1: a plan made before the Home Bernal was anchored - the factory network inactive - replayed nine Turns of
+     * Fundraise after it, with the kit's research never planned).
+     */
+    static String changedGoals(java.util.Set<String> planned, java.util.Set<String> now) {
+        if (planned.equals(now)) return null;
+        java.util.Set<String> woke = new java.util.TreeSet<>(now), gone = new java.util.TreeSet<>(planned);
+        woke.removeAll(planned);
+        gone.removeAll(now);
+        return "the active goals changed since the plan" + (woke.isEmpty() ? "" : ": " + woke + " woke up") + (gone.isEmpty() ? "" : "; " + gone + " went away");
     }
 
     /**

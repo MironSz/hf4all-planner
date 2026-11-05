@@ -27,10 +27,13 @@ import java.util.List;
 public final class BotGame {
 
     /**
-     * The game's setup. The standard test game: 7 cycles, Modules 0-2 and Futures (1D); no Module 4 (contracts, the isobank and
+     * The game's setup. The standard test game: 7 cycles, Modules 0-2 and Futures (1D), no Pad Explosions ({@code noPadExplosion}); no Module 4 (contracts, the isobank and
      * Isotope monetization are not modelled by the bots, decided 2026-10-28).
      */
-    public record Config(long seed, int cycles, List<String> crews, List<String> modules, boolean futures) {
+    public record Config(long seed, int cycles, List<String> crews, List<String> modules, boolean futures, boolean noPadExplosion) {
+        /** A test game without Pad Explosions (the house rule of the bots' training games, decided 2026-11-04). */
+        public Config(long seed, int cycles, List<String> crews, List<String> modules, boolean futures) { this(seed, cycles, crews, modules, futures, true); }
+
         public static Config standard(long seed) { return new Config(seed, 7, List.of("CW", "CY", "CP"), List.of("m0", "m1", "m2"), true); }
     }
 
@@ -68,7 +71,7 @@ public final class BotGame {
         GameData.load(Main.gameRoot());
         List<StateOps.PlayerConfig> ps = new ArrayList<>();
         for (String c : cfg.crews()) ps.add(new StateOps.PlayerConfig(null, c, 0));
-        GameState g = StateOps.newGame(cfg.seed(), cfg.cycles(), ps, cfg.modules(), false, cfg.futures());
+        GameState g = StateOps.newGame(cfg.seed(), cfg.cycles(), ps, cfg.modules(), false, cfg.futures(), null, cfg.noPadExplosion());
         InProcessChannel channel = new InProcessChannel(g);
         List<BotPlayer> bots = new ArrayList<>();
         for (int i = 0; i < ps.size(); i++) {

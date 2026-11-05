@@ -56,7 +56,7 @@ public final class BotParams {
     public Colonies colonies = new Colonies();
     public StuckShip stuckShip = new StuckShip();
     /** Dotted keys ({@code "planner.horizon"}) a tuning harness must leave alone: configuration, not strategy. */
-    public List<String> notTunable = List.of("goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "factoryNetwork.candidates",
+    public List<String> notTunable = List.of("goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "planner.pruneRevisits", "planner.skipUndo", "planner.pruneFromStart", "planner.routeFuelBands", "factoryNetwork.candidates",
             "stuckShip.confirmTurns", "stuckShip.maxRescueFts", "stuckShip.maxReliefTanks");
 
     /** A stage table (name -> value) in the given order. */
@@ -88,6 +88,11 @@ public final class BotParams {
         /** The Home Bernal goal's time factor at {@code abandonAfterYear} (1.0 up to {@code maxYear}, linear in between). */
         public double importanceAtAbandon = 0.3;
         public int maxFuelTanks = 4;
+        /**
+         * The Bernal's own cards fill the Hand at the academia limit and the Aquas are short of their boost by at least this much:
+         * the least needed of them is sold for the room (10 years of Fundraise in seed 7 P0 otherwise; at stage 3 the bundle itself when it fills the Hand).
+         */
+        public int sellForRoomShort = 5;
         /** VP-equivalent of the Home Bernal a Belt Roll can take (Home, the Crew aboard, the privilege, the income). */
         public double homeValue = 10.0;
         /** No home flight whose Belt Rolls take the Bernal card with this probability or more (a support's loss is priced: its ferry). */
@@ -166,14 +171,10 @@ public final class BotParams {
         public double wZone = 0.1;
         /** Per robonaut whose ISRU the Site's water reaches (x2 when it works); a Site it does not reach is divided by 1 + this. */
         public double wHydration = 0.5;
-        /** Per card of ours whose Black-Side has the Site's spectral type. */
-        public double wCards = 0.2;
         /** With the Powersat privilege, an inner Site (Mercury, Venus, Earth). */
         public double wPowersat = 0.5;
         /** A rival's stack at or next to the Site divides the want by 1 + this. */
         public double wCompetition = 1.0;
-        /** The factor of a Site of Size 2 or less. */
-        public double wSafety = 0.3;
     }
 
     /** Free a stuck ship (BOT-KONCEPCJA-3, section 9; layer 1, {@code goals.StuckShipGoal}). */
@@ -229,8 +230,6 @@ public final class BotParams {
         public double value = 6.0;
 
         public double stage(String stage) { return BotParams.stage(stageValue, stage, "factoryNetwork"); }
-        /** A Site below this Size adds {@code smallSizePenalty} (prospecting can fail). */
-        public int minSize = 6;
         /** The next Factory's distance and importance against the one before it. */
         public double nextFactoryShare = 0.5;
         /** The importance while the Home Bernal goal is active, against the importance after it (the goal works from the start, low until then). */
@@ -249,9 +248,9 @@ public final class BotParams {
          * type completes the goal).
          */
         public double wantedTypeBonus = 1.0;
-        /** Turns-equivalent added for a Site below {@code minSize}. */
-        public double smallSizePenalty = 3.0;
-        /** Candidate Sites (nearest first) priced per ship. */
+        /** VP-equivalent of the prospect's value Q in the rank of a Site: {@code vp(prospectStake x (1 - Q))} ({@code goals.ProspectOdds}). */
+        public double prospectStake = 2.0;
+        /** Candidate Sites (best rank first) priced per ship. */
         public int candidates = 6;
         /** Tanks the route search assumes the kit's ship may load at the Bank (the money is counted separately); a kit is heavy. */
         public int maxFuelTanks = 24;
@@ -259,6 +258,8 @@ public final class BotParams {
         public double cubePenalty = 1000;
         /** VP-equivalent per stage still ahead and per cube short of 3 free: the goal gets dearer as cubes run out. */
         public double cubePenaltyPerMissing = 0.1;
+        /** Years a Site given up by a stuck goal stays out of the choice. */
+        public int banTurns = 6;
     }
 
     /** Competition features (rivals' positions) as a light penalty in the distances. */
@@ -358,6 +359,16 @@ public final class BotParams {
         public double idleTurns = 1;
         /** Real Turns without a change of a goal's distance and without its action before it counts as stuck. */
         public int stuckTurns = 3;
+        /** A flight off the remembered route pays at least this many Turns (x the decision's largest importance), else the Turns of the trip it abandons. */
+        public int routeSwitchTurns = 1;
+        /** PlanPruning 1: a trial whose state is no better than an earlier Turn's of the plan scores −∞. */
+        public boolean pruneRevisits = true;
+        /** PlanPruning 2: a proposal that undoes a step of the plan (boost / take back, sell what it bought, fly back) is not tried. */
+        public boolean skipUndo = true;
+        /** PlanPruning 3: a trial dominated by the plan's start (no goal nearer, poorer, no resource grown) scores −∞. */
+        public boolean pruneFromStart = false;
+        /** Route cache by fuel bands: one search per band of fuel steps, the answer cut to the fuel asked (route searches were 77% of a plan's time). */
+        public boolean routeFuelBands = true;
         /** "A player never waits while they can buy cards": when "nothing" wins with the Operation free, take the best research instead. */
         public boolean neverWait = true;
         /** The never-wait rule takes no research scored below this share of the decision's largest importance (x VP). */
@@ -392,6 +403,12 @@ public final class BotParams {
         public int fadeYears = 30;
         /** Mass assumed for a support no visible card provides. */
         public int assumedSupportMass = 2;
+        /** Trips the cruise part prices the water of (0 = the water term is off). */
+        public int tripsAhead = 1;
+        /** Burns a trip is assumed to take. */
+        public int assumedBurns = 3;
+        /** Aquas a Turn of income yields: the water's Turns are its tanks over this. */
+        public int incomePerTurn = 4;
         /** The target ship changes only for a candidate better by more than this (VP-equivalent). */
         public double switchMargin = 0.3;
     }

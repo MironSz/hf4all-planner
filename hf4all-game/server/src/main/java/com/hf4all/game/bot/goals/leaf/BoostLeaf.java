@@ -124,7 +124,7 @@ public final class BoostLeaf extends Leaf {
                 if (why != null) return why;
             }
             return gg.players.get(pi).aquas < quote(gg, pi, now) + reserve ? "the boost and its reserve cost more than the Aquas held" : null;
-        }, null));
+        }, Map.of(com.hf4all.game.bot.GoalPlanner.EV_BOOSTS, List.copyOf(cards()))));
         return tagAll(out);
     }
 

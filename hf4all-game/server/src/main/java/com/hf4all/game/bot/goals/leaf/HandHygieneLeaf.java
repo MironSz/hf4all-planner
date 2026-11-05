@@ -2,10 +2,12 @@ package com.hf4all.game.bot.goals.leaf;
 
 import com.hf4all.game.bot.BotParams;
 import com.hf4all.game.bot.Cmd;
+import com.hf4all.game.bot.Goal;
 import com.hf4all.game.bot.GoalContext;
 import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.bot.Sim;
 import com.hf4all.game.bot.goals.FactoryKitGoal;
+import com.hf4all.game.bot.goals.GoodRocketGoal;
 import com.hf4all.game.data.GameData;
 import com.hf4all.game.engine.BernalStack;
 import com.hf4all.game.engine.Cards;
@@ -19,8 +21,10 @@ import com.hf4all.game.model.Player;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Room in the Hand, the leaf {@code hand-hygiene}, standing in the goal list: active only while the academia limit (I2a, 4 patents
@@ -32,8 +36,11 @@ import java.util.Map;
  * A sale of a spare card ({@link AquasLeaf}) gets that gain on its own. This leaf proposes the other way out: the cards someone
  * needs go up, to the Home Bernal once one is anchored (double cost, 2B3e), else to LEO, the cheapest first. Such a boost also
  * scores {@code handHygiene.boostBonus} per blocked collector (at most {@code handHygiene.collectorsCounted}) less its cost:
- * without collectors it does not pay. No boost while a Bernal card waits in the Hand for its Home: the bundle is still being put
- * together and the Home Bernal goal asks its own sales (seed 7 P0 Y24, seed 19 P1 Y3: such a boost broke it up). Pad Explosions (K2c)
+ * without collectors it does not pay. Before a Home is anchored only the cards of a chosen kit go up (the rocket's, the factory
+ * kit's): a thruster merely valued toward a target ship stayed parked in LEO for years while the Bernal waited for the Aquas
+ * (seed 7 Y3-Y15). No card of the Bernal's decks while a Bernal card waits in the Hand for its Home: the bundle is still being put
+ * together and the Home Bernal goal asks its own sales (seed 7 P0 Y24, seed 19 P1 Y3: such a boost broke it up). The boost takes as many of the
+ * planned cards as the purse pays for at once (2026-11-04). Pad Explosions (K2c)
  * are not priced yet.
  */
 public final class HandHygieneLeaf extends Leaf {
@@ -73,24 +80,61 @@ public final class HandHygieneLeaf extends Leaf {
         boolean home = BernalStack.hasHome(p);
         List<String> keep = new ArrayList<>(keepers(g, me, ctx));
         keep.sort(Comparator.comparingInt(id -> quote(g, me, List.of(id), home)));
-        int over = Contracts.patentHand(p) - 3;
-        // Enough for the limit at once, and the single cheapest: one card frees the research as well, for less.
-        if (keep.size() >= over && over > 1) addBoost(out, g, me, keep.subList(0, over), home);
-        if (!keep.isEmpty()) addBoost(out, g, me, keep.subList(0, 1), home);
+        // As many of the planned cards as the purse pays for, at once (the user's rule, 2026-11-04: a boost is room for the researches to come,
+        // not one card at a time); the cheapest first, so the largest affordable set is a prefix.
+        int n = keep.size();
+        while (n > 0 && quote(g, me, keep.subList(0, n), home) > p.aquas) n--;
+        List<String> ids = new ArrayList<>(keep.subList(0, n));
+        for (String id : freeRiders(g, me, home)) if (!ids.contains(id)) ids.add(id); // every card of Mass 0 goes up with them: it costs nothing (the user's rule, 2026-11-04)
+        if (!ids.isEmpty()) addBoost(out, g, me, ids, home);
         return out;
     }
 
-    /** The Hand's patents worth keeping and free to leave it: someone values them, or a factory kit can use them; none while a Bernal card waits for its Home. */
+    /**
+     * The Hand's patents worth keeping and free to leave it. Before a Home is anchored every Aqua delays the Bernal, so only the
+     * cards of a chosen kit go up ({@link #plannedKits}: the rocket's, the factory kit's); never a card of the Bernal's decks while a
+     * Bernal card waits for its Home. With a Home: someone values them, or a factory kit can use them.
+     */
     private static List<String> keepers(GameState g, int me, GoalContext ctx) {
         Player p = g.players.get(me);
         List<String> out = new ArrayList<>();
+        boolean home = BernalStack.hasHome(p);
         boolean bernalWaits = false;
-        if (!BernalStack.hasHome(p)) for (String id : p.hand) if ("bernal".equals(GameData.get().cards.deckOf(id))) bernalWaits = true;
+        if (!home) for (String id : p.hand) if ("bernal".equals(GameData.get().cards.deckOf(id))) bernalWaits = true;
+        Set<String> planned = home ? null : plannedKits(g, me, ctx);
         for (String id : p.hand) {
             if (AquasLeaf.neverSpare(id)) continue;
             if (bernalWaits && List.of("bernal", "generator", "reactor", "radiator").contains(GameData.get().cards.deckOf(id))) continue;
+            if (planned != null) { if (planned.contains(id)) out.add(id); continue; }
             if (FactoryKitGoal.kitDeck(GameData.get().cards.deckOf(id)) || (ctx != null && ctx.cardValue(g, me, id) > 0)) out.add(id);
         }
+        return out;
+    }
+
+    /**
+     * The Hand's patents of Mass 0, free to boost along: never the Bernal card, nor (before a Home, while a Bernal card waits in the Hand) a
+     * support of its decks ({@link #keepers} keeps those for the bundle).
+     */
+    private static List<String> freeRiders(GameState g, int me, boolean home) {
+        Player p = g.players.get(me);
+        List<String> out = new ArrayList<>();
+        boolean bernalWaits = false;
+        if (!home) for (String id : p.hand) if ("bernal".equals(GameData.get().cards.deckOf(id))) bernalWaits = true;
+        for (String id : p.hand) {
+            if (Contracts.isContract(id) || "bernal".equals(GameData.get().cards.deckOf(id))) continue;
+            if (bernalWaits && List.of("generator", "reactor", "radiator").contains(GameData.get().cards.deckOf(id))) continue;
+            if (Cards.massOf(CardInst.patent(id, "w", 0)) == 0) out.add(id);
+        }
+        return out;
+    }
+
+    /** The Hand cards of a kit some goal has chosen: the rocket goals' kit ({@link GoodRocketGoal#kitIds}) and the factory kit's cards. */
+    public static Set<String> plannedKits(GameState g, int me, GoalContext ctx) {
+        Set<String> out = new HashSet<>();
+        if (ctx == null) return out;
+        for (Goal goal : ctx.goals()) if (goal instanceof GoodRocketGoal rg && rg.active(g, me)) out.addAll(rg.kitIds(g, me));
+        FactoryKitGoal.Kit kit = FactoryKitGoal.kit(g, me, ctx);
+        for (String id : g.players.get(me).hand) if (FactoryKitGoal.countsOn(kit, g, me, id)) out.add(id);
         return out;
     }
 
@@ -118,7 +162,7 @@ public final class HandHygieneLeaf extends Leaf {
             if (gg.turn.op != null) return "the Operation is used";
             if (BoostLeaf.handIdxs(gg.players.get(pi), cards) == null) return "the cards left the Hand";
             return gg.players.get(pi).aquas < quote(gg, pi, cards, home) ? "the boost costs more than the Aquas held" : null;
-        }, Map.of(EV_QUOTE, quote)));
+        }, Map.of(EV_QUOTE, quote, com.hf4all.game.bot.GoalPlanner.EV_BOOSTS, cards)));
     }
 
     /** What boosting the Hand cards costs now. */

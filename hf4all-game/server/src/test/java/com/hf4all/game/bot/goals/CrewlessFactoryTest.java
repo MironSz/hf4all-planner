@@ -90,19 +90,18 @@ class CrewlessFactoryTest {
         return r;
     }
 
-    /* ---------------------------------------------------------------- the goal works from the start */
+    /* ---------------------------------------------------------------- the goal starts with the Home Bernal */
 
+    /** The user's rule of 2026-11-04: no factory network before the Home Bernal is anchored (before, the goal ran at beforeHomeShare of its importance). */
     @Test
-    void theNetworkWorksBeforeTheHomeBernalAtALowImportanceThatRisesAfterIt() {
+    void theNetworkIsInactiveBeforeTheHomeBernalAndFullAfterIt() {
         Setup s = setup();
         GameState g = HomeBernalGoalTest.game();
         int me = g.current;
-        assertTrue(s.goal().active(g, me), "active before the Home Bernal");
-        double before = s.goal().importance(g, me);
+        assertFalse(s.goal().active(g, me), "inactive before the Home Bernal");
         HomeFixtures.anchorHome(g, me);
-        double after = s.goal().importance(g, me);
-        assertEquals(after * PARAMS.factoryNetwork.beforeHomeShare, before, 1e-9, "the low share until the Home Bernal stands");
-        assertTrue(after > before);
+        assertTrue(s.goal().active(g, me), "active once the Home Bernal stands");
+        assertEquals(PARAMS.factoryNetwork.priority, s.goal().importance(g, me), 1e-9, "the full importance: the Home Bernal no longer comes first");
     }
 
     @Test
@@ -234,9 +233,12 @@ class CrewlessFactoryTest {
         planner.begin(List.of(new HomeBernalGoal(dear), cheapOneWay));
         List<FactoryNetworkGoal.SiteChoice> oneWay = cheapOneWay.sites(g, me, owned, null);
         assertTrue(oneWay.stream().anyMatch(c -> c.back() == null), "a Site flown one way: " + oneWay);
+        ProspectOdds odds = ProspectOdds.planned(g, me, owned, List.of());
         for (FactoryNetworkGoal.SiteChoice c : oneWay) {
             if (c.back() != null) continue;
-            assertTrue(GameData.get().map.node(c.node()).size > FactoryNetworkGoal.SMALL_SIZE, "a small Site only with a way home: " + c.node());
+            // where the ship refuels it strands on no Bust; a hub in open Space lands on one of its Sites
+            if (GameData.get().map.raygunHubs().getOrDefault(c.node(), List.of(c.node())).stream().anyMatch(odds::needsNoReserve)) continue;
+            assertTrue(c.tries() <= 2 + 1e-9, "below an even chance of a Claim only with a way home: " + c.node() + " tries " + c.tries());
         }
     }
 

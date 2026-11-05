@@ -30,28 +30,63 @@ public final class GoalContext {
      * each flown leg), keyed by the stack, the Space it stands on and its fuel; valid in the Turn it was stored and the next
      * one (the season of the route). A stop without a continuation (7 P0 on 482 for 25 years) is not re-searched from scratch.
      */
-    private final Map<String, Object[]> routeMemory = new java.util.LinkedHashMap<>(64, 0.75f, true) {
-        @Override protected boolean removeEldestEntry(Map.Entry<String, Object[]> e) { return size() > ROUTE_CACHE_SIZE; }
+    private final Map<String, Memory> routeMemory = new java.util.LinkedHashMap<>(64, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, Memory> e) { return size() > ROUTE_CACHE_SIZE; }
     };
 
+    /** One remembered rest of a route: with the season position it was stored in, the stack's cards then (null = not recorded) and its Dry Mass. */
+    private record Memory(RoutePlan rest, int cyclePos, List<String> cards, int dry) {}
+
+    /** The signature of a stack's cards for the route memory: the ids of its cards but the Crews, sorted (null for no stack). */
+    public static List<String> cardsOf(com.hf4all.game.model.Stack s) {
+        if (s == null) return null;
+        List<String> ids = new java.util.ArrayList<>();
+        for (com.hf4all.game.model.CardInst c : s.cards) if (c.crew == null) ids.add(c.id);
+        ids.sort(null);
+        return ids;
+    }
+
     /** Remember the rest of a route after a leg: stack {@code key} now at {@code node} with {@code fuel} steps, in season position {@code cyclePos}. */
-    public void remember(String key, String node, int fuel, int cyclePos, RoutePlan rest) {
+    public void remember(String key, String node, int fuel, int cyclePos, RoutePlan rest) { remember(key, node, fuel, null, 0, cyclePos, rest); }
+
+    /** As {@link #remember(String, String, int, int, RoutePlan)}, with the stack's cards ({@link #cardsOf}) and Dry Mass: a stack changed on the way does not continue on the route. */
+    public void remember(String key, String node, int fuel, List<String> cards, int dry, int cyclePos, RoutePlan rest) {
         if (rest == null || !node.equals(rest.start)) return;
-        routeMemory.put(key + "@" + node + "/" + fuel, new Object[] {rest, cyclePos});
+        routeMemory.put(key + "@" + node + "/" + fuel, new Memory(rest, cyclePos, cards == null ? null : List.copyOf(cards), dry));
     }
 
     /** Forget the remembered route of stack {@code key} at {@code node} with {@code fuel} steps (the engine refused its next leg). */
     public void forget(String key, String node, int fuel) { routeMemory.remove(key + "@" + node + "/" + fuel); }
 
-    /** The remembered rest of a route for stack {@code key} at {@code node} with {@code fuel} steps toward {@code dest} (null = any), or null. */
-    public RoutePlan remembered(String key, String node, int fuel, int cyclePos, String dest) {
-        Object[] e = routeMemory.get(key + "@" + node + "/" + fuel);
-        if (e == null) return null;
-        RoutePlan r = (RoutePlan) e[0];
-        int c = (Integer) e[1];
-        if (cyclePos % 12 != c % 12 && cyclePos % 12 != (c + 1) % 12) return null;
-        return dest == null || dest.equals(r.end) ? r : null;
+    /** The remembered rest of a route for stack {@code key} at {@code node} with {@code fuel} steps toward {@code dest} (null = any), or null: valid for as many season positions as the rest takes (at least the next one). */
+    public RoutePlan remembered(String key, String node, int fuel, int cyclePos, String dest) { return remembered(key, node, fuel, null, cyclePos, dest, false); }
+
+    /**
+     * As {@link #remembered(String, String, int, int, String)}, for a stack holding {@code cards} ({@link #cardsOf}; null = any: a memory recorded
+     * with other cards is no route of this stack) and, with {@code sameSeason}, only in the season the memory was stored in (a flight under way
+     * continues on it without a fresh search, {@code goals.leaf.FlightLeaf#bestDistance}).
+     */
+    public RoutePlan remembered(String key, String node, int fuel, List<String> cards, int cyclePos, String dest, boolean sameSeason) {
+        Memory m = routeMemory.get(key + "@" + node + "/" + fuel);
+        if (m == null) return null;
+        if (cards != null && m.cards() != null && !m.cards().equals(cards)) return null;
+        int c = m.cyclePos();
+        // Valid for as many season positions as the rest of the route takes (at least the next one): the route was searched for its whole
+        // duration (game F of 2026-11-04, P0: a 4-Turn trip lost its memory after two positions, the fresh search from the third Space found
+        // nothing with the fuel aboard and the kit was written off one leg short of its Site).
+        int ahead = ((cyclePos - c) % 12 + 12) % 12;
+        if (sameSeason ? seasonStart(cyclePos) != seasonStart(c) : ahead > Math.max(1, m.rest().turns)) return null;
+        return dest == null || dest.equals(m.rest().end) ? m.rest() : null;
     }
+
+    /** Legs flown by each stack since it last left a Bank (the real game only): the length of the trip a route change would abandon. */
+    private final Map<String, Integer> legsFlown = new HashMap<>();
+
+    /** A leg of stack {@code key} flown on the real game; {@code atBank}: it ended at a Bank, the trip is over. */
+    public void legFlown(String key, boolean atBank) { if (atBank) legsFlown.remove(key); else legsFlown.merge(key, 1, Integer::sum); }
+
+    /** Legs stack {@code key} has flown since it last left a Bank. */
+    public int legsFlown(String key) { return legsFlown.getOrDefault(key, 0); }
 
     /** Water per Turn at the last source each stack stood at, kept across plans and real Turns ({@code goals.RoutePrice}). */
     private final Map<String, Double> waterRates = new HashMap<>();
@@ -93,10 +128,41 @@ public final class GoalContext {
      */
     public Routes routes(RoutePlanner.Query q) {
         if (routes == null) return null;
-        RoutePlanner.Query k = new RoutePlanner.Query(q.startNode(), q.engines(), q.dryMass(), q.fuelSteps(), seasonStart(q.cyclePos()));
-        Routes r = routeCache.get(k);
-        if (r == null) { r = routes.routes(k); routeCache.put(k, r); }
+        int season = seasonStart(q.cyclePos());
+        if (!params.planner.routeFuelBands) {
+            RoutePlanner.Query k = new RoutePlanner.Query(q.startNode(), q.engines(), q.dryMass(), q.fuelSteps(), season);
+            Routes r = routeCache.get(k);
+            if (r != null) { Profile.add(Profile.ROUTE_HITS, 1); return r; }
+            return search(k, k);
+        }
+        // One entry per weight class: the search made with the most fuel asked so far in the class answers every lower fuel of the class
+        // (Routes.withFuel); more fuel than the entry's searches anew and takes its place.
+        RoutePlanner.Query band = new RoutePlanner.Query(q.startNode(), q.engines(), q.dryMass(), fuelBand(q.dryMass(), q.fuelSteps()), season);
+        Routes r = routeCache.get(band);
+        if (r != null && r.query.fuelSteps() >= q.fuelSteps()) { Profile.add(Profile.ROUTE_HITS, 1); return r.withFuel(q.fuelSteps()); }
+        return search(new RoutePlanner.Query(q.startNode(), q.engines(), q.dryMass(), q.fuelSteps(), season), band);
+    }
+
+    private Routes search(RoutePlanner.Query q, RoutePlanner.Query cacheKey) {
+        long t0 = System.nanoTime();
+        Routes r = routes.routes(q);
+        routeCache.put(cacheKey, r);
+        Profile.add(Profile.ROUTES, System.nanoTime() - t0);
+        Profile.add(Profile.ROUTE_MISSES, 1);
         return r;
+    }
+
+    /**
+     * The fuel band of the route cache: the fuel steps a craft of {@code dry} Mass holds at the top of the weight class its {@code steps} put it
+     * in - the key of the class's entry. Within a class the thrust at the start is the same, so a route found with more fuel is feasible for
+     * the lighter craft that burns no more than it holds (it only gets lighter sooner, {@link Routes#withFuel}); searching with the class's
+     * top fuel instead of the fuel asked tripled the search time (GoalBotTest 2026-11-04), so the entry holds the largest fuel actually asked.
+     */
+    static int fuelBand(int dry, int steps) {
+        int bottom = com.hf4all.game.engine.FuelTrack.massToStep(Math.max(1, dry));
+        int wet = Math.min(com.hf4all.game.engine.FuelTrack.MAX_STEP, bottom + Math.max(0, steps));
+        int top = Math.min(com.hf4all.game.engine.FuelTrack.MAX_STEP, com.hf4all.game.engine.FuelTrack.weightClass(wet).top());
+        return Math.max(steps, top - bottom);
     }
 
     /** The first Sunspot space of the season {@code cyclePos} lies in. */

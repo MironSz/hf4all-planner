@@ -45,14 +45,19 @@ public final class SupportChainGoal extends Capability {
 
     @Override public Set<String> boostsTo() { return Set.of(AcquireCardLeaf.NAME); }
 
-    /** The supports we own as stack cards (Hand cards on their White-Side). */
-    static List<CardInst> ownedSupports(GameState g, int me) {
+    /** The supports we own as stack cards (Hand cards on their White-Side), less those the Home Bernal has first claim on. */
+    static List<CardInst> ownedSupports(GameState g, int me) { return ownedSupports(g, me, null); }
+
+    /** {@link #ownedSupports(GameState, int)} for the chain of {@code subject}: a Bernal card keeps its own supports ({@link BernalKit#reserved}). */
+    static List<CardInst> ownedSupports(GameState g, int me, String subject) {
         Player p = g.players.get(me);
         CardDb db = GameData.get().cards;
         List<CardInst> out = new ArrayList<>();
+        boolean bernal = subject != null && !Contracts.isContract(subject) && "bernal".equals(db.deckOf(subject));
+        Set<String> bernals = bernal ? Set.of() : BernalKit.reserved(g, me); // the Home Bernal's supports are not another card's
         for (int i = 0; i < p.hand.size(); i++) {
             String id = p.hand.get(i);
-            if (!Contracts.isContract(id) && SUPPORTS.contains(db.deckOf(id))) out.add(CardInst.patent(id, "w", 720000 + i));
+            if (!Contracts.isContract(id) && !bernals.contains(id) && SUPPORTS.contains(db.deckOf(id))) out.add(CardInst.patent(id, "w", 720000 + i));
         }
         for (String k : StateOps.STACKS) {
             Stack s = p.stacks.get(k);
@@ -94,12 +99,12 @@ public final class SupportChainGoal extends Capability {
 
     @Override public boolean satisfies(GameState g, int me, Map<String, String> p) {
         SupportChainGoal other = p.get("card") == null || p.get("card").equals(card()) ? this : new SupportChainGoal(p, params);
-        return missing(other.subject(g, me), ownedSupports(g, me), zone(g, me)) == null;
+        return missing(other.subject(g, me), ownedSupports(g, me, other.card()), zone(g, me)) == null;
     }
 
     @Override public double distance(GameState g, int me) {
         CardInst c = subject(g, me);
-        List<CardInst> h = new ArrayList<>(ownedSupports(g, me));
+        List<CardInst> h = new ArrayList<>(ownedSupports(g, me, card()));
         String zone = zone(g, me);
         int n = 0;
         for (int k = 0; k < 3; k++) {
@@ -114,14 +119,14 @@ public final class SupportChainGoal extends Capability {
     }
 
     @Override public String status(GameState g, int me) {
-        String d = missing(subject(g, me), ownedSupports(g, me), zone(g, me));
+        String d = missing(subject(g, me), ownedSupports(g, me, card()), zone(g, me));
         return d == null ? "supported" : "missing a " + d;
     }
 
     @Override public List<Boost> boosts(GameState g, int me, GoalContext c) {
         List<Boost> out = new ArrayList<>();
         CardInst subject = subject(g, me);
-        List<CardInst> own = ownedSupports(g, me);
+        List<CardInst> own = ownedSupports(g, me, card());
         String zone = zone(g, me);
         String d = missing(subject, own, zone);
         if (d == null) return out;

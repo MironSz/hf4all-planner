@@ -26,8 +26,9 @@ import java.util.Set;
  *   importance = promotions.priority x the number of such cards
  *   distance   = vp(promotions.value) per such card not promoted yet       (the one stage: promoted)
  * </pre>
- * Boosts: the promotion where the engine offers it ({@code promote[card=uid, at]} HIGH), else a Factory of the card's dome type
- * ({@code factory-network[type=X]} MID).
+ * Boosts: the promotion where the engine offers it ({@code promote[card=uid, at]} HIGH), else the Rocket's flight with the card to a
+ * Colony of the dome's type that stands on the map ({@code transport[cargo=promote, stack=rocket, to=SITE]}), else a Factory of the
+ * card's dome type ({@code factory-network[type=X]} MID).
  */
 public final class PromotionsGoal implements Goal {
 
@@ -43,7 +44,7 @@ public final class PromotionsGoal implements Goal {
 
     @Override public String id() { return ID; }
     @Override public int layer() { return STRATEGIC; }
-    @Override public Set<String> boostsTo() { return Set.of(PromoteLeaf.NAME, FactoryNetworkGoal.ID); }
+    @Override public Set<String> boostsTo() { return Set.of(PromoteLeaf.NAME, FactoryNetworkGoal.ID, TransportGoal.NAME); }
 
     /** Our cards on the map with a dome to promote with. */
     static List<CardInst> promotable(GameState g, int me) {
@@ -79,8 +80,34 @@ public final class PromotionsGoal implements Goal {
         for (CardInst card : promotable(g, me)) {
             if (offered.contains(card.uid)) continue;
             CardDb.Dome dome = Promotion.domeOf(card);
-            if (dome != null && dome.spec != null) out.add(Asks.to(this, params, FactoryNetworkGoal.ID, Map.of("type", dome.spec), "a Factory of the type to promote at"));
+            // A Colony of the dome's type stands somewhere and the card rides in the Rocket: fly there (GwScenarioChecks, 2026-11-04: a VISTA in the
+            // Rocket at the Bank and an H Colony on Luna - ten years without a flight, the goal only asking for a Factory of the type).
+            String place = card.uid != null && inRocket(p, card.uid) ? promotionPlace(g, me, dome) : null;
+            if (place != null) out.add(Asks.transport(this, params, TransportGoal.args("promote", "rocket", place, null), null,
+                    "fly the Rocket with " + com.hf4all.game.engine.Cards.stats(card).name + " to " + com.hf4all.game.data.GameData.get().map.name(place) + " to promote it"));
+            else if (dome != null && dome.spec != null) out.add(Asks.to(this, params, FactoryNetworkGoal.ID, Map.of("type", dome.spec), "a Factory of the type to promote at"));
         }
         return out;
+    }
+
+    /** Is the card with this uid in the Rocket? */
+    private static boolean inRocket(Player p, int uid) {
+        Stack r = p.stacks.rocket;
+        if (r == null) return false;
+        for (CardInst c : r.cards) if (c.uid != null && c.uid == uid) return true;
+        return false;
+    }
+
+    /** A Site with a Colony where a card with this dome promotes (1A5a): our own Colony first, else anyone's; null when none stands. */
+    static String promotionPlace(GameState g, int me, CardDb.Dome dome) {
+        if (dome == null) return null;
+        String other = null;
+        for (String id : StateOps.siteIds(g)) {
+            com.hf4all.game.model.Site s = g.sites.get(id);
+            if (s == null || !s.colony || s.claim == null || Promotion.colonyKind(dome, com.hf4all.game.data.GameData.get().map.node(id)) == null) continue;
+            if (s.claim == me) return id;
+            if (other == null) other = id;
+        }
+        return other;
     }
 }

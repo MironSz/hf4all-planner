@@ -129,6 +129,9 @@ public final class StuckShipGoal implements Goal {
 
     @Override public double importance(GameState g, int me) { return params.stuckShip.priority * stake(g, me); }
 
+    /** Real Turns in trouble after which a parked Outpost's write-off is priced beside a rescue that still has a relief ship ({@link #variants}). */
+    static final int PARKED_PATIENCE = 6;
+
     /* ---------------------------------------------------------------- stuck, parked */
 
     /** The stack is stuck, or (the Rocket's goal) parked as an Outpost for its rescue. */
@@ -159,6 +162,8 @@ public final class StuckShipGoal implements Goal {
         Player p = g.players.get(me);
         Stack s = p.stacks.get(key);
         if (s == null || s.cards.isEmpty() || (BernalStack.isKey(key) && BernalStack.isAnchored(s))) return false;
+        // A Bernal standing on a free Home Orbit is where it wants to be, whatever it still lacks: the Home Bernal goal owns it (seed 19 P0 Y26).
+        if (BernalStack.isKey(key) && BernalStack.isHomeOrbit(s.node) && !HomeRoutes.taken(g, s.node, me)) return false;
         if ("rocket".equals(key) && hasParked(g, me)) return false; // the relief ship: the parked Outpost is the stuck one
         if (helpPoint(g, me, s.node) || refuelsHere(g, me, key)) return false;
         Map<Object, Object> m = ctx == null ? null : ctx.memo();
@@ -246,10 +251,16 @@ public final class StuckShipGoal implements Goal {
         List<Variant> out = new ArrayList<>();
         Variant rescue = rescue(g, me);
         if (rescue != null) out.add(rescue);
-        if (parked(g, me) == null) {
+        String park = parked(g, me);
+        if (park == null) {
             Variant water = water(g, me);
             if (water != null) out.add(water);
             if (WriteOff.action(g, me, key, this, "stuck") != null) out.add(Variant.writeOff(WriteOff.cost(g, me, key, cur, params)));
+        } else if ((rescue == null || stuckTurns > PARKED_PATIENCE) && WriteOff.action(g, me, park, this, "stuck") != null) {
+            // The parked Outpost's write-off is priced too once no relief ship exists, or the rescue has dragged on: a relief that never comes
+            // (no thruster, no money) must not hold the Crew for the rest of the game (seed 11 P0, 2026-11-04: the Crew alone in out1 at the
+            // Cycler for 40 years, the Rocket engineless at a Factory). While a relief ship is priced and the wait is young the rescue stands alone.
+            out.add(Variant.writeOff(WriteOff.cost(g, me, park, cur, params)));
         }
         out.sort(java.util.Comparator.comparingDouble(Variant::price));
         if (m != null) m.put(mk, out);
@@ -335,7 +346,9 @@ public final class StuckShipGoal implements Goal {
         RocketKit.Ship relief = new RocketKit.Ship("rocket", bank, e.engine(), dry, fuel, wet0 + fuel, true);
         RoutePrice routePrice = RoutePrice.of(g, me, ctx, relief, params).with(ship.cards());
         var target = GameData.get().map.node(node);
-        int keep = target != null && target.isSite() && target.size > 0 ? (int) Math.ceil(e.engine().fuelCons() - 1e-9) * params.landing.minBurnsReserve : 0; // RocketKit.landsSafely
+        com.hf4all.game.model.Site targetSite = g.sites.get(node);
+        boolean ownFactory = targetSite != null && targetSite.factory && targetSite.claim != null && targetSite.claim == me; // it refuels the relief ship (RocketKit.landsSafely)
+        int keep = target != null && target.isSite() && target.size > 0 && !ownFactory ? (int) Math.ceil(e.engine().fuelCons() - 1e-9) * params.landing.minBurnsReserve : 0;
         for (int wait = 0; wait < 12; wait++) {
             Routes rt = RocketKit.routes(ctx, relief, bank, fuel, g.cyclePos + wait);
             if (rt == null || (wait == 0 && rt.all(node).isEmpty())) return null; // out of reach, not a matter of the year
@@ -547,7 +560,7 @@ public final class StuckShipGoal implements Goal {
                         out.add(Boost.of(GoalId.of(this), FlightLeaf.NAME, FlightLeaf.args(key, v.site(), null), st, "fly the stuck " + key + " to the water of "
                                 + GameData.get().map.name(v.site())).with(FlightLeaf.Plan.of(v.route())));
                 }
-                case "write-off" -> out.add(Boost.of(GoalId.of(this), WriteOffLeaf.NAME, Map.of("stack", key), st, "stuck: no way to a Bank or a Factory"));
+                case "write-off" -> out.add(Boost.of(GoalId.of(this), WriteOffLeaf.NAME, Map.of("stack", troubled(g, me)), st, "stuck: no way to a Bank or a Factory" + (parked(g, me) != null ? " and no relief ship worth its price" : "")));
                 case "rescue" -> out.addAll(rescueAsks(g, me, v, st));
                 default -> { }
             }

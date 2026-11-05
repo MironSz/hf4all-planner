@@ -225,6 +225,7 @@ hf4all-game/
     fuelstrip.js        GENERATED positions of the 57 steps on assets/fuel-strip.png (from the planner)
     fuelrules.js        (served by the game server, not a file) the strip's intervals and weight classes from FuelStrip
     rules.js            zones, glory/heroism chits, sunspot cycle, stock prices, privileges
+    raygunhubs.js       the Spaces a raygun prospects more than one Site from, with those Sites (server only)
   js/
     util.js             namespace, formatting helpers
     fuelstrip.js        Fuel Strip geometry for drawing (labels, positions, classes)

@@ -127,10 +127,16 @@ public final class Simulator implements GameOps {
     private record Snap(GameState state, List<SimHooks.RiskEntry> risks, List<String> acquired, int turns) {}
 
     /** The whole simulation as text, to {@link #restore} after a trial (the planner tries every candidate this way). */
-    public String snapshot() { return Json.GSON.toJson(new Snap(g, new ArrayList<>(g.sim.risks), new ArrayList<>(acquired), turns)); }
+    public String snapshot() {
+        long t0 = System.nanoTime();
+        String s = Json.GSON.toJson(new Snap(g, new ArrayList<>(g.sim.risks), new ArrayList<>(acquired), turns));
+        Profile.add(Profile.SNAPSHOT, System.nanoTime() - t0);
+        return s;
+    }
 
     /** Back to a {@link #snapshot}; the hooks stay the same object. */
     public void restore(String snapshot) {
+        long t0 = System.nanoTime();
         Snap s = Json.GSON.fromJson(snapshot, Snap.class);
         SimHooks hooks = g.sim;
         g = s.state();
@@ -141,6 +147,7 @@ public final class Simulator implements GameOps {
         acquired.addAll(s.acquired());
         turns = s.turns();
         lastRefusal = null;
+        Profile.add(Profile.RESTORE, System.nanoTime() - t0);
     }
 
     /** Our Turns ended in the simulation. */

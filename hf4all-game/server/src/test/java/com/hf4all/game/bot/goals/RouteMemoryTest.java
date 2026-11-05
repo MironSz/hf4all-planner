@@ -20,6 +20,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -83,6 +84,106 @@ class RouteMemoryTest {
         assertEquals(two.end, stored.end);
         o = FlightLeaf.leg(sim, planner.context(), "rocket", FlightLeaf.Plan.of(stored));
         assertEquals(Flight.Outcome.FLOWN, o, sim.lastRefusal());
+    }
+
+    /** A Crew Rocket one leg along a two-leg way home, its rest remembered: the game, the seat, the stored route, the planner. */
+    private record Underway(GameState g, int me, RoutePlan two, GoalPlanner planner, Simulator sim) {}
+
+    private static Underway underway() {
+        GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
+        Goals.registerFactories(planner, PARAMS);
+        CrewHomeGoal goal = new CrewHomeGoal(PARAMS);
+        planner.begin(List.of(goal));
+        GameState g = null;
+        RoutePlan two = null;
+        int me = -1;
+        for (String node : List.of("482", "523", "398", "116", "152", "257")) {
+            GameState t = HomeBernalGoalTest.game();
+            int m = t.current;
+            crewRocket(t, m, node, 12);
+            RocketKit.Ship ship = RocketKit.shipOf(t, m, "rocket", planner.context());
+            if (ship == null) continue;
+            Routes rt = RocketKit.routes(planner.context(), ship, node, ship.fuelSteps(), t.cyclePos);
+            if (rt == null) continue;
+            for (String bank : List.of(StateOps.bankNode(t.players.get(m)), com.hf4all.game.data.GameData.get().map.leo))
+                for (RoutePlan r : rt.all(bank)) if (r.movingLegs().size() >= 2 && (two == null || Routes.SAFEST_FASTEST.compare(r, two) < 0)) two = r;
+            if (two != null) { g = t; me = m; break; }
+        }
+        assertNotNull(two, "a two-leg way home");
+        Simulator sim = new Simulator(g, me, PARAMS);
+        assertEquals(Flight.Outcome.FLOWN, FlightLeaf.leg(sim, planner.context(), "rocket", FlightLeaf.Plan.of(two)), sim.lastRefusal());
+        sim.endTurn();
+        return new Underway(g, me, two, planner, sim);
+    }
+
+    private static FlightLeaf leafTo(GoalPlanner planner, String to) {
+        FlightLeaf f = new FlightLeaf(FlightLeaf.args("rocket", to, null), PARAMS);
+        f.begin(planner.context());
+        return f;
+    }
+
+    /** Fix of 2026-11-04: a flight under way is priced on its remembered route alone - no fresh search from the Space it stands on. */
+    @Test
+    void aFlightUnderwayIsPricedOnItsRememberedRouteWithoutASearch() {
+        Underway u = underway();
+        GameState s = u.sim().state();
+        Stack r = s.players.get(u.me()).stacks.rocket;
+        FlightLeaf f = leafTo(u.planner(), u.two().end);
+        RoutePlan stored = u.planner().context().remembered("rocket", r.node, FuelTrack.fuelSteps(r.fuel), com.hf4all.game.bot.GoalContext.cardsOf(r), s.cyclePos, u.two().end, true);
+        assertNotNull(stored, "remembered in this season with these cards");
+        assertSame(stored, f.underway(s, u.me()));
+        com.hf4all.game.bot.Profile.reset();
+        double best = f.bestDistance(s, u.me());
+        assertEquals(0, com.hf4all.game.bot.Profile.get(com.hf4all.game.bot.Profile.ROUTE_MISSES), "no fresh search for a flight under way");
+        assertEquals(f.priced(s, u.me(), FlightLeaf.Plan.of(stored)), best, 1e-9, "the remembered rest's price");
+    }
+
+    @Test
+    void aChangedStackDoesNotContinueOnTheRememberedRoute() {
+        Underway u = underway();
+        GameState s = u.sim().state();
+        Stack r = s.players.get(u.me()).stacks.rocket;
+        r.cards.add(CardInst.patent(s.decks.get("radiator").get(0), "w", 909001)); // a card picked up on the way
+        FlightLeaf f = leafTo(u.planner(), u.two().end);
+        assertNull(u.planner().context().remembered("rocket", r.node, FuelTrack.fuelSteps(r.fuel), com.hf4all.game.bot.GoalContext.cardsOf(r), s.cyclePos, u.two().end, true), "other cards: no memory of this stack");
+        assertNull(f.underway(s, u.me()));
+        com.hf4all.game.bot.Profile.reset();
+        f.bestDistance(s, u.me());
+        assertTrue(com.hf4all.game.bot.Profile.get(com.hf4all.game.bot.Profile.ROUTE_MISSES) >= 1, "a fresh search for the changed stack");
+    }
+
+    /** A remembered rest stays valid for as many season positions as it takes to fly (at least one), not just the next position. */
+    @Test
+    void theMemoryLastsAsLongAsTheRestOfTheRouteTakes() {
+        Underway u = underway();
+        GameState s = u.sim().state();
+        Stack r = s.players.get(u.me()).stacks.rocket;
+        int fuel = FuelTrack.fuelSteps(r.fuel);
+        RoutePlan rest = u.planner().context().remembered("rocket", r.node, fuel, s.cyclePos, u.two().end);
+        assertNotNull(rest);
+        // The position the memory was stored in: the Turn of the first leg, a year or so before the simulation's position now.
+        int stored = s.cyclePos;
+        while (u.planner().context().remembered("rocket", r.node, fuel, stored - 1, u.two().end) != null) stored--;
+        int span = Math.max(1, rest.turns);
+        for (int k = 0; k <= span; k++) assertNotNull(u.planner().context().remembered("rocket", r.node, fuel, stored + k, u.two().end), "position +" + k + " of a rest of " + rest.turns + " Turns");
+        assertNull(u.planner().context().remembered("rocket", r.node, fuel, stored + span + 1, u.two().end), "beyond the rest's Turns");
+        assertNull(u.planner().context().remembered("rocket", r.node, fuel, stored - 1, u.two().end), "never backwards");
+    }
+
+    @Test
+    void anotherSeasonMeansAFreshSearch() {
+        Underway u = underway();
+        GameState s = u.sim().state();
+        Stack r = s.players.get(u.me()).stacks.rocket;
+        var rules = com.hf4all.game.data.GameData.get().rules;
+        int other = s.cyclePos;
+        while (rules.seasonAt(other % 12).equals(rules.seasonAt(s.cyclePos % 12))) other++;
+        List<String> cards = com.hf4all.game.bot.GoalContext.cardsOf(r);
+        assertNotNull(u.planner().context().remembered("rocket", r.node, FuelTrack.fuelSteps(r.fuel), cards, s.cyclePos, u.two().end, true));
+        assertNull(u.planner().context().remembered("rocket", r.node, FuelTrack.fuelSteps(r.fuel), cards, other, u.two().end, true), "another season: the flight under way does not continue blindly");
+        s.cyclePos = other;
+        FlightLeaf f = leafTo(u.planner(), u.two().end);
+        assertNull(f.underway(s, u.me()));
     }
 
     @Test

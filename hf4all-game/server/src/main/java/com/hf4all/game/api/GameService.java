@@ -96,7 +96,8 @@ public final class GameService {
         boolean quickStart = cfg.has("quickStart") && !cfg.get("quickStart").isJsonNull() && cfg.get("quickStart").getAsBoolean();
         boolean futures = cfg.has("futures") && !cfg.get("futures").isJsonNull() && cfg.get("futures").getAsBoolean();
         Boolean heroism = cfg.has("heroism") && !cfg.get("heroism").isJsonNull() ? cfg.get("heroism").getAsBoolean() : null;
-        return open(StateOps.newGame(seed, cycles, players, modules, quickStart, futures, heroism));
+        boolean noPad = cfg.has("noPadExplosion") && !cfg.get("noPadExplosion").isJsonNull() && cfg.get("noPadExplosion").getAsBoolean();
+        return open(StateOps.newGame(seed, cycles, players, modules, quickStart, futures, heroism, noPad));
     }
 
     public JsonObject createDemo() { return open(DemoFactory.build()); }

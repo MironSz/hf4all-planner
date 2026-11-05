@@ -108,6 +108,54 @@ class PlanMemoryTest {
     }
 
     /** Seed 7 P0 Y28-Y36: nine stored empty Turns were replayed while auctions changed the Hand. */
+    /** A goal that woke up or went away since the plan (the factory network after the Home Bernal) makes the stored plan stale. */
+    @Test
+    void aChangeOfTheActiveGoalsPlansAnew() {
+        assertNull(GoalBot.changedGoals(java.util.Set.of("a", "b"), java.util.Set.of("a", "b")));
+        String why = GoalBot.changedGoals(java.util.Set.of("home-bernal", "aquas"), java.util.Set.of("aquas", "factory-network"));
+        assertNotNull(why);
+        assertTrue(why.contains("factory-network") && why.contains("woke up"), why);
+        assertTrue(why.contains("home-bernal") && why.contains("went away"), why);
+    }
+
+    /** The Aquas a plan could not pay for arriving make it stale (seed 19 P0: ten Fundraises replayed while the Bernal's tanks were affordable). */
+    @Test
+    void theAquasAskedForArrivingPlansAnew() {
+        assertNull(GoalBot.aquasArrived(1, 0, 20), "nothing asked");
+        assertNull(GoalBot.aquasArrived(10, 7, 20), "the plan could pay already");
+        assertNull(GoalBot.aquasArrived(1, 7, 6), "still short");
+        assertNotNull(GoalBot.aquasArrived(1, 7, 7));
+        assertTrue(GoalBot.aquasArrived(1, 7, 9).contains("7 Aquas"));
+    }
+
+    /** A strategic goal's stage completed or lost since the last real Turn makes the stored plan stale (game D, P1: seven idle Turns after the Factory). */
+    @Test
+    void aCompletedStageOfAStrategicGoalPlansAnew() {
+        Goal strategic = new Goal() {
+            @Override public String id() { return "factory-network"; }
+            @Override public int layer() { return STRATEGIC; }
+            @Override public boolean active(GameState g, int me) { return true; }
+            @Override public double importance(GameState g, int me) { return 0; }
+            @Override public double distance(GameState g, int me) { return 0; }
+        };
+        Goal capability = new Goal() {
+            @Override public String id() { return "good-rocket"; }
+            @Override public int layer() { return CAPABILITY; }
+            @Override public boolean active(GameState g, int me) { return true; }
+            @Override public double importance(GameState g, int me) { return 0; }
+            @Override public double distance(GameState g, int me) { return 0; }
+        };
+        assertNull(GoalBot.stageChanged(strategic, null, 2.0), "the first Turn has no previous distance");
+        assertNull(GoalBot.stageChanged(strategic, 2.0, 1.5), "a fraction is no stage");
+        assertNull(GoalBot.stageChanged(capability, 3.0, 1.0), "a capability goal's distance moves by fractions: never a reason");
+        String why = GoalBot.stageChanged(strategic, 2.0, 1.0);
+        assertNotNull(why);
+        assertTrue(why.contains("factory-network") && why.contains("completed a stage"), why);
+        why = GoalBot.stageChanged(strategic, 1.0, 2.0);
+        assertNotNull(why);
+        assertTrue(why.contains("lost a stage"), why);
+    }
+
     @Test
     void anEmptyStoredTurnOrAnotherHandIsPlannedAnew() {
         GameState g = InvariantsTest.game();

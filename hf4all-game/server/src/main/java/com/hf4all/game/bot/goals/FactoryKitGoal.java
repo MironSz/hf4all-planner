@@ -8,9 +8,12 @@ import com.hf4all.game.bot.Sim;
 import com.hf4all.game.bot.goals.leaf.AcquireCardLeaf;
 import com.hf4all.game.bot.goals.leaf.BoostLeaf;
 import com.hf4all.game.bot.goals.leaf.DiscardCardLeaf;
+import com.hf4all.game.bot.goals.leaf.TransferLeaf;
+import com.hf4all.game.bot.goals.leaf.WriteOffLeaf;
 import com.hf4all.game.data.CardDb;
 import com.hf4all.game.data.GameData;
 import com.hf4all.game.data.GameMap;
+import com.hf4all.game.engine.Actions;
 import com.hf4all.game.engine.BernalStack;
 import com.hf4all.game.engine.Cards;
 import com.hf4all.game.engine.Contracts;
@@ -40,13 +43,16 @@ import java.util.Set;
  *              (the robonaut deck is the robonaut goal's to price: one owner per deck)
  *              + turns(1) + aquas(quote of the kit with the deck tops it assumes taken; with no pair in sight the Hand's kit cards + CARD_COST x missing decks) for the boost
  *              turns(1) + aquas(quote) with the kit complete in the Hand; 0 on the map
+ *              + aquas(the recall's quote) + turns(RECALL_TURNS) while the kit's cards lie in LEO with the Bank elsewhere
+ *                (the recall gains the fraction, the boost after it the rest; the fetch gains all of it when the cards come aboard)
  * </pre>
  * The quote is the boost's cost, not the Aquas short of it: the money in hand is the Aquas leaf's to price (one owner per cost).
  * The boost is priced before the kit is complete too, so the last card does not add it to the distance, nor does the anchoring
  * of a Bernal in flight ({@link #plannedQuote}: its supports count as Hand cards, the boost as one to the Home Bernal).
  * Boosts: a robonaut ({@code robonaut[isru<=99]} HIGH), the refinery or the support deck the pair lacks ({@code acquire-card}
  * HIGH, a cycle of a useless top), the kit's boost
- * ({@code boost} MID) or a sale for its money ({@code discard} MID).
+ * ({@code boost} MID) or a sale for its money ({@code discard} MID); the way to its cards lying in LEO that the Factory network chose
+ * ({@link FactoryNetworkGoal.LeoCards}): their recall ({@code write-off} of these cards) or, with the Rocket there, their transfer aboard.
  */
 public final class FactoryKitGoal extends Capability {
 
@@ -54,16 +60,24 @@ public final class FactoryKitGoal extends Capability {
 
     public FactoryKitGoal(Map<String, String> args, BotParams params) { super(NAME, args, params); }
 
-    private static final Set<String> EDGES = Set.of(RobonautGoal.NAME, AcquireCardLeaf.NAME, BoostLeaf.NAME, DiscardCardLeaf.NAME);
+    private static final Set<String> EDGES = Set.of(RobonautGoal.NAME, AcquireCardLeaf.NAME, BoostLeaf.NAME, DiscardCardLeaf.NAME, WriteOffLeaf.NAME, TransferLeaf.NAME);
 
     public static GoalFactory factory(BotParams params) { return factory(NAME, EDGES, p -> p, p -> new FactoryKitGoal(p, params)); }
 
     @Override public Set<String> boostsTo() { return EDGES; }
 
-    @Override public boolean satisfies(GameState g, int me, Map<String, String> p) { return kit(g, me, ctx).onMap(); }
+    @Override public boolean satisfies(GameState g, int me, Map<String, String> p) {
+        Kit kit = kit(g, me, ctx);
+        return kit.onMap() && FactoryNetworkGoal.leoCards(g, me, kit).isEmpty();
+    }
 
     @Override public double distance(GameState g, int me) {
         Kit kit = kit(g, me, ctx);
+        List<Integer> lying = FactoryNetworkGoal.leoCards(g, me, kit);
+        if (!lying.isEmpty()) {
+            Integer recall = recallQuote(g, me, kit, lying, ctx);
+            return cur.turns(1) + cur.aquas(plannedQuote(g, me, kit) + (recall == null ? CARD_COST * lying.size() : recall)) + cur.turns(RECALL_TURNS);
+        }
         if (kit.onMap()) return 0;
         if (kit.complete()) return cur.turns(1) + cur.aquas(plannedQuote(g, me, kit));
         long decks = kit.missing().stream().filter(d -> !"robonaut".equals(d)).count();
@@ -80,6 +94,7 @@ public final class FactoryKitGoal extends Capability {
         if (!ourTurn(g, me)) return out;
         Player p = g.players.get(me);
         Kit kit = kit(g, me, ctx);
+        out.addAll(leoAsks(g, me));
         if (kit.onMap()) return out;
         if (!kit.complete()) {
             String d = kit.missing().isEmpty() ? null : kit.missing().get(0);
@@ -95,7 +110,10 @@ public final class FactoryKitGoal extends Capability {
         }
         List<String> ids = new ArrayList<>();
         for (GoodRocketGoal.Owned o : kit.cards()) if (o.handIdx() >= 0) {
-            if (o.handIdx() >= p.hand.size()) return out; // the flying Bernal's supports reach the Hand at its anchoring
+            if (o.handIdx() >= p.hand.size()) { // the flying Bernal's supports reach the Hand at its anchoring
+                if (ctx != null && ctx.log() != null && g.sim == null) ctx.log().note(g, me, FactoryNetworkGoal.ID + ": the kit counts a card not in the Hand yet (index " + o.handIdx() + " of " + p.hand.size() + "): no boost asked");
+                return out;
+            }
             ids.add(p.hand.get(o.handIdx()));
         }
         int quote = quote(g, me, kit, 0, ctx);
@@ -114,11 +132,35 @@ public final class FactoryKitGoal extends Capability {
         return out;
     }
 
+    /** The way to the kit's cards in LEO the Factory network chose: the free action that takes them (the planner counts its gain on this goal, the one that prices them). */
+    private List<Boost> leoAsks(GameState g, int me) {
+        if (ctx == null) return List.of();
+        for (com.hf4all.game.bot.Goal goal : ctx.goals()) {
+            if (!(goal instanceof FactoryNetworkGoal fn)) continue;
+            FactoryNetworkGoal.Assessment a = fn.assess(g, me);
+            FactoryNetworkGoal.LeoCards leo = a.site() == null ? null : a.site().leo();
+            if (leo == null) return List.of();
+            if (leo.recall())
+                return g.players.get(me).aquas - params.economy.reserveAquas < leo.aquas() ? List.of()
+                        : List.of(ask(WriteOffLeaf.NAME, Map.of("stack", "leo", "cards", "only", "uids", joined(leo.uids())), Boost.Strength.MID, "the kit's cards from LEO to the Hand"));
+            return leo.toLeo() != null ? List.of() : List.of(ask(TransferLeaf.NAME, TransferLeaf.args("leo", "rocket", leo.uids()), Boost.Strength.MID, "the kit's cards aboard in LEO"));
+        }
+        return List.of();
+    }
+
+    private static String joined(List<Integer> uids) {
+        List<String> out = new ArrayList<>();
+        for (Integer u : uids) out.add(String.valueOf(u));
+        return String.join(",", out);
+    }
+
     /* ---------------------------------------------------------------- the kit (v2 FactoryNetworkGoal) */
 
     public static final List<String> SUPPORTS = List.of("generator", "reactor", "radiator");
     /** Aquas a missing kit card is assumed to add to the boost. */
     public static final int CARD_COST = 3;
+    /** What the recall of the kit's cards from LEO gains on its own (a free action; the boost after it keeps the price). */
+    static final double RECALL_TURNS = 0.25;
 
     /** The kit: its cards (as owned or imagined), whether it is complete, the decks still missing, a cycle needed, the robonaut's ISRU. */
     public record Kit(List<GoodRocketGoal.Owned> cards, boolean complete, List<String> missing, boolean cycle, int isru) {
@@ -128,20 +170,35 @@ public final class FactoryKitGoal extends Capability {
 
 
     /** The robonauts, refineries and supports the player owns (Hand, the Rocket, LEO, an anchored Bernal's stack). */
-    public static List<GoodRocketGoal.Owned> owned(GameState g, int me) {
+    public static List<GoodRocketGoal.Owned> owned(GameState g, int me) { return owned(g, me, true); }
+
+    /**
+     * Do the supports riding in a Bernal Stack not anchored yet count as the kit's (Hand cards to be, at the anchoring)? Only while the Home
+     * Bernal still comes first ({@link HomeBernalGoal#comesFirst}): game 1 of 2026-11-04, P2 - the Bernal never flew, its two supports were
+     * "the Hand's" for 27 years and the kit's boost was never asked (the Hand index beyond the Hand ends {@link #boosts}).
+     */
+    public static boolean bernalSupports(GameState g, int me, GoalContext ctx) {
+        if (ctx == null) return true;
+        for (com.hf4all.game.bot.Goal goal : ctx.goals()) if (goal instanceof HomeBernalGoal hb) return hb.active(g, me) && hb.comesFirst(g);
+        return true;
+    }
+
+    /** {@code bernalSupports}: count the supports of a Bernal Stack not anchored yet as Hand cards to be. */
+    public static List<GoodRocketGoal.Owned> owned(GameState g, int me, boolean bernalSupports) {
         Player p = g.players.get(me);
         CardDb db = GameData.get().cards;
         List<GoodRocketGoal.Owned> out = new ArrayList<>();
+        java.util.Set<String> bernals = BernalKit.reserved(g, me); // the Home Bernal's supports are not the kit's
         for (int i = 0; i < p.hand.size(); i++) {
             String id = p.hand.get(i);
-            if (Contracts.isContract(id)) continue;
+            if (Contracts.isContract(id) || bernals.contains(id)) continue;
             String deck = db.deckOf(id);
             if (kitDeck(deck)) out.add(new GoodRocketGoal.Owned(CardInst.patent(id, "w", 700000 + i), i, deck));
         }
         int virtual = p.hand.size(); // the flying Bernal's supports: Hand cards to be (anchoring decommissions them to the Hand)
         for (String k : List.of(BernalStack.KALPANA, BernalStack.STANFORD)) {
             Stack s = p.stacks.get(k);
-            if (s == null || BernalStack.isAnchored(s)) continue;
+            if (s == null || BernalStack.isAnchored(s) || !bernalSupports) continue;
             for (CardInst c : s.cards) {
                 if (c.crew != null || BernalStack.isBernalCard(c) || Contracts.isContractCard(c)) continue;
                 String deck = db.deckOf(c.id);
@@ -164,8 +221,10 @@ public final class FactoryKitGoal extends Capability {
 
     /** The kit from the owned cards (the visible deck tops assumed taken when the kit is incomplete); memoised per plan. */
     public static Kit kit(GameState g, int me, GoalContext ctx) {
-        List<GoodRocketGoal.Owned> own = owned(g, me);
+        boolean bernal = bernalSupports(g, me, ctx);
+        List<GoodRocketGoal.Owned> own = owned(g, me, bernal);
         List<String> sig = new ArrayList<>();
+        sig.add(bernal ? "+bernal" : "-bernal");
         for (GoodRocketGoal.Owned o : own) sig.add(o.card().id + (o.handIdx() >= 0 ? "@h" + o.handIdx() : "@s" + o.card().uid));
         List<String> tops = new ArrayList<>();
         for (String d : List.of("robonaut", "refinery", "generator", "reactor", "radiator")) {
@@ -182,7 +241,7 @@ public final class FactoryKitGoal extends Capability {
 
     private static Kit planKit(GameState g, int me, List<GoodRocketGoal.Owned> own) {
         String zone = GameData.get().map.zoneOf(StateOps.bankNode(g.players.get(me)));
-        Kit best = pair(own, zone);
+        Kit best = pair(g, me, own, zone);
         if (best != null) return best;
         List<GoodRocketGoal.Owned> h = new ArrayList<>(own);
         List<String> missing = new ArrayList<>();
@@ -201,14 +260,14 @@ public final class FactoryKitGoal extends Capability {
             String top = deck.get(0);
             if (h.stream().anyMatch(o -> o.card().id.equals(top))) break;
             h.add(new GoodRocketGoal.Owned(CardInst.patent(top, "w", 710000 + k), 1000 + k, d));
-            Kit kit = pair(h, zone);
+            Kit kit = pair(g, me, h, zone);
             if (kit != null) return new Kit(kit.cards(), false, missing, cycle, kit.isru());
         }
         return new Kit(List.of(), false, missing, cycle, 99);
     }
 
-    /** The best Operational robonaut + refinery pair (lowest ISRU, then fewest cards), with the supports it needs; null when none. */
-    private static Kit pair(List<GoodRocketGoal.Owned> own, String zone) {
+    /** The best Operational robonaut + refinery pair (lowest ISRU as the engine reads it, then fewest cards), with the supports it needs; null when none. */
+    private static Kit pair(GameState g, int me, List<GoodRocketGoal.Owned> own, String zone) {
         List<GoodRocketGoal.Owned> robos = own.stream().filter(o -> "robonaut".equals(o.deck())).toList();
         List<GoodRocketGoal.Owned> refs = own.stream().filter(o -> "refinery".equals(o.deck())).toList();
         List<GoodRocketGoal.Owned> sups = own.stream().filter(o -> SUPPORTS.contains(o.deck())).toList();
@@ -222,17 +281,24 @@ public final class FactoryKitGoal extends Capability {
                 less.remove(s);
                 if (works(less, zone)) kit = less;
             }
-            int isru = Cards.stats(r.card()).isru == null ? 99 : Cards.stats(r.card()).isru.r;
+            List<CardInst> cards = new ArrayList<>();
+            for (GoodRocketGoal.Owned o : kit) cards.add(o.card());
+            int isru = Operations.isruOnStack(g, g.players.get(me), cards, zone, 0);
             Kit k = new Kit(kit, true, List.of(), false, isru);
             if (best == null || isru < best.isru() || (isru == best.isru() && kit.size() < best.cards().size())) best = k;
         }
         return best;
     }
 
-    /** The robonaut (index 0) Operational and the refinery (index 1) supported, on a stack of the kit alone. */
+    /**
+     * The robonaut (index 0) Operational and the refinery (index 1) supported, on a stack of the kit alone. A heatsink fountain radiator
+     * counts as its light side: it flips after its first use (Actions.useCooling), and a kit's first use is the prospect itself (seed 19 P0
+     * Y48-Y60, 2026-11-04: the kit on Mars with a Li Heatsink Fountain of 5 Therms, 1 once used, was Operational to prospect and dead right
+     * after, so the simulation saw the stranded kit behind every prospect and the Rocket stood on the Site for the rest of the game).
+     */
     private static boolean works(List<GoodRocketGoal.Owned> kit, String zone) {
         List<CardInst> cards = new ArrayList<>();
-        for (GoodRocketGoal.Owned o : kit) cards.add(o.card());
+        for (GoodRocketGoal.Owned o : kit) cards.add(afterFirstUse(o.card()));
         Cards.Analysis an = Cards.analyze(cards, zone);
         if (!Cards.operational(an, 0) || !an.supported[1]) return false;
         // Industrialization as the engine sees it (Operations.forIndustrialization): a card with ab:noIndustrialize supports nothing then.
@@ -245,6 +311,14 @@ public final class FactoryKitGoal extends Capability {
         }
         Cards.Analysis ai = Cards.analyze(ind, zone);
         return ai.supported[0] && ai.supported[1];
+    }
+
+    /** The card as it is after its first use: a heavy heatsink fountain radiator on its light side (a copy), any other card itself. */
+    static CardInst afterFirstUse(CardInst c) {
+        if (c.crew != null || c.isLight() || !Cards.stats(c).ab("fountain")) return c;
+        CardInst x = com.hf4all.game.util.Json.read(com.hf4all.game.util.Json.write(c), CardInst.class);
+        x.orient = "light";
+        return x;
     }
 
     /**
@@ -275,7 +349,7 @@ public final class FactoryKitGoal extends Capability {
      * Does the plan count on this owned card? A card of the kit; with no pair in sight what {@link #missingDeck} works from: the
      * first robonaut, the first refinery, every support.
      */
-    static boolean countsOn(Kit kit, GameState g, int me, String cardId) {
+    public static boolean countsOn(Kit kit, GameState g, int me, String cardId) {
         if (!kit.cards().isEmpty()) return kit.cards().stream().anyMatch(o -> o.card().id.equals(cardId));
         List<GoodRocketGoal.Owned> own = owned(g, me);
         for (String d : List.of("robonaut", "refinery")) {
@@ -321,7 +395,7 @@ public final class FactoryKitGoal extends Capability {
             String deck = db.deckOf(c.id);
             if (kitDeck(deck)) own.add(new GoodRocketGoal.Owned(c, -1, deck));
         }
-        return pair(own, zone);
+        return pair(g, me, own, zone);
     }
 
     /**
@@ -333,7 +407,7 @@ public final class FactoryKitGoal extends Capability {
     private int plannedQuote(GameState g, int me, Kit kit) {
         Player p = g.players.get(me);
         boolean noPair = kit.cards().isEmpty() && !kit.complete();
-        List<GoodRocketGoal.Owned> held = noPair ? owned(g, me) : kit.cards();
+        List<GoodRocketGoal.Owned> held = noPair ? owned(g, me, bernalSupports(g, me, ctx)) : kit.cards();
         boolean inFlight = !BernalStack.hasHome(p) && BernalKit.bernalStack(p) != null;
         List<String> sig = new ArrayList<>();
         for (GoodRocketGoal.Owned o : held) if (o.handIdx() >= 0) sig.add(o.card().id);
@@ -355,6 +429,23 @@ public final class FactoryKitGoal extends Capability {
     }
 
     /** What boosting the kit's Hand cards costs (to the Home Bernal when there is one), plus {@code extra}. */
+    /**
+     * The Aquas the kit's boost costs more with its cards {@code uids} recalled from LEO to the Hand (G6, read on a copy), null when they
+     * cannot go or the kit is not whole in the Hand.
+     */
+    static Integer recallQuote(GameState g, int me, Kit kit, List<Integer> uids, GoalContext ctx) {
+        try {
+            GameState c = Sim.asCurrent(g, me);
+            Stack leo = c.players.get(me).stacks.leo;
+            for (int i = leo.cards.size() - 1; i >= 0; i--)
+                if (leo.cards.get(i).uid != null && uids.contains(leo.cards.get(i).uid)) Actions.voluntaryDecommission(c, "leo", i);
+            Kit after = kit(c, me, ctx);
+            return after.complete() ? Math.max(0, quote(c, me, after, 0, ctx) - quote(g, me, kit, 0, ctx)) : null;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
     public static int quote(GameState g, int me, Kit kit, int extra, GoalContext ctx) {
         List<Integer> idxs = new ArrayList<>();
         for (GoodRocketGoal.Owned o : kit.cards()) if (o.handIdx() >= 0 && o.handIdx() < g.players.get(me).hand.size()) idxs.add(o.handIdx());

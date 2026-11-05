@@ -5,6 +5,7 @@ import com.hf4all.game.bot.Boost;
 import com.hf4all.game.bot.BotParams;
 import com.hf4all.game.bot.Goal;
 import com.hf4all.game.bot.GoalPlanner;
+import com.hf4all.game.bot.InProcessRoutePlanner;
 import com.hf4all.game.bot.goals.leaf.BoostLeaf;
 import com.hf4all.game.data.GameData;
 import com.hf4all.game.model.CardInst;
@@ -86,8 +87,9 @@ class EngineGoalsTest {
         Setup s = setup();
         BotParams.GoodRocket r = PARAMS.goodRocket;
         assertEquals(4, r.thriftyFuel);
-        assertEquals(1 * r.wFuel + 3 * r.wMass, s.cruise().cruisePart(1, 3), 1e-9, "below the line only the fuel and the mass");
-        assertEquals(6 * r.wFuel + 2 * r.wFuelOver + 3 * r.wMass, s.cruise().cruisePart(6, 3), 1e-9, "above the line dearer");
+        assertEquals(1 * r.wFuel + 3 * r.wMass + s.cruise().waterTerm(1, 3), s.cruise().cruisePart(1, 3), 1e-9, "below the line only the fuel, the mass and the water of the trips ahead");
+        assertEquals(6 * r.wFuel + 2 * r.wFuelOver + 3 * r.wMass + s.cruise().waterTerm(6, 3), s.cruise().cruisePart(6, 3), 1e-9, "above the line dearer");
+        assertTrue(s.cruise().waterTerm(1, 3) < s.cruise().waterTerm(6, 3), "a thirstier engine burns more water");
         assertTrue(s.cruise().cruisePart(0.5, 3) < s.cruise().cruisePart(3, 3), "closer to zero is better");
         assertEquals(3 * r.wNet, s.lander().landerPart(4, 7), 1e-9);
         assertEquals(0, s.lander().landerPart(9, 7), 1e-9, "nothing above what is wanted");
@@ -130,6 +132,31 @@ class EngineGoalsTest {
         assertTrue(s.lander().raw(g, me) < landerBase, "the strong thruster serves the lander goal: " + landerBase + " -> " + s.lander().raw(g, me));
         toHand(g, p, thrifty.ids());
         assertTrue(s.cruise().raw(g, me) < cruiseBase, "the thrifty thruster serves the cruise goal: " + cruiseBase + " -> " + s.cruise().raw(g, me));
+    }
+
+    @Test
+    void theShipIsJudgedAtTheFactoryKitsMass() {
+        // The ship is judged at the Mass of the factory kit it will carry (game H of 2026-11-04, P1: a net-13 Solar Moth was net 1 under a Mass-10 kit).
+        GameState g = FactoryNetworkGoalTest.home();
+        int me = g.current;
+        FactoryNetworkGoal fn = new FactoryNetworkGoal(PARAMS);
+        GoodRocketGoal light = new GoodRocketGoal(PARAMS), loaded = new GoodRocketGoal(PARAMS);
+        GoalPlanner p1 = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
+        Goals.registerFactories(p1, PARAMS);
+        p1.begin(List.of(light));
+        GoalPlanner p2 = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
+        Goals.registerFactories(p2, PARAMS);
+        p2.begin(List.of(new HomeBernalGoal(PARAMS), fn, loaded));
+        FactoryNetworkGoalTest.kitInHand(fn, g, me);
+        assertTrue(fn.active(g, me), "the factory network is on");
+        int cargo = GoodRocketGoal.massOf(loaded.cargo(g, me));
+        assertTrue(cargo > 0, "the kit has Mass");
+        assertTrue(light.cargo(g, me).isEmpty(), "without the factory goal nothing rides along");
+        GoodRocketGoal.Kit a = light.bestKit(g, me, List.of()), b = loaded.bestKit(g, me, List.of());
+        assertNotNull(a);
+        assertNotNull(b);
+        assertEquals(a.engine().dry() + cargo, b.engine().dry(), "the kit's Mass rides along: " + a.engine() + " vs " + b.engine());
+        assertTrue(b.engine().net() <= a.engine().net(), "a heavier class is never stronger: " + a.engine().net() + " -> " + b.engine().net());
     }
 
     @Test

@@ -16,6 +16,7 @@ import com.hf4all.game.bot.RoutePlan;
 import com.hf4all.game.bot.Simulator;
 import com.hf4all.game.bot.goals.Goals;
 import com.hf4all.game.bot.goals.RocketKit;
+import com.hf4all.game.bot.goals.RoutePrice;
 import com.hf4all.game.data.GameData;
 import com.hf4all.game.engine.FuelTrack;
 import com.hf4all.game.engine.Politics;
@@ -173,8 +174,9 @@ class LeafTest {
             FlightLeaf own = leaf(FlightLeaf.factory(PARAMS), FlightLeaf.args("rocket", FlightLeaf.BANK, null), null, null, g, me, ctx);
             FlightLeaf given = leaf(FlightLeaf.factory(PARAMS), FlightLeaf.args("rocket", FlightLeaf.BANK, null), "fly the Crew home", FlightLeaf.Plan.of(back), g, me, ctx);
             assertFalse(own.satisfies(g, me, own.params()));
-            assertEquals(CUR.turns(back.turns) + CUR.aquas(back.hazards * com.hf4all.game.engine.Actions.finaoCost(g, g.players.get(me))), given.distance(g, me), 1e-9,
-                    "the booster's route priced");
+            // The route's price (RoutePrice: flight Turns, the water not aboard, FINAO, belt risk), as the leaf prices every plan of a ship.
+            RocketKit.Ship ship = RocketKit.shipOf(g, me, "rocket", ctx);
+            assertEquals(CUR.turns(RoutePrice.of(g, me, ctx, ship, PARAMS).turns(back)), given.distance(g, me), 1e-9, "the booster's route priced");
             assertEquals(1, own.propose(g, me, ctx).size(), "its own route home");
             List<MacroAction> ps = given.propose(g, me, ctx);
             assertEquals("fly the Crew home", ps.get(0).label());

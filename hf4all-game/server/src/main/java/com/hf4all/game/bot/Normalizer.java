@@ -23,7 +23,7 @@ import java.util.Map;
  *   currency  weights.*: VP = 1 is the anchor (every utility weight divided by weights.vp), weights.turn and weights.aqua in
  *             (0, 1]; planner.riskWeight at least 0
  *   siteMap   siteMap.w*: the want of a Site is a product of factors, read only by its order and by want / the best want, so a
- *             factor's scale cannot matter; the invariant is the shape: every body weight wType > 0, wZone and wSafety in (0, 1]
+ *             factor's scale cannot matter; the invariant is the shape: every body weight wType > 0, wZone in (0, 1]
  *             (factors that lower the want), the other w* at least 0
  *   edges     the boost strengths dag.strength.low/mid/high: the strongest = 1, the others fractions of it; per source goal
  *             of dag.edges its strongest edge is the strongest level (a source asks at full strength at least once)
@@ -53,8 +53,8 @@ public final class Normalizer {
             "weights.uniqueType", "weights.elevator", "weights.hydration", "planner.riskWeight");
 
     /** The site map's factor weights. */
-    public static final List<String> SITE_MAP = List.of("siteMap.wType", "siteMap.wZone", "siteMap.wHydration", "siteMap.wCards",
-            "siteMap.wPowersat", "siteMap.wCompetition", "siteMap.wSafety");
+    public static final List<String> SITE_MAP = List.of("siteMap.wType", "siteMap.wZone", "siteMap.wHydration",
+            "siteMap.wPowersat", "siteMap.wCompetition");
 
     /** The boost strengths. */
     public static final List<String> EDGES = List.of("dag.strength.low", "dag.strength.mid", "dag.strength.high");
@@ -152,9 +152,7 @@ public final class Normalizer {
             if (!t.equals(s.wType)) s.wType = t;
         }
         s.wZone = clampUnit(s.wZone);
-        s.wSafety = clampUnit(s.wSafety);
         s.wHydration = Math.max(0, s.wHydration);
-        s.wCards = Math.max(0, s.wCards);
         s.wPowersat = Math.max(0, s.wPowersat);
         s.wCompetition = Math.max(0, s.wCompetition);
     }

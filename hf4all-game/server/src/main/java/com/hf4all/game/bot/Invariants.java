@@ -98,18 +98,14 @@ public final class Invariants {
         }
     }
 
-    /** A Size the prospect cannot fail on (I6.3: the roll of 1d6 is at most the Size). */
-    public static final int SURE_PROSPECT_SIZE = 6;
-
     /**
-     * The fuel steps a landing on {@code site} must leave. None for a factory kit on a Site whose prospect cannot fail: its Factory refuels the
-     * ship. Else one Burn of the thriftiest engine of the stack that lifts off from that Size, at most {@code reserve} (the engine that lands).
+     * The fuel steps a landing on {@code site} must leave. None where the stack refuels ({@code RocketKit.needsNoReserve}). Else one Burn of the
+     * thriftiest engine of the stack that lifts off from that Size, at most {@code reserve} (the engine that lands).
      */
     private int liftoffReserve(GameState g, Player p, String key, GameMap.Node site, int reserve) {
         Stack s = p.stacks.get(key);
         if (s == null) return reserve;
-        com.hf4all.game.bot.goals.FactoryKitGoal.Kit kit = com.hf4all.game.bot.goals.FactoryKitGoal.kitIn(g, p.idx, s, GameData.get().map.zoneOf(site.id));
-        if (site.size >= SURE_PROSPECT_SIZE && kit != null && com.hf4all.game.bot.goals.FactoryNetworkGoal.claimable(g, p.idx, site.id, kit.isru())) return 0;
+        if (com.hf4all.game.bot.goals.RocketKit.needsNoReserve(g, p, s, site.id)) return 0;
         int out = reserve;
         try {
             for (Engines.Handle h : Engines.of(g, key)) if (h.net() > site.size) out = Math.min(out, (int) Math.ceil(h.fuelCons() - 1e-9) * params.landing.minBurnsReserve);

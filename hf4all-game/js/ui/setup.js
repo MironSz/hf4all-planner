@@ -57,7 +57,7 @@
 
     setup(root) {
       if (!SU.st) {
-        SU.st = { n: 3, cycles: 4, m0: false, m1: false, m2: false, m4: false, fut: false, qs: false, seed: Math.floor(Math.random() * 1e9), handover: true, rows: [] };
+        SU.st = { n: 3, cycles: 4, m0: false, m1: false, m2: false, m4: false, fut: false, qs: false, noPad: false, seed: Math.floor(Math.random() * 1e9), handover: true, rows: [] };
         SU.deal();
       }
       SU.draw(root);
@@ -109,6 +109,7 @@
           '<button class="chip' + (st.cycles === c ? ' on' : '') + '" data-c="' + c + '">' + l + '</button>').join('') + '</div></div>' +
         '<div><label>Variant</label><label class="chk" data-tip="Appendix V1, for 2+ players and games of 4+ cycles: the first 12 years are a draft - each Turn take the top card of a patent deck into your Hand (no bonus supports, no academia hand limit). Then a bonus round: sell any Hand cards for 1 Aqua each. Then the first Seniority Disk is discarded and the game goes on as normal. Everyone starts with 0 Aquas.">' +
           '<input type="checkbox" class="qs" ' + (SU.qsOk() ? '' : 'disabled ') + (st.qs && SU.qsOk() ? 'checked' : '') + '> Quick Start' + (SU.qsOk() ? '' : ' <span class="muted small">(2+ players, 4+ cycles)</span>') + '</label></div>' +
+        '<div><label>House rules</label><label class="chk" data-tip="An Event Roll of 4 (Pad Explosion / Space Debris, K2c) takes nothing. Used in the bots\' training games."><input type="checkbox" class="nopad" ' + (st.noPad ? 'checked' : '') + '> No Pad Explosions</label></div>' +
         '<div><label>Seed</label><input class="seed" type="number" value="' + st.seed + '"></div>' +
         '<div><label class="chk"><input type="checkbox" class="ho" ' + (st.handover ? 'checked' : '') + '> "Pass the device" screen between turns</label></div></div>' +
         '<div class="setup-help">Each player is dealt a Crew card and secretly picks one of its two factions. Crew lives in LEO, starts with ' + (st.qs && SU.qsOk() ? '0 Aquas (Quick Start).' : '6 Aquas ' +
@@ -133,6 +134,7 @@
         if (t.classList.contains('sr-crew')) { st.rows[+t.dataset.i].crew = t.value; SU.draw(root); }
         if (t.classList.contains('seed')) st.seed = +t.value || 1;
         if (t.classList.contains('ho')) st.handover = t.checked;
+        if (t.classList.contains('nopad')) st.noPad = t.checked;
         if (t.classList.contains('qs')) { st.qs = t.checked; SU.draw(root); }
         if (t.classList.contains('fut')) { st.fut = t.checked; st.cycles = t.checked ? (st.m4 ? 6 : 7) : 4; SU.draw(root); }
         if (t.classList.contains('m0') || t.classList.contains('m1') || t.classList.contains('m2') || t.classList.contains('m4')) {
@@ -165,7 +167,7 @@
       const ids = players.map(p => p.crew);
       if (new Set(ids).size !== ids.length) return UI.toast('Each player needs a different Crew card.', 'bad');
       HF.app.settings.handover = st.handover;
-      HF.app.startGame({ players, cycles: st.cycles, seed: st.seed, modules: (st.m0 || st.m1 || st.m2 || st.m4) ? ['m0', 'm1', 'm2', 'm4'].filter(m => st[m]) : undefined, quickStart: st.qs && SU.qsOk() || undefined, futures: SU.futuresOn() || undefined });
+      HF.app.startGame({ players, cycles: st.cycles, seed: st.seed, modules: (st.m0 || st.m1 || st.m2 || st.m4) ? ['m0', 'm1', 'm2', 'm4'].filter(m => st[m]) : undefined, quickStart: st.qs && SU.qsOk() || undefined, futures: SU.futuresOn() || undefined, noPadExplosion: st.noPad || undefined });
       SU.st = null;
     }
   };

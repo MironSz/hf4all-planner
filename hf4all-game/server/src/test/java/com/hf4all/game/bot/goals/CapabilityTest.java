@@ -142,7 +142,7 @@ class CapabilityTest {
             assertTrue(chain.distance(g, me) >= CUR.card(1, PARAMS.research.assumedCost));
             String helping = null, useless = null;
             for (String r : g.decks.get("reactor")) {
-                List<CardInst> with = new ArrayList<>(SupportChainGoal.ownedSupports(g, me));
+                List<CardInst> with = new ArrayList<>(SupportChainGoal.ownedSupports(g, me, bernal));
                 with.add(CardInst.patent(r, "w", 1));
                 boolean helps = !"reactor".equals(SupportChainGoal.missing(CardInst.patent(bernal, "w", 2), with, GameData.get().map.zoneOf(StateOps.bankNode(p))));
                 if (helps && helping == null) helping = r;

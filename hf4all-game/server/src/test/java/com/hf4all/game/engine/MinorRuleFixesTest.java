@@ -266,6 +266,24 @@ class MinorRuleFixesTest {
         assertEquals(2, a.stacks.leo.cards.size());
     }
 
+    /** The house rule of the bots' test games ({@code config.noPadExplosion}): the Event Roll of 4 takes nothing and opens no choice. */
+    @Test
+    void padExplosionIsIgnoredUnderTheHouseRule() {
+        GameState g = game();
+        g.config.noPadExplosion = true;
+        Player a = g.players.get(0);
+        a.stacks.leo.cards.add(card(HALL_EFFECT));
+        a.stacks.leo.cards.add(card(MOLI_HEAT_PIPE));
+        int before = a.stacks.leo.cards.size();
+        g.rng = seedFor(4);
+        Events.eventRoll(g);
+        assertNull(g.pending);
+        assertEquals(before, a.stacks.leo.cards.size(), "nothing is lost");
+        assertTrue(a.hand.stream().noneMatch(c -> c.equals(HALL_EFFECT) || c.equals(MOLI_HEAT_PIPE)), "nothing is decommissioned to the Hand");
+        assertEquals("Pad Explosion", g.lastEvent.name);
+        assertTrue(g.lastEvent.text.contains("Ignored"), g.lastEvent.text);
+    }
+
     @Test
     void nanitesReRollGoesToTheFailedSiteThePlayerPutFirst() {
         String[] sites = {map().idByName("Menoetius"), map().idByName("Patroclus")};

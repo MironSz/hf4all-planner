@@ -46,10 +46,23 @@ public final class ClaimLeaf extends Leaf {
         return s != null && s.claim != null && s.claim == me;
     }
 
-    /** Our stack stands on the Site. */
+    /** Our stack stands on the Site, or a raygun of ours has it in reach ({@code Operations.prospectOptions}). */
     private boolean there(GameState g, int me) {
         String n = StateOps.stackNode(g.players.get(me), arg("stack", "rocket"));
-        return n != null && n.equals(site());
+        return n != null && (n.equals(site()) || FreeActions.prospectOption(g, me, site()) != null);
+    }
+
+    /**
+     * The Sites one prospect by option {@code opt} takes: the Site alone, or with a raygun every target of the option (one Operation,
+     * a Size Roll on each: the Koronis cluster from Lagrange 384 is ten Sites, 2026-11-04), Luna only as the 1st Player.
+     */
+    static List<String> targets(GameState g, int me, int opt, String site) {
+        com.hf4all.game.engine.Operations.ProspectOpt o = com.hf4all.game.engine.Operations.prospectOptions(g).get(opt);
+        if (!o.raygun) return List.of(site);
+        List<String> out = new ArrayList<>();
+        for (String id : o.targets) if (!com.hf4all.game.engine.Operations.isLuna(id) || g.firstPlayer == me) out.add(id);
+        if (!out.contains(site)) out.add(0, site);
+        return out;
     }
 
     /** A rival's Claim we may jump: not industrialized, our Crew there, a Felony possible. */
@@ -73,10 +86,23 @@ public final class ClaimLeaf extends Leaf {
         String name = GameData.get().map.name(site());
         Integer opt = FreeActions.prospectOption(g, me, site());
         boolean free = ColonistUse.freeProspector(g, me, site());
+        List<String> ids = opt == null ? List.of(site()) : targets(g, me, opt, site());
+        if (ids.size() > 1) { // the rerolls of the Operation (the Blink Telescope's on the first Site, the Nanites' by this order) go where a Claim is worth most
+            com.hf4all.game.bot.goals.RocketKit.Ship ship = com.hf4all.game.bot.goals.RocketKit.shipOf(g, me, arg("stack", "rocket"), ctx);
+            ids = com.hf4all.game.bot.goals.ProspectOdds.order(g, me, StateOps.stackNode(g.players.get(me), arg("stack", "rocket")), ids, true, ship == null ? t -> true : com.hf4all.game.bot.goals.FactoryNetworkGoal.byThrust(ship));
+        }
+        String what =ids.size() == 1 ? "prospect " + name : "prospect " + ids.size() + " Sites from " + GameData.get().map.name(StateOps.stackNode(g.players.get(me), arg("stack", "rocket"))) + " with the laser";
+        if (opt == null && ctx != null && ctx.log() != null && g.sim == null && g.turn.op == null) {
+            // On the Site with nothing to prospect with: the engine's reading, for the log (a seed-7 replay of 2026-11-04 had a Rocket with a
+            // complete kit on Mars 341, the goal asking for the prospect and the plan Fundraising for ten Turns - the cause was never seen).
+            StringBuilder sb = new StringBuilder();
+            for (var o : com.hf4all.game.engine.Operations.prospectOptions(g)) sb.append(o.name).append(" ISRU ").append(o.isru).append(" in ").append(o.key).append(" -> ").append(o.targets).append("; ");
+            ctx.log().note(g, me, id() + ": on " + name + " with no prospect option for it (Hydration " + com.hf4all.game.engine.Operations.siteWater(g, g.players.get(me), site())
+                    + ", options: " + (sb.length() == 0 ? "none" : sb) + ")");
+        }
         if (opt != null && (free || g.turn.op == null))
-            out.add(MacroAction.of(label("prospect " + name) + (free ? " (the Prospector's free action)" : ""), this,
-                    (free ? Cmd.of("ops.prospect", opt, List.of(site()), false, null, null, true) : Cmd.of("ops.prospect", opt, List.of(site()), false))
-                            .withEvidence(GoalPlanner.EV_GAIN_AT_STAKE, true)));
+            out.add(MacroAction.of(label(what) + (free ? " (the Prospector's free action)" : ""), this,
+                    Cmd.of("ops.prospect", opt, ids, false, null, ids, free).withEvidence(GoalPlanner.EV_GAIN_AT_STAKE, true)));
         if (jumpable(g, me)) out.add(MacroAction.of("jump the Claim on " + name + " (a Felony)", this, Cmd.of("actions.claimJump")));
         return tagAll(out);
     }

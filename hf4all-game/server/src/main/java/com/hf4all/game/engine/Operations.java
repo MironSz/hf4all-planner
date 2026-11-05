@@ -806,6 +806,23 @@ public final class Operations {
         return mods.isEmpty() ? "" : "; " + refuelCount(mods) + " refuels: " + String.join(", ", mods);
     }
 
+    /**
+     * Could stack {@code s} of {@code p} refuel on Site {@code node} once there, wherever it stands now (the bot's reading of a landing):
+     * an Operational ISRU card with its ISRU at most the Hydration (I5a, the prospect's own condition, I6.2; a Bust changes nothing, I6.5),
+     * or a Factory of ours (I5b).
+     */
+    public static boolean refuelsOn(GameState g, Player p, Stack s, String node) {
+        GameMap.Node N = map().node(node);
+        if (N == null || !N.t.equals("site")) return false;
+        Site site = g.sites.get(node);
+        if (site != null && site.factory && site.claim != null && site.claim == p.idx) return true;
+        Cards.Analysis an = Cards.analyze(s.cards, N.z);
+        int water = siteWater(g, p, node) + Augmentations.hydration(g, p, node);
+        for (int i = 0; i < an.st.size(); i++)
+            if (an.st.get(i).isru != null && Cards.operational(an, i) && isruAt(g, p, node, an, i).r <= water) return true;
+        return false;
+    }
+
     public static List<RefuelOpt> refuelOptions(GameState g) {
         Player p = me(g);
         List<RefuelOpt> out = new ArrayList<>();
@@ -1103,10 +1120,31 @@ public final class Operations {
         public Boolean reroll;
     }
 
+    /** A Site whose Size Roll cannot fail (I6: Size 6 and above, the Kreutz Sungrazer). */
+    public static boolean sureProspect(GameMap.Node t) { return t.size >= 6 || "Kreutz Sungrazer".equals(t.name); }
+
+    /** The effective ISRU of card i on a stack of {@code cards} alone, on no Space yet (a kit being planned): its own assay card, the push option, the contract. */
+    public static int isruOnStack(GameState g, Player p, List<CardInst> cards, String zone, int i) {
+        Cards.Analysis an = Cards.analyze(cards, zone);
+        boolean assay = false;
+        for (int k = 0; k < an.st.size(); k++) if (an.st.get(k).ab("assay") && Cards.operational(an, k)) assay = true;
+        Cards.IsruInfo info = Cards.isru(an, i, hasPushOpt(g, p), assay, 0);
+        if (info == null) return 99;
+        return "robonaut".equals(an.st.get(i).deck) ? Math.max(0, info.r - Contracts.has(g, p, "robonautIsru")) : info.r;
+    }
+
     public static List<ProspectOpt> prospectOptions(GameState g) {
-        Player p = me(g);
+        return prospectOptions(g, me(g), StateOps.STACKS);
+    }
+
+    /** The options of one stack of {@code p}, the player's turn or not (the bot's reading of a stack it plans to fly there). */
+    public static List<ProspectOpt> prospectOptions(GameState g, Player p, String key) {
+        return prospectOptions(g, p, List.of(key));
+    }
+
+    private static List<ProspectOpt> prospectOptions(GameState g, Player p, Iterable<String> keys) {
         List<ProspectOpt> out = new ArrayList<>();
-        for (String key : StateOps.STACKS) {
+        for (String key : keys) {
             Stack s = p.stacks.get(key);
             if (s == null || key.equals("leo")) continue;
             String node = StateOps.stackNode(p, key);
@@ -1214,7 +1252,7 @@ public final class Operations {
             int mod = sizeRollMod(g, p, opt.node, id, opt.raygun);
             String modTxt = mod != 0 ? " (" + (mod > 0 ? "+" : "") + mod + ")" : "";
             boolean ok;
-            if (T.size >= 6 || "Kreutz Sungrazer".equals(T.name)) {
+            if (sureProspect(T)) {
                 ok = true;
                 Dice.log(g, map().name(id) + ": Size " + T.size + " - automatic success.");
             } else {
