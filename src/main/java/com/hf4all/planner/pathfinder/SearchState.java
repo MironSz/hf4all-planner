@@ -22,8 +22,8 @@ import java.util.Objects;
  *       the start of this turn (display + Pareto tiebreaker; usually 0).</li>
  * </ul>
  *
- * <p>Dry Mass is constant for a search (no card jettison in v1) and lives
- * on the {@link Pathfinder} instance, not in this state.
+ * <p>Dry Mass is constant for a leg of the flight and lives on the
+ * {@link Pathfinder} instance, per {@link #legIndex}, not in this state.
  */
 final class SearchState {
 
@@ -97,13 +97,19 @@ final class SearchState {
      */
     final long decommissionedEngines;
 
+    /** How many of the flight's given Spaces this state has already been to
+     *  ({@link Pathfinder#traverseLegs}); it picks the Dry Mass and the engines
+     *  the state flies on. Always 0 in a plain search. */
+    final int legIndex;
+
     SearchState(MapNode node, int nodeIdx, String entryLabel, int engineIndex,
                 int burnsRemaining, int pivotsRemaining, int freeBurns, int thrust,
                 int fuelStepsRemaining, Fraction partialStepsThisMove, ThrustBoost boost,
                 int turn, int hazards, int worstRadRoll,
                 int visitedNodes, int previousNodeIdx, SearchState parent, List<String> bonusSites,
                 SearchState turnStart,
-                long decommissionedEngines) {
+                long decommissionedEngines,
+                int legIndex) {
         this.node = node;
         this.nodeIdx = nodeIdx;
         this.entryLabel = entryLabel;
@@ -124,6 +130,7 @@ final class SearchState {
         this.bonusSites = bonusSites;
         this.turnStart = turnStart;
         this.decommissionedEngines = decommissionedEngines;
+        this.legIndex = legIndex;
     }
 
     /** Returns the most recent turn-start state in this state's lineage

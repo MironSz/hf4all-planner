@@ -162,6 +162,28 @@ public final class FuelStrip {
     }
 
     // -------------------------------------------------------------------------
+    // Dry Mass adjustment
+    // -------------------------------------------------------------------------
+
+    /**
+     * The fuel steps left after Cargo moves the Dry Mass chit from {@code dryMass} to
+     * {@code newDryMass} (HF4A F2b): both chits take the same number of steps along the red
+     * lines, so the Wet chit keeps its offset into its interval as far as the new interval has
+     * room, and the steps between the chits change with the part of the strip they now span.
+     * The Wet chit stops at the Dry chit.
+     *
+     * @return the new {@code fuelStepsRemaining}, or -1 when the Wet chit would pass
+     *         {@link #MAX_WET_MASS} (F3a: Fuel has to be jettisoned first)
+     */
+    public static int fuelStepsAfterCargo(int dryMass, int fuelStepsRemaining, int newDryMass) {
+        int newWet = wetMassAt(dryMass, fuelStepsRemaining) + newDryMass - dryMass;
+        if (newWet > MAX_WET_MASS) return -1;
+        newWet = Math.max(MIN_DRY_MASS, newWet);
+        int into = Math.min(stepsIntoInterval(dryMass, fuelStepsRemaining), Math.max(INTERVALS[newWet] - 1, 0));
+        return Math.max(stepsBetween(MIN_DRY_MASS, newWet) + into - stepsBetween(MIN_DRY_MASS, newDryMass), 0);
+    }
+
+    // -------------------------------------------------------------------------
     // Weight class
     // -------------------------------------------------------------------------
 

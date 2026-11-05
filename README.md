@@ -33,6 +33,7 @@ Everything in `src/main/java/com/hf4all/planner/`:
   - `IndexHandler` — serves static assets (HTML, JS, JPG, …).
   - `MapHandler` — `GET /api/map` streams the cached map JSON.
   - `TraverseHandler` — `POST /api/traverse` runs the pathfinder and returns the search-tree response.
+  - `MultiLegHandler` — `POST /api/traverse-legs` flies one craft through given Spaces in order, with a mass change at each and engines per leg, in one pathfinder pass; returns the Pareto routes, leg by leg. No GUI uses it.
   - `ConfigHandler` — `GET /api/config` exposes UI/search tunables.
 - **`config/`** — `Config` reads tunables from `application.properties` (cache TTLs, search limits, UI defaults).
 - **`tools/`** — one-shot scripts for editing/migrating the map data (renaming node ids, injecting solar-zone modifiers, annotating landing burns, etc.).

@@ -6,6 +6,7 @@ import com.hf4all.planner.model.SolarMap;
 import com.hf4all.planner.server.handler.ConfigHandler;
 import com.hf4all.planner.server.handler.IndexHandler;
 import com.hf4all.planner.server.handler.MapHandler;
+import com.hf4all.planner.server.handler.MultiLegHandler;
 import com.hf4all.planner.server.handler.TraverseHandler;
 import com.hf4all.planner.server.handler.editor.CelestialBodyEditorHandler;
 import com.hf4all.planner.server.handler.editor.ChitEditorHandler;
@@ -48,6 +49,7 @@ public final class PlannerServer {
 
         server.createContext(Config.endpointMap(), new MapHandler()).getFilters().add(requestLog);
         server.createContext(Config.endpointTraverse(), new TraverseHandler(map)).getFilters().add(requestLog);
+        server.createContext(Config.endpointTraverseLegs(), new MultiLegHandler(map)).getFilters().add(requestLog);
         server.createContext(Config.endpointConfig(), new ConfigHandler()).getFilters().add(requestLog);
         server.createContext("/hex-editor", new HexEditorHandler(allowDebugEndpoints)).getFilters().add(requestLog);
         server.createContext("/celestial-body-editor", new CelestialBodyEditorHandler(allowDebugEndpoints)).getFilters().add(requestLog);

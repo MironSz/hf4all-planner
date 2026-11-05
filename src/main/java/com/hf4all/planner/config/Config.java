@@ -64,6 +64,7 @@ public final class Config {
     public static boolean allowDebugEndpoints()     { return getBoolean(SERVER, "server.debug.endpoints.allow"); }
     public static String  endpointMap()             { return get(SERVER,        "server.endpoint.map"); }
     public static String  endpointTraverse()        { return get(SERVER,        "server.endpoint.traverse"); }
+    public static String  endpointTraverseLegs()    { return get(SERVER,        "server.endpoint.traverse.legs"); }
     public static String  endpointConfig()          { return get(SERVER,        "server.endpoint.config"); }
     public static String  endpointStop()            { return get(SERVER,        "server.endpoint.stop"); }
     public static String  corsAllowOrigin()         { return get(SERVER,        "server.cors.allow.origin"); }
@@ -73,6 +74,7 @@ public final class Config {
     public static String  staticPrefix()            { return get(SERVER,        "server.static.prefix"); }
     public static String  mapResource()             { return get(SERVER,        "server.map.resource"); }
     public static int     requestMaxEngines()       { return getInt(SERVER,     "server.request.max.engines"); }
+    public static int     requestMaxLegs()          { return getInt(SERVER,     "server.request.max.legs"); }
     public static int     requestMaxFuel()          { return getInt(SERVER,     "server.request.max.fuel"); }
     public static int     requestMaxDryMass()       { return getInt(SERVER,     "server.request.max.dry.mass"); }
 
