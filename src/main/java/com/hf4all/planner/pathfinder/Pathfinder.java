@@ -55,8 +55,10 @@ public final class Pathfinder {
     /** The leg the seeds fly and their fuel: a flight whose first Space is the start has already changed mass there. */
     private int seedLeg;
     private int seedFuel;
-    /** Routes to the flight's last Space, one per cost vector, the shortest path of each. */
-    private Map<String, LegArrival> legArrivals;
+    /** The Pareto routes to the flight's last Space so far, the shortest path per cost vector. */
+    private List<LegArrival> legArrivals;
+    /** The most fuel a state on leg [i] with [f] fuel steps can end the flight with. */
+    private int[][] fuelCeiling;
     /** The iteration cap stopped this run. */
     private boolean truncatedRun;
 
@@ -749,7 +751,8 @@ public final class Pathfinder {
 
     private MultiLegResponse runLegs(MapNode start, List<MultiLegRequest.Leg> legs) {
         this.startNodeId = start.id();
-        this.legArrivals = new LinkedHashMap<>();
+        this.legArrivals = new ArrayList<>();
+        this.fuelCeiling = computeFuelCeiling();
         prepareSearch();
         // A first Space that is the start needs no flight: the craft loads and then leaves.
         if (legTargetIdx[0] == map.indexOf(start)) {
@@ -762,24 +765,44 @@ public final class Pathfinder {
             // legTargetIdx[1] differs from the start (validated), so the search cannot re-trigger here.
             if (legs.size() == 1) recordArrival(seedState(start), new LegMassChange(seedFuel, change.jettisoned()));
         }
+        String stuck = noLiftoff(start);
+        if (stuck != null) return new MultiLegResponse(start.id(), List.of(), stuck, false);
         if (seedLeg < legs.size()) search(start);
 
-        List<LegArrival> routes = new ArrayList<>();
-        for (LegArrival a : legArrivals.values()) {
-            boolean beaten = false;
-            for (LegArrival o : legArrivals.values()) {
-                if (o != a && arrivalBeats(o, a)) { beaten = true; break; }
-            }
-            if (!beaten) routes.add(a);
-        }
+        List<LegArrival> routes = new ArrayList<>(legArrivals);
         routes.sort(Comparator.<LegArrival>comparingInt(a -> a.state().turn)
                 .thenComparingInt(a -> a.state().hazards)
                 .thenComparingInt(a -> a.state().worstRadRoll)
                 .thenComparingInt(a -> -a.fuelSteps()));
         List<MultiLegResponse.Route> out = new ArrayList<>();
         for (LegArrival a : routes) out.add(toRoute(a, start, legs));
-        String status = out.isEmpty() ? "no route through the given spaces" : "ok";
+        String status = !out.isEmpty() ? "ok"
+                : truncatedRun ? "no route found before the search's iteration cap" : "no route through the given spaces";
         return new MultiLegResponse(start.id(), out, status, truncatedRun);
+    }
+
+    /**
+     * The leg no engine can start, or null. A leg leaving a Site needs net thrust past its size (H6a) and the
+     * lightest craft of the leg, afterburning, is the most thrust it will ever have there. A leg that cannot lift off
+     * would otherwise only show after the search has exhausted the legs before it, which may take it to the iteration cap.
+     */
+    private String noLiftoff(MapNode start) {
+        for (int leg = seedLeg; leg < legTargetIdx.length; leg++) {
+            MapNode from = leg == 0 ? start : map.nodeByIndex(legTargetIdx[leg - 1]);
+            if (!from.isSite()) continue;
+            boolean lifts = false;
+            for (int e = 0; e < engines.size(); e++) {
+                if ((enginesByLeg[leg] & (1L << e)) == 0) continue;
+                EngineSpec engine = engines.get(e);
+                int thrust = effectiveThrust(e, from, 0, leg) + (engine.canAfterburn() ? engine.afterburnThrustGain() : 0);
+                lifts |= MoveRules.poweredLanding(thrust, from.thrustRequired());
+            }
+            if (!lifts) {
+                return "leg " + (leg + 1) + ": no engine of the leg can lift off " + from.id()
+                        + " (size " + from.thrustRequired() + ") at Dry Mass " + dryByLeg[leg];
+            }
+        }
+        return null;
     }
 
     /** Strict Pareto dominance on the route's output costs, as {@link #outputDominates}. */
@@ -790,6 +813,13 @@ public final class Pathfinder {
                 && x.hazards <= y.hazards && x.worstRadRoll <= y.worstRadRoll
                 && (a.fuelSteps() > b.fuelSteps() || x.turn < y.turn
                     || x.hazards < y.hazards || x.worstRadRoll < y.worstRadRoll);
+    }
+
+    private static boolean sameCosts(LegArrival a, LegArrival b) {
+        SearchState x = a.state();
+        SearchState y = b.state();
+        return a.fuelSteps() == b.fuelSteps() && x.turn == y.turn
+                && x.hazards == y.hazards && x.worstRadRoll == y.worstRadRoll;
     }
 
     /** Cuts a route's parent chain into its legs. */
@@ -934,9 +964,9 @@ public final class Pathfinder {
             // Reached the Space this leg flies to: the mass changes and the next
             // leg starts, or the flight is over. Flying on past it unchanged can
             // only come back no better.
-            if (legTargetIdx != null && current.nodeIdx == legTargetIdx[current.legIndex]
-                    && endLeg(current)) {
-                continue;
+            if (legTargetIdx != null) {
+                if (current.nodeIdx == legTargetIdx[current.legIndex] && endLeg(current)) continue;
+                if (beatenByArrival(current)) continue;
             }
 
             // Expand to graph neighbors - unless the move just landed on a Site
@@ -1066,11 +1096,50 @@ public final class Pathfinder {
     private record LegArrival(SearchState state, int fuelSteps) {}
 
     private void recordArrival(SearchState state, LegMassChange change) {
-        String key = change.fuelSteps() + ":" + state.turn + ":" + state.hazards + ":" + state.worstRadRoll;
-        LegArrival known = legArrivals.get(key);
-        if (known == null || state.visitedNodes < known.state().visitedNodes) {
-            legArrivals.put(key, new LegArrival(state, change.fuelSteps()));
+        LegArrival arrival = new LegArrival(state, change.fuelSteps());
+        for (LegArrival o : legArrivals) {
+            if (arrivalBeats(o, arrival)) return;
+            if (sameCosts(o, arrival) && o.state().visitedNodes <= state.visitedNodes) return;
         }
+        legArrivals.removeIf(o -> arrivalBeats(arrival, o) || sameCosts(arrival, o));
+        legArrivals.add(arrival);
+    }
+
+    /**
+     * A route already found is at least as good as anything {@code s} can still become, so
+     * the search need not go on from it: Turns, Hazards and the radiation roll only grow,
+     * every leg still to come ends a Turn, and the fuel at the end is at most
+     * {@link #fuelCeiling}. This is what the known destination buys over a plain search,
+     * which has to keep exploring the whole map and spends its iterations on early Turns.
+     */
+    private boolean beatenByArrival(SearchState s) {
+        int turn = s.turn + legTargetIdx.length - 1 - s.legIndex;
+        int fuel = fuelCeiling[s.legIndex][Math.max(s.effectiveFuelStepsRemaining(), 0)];
+        for (LegArrival a : legArrivals) {
+            SearchState x = a.state();
+            if (a.fuelSteps() >= fuel && x.turn <= turn && x.hazards <= s.hazards && x.worstRadRoll <= s.worstRadRoll) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** {@link #fuelCeiling}: no burn on the way, and only the Fuel that has to go for the Cargo to fit. Sound because the
+     *  chit move keeps the order of fuel levels ({@link FuelStrip#fuelStepsAfterCargo}). */
+    private int[][] computeFuelCeiling() {
+        int n = legTargetIdx.length;
+        int[][] ceiling = new int[n + 1][MAX_FUEL_STEPS + 1];
+        for (int f = 0; f <= MAX_FUEL_STEPS; f++) ceiling[n][f] = f;
+        for (int leg = n - 1; leg >= 0; leg--) {
+            for (int f = 0; f <= MAX_FUEL_STEPS; f++) {
+                int after = -1;
+                for (int fits = f; after < 0 && fits >= 0; fits--) {
+                    after = FuelStrip.fuelStepsAfterCargo(dryByLeg[leg], fits, dryByLeg[leg + 1]);
+                }
+                ceiling[leg][f] = ceiling[leg + 1][Math.max(after, 0)];
+            }
+        }
+        return ceiling;
     }
 
     /** Enqueue a frontier state, tracking its turn for the streaming

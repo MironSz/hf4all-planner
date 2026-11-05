@@ -55,6 +55,38 @@ The frontend fetches `/api/config` and `/api/map` once at startup and `/hexes.js
 
 ---
 
+## `POST /api/traverse-legs`
+
+One craft flown through given Spaces in order, in one pass of the pathfinder: the search state also carries how many of the Spaces it has been to, which picks its Dry Mass and engines. No GUI uses this endpoint.
+
+```json
+{
+  "startNodeId": "90",
+  "engines": [{"baseThrust": 13, "fuelConsumptionNum": 2, "fuelConsumptionDen": 1, "solarPowered": false, "bonusPivots": 0,
+               "afterburnFuelCost": 0, "afterburnThrustGain": 0, "magSail": false, "decommissionsOnAerobrake": false}],
+  "dryMass": 6,
+  "fuelSteps": 20,
+  "allowFuelJettison": false,
+  "startingYear": 5,
+  "legs": [
+    {"toNodeId": "115", "engineIndices": [0], "massChange": 2},
+    {"toNodeId": "90", "engineIndices": [0], "massChange": -1}
+  ]
+}
+```
+
+- `engines` is one list for the flight and `engineIndices` picks from it per leg, so a sail lost on one leg stays lost on the next.
+- `massChange` is Dry Mass gained or lost on arrival at the leg's Space. Free actions wait for the end of the movement (H1c), so the movement ends there and the next leg starts on the next Turn. Both chits move along the red line (F2b), which changes the fuel steps left: `FuelStrip.fuelStepsAfterCargo`.
+- A first leg to the start is only the mass change: it takes no Turn and needs no engines. Two consecutive legs to the same Space are refused; give one leg with the whole change.
+- When the Cargo would push Wet Mass past 32 (F3a), the least Fuel that makes room is jettisoned if `allowFuelJettison` is set (`jettisonedForRoom`). Otherwise the craft cannot end the leg yet and flies on as it is.
+- Limits: `server.request.max.engines`, `server.request.max.legs`, and the search's iteration and turn caps, shared with `/api/traverse`.
+
+The answer has `status` (`"ok"` or why there are no routes), `truncated` (the iteration cap stopped the search, so a better route may exist) and `routes`, Pareto on Turns, fuel left after the last mass change, Hazards and the worst radiation roll, the fewest Turns first. Each route lists its `legs`, with the craft at the start and on arrival, the mass change, and a `path` of steps that has a same-node step at every Turn boundary. `turns` counts as in `/api/traverse`: a flight within the first Turn has 1.
+
+Not modelled: a refuel on the way, and waiting on a Space before its mass change (waiting after it is offered, and is never worse).
+
+A flight has a known destination, which a plain search does not: a state that cannot beat a route already found is dropped (`Pathfinder.beatenByArrival`), so a flight with a strong engine usually finishes well under the cap that stops the plain search of the same craft. Until the first route is found nothing can be dropped this way, so a long flight with no route can still end truncated. Dropping states earlier against an arrival on an intermediate Space would be unsound: more fuel means less thrust on the next leg, so such an arrival does not beat a lighter one.
+
 ## JSON data files
 
 ### Backend resources (`src/main/resources/`)

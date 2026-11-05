@@ -313,6 +313,31 @@ class MultiLegTest {
         }
     }
 
+    /** The search prunes on this: more fuel before a chit move is never less after it. */
+    @Test
+    void theChitMoveKeepsTheOrderOfFuelLevels() {
+        for (int dry = 1; dry <= 23; dry++) {
+            for (int newDry = 1; newDry <= FuelStrip.MAX_WET_MASS; newDry++) {
+                int before = -1;
+                for (int fuel = 0; fuel <= FuelStrip.stepsBetween(dry, FuelStrip.MAX_WET_MASS); fuel++) {
+                    int after = FuelStrip.fuelStepsAfterCargo(dry, fuel, newDry);
+                    if (after < 0) break;
+                    assertTrue(after >= before, dry + "/" + fuel + " to " + newDry);
+                    before = after;
+                }
+            }
+        }
+    }
+
+    /** A strong engine floods the whole map: the plain search stops at its cap, a flight to known Spaces does not. */
+    @Test
+    void aKnownDestinationKeepsAHeavySearchUnderTheCap() {
+        SolarMap full = MapLoader.loadDefault();
+        MultiLegResponse r = Pathfinder.traverseLegs(full, flight(LEO, List.of(STRONG), 6, 20, false, 5, leg(SHACKLETON, 2), leg(LEO, 0)));
+        assertEquals("ok", r.status());
+        assertFalse(r.truncated(), "the search finished");
+    }
+
     // -------------------------------------------------------------------------
     // Engines per leg
     // -------------------------------------------------------------------------
@@ -334,6 +359,62 @@ class MultiLegTest {
                 new Leg(a, List.of(1), 0), new Leg(SHACKLETON, List.of(0), 0)));
         assertTrue(weakLast.routes().isEmpty(), "the weak engine lands nowhere near Luna: " + vectors(weakLast));
         assertEquals("no route through the given spaces", weakLast.status());
+    }
+
+    /** Lagrange 97 is a hazard Space, so a sail stopping there has burned up (H6b): the card is gone for the rest of the flight. */
+    @Test
+    void aSailLostOnOneLegStaysLostOnTheNext() {
+        String hazard = "97";
+        assertTrue(sub.nodeById(hazard).hazard(), "the fixture");
+        EngineSpec sail = new EngineSpec(13, 2, 1, false, 0, 0, 0, false, true);
+        EngineSpec sameWithoutTheBurnUp = new EngineSpec(13, 2, 1, false, 0, 0, 0, false, false);
+
+        assertFalse(Pathfinder.traverseLegs(sub, flight(LEO, List.of(sameWithoutTheBurnUp), 4, 20, false, 5,
+                leg(hazard, 0), leg(LEO, 0))).routes().isEmpty(), "the flight itself exists");
+        assertFalse(Pathfinder.traverseLegs(sub, flight(LEO, List.of(sail), 4, 20, false, 5,
+                leg(hazard, 0))).routes().isEmpty(), "the sail gets there");
+        assertTrue(Pathfinder.traverseLegs(sub, flight(LEO, List.of(sail), 4, 20, false, 5,
+                leg(hazard, 0), leg(LEO, 0))).routes().isEmpty(), "and does not leave");
+
+        // A second engine flies the next leg, though the leg offers both.
+        MultiLegResponse backup = Pathfinder.traverseLegs(sub, flight(LEO, List.of(sail, sameWithoutTheBurnUp), 4, 20, false, 5,
+                new Leg(hazard, List.of(0), 0), new Leg(LEO, List.of(0, 1), 0)));
+        assertFalse(backup.routes().isEmpty());
+        for (MultiLegResponse.Route route : backup.routes()) {
+            for (MultiLegResponse.Step step : route.legs().get(1).path()) assertEquals(1, step.engineIndex(), "the sail is gone");
+        }
+    }
+
+    /** The engines [13/2, 5/1] of the case that ran into the iteration cap: the weak one cannot leave Luna, so the second leg never starts. */
+    @Test
+    void aLegNoEngineCanStartIsAnsweredWithoutASearch() {
+        String a = stops.get(0);
+        MultiLegResponse r = Pathfinder.traverseLegs(MapLoader.loadDefault(), flight(LEO, List.of(STRONG, new EngineSpec(5, 1, false, 0)), 6, 20, false, 5,
+                new Leg(SHACKLETON, List.of(0, 1), 2), new Leg(a, List.of(1), 0)));
+        assertTrue(r.routes().isEmpty());
+        assertTrue(r.status().contains("leg 2: no engine of the leg can lift off " + SHACKLETON), r.status());
+        assertFalse(r.truncated());
+    }
+
+    /** The check refuses only what the plain search cannot fly either, at every thrust around the gate. */
+    @Test
+    void theLiftoffCheckAgreesWithThePlainSearch() {
+        int refused = 0;
+        for (int base = 1; base <= 14; base++) {
+            for (int fuel : new int[] {0, 8}) {
+                for (EngineSpec e : List.of(new EngineSpec(base, 1, false, 0), new EngineSpec(base, 1, 1, false, 0, 1, 2, false, false))) {
+                    TraverseResponse plain = Pathfinder.traverse(sub, new TraverseRequest(SHACKLETON, List.of(e), 8, fuel, false, 5));
+                    boolean leaves = plain.endpoints().keySet().stream().anyMatch(id -> !id.equals(SHACKLETON));
+                    MultiLegResponse r = Pathfinder.traverseLegs(sub, flight(SHACKLETON, List.of(e), 8, fuel, false, 5, leg(LEO, 0)));
+                    boolean stuck = r.status().contains("lift off");
+                    if (stuck) {
+                        refused++;
+                        assertFalse(leaves, "base " + base + ", fuel " + fuel + " leaves Luna in the plain search");
+                    }
+                }
+            }
+        }
+        assertTrue(refused > 0, "the weak engines are refused");
     }
 
     // -------------------------------------------------------------------------
