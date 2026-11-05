@@ -85,7 +85,13 @@ The answer has `status` (`"ok"` or why there are no routes), `truncated` (the it
 
 Not modelled: a refuel on the way, and waiting on a Space before its mass change (waiting after it is offered, and is never worse).
 
-A flight has a known destination, which a plain search does not: a state that cannot beat a route already found is dropped (`Pathfinder.beatenByArrival`), so a flight with a strong engine usually finishes well under the cap that stops the plain search of the same craft. Until the first route is found nothing can be dropped this way, so a long flight with no route can still end truncated. Dropping states earlier against an arrival on an intermediate Space would be unsound: more fuel means less thrust on the next leg, so such an arrival does not beat a lighter one.
+A flight has a known destination, which a plain search does not, so it runs as an A* over two hard-coded matrices (`LegBounds`, `leg-bounds-hf4-v2.bin.gz`): the least burns and the least Hazards between every Space and every possible target, for any craft. Burns count flyby Bonus Burns but no Pivots (as if every engine had endless Bonus Pivots). From them a state knows the most fuel it can end the flight with, the fewest Turns and the fewest Hazards. States are polled by that best end, one that cannot finish is dropped, and so is one that cannot beat a route already found (`Pathfinder.beatenByArrival`). The matrices only bound and never decide: the search has no closed set and dominance reads real costs, so the routes are the same as without them (`LegBoundsTest`), found much sooner. Before the search, a leg whose Site no engine of the leg can land on is refused. Dropping states earlier against an arrival on an intermediate Space would be unsound: more fuel means less thrust on the next leg, so such an arrival does not beat a lighter one.
+
+After a change to the map, write the matrices again (`LegBoundsTest` fails until then):
+
+```bash
+java -cp "target/classes;<gson jar>" com.hf4all.planner.pathfinder.LegBounds src/main/resources/leg-bounds-hf4-v2.bin.gz
+```
 
 ## JSON data files
 

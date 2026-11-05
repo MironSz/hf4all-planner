@@ -47,6 +47,8 @@
                 <directory>${planner.root}/src/main/resources</directory>
                 <includes>
                     <include>data-hf4-v2.json</include>
+                    <!-- The bounds of the multi-leg route search (LegBounds), computed from that map. -->
+                    <include>leg-bounds-hf4-v2.bin.gz</include>
                     <!-- The planner's configuration (planner.search.max.turns ...), needed once the bot runs the Pathfinder in process. -->
                     <include>config/*.properties</include>
                 </includes>

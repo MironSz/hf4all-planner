@@ -32,7 +32,8 @@ import java.util.*;
  * <p>{@link #traverseLegs} runs the same search for a flight through given
  * Spaces in order, with the Dry Mass changing at each of them and each leg on
  * its own engines. The state then also carries how many of the Spaces it has
- * been to, and the answer is the Pareto routes to the last one.
+ * been to, and the answer is the Pareto routes to the last one. Knowing where the
+ * flight goes, it steers and prunes on {@link LegBounds}, which a plain search has no use for.
  */
 public final class Pathfinder {
 
@@ -57,8 +58,18 @@ public final class Pathfinder {
     private int seedFuel;
     /** The Pareto routes to the flight's last Space so far, the shortest path per cost vector. */
     private List<LegArrival> legArrivals;
-    /** The most fuel a state on leg [i] with [f] fuel steps can end the flight with. */
+    /** The most fuel a craft settled on leg [i]'s Space with [f] fuel steps can end the flight with, -1 if it cannot finish. */
     private int[][] fuelCeiling;
+    /** {@link LegBounds}: at least this many half burns and Hazards from a node [n] to leg [i]'s Space. */
+    private byte[][] legHalfBurns;
+    private byte[][] legHazards;
+    /** The cheapest burn of leg [i]'s engines. */
+    private Fraction[] legBurnFuel;
+    /** The most net thrust leg [i] can ever have: lightest craft, best solar zone, afterburning. */
+    private int[] legMaxThrust;
+    /** At least this many Turns and Hazards the legs after [i] add. */
+    private int[] laterTurns;
+    private int[] laterHazards;
     /** The iteration cap stopped this run. */
     private boolean truncatedRun;
 
@@ -251,6 +262,8 @@ public final class Pathfinder {
      *  ordering; they differ only in whether they pay the comparator cost. */
     private interface Frontier {
         void add(SearchState s);
+        /** Add under an order other than the state's own turn and fuel, for the A* of a multi-leg flight. */
+        default void add(SearchState s, int turn, int fuel) { add(s); }
         SearchState poll();
         boolean isEmpty();
     }
@@ -315,12 +328,15 @@ public final class Pathfinder {
 
         @Override
         public void add(SearchState s) {
+            add(s, s.turn, s.fuelStepsRemaining);
+        }
+
+        @Override
+        public void add(SearchState s, int turn, int fuel) {
             // turn is guaranteed in [1, maxTurn] by the enqueue-time filters;
             // clamp defensively so a stray value can never index out of bounds.
-            int turn = s.turn;
             if (turn < 1) turn = 1;
             else if (turn > maxTurn) turn = maxTurn;
-            int fuel = s.fuelStepsRemaining;
             if (fuel < 0) fuel = 0;
             else if (fuel > MAX_FUEL_STEPS) fuel = MAX_FUEL_STEPS;
 
@@ -679,6 +695,11 @@ public final class Pathfinder {
      * moves the state to the next leg (see {@link #endLeg}).
      */
     public static MultiLegResponse traverseLegs(SolarMap map, MultiLegRequest request) {
+        return traverseLegs(map, request, LegBounds.hardcoded());
+    }
+
+    /** {@link #traverseLegs(SolarMap, MultiLegRequest)} on the given bounds; the routes must not depend on them. */
+    public static MultiLegResponse traverseLegs(SolarMap map, MultiLegRequest request, LegBounds bounds) {
         String error = legsValidationError(map, request);
         if (error != null) {
             return new MultiLegResponse(request == null ? null : request.startNodeId(), List.of(), error, false);
@@ -699,7 +720,7 @@ public final class Pathfinder {
         }
         return new Pathfinder(map, request.engines(), request.dryMass(), request.fuelSteps(),
                 request.allowFuelJettison(), request.startingYear(), dry, allowed, target)
-                .runLegs(map.nodeById(request.startNodeId()), legs);
+                .runLegs(map.nodeById(request.startNodeId()), legs, bounds);
     }
 
     /** What is wrong with the request, or null. */
@@ -749,10 +770,10 @@ public final class Pathfinder {
         return null;
     }
 
-    private MultiLegResponse runLegs(MapNode start, List<MultiLegRequest.Leg> legs) {
+    private MultiLegResponse runLegs(MapNode start, List<MultiLegRequest.Leg> legs, LegBounds bounds) {
         this.startNodeId = start.id();
         this.legArrivals = new ArrayList<>();
-        this.fuelCeiling = computeFuelCeiling();
+        prepareBounds(bounds);
         prepareSearch();
         // A first Space that is the start needs no flight: the craft loads and then leaves.
         if (legTargetIdx[0] == map.indexOf(start)) {
@@ -766,6 +787,7 @@ public final class Pathfinder {
             if (legs.size() == 1) recordArrival(seedState(start), new LegMassChange(seedFuel, change.jettisoned()));
         }
         String stuck = noLiftoff(start);
+        if (stuck == null) stuck = noLanding();
         if (stuck != null) return new MultiLegResponse(start.id(), List.of(), stuck, false);
         if (seedLeg < legs.size()) search(start);
 
@@ -803,6 +825,41 @@ public final class Pathfinder {
             }
         }
         return null;
+    }
+
+    /**
+     * The leg whose Site no engine of the leg can land on, or null. As with {@link #noLiftoff}, this would
+     * otherwise only show after the search has exhausted everything on the way, which may be the iteration cap.
+     */
+    private String noLanding() {
+        for (int leg = seedLeg; leg < legTargetIdx.length; leg++) {
+            MapNode site = map.nodeByIndex(legTargetIdx[leg]);
+            if (site.isSite() && !canLand(site, legMaxThrust[leg])) {
+                return "leg " + (leg + 1) + ": no engine of the leg can land on " + site.id()
+                        + " (size " + site.thrustRequired() + ") at Dry Mass " + dryByLeg[leg];
+            }
+        }
+        return null;
+    }
+
+    /** With this much net thrust: a way into {@code site} past its landing gate (H6a, H6b) and the lander burns before it (H5e). */
+    private boolean canLand(MapNode site, int thrust) {
+        Deque<MapNode> open = new ArrayDeque<>(List.of(site));
+        Set<MapNode> seen = new HashSet<>(open);
+        while (!open.isEmpty()) {
+            MapNode to = open.poll();
+            for (MapNode from : map.neighboursOf(to)) {
+                if (MoveRules.isOneWay(map.edgeLabel(to, from))) continue;
+                if (to == site && !MoveRules.poweredLanding(thrust, site.thrustRequired())
+                        && !MoveRules.aerobrakeLanding(MoveRules.isOneWay(map.edgeLabel(from, to)), from.isDecorative(),
+                                false, site.thrustRequired(), false)) {
+                    continue;
+                }
+                if (from.landing().isZero()) return true;
+                if (MoveRules.landerBurnThrustOk(from, thrust, true) && seen.add(from)) open.add(from);
+            }
+        }
+        return false;
     }
 
     /** Strict Pareto dominance on the route's output costs, as {@link #outputDominates}. */
@@ -1106,37 +1163,125 @@ public final class Pathfinder {
     }
 
     /**
-     * A route already found is at least as good as anything {@code s} can still become, so
-     * the search need not go on from it: Turns, Hazards and the radiation roll only grow,
-     * every leg still to come ends a Turn, and the fuel at the end is at most
-     * {@link #fuelCeiling}. This is what the known destination buys over a plain search,
-     * which has to keep exploring the whole map and spends its iterations on early Turns.
+     * A route already found is at least as good as the best {@code s} can still become, so the
+     * search need not go on from it. Being a lower bound on the costs left is all this needs: the
+     * search has no closed set and its dominance reads real costs only, so an optimistic bound can
+     * make it work more but never lose a route. Dropping {@code s} cannot lose a thrust boost spawned
+     * from it later either: the boosted sibling flies the same way with no more fuel and the same
+     * Hazards, a belt already behind {@code s} spawned it already, and {@link #turnsLeft} allows for it.
      */
     private boolean beatenByArrival(SearchState s) {
-        int turn = s.turn + legTargetIdx.length - 1 - s.legIndex;
-        int fuel = fuelCeiling[s.legIndex][Math.max(s.effectiveFuelStepsRemaining(), 0)];
+        if (legArrivals.isEmpty()) return false;
+        int fuel = finalFuelAtMost(s);
+        int turn = s.turn + turnsLeft(s);
+        int hazards = s.hazards + hazardsLeft(s);
         for (LegArrival a : legArrivals) {
             SearchState x = a.state();
-            if (a.fuelSteps() >= fuel && x.turn <= turn && x.hazards <= s.hazards && x.worstRadRoll <= s.worstRadRoll) {
+            if (a.fuelSteps() >= fuel && x.turn <= turn && x.hazards <= hazards && x.worstRadRoll <= s.worstRadRoll) {
                 return true;
             }
         }
         return false;
     }
 
-    /** {@link #fuelCeiling}: no burn on the way, and only the Fuel that has to go for the Cargo to fit. Sound because the
+    /** Half burns from here to the leg's Space that this state's Bonus Burns do not cover; a Bonus Burn pays at most a full burn. */
+    private int halfBurnsLeft(SearchState s) {
+        return Math.max((legHalfBurns[s.legIndex][s.nodeIdx] & 0xFF) - 2 * s.freeBurns, 0);
+    }
+
+    /** The most fuel {@code s} can end the flight with, -1 if it cannot finish. */
+    private int finalFuelAtMost(SearchState s) {
+        if ((legHalfBurns[s.legIndex][s.nodeIdx] & 0xFF) == LegBounds.UNREACHABLE) return -1;
+        Fraction spent = s.partialStepsThisMove;
+        Fraction burn = legBurnFuel[s.legIndex];
+        long den = 2L * burn.denominator() * spent.denominator();
+        long left = s.fuelStepsRemaining * den - spent.numerator() * 2L * burn.denominator()
+                - (long) halfBurnsLeft(s) * burn.numerator() * spent.denominator();
+        return left < 0 ? -1 : fuelCeiling[s.legIndex][(int) Math.min(left / den, MAX_FUEL_STEPS)];
+    }
+
+    /**
+     * Turns past this one {@code s} needs at least. Each Turn pays at most the leg's burn limit. This
+     * movement counts with what the state has left, unless a thrust boost could still raise that:
+     * the sibling then has up to the whole limit, and the state must not be dropped for what it could reach.
+     */
+    private int turnsLeft(SearchState s) {
+        int leg = s.legIndex;
+        int limit = MoveRules.burnLimit(legMaxThrust[leg]);
+        int burns = (halfBurnsLeft(s) + 1) / 2;
+        int now = allowFuelJettison || engines.get(s.engineIndex).canAfterburn() ? limit : s.burnsRemaining;
+        return laterTurns[leg] + (burns <= now ? 0 : turnsFor(burns - now, limit));
+    }
+
+    private int hazardsLeft(SearchState s) {
+        return (legHazards[s.legIndex][s.nodeIdx] & 0xFF) + laterHazards[s.legIndex];
+    }
+
+    /** Turns that pay {@code burns} at {@code limit} per Turn; past the Turn cap if they cannot be paid at all. */
+    private static int turnsFor(int burns, int limit) {
+        return burns <= 0 ? 0 : limit <= 0 ? MAX_TURNS + 1 : (burns + limit - 1) / limit;
+    }
+
+    /** Reads the bounds of this flight's legs and what follows from them per leg. */
+    private void prepareBounds(LegBounds bounds) {
+        int n = legTargetIdx.length;
+        legHalfBurns = new byte[n][];
+        legHazards = new byte[n][];
+        legBurnFuel = new Fraction[n];
+        legMaxThrust = new int[n];
+        int bestSolar = Integer.MIN_VALUE;
+        for (MapNode node : map.allNodes()) {
+            if (!MoveRules.solarShutdown(true, node.solarMod())) bestSolar = Math.max(bestSolar, node.solarMod());
+        }
+        for (int leg = 0; leg < n; leg++) {
+            byte[][] rows = bounds.rowsFor(map, map.nodeByIndex(legTargetIdx[leg]));
+            legHalfBurns[leg] = rows[0];
+            legHazards[leg] = rows[1];
+            int lightest = FuelStrip.weightClassMod(dryByLeg[leg], 0);
+            legBurnFuel[leg] = Fraction.ZERO;
+            boolean first = true;
+            for (int e = 0; e < engines.size(); e++) {
+                if ((enginesByLeg[leg] & (1L << e)) == 0) continue;
+                EngineSpec engine = engines.get(e);
+                int thrust = MoveRules.netThrust(engine.baseThrust(), lightest, engine.solarPowered() ? bestSolar : 0)
+                        + (engine.canAfterburn() ? engine.afterburnThrustGain() : 0);
+                legMaxThrust[leg] = first ? thrust : Math.max(legMaxThrust[leg], thrust);
+                if (first || engine.fuelConsumption().compareTo(legBurnFuel[leg]) < 0) legBurnFuel[leg] = engine.fuelConsumption();
+                first = false;
+            }
+        }
+        laterTurns = new int[n];
+        laterHazards = new int[n];
+        for (int leg = n - 2; leg >= 0; leg--) {
+            int next = leg + 1;
+            int halfBurns = legHalfBurns[next][legTargetIdx[leg]] & 0xFF;
+            // Every leg after this one starts on a Turn of its own.
+            laterTurns[leg] = laterTurns[next] + Math.max(1, turnsFor((halfBurns + 1) / 2, MoveRules.burnLimit(legMaxThrust[next])));
+            laterHazards[leg] = laterHazards[next] + (legHazards[next][legTargetIdx[leg]] & 0xFF);
+        }
+        fuelCeiling = computeFuelCeiling();
+    }
+
+    /** {@link #fuelCeiling}: only the Fuel that has to go for the Cargo to fit, and the burns of the legs after it. Sound because the
      *  chit move keeps the order of fuel levels ({@link FuelStrip#fuelStepsAfterCargo}). */
     private int[][] computeFuelCeiling() {
         int n = legTargetIdx.length;
-        int[][] ceiling = new int[n + 1][MAX_FUEL_STEPS + 1];
-        for (int f = 0; f <= MAX_FUEL_STEPS; f++) ceiling[n][f] = f;
+        int[][] ceiling = new int[n][MAX_FUEL_STEPS + 1];
         for (int leg = n - 1; leg >= 0; leg--) {
             for (int f = 0; f <= MAX_FUEL_STEPS; f++) {
                 int after = -1;
                 for (int fits = f; after < 0 && fits >= 0; fits--) {
                     after = FuelStrip.fuelStepsAfterCargo(dryByLeg[leg], fits, dryByLeg[leg + 1]);
                 }
-                ceiling[leg][f] = ceiling[leg + 1][Math.max(after, 0)];
+                if (leg == n - 1 || after < 0) {
+                    ceiling[leg][f] = after;
+                    continue;
+                }
+                int halfBurns = legHalfBurns[leg + 1][legTargetIdx[leg]] & 0xFF;
+                Fraction burn = legBurnFuel[leg + 1];
+                long left = (long) after * 2 * burn.denominator() - (long) halfBurns * burn.numerator();
+                ceiling[leg][f] = halfBurns == LegBounds.UNREACHABLE || left < 0 ? -1
+                        : ceiling[leg + 1][(int) Math.min(left / (2L * burn.denominator()), MAX_FUEL_STEPS)];
             }
         }
         return ceiling;
@@ -1147,9 +1292,27 @@ public final class Pathfinder {
      *  mission year has no remaining active states (and is therefore final).
      *  The count is skipped entirely when not streaming. */
     private void enqueue(SearchState s) {
+        if (legTargetIdx != null) {
+            enqueueOnFlight(s);
+            return;
+        }
         queue.add(s);
         statEnqueued++;
         if (sink != null) queuedByTurn[Math.min(s.turn, MAX_TURNS + 1)]++;
+    }
+
+    /**
+     * The A* of a multi-leg flight: a state goes by the Turn and the fuel it can end the flight with at
+     * best, not those it has now, so a route is found early and {@link #beatenByArrival} cuts the rest.
+     * One that cannot finish at all, burns or Turns, does not go in; this is what ends a flight with no route.
+     */
+    private void enqueueOnFlight(SearchState s) {
+        int fuel = finalFuelAtMost(s);
+        if (fuel < 0) return;
+        int turn = s.turn + turnsLeft(s);
+        if (turn > MAX_TURNS) return;
+        queue.add(s, turn, fuel);
+        statEnqueued++;
     }
 
     /**
@@ -1487,7 +1650,7 @@ public final class Pathfinder {
     // Neighbor generation
     // -------------------------------------------------------------------------
 
-    private record Neighbor(MapNode node, String direction) {}
+    record Neighbor(MapNode node, String direction) {}
 
     /**
      * Generates logical neighbors for the current search state, following
@@ -1500,8 +1663,11 @@ public final class Pathfinder {
      * </ol>
      */
     private List<Neighbor> getNeighbors(SearchState current) {
-        MapNode node = current.node;
-        String dir = current.entryLabel;
+        return neighbors(map, current.node, current.entryLabel);
+    }
+
+    /** Where a move at {@code node} on lane {@code dir} may go; also the moves {@link LegBounds} is computed over. */
+    static List<Neighbor> neighbors(SolarMap map, MapNode node, String dir) {
         List<MapNode> adjList = map.neighboursOf(node);
         int n = adjList.size();
 
