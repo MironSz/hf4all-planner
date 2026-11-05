@@ -1,9 +1,14 @@
 package com.hf4all.game.bot;
 
 import com.hf4all.game.data.GameData;
+import com.hf4all.planner.api.MultiLegRequest;
+import com.hf4all.planner.api.MultiLegResponse;
 import com.hf4all.planner.api.TraverseRequest;
 import com.hf4all.planner.api.TraverseResponse;
 import com.hf4all.planner.pathfinder.Pathfinder;
+
+import java.util.List;
+import java.util.stream.IntStream;
 
 /**
  * The planner of this repository called in process ({@link Pathfinder#traverse} on the game's {@code SolarMap}), no
@@ -38,8 +43,23 @@ public final class InProcessRoutePlanner implements RoutePlanner {
         long t0 = System.currentTimeMillis();
         TraverseResponse res = Pathfinder.traverse(GameData.get().map.solar(), req);
         millis += System.currentTimeMillis() - t0;
+        if (RouteStats.ON) RouteStats.searched(q, (System.currentTimeMillis() - t0) * 1_000_000);
         searches++;
         return new Routes(q, res);
+    }
+
+    /** One leg of {@link Pathfinder#traverseLegs}: steered by the target's bounds, it visits a fraction of what a plain search does. */
+    @Override public Routes routesTo(Query q, String target) {
+        if (q.startNode().equals(target)) return routes(q); // nothing to fly: not a leg
+        configure();
+        List<Integer> engines = IntStream.range(0, q.engines().size()).boxed().toList();
+        MultiLegRequest req = new MultiLegRequest(q.startNode(), q.engines(), q.dryMass(), q.fuelSteps(), true, plannerYear(q.cyclePos()), List.of(new MultiLegRequest.Leg(target, engines, 0)));
+        long t0 = System.currentTimeMillis();
+        MultiLegResponse res = Pathfinder.traverseLegs(GameData.get().map.solar(), req);
+        millis += System.currentTimeMillis() - t0;
+        if (RouteStats.ON) RouteStats.searchedTo(q, (System.currentTimeMillis() - t0) * 1_000_000, res.routes().isEmpty());
+        searches++;
+        return Routes.toTarget(q, target, res);
     }
 
     public long searches() { return searches; }

@@ -373,7 +373,7 @@ file of the same shape with `BotParams.load(path)` (missing keys keep the defaul
 |---|---|
 | `weights` | the currency: VP, Turn, Aqua and risk weights |
 | `dag` | the goal DAG: `boostCap`, `strength.low/mid/high`, `edges` (`"from->to"`), `defaultStrength`, `instanceTtlTurns` |
-| `planner` | the route planner's depth and the goal planner: `horizon`, `planMemory`, `continuationBonus`, `riskWeight`, `logCandidates`, `stuckTurns`, `routeSwitchTurns`, `neverWait`, `neverWaitFloor`, the pruning flags `pruneRevisits`, `skipUndo`, `pruneFromStart`, the route cache's `routeFuelBands` |
+| `planner` | the route planner's depth and the goal planner: `horizon`, `planMemory`, `continuationBonus`, `riskWeight`, `logCandidates`, `stuckTurns`, `routeSwitchTurns`, `neverWait`, `neverWaitFloor`, the pruning flags `pruneRevisits`, `skipUndo`, `pruneFromStart`, the route cache's `routeFuelBands`, `routeTargets` (a caller reading one target searches for it alone, `GoalContext.routesTo`) |
 | `goals` | `maxProposals` per goal and decision |
 | `homeBernal`, `factoryNetwork`, `siteMap`, `colonies`, `dirtside`, `endgame`, `politics`, `futures`, `freighter`, `elevator`, `powersatGoal`, `gwRocket`, `promotions` | the strategic goals (layer 1): priority, stage values, targets |
 | `goodRocket`, `transport`, `crewHome`, `glitchRepair` | the capability goals (layer 2) |

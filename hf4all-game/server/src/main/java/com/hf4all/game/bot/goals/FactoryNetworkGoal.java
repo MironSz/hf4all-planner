@@ -553,7 +553,7 @@ public final class FactoryNetworkGoal implements Goal {
 
     /** The fuel of the landing on {@code t} from {@code node}, reached by {@code plan}, with what it must keep; -1 when the fuel left does not do. */
     private int hopFuel(GameState g, RocketKit.Ship ship, String node, RoutePlan plan, GameMap.Node t, ProspectOdds prospect) {
-        Routes rt = RocketKit.routes(ctx, ship, node, plan.fuelLeft, g.cyclePos + plan.turns); // memoised; none for a Site alone
+        Routes rt = RocketKit.routesTo(ctx, ship, node, plan.fuelLeft, g.cyclePos + plan.turns, t.id); // memoised; none for a Site alone
         if (rt == null) return -1;
         int best = -1;
         for (RoutePlan c : rt.all(t.id)) {
@@ -802,7 +802,7 @@ public final class FactoryNetworkGoal implements Goal {
             if (!kitShip.crewAboard()) base += cur.vp(params.factoryNetwork.crewBonus);
             int hazardMoney = finao * (c.plan().hazards + (toLeo == null ? 0 : toLeo.hazards));
             // With the way home in the tanks.
-            Routes home = RocketKit.routes(ctx, homeShip, c.node(), c.plan().fuelLeft, g.cyclePos + c.plan().turns);
+            Routes home = RocketKit.routesTo(ctx, homeShip, c.node(), c.plan().fuelLeft, g.cyclePos + c.plan().turns, StateOps.bankNode(p));
             RoutePlan back = home == null ? null : price.best(home, StateOps.bankNode(p));
             int withBack = back == null ? -1 : tanksFor(p, ship, toLeoFuel + c.plan().fuelSpent + back.fuelSpent);
             // Without it: what the landing takes. A laser hub in open Space: the leg to its best target as well. Where the ship refuels (I6.2: wherever it can prospect, a Bust or not)

@@ -24,6 +24,11 @@ public final class GoalContext {
     private final Map<RoutePlanner.Query, Routes> routeCache = new java.util.LinkedHashMap<>(256, 0.75f, true) {
         @Override protected boolean removeEldestEntry(Map.Entry<RoutePlanner.Query, Routes> e) { return size() > ROUTE_CACHE_SIZE; }
     };
+    private record TargetKey(RoutePlanner.Query query, String target) {}
+    /** Searches for one target ({@link #routesTo}), kept the same way. */
+    private final Map<TargetKey, Routes> targetCache = new java.util.LinkedHashMap<>(256, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<TargetKey, Routes> e) { return size() > ROUTE_CACHE_SIZE; }
+    };
 
     /**
      * Route memory, kept across plans and real Turns: a multi-Turn flight continues on the route it was chosen on (the rest after
@@ -141,6 +146,29 @@ public final class GoalContext {
         Routes r = routeCache.get(band);
         if (r != null && r.query.fuelSteps() >= q.fuelSteps()) { Profile.add(Profile.ROUTE_HITS, 1); return r.withFuel(q.fuelSteps()); }
         return search(new RoutePlanner.Query(q.startNode(), q.engines(), q.dryMass(), q.fuelSteps(), season), band);
+    }
+
+    /**
+     * {@link #routes(RoutePlanner.Query)} for a caller that reads only the routes to {@code target}: a plain search already made answers it,
+     * else a search for that target alone, under the same season and fuel bands. Its answer holds no other Space.
+     */
+    public Routes routesTo(RoutePlanner.Query q, String target) {
+        if (routes == null) return null;
+        if (!params.planner.routeTargets) return routes(q);
+        int season = seasonStart(q.cyclePos());
+        RoutePlanner.Query asked = new RoutePlanner.Query(q.startNode(), q.engines(), q.dryMass(), q.fuelSteps(), season);
+        RoutePlanner.Query key = params.planner.routeFuelBands ? new RoutePlanner.Query(q.startNode(), q.engines(), q.dryMass(), fuelBand(q.dryMass(), q.fuelSteps()), season) : asked;
+        Routes plain = routeCache.get(key);
+        if (plain != null && plain.query.fuelSteps() >= q.fuelSteps()) { Profile.add(Profile.ROUTE_HITS, 1); return plain.withFuel(q.fuelSteps()); }
+        TargetKey k = new TargetKey(key, target);
+        Routes r = targetCache.get(k);
+        if (r != null && r.query.fuelSteps() >= q.fuelSteps()) { Profile.add(Profile.ROUTE_HITS, 1); return r.withFuel(q.fuelSteps()); }
+        long t0 = System.nanoTime();
+        r = routes.routesTo(asked, target);
+        targetCache.put(k, r);
+        Profile.add(Profile.ROUTES, System.nanoTime() - t0);
+        Profile.add(Profile.ROUTE_MISSES, 1);
+        return r;
     }
 
     private Routes search(RoutePlanner.Query q, RoutePlanner.Query cacheKey) {

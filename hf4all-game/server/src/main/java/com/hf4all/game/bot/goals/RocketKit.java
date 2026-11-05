@@ -384,6 +384,13 @@ public final class RocketKit {
         return ctx.routes(new RoutePlanner.Query(node, ship.engines().stream().map(Engines.Handle::spec).toList(), ship.dry(), fuelSteps, cyclePos % 12));
     }
 
+    /** {@link #routes(GoalContext, Ship, String, int, int)} for a caller that reads only the routes to {@code target}: a search for that target alone. */
+    public static Routes routesTo(GoalContext ctx, Ship ship, String node, int fuelSteps, int cyclePos, String target) {
+        RoutePlanner planner = ctx == null ? null : ctx.routes();
+        if (planner == null || fuelSteps < 0) return null;
+        return ctx.routesTo(new RoutePlanner.Query(node, ship.engines().stream().map(Engines.Handle::spec).toList(), ship.dry(), fuelSteps, cyclePos % 12), target);
+    }
+
     /** The routes of the stack {@code key} from where it stands, with {@code fuelStepsAssumed} aboard (memoised). */
     public static Routes routes(GameState g, int me, GoalContext ctx, String key, int fuelStepsAssumed) {
         Ship s = shipOf(g, me, key, ctx);

@@ -1,5 +1,6 @@
 package com.hf4all.game.bot;
 
+import com.hf4all.planner.api.MultiLegResponse;
 import com.hf4all.planner.api.PathNode;
 import com.hf4all.planner.api.TraverseResponse;
 
@@ -19,15 +20,38 @@ public final class Routes {
     private final Map<Integer, Integer> parent;
     /** Only the routes that burn at most this many fuel steps are answered ({@link #withFuel}); the search's own budget when unbounded. */
     private final int maxFuel;
+    /** The answer holds this one target only ({@link RoutePlanner#routesTo}); null when it holds every endpoint. */
+    private final String target;
     private Set<String> reachable;
 
-    Routes(RoutePlanner.Query query, TraverseResponse response) {
+    Routes(RoutePlanner.Query query, TraverseResponse response) { this(query, response, null); }
+
+    private Routes(RoutePlanner.Query query, TraverseResponse response, String target) {
         this.query = query;
         this.response = response;
         this.byId = new HashMap<>();
         this.parent = new HashMap<>();
         this.maxFuel = Integer.MAX_VALUE;
+        this.target = target;
         if (response.tree() != null) index(response.tree(), null);
+    }
+
+    /** The answer of a search for {@code target} alone, as the tree of a plain search: each route a branch of its own under the start. */
+    static Routes toTarget(RoutePlanner.Query query, String target, MultiLegResponse res) {
+        int id = 0;
+        PathNode root = new PathNode(id++, query.startNode(), query.fuelSteps(), 0, query.fuelSteps(), 1, 0, 1, 0, 0, 0, 1, 0, 0, -1);
+        List<Integer> ends = new ArrayList<>();
+        for (MultiLegResponse.Route route : res.routes()) {
+            PathNode at = root;
+            for (MultiLegResponse.Leg leg : route.legs()) for (MultiLegResponse.Step s : leg.path()) {
+                int spent = query.fuelSteps() - s.fuelStepsRemaining();
+                PathNode next = new PathNode(id++, s.nodeId(), s.fuelStepsRemaining(), spent, s.fuelStepsRemaining(), 1, spent, 1, s.wetMass(), s.jettisonedHere(), s.afterburnedHere(), s.turn(), s.hazards(), s.worstRadRoll(), s.engineIndex());
+                at.addChild(next);
+                at = next;
+            }
+            ends.add(at.id());
+        }
+        return new Routes(query, new TraverseResponse(query.startNode(), root, ends.isEmpty() ? Map.of() : Map.of(target, ends), res.status()), target);
     }
 
     private Routes(Routes base, int maxFuel) {
@@ -36,6 +60,7 @@ public final class Routes {
         this.byId = base.byId;
         this.parent = base.parent;
         this.maxFuel = maxFuel;
+        this.target = base.target;
     }
 
     /**
@@ -53,6 +78,7 @@ public final class Routes {
 
     /** The Spaces a move can end at (endpoint keys of the planner), within the fuel bound. */
     public Set<String> reachable() {
+        if (RouteStats.ON && target == null) RouteStats.scanned(query);
         if (response.endpoints() == null) return Set.of();
         if (maxFuel == Integer.MAX_VALUE) return response.endpoints().keySet();
         if (reachable == null) {
@@ -63,12 +89,13 @@ public final class Routes {
         return reachable;
     }
 
-    public boolean reaches(String node) { return maxFuel == Integer.MAX_VALUE ? response.endpoints() != null && response.endpoints().containsKey(node) : reachable().contains(node); }
+    public boolean reaches(String node) { if (RouteStats.ON && target == null) RouteStats.read(query, node, response.endpoints() == null || !response.endpoints().containsKey(node)); return maxFuel == Integer.MAX_VALUE ? response.endpoints() != null && response.endpoints().containsKey(node) : reachable().contains(node); }
 
     /** Every Pareto route to {@code node}. */
     public List<RoutePlan> all(String node) {
         List<RoutePlan> out = new ArrayList<>();
         List<Integer> ids = response.endpoints() == null ? null : response.endpoints().get(node);
+        if (RouteStats.ON && target == null) RouteStats.read(query, node, ids == null);
         if (ids == null) return out;
         for (int id : ids) {
             List<PathNode> path = new ArrayList<>();

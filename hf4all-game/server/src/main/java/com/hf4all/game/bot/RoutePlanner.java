@@ -15,4 +15,10 @@ public interface RoutePlanner {
     record Query(String startNode, List<EngineSpec> engines, int dryMass, int fuelSteps, int cyclePos) {}
 
     Routes routes(Query q);
+
+    /**
+     * The routes of {@code q} to {@code target}, for a caller that reads nothing else from the answer. A planner with no such search answers
+     * with everything.
+     */
+    default Routes routesTo(Query q, String target) { return routes(q); }
 }

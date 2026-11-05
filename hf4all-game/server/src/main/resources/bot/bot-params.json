@@ -237,6 +237,7 @@
     "skipUndo": true,
     "pruneFromStart": false,
     "routeFuelBands": true,
+    "routeTargets": true,
     "neverWait": true,
     "neverWaitFloor": -0.25
   },
