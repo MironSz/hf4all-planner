@@ -1,0 +1,285 @@
+# Feature: Junky Rocket-Flying Animation
+
+## Problem / Intent
+
+Today, selecting a destination draws the route as a **static** polyline on
+the map canvas with `Engine N` / `Jettison N` badges. There's no sense of
+motion, pacing, or "what this trip feels like". A tiny rocket animating
+along the route — with a plume that scales with current thrust and little
+puffs at every burn — would:
+
+- Make the relative **cost of burns** and **length of coast segments**
+  viscerally obvious (a 12-burn slog and a 2-burn glide are hard to tell
+  apart when they're just two static lines).
+- Give turn boundaries a natural visual beat (rocket pauses / re-lights at
+  each new turn).
+- Be a cheap source of delight that doesn't change any game semantics.
+
+Deliberately "junky" — pixelly, slightly silly, HF4A-playmat-adjacent
+rather than space-sim realistic. Think the printed Rocket figure from the
+rulebook booping along the map.
+
+## Scope
+
+- **Auto-starts** the moment a destination is pinned (no `▶ Play` button).
+  Rebuilds and restarts on every pin change.
+- **Loops continuously** start → endpoint → teleport-reset → start →
+  endpoint … No back-and-forth bounce. Between loops, a short ~400 ms fade
+  so the reset isn't jarring; the rocket reappears at the start node.
+- Always-available **"Disable animations"** toggle in the footer-right,
+  next to the existing `Debug` / `Disable Venus flyby` /
+  `Allow fuel jettison` checkboxes. Persisted app-wide (not per-tab) in
+  localStorage. When off, the feature is a complete no-op — no rocket,
+  no plume, no puffs, static polyline as today.
+- Default state: **on** for new users. Overridden to **off** when the
+  browser reports `prefers-reduced-motion: reduce`, but the player can
+  still opt back in.
+- Cycling the Pareto alternatives with `◄ ►` cancels the current run and
+  starts a new one on the new route.
+- Unpinning (ESC) cancels the run.
+
+## Visual spec
+
+### The rocket
+
+- Small sprite (~14 × 14 px at 1× zoom, scales with the d3 zoom factor so
+  it stays readable — but does **not** grow past 2× even when zoomed way
+  in, otherwise it occludes nodes).
+- Oriented along its velocity vector (tangent to the polyline segment
+  it's currently on). Simple `ctx.rotate(angle)` around its centre.
+- Colour: pale (so it stands out over route segments). Reuse the
+  existing engine-colour palette — a rocket powered by Engine 2 is
+  rendered in the Engine-2 colour. When the engine changes mid-trip
+  (segment boundary), the rocket sprite's colour swaps; optional
+  half-second cross-fade.
+
+**Two sprite styles, config-selectable:**
+
+- `ui.animation.rocket.style = "pixel"` — 8-bit blocky rocket drawn as a
+  handful of `fillRect`s. Reads well at small zoom, zero asset cost, the
+  literal "junky" option.
+- `ui.animation.rocket.style = "figure"` — a faithful line-art rendering
+  of the HF4A rulebook Rocket figure (Section B4 playmat art). Drawn as a
+  small SVG path compiled into a `Path2D` at load so it scales cleanly.
+
+Both implementations live side-by-side and are selected at render time
+off the config key. The **default** is `"pixel"` unless we later decide
+otherwise. Ship both; let the player swap via config without any code
+changes.
+
+### Drive plume
+
+- Rendered **behind** the rocket (opposite the velocity vector).
+- **Length** proportional to current net thrust: `plumeLen = base +
+  k * segmentNetThrust`. Tentatively `base = 4 px`, `k = 2 px / thrust`,
+  clamped to `[2, 30]`.
+- **Width** also scales but less aggressively (`2 + 0.3 * thrust`).
+- **Colour** gradient from hot-white at the nozzle to translucent orange
+  at the tail; alpha fades over the last 30 %.
+- A bit of **flicker**: jitter length by ±10 % each frame, jitter
+  per-frame alpha by ±15 %. This is the "junky" part — not a real
+  particle system, just cheap randomness.
+- **During coasting** (H2b — `burnsThisMove == 0`, see the
+  `better-route-info` doc for that flag): plume collapses to a tiny ember
+  (`plumeLen = 2 px`) and loses flicker. Rocket is drifting, not burning.
+- **During afterburn** (if that feature has shipped): plume is **1.5×**
+  normal length for that move and tinted a hotter white-yellow.
+
+### Burn-space puffs
+
+- When the rocket enters a node that costs a burn (Lagrange / burn space,
+  lander burn, Hohmann **pivot**, flyby entry) emit a small cloud of puffs.
+- Puff count proportional to burns charged at that node: for a normal
+  single-burn space, 3–5 puffs; for a Hohmann pivot (2 burns), 6–10;
+  for a half-lander (½ step), 1–2 small puffs.
+- Puff size proportional to `segmentNetThrust` — high-thrust engines
+  throw bigger puffs (matches the request wording *"the bigger the
+  bigger the thrust"*).
+- Puffs drift perpendicular to velocity with a tiny random angle, grow
+  slightly, fade out over ~500 ms.
+- Bonus-burn events (flyby entries that grant free burns) get a distinct
+  puff style — tinted green, labelled with a tiny `+N` for the bonus
+  burns gained. Optional; ship if easy, drop if animation pipeline gets
+  heavy.
+- **No puffs** on Hohmann straight-through (0 burns), decorative nodes,
+  or the start node.
+
+### Pacing
+
+- Base speed along the polyline scales with the **square root** of net
+  thrust, so a thrust-9 leg isn't literally 9× faster than thrust-1:
+  `px/sec = baseSpeed + speedK * sqrt(segmentNetThrust)`.
+  Tentatively `baseSpeed = 60 px/sec at 1× zoom`, `speedK = 55`. Clamped
+  to `[40, 400]`. Both constants via config
+  (`ui.animation.base.speed.px.sec`, `ui.animation.speed.k`).
+- **Per-turn pause**: disabled by default (`0 ms`). Pause config key stays
+  in place so it can be re-enabled without code changes, but the out-of-
+  the-box experience has no turn-boundary halt — the rocket flows
+  continuously and the only signals of a turn boundary are the plume
+  ember-then-reignite and the engine/colour swap on segment change.
+- **Per-burn micro-hitch**: at each burn node, the rocket slows to ~40 %
+  speed for ~100 ms while emitting puffs, then resumes. Sells the
+  "this costs something" feeling without being annoying on long trips.
+  Configurable via `ui.animation.per.burn.hitch.ms`.
+- **No in-UI speed multiplier.** All timing is driven by config keys —
+  players who want a faster / slower run edit the config rather than
+  toggling a chip at runtime. Keeps the sidebar uncluttered.
+- **Total run time budget**: cap the entire animation at **8 s** by default,
+  auto-scaling speed upward if the polyline would otherwise take longer.
+  Configurable via `ui.animation.total.run.cap.ms` so players with a taste
+  for longer or shorter runs can tune.
+
+### Loop / end state
+
+- After reaching the pinned endpoint, the rocket lands (a final puff
+  burst on landing-burn sites, none on aerobrake), sits at the endpoint
+  for ~800 ms, then **fades out over ~400 ms** and the rocket
+  **teleports back** to the start node for the next loop.
+- There is no "there-and-back" animation — every loop is strictly
+  start → endpoint in the same direction. Between loops the map is
+  momentarily rocket-less (during the fade) so the reset reads cleanly.
+- Looping continues until the toggle is flipped, the pin is cleared
+  (ESC), or the route changes.
+
+## Implementation plan (frontend only)
+
+### Animation loop
+
+- One `requestAnimationFrame` loop, started when a run begins, cancelled
+  when the run ends or the Disable-animations toggle flips on.
+- Piggybacks on the existing `draw()` call: instead of adding a second
+  canvas, the animation appends its own rendering pass **after** the
+  existing static route pass. The static route stays drawn beneath the
+  rocket so cancelling mid-run looks correct (no half-redrawn map).
+- Frame budget target: 60 fps on desktop, graceful degradation to 30 fps
+  if per-frame cost exceeds 12 ms. Measure via
+  `performance.now()` on a rolling window.
+
+### Path parameterisation
+
+- When a run starts, build a flat **sample curve** from the existing
+  `pathNodes`: for each consecutive pair `(a, b)` of nodes in the route
+  (already produced by `getPathToRoot`), take their `(x, y)` pixel
+  coordinates and segment-length in pixels. Build a cumulative
+  arc-length table and a per-segment `{engineIndex, burnsThisMove,
+  turns, netThrust, ...}` lookup.
+- Frame update: advance a scalar `progress` (px travelled), binary-search
+  into the arc-length table to find the current segment and interpolate
+  the rocket's `(x, y, angle)`. Look up the segment's metadata to set
+  plume length / colour / speed.
+- Boundary events (new turn, burn, engine change) are detected by
+  comparing this frame's segment index to the previous frame's — fire
+  puffs / pause / colour swap on change.
+
+### Particle pool
+
+- Puffs are short-lived particles with `{x, y, vx, vy, birthMs,
+  lifeMs, size0, size1, hue, alpha0}`. Fixed-size ring buffer (128
+  slots) — overwrite oldest if full. No allocations on the hot path.
+- Draw particles during the same animation pass, after the rocket, so
+  they sit in front of the route but behind the rocket sprite? Probably
+  behind actually — puffs at the engine nozzle should read as "behind
+  me". Pick one and commit.
+
+### Toggle wiring
+
+- New checkbox `Disable animations` in the footer `#debug-toggle` bar.
+  State lives in `localStorage['hf4a-disable-animations']` and on
+  `window.ANIMATIONS_DISABLED` for fast reads in the animation loop.
+- **App-wide** preference, not per-tab — switching tabs keeps the same
+  setting. This matches the existing `Debug` / `Disable Venus flyby` /
+  `Allow fuel jettison` toggles' scope.
+- Flipping it on mid-run cancels the RAF, stops the particle pool, and
+  immediately triggers a `draw()` so the static route looks correct.
+- Flipping it off while a destination is pinned kicks off a fresh run
+  (from the start of the route, first loop).
+- **Default: on** for new users. Overridden to **off** once on first
+  load if `window.matchMedia('(prefers-reduced-motion: reduce)').matches`.
+  Player can still manually flip it back on afterwards — we only respect
+  the OS preference as a *first-load default*, not an ongoing override.
+
+### No backend changes
+
+All the data the animation needs is already on `PathNode`
+(post-`better-route-info`: `burnsThisMove`, `bonusBurnsGained`,
+`pivotsThisMove`, `segmentNetThrust`). If that feature hasn't shipped
+yet, the animation can fall back to approximations:
+
+- `segmentNetThrust` → compute frontend-side from
+  `effectiveThrust(engine, node, fuelStepsRemaining)` using the same
+  formula the server uses (base + weight-class mod + solar mod). Config
+  for mods comes from `/api/config`.
+- `burnsThisMove` → infer from the edge type (if `b` is a burn / lander
+  / Hohmann-pivot node, charge a burn). Imperfect but good enough for
+  the animation to avoid blocking on the other feature.
+
+## Accessibility & UX
+
+- **Reduced motion preference**: if the browser reports
+  `prefers-reduced-motion: reduce`, default the toggle to **on**. Player
+  can still override. Follows platform convention.
+- **Disable-animations toggle is always visible** (per request) — even
+  when no route is pinned, so the player can pre-emptively turn it off
+  before clicking.
+- **Keyboard**: `Space` while a run is active toggles pause/resume. `R`
+  replays.
+- Never steal focus from inputs while animating.
+
+## Acceptance
+
+- Pinning an endpoint on a route with the toggle **off** starts a run
+  within ~50 ms; static route visible beneath the rocket.
+- Toggle **on** → no rocket, no plume, no puffs, no CPU cost above the
+  static baseline.
+- Cycling routes with `◄ ►` cancels-and-restarts cleanly; no two rockets
+  on the canvas.
+- On a known fixture (LEO → Mars via a 6-burn 4-turn route), plume is
+  visibly longer on high-thrust turns and shorter on coast turns;
+  puffs appear at every burn node and not at decorative / Hohmann
+  straight-through nodes.
+- 60 fps sustained on a mid-range laptop on the longest fixture route
+  (25+ nodes). Frame drops to 30 fps acceptable; 15 fps is a bug.
+- Zoom in/out during a run: rocket sprite caps at 2× size; animation
+  continues smoothly.
+
+## New config keys
+
+All new keys exposed via `/api/config` so they can be tuned without a
+rebuild:
+
+| Key                                  | Default      | Meaning                                          |
+|--------------------------------------|--------------|--------------------------------------------------|
+| `ui.animation.enabled.default`       | `true`       | First-load default for the toggle                |
+| `ui.animation.rocket.style`          | `"pixel"`    | `"pixel"` or `"figure"` — sprite style           |
+| `ui.animation.base.speed.px.sec`     | `60`         | Speed floor (px/sec at 1× zoom)                  |
+| `ui.animation.speed.k`               | `55`         | `px/sec += k * sqrt(netThrust)`                  |
+| `ui.animation.speed.min`             | `40`         | Clamp floor                                      |
+| `ui.animation.speed.max`             | `400`        | Clamp ceiling                                    |
+| `ui.animation.total.run.cap.ms`      | `8000`       | Auto-scale speed to fit run under this budget    |
+| `ui.animation.per.turn.pause.ms`     | `0`          | Halt at turn boundaries (0 = disabled)           |
+| `ui.animation.per.burn.hitch.ms`     | `100`        | Micro-hitch at each burn node (0 = disabled)     |
+| `ui.animation.loop.fade.ms`          | `400`        | Between-loops fade duration                      |
+| `ui.animation.loop.endpoint.hold.ms` | `800`        | Pause on endpoint before fade                    |
+
+## Resolved decisions
+
+- **Trigger**: auto-starts on pin. No Play button.
+- **Loop**: continuous; always start→endpoint, fade-and-reset between
+  loops, no bounce.
+- **Sprite style**: ship both `"pixel"` and `"figure"`; selected via
+  `ui.animation.rocket.style`.
+- **Speed scaling**: `sqrt(netThrust)`.
+- **Default state**: on by default (with `prefers-reduced-motion` first-
+  load override).
+- **Toggle scope**: app-wide.
+- **Per-turn pause**: 0 ms by default. Config key kept so it can be
+  re-enabled without code changes.
+- **Total-run cap**: 8 s by default, tunable via
+  `ui.animation.total.run.cap.ms`.
+- **Jettison**: no dedicated animation. The existing static red
+  `Jettison N` label on the map is the only indicator.
+- **Multi-route ghosts**: one rocket only, on the currently-selected
+  Pareto alternative.
+- **Sound**: none. No config stub reserved.
+- **In-UI speed chip**: not shipped. Speed is driven purely by config
+  keys.

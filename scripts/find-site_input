@@ -1,0 +1,5 @@
+# find-site input — one substring per line; case-insensitive.
+# Lines starting with '#' and blank lines are ignored.
+# Run:    python scripts/find-site.py
+Shackleton
+Aristarchus

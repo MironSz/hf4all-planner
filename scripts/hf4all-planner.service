@@ -1,0 +1,37 @@
+[Unit]
+Description=HF4 All Planner
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=miron
+Group=miron
+WorkingDirectory=/home/miron/planner/hf4all-planner
+
+# Adjust /usr/bin/mvn if `which mvn` on your server reports a different path.
+ExecStart=/usr/bin/mvn -q exec:java@run -Dexec.args=80
+
+# Restart on any exit (crash, OOM kill, normal stop). 5s backoff avoids tight
+# crash loops on a permanently-broken build.
+Restart=always
+RestartSec=5
+
+# Bind privileged port 80 without running as root. Requires Linux ≥ 4.3 and
+# systemd ≥ 229 (anything modern Debian ships).
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+
+# Stream stdout/stderr to journald — view with: journalctl -u hf4all-planner -f
+StandardOutput=journal
+StandardError=journal
+
+# Some basic hardening (cheap to enable, breaks nothing for this app).
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=/home/miron/planner/hf4all-planner
+
+[Install]
+WantedBy=multi-user.target

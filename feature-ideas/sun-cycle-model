@@ -1,0 +1,227 @@
+# Feature: Sun-Cycle (Sunspot Cube) Modelling
+
+## Research — how the Sunspot Cycle actually works
+
+From `HF4-Core-Rules.txt`:
+
+- Each **Turn = 1 year**; one **Sunspot Cycle = 12 years** (rulebook A1b).
+  Core game = 4 cycles.
+- The **Sol Sunspot Cycle placard** is a circular clock divided into three
+  coloured **seasons**: **Blue**, **Yellow**, **Red** (K1). The boundaries are
+  printed on the placard (not a clean 4-4-4 split — a player inspection of the
+  placard is needed to pin the exact boundary clock positions).
+- The **Sunspot Cube** sits on the cycle. Advances clockwise **after all
+  players have taken their turn** (C8b / D1). On crossing an event threshold,
+  roll 1d6; a `5` or `6` triggers a season-dependent event (K2).
+- The season the Sunspot Cube is in controls:
+  - **Venus flyby** (H8c) — usable only during **Blue**.
+  - **Synodic-comet sites** (B7h, Synodic glossary) — a site with a Blue /
+    Yellow / Red border is only enterable/exitable when the cube is in the
+    matching season. Adjacent same-colour colored-space nodes share that gate.
+    Exception: TW-thruster rockets (1C3b) can cross any season.
+  - **Radiation-belt rolls** (H10b) — in season **Red**, every Belt Roll takes
+    a **+2** penalty. Affects the `worstRadRoll` Pareto dimension.
+  - **Kreutz Sungrazer** (B7h4) — mass-decommission when the cube leaves
+    Yellow. Not movement-relevant for planning.
+  - **Anarchy** event (K2e, blue), **Budget-cuts** (K2f, yellow),
+    **Solar-Flare / CME** (K2d, red). These are non-movement effects — the
+    planner ignores them.
+
+### What the planner actually needs
+
+Three route-affecting gates:
+
+1. Whether a given **turn** of a route lands in season Blue (→ Venus flyby
+   allowed), Yellow (→ Kreutz entry allowed — rarely relevant), or Red (→ belt
+   rolls +2).
+2. Whether the turn at which the route enters/exits a **synodic comet** or an
+   adjacent coloured space matches that comet's border colour.
+3. (Stretch) whether any card in the chain is a **TW thruster** — if so,
+   synodic gating is bypassed. Model via a new `EngineSpec.ignoreSynodic`
+   boolean; default `false`.
+
+### Which nodes are season-dependent
+
+- `venus` node (1 of them in the graph) — gated by Blue.
+- `site` nodes with `synodic ∈ {Blue, Yellow, Red}` — 15 sites today
+  (e.g. Icarus=Red, Comet Phaethon=Yellow, Comet Halley=Red, Kreutz
+  Sungrazer=Yellow, Hermes A/B=Blue, Comet Encke=Blue, Comet Holmes=Red,
+  Comet Tempel 1=Blue, Comet Hartley 2=Yellow, Bee-Zed=Red, Comet
+  Neujmin 1=Blue, Comet Crommelin=Yellow, Asbolus=Blue, Pholus=Red).
+- **Adjacent coloured spaces** to each synodic comet (the Blue / Yellow / Red
+  **lagrange / burn / hohmann** nodes drawn with the same border colour).
+  The JSON currently has **no field** marking these. They need to be
+  identified from the printed map and injected. Approach: write
+  `SynodicAdjacencyInjector` under `tools/` that walks the adjacency graph
+  from each synodic site and follows edges flagged with a colour label —
+  the `edgeLabels` array in the JSON is the natural place to encode this
+  (`"Blue"` / `"Yellow"` / `"Red"`), then the loader pulls the adjacent
+  node's gate from the incident edge. If `edgeLabels` does not yet have
+  colour data, a manual pass (or a one-off image-trace tool) is required.
+- The 14 **radiation belts around Sol** are also gated by `Red` for the +2
+  penalty, but since they don't block movement they don't need a node-side
+  flag — the pathfinder only needs to know the season at each turn.
+
+## Sun-cycle model for the planner
+
+### Minimum viable model (MVP)
+
+- User inputs:
+  - **Starting season**: `Blue` / `Yellow` / `Red` (mandatory for the feature
+    to do anything).
+  - **Turns per season**: integer, default `4` (12-year cycle / 3 seasons).
+    This is an approximation of the printed placard — the real boundaries
+    aren't evenly spaced, but for rough feasibility checks a uniform step is
+    fine and much easier to reason about.
+- Derived: `season(turn T) = seasons[(startIndex + floor((T-1) / turnsPerSeason)) mod 3]`.
+
+### Higher-fidelity model (phase 2)
+
+Model the actual printed placard:
+
+- Represent the cycle as a circle parameterised 0..360° (or 0..720 half-degree
+  ticks).
+- Record **season boundary angles** (three arcs, one per colour). Read off the
+  placard once and bake into a constant.
+- Record **event thresholds** (the positions marked for event rolls) — again
+  baked constants.
+- User inputs:
+  - Starting position (degrees, or nearest clock-tick for convenience).
+  - Cube **advance per round** — this is also a placard constant; verify from
+    the board.
+- `season(turn T)` = look up which arc contains `start + T * advance`.
+
+The 15 synodic sites already carry `Sol Clock Position` values in the CSV
+(e.g. `8:30`, `10:00`) — those are *map* positions of the comet's
+apparition, not sunspot-cycle positions, but they are visually useful and
+should be imported as `solClock` (see `more-site-filters` doc).
+
+## Incorporating into route finding
+
+### Pathfinder (`Pathfinder.java`)
+
+- Extend `TraverseRequest` with an optional `SunCycle` sub-record:
+  ```
+  record SunCycle(String startSeason, int turnsPerSeason, boolean enabled) {}
+  ```
+  Default `null` / `enabled=false` — no behavioural change when feature is
+  off, preserving existing request shape.
+- When `enabled`, compute `currentSeason(turn)` inline (cheap — it's a
+  modulo) and apply three new gates:
+  1. **Venus-flyby gate**: where `disableVenusFlyby` is checked today, also
+     skip the flyby branch whenever `currentSeason(turn) != Blue`. The
+     existing `disableVenusFlyby` flag stays and ORs with the season gate —
+     a `true` there still wins.
+  2. **Synodic node gate**: reject any move whose *destination* has
+     `synodic != null` and `synodic != currentSeason(turn)`. Symmetrically
+     reject *exits* from a synodic-gated node in the wrong season. Apply the
+     same gate to adjacent coloured spaces once `edgeLabels` carries colour
+     data. TW-thruster engines (`ignoreSynodic`) bypass this check.
+  3. **Belt-roll penalty**: in the `worstRadRoll` accounting, add `+2` to the
+     roll value when `currentSeason(turn) == Red`. This is a pure Pareto-cost
+     update; nothing branches.
+- Frontier keying: season is a *function of turn*, which is already part of
+  `SearchState`. The existing `FrontierKey` `(nodeId, engineIndex,
+  entryLabel, previousNodeId)` does **not** need a season field because
+  comparing two states at the same node with different turns is already
+  what dominance checks handle — be careful though: a route that arrives
+  early (turn 3, season Blue) can reach Venus-flyby paths that a
+  later-arriving route (turn 7, season Yellow) cannot. That makes a
+  later-arriving higher-fuel state *not dominated* by an earlier-arriving
+  lower-fuel state if they diverge on season-dependent edges. Need to
+  verify `notDominatedBy` still holds under season gating; likely the
+  season must become a disambiguator in the dominance check (two states
+  with different `currentSeason(turn)` are only comparable if they can
+  both still reach the same downstream nodes).
+
+  **Concrete approach**: add `season` to the state and fold it into
+  `FrontierKey`. This widens frontier buckets slightly but keeps dominance
+  sound. Benchmark before/after — the frontier-key PR showed a 3.4× win
+  from a narrower key, so check we don't regress.
+
+### Response / DTO
+
+- `PathNode` gains a `seasonAtTurn` string: `"Blue"`, `"Yellow"`, `"Red"`
+  (or `null` when sun-cycle is disabled).
+- `TraverseResponse` gains `seasonTimeline`: `["Blue","Blue","Yellow",...]`
+  indexed by turn, convenience for the frontend so it doesn't recompute.
+
+## Frontend changes
+
+### New "Sun cycle" panel (sidebar)
+
+Collapsed by default. Header row:
+```
+☀  Sun cycle        [Blue ▾]  every  [ 4 ] turns        [ × off ]
+```
+
+- **Season pill** (`[Blue ▾]`) — click to cycle Blue→Yellow→Red, or open
+  a three-button dropdown (blue / yellow / red chips) styled to match the
+  placard colours (`#6ab6ff`, `#e6c24a`, `#e0454a`).
+- **Turns-per-season** numeric input (1..20). Advanced.
+- **On/off toggle** on the right. When off, the whole feature is a no-op —
+  UI is visible but greyed, no request-level change.
+
+When on, fires a fresh `/api/traverse` (season affects the search).
+
+### On-canvas rendering
+
+- **Synodic sites** get a coloured ring matching their `synodic` value. When
+  the sun-cycle is on, sites whose colour does **not** match the current
+  season (based on the turn they'd be reached, from
+  `PathNode.seasonAtTurn`) are rendered with a hatched grey overlay and a
+  small padlock icon — visual "not reachable this season".
+- **Venus node** shows the same lock when `!Blue`.
+- **Radiation belts** tinted red when the turn that enters them is `Red`
+  (indicates the +2 penalty). Tooltip: `Belt +2 (season red)`.
+
+### Route-info panel
+
+- Add a compact **timeline strip** above the per-segment list:
+  ```
+  T1 ● T2 ● T3 ● T4 ● T5 ● T6 ●
+  B  B  B  B  Y  Y
+  ```
+  where the dot colour matches the season of that turn. Click a dot to jump
+  the segment list to that turn.
+- Each segment label gains a season dot (see `better-route-info` doc).
+
+### Synodic-data-missing banner
+
+On first load after the feature ships, if `edgeLabels` does not yet carry
+colour data for synodic-adjacent spaces, show a sidebar banner:
+
+> "Sun-cycle gating is active but synodic-adjacency data is missing from
+> `data-hf4-v2.json`. Venus flyby and comet-site gating work; adjacent
+> coloured spaces are not yet gated. Run
+> `tools/SynodicAdjacencyInjector` to fill this in."
+
+This matches the TODO line 4 requirement to notify when data is missing.
+
+## Acceptance
+
+- With the feature **off**, pathfinder output is byte-identical to today.
+- With the feature **on**, Venus flyby bonus burns are not applied on turns
+  whose season is not Blue (verify with a fixture starting mid-Yellow: Venus
+  route should be dominated by non-Venus alternatives that were previously
+  dominated).
+- A turn-4 Icarus landing starting in Red season is reachable; the same from
+  Blue season is not.
+- Benchmark within 1.5× of current wall-clock for the standard LEO-full-map
+  fixture (frontier widening should be small).
+
+## Open questions for you
+
+1. **Boundary fidelity**: MVP = equal 4/4/4, or should I read the exact
+   boundaries off the placard up-front? If the exact placard is already
+   documented somewhere in the repo I missed, point me at it.
+2. **Advance rate**: rulebook says "cube advances after each round" but not
+   the *distance*. If you've played and know the cube moves X hours per
+   round of N players, pin it down so I don't re-derive it.
+3. **TW-thruster flag** (`ignoreSynodic`): worth adding to `EngineSpec` now,
+   or deferred? Adds a checkbox next to "Solar-powered".
+4. **Starting-turn offset**: should the player set "start at turn N" (mid-
+   game scenario) or always "turn 1 = now"?
+5. Should Red-season belt penalty affect **pathfinder ordering**
+   (`worstRadRoll` is already a tracked dimension) or only be *displayed*
+   as a warning? I assumed pathfinder ordering.
