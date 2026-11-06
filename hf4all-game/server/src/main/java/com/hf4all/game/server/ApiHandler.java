@@ -37,6 +37,7 @@ import java.util.regex.Pattern;
  *   GET    /api/games/{id}/export          the game state as a file
  *   GET    /api/games/{id}/bots            what the bots of a bot game do: {running, stopping, acts, delayMs, error?, version, year, gameOver}
  *   POST   /api/games/{id}/bots/start      {delayMs?} new bots play a bot game on; /bots/stop stops them after their current act
+ *   POST   /api/games/{id}/bots/leave      the watching browser left (its tab closed): the bots stop as unwatched
  *   DELETE /api/games/{id}
  *   GET    /api/rpc                        every command and query: {name, kind, args, description} (the API reference, API.md)
  *   GET    /api/data/{cards|map|rules|fuelrules}     the static reference data of the browser client as JSON (card database, map, rule tables)
@@ -47,7 +48,7 @@ import java.util.regex.Pattern;
 final class ApiHandler implements HttpHandler {
 
     private static final Logger LOG = Logger.getLogger(ApiHandler.class.getName());
-    private static final Pattern GAME = Pattern.compile("^/api/games/([a-z0-9-]{1,40})(?:/(commands|undo|query|export|bots|bots/start|bots/stop))?/?$");
+    private static final Pattern GAME = Pattern.compile("^/api/games/([a-z0-9-]{1,40})(?:/(commands|undo|query|export|bots|bots/start|bots/stop|bots/leave))?/?$");
 
     private final GameService games;
     private final Runnable stop;
@@ -158,6 +159,9 @@ final class ApiHandler implements HttpHandler {
             } else if (action.equals("bots/start") && method.equals("POST")) {
                 Integer delay = integer(body(ex).getAsJsonObject(), "delayMs");
                 json(ex, 200, games.startBots(id, delay == null ? GameService.BOT_DELAY_MS : delay));
+                return;
+            } else if (action.equals("bots/leave") && method.equals("POST")) {
+                json(ex, 200, games.leaveBots(id)); // a navigator.sendBeacon: the body is not read
                 return;
             } else if (action.equals("bots/stop") && method.equals("POST")) {
                 json(ex, 200, games.stopBots(id));

@@ -302,7 +302,7 @@ The complete HTTP API - endpoints, seats and errors, the game loop for a client 
 | `POST /api/games` `{players:[{name,crew,face}], cycles, seed, modules?}` | new game; `modules` lists the expansion modules in play (any of `["m0","m1","m2"]` = Module 0 Politics, Module 1 Terawatt, Module 2 Colonization; omitted = core game, `G.config.modules` stays null) |
 | `POST /api/games/demo` `{scenario?}` | a new copy of the demo position, or of a demo scenario (the reply adds `scenario`: id, group, title, text) |
 | `GET /api/scenarios` | the demo scenarios: id, group, title, what to do |
-| `POST /api/games/bots` `{seed?, delayMs?}` | a game of two bots, played by the server at once (title screen: "Bot vs bot game"); `GET /api/games/{id}/bots` polls them, `POST .../bots/stop` and `.../bots/start` stop them and let them play on |
+| `POST /api/games/bots` `{seed?, delayMs?}` | a game of two bots, played by the server at once (title screen: "Bot vs bot game"); `GET /api/games/{id}/bots` polls them, `POST .../bots/stop` and `.../bots/start` stop them and let them play on; they play only while a tab watches the game (`.../bots/leave` when it closes, or 90 s without a poll) and play on when it is opened again |
 | `POST /api/games/import` `{state}` | a saved game file becomes a new game |
 | `GET /api/games/{id}` | `{id, version, canUndo, state, view}` |
 | `POST /api/games/{id}/commands` `{version?, seat?, cmd, args}` or `{batch:[{cmd,args}]}` | run commands as one step; `422 {error}` on a rule violation, `409` on a stale version, `403` when the seat may not decide; the reply adds `events`: new dice `rolls`, the sunspot `lastEvent` and `booms` (cards lost against their owner's will, for the explosion effect - never stored in the state) |

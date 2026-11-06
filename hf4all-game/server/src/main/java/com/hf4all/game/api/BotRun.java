@@ -25,11 +25,17 @@ import java.util.logging.Logger;
  * {@link GameService#apply} under the session's lock, so the version moves and a browser watching the game sees every
  * step. The bots start with no memory of the game so far, as {@code BotGame.resume} does. The game is saved every
  * {@link #SAVE_EVERY_MS} and when the run ends; the decision log goes to {@code <saves>/<id>-bots.log}.
+ *
+ * <p>The bots play only while a browser watches the game: its poll calls {@link #seen}, closing the tab calls
+ * {@link #leave}, and with no poll for {@link #WATCH_TIMEOUT_MS} the bots stop by themselves. Either way the status says
+ * {@code unwatched}, and the next browser that opens the game lets new bots play on (a Stop asked for stays).
  */
 final class BotRun {
 
     private static final Logger LOG = Logger.getLogger(BotRun.class.getName());
     private static final long SAVE_EVERY_MS = 2000;
+    /** Longer than a minute: a browser polls a hidden tab only about once a minute. */
+    static final long WATCH_TIMEOUT_MS = 90_000;
     private static final Set<String> AUCTION_CMDS = Set.of("ops.bid", "ops.pass", "ops.chooseWinner", "contracts.bid", "contracts.pass", "contracts.chooseWinner");
 
     private final GameService games;
@@ -41,6 +47,9 @@ final class BotRun {
     private volatile boolean running = true;
     private volatile int acts;
     private volatile String error;
+    private volatile long seen = System.currentTimeMillis();
+    /** Why the bots stop: "stopped" (asked for) or "unwatched" (nobody watches the game); the first reason stays. */
+    private volatile String stopReason;
     private int commands;
     private long saved = System.currentTimeMillis();
 
@@ -56,7 +65,18 @@ final class BotRun {
     boolean running() { return running; }
 
     /** Stop after the current act (a bot's unit of work is never cut in half). */
-    void stop() { stop = true; }
+    void stop() { stop("stopped"); }
+
+    /** The last browser watching the game left it: stop as {@link #stop} does, as unwatched. */
+    void leave() { stop("unwatched"); }
+
+    /** A browser watches the game. */
+    void seen() { seen = System.currentTimeMillis(); }
+
+    private synchronized void stop(String why) {
+        if (stopReason == null) stopReason = why;
+        stop = true;
+    }
 
     JsonObject status() {
         JsonObject o = new JsonObject();
@@ -64,15 +84,17 @@ final class BotRun {
         o.addProperty("stopping", running && stop);
         o.addProperty("acts", acts);
         o.addProperty("delayMs", delayMs);
+        if ("unwatched".equals(stopReason)) o.addProperty("unwatched", true);
         if (error != null) o.addProperty("error", error);
         return o;
     }
 
-    /** The status of a bot game nobody plays now (the server restarted, or never started its bots). */
+    /** The status of a bot game nobody plays now (the server restarted, or never started its bots): unwatched, so an opening browser lets bots play on. */
     static JsonObject idle() {
         JsonObject o = new JsonObject();
         o.addProperty("running", false);
         o.addProperty("acts", 0);
+        o.addProperty("unwatched", true);
         return o;
     }
 
@@ -84,6 +106,10 @@ final class BotRun {
             for (int i = 0; i < s.state.players.size(); i++) bots.add(new GoalBot(i, params, new InProcessRoutePlanner(params), log));
             int idle = 0;
             while (!stop && s.state.gameOver == null) {
+                if (System.currentTimeMillis() - seen > WATCH_TIMEOUT_MS) {
+                    leave();
+                    break;
+                }
                 GameState g = s.state;
                 int seat = g.pending != null ? Pendings.seat(g) : g.current;
                 int before = commands;

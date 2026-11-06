@@ -101,7 +101,23 @@ class BotGameApiTest {
         assertEquals(200, again.status());
         assertTrue(again.body().getAsJsonObject("bots").get("running").getAsBoolean());
         call("POST", "/api/games/" + id + "/bots/stop", "{}");
-        await(id, 120, s -> !s.get("running").getAsBoolean());
+        JsonObject asked = await(id, 120, s -> !s.get("running").getAsBoolean());
+        assertFalse(asked.has("unwatched"), "a Stop asked for is not a closed tab");
+    }
+
+    @Test
+    void closingTheTabStopsTheBots() throws Exception {
+        String id = call("POST", "/api/games/bots", "{\"seed\":11,\"delayMs\":0}").body().get("id").getAsString();
+        // The watching tab closes (its sendBeacon): the bots stop after their act, marked unwatched.
+        assertEquals(200, call("POST", "/api/games/" + id + "/bots/leave", "").status());
+        JsonObject left = await(id, 120, s -> !s.get("running").getAsBoolean());
+        assertTrue(left.get("unwatched").getAsBoolean());
+        assertFalse(left.has("error"), () -> "bot error: " + left);
+        // The next browser that opens the game lets new bots play on; a later Stop wins over a later leave.
+        assertEquals(200, call("POST", "/api/games/" + id + "/bots/start", "{\"delayMs\":0}").status());
+        call("POST", "/api/games/" + id + "/bots/stop", "{}");
+        call("POST", "/api/games/" + id + "/bots/leave", "");
+        assertFalse(await(id, 120, s -> !s.get("running").getAsBoolean()).has("unwatched"));
     }
 
     @Test

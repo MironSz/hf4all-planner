@@ -273,10 +273,20 @@ public final class GameService {
         }
     }
 
-    /** What the bots are doing, with the game's version and year: the cheap poll of a browser watching a bot game. */
+    /** A browser watching a bot game left it (closed its tab): the bots stop after their current act, as unwatched. */
+    public JsonObject leaveBots(String id) {
+        Session s = session(id);
+        synchronized (s) {
+            if (s.bots != null) s.bots.leave();
+            return botStatus(s);
+        }
+    }
+
+    /** What the bots are doing, with the game's version and year: the cheap poll of a browser watching a bot game (it keeps them playing). */
     public JsonObject bots(String id) {
         Session s = session(id);
         synchronized (s) {
+            if (s.bots != null) s.bots.seen();
             JsonObject o = botStatus(s);
             o.addProperty("version", s.version);
             o.addProperty("year", s.state.year);

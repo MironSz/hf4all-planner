@@ -29,6 +29,7 @@ Contents: [Endpoints](#endpoints) - [The response](#the-response) - [Seats, vers
 | `GET /api/games/{id}/export` | - | the state as a file (importable) |
 | `GET /api/games/{id}/bots` | - | what the bots of a bot game do: `{running, stopping, acts, delayMs, error?, version, year, gameOver}` - a cheap poll for a watching browser. While they play, `commands` and `undo` of the game answer `409` |
 | `POST /api/games/{id}/bots/stop` / `/bots/start` | `{}` / `{delayMs?}` | stop the bots after their current act / let new bots (no memory of the game so far) play a stopped bot game on; `409` for a game of people |
+| `POST /api/games/{id}/bots/leave` | - | the browser watching a bot game left it (a `navigator.sendBeacon` when its tab closes): the bots stop after their current act and the status says `unwatched: true`. The bots play only while watched: with no `GET .../bots` for 90 s they stop the same way. The client lets new bots play on when it opens an `unwatched` game; a Stop asked for is not `unwatched` and stays |
 | `DELETE /api/games/{id}` | - | `{deleted}` |
 | `POST /api/stop` | - | stops the server (local requests only) |
 

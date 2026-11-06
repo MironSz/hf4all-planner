@@ -55,6 +55,8 @@
     bots(id) { return Api.req('GET', '/games/' + id + '/bots'); },
     botsStart(id) { return Api.req('POST', '/games/' + id + '/bots/start', {}); },
     botsStop(id) { return Api.req('POST', '/games/' + id + '/bots/stop', {}); },
+    /** The tab watching a bot game closes: a beacon (it outlives the page) stops the bots as unwatched. */
+    botsLeave(id) { navigator.sendBeacon(Api.base + '/games/' + id + '/bots/leave'); },
     importState(state) { return Api.req('POST', '/games/import', { state }); },
     get(id) { return Api.req('GET', '/games/' + id); },
     /** batch: [{ cmd, args }] applied as one step. */

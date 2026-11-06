@@ -34,6 +34,7 @@
     init() {
       try { Object.assign(App.settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch (e) { /* ignore */ }
       document.addEventListener('keydown', App.onKey);
+      window.addEventListener('pagehide', () => App.leaveBots()); // the bots play only while their game is open
       App.bindFlip();
       UI.gfx.probe(() => { if (App.screen === 'game') App.render(); });
       if (location.protocol === 'file:') return App.showOffline();
@@ -68,8 +69,8 @@
     },
 
     /* ---------------- screens ---------------- */
-    showTitle() { App.unwatch(); App.screen = 'title'; App.setHash(null); UI.closeAllModals(); UI.setup.title(App.root()); },
-    showSetup() { App.unwatch(); App.screen = 'setup'; App.setHash(null); UI.closeAllModals(); UI.setup.setup(App.root()); },
+    showTitle() { App.leaveBots(); App.screen = 'title'; App.setHash(null); UI.closeAllModals(); UI.setup.title(App.root()); },
+    showSetup() { App.leaveBots(); App.screen = 'setup'; App.setHash(null); UI.closeAllModals(); UI.setup.setup(App.root()); },
 
     showOffline() {
       App.root().innerHTML = '<div class="title-screen"><div class="title-card"><div class="logo">HF<span>4A</span></div>' +
@@ -96,6 +97,7 @@
 
     /** Open a server response as the game on screen. */
     open(res, quiet) {
+      if (App.gameId !== res.id) App.leaveBots();
       App.apply(res);
       App.enterGame(quiet);
     },
@@ -158,7 +160,8 @@
 
     /**
      * Follow a bot game: a cheap poll of what the bots do every second, the whole game when its version moved. Nothing
-     * pops up (decisions are the bots'); stops when another game or screen is shown.
+     * pops up (decisions are the bots'); stops when another game or screen is shown. The poll keeps the bots playing;
+     * bots that stopped because nobody watched (a closed tab, a reload) play on, a Stop asked for stays.
      */
     watch() {
       App.unwatch();
@@ -170,7 +173,10 @@
         try {
           const st = await HF.api.bots(id);
           if (!live()) return;
-          if (st.version !== App.version) {
+          if (!st.running && st.unwatched && !st.gameOver) {
+            App.apply(await HF.api.botsStart(id));
+            App.render();
+          } else if (st.version !== App.version) {
             const wasOver = !!App.G.gameOver;
             const res = await HF.api.get(id);
             if (!live()) return;
@@ -190,6 +196,12 @@
     },
 
     unwatch() { clearTimeout(App.watchTimer); App.watchTimer = null; },
+
+    /** Leave the bot game on screen (another screen or game, the tab closes): its bots stop until someone opens it again. */
+    leaveBots() {
+      App.unwatch();
+      if (App.bots && App.bots.running && App.gameId && App.screen === 'game') HF.api.botsLeave(App.gameId);
+    },
 
     async botsControl(start) {
       try {
