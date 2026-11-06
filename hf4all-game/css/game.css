@@ -125,6 +125,10 @@ i.aqua { display: inline-block; width: 11px; height: 11px; border-radius: 50%; b
 .tb-p.on { border-color: var(--pc); box-shadow: 0 0 0 1px var(--pc) inset, 0 0 14px -2px var(--pc); }
 .tb-actions { display: flex; gap: 5px; }
 .tb-actions .btn { padding: 4px 8px; }
+.tb-bots { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; flex-basis: 100%; order: 4; padding: 4px 8px; border: 1px dashed var(--line); border-radius: 8px; }
+.tb-bots.on { border-style: solid; border-color: var(--accent); }
+.tb-bots .tb-bots-st { font-weight: 700; }
+.tb-bots .btn { margin-left: auto; padding: 3px 8px; }
 .tb-lbl { display: none; } /* icon-only in the right column; labels on narrow screens */
 
 /* ---------- board ---------- */

@@ -20,12 +20,15 @@ Contents: [Endpoints](#endpoints) - [The response](#the-response) - [Seats, vers
 | `GET /api/games` | - | saved games `[{id, version, updated, year, totalYears, current, gameOver, players:[{name, faction, color}]}]`, newest first |
 | `POST /api/games` | `{players:[{name?, crew, face?}] (1-5), cycles? (default 4), seed?, modules?: ["m0","m1","m2","m4"], quickStart?, futures?, heroism?, noPadExplosion?}` | `201` the new game (see [the response](#the-response)). `crew` is a Crew card id (`CW` NASA / ISRO, `CY` UN / B612, `CP` Taikonauts ... see `/api/data/cards` `crews`), `face` 0 or 1. Module 4 needs Module 0 and 4-5 cycles (6-7 with `futures`, which needs Modules 0, 1, 2); Quick Start needs 3+ cycles. `heroism: false` plays without heroism chits even with 3+ players (none are set up, `config.heroism` is false, `events.awardHeroism` is refused); omitted = heroism with 3+ players. `noPadExplosion: true` is a house rule for test games: an Event Roll of 4 (Pad Explosion / Space Debris) takes nothing (`config.noPadExplosion` is true) |
 | `POST /api/games/demo` | `{scenario?}` | `201` a demo position (testing aid); `GET /api/scenarios` lists them |
+| `POST /api/games/bots` | `{seed?, delayMs? (default 300)}` | `201` a game of two bots (the GoalBot): 2 players, 7 cycles, Modules 0-2 with Futures, no Pad Explosions. The server plays it at once on a thread of its own, pausing `delayMs` after each bot act; the response adds `bots` (below). A bot game's list entry has `bots` (true while they play) |
 | `POST /api/games/import` | `{state}` | `201` a game from a state exported earlier |
 | `GET /api/games/{id}` | - | the game (see [the response](#the-response)) |
 | `POST /api/games/{id}/commands` | `{cmd, args?, seat?, version?}` or `{batch:[{cmd,args}...], seat?, version?}` | the game after the command(s) plus `events`. A batch is atomic: if one command fails none is applied. See [seats, versions and errors](#seats-versions-and-errors) |
 | `POST /api/games/{id}/query` | `{cmd, args?}` | `{result}` - a read-only [query](#commands-and-queries) answered on a copy of the game |
 | `POST /api/games/{id}/undo` | `{version?}` | the game one step back (within the Turn, until a die was rolled; `canUndo` says whether it is possible) |
 | `GET /api/games/{id}/export` | - | the state as a file (importable) |
+| `GET /api/games/{id}/bots` | - | what the bots of a bot game do: `{running, stopping, acts, delayMs, error?, version, year, gameOver}` - a cheap poll for a watching browser. While they play, `commands` and `undo` of the game answer `409` |
+| `POST /api/games/{id}/bots/stop` / `/bots/start` | `{}` / `{delayMs?}` | stop the bots after their current act / let new bots (no memory of the game so far) play a stopped bot game on; `409` for a game of people |
 | `DELETE /api/games/{id}` | - | `{deleted}` |
 | `POST /api/stop` | - | stops the server (local requests only) |
 

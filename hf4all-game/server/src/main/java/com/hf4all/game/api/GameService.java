@@ -3,6 +3,7 @@ package com.hf4all.game.api;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.hf4all.game.bot.BotGame;
 import com.hf4all.game.engine.DemoFactory;
 import com.hf4all.game.engine.Scenarios;
 import com.hf4all.game.engine.Movement;
@@ -47,7 +48,14 @@ public final class GameService {
         String created;
         String updated;
         final Deque<String> history = new ArrayDeque<>();
+        /** Both seats are played by the server's bots ({@link BotRun}); kept with the game. */
+        boolean botGame;
+        /** The bots playing it now (or last, since the server started), or null. */
+        BotRun bots;
     }
+
+    /** The pause after each bot act of a bot game, unless the request says otherwise: slow enough to follow in a browser. */
+    public static final int BOT_DELAY_MS = 300;
 
     private final GameStore store;
     private final Map<String, Session> sessions = new HashMap<>();
@@ -123,8 +131,11 @@ public final class GameService {
         return open(g);
     }
 
-    private JsonObject open(GameState g) {
+    private JsonObject open(GameState g) { return response(openSession(g, false), null); }
+
+    private Session openSession(GameState g, boolean botGame) {
         Session s = new Session();
+        s.botGame = botGame;
         synchronized (sessions) {
             do s.id = newId(); while (sessions.containsKey(s.id) || store.load(s.id) != null);
             s.state = g;
@@ -132,10 +143,8 @@ public final class GameService {
             s.created = s.updated = Instant.now().toString();
             sessions.put(s.id, s);
         }
-        synchronized (s) {
-            save(s);
-            return response(s, null);
-        }
+        synchronized (s) { save(s); }
+        return s;
     }
 
     private String newId() {
@@ -156,18 +165,20 @@ public final class GameService {
             s.version = doc.get("version").getAsInt();
             s.created = doc.has("created") ? doc.get("created").getAsString() : null;
             s.updated = doc.has("updated") ? doc.get("updated").getAsString() : null;
+            s.botGame = doc.has("botGame") && doc.get("botGame").getAsBoolean();
             s.state = Json.GSON.fromJson(doc.get("state"), GameState.class);
             sessions.put(id, s);
             return s;
         }
     }
 
-    private void save(Session s) {
+    void save(Session s) {
         JsonObject doc = new JsonObject();
         doc.addProperty("id", s.id);
         doc.addProperty("version", s.version);
         doc.addProperty("created", s.created);
         doc.addProperty("updated", s.updated);
+        if (s.botGame) doc.addProperty("botGame", true);
         doc.add("state", Json.GSON.toJsonTree(s.state));
         store.save(s.id, doc);
     }
@@ -196,6 +207,7 @@ public final class GameService {
         o.addProperty("totalYears", g.config.cycles * 12);
         o.addProperty("current", g.current);
         o.addProperty("gameOver", g.gameOver != null);
+        if (s.botGame) o.addProperty("bots", s.bots != null && s.bots.running());
         JsonArray players = new JsonArray();
         for (Player p : g.players) {
             JsonObject q = new JsonObject();
@@ -210,10 +222,70 @@ public final class GameService {
 
     public boolean delete(String id) {
         synchronized (sessions) {
-            sessions.remove(id);
+            Session s = sessions.remove(id);
+            if (s != null && s.bots != null) s.bots.stop();
             return store.delete(id);
         }
     }
+
+    /* ------------------------------------------------------------ bot games */
+
+    /**
+     * A game of bots ({@link BotRun}): the bots' test game ({@code BotGame.Config.twoSeats}: 2 players, 7 cycles,
+     * Modules 0-2 with Futures, no Pad Explosions), started at once. {@code seed} null: a random one; {@code delayMs}: the
+     * pause after each bot act, so a browser can follow the game.
+     */
+    public JsonObject createBotGame(Long seed, int delayMs) {
+        BotGame.Config cfg = BotGame.Config.twoSeats(seed != null ? seed : (random.nextInt() & 0x7fffffffL));
+        List<StateOps.PlayerConfig> players = new ArrayList<>();
+        for (String crew : cfg.crews()) players.add(new StateOps.PlayerConfig(null, crew, 0));
+        Session s = openSession(StateOps.newGame(cfg.seed(), cfg.cycles(), players, cfg.modules(), false, cfg.futures(), null, cfg.noPadExplosion()), true);
+        synchronized (s) {
+            startBots(s, delayMs);
+            return response(s, null);
+        }
+    }
+
+    /** Let the bots (new ones, with no memory of the game so far) play a bot game on from where it stands. */
+    public JsonObject startBots(String id, int delayMs) {
+        Session s = session(id);
+        synchronized (s) {
+            if (!s.botGame) throw new ApiError(409, "Game " + id + " is not a bot game.");
+            if (s.bots != null && s.bots.running()) throw new ApiError(409, "The bots are already playing this game.");
+            RuleError.check(s.state.gameOver == null, "The game is over.");
+            startBots(s, delayMs);
+            return response(s, null);
+        }
+    }
+
+    private void startBots(Session s, int delayMs) {
+        RuleError.check(delayMs >= 0 && delayMs <= 60_000, "delayMs must be 0 to 60000.");
+        s.bots = new BotRun(this, s, delayMs, store.dir().resolve(s.id + "-bots.log"));
+        s.bots.start();
+    }
+
+    /** Stop the bots after their current act; the answer comes at once, {@code bots.stopping} until they are done. */
+    public JsonObject stopBots(String id) {
+        Session s = session(id);
+        synchronized (s) {
+            if (s.bots != null) s.bots.stop();
+            return botStatus(s);
+        }
+    }
+
+    /** What the bots are doing, with the game's version and year: the cheap poll of a browser watching a bot game. */
+    public JsonObject bots(String id) {
+        Session s = session(id);
+        synchronized (s) {
+            JsonObject o = botStatus(s);
+            o.addProperty("version", s.version);
+            o.addProperty("year", s.state.year);
+            o.addProperty("gameOver", s.state.gameOver != null);
+            return o;
+        }
+    }
+
+    private static JsonObject botStatus(Session s) { return s.bots != null ? s.bots.status() : BotRun.idle(); }
 
     /* ------------------------------------------------------------ playing */
 
@@ -247,54 +319,64 @@ public final class GameService {
     public JsonObject batch(String id, Integer seat, Integer version, JsonArray batch) {
         Session s = session(id);
         synchronized (s) {
-            checkVersion(s, version);
-            if (batch == null || batch.isEmpty()) throw new ApiError(400, "No command.");
-            GameState g = s.state;
-            String snap = Json.write(g);
-            int rollBefore = g.rollSeq == null ? 0 : g.rollSeq;
-            String turnBefore = turnKey(g);
-            try {
-                for (JsonElement el : batch) {
-                    JsonObject c = el.getAsJsonObject();
-                    String cmd = c.has("cmd") && !c.get("cmd").isJsonNull() ? c.get("cmd").getAsString() : null;
-                    JsonArray args = c.has("args") && c.get("args").isJsonArray() ? c.getAsJsonArray("args") : new JsonArray();
-                    Rpc.Entry e = cmd == null ? null : Rpc.get(cmd);
-                    if (e == null || e.kind() != Rpc.Kind.COMMAND) throw new ApiError(400, "Unknown command " + cmd + ".");
-                    checkSeat(g, seat, cmd, new Args(args));
-                    Rpc.call(g, cmd, args);
-                    Movement.pruneEngines(g); // an engine whose card left the Rocket is gone
-                }
-            } catch (RuntimeException ex) {
-                s.state = Json.read(snap, GameState.class);
-                throw ex;
-            }
-            int rollAfter = g.rollSeq == null ? 0 : g.rollSeq;
-            boolean rolled = rollAfter != rollBefore;
-            if (rolled || !turnKey(g).equals(turnBefore)) s.history.clear();
-            else {
-                s.history.push(snap);
-                while (s.history.size() > 60) s.history.removeLast();
-            }
-            JsonObject events = new JsonObject();
-            // Cards lost in this batch, for the explosion effects (never stored).
-            events.add("booms", Json.GSON.toJsonTree(g.booms == null ? List.of() : g.booms));
-            g.booms = null;
-            List<Roll> rolls = new ArrayList<>();
-            for (Roll r : g.rolls) if (r.seq > rollBefore) rolls.add(r);
-            events.add("rolls", Json.GSON.toJsonTree(rolls));
-            // A sunspot event is announced once, then cleared (as the browser did).
-            events.add("lastEvent", Json.GSON.toJsonTree(g.lastEvent));
-            g.lastEvent = null;
-            s.version++;
-            s.updated = Instant.now().toString();
-            save(s);
-            return response(s, events);
+            checkNoBots(s);
+            return response(s, apply(s, seat, version, batch, true));
         }
+    }
+
+    /**
+     * {@link #batch} on a session whose lock the caller holds; returns the events. {@code save}: write the game to disk
+     * (a bot game is saved now and then instead, see {@link BotRun}).
+     */
+    JsonObject apply(Session s, Integer seat, Integer version, JsonArray batch, boolean save) {
+        checkVersion(s, version);
+        if (batch == null || batch.isEmpty()) throw new ApiError(400, "No command.");
+        GameState g = s.state;
+        String snap = Json.write(g);
+        int rollBefore = g.rollSeq == null ? 0 : g.rollSeq;
+        String turnBefore = turnKey(g);
+        try {
+            for (JsonElement el : batch) {
+                JsonObject c = el.getAsJsonObject();
+                String cmd = c.has("cmd") && !c.get("cmd").isJsonNull() ? c.get("cmd").getAsString() : null;
+                JsonArray args = c.has("args") && c.get("args").isJsonArray() ? c.getAsJsonArray("args") : new JsonArray();
+                Rpc.Entry e = cmd == null ? null : Rpc.get(cmd);
+                if (e == null || e.kind() != Rpc.Kind.COMMAND) throw new ApiError(400, "Unknown command " + cmd + ".");
+                checkSeat(g, seat, cmd, new Args(args));
+                Rpc.call(g, cmd, args);
+                Movement.pruneEngines(g); // an engine whose card left the Rocket is gone
+            }
+        } catch (RuntimeException ex) {
+            s.state = Json.read(snap, GameState.class);
+            throw ex;
+        }
+        int rollAfter = g.rollSeq == null ? 0 : g.rollSeq;
+        boolean rolled = rollAfter != rollBefore;
+        if (rolled || !turnKey(g).equals(turnBefore)) s.history.clear();
+        else {
+            s.history.push(snap);
+            while (s.history.size() > 60) s.history.removeLast();
+        }
+        JsonObject events = new JsonObject();
+        // Cards lost in this batch, for the explosion effects (never stored).
+        events.add("booms", Json.GSON.toJsonTree(g.booms == null ? List.of() : g.booms));
+        g.booms = null;
+        List<Roll> rolls = new ArrayList<>();
+        for (Roll r : g.rolls) if (r.seq > rollBefore) rolls.add(r);
+        events.add("rolls", Json.GSON.toJsonTree(rolls));
+        // A sunspot event is announced once, then cleared (as the browser did).
+        events.add("lastEvent", Json.GSON.toJsonTree(g.lastEvent));
+        g.lastEvent = null;
+        s.version++;
+        s.updated = Instant.now().toString();
+        if (save) save(s);
+        return events;
     }
 
     public JsonObject undo(String id, Integer version) {
         Session s = session(id);
         synchronized (s) {
+            checkNoBots(s);
             checkVersion(s, version);
             if (s.history.isEmpty()) {
                 throw new RuleError(s.state.diceLocked ? "Nothing to undo - dice are final." : "Nothing to undo.");
@@ -315,6 +397,11 @@ public final class GameService {
         Rpc.Entry e = Rpc.get(cmd);
         if (e == null || e.kind() != Rpc.Kind.QUERY) throw new ApiError(400, "Unknown query " + cmd + ".");
         return Json.GSON.toJsonTree(Rpc.call(copy, cmd, args));
+    }
+
+    /** While the bots play a game, nobody else moves in it. */
+    private static void checkNoBots(Session s) {
+        if (s.bots != null && s.bots.running()) throw new ApiError(409, "The bots are playing this game - stop them first.");
     }
 
     private static void checkVersion(Session s, Integer version) {
@@ -352,6 +439,7 @@ public final class GameService {
         o.addProperty("canUndo", !s.history.isEmpty());
         o.add("state", Json.GSON.toJsonTree(s.state));
         o.add("view", Json.GSON.toJsonTree(ViewModel.of(s.state)));
+        if (s.botGame) o.add("bots", botStatus(s));
         if (events != null) o.add("events", events);
         return o;
     }

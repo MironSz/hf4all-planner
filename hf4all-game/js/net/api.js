@@ -49,6 +49,12 @@
     /** The demo position, or a demo scenario (the reply then carries `scenario`: {id, group, title, text}). */
     demo(scenario) { return Api.req('POST', '/games/demo', scenario ? { scenario } : {}); },
     scenarios() { return Api.req('GET', '/scenarios'); },
+    /** A game of two bots, played on the server at once (the reply carries `bots`: { running, acts, ... }). */
+    botGame(cfg) { return Api.req('POST', '/games/bots', cfg || {}); },
+    /** What the bots of a bot game do, with the game's version: { running, stopping, acts, error?, version, year, gameOver }. */
+    bots(id) { return Api.req('GET', '/games/' + id + '/bots'); },
+    botsStart(id) { return Api.req('POST', '/games/' + id + '/bots/start', {}); },
+    botsStop(id) { return Api.req('POST', '/games/' + id + '/bots/stop', {}); },
     importState(state) { return Api.req('POST', '/games/import', { state }); },
     get(id) { return Api.req('GET', '/games/' + id); },
     /** batch: [{ cmd, args }] applied as one step. */

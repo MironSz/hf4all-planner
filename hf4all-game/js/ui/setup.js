@@ -21,6 +21,7 @@
         '<p class="tagline">Bid for patents, boost them to LEO, fly water-hungry rockets across the solar system, prospect, industrialize - and outlive your rivals for 48 years.</p>' +
         '<div class="title-btns">' +
         '<button class="btn primary big" data-t="new">New hot-seat game</button>' +
+        '<button class="btn big" data-t="bots" data-tip="Two bots play the test game of the bots (2 players, Modules 0-2 with Futures, 7 cycles, no Pad Explosions) on the server; you watch the board.">🤖 Bot vs bot game</button>' +
         '<button class="btn big" data-t="demo">🎬 Demo scenarios…</button>' +
         '<button class="btn big" data-t="load">Load game file…</button>' +
         '<button class="btn big ghost" data-t="rules">Rules summary</button></div>' +
@@ -33,6 +34,7 @@
         if (b.dataset.t === 'new') HF.app.showSetup();
         if (b.dataset.t === 'load') HF.app.loadFile();
         if (b.dataset.t === 'demo') HF.app.demoPicker();
+        if (b.dataset.t === 'bots') HF.app.startBotGame();
         if (b.dataset.t === 'rules') UI.modal({ title: 'Rules summary', wide: true, body: UI.panels.rules() });
         if (b.dataset.resume) HF.app.resume(b.dataset.resume);
         if (b.dataset.del) {
@@ -50,6 +52,7 @@
         el.innerHTML = '<div class="sg-h">Continue a game</div>' + list.slice(0, 8).map(g =>
           '<div class="sg-row"><button class="btn sm primary" data-resume="' + esc(g.id) + '">Resume ▸</button>' +
           '<span class="sg-who">' + g.players.map(p => '<span class="pdot" style="--pc:' + (HF_RULES.playerColors[p.color] || '#888') + '"></span>' + esc(p.name)).join(', ') + '</span>' +
+          (g.bots !== undefined ? '<span class="small" title="' + (g.bots ? 'The bots are playing' : 'A bot game') + '">🤖' + (g.bots ? ' ▶' : '') + '</span>' : '') +
           '<span class="muted small">' + (g.gameOver ? 'finished' : 'year ' + g.year + '/' + g.totalYears) + ' · ' + esc((g.updated || '').replace('T', ' ').slice(0, 16)) + '</span>' +
           '<button class="icon-btn sg-del" data-del="' + esc(g.id) + '" title="Delete">✕</button></div>').join('');
       }).catch(e => { el.innerHTML = '<p class="bad small">Game server: ' + esc(e.message) + '</p>'; });

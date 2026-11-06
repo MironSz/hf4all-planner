@@ -25,6 +25,9 @@
     screen: 'title',
     seenRoll: 0,
     lastTurnKey: null,
+    /** A bot game: what its bots do ({ running, stopping, acts, error? }, GET /api/games/{id}/bots); null in a game of people. */
+    bots: null,
+    watchTimer: null,
     ui: { tab: 'turn', handBlack: false, logFilter: 'all', selectedNode: null, showSpaces: false },
     settings: { handover: true, cardArt: true },
 
@@ -65,8 +68,8 @@
     },
 
     /* ---------------- screens ---------------- */
-    showTitle() { App.screen = 'title'; App.setHash(null); UI.closeAllModals(); UI.setup.title(App.root()); },
-    showSetup() { App.screen = 'setup'; App.setHash(null); UI.closeAllModals(); UI.setup.setup(App.root()); },
+    showTitle() { App.unwatch(); App.screen = 'title'; App.setHash(null); UI.closeAllModals(); UI.setup.title(App.root()); },
+    showSetup() { App.unwatch(); App.screen = 'setup'; App.setHash(null); UI.closeAllModals(); UI.setup.setup(App.root()); },
 
     showOffline() {
       App.root().innerHTML = '<div class="title-screen"><div class="title-card"><div class="logo">HF<span>4A</span></div>' +
@@ -87,6 +90,7 @@
       App.version = res.version;
       App.canUndo = !!res.canUndo;
       App.gameId = res.id;
+      App.bots = res.bots || null;
       App.setHash(res.id);
     },
 
@@ -147,6 +151,65 @@
       try { App.open(await HF.api.create(cfg)); } catch (e) { UI.toast(e.message, 'bad'); }
     },
 
+    /** The title screen's bot game: two bots play on the server, the board follows them (App.watch). */
+    async startBotGame() {
+      try { App.open(await HF.api.botGame()); } catch (e) { UI.toast(e.message, 'bad'); }
+    },
+
+    /**
+     * Follow a bot game: a cheap poll of what the bots do every second, the whole game when its version moved. Nothing
+     * pops up (decisions are the bots'); stops when another game or screen is shown.
+     */
+    watch() {
+      App.unwatch();
+      if (!App.bots) return;
+      const id = App.gameId;
+      const live = () => App.screen === 'game' && App.gameId === id;
+      const tick = async () => {
+        if (!live()) return;
+        try {
+          const st = await HF.api.bots(id);
+          if (!live()) return;
+          if (st.version !== App.version) {
+            const wasOver = !!App.G.gameOver;
+            const res = await HF.api.get(id);
+            if (!live()) return;
+            App.apply(res);
+            App.lastTurnKey = App.turnKey();
+            App.render();
+            if (App.G.gameOver && !wasOver) UI.dialogs.gameOver();
+          } else {
+            const was = JSON.stringify(App.bots);
+            App.bots = st;
+            if (JSON.stringify(App.bots) !== was) App.renderTop(App.G);
+          }
+        } catch (e) { /* the server is away for a moment: try again */ }
+        if (live()) App.watchTimer = setTimeout(tick, App.bots && App.bots.running ? 1000 : 3000);
+      };
+      App.watchTimer = setTimeout(tick, 1000);
+    },
+
+    unwatch() { clearTimeout(App.watchTimer); App.watchTimer = null; },
+
+    async botsControl(start) {
+      try {
+        if (start) App.apply(await HF.api.botsStart(App.gameId));
+        else App.bots = await HF.api.botsStop(App.gameId);
+      } catch (e) { UI.toast(e.message, 'bad'); }
+      App.render();
+      App.watch();
+    },
+
+    /** The bot game's line in the top bar: what the bots do, Stop / Play on. */
+    botsLine(G) {
+      const b = App.bots;
+      const what = G.gameOver ? 'Game over' : b.running ? (b.stopping ? 'Bots stopping…' : 'Bots playing') : 'Bots stopped';
+      const err = b.error ? '<span class="bad small" data-tip="' + esc(b.error) + '">' + esc(b.error.length > 60 ? b.error.slice(0, 60) + '…' : b.error) + '</span>' : '';
+      return '<div class="tb-bots' + (b.running ? ' on' : '') + '"><span class="tb-bots-st">🤖 ' + what + '</span><span class="muted small">' + (b.acts || 0) + ' bot acts</span>' + err +
+        (G.gameOver ? '' : b.running ? '<button class="btn sm" data-act="bots-stop"' + (b.stopping ? ' disabled' : '') + ' data-tip="Stop the bots after their current act">⏸ Stop</button>'
+          : '<button class="btn sm primary" data-act="bots-start" data-tip="New bots play the game on from here">▶ Play on</button>') + '</div>';
+    },
+
     async resume(id) {
       try { App.open(await HF.api.get(id)); } catch (e) { UI.toast('Cannot open the game: ' + e.message, 'bad'); App.showTitle(); }
     },
@@ -159,8 +222,9 @@
       App.ui.tab = 'turn';
       App.layout();
       App.render();
-      if (App.settings.handover && !App.G.gameOver && !quiet) UI.dialogs.handover(App.G);
+      if (App.settings.handover && !App.G.gameOver && !quiet && !App.bots) UI.dialogs.handover(App.G);
       if (App.G.gameOver) UI.dialogs.gameOver();
+      App.watch();
     },
 
     saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(App.settings)); } catch (e) { /* ignore */ } },
@@ -222,7 +286,7 @@
       } catch (e) {
         App.setBusy(false);
         if (e.status === 409) {
-          UI.toast('The game changed elsewhere - reloaded.', 'info');
+          UI.toast(App.bots && App.bots.running ? e.message : 'The game changed elsewhere - reloaded.', 'info');
           try { App.apply(await HF.api.get(App.gameId)); } catch (e2) { /* keep the old state */ }
         } else UI.toast(e.message, e.status === 422 ? 'bad' : 'bad');
         App.render();
@@ -363,7 +427,7 @@
       const dockH = dock.classList.contains('hidden') ? 0 : dock.offsetHeight;
       main.style.setProperty('--dock-off', dockH + 'px');
       main.style.setProperty('--dock-h', (G.move ? dockH + hud.offsetHeight + 16 : dockH) + 'px');
-      if (G.pending && !UI.hasModal()) App.openPending();
+      if (G.pending && !UI.hasModal() && !App.bots) App.openPending(); // a bot game's decisions are the bots'
     },
 
     cycleSvg(G) {
@@ -408,7 +472,8 @@
         '<div class="tb-actions"><button class="btn sm" data-act="negotiate" data-tip="<b>Deal</b> (N): trade Aquas, Hand cards, stack cargo, stacks and Claims between players - at any time, even on an opponent’s Turn">🤝<span class="tb-lbl"> Deal</span></button>' +
         '<button class="btn sm" data-act="undo" ' + (App.canUndo ? '' : 'disabled') + ' data-tip="<b>Undo</b> (Ctrl+Z). Dice rolls are final and clear the undo history.">↶<span class="tb-lbl"> Undo</span></button>' +
         '<button class="btn sm" data-act="save" data-tip="<b>Save</b>: download the game as a JSON file (the server keeps every game anyway)">💾<span class="tb-lbl"> Save</span></button>' +
-        '<button class="btn sm" data-act="menu" data-tip="<b>Menu</b>: settings, new game, load, rules">☰<span class="tb-lbl"> Menu</span></button></div>';
+        '<button class="btn sm" data-act="menu" data-tip="<b>Menu</b>: settings, new game, load, rules">☰<span class="tb-lbl"> Menu</span></button></div>' +
+        (App.bots ? App.botsLine(G) : '');
     },
 
     renderHud(G) {
@@ -570,6 +635,8 @@
       if (a === 'undo') App.undo();
       if (a === 'save') App.saveFile();
       if (a === 'menu') App.menu();
+      if (a === 'bots-stop') App.botsControl(false);
+      if (a === 'bots-start') App.botsControl(true);
       if (a === 'negotiate') UI.negotiation.open();
       if (a === 'playmat') UI.playmat.toggle();
       if (a === 'mat-player') UI.playmat.open(+b.dataset.p);

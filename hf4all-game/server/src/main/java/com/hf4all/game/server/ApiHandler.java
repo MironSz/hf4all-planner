@@ -27,6 +27,7 @@ import java.util.regex.Pattern;
  *   GET    /api/games                      list of saved games
  *   POST   /api/games                      {players:[{name,crew,face}], cycles, seed, modules?:["m0","m1","m2"]} -> new game
  *   POST   /api/games/demo                 {scenario?} the demo position, or a demo scenario (+ scenario info)
+ *   POST   /api/games/bots                 {seed?, delayMs?} a game of two bots, played on the server at once (+ bots)
  *   GET    /api/scenarios                  the demo scenarios {id, group, title, text}
  *   POST   /api/games/import               {state} (a saved game file)
  *   GET    /api/games/{id}                 {id, version, canUndo, state, view}
@@ -34,6 +35,8 @@ import java.util.regex.Pattern;
  *   POST   /api/games/{id}/undo            {version?}
  *   POST   /api/games/{id}/query           {cmd, args} -> {result}
  *   GET    /api/games/{id}/export          the game state as a file
+ *   GET    /api/games/{id}/bots            what the bots of a bot game do: {running, stopping, acts, delayMs, error?, version, year, gameOver}
+ *   POST   /api/games/{id}/bots/start      {delayMs?} new bots play a bot game on; /bots/stop stops them after their current act
  *   DELETE /api/games/{id}
  *   GET    /api/rpc                        every command and query: {name, kind, args, description} (the API reference, API.md)
  *   GET    /api/data/{cards|map|rules|fuelrules}     the static reference data of the browser client as JSON (card database, map, rule tables)
@@ -44,7 +47,7 @@ import java.util.regex.Pattern;
 final class ApiHandler implements HttpHandler {
 
     private static final Logger LOG = Logger.getLogger(ApiHandler.class.getName());
-    private static final Pattern GAME = Pattern.compile("^/api/games/([a-z0-9-]{1,40})(?:/(commands|undo|query|export))?/?$");
+    private static final Pattern GAME = Pattern.compile("^/api/games/([a-z0-9-]{1,40})(?:/(commands|undo|query|export|bots|bots/start|bots/stop))?/?$");
 
     private final GameService games;
     private final Runnable stop;
@@ -104,6 +107,12 @@ final class ApiHandler implements HttpHandler {
             if (method.equals("POST")) { json(ex, 201, games.create(body(ex).getAsJsonObject())); return; }
         }
         if (path.equals("/api/games/demo") && method.equals("POST")) { json(ex, 201, games.createDemo(str(body(ex).getAsJsonObject(), "scenario"))); return; }
+        if (path.equals("/api/games/bots") && method.equals("POST")) {
+            JsonObject b = body(ex).getAsJsonObject();
+            Integer seed = integer(b, "seed"), delay = integer(b, "delayMs");
+            json(ex, 201, games.createBotGame(seed == null ? null : seed.longValue(), delay == null ? GameService.BOT_DELAY_MS : delay));
+            return;
+        }
         if (path.equals("/api/scenarios") && method.equals("GET")) { json(ex, 200, Json.GSON.toJsonTree(Scenarios.list())); return; }
         if (path.equals("/api/games/import") && method.equals("POST")) {
             JsonObject b = body(ex).getAsJsonObject();
@@ -142,6 +151,16 @@ final class ApiHandler implements HttpHandler {
                 JsonObject o = new JsonObject();
                 o.add("result", games.query(id, cmd, args(b)));
                 json(ex, 200, o);
+                return;
+            } else if (action.equals("bots") && method.equals("GET")) {
+                json(ex, 200, games.bots(id));
+                return;
+            } else if (action.equals("bots/start") && method.equals("POST")) {
+                Integer delay = integer(body(ex).getAsJsonObject(), "delayMs");
+                json(ex, 200, games.startBots(id, delay == null ? GameService.BOT_DELAY_MS : delay));
+                return;
+            } else if (action.equals("bots/stop") && method.equals("POST")) {
+                json(ex, 200, games.stopBots(id));
                 return;
             } else if (action.equals("export") && method.equals("GET")) {
                 JsonObject state = games.export(id);
