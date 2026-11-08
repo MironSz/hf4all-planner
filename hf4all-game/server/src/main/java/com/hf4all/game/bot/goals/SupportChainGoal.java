@@ -71,7 +71,7 @@ public final class SupportChainGoal extends Capability {
         List<CardInst> cards = new ArrayList<>();
         cards.add(card);
         cards.addAll(supports);
-        Cards.Analysis an = Cards.analyze(cards, zone);
+        Cards.Analysis an = Cards.analyze(FactoryKitGoal.afterFirstUse(cards), zone);
         if (an.supported[0]) return Cards.chainTherms(an, Cards.chain(an, 0, null)) > an.therms ? "radiator" : null;
         String why = String.join(" ", an.reasons.get(0));
         CardDb db = GameData.get().cards;

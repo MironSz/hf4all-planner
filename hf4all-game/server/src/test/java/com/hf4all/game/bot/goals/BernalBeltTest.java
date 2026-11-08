@@ -107,7 +107,7 @@ class BernalBeltTest {
         assertNotNull(r, "the belt can take the generator, not the Bernal: " + goal.routes().lastRefusal());
         assertTrue(r.pLoss() >= params.homeBernal.maxBeltLossP, "p=" + r.pLoss());
         CardInst generator = s.cards.stream().filter(c -> !BernalStack.isBernalCard(c)).findFirst().orElseThrow();
-        assertEquals(r.pLoss() * goal.beltLoss(g, me, fig, "93", List.of(generator)), r.risk(), 1e-9, "each failing roll costs the rebuild: no thrust left");
+        assertEquals(params.planner.riskWeight * r.pLoss() * goal.beltLoss(g, me, fig, "93", List.of(generator)), r.risk(), 1e-9, "each failing roll costs the rebuild: no thrust left");
         HomeBernalGoal.Assessment a = goal.assess(g, me);
         assertEquals(4, a.stage(), a.detail());
         assertFalse(a.detail().startsWith("waiting"), a.detail());

@@ -195,6 +195,92 @@ class RaygunClusterTest {
         assertTrue(labels.stream().anyMatch(l -> l.startsWith("industrialize")), "and builds there: " + labels);
     }
 
+    /**
+     * Seed 7 P0 Y64: Lagrange 354 with 0 fuel, the Sites a free flight away Busted, Ceres claimed and out of reach. A Busted Site still refuels (I6.5): the kit lands on
+     * one of them, refuels there and flies to its Claim, no write-off on the way.
+     */
+    @Test
+    void afterTheBustsTheKitRefuelsOnABustedSiteInsteadOfTheWriteOff() {
+        GameState g = scenario(KIT, 0);
+        int me = g.current;
+        Player p = g.players.get(me);
+        Stack r = p.stacks.rocket;
+        r.node = "354";
+        for (String busted : List.of("349", "350", "351", "352")) {
+            com.hf4all.game.model.Site s = new com.hf4all.game.model.Site();
+            s.busted = true;
+            g.sites.put(busted, s);
+        }
+        com.hf4all.game.model.Site ceres = new com.hf4all.game.model.Site();
+        ceres.claim = me;
+        g.sites.put("353", ceres);
+        BotParams threeTurns = BotParams.defaults();
+        threeTurns.planner.horizon = 3;
+        List<Goal> goals = Goals.standard(threeTurns);
+        GoalPlanner planner = new GoalPlanner(threeTurns, new InProcessRoutePlanner(threeTurns), null, null);
+        Goals.registerFactories(planner, threeTurns);
+        planner.begin(goals);
+        FactoryNetworkGoal fn = null;
+        for (Goal goal : goals) if (goal instanceof FactoryNetworkGoal f) fn = f;
+        assertNotNull(fn);
+        fn.begin(planner.context());
+
+        FactoryNetworkGoal.Assessment atHub = fn.assess(g, me);
+        assertEquals(3, atHub.stage(), atHub.detail());
+        assertNotNull(atHub.site(), atHub.detail());
+        assertTrue(g.sites.get(atHub.site().node()).busted, atHub.detail());
+        assertEquals(0, atHub.site().tanks());
+        assertTrue(!StuckShipGoal.stuck(g, me, planner.context(), "rocket", threeTurns), "on its way to the fuel");
+
+        r.node = atHub.site().node();
+        FactoryNetworkGoal.Assessment onBust = fn.assess(g, me);
+        assertTrue(onBust.detail().startsWith(FactoryNetworkGoal.REFUELS), onBust.detail());
+        assertEquals("353", onBust.site().node(), "for our Claim: " + onBust.detail());
+        assertTrue(onBust.price() < atHub.price(), "nearer: " + atHub.price() + " -> " + onBust.price());
+        RocketKit.Ship onSite = RocketKit.shipOf(g, me, "rocket", planner.context());
+        RocketKit.Refuelled toCeres = RocketKit.afterRefuels(g, me, planner.context(), onSite, List.of("353"));
+        assertNotNull(toCeres);
+        assertTrue(onSite.landing(toCeres.route()).net() > GameData.get().map.node("353").size, "the engine that lands beats the Size, not the thrifty one that gets there on paper");
+        double before = fn.distance(g, me);
+        assertTrue(fn.boosts(g, me, planner.context()).stream().noneMatch(b -> b.to().startsWith("write-off")), "no write-off while the fuel is here");
+        assertTrue(fn.boosts(g, me, planner.context()).stream().anyMatch(b -> b.to().startsWith("refuel")), "the refuel is asked for");
+
+        int refuels = 0;
+        FactoryNetworkGoal.Assessment a = onBust;
+        while (a.detail().startsWith(FactoryNetworkGoal.REFUELS)) { // every refuel counts, not only the last
+            int fts = 0;
+            for (Operations.RefuelOpt o : Operations.refuelOptions(g)) if ("rocket".equals(o.key)) fts = Math.max(fts, o.fts);
+            assertTrue(fts > 0, "the Bust refuels");
+            FuelTrack.addFuel(r.fuel, fts, "water");
+            a = fn.assess(g, me);
+            double after = fn.distance(g, me);
+            assertTrue(after < before, "nearer after refuel " + (++refuels) + ": " + before + " -> " + after + ", " + a.detail());
+            before = after;
+            assertTrue(refuels <= RocketKit.MAX_REFUELS);
+        }
+        assertTrue(a.detail().contains("our Claim"), a.detail());
+        assertEquals("353", a.site().node(), a.detail());
+    }
+
+    /** Nothing a free flight away refuels the kit: the write-off stays the answer. */
+    @Test
+    void withoutASiteToRefuelOnTheKitIsWrittenOff() {
+        GameState g = scenario(KIT, 0);
+        int me = g.current;
+        Player p = g.players.get(me);
+        p.stacks.rocket.node = "354";
+        BotParams params = BotParams.defaults();
+        List<Goal> goals = Goals.standard(params);
+        GoalPlanner planner = new GoalPlanner(params, new InProcessRoutePlanner(params), null, null);
+        Goals.registerFactories(planner, params);
+        planner.begin(goals);
+        RocketKit.Ship ship = RocketKit.shipOf(g, me, "rocket", planner.context());
+        assertNotNull(RocketKit.refuelStop(g, me, planner.context(), ship), "the laser's ISRU refuels on a Site nearby");
+        p.stacks.rocket.cards.removeIf(c -> c.id.equals("CB065"));
+        planner.begin(goals);
+        assertEquals(null, RocketKit.refuelStop(g, me, planner.context(), RocketKit.shipOf(g, me, "rocket", planner.context())), "no ISRU card, no stop");
+    }
+
     /** At the hub the laser prospects every Site in reach in one Operation; with the Claims made, the goal lands on the biggest. */
     @Test
     void theLaserProspectsEverySiteInReachAtOnce() {

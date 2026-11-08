@@ -23,7 +23,7 @@ import java.util.List;
  * sense of {@link StateOps#bankNode}: the anchored Home Bernal, else LEO): when the Crew's Rocket stands away from that node, the
  * distance is the one stored route there ({@link RocketKit#returnToBank}: the remembered rest of the flight first, LEO's fuel for
  * the last hop when it stands in LEO), {@code turns(back) + aquas(tanks + FINAO per Hazard)}, flown leg by leg by the flight leaf
- * (an intermediate stop only where the stored route goes on with the fuel aboard); with no such route a refuel where it stands
+ * (an intermediate stop only where the stored route goes on with the fuel aboard); with no such route the refuels where it stands
  * and the way home after it ({@code turns(1 + route)}), else the write-off; 0 at the Bank node. The goals that fly the Crew out (the first factory)
  * outweigh it while they still gain; once their target is done, this goal flies the Crew home. Importance:
  * {@code crewHome.priority}, 0 while the Crew carries a factory kit (a Crew turned back halfway
@@ -115,33 +115,19 @@ public final class CrewHomeGoal implements Goal {
         RoutePlan back = home(g, me, ship);
         if (back == null && crewOnly != null)
             back = home(g, me, new RocketKit.Ship("rocket", ship.node(), crewOnly.engine(), crewOnly.dry(), ship.fuelSteps(), ship.wetStep(), false));
-        if (back == null) { // a refuel where it stands (an ISRU card on a watered Site, the Crew's own) first, then the way home
-            RoutePlan after = afterRefuel(g, me, ship);
-            if (after != null) return cur.turns(1 + RoutePrice.of(g, me, ctx, ship, params).turns(after));
+        if (back == null) { // refuels where it stands (an ISRU card on a watered Site, the Crew's own, a Factory) first, then the way home
+            RocketKit.Refuelled after = RocketKit.afterRefuels(g, me, ctx, ship, List.of(StateOps.bankNode(g.players.get(me))));
+            if (after != null) return cur.turns(after.refuels() + RoutePrice.of(g, me, ctx, ship, params).turns(after.route()));
             return WriteOff.cost(g, me, "rocket", cur, params); // stranded: the price of giving the Rocket up (stuck-ship decides)
         }
         return cur.turns(RoutePrice.of(g, me, ctx, ship, params).turns(back));
-    }
-
-    /**
-     * The way home after the best refuel where the Rocket stands (the most FTs of the engine's refuel options, turned into Fuel), or
-     * null without a refuel or a way home after it. Before fragment 9 a stranded Crew was priced {@code writeOff.strandedCrew} 6 and
-     * outweighed any refuel; at 2.5 the refuel and the way home must be priced as such (7 P2 Y32-Y45 sat on Mars with its ISRU).
-     */
-    private RoutePlan afterRefuel(GameState g, int me, RocketKit.Ship ship) {
-        if (g.current != me) return null;
-        int fts = 0;
-        for (com.hf4all.game.engine.Operations.RefuelOpt o : com.hf4all.game.engine.Operations.refuelOptions(g)) if ("rocket".equals(o.key)) fts = Math.max(fts, o.fts);
-        if (fts <= 0) return null;
-        com.hf4all.game.bot.Routes rt = RocketKit.routes(ctx, ship, ship.node(), RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), fts), g.cyclePos);
-        return rt == null ? null : RoutePrice.of(g, me, ctx, ship, params).best(rt, StateOps.bankNode(g.players.get(me)));
     }
 
     /** The one stored route to the Bank node ({@link RocketKit#returnToBank}, tanks bought where the Rocket stands at a Bank). */
     private RoutePlan home(GameState g, int me, RocketKit.Ship ship) { return RocketKit.returnToBank(g, me, ctx, ship, params.factoryNetwork.maxFuelTanks); }
 
     /** The tanks the route needs beyond the fuel aboard (bought where the Bank sells fuel, {@link RocketKit#sellsFuel}), 0 elsewhere. */
-    private static int tanks(GameState g, int me, RocketKit.Ship ship, RoutePlan back) {
+    static int tanks(GameState g, int me, RocketKit.Ship ship, RoutePlan back) {
         return RocketKit.sellsFuel(g.players.get(me), ship.node()) && back.fuelSpent > ship.fuelSteps() ? RocketKit.tanksFor(ship.dry(), ship.wetMass(), back.fuelSpent) : 0;
     }
 

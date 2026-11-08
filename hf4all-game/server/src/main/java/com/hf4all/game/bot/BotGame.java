@@ -35,6 +35,9 @@ public final class BotGame {
         public Config(long seed, int cycles, List<String> crews, List<String> modules, boolean futures) { this(seed, cycles, crews, modules, futures, true); }
 
         public static Config standard(long seed) { return new Config(seed, 7, List.of("CW", "CY", "CP"), List.of("m0", "m1", "m2"), true); }
+
+        /** The bots' test game since 2026-11-04: the standard game with two seats. */
+        public static Config twoSeats(long seed) { return new Config(seed, 7, List.of("CW", "CY"), List.of("m0", "m1", "m2"), true); }
     }
 
     /**
@@ -72,9 +75,14 @@ public final class BotGame {
         List<StateOps.PlayerConfig> ps = new ArrayList<>();
         for (String c : cfg.crews()) ps.add(new StateOps.PlayerConfig(null, c, 0));
         GameState g = StateOps.newGame(cfg.seed(), cfg.cycles(), ps, cfg.modules(), false, cfg.futures(), null, cfg.noPadExplosion());
+        return resume(g, params, log, maxActs, deadlineMillis, untilYear, factory);
+    }
+
+    /** {@link #play(Config, List, DecisionLog, int, long, int, BotFactory)} from a state already under way (game data loaded): new bots, with no memory of the game so far. */
+    public static Result resume(GameState g, List<BotParams> params, DecisionLog log, int maxActs, long deadlineMillis, int untilYear, BotFactory factory) {
         InProcessChannel channel = new InProcessChannel(g);
         List<BotPlayer> bots = new ArrayList<>();
-        for (int i = 0; i < ps.size(); i++) {
+        for (int i = 0; i < g.players.size(); i++) {
             BotParams bp = params.get(Math.min(i, params.size() - 1));
             bots.add(factory.create(i, bp, new InProcessRoutePlanner(bp), log));
         }

@@ -7,6 +7,8 @@ import com.hf4all.game.bot.Boost;
 import com.hf4all.game.bot.BotParams;
 import com.hf4all.game.bot.Cmd;
 import com.hf4all.game.bot.GoalContext;
+import com.hf4all.game.bot.GoalPlanner;
+import com.hf4all.game.bot.InProcessRoutePlanner;
 import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.bot.RoutePlan;
 import com.hf4all.game.bot.Simulator;
@@ -61,6 +63,10 @@ class Fragment9Test {
             r.node = node;
             if (StuckShipGoal.stuck(g, me, ctx, "rocket", PARAMS)) return node;
         }
+        for (String node : GameData.get().map.nodes().keySet()) { // an empty tank still flies the free routes: none of the far Spaces may strand it
+            r.node = node;
+            if (StuckShipGoal.stuck(g, me, ctx, "rocket", PARAMS)) return node;
+        }
         return null;
     }
 
@@ -87,7 +93,7 @@ class Fragment9Test {
         GameMap map = GameData.get().map;
         GameState found = null;
         StuckShipGoal goal = null;
-        for (String node : List.of("523", "1076", "1058", "937", "626", "641", "591")) { // the outer system, an empty tank
+        for (String node : map.nodes().keySet()) { // an empty tank: it still flies the free routes, so any Space that strands it
             if (map.node(node) == null) continue;
             GameState g = at(s, node, 0);
             StuckShipGoal sg = goal(s.ctx(), g, 2);
@@ -111,6 +117,7 @@ class Fragment9Test {
     @Test
     void aRocketWithItsRobonautFliesToTheWater() {
         Fragment7Test.Setup s = Fragment7Test.setup();
+        GoalContext ctx = noNetwork(); // with the network this kit is on its way to a Site, not stuck
         GameMap map = GameData.get().map;
         GameState probe = Fragment7Test.kitRocketAtHome(s, 0);
         int me = probe.current;
@@ -123,8 +130,8 @@ class Fragment9Test {
             for (String near : neighbours(map, n.id)) {
                 for (int fuel : new int[] {3, 6, 10, 14}) {
                     GameState g = at(s, near, fuel);
-                    StuckShipGoal sg = goal(s.ctx(), g, 2);
-                    if (!StuckShipGoal.stuck(g, me, s.ctx(), "rocket", PARAMS)) continue;
+                    StuckShipGoal sg = goal(ctx, g, 2);
+                    if (!StuckShipGoal.stuck(g, me, ctx, "rocket", PARAMS)) continue;
                     StuckShipGoal.Variant v = sg.water(g, me);
                     if (v != null) { found = g; goal = sg; break search; }
                 }
@@ -133,7 +140,7 @@ class Fragment9Test {
         assertNotNull(found, "a Space next to a watered Site where the Rocket is stuck but reaches the water");
         List<StuckShipGoal.Variant> vs = goal.variants(found, me);
         assertEquals("water", vs.get(0).kind(), "the flight to the water is the cheapest: " + vs);
-        List<Boost> asks = goal.boosts(found, me, s.ctx());
+        List<Boost> asks = goal.boosts(found, me, ctx);
         Boost fly = asks.stream().filter(b -> FlightLeaf.NAME.equals(b.to())).findFirst().orElseThrow(() -> new AssertionError("the flight: " + asks));
         assertEquals(Boost.Strength.HIGH, fly.strength());
         assertEquals(vs.get(0).site(), fly.params().get("to"));
@@ -143,9 +150,17 @@ class Fragment9Test {
         // On the Site, where its robonaut refuels, the stack is no longer stuck: the whole stake is gained on arrival.
         Stack r = found.players.get(me).stacks.rocket;
         r.node = vs.get(0).site();
-        s.ctx().memo().clear();
-        assertFalse(StuckShipGoal.stuck(found, me, s.ctx(), "rocket", PARAMS), "it refuels where it stands");
+        ctx.memo().clear();
+        assertFalse(StuckShipGoal.stuck(found, me, ctx, "rocket", PARAMS), "it refuels where it stands");
         assertEquals(0, goal.distance(found, me), 1e-12);
+    }
+
+    /** The context of a planner with no factory network goal. */
+    private static GoalContext noNetwork() {
+        GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
+        Goals.registerFactories(planner, PARAMS);
+        planner.begin(List.of(new HomeBernalGoal(PARAMS)));
+        return planner.context();
     }
 
     /** The Spaces next to a Site (its neighbours in the map's adjacency). */

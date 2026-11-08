@@ -95,11 +95,14 @@ class StrategicTest {
         g.decks.get("robonaut").remove(robo);
         p.hand.add(robo);
         Map<String, Double> after = goal.siteMap(g, me, null);
+        // The robonaut's Black-Side type pulls too (change 65): the hydration is read without it.
+        Map<String, Double> pull = FactoryKitGoal.blackTypePull(g, me, null, BotParams.defaults().factoryNetwork.kitBlackTypeBonus);
         int wet = 0, dry = 0;
         for (Map.Entry<String, Double> e : after.entrySet()) {
             double was = before.get(e.getKey());
-            if (Operations.siteWater(g, p, e.getKey()) >= 3) { wet++; assertTrue(e.getValue() > was, e.getKey() + " raised"); }
-            else { dry++; assertTrue(e.getValue() < was, e.getKey() + " lowered"); }
+            double now = e.getValue() / (1 + pull.getOrDefault(com.hf4all.game.data.GameData.get().map.node(e.getKey()).spec, 0.0));
+            if (Operations.siteWater(g, p, e.getKey()) >= 3) { wet++; assertTrue(now > was, e.getKey() + " raised"); }
+            else { dry++; assertTrue(now < was, e.getKey() + " lowered"); }
         }
         assertTrue(wet > 0 && dry > 0, wet + " wet, " + dry + " dry");
     }

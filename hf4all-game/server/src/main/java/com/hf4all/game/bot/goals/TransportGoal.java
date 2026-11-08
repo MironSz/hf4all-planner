@@ -99,8 +99,20 @@ public final class TransportGoal extends Capability {
 
     private String to() { return arg("to", FlightLeaf.BANK); }
 
-    @Override public boolean satisfies(GameState g, int me, Map<String, String> p) {
-        String node = FlightLeaf.craftNode(g, me, p.getOrDefault("stack", "rocket"));
+    /** The flight of the booster's plan, or null. */
+    private FlightLeaf.Plan flightPlan() {
+        Plan plan = payload(Plan.class);
+        return plan == null ? null : plan.flight();
+    }
+
+    @Override public boolean satisfies(GameState g, int me, Map<String, String> p) { return there(g, me, p, flightPlan()); }
+
+    @Override public boolean satisfiedBy(GameState g, int me, com.hf4all.game.bot.Boost b) {
+        return there(g, me, b.params(), b.payload() instanceof Plan plan ? plan.flight() : flightPlan());
+    }
+
+    private static boolean there(GameState g, int me, Map<String, String> p, FlightLeaf.Plan flight) {
+        String node = FlightLeaf.craftNode(g, me, p.getOrDefault("stack", "rocket"), flight);
         String to = p.getOrDefault("to", FlightLeaf.BANK);
         if (node == null) return false;
         return FlightLeaf.BANK.equals(to) ? StateOps.atBank(g.players.get(me), node) : to.equals(node);
@@ -126,7 +138,7 @@ public final class TransportGoal extends Capability {
         if (satisfies(g, me, params()) || !place()) return d;
         FlightLeaf f = flight(plan);
         boolean routed = plan != null && plan.flight() != null && plan.flight().route() != null;
-        if (FlightLeaf.craftNode(g, me, stack()) == null) // not on the map: with a route asked for, the stack was and its flight is still ahead (a write-off delivers nothing)
+        if (FlightLeaf.craftNode(g, me, stack(), flightPlan()) == null) // not on the map: with a route asked for, the stack was and its flight is still ahead (a write-off delivers nothing)
             return d + cur.turns(1) + (routed ? f.priced(g, me, plan.flight()) : 0);
         if (kitLeftBehind(g, me)) { // the Crew flew off without the kit: the way home first, then the whole flight
             FlightLeaf home = new FlightLeaf(FlightLeaf.args(stack(), StateOps.bankNode(g.players.get(me)), null), params); // the Crew's own Bank node, as crew-home asks
@@ -190,7 +202,7 @@ public final class TransportGoal extends Capability {
         if (plan != null && plan.refuel() != null) out.add(ask(RefuelLeaf.NAME, plan.refuel(), Boost.Strength.MID, note));
         Stack s = p.stacks.get(stack());
         String mass = boostArg("mass");
-        if (place() && !satisfies(g, me, params()) && FlightLeaf.craftNode(g, me, stack()) != null && (plan == null || plan.refuel() == null)) {
+        if (place() && !satisfies(g, me, params()) && FlightLeaf.craftNode(g, me, stack(), flightPlan()) != null && (plan == null || plan.refuel() == null)) {
             out.add(ask(FlightLeaf.NAME, flightArgs(), Boost.Strength.HIGH, note).with(plan == null ? null : plan.flight()));
             FlightLeaf f = flight(plan);
             int need = f.aquasNeeded(g, me);

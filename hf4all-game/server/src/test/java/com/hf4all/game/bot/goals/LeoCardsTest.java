@@ -162,6 +162,39 @@ class LeoCardsTest {
         assertEquals(2, s.goal().assess(after, s.me()).stage());
     }
 
+    /** Like supports in LEO: the one recalled stays the kit's in the Hand, so the recall leaves nothing lying and the distance falls. */
+    @Test
+    void aRecalledCardKeepsItsPlaceInTheKit() throws Exception {
+        Setup s = setup(params());
+        Player p = s.g().players.get(s.me());
+        Stack home = p.stacks.get(BernalStack.homeKey(p));
+        for (CardInst c : new ArrayList<>(home.cards)) {
+            String deck = GameData.get().cards.deckOf(c.id);
+            if (c.uid == null || c.uid >= 991000 || deck == null || !FactoryKitGoal.SUPPORTS.contains(deck)) continue;
+            home.cards.remove(c);
+            p.stacks.leo.cards.add(CardInst.patent(c.id, "w", 992000));
+            p.stacks.leo.cards.add(CardInst.patent(c.id, "w", 992001));
+            if (FactoryNetworkGoal.leoCards(s.g(), s.me(), s.goal().kit(s.g(), s.me())).size() == 2) break; // needed: exactly one copy stays
+            p.stacks.leo.cards.removeIf(x -> x.uid != null && x.uid >= 992000);
+            home.cards.add(c);
+        }
+        FactoryKitGoal.Kit kit = s.goal().kit(s.g(), s.me());
+        List<Integer> lying = FactoryNetworkGoal.leoCards(s.g(), s.me(), kit);
+        assertEquals(2, lying.size(), "the fixture: the robonaut and one of the like supports: " + lying);
+
+        FactoryKitGoal fk = new FactoryKitGoal(Map.of("type", "V"), s.params());
+        fk.begin(s.planner().context());
+        double before = fk.distance(s.g(), s.me());
+        GameState c = com.hf4all.game.bot.Sim.asCurrent(s.g(), s.me());
+        Stack leo = c.players.get(s.me()).stacks.leo;
+        for (int i = leo.cards.size() - 1; i >= 0; i--)
+            if (leo.cards.get(i).uid != null && lying.contains(leo.cards.get(i).uid)) com.hf4all.game.engine.Actions.voluntaryDecommission(c, "leo", i);
+
+        FactoryKitGoal.Kit after = s.goal().kit(c, s.me());
+        assertTrue(FactoryNetworkGoal.leoCards(c, s.me(), after).isEmpty(), "nothing lies after the recall: " + FactoryKitGoal.names(after));
+        assertTrue(fk.distance(c, s.me()) < before, "the recall moves the kit on: " + before + " to " + fk.distance(c, s.me()));
+    }
+
     /** The whole fetch as the planner plays it: the flight to LEO, the card aboard, the flight on. */
     @Test
     void thePlanFliesToLeoTakesTheCardAndFliesOn() {

@@ -79,13 +79,13 @@ class BotParamsTest {
             "homeBernal.homeValue", "homeBernal.estimatedVp", "factoryNetwork.value", "dirtside.value", "freighter.value", "gwRocket.value",
             "powersatGoal.value", "promotions.value",
             // prices in the currency's units
-            "factoryNetwork.wantedTypeBonus", "factoryNetwork.crewBonus", "factoryNetwork.noWayHome", "factoryNetwork.prospectStake", "factoryNetwork.cubePenalty", "factoryNetwork.cubePenaltyPerMissing",
+            "factoryNetwork.wantedTypeBonus", "factoryNetwork.blackSideTypeBonus", "factoryNetwork.kitBlackTypeBonus", "factoryNetwork.crewBonus", "factoryNetwork.noWayHome", "factoryNetwork.prospectStake", "factoryNetwork.cubePenalty", "factoryNetwork.cubePenaltyPerMissing",
             "competition.weight", "glitch.penalty", "writeOff.felony", "writeOff.strandedCrew", "goodRocket.wNet", "goodRocket.wFuel",
-            "goodRocket.wMass", "goodRocket.wFuelOver", "goodRocket.switchMargin", "routePrice.flightTurn", "routePrice.riskMass", "routePrice.riskRareCard", "aquas.spareCardValue", "handHygiene.boostBonus",
+            "goodRocket.wMass", "goodRocket.wFuelOver", "goodRocket.switchMargin", "goodRocket.pushBonus","goodRocket.strongFuel", "goodRocket.wStrongNet", "goodRocket.wStrongFuel", "goodRocket.significantDrop", "goodRocket.pickupFullGain", "rocketCatalog.softness", "rocketCatalog.minDrop", "routePrice.flightTurn", "routePrice.riskMass", "routePrice.riskRareCard", "aquas.spareCardValue", "handHygiene.boostBonus",
             // probabilities
             "homeBernal.maxBeltLossP", "hazard.maxPWithoutFinao",
             // shape factors inside one goal's own importance
-            "homeBernal.importanceAtAbandon", "aquas.aboveFactor", "colonies.idleShare", "factoryNetwork.nextFactoryShare", "factoryNetwork.beforeHomeShare", "planner.idleTurns");
+            "homeBernal.importanceAtAbandon", "aquas.floor", "colonies.idleShare", "factoryNetwork.nextFactoryShare", "factoryNetwork.beforeHomeShare", "planner.idleTurns", "goodRocket.richFactor");
 
     /** Every weight of the parameters (a double, or a table of doubles) is in exactly one group of the Normalizer, or a listed non-weight. */
     @Test

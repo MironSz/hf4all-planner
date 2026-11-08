@@ -2,6 +2,7 @@ package com.hf4all.game.bot.goals;
 
 import com.hf4all.game.bot.BeltRisk;
 import com.hf4all.game.bot.BotParams;
+import com.hf4all.game.bot.Currency;
 import com.hf4all.game.bot.GoalContext;
 import com.hf4all.game.bot.RoutePlan;
 import com.hf4all.game.bot.Routes;
@@ -28,8 +29,8 @@ import java.util.Map;
  * chooses a Rocket's route and goes into the goals' distances ({@code Currency.turns} of it):
  * <pre>
  *   price = routePrice.flightTurn x Turns flown
- *         + water burnt / water per Turn
- *         + Aquas for FINAO (1 Aqua = 1 Turn)
+ *         + water burnt / water per Turn (bought at a Bank: times the purse's share, {@link Currency#frozenShare})
+ *         + Aquas for FINAO (1 Aqua = 1 Turn, times the purse's share)
  *         + P(belt loss) x (the whole ship's mass x routePrice.riskMass + its black and purple cards x routePrice.riskRareCard)
  * </pre>
  * The water burnt is what the route's fuel steps hold from the bottom of the Fuel Strip - the steps the ship does not hold yet (2026-11-04:
@@ -124,7 +125,9 @@ public final class RoutePrice {
             money += r.hazards * finao;
             risk += BeltRisk.pFailOfWorst(cards, r.worstBelt) * atRisk;
         }
-        return flown * params.routePrice.flightTurn + water(dry, (int) Math.max(0, spent - fuel)) / waterPerTurn + money + risk;
+        double burnt = water(dry, (int) Math.max(0, spent - fuel));
+        double bought = waterPerTurn <= 1 ? Currency.frozenShare(burnt) : 1; // a rate of 1 is a Bank's: the water is money, a full purse hardly feels it
+        return flown * params.routePrice.flightTurn + burnt / waterPerTurn * bought + money * Currency.frozenShare(money) + risk;
     }
 
     private int rareCards() {

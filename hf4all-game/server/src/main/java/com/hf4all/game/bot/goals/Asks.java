@@ -43,6 +43,14 @@ final class Asks {
         return ask(from, params, AcquireCardLeaf.NAME, m, label);
     }
 
+    /** The research of {@code deck}, worth discarding useless Hand cards for when the Academia limit bars it ({@link AcquireCardLeaf#CLEAR}). */
+    static Boost researchClearing(Goal from, BotParams params, String deck, String label) {
+        Map<String, String> m = new LinkedHashMap<>();
+        m.put("deck", deck);
+        m.put(AcquireCardLeaf.CLEAR, "yes");
+        return ask(from, params, AcquireCardLeaf.NAME, m, label);
+    }
+
     /** The sale of a spare card. */
     static Boost sale(Goal from, BotParams params, String label) { return sale(from, params, DiscardCardLeaf.SPARE, label); }
 

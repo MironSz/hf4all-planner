@@ -111,8 +111,16 @@ public final class FlightLeaf extends Leaf {
     @Override public String alternatives() { return NAME + ":" + key(); }
 
     /** Where the craft stands: the stack, or for the Crew's Rocket not assembled yet the Crew's Space; null when neither. */
-    public static String craftNode(GameState g, int me, String key) {
+    public static String craftNode(GameState g, int me, String key) { return craftNode(g, me, key, null); }
+
+    /**
+     * {@link #craftNode(GameState, int, String)} for the flight of plan {@code given}: a Rocket it assembles without the Crew ({@code leaveCrew}) is assembled
+     * at the Bank, wherever the Crew stands. Seed 41 P0 Y19-Y84, 2026-11-06: the Crew aboard the Bernal at 91 one generator short, the crewless
+     * ferry from LEO to 91 read the Rocket at the Crew's Space, "there" already, and was never flown; the Home Bernal never anchored.
+     */
+    public static String craftNode(GameState g, int me, String key, Plan given) {
         Stack s = g.players.get(me).stacks.get(key);
+        if (s == null && "rocket".equals(key) && given != null && given.leaveCrew()) return StateOps.bankNode(g.players.get(me));
         if (s != null) return s.node;
         if (!"rocket".equals(key)) return null;
         StateOps.CrewLoc loc = RocketKit.crew(g, me);
@@ -125,10 +133,18 @@ public final class FlightLeaf extends Leaf {
         return BANK.equals(to) ? StateOps.atBank(g.players.get(me), node) : to.equals(node);
     }
 
-    @Override public boolean active(GameState g, int me) { return craftNode(g, me, key()) != null; }
+    /** Where this leaf's craft stands, for its booster's plan ({@link #craftNode(GameState, int, String, Plan)}). */
+    private String node(GameState g, int me) { return craftNode(g, me, key(), payload(Plan.class)); }
+
+    @Override public boolean active(GameState g, int me) { return node(g, me) != null; }
 
     @Override public boolean satisfies(GameState g, int me, Map<String, String> p) {
-        return arrived(g, me, craftNode(g, me, p.getOrDefault("stack", "rocket")), p.getOrDefault("to", BANK));
+        return arrived(g, me, craftNode(g, me, p.getOrDefault("stack", "rocket"), payload(Plan.class)), p.getOrDefault("to", BANK));
+    }
+
+    @Override public boolean satisfiedBy(GameState g, int me, com.hf4all.game.bot.Boost b) {
+        Plan plan = b.payload() instanceof Plan x ? x : payload(Plan.class);
+        return arrived(g, me, craftNode(g, me, b.params().getOrDefault("stack", "rocket"), plan), b.params().getOrDefault("to", BANK));
     }
 
     /* ---------------------------------------------------------------- the route */
@@ -138,7 +154,7 @@ public final class FlightLeaf extends Leaf {
      * the remembered route or the leaf's own search; null without a route.
      */
     Plan plan(GameState g, int me) {
-        String node = craftNode(g, me, key());
+        String node = node(g, me);
         if (node == null) return null;
         Plan given = payload(Plan.class);
         if (given != null && given.route() != null && node.equals(given.route().start)) return given;
@@ -249,7 +265,7 @@ public final class FlightLeaf extends Leaf {
     }
 
     @Override public double distance(GameState g, int me) {
-        String node = craftNode(g, me, key());
+        String node = node(g, me);
         if (node == null || arrived(g, me, node, to())) return 0;
         return priced(g, me, plan(g, me));
     }
@@ -261,7 +277,7 @@ public final class FlightLeaf extends Leaf {
      * fro).
      */
     public double bestDistance(GameState g, int me) {
-        String node = craftNode(g, me, key());
+        String node = node(g, me);
         if (node == null || arrived(g, me, node, to())) return 0;
         double d = distance(g, me);
         if (underway(g, me) != null) return d; // the flight continues on its remembered route: no fresh search (2026-11-04; the route-switch penalty guards the to-and-fro)
@@ -308,7 +324,7 @@ public final class FlightLeaf extends Leaf {
      * stands), 0 at the destination or without a route.
      */
     public int aquasNeeded(GameState g, int me) {
-        String node = craftNode(g, me, key());
+        String node = node(g, me);
         if (node == null || arrived(g, me, node, to())) return 0;
         Plan pl = plan(g, me);
         return pl == null ? 0 : pl.tanks() + pl.fts() + pl.route().hazards * Actions.finaoCost(g, g.players.get(me));
@@ -316,7 +332,7 @@ public final class FlightLeaf extends Leaf {
 
     /** A route from where the craft stands (the booster's, the remembered one or the leaf's own); false at the destination too. */
     public boolean routed(GameState g, int me) {
-        String node = craftNode(g, me, key());
+        String node = node(g, me);
         return node != null && !arrived(g, me, node, to()) && plan(g, me) != null;
     }
 
@@ -335,7 +351,13 @@ public final class FlightLeaf extends Leaf {
         if (pl == null || pl.route().movingLegs().isEmpty()) return out;
         if (flareVeto(g, me, pl)) return out;
         String from = pl.route().start;
+        Plan given = payload(Plan.class);
         List<Integer> planned = cards(g, me, key);
+        String end = pl.route().end;
+        boolean openWhenPlanned = g.sites.get(end) == null || !g.sites.get(end).busted;
+        String to = to();
+        boolean homeOrbit = BernalStack.isKey(key) && to != null && BernalStack.isHomeOrbit(to);
+        boolean freeWhenPlanned = homeOrbit && !com.hf4all.game.bot.goals.HomeRoutes.taken(g, to, me);
         String dest = BANK.equals(to()) ? "a Bank" : GameData.get().map.name(to());
         Map<String, Object> ev = new LinkedHashMap<>();
         ev.put(GoalPlanner.EV_FLIGHT_STACK, key);
@@ -343,8 +365,13 @@ public final class FlightLeaf extends Leaf {
         Map<String, Object> sw = routeSwitch(g, me, pl);
         if (sw != null) ev.putAll(sw);
         out.add(new MacroAction(label("fly the " + key + " to " + dest), this, ops -> fly(ops, pl), (gg, pi) -> {
-            if (!from.equals(craftNode(gg, pi, key))) return "the " + key + " is not at " + from;
+            if (!from.equals(craftNode(gg, pi, key, given))) return "the " + key + " is not at " + from;
             if (StateOps.hasMoved(gg, key)) return "the " + key + " moved this Turn";
+            // The plan's prospect won in the simulation; the real one may have Busted the Site this flight was for.
+            if (openWhenPlanned && gg.sites.get(end) != null && gg.sites.get(end).busted) return GameData.get().map.name(end) + " went Bust";
+            // The Home Orbit the Bernal flies to was free when planned; a rival's Bernal may have reached it since (seed 31 P0 Y14, 2026-11-06:
+            // the stored flight to L1 #91 went on after the rival's Bernal arrived there, the tank emptied, the Bernal was written off).
+            if (freeWhenPlanned && com.hf4all.game.bot.goals.HomeRoutes.taken(gg, to, pi)) return "the Home Orbit " + to + " is taken";
             // A plan stored Turns ago names the cards of the simulation: the stack must still hold the cards it was planned for.
             return planned.equals(cards(gg, pi, key)) ? null : "the " + key + " holds other cards than the route was planned for";
         }, ev));
@@ -418,7 +445,7 @@ public final class FlightLeaf extends Leaf {
             did = true;
         }
         Plan go = pl;
-        String node = craftNode(ops.state(), me, key);
+        String node = craftNode(ops.state(), me, key, payload(Plan.class));
         if (go.route() == null || !go.route().start.equals(node)) { // the leaf's own route for the craft as it is now
             Plan own = own(ops.state(), me);
             if (own == null || own.route().movingLegs().isEmpty()) return did;
@@ -472,7 +499,9 @@ public final class FlightLeaf extends Leaf {
         if (ctx != null && o == Flight.Outcome.NOT_STARTED) ctx.forget(key, from, fuel);
         if (ctx != null && o == Flight.Outcome.FLOWN) {
             Stack s = ops.state().players.get(me).stacks.get(key);
-            if (s != null) ctx.remember(key, s.node, FuelTrack.fuelSteps(s.fuel), GoalContext.cardsOf(s), s.fuel == null ? 0 : s.fuel.dry, ops.state().cyclePos, pl.route().rest());
+            RoutePlan rest = pl.route().rest();
+            // A route from the Bank was searched with the tanks it could load: the rest reads what is aboard.
+            if (s != null) ctx.remember(key, s.node, FuelTrack.fuelSteps(s.fuel), GoalContext.cardsOf(s), s.fuel == null ? 0 : s.fuel.dry, ops.state().cyclePos, rest == null ? null : rest.withFuelAboard(FuelTrack.fuelSteps(s.fuel)));
             if (s != null && ops.state().sim == null) ctx.legFlown(key, StateOps.atBank(ops.state().players.get(me), s.node)); // the trip's length, on the real game only
         }
         return o;

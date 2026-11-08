@@ -77,6 +77,7 @@ class WriteOffTest {
         GameState g = HomeBernalGoalTest.game();
         int me = g.current;
         stranded(g, me);
+        assertNotNull(Fragment9Test.strandFar(g, me, planner.context()), "a dry Space: on Mars the Crew's ISRU refuels its way home");
         assertFalse(StateOps.canFelony(g, g.players.get(me)));
         double d = goal.distance(g, me);
         assertEquals(CUR.turns(2) + PARAMS.writeOff.strandedCrew, d, 1e-9, "finite: the stranded-crew write-off");
@@ -91,6 +92,7 @@ class WriteOffTest {
         GameState g = HomeBernalGoalTest.game();
         int me = g.current;
         stranded(g, me);
+        assertNotNull(Fragment9Test.strandFar(g, me, planner.context()), "a dry Space");
         g.anarchy = true; // Felonious replaces the faction privilege
         assertTrue(StateOps.canFelony(g, g.players.get(me)));
         double d = home.distance(g, me);

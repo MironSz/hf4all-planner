@@ -1531,11 +1531,7 @@ public final class Operations {
             if (!site.factory || site.claim == null) continue;
             String spec = map().node(id).spec;
             List<EtCard> list = new ArrayList<>();
-            for (int i = 0; i < p.hand.size(); i++) {
-                if (cards().def(p.hand.get(i)).b == null) continue; // a Bernal has no Black-Side: it is boosted, not ET produced
-                CardStats b = Cards.sideStats(p.hand.get(i), "b");
-                if (spec.equals(b.spec) || "ANY".equals(b.spec) || ("C".equals(b.spec) && (Colonists.has(g, p, "cTypeEt") || Augmentations.cTypeEt(g, p, id)))) list.add(new EtCard(p.hand.get(i), i)); // Blue Goo (2C4): C-type anywhere
-            }
+            for (int i = 0; i < p.hand.size(); i++) if (etMatches(g, p, id, p.hand.get(i))) list.add(new EtCard(p.hand.get(i), i));
             EtOpt o = new EtOpt();
             o.node = id;
             o.spec = spec;
@@ -1548,6 +1544,14 @@ public final class Operations {
         }
         own.addAll(other);
         return own;
+    }
+
+    /** Can the Factory on Site {@code siteId} make card {@code cardId} on its Black-Side for {@code p} (I8a): the spectral types match. */
+    public static boolean etMatches(GameState g, Player p, String siteId, String cardId) {
+        if (cards().def(cardId).b == null) return false; // a Bernal has no Black-Side: it is boosted, not ET produced
+        String spec = map().node(siteId).spec;
+        CardStats b = Cards.sideStats(cardId, "b");
+        return spec.equals(b.spec) || "ANY".equals(b.spec) || ("C".equals(b.spec) && (Colonists.has(g, p, "cTypeEt") || Augmentations.cTypeEt(g, p, siteId))); // Blue Goo (2C4): C-type anywhere
     }
 
     /** use: "permission" | "hijack" when producing at an opponent's Factory. */

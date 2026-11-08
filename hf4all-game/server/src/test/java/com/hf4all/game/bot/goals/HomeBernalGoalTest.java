@@ -173,6 +173,9 @@ class HomeBernalGoalTest {
         assertEquals(-1, goal.assess(g, me).stage(), goal.assess(g, me).detail());
         List<MacroAction> ps = Proposals.of(goal, g, me, ctx);
         assertTrue(ps.stream().anyMatch(a -> a.label().equals("boost a generator and transfer it into the Bernal")), "proposals: " + ps);
+        assertTrue(goal.boosts(g, me, ctx).stream().noneMatch(x -> com.hf4all.game.bot.goals.leaf.AquasLeaf.NAME.equals(x.to())), "the purse does");
+        p.aquas = 0;
+        assertTrue(goal.boosts(g, me, ctx).stream().anyMatch(x -> com.hf4all.game.bot.goals.leaf.AquasLeaf.NAME.equals(x.to())), "short of the boost's money it asks for it");
     }
 
     /** The Bernal comes first: its chain is not the ship's, the kit's or another card's support until a Home is anchored. */

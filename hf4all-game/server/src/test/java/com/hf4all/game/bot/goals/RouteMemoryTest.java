@@ -86,6 +86,40 @@ class RouteMemoryTest {
         assertEquals(Flight.Outcome.FLOWN, o, sim.lastRefusal());
     }
 
+    /** A route searched with more fuel than was loaded (the tanks the Bank could sell): the rest remembered after a leg reads the fuel aboard. */
+    @Test
+    void theRememberedRestReadsTheFuelAboardNotTheFuelSearched() {
+        GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
+        Goals.registerFactories(planner, PARAMS);
+        planner.begin(List.of(new CrewHomeGoal(PARAMS)));
+        GameState g = null;
+        RoutePlan two = null;
+        int me = -1;
+        for (String node : List.of("482", "523", "398", "116", "152", "257")) {
+            GameState t = HomeBernalGoalTest.game();
+            int m = t.current;
+            crewRocket(t, m, node, 12);
+            RocketKit.Ship ship = RocketKit.shipOf(t, m, "rocket", planner.context());
+            if (ship == null) continue;
+            Routes rt = RocketKit.routes(planner.context(), ship, node, ship.fuelSteps() + 5, t.cyclePos);
+            if (rt == null) continue;
+            for (String bank : List.of(StateOps.bankNode(t.players.get(m)), com.hf4all.game.data.GameData.get().map.leo))
+                for (RoutePlan r : rt.all(bank)) if (r.movingLegs().size() >= 2 && r.fuelSpent <= ship.fuelSteps() && r.legs.stream().noneMatch(l -> l.jettison() > 0) && (two == null || Routes.SAFEST_FASTEST.compare(r, two) < 0)) two = r;
+            if (two != null) { g = t; me = m; break; }
+        }
+        assertNotNull(two, "a two-leg way home on the fuel aboard");
+        Simulator sim = new Simulator(g, me, PARAMS);
+        assertEquals(Flight.Outcome.FLOWN, FlightLeaf.leg(sim, planner.context(), "rocket", FlightLeaf.Plan.of(two)), sim.lastRefusal());
+        Stack r = sim.state().players.get(me).stacks.rocket;
+        int aboard = FuelTrack.fuelSteps(r.fuel);
+        RoutePlan stored = planner.context().remembered("rocket", r.node, aboard, sim.state().cyclePos, two.end);
+        assertNotNull(stored, "remembered");
+        assertEquals(aboard - stored.fuelSpent, stored.fuelLeft, stored.toString());
+        assertEquals(stored.fuelLeft, stored.legs.get(stored.legs.size() - 1).fuelAfter(), stored.toString());
+        assertEquals(two.movingLegs().size() - 1, stored.movingLegs().size(), "the same route on");
+        assertEquals(two.rest().fuelSpent, stored.fuelSpent, "the same burn");
+    }
+
     /** A Crew Rocket one leg along a two-leg way home, its rest remembered: the game, the seat, the stored route, the planner. */
     private record Underway(GameState g, int me, RoutePlan two, GoalPlanner planner, Simulator sim) {}
 

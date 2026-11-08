@@ -37,11 +37,14 @@ import java.util.Set;
  *              more in the Hand and our stacks than when the boost came), 0 once it is there
  * </pre>
  * The Hand limit before Budget Cuts (WNIOSKI 12): a research to sell (the cycle) is proposed only when its cards can all be
- * sold, one a Turn, before the next yellow-season Event Roll ({@link #saleResearches}).
+ * sold, one a Turn, before the next yellow-season Event Roll ({@link #saleResearches}). {@code clear}: the research is worth discarding useless
+ * Hand cards for when the Academia limit bars it ({@link #toDiscard}).
  */
 public final class AcquireCardLeaf extends Leaf {
 
     public static final String NAME = "acquire-card";
+    /** The argument of a research that may discard useless Hand cards. */
+    public static final String CLEAR = "clear";
 
     /** The deck's cards in our Hand and stacks when the position's boosts arrived. */
     private int baseline;
@@ -113,6 +116,11 @@ public final class AcquireCardLeaf extends Leaf {
     @Override public List<MacroAction> propose(GameState g, int me, GoalContext ctx) {
         List<MacroAction> out = new ArrayList<>();
         String deck = deck();
+        if (opFree(g, me) && "yes".equals(arg(CLEAR, null)) && !Operations.canBid(g, me) && available(g, me, deck)) {
+            List<String> gone = toDiscard(g, me, ctx, params);
+            if (gone != null) out.add(clearAndResearch(g, deck, gone));
+            return tagAll(out);
+        }
         if (!opFree(g, me) || !researchable(g, me, deck)) return out;
         String top = g.decks.get(deck).get(0);
         String card = arg("card", null);
@@ -136,7 +144,7 @@ public final class AcquireCardLeaf extends Leaf {
      */
     public static boolean matches(String cardId, String feature) {
         if (feature == null) return true;
-        com.hf4all.game.engine.CardStats w = com.hf4all.game.engine.Cards.sideStats(cardId, "w");
+        com.hf4all.game.engine.CardStats w = com.hf4all.game.engine.Cards.stats(com.hf4all.game.bot.goals.FactoryKitGoal.afterFirstUse(CardInst.patent(cardId, "w", 0))); // a fountain at its 1 Therm
         if (feature.startsWith("isru<=")) return w.isru != null && w.isru.r <= Integer.parseInt(feature.substring(6));
         if (feature.startsWith("therms>=")) return w.therms != null && w.therms >= Integer.parseInt(feature.substring(8));
         if (feature.startsWith("spec=")) {
@@ -144,6 +152,38 @@ public final class AcquireCardLeaf extends Leaf {
             return def.b != null && feature.substring(5).equals(def.b.spec);
         }
         throw new IllegalArgumentException("Unknown card feature " + feature);
+    }
+
+    /**
+     * The useless Hand cards to discard so that the Academia limit (I2a) lets a research through, or null when the purse or the Hand does not allow it
+     * (the user's rule, 2026-11-05: {@code goodRocket.discards(aquas)} of them, cards no goal values).
+     */
+    static List<String> toDiscard(GameState g, int me, GoalContext ctx, BotParams params) {
+        Player p = g.players.get(me);
+        int over = Contracts.patentHand(p) - 3;
+        List<Integer> spare = AquasLeaf.spareCards(g, me, ctx);
+        if (over <= 0 || over > params.goodRocket.discards(p.aquas) || over > spare.size()) return null;
+        List<String> out = new ArrayList<>();
+        for (int i = 0; i < over; i++) out.add(p.hand.get(spare.get(i)));
+        return out;
+    }
+
+    /** The discards (free actions) and the research of {@code deck}. */
+    private MacroAction clearAndResearch(GameState g, String deck, List<String> gone) {
+        List<String> names = new ArrayList<>();
+        for (String id : gone) names.add(GameData.get().cards.def(id).front().name);
+        String label = label("discard " + names + " and research " + GameData.get().cards.def(g.decks.get(deck).get(0)).front().name);
+        return new MacroAction(label, this, ops -> {
+            for (String id : gone) {
+                int i = ops.state().players.get(ops.me()).hand.indexOf(id);
+                if (i < 0 || !ops.exec(Cmd.of("actions.discardHand", i))) return false;
+            }
+            return ops.exec(Cmd.of("ops.startAuction", deck).labeled(label));
+        }, (gg, pi) -> {
+            if (gg.turn.op != null) return "the Operation is used";
+            if (!gg.players.get(pi).hand.containsAll(gone)) return "the cards left the Hand";
+            return available(gg, pi, deck) ? null : "cannot research " + deck;
+        }, Map.of(GoalPlanner.EV_RESEARCH, true, GoalPlanner.EV_DISCARDS, List.copyOf(gone)));
     }
 
     /** The research of {@code deck}: valid while the Operation is free and the deck researchable; marked for the never-wait rule. */

@@ -66,7 +66,7 @@ public final class Routes {
     /**
      * These routes for a craft with {@code fuel} steps aboard instead of the query's: the ones that burn no more than that (a route found for
      * a heavier load of the same weight class is feasible with a lighter one - the same thrust at the start, a lighter craft sooner;
-     * {@link GoalContext#fuelBand}).
+     * {@link GoalContext#fuelBand}), each reading the fuel of that craft ({@link RoutePlan#withLessFuel}).
      */
     public Routes withFuel(int fuel) { return fuel >= query.fuelSteps() ? this : new Routes(this, fuel); }
 
@@ -102,7 +102,7 @@ public final class Routes {
             for (Integer x = id; x != null; x = parent.get(x)) path.add(0, byId.get(x));
             if (path.isEmpty() || path.size() == 1) continue;
             RoutePlan r = RoutePlan.of(path, query.engines());
-            if (r.fuelSpent <= maxFuel) out.add(r);
+            if (r.fuelSpent <= maxFuel) out.add(maxFuel == Integer.MAX_VALUE ? r : r.withLessFuel(query.fuelSteps() - maxFuel));
         }
         return out;
     }

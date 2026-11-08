@@ -117,17 +117,17 @@ class LeafTest {
         int me = g.current;
         Player p = g.players.get(me);
         p.hand.clear();
-        p.aquas = PARAMS.aquas.comfort + 5;
+        p.aquas = PARAMS.aquas.high(false) + 5;
         GoalContext ctx = context();
         AquasLeaf a = new AquasLeaf(p.aquas + 10, PARAMS);
         a.begin(ctx);
         assertEquals(Map.of(), AquasLeaf.factory(PARAMS).identity(Map.of("amount", "5")), "one instance whatever the amount");
         a.receive(g, me, List.of());
-        assertEquals(CUR.aquas(10), a.distance(g, me), 1e-9);
-        assertFalse(a.propose(g, me, ctx).stream().anyMatch(x -> x.label().contains(" to sell")), "nothing waits, above comfort");
+        assertEquals(CUR.worth(p.aquas + 10, false) - CUR.worth(p.aquas, false), a.distance(g, me), 1e-9);
+        assertFalse(a.propose(g, me, ctx).stream().anyMatch(x -> x.label().contains(" to sell")), "nothing waits, a full purse");
         a.receive(g, me, List.of(Boost.of(FROM, AquasLeaf.NAME, Map.of("amount", String.valueOf(p.aquas + 5), "by", "9"), Boost.Strength.MID, "a"),
                 Boost.of(GoalId.of("other"), AquasLeaf.NAME, Map.of("amount", "15"), Boost.Strength.MID, "b")));
-        assertEquals(CUR.aquas(20), a.distance(g, me), 1e-9, "the demand is summed over the boosters");
+        assertEquals(CUR.worth(p.aquas + 10, false) - CUR.worth(-20, false), a.distance(g, me), 1e-9, "the demand is summed over the boosters");
         assertTrue(a.status(g, me).contains(String.valueOf(p.aquas + 20)) && a.status(g, me).contains("Y9"), a.status(g, me));
         List<MacroAction> ps = a.propose(g, me, ctx);
         assertTrue(ps.stream().anyMatch(x -> x.label().equals("fundraise")));

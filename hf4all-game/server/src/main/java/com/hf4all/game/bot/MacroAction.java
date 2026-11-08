@@ -4,6 +4,7 @@ import com.hf4all.game.api.Rpc;
 import com.hf4all.game.engine.RuleError;
 import com.hf4all.game.model.GameState;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -69,6 +70,34 @@ public final class MacroAction {
      */
     public static MacroAction of(String label, Goal goal, Cmd c) {
         return new MacroAction(label, goal, ops -> ops.exec(c), (g, me) -> dryRefusal(g, me, c), c.evidence());
+    }
+
+    /**
+     * Commands run one after another, each built from the position its predecessors left (an index that shifts). Valid while a dry run
+     * of the whole sequence passes on a simulation copy.
+     */
+    public static MacroAction ofSteps(String label, Goal goal, List<java.util.function.Function<GameState, Cmd>> steps) {
+        return new MacroAction(label, goal, ops -> {
+            for (java.util.function.Function<GameState, Cmd> s : steps) {
+                Cmd c = s.apply(ops.state());
+                if (c == null || !ops.exec(c)) return false;
+            }
+            return true;
+        }, (g, me) -> {
+            GameState cp = Simulator.copyFor(g, me);
+            for (java.util.function.Function<GameState, Cmd> s : steps) {
+                Cmd c = s.apply(cp);
+                if (c == null) return "the step has nothing to act on";
+                try {
+                    Rpc.call(cp, c.cmd(), c.args());
+                } catch (RuleError e) {
+                    return e.getMessage();
+                } catch (RuntimeException e) {
+                    return e.getClass().getSimpleName() + ": " + e.getMessage();
+                }
+            }
+            return null;
+        }, null);
     }
 
     /** Why the engine refuses the command on a simulation copy of the game, or null when it accepts it. */

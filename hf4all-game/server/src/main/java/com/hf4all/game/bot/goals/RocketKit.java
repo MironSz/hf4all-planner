@@ -136,7 +136,11 @@ public final class RocketKit {
         if (m != null && m.containsKey(mk)) return (Engines.Handle) m.get(mk);
         GameState c = Sim.asCurrent(g, me);
         Stack cs = c.players.get(me).stacks.get(key);
-        withFuel(c.players.get(me), key, cs);
+        if (cs.cards.stream().anyMatch(x -> x != FactoryKitGoal.afterFirstUse(x))) { // a fountain at its 1 Therm
+            cs.cards.replaceAll(FactoryKitGoal::afterFirstUse);
+            StateOps.syncFuelDry(c.players.get(me), key);
+        }
+        withFuel(c, c.players.get(me), key, cs);
         Engines.Handle best = null;
         for (Engines.Handle h : Engines.of(c, key)) {
             // A Bernal Stack flies on the Bernal card's triangle (the dirt rocket), never on a Crew riding along.
@@ -147,10 +151,35 @@ public final class RocketKit {
         return best;
     }
 
-    private static void withFuel(Player p, String key, Stack s) {
+    private static void withFuel(GameState g, Player p, String key, Stack s) {
         if (FuelTrack.fuelSteps(s.fuel) > 0) return; // an empty tank hides the engine: one tank shows it
         if (s.fuel == null) s.fuel = FuelTrack.preview(Math.max(1, StateOps.cargoMass(p, key)));
-        if (FuelTrack.stepToPos(s.fuel.wet).mass() < FuelTrack.MAX_MASS) FuelTrack.addFuel(s.fuel, 1, BernalStack.isKey(key) ? "dirt" : "water");
+        String grade = BernalStack.isKey(key) ? "dirt" : isotopeFor(g, p.idx, s.cards) ? "isotope" : "water";
+        if (FuelTrack.stepToPos(s.fuel.wet).mass() < FuelTrack.MAX_MASS) FuelTrack.addFuel(s.fuel, 1, grade);
+    }
+
+    /**
+     * Would these cards fly on isotopes: a GW/TW thruster among them whose spectral type a Factory of ours has, where its isotope FTs are made
+     * (1C1a, the iso-standard of the card)? Then an empty tank is previewed with isotope fuel, which every other triangle burns too (F4).
+     */
+    public static boolean isotopeFor(GameState g, int me, List<CardInst> cards) {
+        for (CardInst c : cards) if (c.crew == null && com.hf4all.game.engine.Isotope.isGw(c) && isotopeSource(g, me, com.hf4all.game.engine.Isotope.specOf(c))) return true;
+        return false;
+    }
+
+    /**
+     * A GW/TW thruster aboard on a tank of isotope fuel: no water is loaded into it (it would mix the isotopes down to water, F4d, and the GW
+     * would burn nothing), so the routes of such a ship assume no tanks at the Bank.
+     */
+    public static boolean isotopeTank(Stack s) {
+        if (s == null || s.fuel == null || !"isotope".equals(s.fuel.grade) || FuelTrack.fuelSteps(s.fuel) <= 0) return false;
+        for (CardInst c : s.cards) if (com.hf4all.game.engine.Isotope.isGw(c)) return true;
+        return false;
+    }
+
+    /** A Factory of ours of spectral type {@code spec}, where a factory refuel makes isotope FTs of that type. */
+    public static boolean isotopeSource(GameState g, int me, String spec) {
+        return spec != null && FactoryNetworkGoal.ownsFactory(g, me, spec) != null;
     }
 
     /**
@@ -161,19 +190,23 @@ public final class RocketKit {
 
     /** {@link #enginesOf(GameState, int, List)} with the Crew aboard or not (E5: a Rocket Stack needs an activated thruster, not a Crew). */
     public static List<EngineInfo> enginesOf(GameState g, int me, List<CardInst> cards, boolean withCrew) {
-        GameState c = Sim.asCurrent(g, me);
+        return enginesOn(Sim.asCurrent(g, me), me, cards, withCrew);
+    }
+
+    /** {@link #enginesOf(GameState, int, List, boolean)} on {@code c}, a copy from {@link Sim#asCurrent} the caller reuses for many ships (its Rocket is replaced). */
+    static List<EngineInfo> enginesOn(GameState c, int me, List<CardInst> cards, boolean withCrew) {
         Player p = c.players.get(me);
         CardInst crew = crewCard(p);
         List<EngineInfo> out = new ArrayList<>();
         if (withCrew && crew == null) return out;
         Stack r = Stack.at(StateOps.bankNode(p));
         if (withCrew) r.cards.add(Json.read(Json.write(crew), CardInst.class));
-        for (CardInst x : cards) r.cards.add(Json.read(Json.write(x), CardInst.class));
+        for (CardInst x : cards) r.cards.add(FactoryKitGoal.afterFirstUse(Json.read(Json.write(x), CardInst.class)));
         if (r.cards.isEmpty()) return out;
         p.stacks.rocket = r;
         if (StateOps.cargoMass(p, "rocket") >= FuelTrack.MAX_MASS) return out; // no room on the Fuel Strip for the kit and a tank (F2a, F3a): nothing flies
         StateOps.syncRocketDry(p);
-        withFuel(p, "rocket", r);
+        withFuel(c, p, "rocket", r);
         int dry = r.fuel.dry;
         for (Engines.Handle h : Engines.of(c, "rocket")) out.add(new EngineInfo(h, h.net(), h.fuelCons(), dry));
         return out;
@@ -187,12 +220,12 @@ public final class RocketKit {
         GameState c = Sim.asCurrent(g, me);
         Player p = c.players.get(me);
         Stack r = Stack.at(node);
-        for (CardInst x : cards) r.cards.add(Json.read(Json.write(x), CardInst.class));
+        for (CardInst x : cards) r.cards.add(FactoryKitGoal.afterFirstUse(Json.read(Json.write(x), CardInst.class)));
         p.stacks.rocket = r;
         List<EngineInfo> out = new ArrayList<>();
         if (r.cards.isEmpty() || StateOps.cargoMass(p, "rocket") >= FuelTrack.MAX_MASS) return out;
         StateOps.syncRocketDry(p);
-        withFuel(p, "rocket", r);
+        withFuel(c, p, "rocket", r);
         int dry = r.fuel.dry;
         for (Engines.Handle h : Engines.of(c, "rocket")) out.add(new EngineInfo(h, h.net(), h.fuelCons(), dry));
         return out;
@@ -380,7 +413,7 @@ public final class RocketKit {
     /** Routes of {@code ship} with {@code fuelSteps} aboard from {@code node} at Sunspot position {@code cyclePos} (memoised; null without a planner). */
     public static Routes routes(GoalContext ctx, Ship ship, String node, int fuelSteps, int cyclePos) {
         RoutePlanner planner = ctx == null ? null : ctx.routes();
-        if (planner == null || fuelSteps <= 0) return null;
+        if (planner == null || fuelSteps < 0) return null; // 0 steps still fly the free routes (a laser hub's hop to its Claim, seed 7 P0 Y46)
         return ctx.routes(new RoutePlanner.Query(node, ship.engines().stream().map(Engines.Handle::spec).toList(), ship.dry(), fuelSteps, cyclePos % 12));
     }
 
@@ -415,7 +448,7 @@ public final class RocketKit {
         if (e == null) return null;
         int dry = s.fuel != null ? s.fuel.dry : Math.max(1, StateOps.cargoMass(p, key));
         List<Engines.Handle> engines = "rocket".equals(key) ? rocketEngines(g, me, ctx, e) : List.of(e);
-        return new Ship(key, s.node, e, dry, FuelTrack.fuelSteps(s.fuel), s.fuel != null ? s.fuel.wet : FuelTrack.massToStep(dry), bankNode(p, s.node), engines);
+        return new Ship(key, s.node, e, dry, FuelTrack.fuelSteps(s.fuel), s.fuel != null ? s.fuel.wet : FuelTrack.massToStep(dry), bankNode(p, s.node) && !isotopeTank(s), engines);
     }
 
     /** The Rocket's engines ({@link #chosen}), read as {@link #bestEngine} reads them. */
@@ -428,7 +461,7 @@ public final class RocketKit {
             return hit;
         }
         GameState c = Sim.asCurrent(g, me);
-        withFuel(c.players.get(me), "rocket", c.players.get(me).stacks.rocket);
+        withFuel(c, c.players.get(me), "rocket", c.players.get(me).stacks.rocket);
         List<Engines.Handle> out = chosen(Engines.of(c, "rocket"), strongest);
         if (m != null) m.put(mk, out);
         return out;
@@ -453,6 +486,7 @@ public final class RocketKit {
     /** Load {@code tanks} of water from the Bank into the Rocket standing at the Bank; true when done or nothing to load. */
     public static boolean loadFuel(GameOps ops, String key, int tanks) {
         if (tanks <= 0) return true;
+        if (isotopeTank(ops.state().players.get(ops.me()).stacks.get(key))) return false; // water would mix the isotopes down and the GW would not burn it (F4d)
         return ops.exec(Cmd.of("actions.loadFuel", "leo", tanks, "water", key).labeled("fuel: " + tanks + " tanks"));
     }
 
@@ -482,6 +516,63 @@ public final class RocketKit {
      * stop short of it: the remembered route first, else the search with the fuel aboard, plus {@code maxTanks} tanks when the
      * ship stands where the Bank sells fuel ({@link #sellsFuel}: never LEO once a Home Bernal is anchored). Null when none.
      */
+    /** At most this many refuels ahead where a ship stands: a Strip holds about three Factory refuels. */
+    static final int MAX_REFUELS = 4;
+
+    /** The fewest refuels where a ship stands that find it a way on, and that way. */
+    public record Refuelled(int refuels, RoutePlan route) {}
+
+    /**
+     * The fewest refuels (the most FTs of its options, one an Operation) after which {@code ship} has a route to one of {@code to}, or null. One refuel ahead was not enough: a Rocket
+     * three refuels from home at its own Factory read no way, was priced as the write-off, which grows with the fuel aboard, so every refuel scored below zero and it stood there to the
+     * end of the game (seed 7 P1 Y50-Y84 on Fortuna, 2026-11-05).
+     */
+    public static Refuelled afterRefuels(GameState g, int me, GoalContext ctx, Ship ship, List<String> to) {
+        if (g.current != me) return null;
+        int fts = 0;
+        for (com.hf4all.game.engine.Operations.RefuelOpt o : com.hf4all.game.engine.Operations.refuelOptions(g)) if (ship.key().equals(o.key)) fts = Math.max(fts, o.fts);
+        if (fts <= 0) return null;
+        RoutePrice price = RoutePrice.of(g, me, ctx, ship, ctx.params());
+        int last = ship.fuelSteps();
+        for (int n = 1; n <= MAX_REFUELS; n++) {
+            int steps = stepsAfter(ship.fuelSteps(), ship.wetStep(), fts * n);
+            if (steps <= last) return null; // the Strip is full
+            last = steps;
+            Routes rt = routes(ctx, ship, ship.node(), steps, g.cyclePos);
+            if (rt == null) continue;
+            RoutePlan best = null;
+            for (String node : to) { // the route's last engine has to land: seed 7 P0 Y65, 2 steps took a net 3 VASIMR to Size 6 Ceres on paper, "1 refuel" stayed the reading at every fuel and no refuel ever gained anything
+                var site = GameData.get().map.node(node);
+                for (RoutePlan r : rt.all(node))
+                    if ((site == null || !site.isSite() || ship.landing(r).net() > site.size) && (best == null || price.order().compare(r, best) < 0)) best = r;
+            }
+            if (best != null) return new Refuelled(n, best);
+        }
+        return null;
+    }
+
+    /** Can the craft take more fuel: its Wet Mass chit is not at the end of the Strip. */
+    public static boolean takesFuel(Ship ship) { return ship.wetMass() < FuelTrack.MAX_MASS; }
+
+    /**
+     * The cheapest landing, on the fuel aboard, on a Site where the stack refuels ({@code Operations.refuelsOn}; a Busted Site still does, I6.5); null when it has none.
+     * Seed 7 P1 Y60 and P0 Y64: a laser kit on a Lagrange with 0 fuel, the Sites a free flight away Busted, a sure Size 6 claimed out of reach, and the kit written off.
+     */
+    public static RoutePlan refuelStop(GameState g, int me, GoalContext ctx, Ship ship) {
+        Player p = g.players.get(me);
+        Stack s = p.stacks.get(ship.key());
+        Routes rt = s == null ? null : routes(ctx, ship, ship.node(), ship.fuelSteps(), g.cyclePos);
+        if (rt == null) return null;
+        RoutePrice price = RoutePrice.of(g, me, ctx, ship, ctx.params());
+        RoutePlan best = null;
+        for (String node : rt.reachable()) {
+            var n = GameData.get().map.node(node);
+            if (n == null || !n.isSite() || node.equals(ship.node()) || com.hf4all.game.engine.Operations.isLuna(node) || !com.hf4all.game.engine.Operations.refuelsOn(g, p, s, node)) continue;
+            for (RoutePlan c : rt.all(node)) if (ship.landing(c).net() > n.size && (best == null || price.order().compare(c, best) < 0)) best = c;
+        }
+        return best;
+    }
+
     public static RoutePlan returnToBank(GameState g, int me, GoalContext ctx, Ship ship, int maxTanks) {
         Player p = g.players.get(me);
         int fuel = sellsFuel(p, ship.node()) ? stepsAfter(ship.fuelSteps(), ship.wetStep(), maxTanks) : ship.fuelSteps();

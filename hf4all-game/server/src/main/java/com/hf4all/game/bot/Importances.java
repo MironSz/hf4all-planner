@@ -154,7 +154,7 @@ public final class Importances {
                     if (to == null) {
                         Goal inst = registry.obtain(b.to(), b.params());
                         inst.begin(ctx);
-                        if (!inst.active(g, me) || inst.satisfies(g, me, b.params())) continue;
+                        if (!inst.active(g, me) || inst.satisfiedBy(g, me, b)) continue;
                         to = inst;
                         instances.put(id.toString(), inst);
                         registry.boosted(inst);
@@ -164,7 +164,7 @@ public final class Importances {
                     }
                 }
                 if (to == null) continue; // a goal this bot does not have, or an inactive one
-                if (to.satisfies(g, me, b.params())) continue;
+                if (to.satisfiedBy(g, me, b)) continue;
                 if (out.entries.containsKey(to.id())) throw new IllegalStateException("Boost " + goal.id() + " -> " + to.id() + " against the propagation order");
                 Incoming in = incoming.computeIfAbsent(to.id(), k -> new Incoming());
                 in.weighted.merge(goal.name(), b.strength().weight(dag) * e.total(), Math::max);

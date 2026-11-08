@@ -271,4 +271,27 @@ class FactoryNetworkGoalTest {
         FactoryNetworkGoal.Assessment fresh = goal.assess(g, me);
         assertTrue(fresh.site() == null || fresh.site().out() != rest, fresh.detail());
     }
+    @Test
+    void theNextFactorysDropFadesOverTheLastFourCycles() {
+        // The user's rule of 2026-11-06: share^factories until the 4th cycle starts, then the drop shrinks by 1/48 a year, to none at the end.
+        GameState g = home();
+        int me = g.current;
+        FactoryNetworkGoal goal = goal();
+        int built = 0;
+        for (com.hf4all.game.data.GameMap.Node n : GameData.get().map.sites()) {
+            Site s = StateOps.site(g, n.id);
+            if (built < 2 && s.claim == null) { s.claim = me; s.factory = true; built++; }
+        }
+        assertEquals(2, FactoryNetworkGoal.factories(g, me));
+        double s2 = Math.pow(PARAMS.factoryNetwork.nextFactoryShare, 2);
+        int end = g.config.cycles * 12;
+        g.year = end - FactoryNetworkGoal.SHARE_FADE_YEARS - 5;
+        assertEquals(s2, goal.nextShare(g, me), 1e-9, "before the 4th cycle");
+        g.year = end - FactoryNetworkGoal.SHARE_FADE_YEARS;
+        assertEquals(s2, goal.nextShare(g, me), 1e-9, "at its start");
+        g.year = end - FactoryNetworkGoal.SHARE_FADE_YEARS + 12;
+        assertEquals(s2 + (1 - s2) * 12 / 48.0, goal.nextShare(g, me), 1e-9, "a cycle in");
+        g.year = end;
+        assertEquals(1, goal.nextShare(g, me), 1e-9, "at the end every Factory is worth 1");
+    }
 }

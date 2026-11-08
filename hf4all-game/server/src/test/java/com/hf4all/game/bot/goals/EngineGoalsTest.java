@@ -189,7 +189,7 @@ class EngineGoalsTest {
         GoodRocketGoal.Kit k = s.ship().bestKit(g, me, List.of());
         assertNotNull(k);
         assertEquals(k.cruise() + k.lander(), k.quality(), 1e-9, "the parts sum up");
-        assertEquals(k.quality() + k.steps(), k.distance(), 1e-9);
+        assertEquals(k.quality() + k.single() + k.steps(), k.distance(), 1e-9);
         assertEquals(k.cruise() + k.steps() / 2, s.cruise().own(k.cruise(), k.lander()) + s.cruise().stepShare() * k.steps(), 1e-9, "each reads its part and half the steps");
         assertEquals(k.lander() + k.steps() / 2, s.lander().own(k.cruise(), k.lander()) + s.lander().stepShare() * k.steps(), 1e-9);
         assertTrue(k.thrifty().fuelPerBurn() <= k.engine().fuelPerBurn());

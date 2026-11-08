@@ -53,7 +53,7 @@ import java.util.function.BiFunction;
  * {@code planner.idleTurns x turns(1) x the decision's largest importance}. An action wins over it with a score above that (negative
  * then) only when some goal gains from it ({@link #progress}) or it is the Fundraise ({@link #isFundraise}), so the Turn ends when no action helps any goal - with one exception, "a player never
  * waits while they can buy cards" ({@code planner.neverWait}): when "nothing" wins with the Operation free and at least
- * {@code aquas.reserveForResearch} Aquas (or a Fundraise wins with {@code aquas.comfort} Aquas or more), the best research candidate ({@link #EV_RESEARCH}) scored above
+ * {@code aquas.reserveForResearch} Aquas (or a Fundraise wins with {@code aquas.high} Aquas or more), the best research candidate ({@link #EV_RESEARCH}) scored above
  * {@code planner.neverWaitFloor} is taken instead (contribution {@link #NEVER_WAIT}).
  */
 public final class GoalPlanner {
@@ -181,8 +181,27 @@ public final class GoalPlanner {
 
     public Currency currency() { return currency; }
 
+    /** The Aquas the goals asked for at the start of the last plan: the demand is known only once they have been asked, and asking takes prices. */
+    private int openDemand;
+
+    /** The purse the prices of seat {@code me} are read from in the position {@code g}. */
+    public Currency.Purse purse(GameState g, int me) {
+        Player p = g.players.get(me);
+        return Currency.purse(params, p.aquas - openDemand, com.hf4all.game.engine.BernalStack.hasHome(p));
+    }
+
     /** Plan {@code params.planner.horizon} Turns for seat {@code me} from the real position (never changed). */
     public Plan plan(GameState real, int me, List<Goal> goals, Goal lastGoal) {
+        boolean thaw = Currency.frozen() == null; // a bot's Turn holds its purse for the Turn; a plan on its own holds it for itself
+        if (thaw) Currency.freeze(purse(real, me));
+        try {
+            return planFrozen(real, me, goals, lastGoal);
+        } finally {
+            if (thaw) Currency.freeze(null);
+        }
+    }
+
+    private Plan planFrozen(GameState real, int me, List<Goal> goals, Goal lastGoal) {
         long t0 = System.currentTimeMillis();
         Profile.reset();
         begin(goals);
@@ -207,6 +226,7 @@ public final class GoalPlanner {
             for (int k = 0; k < MAX_ACTIONS_PER_TURN; k++) {
                 Decision d = decide(sim, me, goals, t == 0 ? lastGoal : null, pruning, t);
                 decisions.add(d);
+                if (t == 0 && k == 0) for (Goal goal : goals) if (goal instanceof com.hf4all.game.bot.goals.leaf.AquasLeaf money) openDemand = money.demand();
                 if (d.chosen().action().isNothing()) break;
                 int mark = sim.executed().size();
                 Map<String, String> ownedBefore = PlanPruning.owned(sim.state(), me);
@@ -288,8 +308,8 @@ public final class GoalPlanner {
             best = s;
             if (s.action().isNothing() || s.score() > 0 || progress(s) || isFundraise(s.action())) break;
         }
-        // Above aquas.comfort a research (its cards sell later, or serve) beats a Fundraise: no hoarding.
-        boolean rich = before.players.get(me).aquas >= params.aquas.comfort && "fundraise".equals(best.action().label());
+        // Above aquas.high a research (its cards sell later, or serve) beats a Fundraise: no hoarding.
+        boolean rich = before.players.get(me).aquas >= params.aquas.high(com.hf4all.game.engine.BernalStack.hasHome(before.players.get(me))) && "fundraise".equals(best.action().label());
         if (mayResearch && (best.action().isNothing() || rich)) {
             for (Scored s : scored) {
                 if (!isResearch(s.action()) || !(s.score() > params.planner.neverWaitFloor * maxImportance(imps))) continue;
@@ -393,7 +413,7 @@ public final class GoalPlanner {
         boolean loses = losesCard(before, after, me);
         long tDist = System.nanoTime();
         for (Goal g : active) {
-            double af = Currency.capped(g.distance(after, me));
+            double af = Currency.capped(g.distanceAfter(before, after, me, above));
             distAfter.put(g.id(), af);
             if (imps.executor(g.id())) continue; // an executor's step is priced by the capability that boosts it (one owner per cost)
             double change = Currency.capped(distBefore.get(g.id())) - af;

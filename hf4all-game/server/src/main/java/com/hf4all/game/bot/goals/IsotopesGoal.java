@@ -50,7 +50,7 @@ public final class IsotopesGoal extends Capability {
 
     @Override public boolean satisfies(GameState g, int me, Map<String, String> p) { return held(g, me) >= wanted(p); }
 
-    @Override public double distance(GameState g, int me) { return cur.aquas(Math.max(0, wanted(params()) - held(g, me))); }
+    @Override public double distance(GameState g, int me) { return cur.fullAquas(Math.max(0, wanted(params()) - held(g, me))); }
 
     @Override public String status(GameState g, int me) { return held(g, me) + " of " + wanted(params()) + " isotope FTs"; }
 

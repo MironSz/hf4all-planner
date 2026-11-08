@@ -39,7 +39,7 @@ public final class Normalizer {
     /** Every goal's own importance constant (the {@code priority} group). */
     public static final List<String> PRIORITIES = List.of("homeBernal.priority", "factoryNetwork.priority",
             "colonies.priority", "dirtside.priority", "endgame.priority", "politics.priority", "futures.priority", "freighter.priority",
-            "elevator.priority", "powersatGoal.priority", "gwRocket.priority", "promotions.priority", "goodRocket.cruisePriority", "goodRocket.landerPriority",
+            "elevator.priority", "powersatGoal.priority", "gwRocket.priority", "promotions.priority", "goodRocket.cruisePriority", "goodRocket.landerPriority", "goodRocket.strongPriority", "goodRocket.pickupPriority",
             "crewHome.priority", "glitchRepair.priority", "aquas.priority", "handHygiene.priority", "stuckShip.priority");
 
     /** The planner's relative constants (shares of an importance of the decision). */
@@ -53,8 +53,8 @@ public final class Normalizer {
             "weights.uniqueType", "weights.elevator", "weights.hydration", "planner.riskWeight");
 
     /** The site map's factor weights. */
-    public static final List<String> SITE_MAP = List.of("siteMap.wType", "siteMap.wZone", "siteMap.wHydration",
-            "siteMap.wPowersat", "siteMap.wCompetition");
+    public static final List<String> SITE_MAP = List.of("siteMap.wType", "siteMap.wSpec", "siteMap.wZone", "siteMap.wHydration",
+            "siteMap.wPowersat", "siteMap.wPushSite", "siteMap.wCompetition");
 
     /** The boost strengths. */
     public static final List<String> EDGES = List.of("dag.strength.low", "dag.strength.mid", "dag.strength.high");
@@ -151,9 +151,15 @@ public final class Normalizer {
             for (Map.Entry<String, Double> e : s.wType.entrySet()) t.put(e.getKey(), e.getValue() <= 0 ? 1e-6 : e.getValue());
             if (!t.equals(s.wType)) s.wType = t;
         }
+        if (s.wSpec != null) {
+            Map<String, Double> t = new LinkedHashMap<>();
+            for (Map.Entry<String, Double> e : s.wSpec.entrySet()) t.put(e.getKey(), e.getValue() <= 0 ? 1e-6 : e.getValue());
+            if (!t.equals(s.wSpec)) s.wSpec = t;
+        }
         s.wZone = clampUnit(s.wZone);
         s.wHydration = Math.max(0, s.wHydration);
         s.wPowersat = Math.max(0, s.wPowersat);
+        s.wPushSite = Math.max(0, s.wPushSite);
         s.wCompetition = Math.max(0, s.wCompetition);
     }
 

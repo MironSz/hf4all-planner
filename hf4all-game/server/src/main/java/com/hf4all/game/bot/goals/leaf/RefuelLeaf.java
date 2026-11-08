@@ -49,7 +49,7 @@ public final class RefuelLeaf extends Leaf {
         String from = arg("from", null);
         if (from != null) {
             Stack r = p.stacks.get(from);
-            return r == null ? 0 : cur.aquas(Math.min(Math.max(0, fts), r.ftsOr0()));
+            return r == null ? 0 : cur.fullAquas(Math.min(Math.max(0, fts), r.ftsOr0())); // water moved, no money
         }
         if (fts >= 0) return cur.aquas(Math.max(0, fts - s.ftsOr0()));
         int steps = intArg("steps", -1);

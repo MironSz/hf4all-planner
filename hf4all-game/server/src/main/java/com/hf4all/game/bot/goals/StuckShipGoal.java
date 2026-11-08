@@ -174,6 +174,8 @@ public final class StuckShipGoal implements Goal {
         if (underway != null && !underway.movingLegs().isEmpty()) { if (m != null) m.put(mk, false); return false; }
         // A Bernal whose ferry is worth more than the rebuild waits for it: no write-off 3 Turns in (seed 19 P1 Y31).
         if (underRepair(g, me, ctx, key)) { if (m != null) m.put(mk, false); return false; }
+        // A kit with a Site still in reach is on its way, wherever the Bank is (seed 7 P0 Y47: two Busts, more Sites a free flight on, and the kit written off).
+        if ("rocket".equals(key) && onMission(g, me, ctx)) { if (m != null) m.put(mk, false); return false; }
         boolean out = !reachesHelp(g, me, ctx, RocketKit.shipOf(g, me, key, ctx));
         if (out && "rocket".equals(key)) {
             StateOps.CrewLoc loc = RocketKit.crew(g, me);
@@ -193,6 +195,17 @@ public final class StuckShipGoal implements Goal {
             if (!(goal instanceof HomeBernalGoal home)) continue;
             HomeBernalGoal.Assessment a = home.assess(g, me);
             return a.stage() == -1 && key.equals(a.key()) && a.price() < home.rebuild(g, me, key) - 1e-9;
+        }
+        return false;
+    }
+
+    /** The factory network sends the kit aboard the Rocket on: to a Site from here, or it stands where the next step is the prospect or the Factory. */
+    private static boolean onMission(GameState g, int me, GoalContext ctx) {
+        if (ctx == null) return false;
+        for (com.hf4all.game.bot.Goal goal : ctx.goals()) {
+            if (!(goal instanceof FactoryNetworkGoal network) || !network.active(g, me) || !FactoryNetworkGoal.kitAboard(g, me)) continue;
+            FactoryNetworkGoal.Assessment a = network.assess(g, me);
+            return a.stage() >= 4 || (a.stage() == 3 && a.site() != null);
         }
         return false;
     }
@@ -379,7 +392,7 @@ public final class StuckShipGoal implements Goal {
     }
 
     /** A possible relief ship: its cards (copies or the stacks' own, no Crew), their ids, the boost of those still in the Hand, its engine. */
-    private record ReliefShip(List<CardInst> cards, List<String> ids, int boost, RocketKit.EngineInfo engine) {}
+    record ReliefShip(List<CardInst> cards, List<String> ids, int boost, RocketKit.EngineInfo engine) {}
 
     /**
      * The relief ships the player could send: per thruster at the Bank or in the Hand, it and the supports it needs (the Hand's given
@@ -387,7 +400,7 @@ public final class StuckShipGoal implements Goal {
      * fewest Aquas of boost first: the cards boosted for this rescue are used before the Hand is touched again. A ship flies on its
      * own thruster: the Crew stays aboard the Outpost, so its triangle does not count.
      */
-    private List<ReliefShip> reliefShips(GameState g, int me, Stack assembled) {
+    static List<ReliefShip> reliefShips(GameState g, int me, Stack assembled) {
         Player p = g.players.get(me);
         String bank = StateOps.bankNode(p);
         List<CardInst> aboard = assembled == null ? List.of() : assembled.cards;
@@ -414,7 +427,7 @@ public final class StuckShipGoal implements Goal {
     }
 
     /** {@code thruster} with the cards {@code aboard} and the supports of {@code inHand} and {@code atBank} it cannot fly without, or null when it does not fly. */
-    private ReliefShip relief(GameState g, int me, CardInst thruster, List<CardInst> aboard, List<CardInst> atBank, List<CardInst> inHand) {
+    private static ReliefShip relief(GameState g, int me, CardInst thruster, List<CardInst> aboard, List<CardInst> atBank, List<CardInst> inHand) {
         List<CardInst> ship = new ArrayList<>(aboard);
         if (!ship.contains(thruster)) ship.add(thruster);
         List<CardInst> optional = new ArrayList<>();

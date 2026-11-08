@@ -141,6 +141,33 @@ class ThirdRoundFixesTest {
         assertEquals(0, leaf.manualScore(g, g, MacroAction.NOTHING, me), 1e-9);
     }
 
+    /** Seed 41 P0 Y24-Y30 (2026-11-06): the crewless ferry asked for 2 Aquas, the Hand's cards went up to LEO with them. */
+    @Test
+    void roomInTheHandNeverSpendsTheAquasAnotherGoalAskedFor() {
+        HandHygieneLeaf leaf = new HandHygieneLeaf(PARAMS);
+        com.hf4all.game.bot.goals.leaf.AquasLeaf aquas = new com.hf4all.game.bot.goals.leaf.AquasLeaf(PARAMS);
+        HomeBernalGoal hb = new HomeBernalGoal(PARAMS);
+        GoalPlanner planner = planner(hb, leaf, aquas);
+        GoalContext ctx = planner.context();
+        leaf.begin(ctx);
+        aquas.begin(ctx);
+        GameState g = withHand("refinery", 4);
+        int me = g.current;
+        g.players.get(me).hand.add(g.decks.get("robonaut").remove(0));
+        assertEquals(1, leaf.propose(g, me, ctx).size(), "nothing asked for: the boost");
+        Boost ask = Boost.of(GoalId.of(HomeBernalGoal.ID, Map.of()), com.hf4all.game.bot.goals.leaf.AquasLeaf.NAME,
+                Map.of("amount", String.valueOf(g.players.get(me).aquas), "by", String.valueOf(g.year)), Boost.Strength.HIGH, "ferry");
+        aquas.receive(g, me, List.of(ask));
+        for (MacroAction a : leaf.propose(g, me, ctx)) assertEquals(0, a.evidence().get("handHygieneQuote"), "only what costs nothing: " + a.label());
+        assertEquals(0, com.hf4all.game.bot.goals.leaf.AquasLeaf.free(g, me, ctx, null), "all of it asked for");
+        assertEquals(g.players.get(me).aquas, com.hf4all.game.bot.goals.leaf.AquasLeaf.free(g, me, ctx, hb), "the asker's own ask is its to spend");
+        // Change 74 (seed 47 P0 Y27-Y40): a Fundraise that pays nothing leaves the research to sell, behind this room, the only income: the whole purse.
+        g.players.get(me).glories.clear();
+        g.assembly.law = "honor";
+        assertEquals(0, com.hf4all.game.engine.Politics.fundraiseIncome(g, me));
+        assertTrue(leaf.propose(g, me, ctx).stream().anyMatch(m -> m.evidence().get("handHygieneQuote") instanceof Integer q && q > 0), "a paid boost for room again");
+    }
+
     @Test
     void anAnchoredHomeTakesTheCardsAtDoubleCostUntilItIsFull() {
         HandHygieneLeaf leaf = new HandHygieneLeaf(PARAMS);

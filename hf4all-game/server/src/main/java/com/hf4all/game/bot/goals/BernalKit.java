@@ -149,7 +149,7 @@ public final class BernalKit {
         sc.turn = com.hf4all.game.model.Turn.fresh();
         int net = 0;
         for (Engines.Handle h : Engines.of(sc, fig)) net = Math.max(net, h.net());
-        if (net < 1) return null;
+        if (net < 1 || !HomeBernalGoal.holdsAfterFlight(sp.stacks.get(fig))) return null;
         return new Bundle(idxs, names, cost, net);
     }
 
@@ -174,7 +174,7 @@ public final class BernalKit {
                 String deck = db.deckOf(id);
                 if (i == bi || "generator".equals(deck) || "reactor".equals(deck) || "radiator".equals(deck)) cards.add(CardInst.patent(id, "w", 9000 + i));
             }
-            Cards.Analysis an = Cards.analyze(cards, "earth");
+            Cards.Analysis an = Cards.analyze(FactoryKitGoal.afterFirstUse(cards), "earth");
             int ci = -1;
             for (int i = 0; i < cards.size(); i++) if (cards.get(i).uid == 9000 + bi) ci = i;
             if (ci >= 0 && an.supported[ci]) {
@@ -194,11 +194,13 @@ public final class BernalKit {
         }
         Stack s = bernalStack(p);
         if (s != null) {
-            Cards.Analysis an = Cards.analyze(s.cards, GameData.get().map.zoneOf(s.node));
+            Cards.Analysis an = Cards.analyze(FactoryKitGoal.afterFirstUse(s.cards), GameData.get().map.zoneOf(s.node));
             int si = BernalStack.indexOfCard(s.cards);
             if (si >= 0 && !Cards.operational(an, si)) {
                 String d = HomeBernalGoal.missingInStack(g, p, s);
                 for (String id : p.hand) if (!Contracts.isContract(id) && d.equals(db.deckOf(id))) out.add(id);
+            } else if (si >= 0 && !HomeBernalGoal.holdsAfterFlight(s)) {
+                for (String id : p.hand) if (!Contracts.isContract(id) && "radiator".equals(db.deckOf(id))) out.add(id);
             }
         }
         return out;
@@ -215,7 +217,7 @@ public final class BernalKit {
             String id = hand.get(i);
             if (Contracts.isContract(id)) continue;
             String deck = db.deckOf(id);
-            if (i == bernalIdx || "generator".equals(deck) || "reactor".equals(deck) || "radiator".equals(deck)) cards.add(CardInst.patent(id, "w", 9000 + i));
+            if (i == bernalIdx || "generator".equals(deck) || "reactor".equals(deck) || "radiator".equals(deck)) cards.add(FactoryKitGoal.afterFirstUse(CardInst.patent(id, "w", 9000 + i)));
         }
         Cards.Analysis an = Cards.analyze(cards, "earth");
         for (int i = 0; i < cards.size(); i++) {

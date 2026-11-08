@@ -44,6 +44,7 @@ public final class BotParams {
     public FuturesP futures = new FuturesP();
     public CrewHome crewHome = new CrewHome();
     public GoodRocket goodRocket = new GoodRocket();
+    public Catalog rocketCatalog = new Catalog();
     public RoutePriceWeights routePrice = new RoutePriceWeights();
     public Dag dag = new Dag();
     public Transport transport = new Transport();
@@ -167,12 +168,16 @@ public final class BotParams {
     public static final class SiteMap {
         /** The want of a Site by its body (the name before the colon, lower case); 1 for the others. */
         public java.util.Map<String, Double> wType = java.util.Map.of("mars", 3.0, "ceres", 3.0, "vesta", 3.0);
+        /** The want of a Site by its spectral type (the Factory it builds: C, S, M, V, D, H); 1 for the others. */
+        public java.util.Map<String, Double> wSpec = java.util.Map.of("V", 2.0, "S", 2.0, "M", 0.5);
         /** The want of a far zone (Jupiter and beyond) with no good rocket; it grows to 1 with the rocket's net thrust. */
         public double wZone = 0.1;
         /** Per robonaut whose ISRU the Site's water reaches (x2 when it works); a Site it does not reach is divided by 1 + this. */
         public double wHydration = 0.5;
         /** With the Powersat privilege, an inner Site (Mercury, Venus, Earth). */
         public double wPowersat = 0.5;
+        /** With a thruster of ours that can be pushed (the push symbol), a push Site, whose Factory gives the Powersat Ability (the user's rule of 2026-11-06). */
+        public double wPushSite = 0.5;
         /** A rival's stack at or next to the Site divides the want by 1 + this. */
         public double wCompetition = 1.0;
     }
@@ -240,14 +245,23 @@ public final class BotParams {
         public double noWayHome = 0.5;
         /** The goal is active while at least this many years are left. */
         public int minYearsLeft = 12;
-        /** The importance is full while more years than this are left, then falls linearly to 0 at {@code minYearsLeft}. */
-        public int fullYearsLeft = 24;
         public double priority = 6.0;
         /**
          * VP-equivalent a Site of the wanted spectral type is worth more than another (a bonus, not a condition: a Factory of any
          * type completes the goal).
          */
         public double wantedTypeBonus = 1.0;
+        /**
+         * In place of {@code wantedTypeBonus} when the wanted type is that of a Factory we lack whose Black-Sides of our cards better the ship by
+         * {@code goodRocket.significantDrop} or more ({@code GoodRocketGoal.blackUpgradeType}, the user's rule of 2026-11-06: a strong pull).
+         */
+        public double blackSideTypeBonus = 4.0;
+        /**
+         * The site map's pull to the type of a Factory we lack that makes the factory kit's robonaut or refinery on its Black-Side (the user's rule of
+         * 2026-11-06: the kit is then made at that Factory, with no boost from home): want x (1 + this) per such card, the bonus doubled for a
+         * Black-Side that needs no supports.
+         */
+        public double kitBlackTypeBonus = 2.0;
         /** VP-equivalent of the prospect's value Q in the rank of a Site: {@code vp(prospectStake x (1 - Q))} ({@code goals.ProspectOdds}). */
         public double prospectStake = 2.0;
         /** Candidate Sites (best rank first) priced per ship. */
@@ -274,13 +288,18 @@ public final class BotParams {
         public int safeRad = 6;
     }
 
-    /** Money in the Bank: the Aquas goal, with a drastic cut of its importance above a comfort level. */
+    /** Money in the Bank: the Aquas goal, and what an Aqua is worth at a given free purse ({@link Currency}). */
     public static final class Aquas {
-        public int target = 30;
+        /** The purse where the goal is done; high enough for the curve to count everywhere a purse gets to. */
+        public int target = 100;
         public double priority = 1.0;
-        /** Above this many Aquas the importance is multiplied by {@code aboveFactor}. */
-        public int comfort = 15;
-        public double aboveFactor = 0.05;
+        /** Up to L free Aquas each is worth its full price, from H on only {@code floor} of it; before the Home Bernal is anchored. */
+        public int lowBeforeHome = 8;
+        public int highBeforeHome = 15;
+        /** L and H once the Home Bernal is anchored (income is steady). */
+        public int lowAfterHome = 3;
+        public int highAfterHome = 12;
+        public double floor = 0.05;
         /**
          * Aquas a spare Hand card (no goal values it) counts as: its sale price less the Turn of the sale (a Fundraise forgone)
          * with a margin, so that both the research that brings it and its sale beat a plain Fundraise.
@@ -290,6 +309,15 @@ public final class BotParams {
         public int spareCardsValued = 4;
         /** The planner's never-wait rule forces a research only with at least this many Aquas. */
         public int reserveForResearch = 1;
+        /** With a Home Bernal and more Aquas than this the money goes into a better rocket, not into more money (the user's rule, 2026-11-05). */
+        public int richAbove = 15;
+
+        public boolean rich(int aquas, boolean home) { return home && aquas > richAbove; }
+
+        public int low(boolean home) { return home ? lowAfterHome : lowBeforeHome; }
+
+        /** From here on the purse is full: no more research to sell, a research beats a Fundraise. */
+        public int high(boolean home) { return home ? highAfterHome : highBeforeHome; }
     }
 
     /** A second Bernal anchored next to our Factories for their hydration (WNIOSKI 9). */
@@ -299,8 +327,8 @@ public final class BotParams {
         /** Years over which the importance falls to 0 as {@code yearsLeft} approaches {@code minYearsLeft}. */
         public int fadeYears = 20;
         public double priority = 3.0;
-        /** VP-equivalent of each stage of the coarse distance (card, built, atAnchorage, anchored): what the second Bernal scores. */
-        public java.util.Map<String, Double> stageValue = stages("card", 0.5, "built", 1.5, "atAnchorage", 1.0, "anchored", 2.0);
+        /** VP-equivalent of each stage of the coarse distance (card, built, aboard, atAnchorage, anchored): what the second Bernal scores. */
+        public java.util.Map<String, Double> stageValue = stages("card", 0.5, "built", 1.5, "aboard", 0.3, "atAnchorage", 0.7, "anchored", 2.0);
         /** VP-equivalent of the second Bernal, the sum of {@code stageValue}. */
         public double value = 5.0;
 
@@ -354,7 +382,7 @@ public final class BotParams {
         /** The goal the last executed Turn served gets this share of its own importance more on the first planned Turn (0 = off). */
         public double continuationBonus = 0.1323;
         /** Weight of the risk penalty: riskWeight x (drop of P(all rolls succeed)) x the stake. */
-        public double riskWeight = 1.0;
+        public double riskWeight = 0.7;
         /** The Turns "nothing" costs while the Operation is free: {@code idleTurns x turns(1) x} the decision's largest importance. */
         public double idleTurns = 1;
         /** Real Turns without a change of a goal's distance and without its action before it counts as stuck. */
@@ -413,6 +441,60 @@ public final class BotParams {
         public int incomePerTurn = 4;
         /** The target ship changes only for a candidate better by more than this (VP-equivalent). */
         public double switchMargin = 0.3;
+        /** With the Powersat Ability, a ship whose thruster can be pushed (the push symbol) is better by this (VP-equivalent; the user's rule of 2026-11-06). */
+        public double pushBonus = 0.15;
+        /** A strong thrifty engine (strong-engine, the user's rule of 2026-11-05: net above 9, at most 2 fuel per Burn, by the fifth cycle): this net or more. */
+        public int strongNet = 10;
+        /** At most this fuel per Burn. */
+        public double strongFuel = 2;
+        /** VP-equivalent per point of net thrust the ship's best engine is short of {@code strongNet}. */
+        public double wStrongNet = 0.2;
+        /** VP-equivalent per fuel step that engine's Burn costs above {@code strongFuel}. */
+        public double wStrongFuel = 0.4;
+        /** The importance of the strong thrifty engine, once its year has come. */
+        public double strongPriority = 1.0;
+        /** The year by which the engine is wanted: the importance rises to its full value until then. */
+        public int strongByYear = 48;
+        /** The importance of fetching an upgrade bought for a Rocket that is elsewhere (rocket-pickup, the user's rule of 2026-11-05). */
+        public double pickupPriority = 1.0;
+        /** An upgrade worth this much distance of the whole ship counts in full; a smaller one in proportion. */
+        public double pickupFullGain = 2;
+        /** The rocket goals' importance times this while the purse is rich ({@link Aquas#rich}). */
+        public double richFactor = 2;
+        /** A research that lowers a rocket goal's distance by this much is worth discarding useless Hand cards for. */
+        public double significantDrop = 0.5;
+        /** Useless Hand cards may be discarded for it above this many Aquas: one, and one more per {@code discardPerAquas} Aquas above it. */
+        public int discardFromAquas = 5;
+        public int discardPerAquas = 3;
+
+        /** How many useless cards a purse of {@code aquas} may discard for such a research. */
+        public int discards(int aquas) { return aquas <= discardFromAquas ? 0 : 1 + (aquas - discardFromAquas) / Math.max(1, discardPerAquas); }
+    }
+
+    /** The rocket catalog ({@code goals.RocketCatalog}, the user's rule of 2026-11-06): the ships the bot could build of every card it can reach, the whole of each deck in order. */
+    public static final class Catalog {
+        /** Cards under the top of a deck the search reaches (the listing holds the whole deck). */
+        public int maxDepth = 8;
+        /** The cheapest providers of a missing support a chain tries. */
+        public int options = 4;
+        /** The partial chains kept per thruster, and the finished ones. */
+        public int beam = 3;
+        /** The ships whose engines are read on the real rules (the rest by their cards only). */
+        public int exact = 40;
+        /** The ranked ships each rocket goal takes as targets. */
+        public int keep = 6;
+        /** The best ships whose next card a goal asks for. */
+        public int askShips = 3;
+        /** Turns per card above the wanted one (researched to be sold: the deck cycled). */
+        public int cycleTurns = 1;
+        /** Turns to ET-produce a Black-Side at a Factory of ours (the Rocket fetched there). */
+        public int etTurns = 3;
+        /** Turns more when we hold only a Claim of the type (industrialized first). */
+        public int industrializeTurns = 4;
+        /** The temperature of the soft minimum over the ships: n equally good ships lower a rocket goal's distance by softness x ln(n + 1); 0 = the best ship alone. */
+        public double softness = 0.3;
+        /** A card whose ships lower a goal's distance by less than this is worth nothing to the catalog. */
+        public double minDrop = 0.02;
     }
 
     /** What a Rocket's route costs, in Turns ({@code goals.RoutePrice}). */

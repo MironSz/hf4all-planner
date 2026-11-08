@@ -79,6 +79,10 @@ public final class HomeRoutes {
         if (m != null && m.containsKey(mk)) return (Engines.Handle) m.get(mk);
         GameState c = Sim.asCurrent(g, me);
         Stack cs = c.players.get(me).stacks.get(key);
+        if (cs.cards.stream().anyMatch(x -> x != FactoryKitGoal.afterFirstUse(x))) { // a fountain at its 1 Therm
+            cs.cards.replaceAll(FactoryKitGoal::afterFirstUse);
+            StateOps.syncFuelDry(c.players.get(me), key);
+        }
         if (FuelTrack.fuelSteps(cs.fuel) == 0) { // an empty tank hides the engine: read it with one tank of dirt fuel
             if (cs.fuel == null) cs.fuel = FuelTrack.preview(Math.max(1, StateOps.cargoMass(c.players.get(me), key)));
             if (FuelTrack.stepToPos(cs.fuel.wet).mass() < FuelTrack.MAX_MASS) FuelTrack.addFuel(cs.fuel, 1, "dirt");

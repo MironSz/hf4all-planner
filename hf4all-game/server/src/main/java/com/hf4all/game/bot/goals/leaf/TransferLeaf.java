@@ -5,6 +5,7 @@ import com.hf4all.game.bot.Cmd;
 import com.hf4all.game.bot.GoalContext;
 import com.hf4all.game.bot.GoalFactory;
 import com.hf4all.game.bot.MacroAction;
+import com.hf4all.game.engine.BernalStack;
 import com.hf4all.game.engine.StateOps;
 import com.hf4all.game.model.CardInst;
 import com.hf4all.game.model.GameState;
@@ -19,7 +20,8 @@ import java.util.Map;
 /**
  * A hand-over between two stacks of ours on one Space, the leaf {@code transfer[from=KEY, to=KEY, cards=UID,UID,...]}
  * (BOT-KONCEPCJA-3, section 3; a free action, G1): the cards with these uids move from stack {@code from} into stack {@code to}
- * - a ferried support handed to its Bernal, the Home Bernal's supports into the second Bernal. Its distance is 0: the booster's
+ * - a ferried support handed to its Bernal, the Home Bernal's supports into the second Bernal, the second Bernal loaded into the Rocket
+ * and unloaded into a free Bernal Figure at its anchorage (that creates the Bernal Stack, 2B1). Its distance is 0: the booster's
  * distance scores the hand-over.
  */
 public final class TransferLeaf extends Leaf {
@@ -67,8 +69,11 @@ public final class TransferLeaf extends Leaf {
         Player p = g.players.get(me);
         String from = arg("from", null), to = arg("to", null);
         List<Integer> idxs = idxs(g, me);
-        if (!ourTurn(g, me) || idxs.isEmpty() || p.stacks.get(to) == null) return out;
-        String a = StateOps.stackNode(p, from), b = StateOps.stackNode(p, to);
+        Stack src = p.stacks.get(from);
+        // 2B1: a Bernal card moved into a free Bernal Figure's slot creates its Bernal Stack there (the second Bernal unloaded from the Rocket)
+        boolean creates = p.stacks.get(to) == null && BernalStack.isKey(to) && src != null && idxs.stream().anyMatch(i -> BernalStack.isBernalCard(src.cards.get(i)));
+        if (!ourTurn(g, me) || idxs.isEmpty() || (p.stacks.get(to) == null && !creates)) return out;
+        String a = StateOps.stackNode(p, from), b = creates ? a : StateOps.stackNode(p, to);
         if (a == null || !a.equals(b)) return out;
         out.add(MacroAction.of(label("transfer " + idxs.size() + " card(s) from the " + from + " to the " + to), this, Cmd.of("actions.transfer", from, to, idxs, 0, 0)));
         return tagAll(out);

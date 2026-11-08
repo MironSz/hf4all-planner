@@ -158,7 +158,7 @@ class Fragment12Test {
         int spare = AquasLeaf.spareCount(g, me, planner.context()); // a thruster of the good rocket's target is not spare
         assertTrue(spare > PARAMS.aquas.spareCardsValued, "more spare cards than count: " + spare);
         double d = goal.distance(g, me);
-        assertEquals(CUR.aquas(PARAMS.aquas.target - 2 - PARAMS.aquas.spareCardValue * PARAMS.aquas.spareCardsValued), d, 1e-9, "only " + PARAMS.aquas.spareCardsValued + " cards count");
+        assertEquals(CUR.worth(PARAMS.aquas.target, false) - CUR.worth(2 + PARAMS.aquas.spareCardValue * PARAMS.aquas.spareCardsValued, false), d, 1e-9, "only " + PARAMS.aquas.spareCardsValued + " cards count");
         // A Bernal card is never spare.
         p.hand.add(g.decks.get("bernal").remove(0));
         planner.begin(List.of(goal));
@@ -166,7 +166,7 @@ class Fragment12Test {
     }
 
     @Test
-    void researchToSellOnlyWhileAGoalWaitsOrBelowComfort() {
+    void researchToSellOnlyWhileAGoalWaitsOrBelowAFullPurse() {
         AquasLeaf goal = new AquasLeaf(PARAMS);
         GoalPlanner planner = new GoalPlanner(PARAMS, null, null, null);
         Goals.registerFactories(planner, PARAMS);
@@ -176,8 +176,8 @@ class Fragment12Test {
         Player p = g.players.get(me);
         p.hand.clear();
         p.aquas = 2;
-        assertTrue(Proposals.of(goal, g, me, planner.context()).stream().anyMatch(a -> a.label().contains(" to sell")), "below comfort");
-        p.aquas = PARAMS.aquas.comfort + 5;
+        assertTrue(Proposals.of(goal, g, me, planner.context()).stream().anyMatch(a -> a.label().contains(" to sell")), "a thin purse");
+        p.aquas = PARAMS.aquas.high(false) + 5;
         assertFalse(Proposals.of(goal, g, me, planner.context()).stream().anyMatch(a -> a.label().contains(" to sell")), "nothing waits for Aquas");
     }
 }

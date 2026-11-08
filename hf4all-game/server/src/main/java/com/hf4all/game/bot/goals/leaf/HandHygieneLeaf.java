@@ -40,7 +40,7 @@ import java.util.Set;
  * kit's): a thruster merely valued toward a target ship stayed parked in LEO for years while the Bernal waited for the Aquas
  * (seed 7 Y3-Y15). No card of the Bernal's decks while a Bernal card waits in the Hand for its Home: the bundle is still being put
  * together and the Home Bernal goal asks its own sales (seed 7 P0 Y24, seed 19 P1 Y3: such a boost broke it up). The boost takes as many of the
- * planned cards as the purse pays for at once (2026-11-04). Pad Explosions (K2c)
+ * planned cards as the purse pays for at once (2026-11-04); the purse is the Aquas no other goal asked for ({@link #purse}). Pad Explosions (K2c)
  * are not priced yet.
  */
 public final class HandHygieneLeaf extends Leaf {
@@ -79,14 +79,16 @@ public final class HandHygieneLeaf extends Leaf {
         if (!opFree(g, me) || !active(g, me)) return out;
         boolean home = BernalStack.hasHome(p);
         List<String> keep = new ArrayList<>(keepers(g, me, ctx));
+        if (keep.isEmpty() && !home && AquasLeaf.spareCards(g, me, ctx).isEmpty()) keep.addAll(valued(g, me, ctx));
         keep.sort(Comparator.comparingInt(id -> quote(g, me, List.of(id), home)));
         // As many of the planned cards as the purse pays for, at once (the user's rule, 2026-11-04: a boost is room for the researches to come,
         // not one card at a time); the cheapest first, so the largest affordable set is a prefix.
+        int purse = purse(g, me, ctx);
         int n = keep.size();
-        while (n > 0 && quote(g, me, keep.subList(0, n), home) > p.aquas) n--;
+        while (n > 0 && quote(g, me, keep.subList(0, n), home) > purse) n--;
         List<String> ids = new ArrayList<>(keep.subList(0, n));
         for (String id : freeRiders(g, me, home)) if (!ids.contains(id)) ids.add(id); // every card of Mass 0 goes up with them: it costs nothing (the user's rule, 2026-11-04)
-        if (!ids.isEmpty()) addBoost(out, g, me, ids, home);
+        if (!ids.isEmpty()) addBoost(out, g, me, ids, home, purse);
         return out;
     }
 
@@ -107,6 +109,23 @@ public final class HandHygieneLeaf extends Leaf {
             if (bernalWaits && List.of("bernal", "generator", "reactor", "radiator").contains(GameData.get().cards.deckOf(id))) continue;
             if (planned != null) { if (planned.contains(id)) out.add(id); continue; }
             if (FactoryKitGoal.kitDeck(GameData.get().cards.deckOf(id)) || (ctx != null && ctx.cardValue(g, me, id) > 0)) out.add(id);
+        }
+        return out;
+    }
+
+    /**
+     * The way out of a locked Hand before a Home: research barred, no kit chosen, no spare card to sell (each one valued toward a ship not chosen yet): the
+     * valued cards go up after all, or the Hand stays locked and Fundraise is all that is left. Seed 23 P1 Y25-Y53, 2026-11-05: four such cards, 6 Aquas,
+     * research barred for 28 years, ended by a Budget Cut. Never a card of the Bernal's decks while a Bernal card waits for its Home.
+     */
+    private static List<String> valued(GameState g, int me, GoalContext ctx) {
+        List<String> out = new ArrayList<>();
+        List<String> hand = g.players.get(me).hand;
+        boolean bernalWaits = hand.stream().anyMatch(id -> "bernal".equals(GameData.get().cards.deckOf(id)));
+        for (String id : hand) {
+            if (AquasLeaf.neverSpare(id)) continue;
+            if (bernalWaits && List.of("generator", "reactor", "radiator").contains(GameData.get().cards.deckOf(id))) continue;
+            out.add(id);
         }
         return out;
     }
@@ -138,11 +157,23 @@ public final class HandHygieneLeaf extends Leaf {
         return out;
     }
 
-    /** The boost of {@code ids}, when the Aquas pay for it and an anchored Home Bernal can still carry it. */
-    private void addBoost(List<MacroAction> out, GameState g, int me, List<String> ids, boolean home) {
+    /**
+     * The Aquas this leaf may spend: those in the Bank less what the other goals asked for ({@link AquasLeaf#demand}). Room in the Hand never
+     * takes money another goal waits for (seed 41 P0 Y24-Y30, 2026-11-06: the crewless ferry asked for 2 Aquas while the Hand's cards went to
+     * LEO with them; game 1 of 2026-11-04: the Bernal's generator money, Bernals 10-17 years late).
+     */
+    static int purse(GameState g, int me, GoalContext ctx) {
+        // A Fundraise that pays nothing (O5b) leaves the research to sell as the only income, and this room is its way: the whole purse (seed 47 P0 Y27-Y40,
+        // 2026-11-07: 12 Aquas, a ferry asking 17, the Hand locked; nothing for 13 Turns, then the write-off of the Bernal).
+        boolean pays = com.hf4all.game.engine.Politics.fundraiseIncome(g, me) > 0 || g.war != null;
+        return pays ? AquasLeaf.free(g, me, ctx, null) : g.players.get(me).aquas;
+    }
+
+    /** The boost of {@code ids}, when the free purse pays for it and an anchored Home Bernal can still carry it. */
+    private void addBoost(List<MacroAction> out, GameState g, int me, List<String> ids, boolean home, int purse) {
         Player p = g.players.get(me);
         int quote = quote(g, me, ids, home);
-        if (p.aquas < quote) return;
+        if (purse < quote) return;
         if (home) {
             int mass = StateOps.cargoMass(p, BernalStack.homeKey(p));
             for (String id : ids) mass += Cards.massOf(CardInst.patent(id, "w", 727000));

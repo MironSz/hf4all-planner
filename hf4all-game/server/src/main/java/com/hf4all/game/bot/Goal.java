@@ -68,6 +68,9 @@ public interface Goal {
     /** Only for goals without a computable distance: a hand score of the change, -10..10. */
     default double manualScore(GameState before, GameState after, MacroAction a, int me) { return 0; }
 
+    /** The distance after a trial of an action that serves the goals {@code served} (with the goals that boost them); by default the plain distance. */
+    default double distanceAfter(GameState before, GameState after, int me, java.util.Set<String> served) { return distance(after, me); }
+
     /** Up to {@code params.goals.maxProposals} macro-actions legal now that serve the goal. */
     default List<MacroAction> propose(GameState g, int me, GoalContext ctx) { return List.of(); }
 
@@ -92,6 +95,12 @@ public interface Goal {
      * and [isru<=4])? A satisfied boost is ignored.
      */
     default boolean satisfies(GameState g, int me, Map<String, String> params) { return false; }
+
+    /**
+     * {@link #satisfies} for boost {@code b}, its payload (the plan behind it) included: the propagation asks before the goal has received it. A goal whose
+     * place depends on the plan reads it here (a Rocket assembled at the Bank without the Crew stands at the Bank, not at the Crew's Space).
+     */
+    default boolean satisfiedBy(GameState g, int me, Boost b) { return satisfies(g, me, b.params()); }
 
     /**
      * The goal is stuck (its distance unchanged and none of its actions taken for {@code planner.stuckTurns} Turns): choose

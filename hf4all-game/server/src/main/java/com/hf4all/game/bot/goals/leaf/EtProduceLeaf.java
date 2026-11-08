@@ -11,16 +11,18 @@ import com.hf4all.game.engine.Operations;
 import com.hf4all.game.model.CardInst;
 import com.hf4all.game.model.GameState;
 import com.hf4all.game.model.Player;
+import com.hf4all.game.model.Stack;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 /**
- * A card made at a Factory, the leaf {@code et-produce[site=NODE, card=ID | deck=DECK]} (BOT-KONCEPCJA-3, section 3; I8): the ET
+ * A card made at a Factory, the leaf {@code et-produce[site=NODE, card=ID | deck=DECK, into=STACK]} (BOT-KONCEPCJA-3, section 3; I8): the ET
  * production at our Factory on {@code NODE} of Hand card {@code ID} (or the first Hand card of {@code DECK} its spectral type
- * allows) on its Black-Side into a new Outpost, with one extra card of the type per Engineer of ours there or at its Bernal
- * (2C1d: the other matching Hand cards). Without Module 1, the Delivery Operation of that card from a stack at a Factory to LEO
+ * allows) on its Black-Side into a new Outpost (or stack {@code into} standing there), with one extra card of the type per Engineer of ours there or at its Bernal
+ * (2C1d: the other matching Hand cards). With {@code uid=N} instead: the Rocket's own card N, flown on its White-Side, decommissioned to the Hand at the
+ * Factory and made on its Black-Side back into the Rocket in one action (the user's rule of 2026-11-06). Without Module 1, the Delivery Operation of that card from a stack at a Factory to LEO
  * where the engine allows it (1A8).
  * <pre>
  *   distance = 0 produced (the card left the Hand), or with the production possible; turns(1) otherwise
@@ -37,8 +39,27 @@ public final class EtProduceLeaf extends Leaf {
     private String site() { return arg("site", null); }
 
     @Override public boolean satisfies(GameState g, int me, Map<String, String> p) {
+        if (p.get("uid") != null) return aboardIdx(g, me, p.get("uid")) < 0;
         String card = p.get("card");
         return card != null && !g.players.get(me).hand.contains(card);
+    }
+
+    /** The index in the Rocket of the card {@code uid} (a White-Side card to be remade: {@code uid=N}), or -1. */
+    private static int aboardIdx(GameState g, int me, String uid) {
+        Stack r = g.players.get(me).stacks.rocket;
+        if (r == null || uid == null) return -1;
+        for (int i = 0; i < r.cards.size(); i++) if (r.cards.get(i).uid != null && uid.equals(String.valueOf(r.cards.get(i).uid))) return i;
+        return -1;
+    }
+
+    /** The Rocket's card {@code uid} can be remade now: the Rocket stands on our Factory at the Site and its type makes the card's Black-Side. */
+    private boolean remakeable(GameState g, int me) {
+        int i = aboardIdx(g, me, arg("uid", null));
+        if (g.current != me || i < 0) return false;
+        Player p = g.players.get(me);
+        com.hf4all.game.model.Site s = g.sites.get(site());
+        return s != null && s.factory && s.claim != null && s.claim == me && site().equals(p.stacks.rocket.node)
+                && Operations.etMatches(g, p, site(), p.stacks.rocket.cards.get(i).id);
     }
 
     /** Our Factory's option at the Site, or null. */
@@ -72,6 +93,7 @@ public final class EtProduceLeaf extends Leaf {
 
     @Override public double distance(GameState g, int me) {
         if (satisfies(g, me, params())) return 0;
+        if (arg("uid", null) != null) return remakeable(g, me) ? 0 : cur.turns(1);
         Operations.EtOpt o = option(g, me);
         return (o != null && pick(g, me, o) >= 0) || delivery(g, me) >= 0 ? 0 : cur.turns(1);
     }
@@ -82,6 +104,16 @@ public final class EtProduceLeaf extends Leaf {
         List<MacroAction> out = new ArrayList<>();
         if (!opFree(g, me) || satisfies(g, me, params())) return out;
         Player p = g.players.get(me);
+        if (arg("uid", null) != null) {
+            // A card the Rocket flies on its White-Side: decommissioned to the Hand where it stands (G6, a free action), then made on its Black-Side into the Rocket.
+            if (!remakeable(g, me)) return out;
+            String uid = arg("uid", null), node = site();
+            String name = GameData.get().cards.def(p.stacks.rocket.cards.get(aboardIdx(g, me, uid)).id).front().name;
+            out.add(MacroAction.ofSteps(label("remake " + name + " on its Black-Side at " + GameData.get().map.name(node)), this, List.of(
+                    s -> { int i = aboardIdx(s, me, uid); return i < 0 ? null : Cmd.of("actions.voluntaryDecommission", "rocket", i); },
+                    s -> { int hi = s.players.get(me).hand.size() - 1; return hi < 0 ? null : Cmd.of("ops.etProduce", node, hi, "rocket", null, null, List.of()); })));
+            return tagAll(out);
+        }
         Operations.EtOpt o = option(g, me);
         int hi = o == null ? -1 : pick(g, me, o);
         if (hi >= 0) {
@@ -90,7 +122,7 @@ public final class EtProduceLeaf extends Leaf {
             for (Operations.EtCard c : o.cards) if (extra.size() < engineers && c.i != hi) extra.add(c.i);
             String name = GameData.get().cards.def(p.hand.get(hi)).front().name;
             out.add(MacroAction.of(label("ET-produce " + name + " at " + GameData.get().map.name(site())) + (extra.isEmpty() ? "" : " (+" + extra.size() + " by the Engineers)"), this,
-                    Cmd.of("ops.etProduce", site(), hi, "new", null, null, extra)));
+                    Cmd.of("ops.etProduce", site(), hi, arg("into", "new"), null, null, extra)));
         }
         int d = delivery(g, me);
         if (d >= 0) out.add(MacroAction.of("deliver " + arg("card", null) + " to LEO", this, Cmd.of("ops.deliver", d)));

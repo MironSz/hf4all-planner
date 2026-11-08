@@ -68,6 +68,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         int stage;
         List<MacroAction> actions;
         int next;
+        Currency.Purse purse;
         TurnMemo(String key) { this.key = key; }
     }
 
@@ -244,8 +245,18 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 String st = goal.status(g, pi);
                 if (st != null) log.note(g, pi, goal.id() + ": " + st);
             }
-            stuckCheck(g);
+            stuckCheck(g); // at full prices: it compares distances across Turns, a moving purse would make every goal look alive
+            memo.purse = planner.purse(g, pi);
         }
+        Currency.freeze(memo.purse);
+        try {
+            return turnStages(g);
+        } finally {
+            Currency.freeze(null);
+        }
+    }
+
+    private boolean turnStages(GameState g) {
         if (memo.stage == 0) { // contract steps first: they free the timepiece; Glitch repairs and the Prospectors' prospects (free, always)
             fulfilContract();
             FreeActions.glitchRepairs(ops);

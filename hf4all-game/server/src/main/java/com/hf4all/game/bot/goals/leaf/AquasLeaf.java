@@ -7,27 +7,31 @@ import com.hf4all.game.bot.GoalContext;
 import com.hf4all.game.bot.GoalFactory;
 import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.data.GameData;
+import com.hf4all.game.engine.BernalStack;
 import com.hf4all.game.engine.Contracts;
 import com.hf4all.game.engine.Operations;
+import com.hf4all.game.engine.Politics;
 import com.hf4all.game.model.GameState;
 import com.hf4all.game.model.Player;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Money in the Bank, the leaf {@code aquas} (BOT-KONCEPCJA-3, section 3; v2's AquasGoal). One instance, standing in the goal
- * list with a small own importance (the never-wait rule stays in the planner): {@code aquas.priority} while fewer than
- * {@code aquas.comfort} Aquas are held, {@code priority x aquas.aboveFactor} above, 0 above comfort plus the open demands
- * (no hoarding: the boosters' importance alone then asks for money). The boosts carry the demand: {@code amount}
- * (the Aquas a booster needs in the Bank, summed over the boosters) and {@code by} (a deadline year, the nearest one shown).
+ * list with the constant own importance {@code aquas.priority} (the never-wait rule stays in the planner): what a full purse
+ * does not care about comes from the distance's curve ({@link Currency#worth}), which is flat there. The boosts carry the demand:
+ * {@code amount} (the Aquas a booster needs in the Bank, summed over the boosters) and {@code by} (a deadline year, the nearest one shown).
  * <pre>
- *   distance = aquas(max(0, max(aquas.target, demand) - aquas - spareCardValue x min(spare cards, spareCardsValued)))
+ *   free     = aquas - demand + spareCardValue x min(spare cards, spareCardsValued)
+ *   distance = max(0, worth(aquas.target) - worth(free))
  * </pre>
+ * Spending on what a served goal asked for pays that ask ({@link #distanceAfter}), spending on anything else eats into the free purse.
  * A spare card is a sellable Hand card no goal values ({@link GoalContext#cardValue} 0), never a Bernal card; it counts as
  * {@code aquas.spareCardValue} Aquas: 3 at the sale less the Turn it takes and a margin. Proposals: the Fundraise, the research
- * to sell ({@link AcquireCardLeaf#researchToSell}) while below {@code aquas.comfort} or while a booster waits for more Aquas
+ * to sell ({@link AcquireCardLeaf#researchToSell}) while below {@code aquas.high} or while a booster waits for more Aquas
  * than are held, the sale of a spare card.
  */
 public final class AquasLeaf extends Leaf {
@@ -53,17 +57,28 @@ public final class AquasLeaf extends Leaf {
     /** Every action that spends pays here: the purse below its target and the demands costs what this goal says. */
     @Override public boolean resource() { return true; }
 
-    @Override public double importance(GameState g, int me) {
-        int have = g.players.get(me).aquas;
-        if (have < params.aquas.comfort) return params.aquas.priority;
-        return have < params.aquas.comfort + demand() ? params.aquas.priority * params.aquas.aboveFactor : 0; // no hoarding: above comfort and the open demands
-    }
+    @Override public double importance(GameState g, int me) { return params.aquas.priority; }
 
     /** The Aquas the boosters ask for in the Bank, summed. */
     public int demand() {
         int d = 0;
         for (Boost b : incoming) if (b.params().containsKey("amount")) d += Integer.parseInt(b.params().get("amount"));
         return d;
+    }
+
+    /**
+     * The Aquas in the Bank no goal but {@code except} asked for ({@link #demand}), at least 0: what a boost for room in the Hand or for a rocket kit may
+     * spend (changes 69-71: seed 41 P1 Y25-Y48, 2026-11-07, the Bernal in LEO waited 23 years for 7 Aquas of fuel while they went to such boosts).
+     */
+    public static int free(GameState g, int me, GoalContext ctx, com.hf4all.game.bot.Goal except) {
+        int asked = 0;
+        if (ctx != null) for (com.hf4all.game.bot.Goal goal : ctx.goals())
+            if (goal instanceof AquasLeaf a) {
+                int d = 0;
+                for (Boost b : a.incoming) if (b.params().containsKey("amount") && (except == null || !b.from().toString().equals(except.id()))) d += Integer.parseInt(b.params().get("amount"));
+                asked = Math.max(asked, d);
+            }
+        return Math.max(0, g.players.get(me).aquas - asked);
     }
 
     /** Does a booster wait for more Aquas than are held? */
@@ -74,8 +89,21 @@ public final class AquasLeaf extends Leaf {
     }
 
     @Override public double distance(GameState g, int me) {
-        int amount = Math.max(target, demand());
-        return cur.aquas(Math.max(0, amount - g.players.get(me).aquas - params.aquas.spareCardValue * Math.min(spareCount(g, me, ctx), params.aquas.spareCardsValued)));
+        return distance(g, me, demand());
+    }
+
+    private double distance(GameState g, int me, int demand) {
+        double free = g.players.get(me).aquas - demand + params.aquas.spareCardValue * Math.min(spareCount(g, me, ctx), params.aquas.spareCardsValued);
+        boolean home = BernalStack.hasHome(g.players.get(me));
+        return Math.max(0, cur.worth(target, home) - cur.worth(free, home));
+    }
+
+    /** Aquas spent on what the served goals asked for pay their ask: they were never free, so they cost nothing here. */
+    @Override public double distanceAfter(GameState before, GameState after, int me, Set<String> served) {
+        int asked = 0;
+        for (Boost b : incoming) if (b.params().containsKey("amount") && served.contains(b.from().toString())) asked += Integer.parseInt(b.params().get("amount"));
+        int spent = Math.max(0, before.players.get(me).aquas - after.players.get(me).aquas);
+        return distance(after, me, demand() - Math.min(asked, spent));
     }
 
     @Override public String status(GameState g, int me) {
@@ -126,13 +154,39 @@ public final class AquasLeaf extends Leaf {
         // Built directly (no LegalActions dry runs: the planner refuses what the engine refuses).
         List<MacroAction> out = new ArrayList<>();
         if (!opFree(g, me)) return out;
-        out.add(MacroAction.of(FUNDRAISE, this, Cmd.of("ops.fundraise", (Object) null)));
-        if (g.players.get(me).aquas < params.aquas.comfort || waits(g, me)) out.addAll(AcquireCardLeaf.researchToSell(this, g, me, params, 2));
+        // A Fundraise that pays nothing (the Paleoconservative Directive without glory chits, O5b) is no income: the Turn goes to a sale or
+        // a research to sell instead (seed 23, 2026-11-05: 43 such Fundraises in the game).
+        boolean pays = Politics.fundraiseIncome(g, me) > 0 || g.war != null;
+        if (pays) out.add(MacroAction.of(FUNDRAISE, this, Cmd.of("ops.fundraise", (Object) null)));
+        if (!pays || g.players.get(me).aquas < params.aquas.high(BernalStack.hasHome(g.players.get(me))) || waits(g, me)) out.addAll(AcquireCardLeaf.researchToSell(this, g, me, params, 2));
         List<String> hand = g.players.get(me).hand;
-        for (int i : spareCards(g, me, ctx)) {
+        List<Integer> spare = spareCards(g, me, ctx);
+        for (int i : spare) {
             if (out.size() >= ctx.maxProposals()) break;
             out.add(MacroAction.of("sell hand " + i + " (" + GameData.get().cards.def(hand.get(i)).front().name + ", spare)", this, Cmd.of("ops.sellHand", i).withEvidence(com.hf4all.game.bot.GoalPlanner.EV_DISCARDS, List.of(hand.get(i))))); // never a card another goal needs
         }
+        int least = !pays && spare.isEmpty() && !Operations.canBid(g, me) && waits(g, me) ? leastValued(g, me, ctx) : -1;
+        if (least >= 0) out.add(MacroAction.of("sell hand " + least + " (" + GameData.get().cards.def(hand.get(least)).front().name + ", least valued: no income)", this,
+                Cmd.of("ops.sellHand", least).withEvidence(com.hf4all.game.bot.GoalPlanner.EV_DISCARDS, List.of(hand.get(least)))));
         return out; // its own proposals: the money serves every goal, none is credited with them
+    }
+
+    /**
+     * No income at all - a Fundraise that pays nothing, research barred by the academia limit, no spare card - while a booster waits for
+     * Aquas: the sellable card the goals value least goes, and the planner weighs its loss against the money (seed 29 P0 Y37-Y71,
+     * 2026-11-06: a Bernal at LEO 6 Aquas short of a one-Turn flight home for 35 years, four valued cards in the Hand, "nothing" the only
+     * proposal). The Hand index, or -1.
+     */
+    private static int leastValued(GameState g, int me, GoalContext ctx) {
+        List<String> hand = g.players.get(me).hand;
+        int best = -1;
+        double bestValue = Double.MAX_VALUE;
+        for (int i = 0; i < hand.size(); i++) {
+            String id = hand.get(i);
+            if (neverSpare(id) || Operations.freeMarketBlock(GameData.get().cards.def(id)) != null) continue;
+            double v = ctx == null ? 0 : ctx.cardValue(g, me, id);
+            if (v < bestValue) { best = i; bestValue = v; }
+        }
+        return best;
     }
 }

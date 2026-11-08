@@ -115,6 +115,19 @@ public final class RoutePlan {
         return new RoutePlan(flown.to(), end, turns, hazards, worstBelt, Math.max(0, flown.fuelAfter() - fuelLeft), fuelLeft, rest, engines);
     }
 
+    /** This route for a craft that starts with {@code less} fuel steps fewer: the same burn, as much less at the end of every leg. */
+    RoutePlan withLessFuel(int less) {
+        List<Leg> lighter = new ArrayList<>(legs.size());
+        for (Leg l : legs) lighter.add(new Leg(l.turn(), l.from(), l.engine(), l.afterburn(), l.jettison(), l.steps(), l.to(), l.fuelAfter() - less, l.hazards()));
+        return new RoutePlan(start, end, turns, hazards, worstBelt, fuelSpent, fuelLeft - less, lighter, engines);
+    }
+
+    /** This route for a craft that starts it with {@code fuel} steps aboard: its fuel left falls below zero when they do not do for the burn. */
+    public RoutePlan withFuelAboard(int fuel) {
+        int less = fuelLeft + fuelSpent - fuel;
+        return less == 0 ? this : withLessFuel(less);
+    }
+
     /** The legs that actually move (a leg without steps is a Turn of waiting at the same Space). */
     public List<Leg> movingLegs() { return legs.stream().filter(Leg::moves).toList(); }
 

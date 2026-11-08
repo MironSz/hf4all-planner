@@ -24,14 +24,21 @@ public final class Engines {
     /** One usable thrust triangle: the card's index now, its uid (stable while the card stays), the planner spec and the game's net thrust here. */
     public record Handle(int idx, Integer uid, String name, EngineSpec spec, int net, double fuelCons, boolean canAfterburn, int abSteps) {}
 
-    /** The usable engines of the current player's stack {@code key} ({@code g} must have that player current, see {@link Sim#asCurrent}). */
+    /**
+     * The usable engines of the current player's stack {@code key} ({@code g} must have that player current, see {@link Sim#asCurrent});
+     * with fuel aboard, no isotope triangle on a tank it cannot burn (an empty tank shows every triangle).
+     */
     public static List<Handle> of(GameState g, String key) {
         List<Handle> out = new ArrayList<>();
         Player p = g.players.get(g.current);
         Stack s = p.stacks.get(key);
         if (s == null || s.cards.isEmpty()) return out;
+        boolean fuelled = s.fuel != null && FuelTrack.fuelSteps(s.fuel) > 0;
         for (Movement.Plan pl : Movement.thrustOptions(g, null, key)) {
             if (!pl.ok || pl.engine == null) continue;
+            // A GW/TW triangle on a tank of water or dirt (F4, 1C1: it burns only isotopes): the move would be refused. Other triangles stay
+            // (a Crew riding a Bernal on dirt fuel is read to coast, HomeRoutes.crewEngine).
+            if (fuelled && "isotope".equals(pl.grade) && !pl.gradeOk) continue;
             int weight = classMod(pl.weightClass);
             int solar = pl.parts.stream().filter(x -> x.label.startsWith("Solar power")).mapToInt(x -> x.value).sum();
             Fraction perBurn;
