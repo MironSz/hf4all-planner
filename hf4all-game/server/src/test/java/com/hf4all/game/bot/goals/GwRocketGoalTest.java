@@ -146,6 +146,30 @@ class GwRocketGoalTest {
         assertTrue(new GwRocketGoal(PARAMS).plannedTypes(g, me).isEmpty(), "on an unsure Site");
     }
 
+    /**
+     * Sim-vs-real 01 (seed 7 P0 Y41-Y44): reading the prospect of a Site the Rocket is flying to (the GW goal's sure target) leaves the Rocket
+     * where it stands - the read once moved the live stack onto the Site, the planner's position had the Rocket there a leg early and the real
+     * Turn sent a prospect the engine refused ("That prospect is not possible") three times.
+     */
+    @Test
+    void readingAProspectAheadLeavesTheRocketWhereItStands() {
+        GameState g = RaygunClusterTest.scenario(RaygunClusterTest.KIT, 10);
+        int me = g.current;
+        Player p = g.players.get(me);
+        FactoryKitGoal.Kit kit = FactoryKitGoal.kitIn(g, me, p.stacks.rocket, "earth");
+        String at = p.stacks.rocket.node;
+        String json = com.hf4all.game.util.Json.write(g);
+        int read = 0;
+        for (GameMap.Node n : GameData.get().map.sites()) {
+            if (n.id.equals(at)) continue;
+            ProspectOdds.now(g, me, p.stacks.rocket, kit).read(n.id, t -> true);
+            read++;
+        }
+        assertTrue(read > 0);
+        assertEquals(at, p.stacks.rocket.node, "the Rocket stays put");
+        assertEquals(json, com.hf4all.game.util.Json.write(g), "the position is not changed by the read");
+    }
+
     /** Change 123: a GW card in the Hand no Factory of ours makes yet is kept while 20 years or more are left, spare after. */
     @Test
     void aGwWithoutItsFactoryIsKeptWhileTimeIsLeft() {

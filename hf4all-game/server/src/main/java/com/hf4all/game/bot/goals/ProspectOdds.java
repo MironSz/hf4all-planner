@@ -94,9 +94,17 @@ public final class ProspectOdds {
         return new ProspectOdds(g, me, probe, s, robonautOf(kit), false);
     }
 
-    /** The Rocket where it stands: the real position, Luna as the 1st Player. */
+    /**
+     * The Rocket where it stands: the real position, Luna as the 1st Player. On a copy of the player and its Rocket: {@link #read} moves the
+     * probe's stack to the Space it reads (sim-vs-real 01: {@code GwRocketGoal.certainTarget} read the kit's Site with the live Rocket, the
+     * Rocket of the planner's position stood on Hygiea #480 one leg early and the real Turn sent a prospect from Hohmann #86, refused).
+     */
     static ProspectOdds now(GameState g, int me, Stack rocket, FactoryKitGoal.Kit kit) {
-        return new ProspectOdds(g, me, g.players.get(me), rocket, robonautOf(kit), g.firstPlayer == me);
+        Player p = g.players.get(me);
+        Player probe = Json.read(Json.write(p), Player.class);
+        Stack s = Json.read(Json.write(rocket), Stack.class);
+        probe.stacks.rocket = s;
+        return new ProspectOdds(g, me, probe, s, robonautOf(kit), g.firstPlayer == me);
     }
 
     private static String robonautOf(FactoryKitGoal.Kit kit) {
