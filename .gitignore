@@ -50,3 +50,4 @@ test_out.txt
 # benchmark-results.csv is intentionally tracked (perf history).
 # Local-only archived experiments (not for VCS)
 archived/
+/loop-games/
