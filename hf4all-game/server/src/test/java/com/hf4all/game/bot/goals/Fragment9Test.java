@@ -282,6 +282,51 @@ class Fragment9Test {
         assertEquals(0, goal.distance(freed, me), 1e-12);
     }
 
+    /**
+     * Change 161 (seed 139 g05 P1 Y55): while the Crew waits in the parked Outpost the Rocket is the relief ship - a flight elsewhere
+     * (the factory kit's, "without the Crew") is not proposed, the relief flight is; with the relief ship there the rule is off.
+     */
+    @Test
+    void theReliefShipFliesToTheOutpostFirst() {
+        FactoryNetworkGoal net = new FactoryNetworkGoal(PARAMS);
+        GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
+        Goals.registerFactories(planner, PARAMS);
+        StuckShipGoal goal = new StuckShipGoal("rocket", PARAMS);
+        planner.begin(List.of(new HomeBernalGoal(PARAMS), net, goal));
+        Fragment7Test.Setup s = new Fragment7Test.Setup(net, planner.context());
+        GameState g = at(s, "3", 0);
+        int me = g.current;
+        reliefHand(g, me);
+        for (int i = 0; i < 2; i++) goal.realTurn(g, me);
+        assertTrue(goal.active(g, me), goal.status(g, me));
+        assertEquals(null, StuckShipGoal.reliefDue(g, me, s.ctx()), "not parked yet: no rule");
+        Boost park = goal.boosts(g, me, s.ctx()).stream().filter(b -> RescueLeaf.NAME.equals(b.to())).findFirst().orElseThrow(() -> new AssertionError("the park: " + goal.variants(g, me)));
+        GameState parked = runRescue(s, g, park);
+        assertEquals("3", StuckShipGoal.reliefDue(parked, me, s.ctx()), "the relief flight is due");
+
+        Boost t = goal.boosts(parked, me, s.ctx()).stream().filter(b -> TransportGoal.NAME.equals(b.to())).findFirst().orElseThrow();
+        FlightLeaf.Plan flight = ((TransportGoal.Plan) t.payload()).flight();
+        assertFalse(flights(s, parked, "3", flight).isEmpty(), "the relief flight is proposed");
+        assertTrue(flights(s, parked, GameData.get().map.leo, flight).isEmpty(), "a flight elsewhere waits for the rescue");
+
+        // The relief ship at the Outpost: the rendezvous is due, no flight rule.
+        Player pp = parked.players.get(me);
+        Stack ship = Stack.at("3");
+        int uid = 990200;
+        for (String id : ((TransportGoal.Plan) t.payload()).cards()) { pp.hand.remove(id); ship.cards.add(CardInst.patent(id, "w", uid++)); }
+        pp.stacks.rocket = ship;
+        StateOps.syncRocketDry(pp);
+        assertEquals(null, StuckShipGoal.reliefDue(parked, me, s.ctx()), "the relief ship is there");
+    }
+
+    /** The legs a flight leaf to {@code to} proposes with plan {@code plan}. */
+    private static List<MacroAction> flights(Fragment7Test.Setup s, GameState g, String to, FlightLeaf.Plan plan) {
+        FlightLeaf leaf = new FlightLeaf(FlightLeaf.args("rocket", to, null), PARAMS);
+        leaf.begin(s.ctx());
+        leaf.receive(g, g.current, List.of(Boost.of(com.hf4all.game.bot.GoalId.of(StuckShipGoal.NAME, Map.of("stack", "rocket")), FlightLeaf.NAME, FlightLeaf.args("rocket", to, null), Boost.Strength.HIGH, "test").with(plan)));
+        return leaf.propose(g, g.current, s.ctx());
+    }
+
     @Test
     void aCheapRocketIsStillWrittenOff() {
         Fragment7Test.Setup s = Fragment7Test.setup();

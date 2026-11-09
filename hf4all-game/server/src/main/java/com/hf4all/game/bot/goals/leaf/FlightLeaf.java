@@ -347,6 +347,9 @@ public final class FlightLeaf extends Leaf {
         List<MacroAction> out = new ArrayList<>();
         String key = key();
         if (!ourTurn(g, me) || StateOps.hasMoved(g, key)) return out;
+        // Change 161: the Rocket is the relief ship while the Crew waits in a parked Outpost for its rescue: it flies there first.
+        String relief = "rocket".equals(key) ? com.hf4all.game.bot.goals.StuckShipGoal.reliefDue(g, me, ctx) : null;
+        if (relief != null && !relief.equals(to())) return out;
         Plan pl = plan(g, me);
         if (pl == null || pl.route().movingLegs().isEmpty()) return out;
         if (flareVeto(g, me, pl)) return out;

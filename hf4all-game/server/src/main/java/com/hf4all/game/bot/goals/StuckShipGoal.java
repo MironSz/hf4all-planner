@@ -247,6 +247,27 @@ public final class StuckShipGoal implements Goal {
         return false;
     }
 
+    /**
+     * Change 161: the Space of the parked Outpost the Rocket flies to first, or null. While the Crew waits in an Outpost and the rescue
+     * with a relief flight still ahead is the cheapest variant (the relief ship at the Bank, to be assembled there, or on its way; not
+     * while it waits years at the Bank for a route sure to arrive), every
+     * other flight of the Rocket ({@link FlightLeaf}) waits: the relief ship and the merged ship are the only Rocket, and a trip elsewhere
+     * leaves the Crew for years (seed 139 g05 P1 Y52-Y75: the relief ship planned for Y55, then "fly the factory kit to Minerva without the
+     * Crew" scored 0.33 against the relief's 0.03 and took it; from Minerva no relief route, the Rocket marooned there for 12 years, the
+     * Crew rescued only in Y75 by a second relief ship). After the rendezvous the merged ship (the Crew aboard) flies the trips.
+     */
+    public static String reliefDue(GameState g, int me, GoalContext ctx) {
+        if (ctx == null) return null;
+        for (Goal goal : ctx.goals()) {
+            if (!(goal instanceof StuckShipGoal s) || !"rocket".equals(s.key)) continue;
+            if (s.ctx == null || s.parked(g, me) == null) return null;
+            List<Variant> vs = s.variants(g, me);
+            Variant v = vs.isEmpty() ? null : vs.get(0);
+            return v != null && "rescue".equals(v.kind()) && v.route() != null && v.delay() == 0 ? v.site() : null;
+        }
+        return null;
+    }
+
     private static boolean hasParked(GameState g, int me) {
         Player p = g.players.get(me);
         for (String k : List.of("out1", "out2")) {

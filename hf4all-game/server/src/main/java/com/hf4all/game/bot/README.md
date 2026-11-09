@@ -299,6 +299,9 @@ route's Turns, the FTs, tanks, the boost and FINAO, absent when no relief ship f
 landing keeps the liftoff reserve; there it is no longer stuck); the **write-off** (the cards to the Hand, the Crew's Suicide when a
 Felony is possible), whose cost is its hand score so the stake nets against it. While the Crew is in a parked Outpost, crew-home leaves
 it to this goal, and the relief Rocket (`FlightLeaf.craftNode`, `RocketKit.assemble`) is assembled at the Bank without the Crew.
+While the rescue with its relief flight still ahead is the cheapest variant, the Rocket flies nowhere else (`StuckShipGoal.reliefDue`,
+checked in `FlightLeaf.propose`, change 161): the relief ship is the only Rocket, and the factory kit flown "without the Crew" in its
+place left the Crew in the Outpost for 20 years (seed 139 g05 P1 Y55-Y75); after the rendezvous the merged ship flies the trips.
 
 **Route memory.** A multi-Turn flight (crew-home, the factory kit, the Colony trip, the second Bernal) continues on
 the route it was chosen on: `RocketKit.flyTo(ops, ctx, …)` stores the rest of the route after each flown leg in
