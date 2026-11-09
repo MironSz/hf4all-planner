@@ -62,8 +62,14 @@
     /** batch: [{ cmd, args }] applied as one step. */
     commands(id, version, batch) { return Api.req('POST', '/games/' + id + '/commands', { version, batch }); },
     undo(id, version) { return Api.req('POST', '/games/' + id + '/undo', { version }); },
+    /** Back to the position before trace record `to` (the server replays the game's trace; the trace keeps both branches). */
+    undoTo(id, version, to) { return Api.req('POST', '/games/' + id + '/undo', { version, to }); },
+    /** The positions the game can go back to: every command of the trace's live line - { to, version, seat, who, fn, year, turnNo, pending, turnStart }. */
+    rewinds(id) { return Api.req('GET', '/games/' + id + '/rewinds'); },
     query(id, cmd, args) { return Api.req('POST', '/games/' + id + '/query', { cmd, args: args || [] }).then(r => r.result); },
     exportUrl(id) { return Api.base + '/games/' + id + '/export'; },
+    /** The game's move trace (JSON lines: the newGame config, then every command of every seat - the bot's too). */
+    traceUrl(id) { return Api.base + '/games/' + id + '/trace'; },
     remove(id) { return Api.req('DELETE', '/games/' + id); }
   };
 

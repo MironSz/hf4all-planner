@@ -1443,7 +1443,13 @@ public final class Operations {
         return out;
     }
 
-    public static void industrialize(GameState g, int optIndex, Integer robo, int ref) {
+    public static void industrialize(GameState g, int optIndex, Integer robo, int ref) { industrialize(g, optIndex, robo, ref, null); }
+
+    /**
+     * I7 with the supports the player picked ({@code choice}: "k:type" -> card index, as for an engine, J1c): those of the robonaut's and the
+     * refinery's chains are decommissioned; an unpicked slot takes the automatic provider.
+     */
+    public static void industrialize(GameState g, int optIndex, Integer robo, int ref, Map<String, Integer> choice) {
         Player p = me(g);
         List<IndustrializeOpt> opts = industrializeOptions(g);
         IndustrializeOpt opt = optIndex >= 0 && optIndex < opts.size() ? opts.get(optIndex) : null;
@@ -1454,6 +1460,12 @@ public final class Operations {
         boolean noRobo = robo == null || robo < 0;
         check(opt != null && opt.refs.contains(ref) && (noRobo ? opt.arcology.contains(ref) : opt.robos.contains(robo)),
                 "Pick an Operational robonaut and refinery" + (opt != null && !opt.arcology.isEmpty() ? " (or an ARCOLOGY refinery alone)" : "") + ".");
+        List<Integer> used = new ArrayList<>();
+        for (int card : noRobo ? List.of(ref) : List.of(robo, ref)) {
+            Cards.ChainResult cr = Cards.chainSlots(opt.an, card, null, choice);
+            for (Cards.Slot sl : cr.slots) check(!sl.invalid, "That card cannot support " + opt.an.st.get(sl.k).name + " (J1c).");
+            used.addAll(cr.chain);
+        }
         int cubes = Politics.cubesInUse(g, p.idx); // Factory cubes (Module 1: Mobile Factories and carried cubes too); with Module 0 also delegates and the Sunspot Cube
         check(cubes < Politics.CUBES, Politics.active(g) ? "All 7 cubes (Factories, delegates, Sunspot Cube) are in use (I7f): discard a delegate or a Factory first (G6a, not a colonized Factory)."
                 : "All 7 Factory cubes are in use (I7f): discard one first (G6a, not a colonized Factory).");
@@ -1463,9 +1475,6 @@ public final class Operations {
         } else done(g, "industrialize");
         Stack s = p.stacks.get(opt.key);
         java.util.Set<Integer> uids = new java.util.HashSet<>();
-        List<Integer> used = new ArrayList<>();
-        if (!noRobo) used.addAll(Cards.chain(opt.an, robo, null));
-        used.addAll(Cards.chain(opt.an, ref, null));
         for (int i : used) uids.add(s.cards.get(i).uid);
         Integer robUid = noRobo ? null : s.cards.get(robo).uid;
         int refUid = s.cards.get(ref).uid;
@@ -1511,6 +1520,9 @@ public final class Operations {
     public static final class EtCard {
         public String cid;
         public int i;
+        /** A card in one of the player's stacks ({@link EtOpt#stackCards}): the stack and its index there; null for a Hand card. */
+        public String key;
+        public Integer idx;
         public EtCard() {}
         public EtCard(String cid, int i) { this.cid = cid; this.i = i; }
     }
@@ -1519,6 +1531,13 @@ public final class Operations {
         public String node;
         public String spec;
         public List<EtCard> cards;
+        /**
+         * Cards of the player's stacks (anywhere) that could be produced here once voluntarily decommissioned to the Hand (G6, a free action):
+         * the client sends actions.voluntaryDecommission then this Operation in one step. No Humans, Colonists, contracts, Bernals or Freighters.
+         */
+        public List<EtCard> stackCards;
+        /** Module 2 (2C1d): the Engineer Colonists present at the Factory (or its Bernal) - one extra card each in the same Operation. */
+        public int engineers;
         public Integer owner;
         public StateOps.Check hijack;
     }
@@ -1532,10 +1551,26 @@ public final class Operations {
             String spec = map().node(id).spec;
             List<EtCard> list = new ArrayList<>();
             for (int i = 0; i < p.hand.size(); i++) if (etMatches(g, p, id, p.hand.get(i))) list.add(new EtCard(p.hand.get(i), i));
+            List<EtCard> fromStacks = new ArrayList<>();
+            for (String key : StateOps.STACKS) {
+                Stack s = p.stacks.get(key);
+                if (s == null) continue;
+                for (int i = 0; i < s.cards.size(); i++) {
+                    CardInst c = s.cards.get(i);
+                    String deck = cards().deckOf(c.id);
+                    if (c.crew != null || Colonists.isColonist(c) || Contracts.isContractCard(c) || "bernal".equals(deck) || "freighter".equals(deck) || !etMatches(g, p, id, c.id)) continue;
+                    EtCard x = new EtCard(c.id, -1);
+                    x.key = key;
+                    x.idx = i;
+                    fromStacks.add(x);
+                }
+            }
             EtOpt o = new EtOpt();
             o.node = id;
             o.spec = spec;
             o.cards = list;
+            o.stackCards = fromStacks;
+            o.engineers = StateOps.hasModule(g, "m2") ? Colonists.colocated(g, p, id, "engineer") : 0;
             if (site.claim != p.idx) {
                 o.owner = site.claim;
                 o.hijack = StateOps.felonyAt(g, p, id, false);

@@ -17,16 +17,18 @@ Contents: [Endpoints](#endpoints) - [The response](#the-response) - [Seats, vers
 | `GET /api/health` | - | `{ok:true}` |
 | `GET /api/rpc` | - | every command and query: `[{name, kind: "command"|"query", args, description}]` - the reference below, machine-readable |
 | `GET /api/data/cards` `/map` `/rules` `/fuelrules` | - | the static reference data of the browser client as JSON: the card database (`decks`, `crews`, ids, sides, numbers), the map (nodes, routes), the rule tables (zones, ideologies, spectral types, cycle, exits...), the Fuel Strip table |
-| `GET /api/games` | - | saved games `[{id, version, updated, year, totalYears, current, gameOver, players:[{name, faction, color}]}]`, newest first |
-| `POST /api/games` | `{players:[{name?, crew, face?}] (1-5), cycles? (default 4), seed?, modules?: ["m0","m1","m2","m4"], quickStart?, futures?, heroism?, noPadExplosion?}` | `201` the new game (see [the response](#the-response)). `crew` is a Crew card id (`CW` NASA / ISRO, `CY` UN / B612, `CP` Taikonauts ... see `/api/data/cards` `crews`), `face` 0 or 1. Module 4 needs Module 0 and 4-5 cycles (6-7 with `futures`, which needs Modules 0, 1, 2); Quick Start needs 3+ cycles. `heroism: false` plays without heroism chits even with 3+ players (none are set up, `config.heroism` is false, `events.awardHeroism` is refused); omitted = heroism with 3+ players. `noPadExplosion: true` is a house rule for test games: an Event Roll of 4 (Pad Explosion / Space Debris) takes nothing (`config.noPadExplosion` is true) |
+| `GET /api/games` | - | saved games `[{id, version, updated, year, totalYears, current, gameOver, players:[{name, faction, color}], bots, botRun?}]`, newest first (`bots`: the seats the server's bot plays, `{"1": "goal"}`, else null; `botRun`: only in a bot game (`POST /api/games/bots`), true while its bots play) |
+| `POST /api/games` | `{players:[{name?, crew, face?, bot?}] (1-5), cycles? (default 4), seed?, modules?: ["m0","m1","m2","m4"], quickStart?, futures?, heroism?, noPadExplosion?}` | `201` the new game (see [the response](#the-response)). `crew` is a Crew card id (`CW` NASA / ISRO, `CY` UN / B612, `CP` Taikonauts ... see `/api/data/cards` `crews`), `face` 0 or 1. `bot` seats the server's bot of that kind (`"goal"`, see [playing against the bot](#playing-against-the-servers-bot)); `422` for an unknown kind. Module 4 needs Module 0 and 4-5 cycles (6-7 with `futures`, which needs Modules 0, 1, 2); Quick Start needs 3+ cycles. `heroism: false` plays without heroism chits even with 3+ players (none are set up, `config.heroism` is false, `events.awardHeroism` is refused); omitted = heroism with 3+ players. `noPadExplosion: true` is a house rule for test games: an Event Roll of 4 (Pad Explosion / Space Debris) takes nothing (`config.noPadExplosion` is true) |
 | `POST /api/games/demo` | `{scenario?}` | `201` a demo position (testing aid); `GET /api/scenarios` lists them |
-| `POST /api/games/bots` | `{seed?, delayMs? (default 300)}` | `201` a game of two bots (the GoalBot): 2 players, 7 cycles, Modules 0-2 with Futures, no Pad Explosions. The server plays it at once on a thread of its own, pausing `delayMs` after each bot act; the response adds `bots` (below). A bot game's list entry has `bots` (true while they play) |
+| `POST /api/games/bots` | `{seed?, delayMs? (default 300)}` | `201` a game of two bots (the GoalBot): 2 players, 7 cycles, Modules 0-2 with Futures, no Pad Explosions. The server plays it at once on a thread of its own, pausing `delayMs` after each bot act; the response adds `botRun` (the status of `GET .../bots`, below). A bot game's list entry has `botRun` (true while they play). Its bots' commands go to the [move trace](#the-move-trace) like any other |
 | `POST /api/games/import` | `{state}` | `201` a game from a state exported earlier |
 | `GET /api/games/{id}` | - | the game (see [the response](#the-response)) |
 | `POST /api/games/{id}/commands` | `{cmd, args?, seat?, version?}` or `{batch:[{cmd,args}...], seat?, version?}` | the game after the command(s) plus `events`. A batch is atomic: if one command fails none is applied. See [seats, versions and errors](#seats-versions-and-errors) |
 | `POST /api/games/{id}/query` | `{cmd, args?}` | `{result}` - a read-only [query](#commands-and-queries) answered on a copy of the game |
-| `POST /api/games/{id}/undo` | `{version?}` | the game one step back (within the Turn, until a die was rolled; `canUndo` says whether it is possible) |
+| `POST /api/games/{id}/undo` | `{version?, to?}` | without `to`: the game one step back (within the Turn, until a die was rolled; `canUndo` says whether it is possible). With `to` (a trace record index): back to the position before that command, however far back - the server replays the [move trace](#the-move-trace) to that record; `422` when `to` is not a command on the trace's live line |
+| `GET /api/games/{id}/rewinds` | - | the positions the game can go back to: every command of the trace's live line, `[{to, version, seat, who, fn, year, turnNo, pending, turnStart}]` in trace order (`turnStart`: the first command of that seat's Turn; `pending`: the decision the command answered, or null) |
 | `GET /api/games/{id}/export` | - | the state as a file (importable) |
+| `GET /api/games/{id}/trace` | - | the game's [move trace](#the-move-trace) as JSON lines (`application/x-ndjson`): the newGame config, then every executed command of every seat, the bot's too, and every undo |
 | `GET /api/games/{id}/bots` | - | what the bots of a bot game do: `{running, stopping, acts, delayMs, error?, version, year, gameOver}` - a cheap poll for a watching browser. While they play, `commands` and `undo` of the game answer `409` |
 | `POST /api/games/{id}/bots/stop` / `/bots/start` | `{}` / `{delayMs?}` | stop the bots after their current act / let new bots (no memory of the game so far) play a stopped bot game on; `409` for a game of people |
 | `POST /api/games/{id}/bots/leave` | - | the browser watching a bot game left it (a `navigator.sendBeacon` when its tab closes): the bots stop after their current act and the status says `unwatched: true`. The bots play only while watched: with no `GET .../bots` for 90 s they stop the same way. The client lets new bots play on when it opens an `unwatched` game; a Stop asked for is not `unwatched` and stays |
@@ -41,11 +43,20 @@ Contents: [Endpoints](#endpoints) - [The response](#the-response) - [Seats, vers
 { id, version, canUndo,
   state,   // the whole game position (see State)
   view,    // what the rules say about this position: options, costs, reasons, scores, the open decision (see View)
-  events } // commands only: { rolls: [{seq, label, values...}], lastEvent: {roll, name, text}|null, booms: [...] } - what happened because of this step
+  events,  // commands only: { rolls: [{seq, label, values...}], lastEvent: {roll, name, text}|null, booms: [...] } - what happened because of this step
+  lossSeq, losses } // the human seats' cards lost against their will, in any step (the bot's too): [{seq, player, key, node, card, why, inst}], the last 100
 ```
+
+`booms` and `losses` list a lost card as `{player, key, node, card, why, inst}`: the stack, its Space, the card's name, the cause (`"hazard"`, `"solar flare"`...)
+and `inst`, the card as it was (null for a lost Factory cube). `losses` are numbered by `seq` up to `lossSeq` (kept in the server's memory only, from 1 again
+after a restart): a client shows those above the last `lossSeq` it saw.
 
 `version` starts at 1 and grows with every accepted command, undo and import. `state` is everything that is stored; `view` is derived from it by the server on
 every response - **a client needs nothing but `state` and `view`** (and the static data) to choose its next command.
+
+A game with a bot seat adds `bots` (seat -> bot kind, `{"1": "goal"}`), `botBusy` (the bot is acting on the server right now) and `botError` (null, or why the
+bot stopped - the game cannot go on from there). A bot game (`POST /api/games/bots`, every seat a bot's, played on a thread of its own) adds `botRun`
+instead: the status of `GET /api/games/{id}/bots`.
 
 ## Seats, versions and errors
 
@@ -82,6 +93,51 @@ Rules of thumb: every list of options in `view` (`thrustOptions`, `moveOptions`,
 the first argument of the matching command. `view.ops[name]` and `view.free[name]` are `{ok, why}`: whether the Operation / free action is possible now, and the
 rule that forbids it when not. A command that is refused tells you why (`422`); nothing breaks. After the last player's `events.endTurn` the year advances (events,
 seniority, the 12-year legacy and final vote in Module 0 games - those open pending decisions), and the game ends by itself: `state.gameOver = {scores, ranking, result?}`.
+
+## Playing against the server's bot
+
+`POST /api/games` with `players[i].bot = "goal"` seats the server's own player (the goal-driven bot of `server/.../bot`, with its default parameters) in seat
+`i`; any mix of human and bot seats is possible. The bot needs no client: **whenever the game changes and the seat that must act (`view.actor`) is the bot's, the
+bot acts on the server** - its Turn (commands, movement, `events.endTurn`) and its out-of-turn decisions (bids, tallies, event choices) alike - until a human
+seat is up or the game is over. Each of its commands is an ordinary step: the version grows, the game is saved, the trace gets a record. A bot's step is never
+undoable (`canUndo` is false after it); a bot that fails or makes no progress stops, and every response then carries `botError`.
+
+For the human client this means: after every command, undo or `GET`, look at `view.actor`; while it is a bot seat, poll `GET /api/games/{id}` (the request waits
+while the bot is in the middle of a step, so it returns as soon as the bot has moved on) until a human seat is up again. A command for a bot seat - with that
+seat, or without a seat when the bot is the one to decide - is refused with `403`; so is the hot-seat one-shot `ops.resolveAuction`: against the bot, auctions are
+bid seat by seat (`view.pending.auction`, `ops.bid` / `ops.pass` / `ops.chooseWinner`), and the bot answers each bid by itself. The bot's own decision log is kept
+beside the game as `<id>.bot.log` in the saves directory.
+
+## The move trace
+
+Every game (humans only, or with bots) keeps `<id>.trace.jsonl` in the saves directory, served by `GET /api/games/{id}/trace`: one JSON record per line.
+
+```
+{"fn":"state.newGame","args":[{seed, cycles, players:[{name, crew, face}], modules, quickStart, futures, heroism}],
+ "seats":{"0":"human","1":"bot:goal"}, "t":"2026-10-31T10:31:40Z"}          // the origin: the config as resolved (seed included),
+                                                                               // exactly what the engine's TraceReplayTest replays
+{"t":"...","seat":0,"who":"human","fn":"ops.fundraise","args":[],"version":2,"year":1,"turnNo":1,"pending":null}  // one record per executed command, in order
+{"t":"...","seat":1,"who":"bot","fn":"ops.bid","args":[2],"version":8,"year":1,"turnNo":2,"pending":"auction","label":"raise for a wanted card"}
+{"t":"...","who":"human","fn":"undo","version":12}                             // one step back (the last batch)
+{"t":"...","who":"human","fn":"undo","to":5,"version":31}                      // back to the position before record #5
+```
+
+`year`, `turnNo` and `pending` (the open decision's type) say where the command was sent. **Nothing is ever deleted from the trace**: an undo appends a
+record, the abandoned branch stays, and the *live line* - the commands still in force - is what the undo records leave: an undo without `to` drops the last
+batch, an undo with `to` drops every record from `to` on. `GameTrace.liveLine` computes it, `GET /api/games/{id}/rewinds` lists it, and the fitting tool
+can read both the final line of play and the abandoned branches.
+
+A game imported from a file (and a demo position) starts with `{"fn":"state.import","args":[state], seats, t}` instead. `seat` is the deciding seat (recorded
+even for a hot-seat command sent without one); the commands of one batch share the `version` it produced; `label` is the bot's own reading of its command.
+When the bot kind explains itself (`BotPlayer.suggest`, none does yet), the first record of every human step also carries `suggested`: `[{label, cmd, args, score,
+contributions}]` - what the bot would have done in the human's place, the hook for fitting the bot's weights to the human's decisions. A refused command leaves no
+record. `GameTrace.replay` (`server/.../store/GameTrace.java`) runs the live line from the origin; with the same seed it reproduces the game's state exactly
+(`HttpBotGameTest` checks it, after an undo as well).
+
+**Undo for training the bot.** `POST /api/games/{id}/undo {to}` takes the game back to the position before any command of the live line, as far back
+as the first command (an imported game: its imported position). The state is rebuilt by replaying the trace up to `to`: the bot's recorded commands before
+that point are replayed as they were, and from the new position the bot plays afresh (its plan memory is reset) whenever its seat is up. The browser
+client offers the human's decision points (the start of each of their Turns, each decision they answered, every other command) in a game with a bot seat.
 
 ## State
 
@@ -256,7 +312,7 @@ matching [pending decision](#pending-decisions). Everything is refused with `422
 | `ops.boost` | `[[{handIdx, orient?}], figure?, toHome?, use?]` | Operation (I4): boost Hand cards to LEO for their Mass in Aquas (see ops.boostCost / view.hand). figure = kalpana \| stanford for a Bernal card; toHome boosts to the Home Bernal at double cost; use = "permission" or "beo:KEY". Free action under the solitaire Individuality Law. |
 | `ops.refuel` | `[optionIdx, targetKey, finao, use?]` | Operation (I5): refuel with view.refuelOptions[optionIdx] into your stack targetKey; finao pays FINAO for an air-eater's Hazard Roll; use = "permission" \| "hijack" at an opponent's Factory. |
 | `ops.prospect` | `[optionIdx, siteIds[], lunaPermission, vacate[]?, rerollFirst[]?, free?]` | Operation (I6): prospect with view.prospectOptions[optionIdx] the Sites siteIds (from that option's targets; view.prospectTargets gives the size-roll modifier, Hydration and whether it is on Luna). lunaPermission = the 1st Player agreed to a Luna prospect. vacate = your unindustrialized Claims whose disks may move when you have none left; rerollFirst = Sites for a Nanites re-roll; free = a Prospector Colonist's free action (the Operation stays unused). |
-| `ops.industrialize` | `[optionIdx, roboIdx?, refIdx]` | Operation (I7): industrialize your Claim with view.industrializeOptions[optionIdx]: the robonaut card index (null for the default) and the refinery index of the option's lists. |
+| `ops.industrialize` | `[optionIdx, roboIdx?, refIdx, chain?]` | Operation (I7): industrialize your Claim with view.industrializeOptions[optionIdx]: the robonaut card index (null for the default) and the refinery index of the option's lists; chain = {"k:gen": cardIdx, "k:reactor": cardIdx} picks the supports decommissioned with them (as for an engine), unpicked slots take the automatic provider. |
 | `ops.etProduce` | `[node, handIdx, targetKey, orient?, use?, extraHandIdxs[]?]` | Operation (I8): ET production at the Factory on node: Hand card handIdx is made into a Black-Side card in your stack targetKey (a new Outpost or Rocket slot, see view.etOptions); orient = "light" for a radiator; use = "permission" \| "hijack" at an opponent's Factory; extraHandIdxs = Engineers' extra cards (2C1d). |
 | `ops.deliver` | `[optionIdx]` | Operation (I9, core game only): deliver FTs / cards with view.deliveryOptions[optionIdx]; the cost is view.deliveryOptions[].cost (also query ops.deliveryCost). |
 | `ops.mineRevival` | `[optionIdx, vacate[]?]` | Operation (card ability): remove a busted disk from a Colocated Site of Size 2+ and claim it (view.mineRevivalOptions). |
@@ -276,7 +332,7 @@ matching [pending decision](#pending-decisions). Everything is refused with `422
 | `ops.refuelOptions` | `[]` | Query: the refuel options (also view.refuelOptions). |
 | `ops.prospectOptions` | `[]` | Query: the prospect options (also view.prospectOptions). |
 | `ops.industrializeOptions` | `[]` | Query: the industrialize options (also view.industrializeOptions). |
-| `ops.etOptions` | `[]` | Query: the ET production options (also view.etOptions). |
+| `ops.etOptions` | `[]` | Query: the ET production options (also view.etOptions): per Factory the Hand cards (cards: {cid, i}), the cards of your stacks that could be produced there once voluntarily decommissioned to the Hand (stackCards: {cid, key, idx} - send actions.voluntaryDecommission in the same batch first; the card lands at the end of the Hand) and the Engineers present (engineers: extra cards, 2C1d). |
 | `ops.deliveryOptions` | `[]` | Query: the delivery options (also view.deliveryOptions). |
 | `ops.mineRevivalOptions` | `[]` | Query: the mine revival options (also view.mineRevivalOptions). |
 | `ops.promoteOptions` | `[]` | Query: the promotion options (also view.promoteOptions). |

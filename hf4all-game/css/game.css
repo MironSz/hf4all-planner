@@ -224,6 +224,11 @@ i.aqua { display: inline-block; width: 11px; height: 11px; border-radius: 50%; b
 .op-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; background: var(--panel2); border: 1px solid var(--line2); border-radius: 9px; color: var(--text); cursor: pointer; font-size: 12px; font-weight: 600; text-align: center; }
 .op-btn:hover { border-color: var(--accent); }
 .op-btn.off { opacity: .38; }
+.op-btn.peek { opacity: .66; }
+/* Another player's Turn (a bot seat): their Turn's buttons stay visible but are dimmed and refused (App.refuseOthers). */
+body.others-turn #side .step button, body.others-turn #side .end-turn, body.others-turn #side .assist .as-item,
+body.others-turn #dock .ds-btns button:not([data-d="mat"]), body.others-turn #dock .thr-chip, body.others-turn #dock .thumb,
+body.others-turn #playmat .pm-btns .btn, body.others-turn #playmat .thr-chip { opacity: .4; cursor: not-allowed; }
 .op-ic { font-size: 20px; }
 .free-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .end-turn { width: 100%; justify-content: center; margin-top: 14px; padding: 12px; font-size: 15px; background: linear-gradient(#2a7a4b, #1d5c38); border-color: #3fa86a; }
@@ -404,6 +409,8 @@ table.ev td { padding: 2px 8px; border-bottom: 1px solid var(--line); }
 .breakdown td:last-child { text-align: right; font-family: var(--mono); width: 50px; }
 .breakdown tr.tot td { font-weight: 800; border-bottom: 0; color: var(--accent); font-size: 14px; }
 .thr-foot { color: var(--muted); font-size: 12px; }
+.thr-vals { font-size: 13px; margin-top: 4px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.thr-row { align-items: center; }
 .chain { margin: 6px 0 4px; padding: 6px 8px; border: 1px dashed var(--line2); border-radius: 8px; background: rgba(76, 195, 255, .05); font-size: 12.5px; }
 .chain-h { font-weight: 700; color: var(--accent2); margin-bottom: 2px; font-size: 12px; }
 .chain-slot { padding: 2px 0 2px calc(var(--d, 0) * 18px); }
@@ -454,6 +461,12 @@ table.score tr.winner { background: rgba(255, 181, 71, .12); }
 .ho-name { font-size: 24px; font-weight: 800; }
 .ho-fac { color: var(--muted); }
 .event-box { display: flex; gap: 18px; align-items: center; }
+.loss-who { margin: 10px 0 6px; font-size: 14px; }
+.loss-list { display: flex; flex-wrap: wrap; gap: 10px 16px; }
+.loss-item { display: flex; align-items: center; gap: 10px; min-width: 210px; }
+.loss-item .thumb { cursor: default; }
+.loss-txt { display: flex; flex-direction: column; gap: 2px; }
+.loss-cube { display: inline-flex; width: 60px; justify-content: center; }
 
 /* dice */
 .rolls { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
@@ -467,7 +480,7 @@ table.score tr.winner { background: rgba(255, 181, 71, .12); }
 
 /* toasts */
 #toast-root { position: fixed; bottom: 18px; right: 18px; z-index: 100; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none; }
-.toast { background: #1b2540; border: 1px solid var(--line2); border-left: 4px solid var(--accent2); padding: 9px 14px; border-radius: 9px; box-shadow: var(--shadow); max-width: 420px; animation: pop .2s ease-out; transition: opacity .5s, transform .5s; }
+.toast { background: #1b2540; border: 1px solid var(--line2); border-left: 4px solid var(--accent2); padding: 9px 14px; border-radius: 9px; box-shadow: var(--shadow); max-width: 420px; animation: pop .2s ease-out; transition: opacity .5s, transform .5s; pointer-events: auto; }
 .toast.bad { border-left-color: var(--bad); }
 .toast.good { border-left-color: var(--good); }
 .toast.gone { opacity: 0; transform: translateX(20px); }
@@ -509,8 +522,14 @@ table.score tr.winner { background: rgba(255, 181, 71, .12); }
 .dock-pill { background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; padding: 1px 9px; font-family: var(--mono); font-size: 12.5px; }
 .dock-loc { margin-left: auto; }
 .dock-loc a { color: var(--accent2); cursor: pointer; text-decoration: underline dotted; }
-.dock-body { display: flex; gap: 10px; padding: 0 12px 10px; overflow-x: auto; align-items: stretch; }
+/* Every stack is in the dock: the sections wrap onto more lines instead of scrolling sideways. */
+.dock-body { display: flex; flex-wrap: wrap; gap: 10px; padding: 0 12px 10px; overflow-x: hidden; overflow-y: auto; max-height: 58vh; align-items: flex-start; }
+/* A stack's cards: at most 5 in a row and 3 rows, then the stack scrolls down. */
+.dock-body .thumbs { flex-wrap: wrap; align-items: flex-start; align-content: flex-start; padding-top: 5px; max-width: calc(5 * 60px + 4 * 6px + 16px); max-height: calc(3 * 91px + 2 * 6px + 5px); overflow-y: auto; scrollbar-gutter: stable; }
 .dock-body > section { flex: none; background: rgba(23, 32, 54, .75); border: 1px solid var(--line); border-radius: 10px; padding: 6px 9px; }
+/* Packed by Dock.pack: every section at its own place, as little empty space as possible. */
+.dock-body.packed { display: block; position: relative; }
+.dock-body.packed > * { position: absolute; }
 .dk-h { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: #b9c6e0; margin-bottom: 5px; white-space: nowrap; }
 .dk-h .muted { text-transform: none; letter-spacing: 0; }
 .dock-sum { display: flex; flex-direction: row; align-items: flex-start; gap: 10px; font-size: 12.5px; }
@@ -533,6 +552,14 @@ table.score tr.winner { background: rgba(255, 181, 71, .12); }
 .ds-gauge { display: flex; flex-direction: column; border-radius: 7px; padding: 1px 2px; }
 .ds-fuel { font-size: 11.5px; color: #c9d6ee; }
 .ds-btns { display: flex; gap: 6px; margin-top: 2px; align-items: center; }
+/* The button that hides / shows a stack's Fuel Strip (saved per stack); a hidden strip leaves its numbers. */
+.strip-tog { flex: none; align-self: stretch; width: 18px; min-height: 40px; padding: 4px 0; margin-right: -4px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; background: rgba(255, 255, 255, .04); border: 1px solid var(--line); border-radius: 6px; color: #b9c6e0; font-size: 10px; cursor: pointer; }
+.strip-tog span { writing-mode: vertical-rl; transform: rotate(180deg); text-transform: uppercase; letter-spacing: .08em; font-size: 9px; }
+.strip-tog:hover { background: rgba(76, 195, 255, .14); color: #fff; }
+.ds-strip.off { width: auto; }
+.ds-strip.off .ds-over { position: static; }
+.ds-fold { display: flex; gap: 8px; align-items: stretch; }
+.dock-bernal .ds-fold .ds-gauge.off { width: auto; justify-content: center; }
 .wc { font-family: var(--mono); padding: 0 6px; border-radius: 5px; color: #111; }
 .wc-wisp { background: #7fd6ff; } .wc-probe { background: #7fffa8; } .wc-scout { background: #f4f1a0; } .wc-transport { background: #ffb36b; } .wc-tug { background: #ff7b7b; }
 .thumbs { display: flex; gap: 6px; align-items: flex-end; min-height: 92px; }
@@ -598,6 +625,10 @@ button.as-item:hover { background: rgba(76, 195, 255, .15); border-color: var(--
 .ho-stats .muted { font-family: var(--font); font-size: 13px; }
 .ho-news { margin-top: 14px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; max-height: 300px; overflow: auto; background: var(--bg2); }
 .ho-news-h { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 4px; }
+.ho-other { padding: 4px 0; }
+.ho-other + .ho-other { border-top: 1px solid var(--line); }
+.ho-who { font-size: 13px; margin-bottom: 2px; }
+.ho-other ul { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.45; }
 
 /* ---------- movement HUD v2 ---------- */
 .hud-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -804,6 +835,21 @@ body.gfx i.aqua { background: url("../assets/gfx/aqua-bead.png") center / 118% n
 .claim.gfx { filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .75)); }
 
 /* ---------- game server ---------- */
+/* a game against the server's bot: the "bot is playing" banner over the board */
+.bot-overlay { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 30; pointer-events: none; animation: fade .15s ease-out; }
+.bot-overlay.hidden { display: none; }
+.bo-box { display: flex; align-items: center; gap: 8px; background: #1b2540ee; border: 1px solid var(--line2); border-left: 4px solid var(--pc, var(--accent2)); border-radius: 10px; padding: 9px 16px; box-shadow: var(--shadow); font-size: 14px; max-width: 560px; flex-wrap: wrap; }
+.bot-overlay.stopped .bo-box { pointer-events: auto; border-left-color: var(--bad); }
+.bo-spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line2); border-top-color: var(--accent); animation: spin .9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.modal.rewind .modal-body > .btn { display: flex; width: 100%; justify-content: flex-start; margin-bottom: 8px; }
+.rw-h { margin: 12px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.rw-list { display: flex; flex-direction: column; gap: 4px; max-height: 46vh; overflow: auto; }
+.rw-list .btn { justify-content: flex-start; text-align: left; }
+.rw-list .btn.rw-turn { border-left: 3px solid var(--accent); }
+.la-act { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.la-you { font-size: 13px; }
+.setup-row.is-bot .sr-head::after { content: '🤖 bot'; color: var(--accent); font-size: 12px; margin-left: auto; }
 body.busy { cursor: progress; }
 body.busy #side, body.busy #dock, body.busy .modal-foot { pointer-events: none; opacity: .85; }
 .saved-games { margin: 14px 0 8px; display: flex; flex-direction: column; gap: 6px; text-align: left; }
@@ -844,6 +890,10 @@ body.flip::after { content: "Other side of every card (Alt)"; position: fixed; t
 .fs-chit.ghost .fs-halo { stroke: #fff; stroke-dasharray: 10 8; }
 .fs-chit-txt { font: 800 17px var(--font); text-anchor: middle; fill: #111; }
 .fs-chit.wet .fs-chit-txt, .fs-chit.ghost .fs-chit-txt { fill: #fff; }
+.fs-chit.jet { cursor: grab; touch-action: none; }
+.fs-chit.jet.dragging { cursor: grabbing; }
+.fs-chit.jet.dragging .fs-halo { stroke: var(--bad, #ff6b6b); stroke-dasharray: 10 8; }
+.fs-jet-txt { font: 800 34px var(--font); text-anchor: middle; fill: var(--bad, #ff6b6b); paint-order: stroke; stroke: #000; stroke-width: 6px; pointer-events: none; }
 
 /* Glitch event tie: one button per tied stack (K2b) */
 .btn-col { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
@@ -981,6 +1031,10 @@ body.gfx i.iso { background: url("../assets/gfx/isotope-bead.png") center / 118%
 .eb-mini.thumb:hover { transform: none; }
 .eb-avail { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .eb-chip { display: inline-flex; align-items: center; gap: 4px; }
+/* a card name in a text shows the card on hover; a list of cards shows the chosen one beside it */
+.card-ref { text-decoration: underline dotted rgba(255, 255, 255, .45); text-underline-offset: 3px; cursor: help; }
+.sel-art { display: inline-flex; flex: none; align-self: center; vertical-align: middle; margin-left: 6px; }
+.sel-art .eb-mini.thumb { width: 30px; height: 45px; }
 .eb-cards .opt-row { display: flex; align-items: center; gap: 8px; }
 .thr-thumbs { display: flex; gap: 3px; flex: none; }
 .eb-slot { margin: 6px 0 6px calc(var(--d, 0) * 18px); padding: 6px 8px; border: 2px dashed rgba(255, 255, 255, .25); border-radius: 8px; display: grid; gap: 4px; }
@@ -1016,7 +1070,8 @@ body.gfx i.iso { background: url("../assets/gfx/isotope-bead.png") center / 118%
 .home-orbit .ho-star { fill: #ffd34d; stroke: #111; stroke-width: 2.5; stroke-linejoin: round; }
 .fig.bernal { cursor: pointer; }
 .bernal-svg { vertical-align: -6px; }
-.dock-bernal { min-width: 280px; }
+.dock-bernal { min-width: 280px; max-width: 380px; }
+.dock-bernal .dk-h { white-space: normal; }
 .dock-bernal .ds-gauge { width: 300px; }
 .dock-bernal .ds-btns { flex-wrap: wrap; }
 .dock-bernal .dk-h .bernal-svg { margin-right: 3px; }

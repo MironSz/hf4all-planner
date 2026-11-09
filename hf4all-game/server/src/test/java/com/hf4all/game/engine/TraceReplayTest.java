@@ -7,6 +7,7 @@ import com.google.gson.JsonParser;
 import com.hf4all.game.TestSupport;
 import com.hf4all.game.api.Rpc;
 import com.hf4all.game.model.GameState;
+import com.hf4all.game.store.GameTrace;
 import com.hf4all.game.util.Json;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DynamicTest;
@@ -60,6 +61,20 @@ class TraceReplayTest {
             "fuzz-4p-anarchy.json.gz", Map.of(940, PAD),
             "smoke.json.gz", Map.of(51, CYCLER, 115, LANDER));
 
+    /**
+     * Fields added to a call's result after the recording - new information for the client, no rule change: not compared.
+     * ops.etOptions: the cards of the player's stacks an ET production can take after a voluntary decommission, the Engineers present.
+     */
+    static final Map<String, List<String>> ADDED_FIELDS = Map.of("ops.etOptions", List.of("stackCards", "engineers"));
+
+    /** Drop {@code fields} from a result object, or from every object of a result array. */
+    private static JsonElement without(JsonElement result, List<String> fields) {
+        if (fields == null || result == null) return result;
+        if (result.isJsonArray()) for (JsonElement e : result.getAsJsonArray()) without(e, fields);
+        else if (result.isJsonObject()) for (String f : fields) result.getAsJsonObject().remove(f);
+        return result;
+    }
+
     @TestFactory
     Stream<DynamicTest> traces() throws IOException, URISyntaxException {
         Path dir = Path.of(TraceReplayTest.class.getResource("/fixtures/traces").toURI());
@@ -90,14 +105,7 @@ class TraceReplayTest {
             JsonArray args = rec.getAsJsonArray("args");
             String where = "#" + i + " " + fn + " " + shorten(args.toString());
             if (fn.equals("state.newGame")) {
-                JsonObject cfg = args.get(0).getAsJsonObject();
-                List<StateOps.PlayerConfig> pcs = new ArrayList<>();
-                for (JsonElement e : cfg.getAsJsonArray("players")) {
-                    JsonObject p = e.getAsJsonObject();
-                    pcs.add(new StateOps.PlayerConfig(p.has("name") && !p.get("name").isJsonNull() ? p.get("name").getAsString() : null,
-                            p.get("crew").getAsString(), p.get("face").getAsInt()));
-                }
-                GameState g = StateOps.newGame(cfg.get("seed").getAsLong(), cfg.has("cycles") ? cfg.get("cycles").getAsInt() : 4, pcs);
+                GameState g = GameTrace.newGame(args.get(0).getAsJsonObject()); // the same config reader the server's traces use
                 for (String d : TestSupport.diff(rec.get("after"), Json.GSON.toJsonTree(g), 8)) failures.add(where + " state " + d);
                 prevAfter = rec.get("after");
                 continue;
@@ -129,7 +137,7 @@ class TraceReplayTest {
                     JsonElement expected = rec.get("after").isJsonPrimitive() ? before : rec.get("after");
                     for (String d : TestSupport.diff(expected, Json.GSON.toJsonTree(g), 8)) failures.add(where + " state " + d);
                     if (rec.has("result")) {
-                        for (String d : TestSupport.diff(rec.get("result"), Json.GSON.toJsonTree(result), 8)) failures.add(where + " result " + d);
+                        for (String d : TestSupport.diff(rec.get("result"), without(Json.GSON.toJsonTree(result), ADDED_FIELDS.get(fn)), 8)) failures.add(where + " result " + d);
                     }
                 }
             } catch (RuleError e) {

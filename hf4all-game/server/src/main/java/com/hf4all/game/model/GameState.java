@@ -94,8 +94,13 @@ public final class GameState {
      */
     public transient List<Boom> booms;
 
-    /** One lost card: whose, from which stack, where, and why ("hazard", "solar flare"...). */
-    public record Boom(int player, String key, String node, String card, String why) {}
+    /**
+     * One lost card: whose, from which stack, where, and why ("hazard", "solar flare"...); {@code inst} is a copy of the card as it was
+     * (for its picture), null for a lost Factory cube.
+     */
+    public record Boom(int player, String key, String node, String card, String why, CardInst inst) {
+        public Boom(int player, String key, String node, String card, String why) { this(player, key, node, card, why, null); }
+    }
 
     public static final class Config {
         public int cycles;

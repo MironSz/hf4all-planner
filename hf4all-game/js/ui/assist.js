@@ -125,6 +125,35 @@
       return [];
     },
 
+    /**
+     * The turn-start report of player pi from the log since their last turn: the events, the Glitches that hit them and, per other player,
+     * only the main action and its effects (Operations, free actions of Colonists, claims, Factories, purchases...) - no movement, bids or cargo.
+     * Returns { events: [entry], glitches: [entry], others: [{ pi, lines: [text] }] }.
+     */
+    report(G, pi) {
+      const p = G.players[pi];
+      const news = Assist.digest(G, pi);
+      const OPS = / (fundraises:|takes Income|sells |boosts |researches |wins |also takes the bonus support|claims |builds a Factory on|ET-produces|delivers |anchors the |unanchors the |homesteads |constructs |Promotes |fulfills |places a Claim on |refuel|prospect|ascends )|industrializ|revives the busted mine|An Engineer makes an extra/;
+      const DROP = / -> |activates |ends movement|transfers |converts |loads |jettisons |opens the auction|opens a Research Auction|passes\.|raises to|matches |holds at|in profits from the Home Bernal|Launch Fees|Seniority Disk|repairs the Glitch|decommissioned to Hand|is empty and leaves the map|creates a new/;
+      const glitch = e => /Glitch/.test(e.text) && e.text.includes(p.name) && !/repairs the Glitch/.test(e.text);
+      const owner = e => G.players.find(q => e.text.startsWith(q.name + ' ') || e.text.startsWith(q.name + '\'s ') || e.text.startsWith(q.name + ':'));
+      const out = { events: [], glitches: [], others: [] };
+      let last = null; // a line naming nobody ("Neckar is Busted.") belongs to the player of the line before
+      for (const e of news) {
+        if (e.kind === 'dice' || e.kind === 'system') continue;
+        if (glitch(e)) { out.glitches.push(e); continue; }
+        if (e.kind === 'event') { out.events.push(e); continue; }
+        const q = owner(e) || (e.kind === 'good' || e.kind === 'bad' || OPS.test(e.text) ? last : null);
+        if (q) last = q;
+        if (!q || q.idx === pi || DROP.test(e.text) || !(e.kind === 'good' || e.kind === 'bad' || OPS.test(e.text))) continue;
+        let row = out.others.find(x => x.pi === q.idx);
+        if (!row) out.others.push(row = { pi: q.idx, lines: [] });
+        const t = HF.noRefs(e.text);
+        row.lines.push(t.startsWith(q.name + ' ') ? HF.cap(t.slice(q.name.length + 1)) : t);
+      }
+      return out;
+    },
+
     /** Turn-tab block with the suggestions. */
     html(G) {
       if (HF.app.settings.hints === false) return '';
