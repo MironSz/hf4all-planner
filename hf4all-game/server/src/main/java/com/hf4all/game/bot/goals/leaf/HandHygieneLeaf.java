@@ -104,7 +104,7 @@ public final class HandHygieneLeaf extends Leaf {
     /**
      * The Hand's patents worth keeping and free to leave it. Before a Home is anchored every Aqua delays the Bernal, so only the
      * cards of a chosen kit go up ({@link #plannedKits}: the rocket's, the factory kit's); never a card of the Bernal's decks while a
-     * Bernal card waits for its Home. With a Home: someone values them, or a factory kit can use them.
+     * Bernal card waits for its Home. With a Home: a chosen kit's cards and those some goal values (opening-01: not every card of a kit deck).
      */
     private static List<String> keepers(GameState g, int me, GoalContext ctx) {
         Player p = g.players.get(me);
@@ -112,14 +112,17 @@ public final class HandHygieneLeaf extends Leaf {
         boolean home = BernalStack.hasHome(p);
         boolean bernalWaits = false;
         if (!home) for (String id : p.hand) if ("bernal".equals(GameData.get().cards.deckOf(id))) bernalWaits = true;
-        Set<String> planned = home ? null : plannedKits(g, me, ctx);
+        Set<String> planned = plannedKits(g, me, ctx);
         Set<String> made = etMade(g, me);
         if (home) made = union(made, kitBoostAsked(g, me, ctx));
         for (String id : p.hand) {
             if (AquasLeaf.neverSpare(id) || made.contains(id)) continue;
             if (bernalWaits && List.of("bernal", "generator", "reactor", "radiator").contains(GameData.get().cards.deckOf(id))) continue;
-            if (planned != null) { if (planned.contains(id)) out.add(id); continue; }
-            if (FactoryKitGoal.kitDeck(GameData.get().cards.deckOf(id)) || (ctx != null && ctx.cardValue(g, me, id) > 0)) out.add(id);
+            if (!home) { if (planned.contains(id)) out.add(id); continue; }
+            // Opening-01: with a Home only a card some goal values or a chosen kit counts goes up. Every card of a factory-kit deck went (a spare
+            // generator too), at double the Mass to the Home, instead of its sale for 3: seed 139 P0 Y31 of the replay from Y12 boosted a spare Rankine
+            // MHD for room (0.138 against its sale 0.055) while the factory kit waited for its 12 Aquas.
+            if (planned.contains(id) || (ctx != null && ctx.cardValue(g, me, id) > 0)) out.add(id);
         }
         return out;
     }

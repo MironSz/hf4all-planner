@@ -87,6 +87,7 @@ class FourthRoundFixesTest {
         GameState g = HomeBernalGoalTest.game();
         int me = g.current;
         Player p = g.players.get(me);
+        HomeFixtures.anchorHome(g, me); // opening-01: the rocket goals value no card before the Home Bernal
         p.aquas = 40;
         List<String> pair = GoodRocketGoalTest.bestPair(goal, g, me);
         assertNotNull(pair, "some thruster beats the Crew's engine");

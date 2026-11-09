@@ -187,8 +187,20 @@ public class GoodRocketGoal implements Goal {
     @Override public boolean active(GameState g, int me) {
         if (!args.isEmpty()) return RocketKit.crew(g, me) != null;
         if (yearsLeft(g) < params.goodRocket.minYearsLeft || RocketKit.crew(g, me) == null) return false;
+        if (homeFirst(g, me)) return false;
         for (String d : THRUSTERS) if (g.decks.get(d) != null && !g.decks.get(d).isEmpty()) return true;
         return false;
+    }
+
+    /**
+     * Opening-01 (2026-11-09): no rocket before the Home Bernal is anchored (Module 2), as the factory network (the user's rule of 2026-11-04). With the
+     * rocket goals active from Y1 they researched thrusters and their supports for a target ship, held them in the Hand as valued (never spare, never
+     * sold) and boosted them to LEO for room in the Hand, while the Bernal waited in LEO for 3-7 Aquas of tanks: seed 139 P0 Y17-Y27 (cash 13 in the
+     * Hand, 1 Aqua in the Bank, anchored Y30), seed 23 P1 Y16-Y24, seed 131 P1 Y4-Y12 (the thruster's generator researched twice). The crew kit
+     * already flew no rocket card while the Home Bernal comes first ({@link RocketKit#crewKit}).
+     */
+    static boolean homeFirst(GameState g, int me) {
+        return !BernalStack.hasHome(g.players.get(me)) && StateOps.hasModule(g, "m2");
     }
 
     @Override public double importance(GameState g, int me) {

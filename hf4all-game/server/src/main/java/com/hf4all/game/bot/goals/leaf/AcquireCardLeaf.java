@@ -137,7 +137,7 @@ public final class AcquireCardLeaf extends Leaf {
         if (cycle && saleResearches(g, me, params, !com.hf4all.game.engine.Isotope.DECK.equals(deck)).stream().noneMatch(r -> r.deck().equals(deck))) return out;
         // The hand limit before Budget Cuts (WNIOSKI 12, v2's hand hygiene as a filter): no research right before the yellow Event
         // Roll that leaves more patents in the Hand than hand.maxCardsYellowEven.
-        if (!cycle && turnsBeforeBudgetCuts(g) == 0 && Contracts.patentHand(g.players.get(me)) + 1 + bonusCards(g, top) > params.hand.maxCardsYellowEven) return out;
+        if (!cycle && turnsBeforeBudgetCuts(g) == 0 && Contracts.patentHand(g.players.get(me)) + 1 + bonusCards(g, top) > params.hand.maxCardsYellowEven && !shieldsABernal(g, me)) return out;
         String name = GameData.get().cards.def(top).front().name;
         out.add(research(this, deck, label(cycle ? "cycle the " + deck + " deck (research " + name + " to sell)" : "research " + name)));
         return tagAll(out);
@@ -244,6 +244,19 @@ public final class AcquireCardLeaf extends Leaf {
         return -1;
     }
 
+    /**
+     * Opening-01: a Bernal card alone in the Hand before a yellow Event Roll is the card Budget Cuts (K2f, one card of our choice) take. A research then
+     * adds the card that goes instead: the hand limit before Budget Cuts lets it through (seed 139 P0 Y2-Y4: the bonus generator sold for the Bernal's
+     * money, the research barred by the limit, L3 Lofstrom Loop Microgravity lost to the Budget Cut in Y4 and a worse Bernal researched again; the Home
+     * Bernal anchored in Y30).
+     */
+    static boolean shieldsABernal(GameState g, int me) {
+        Player p = g.players.get(me);
+        if (Contracts.patentHand(p) != 1) return false;
+        for (String id : p.hand) if (!Contracts.isContract(id) && "bernal".equals(GameData.get().cards.deckOf(id))) return true;
+        return false;
+    }
+
     /** A deck whose top a research to sell may take: its top card and the bonus supports it brings (I2g). */
     public record SaleResearch(String deck, String top, int cards) {}
 
@@ -266,7 +279,7 @@ public final class AcquireCardLeaf extends Leaf {
             if (Operations.freeMarketBlock(db.def(top)) != null) continue;
             int cards = 1 + bonusCards(g, top);
             int turns = turnsBeforeBudgetCuts(g); // our Turns after this one before the roll
-            if (budgetCuts && turns >= 0 && Contracts.patentHand(p) + cards - turns > params.hand.maxCardsYellowEven) continue;
+            if (budgetCuts && turns >= 0 && Contracts.patentHand(p) + cards - turns > params.hand.maxCardsYellowEven && !(turns == 0 && shieldsABernal(g, me))) continue;
             out.add(new SaleResearch(d, top, cards));
         }
         out.sort(Comparator.comparingInt(SaleResearch::cards).reversed());

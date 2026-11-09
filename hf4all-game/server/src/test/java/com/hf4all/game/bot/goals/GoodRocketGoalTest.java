@@ -104,6 +104,7 @@ class GoodRocketGoalTest {
         GameState g = HomeBernalGoalTest.game();
         int me = g.current;
         Player p = g.players.get(me);
+        HomeFixtures.anchorHome(g, me); // opening-01: the rocket goals value no card before the Home Bernal
         List<String> pair = bestPair(goal, g, me);
         assertNotNull(pair);
         // The support in the Hand, the thruster on top of its deck.

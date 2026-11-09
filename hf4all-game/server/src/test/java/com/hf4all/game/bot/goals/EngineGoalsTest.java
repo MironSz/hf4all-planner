@@ -79,7 +79,10 @@ class EngineGoalsTest {
         int me = g.current;
         assertTrue(s.cruise().importance(g, me) > 0 && s.lander().importance(g, me) > 0);
         assertEquals(0, s.ship().importance(g, me), 1e-9, "no importance of its own");
-        assertTrue(s.cruise().active(g, me) && s.lander().active(g, me), "from the start");
+        // Opening-01: no rocket before the Home Bernal is anchored (Module 2), then from the start of the expansion.
+        assertFalse(s.cruise().active(g, me) || s.lander().active(g, me), "not before the Home Bernal");
+        HomeFixtures.anchorHome(g, me);
+        assertTrue(s.cruise().active(g, me) && s.lander().active(g, me), "from the anchoring");
     }
 
     @Test

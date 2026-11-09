@@ -548,7 +548,12 @@ public final class HomeBernalGoal implements Goal {
                         Engines.Handle eng = routes.bestEngine(g, me, a.key());
                         HomeRoutes.HomeRoute r = eng == null ? null : routes.homeRoute(g, me, a.key(), eng);
                         int need = (r == null ? FLIGHT_TANKS : r.load()) + params.economy.reserveAquas;
-                        if (p.aquas < need) out.add(Asks.aquas(this, params, need, g.year, "the Home Bernal's flight tanks (" + (r == null ? FLIGHT_TANKS : r.load()) + ")"));
+                        if (p.aquas < need) {
+                            out.add(Asks.aquas(this, params, need, g.year, "the Home Bernal's flight tanks (" + (r == null ? FLIGHT_TANKS : r.load()) + ")"));
+                            // Opening-01: the sale of a spare card is the fastest income (3 Aquas a Turn against Fundraise's 1); asked here it carries this
+                            // goal's importance, else it scored as a spare card's small purse gain and lost to research and boosts (seed 139 P0 Y17-Y27).
+                            if (opFree) out.add(Asks.sale(this, params, "money for the Bernal's flight tanks"));
+                        }
                     }
                 }
             }
@@ -592,7 +597,10 @@ public final class HomeBernalGoal implements Goal {
                         out.add(Asks.boost(this, params, List.of(p.hand.get(hi)), "leo", a.key(), 0, "boost a " + d + " and transfer it into the Bernal"));
                         // Short of the boost's money nothing asked for it, and the purse went to cards boosted for room in the Hand (seed 7 P1 Y10-Y30, 2026-11-05: a Bernal at LEO, 4 Aquas short of its radiator for twenty years).
                         int cost = quote(g, me, List.of(hi));
-                        if (p.aquas < cost) out.add(Asks.aquas(this, params, cost, g.year, "the Bernal's " + d + " boost (" + cost + ")"));
+                        if (p.aquas < cost) {
+                            out.add(Asks.aquas(this, params, cost, g.year, "the Bernal's " + d + " boost (" + cost + ")"));
+                            if (opFree) out.add(Asks.sale(this, params, "money for the Bernal's " + d + " boost")); // opening-01, as the flight tanks
+                        }
                     }
                     else if (hi < 0 && at < 0 && AcquireCardLeaf.available(g, me, d)) out.add(Asks.research(this, params, d, false, "research a " + d + " for the Bernal"));
                 }

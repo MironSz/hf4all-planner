@@ -218,7 +218,13 @@ class ThirdRoundFixesTest {
         List<Operations.BoostItem> items = new ArrayList<>();
         for (String id : boosted) items.add(new Operations.BoostItem(p.hand.indexOf(id), null));
         assertEquals(Operations.boostQuote(com.hf4all.game.bot.Sim.asCurrent(g, me), items, true, null), a.evidence().get("handHygieneQuote"), "the doubled quote: " + a.evidence());
-        assertTrue(p.hand.indexOf(boosted.get(0)) == cheapest(g, me) || boosted.size() == p.hand.size(), "the cheapest first: " + boosted);
+        // Opening-01: only the planned kit's cards and the valued ones go up (not every card of a kit deck), the cheapest first; the Mass-0 riders after them.
+        List<Integer> quotes = new ArrayList<>();
+        for (String id : boosted) {
+            int q = Operations.boostQuote(com.hf4all.game.bot.Sim.asCurrent(g, me), List.of(new Operations.BoostItem(p.hand.indexOf(id), null)), true, null);
+            if (q > 0) quotes.add(q);
+        }
+        for (int i = 1; i < quotes.size(); i++) assertTrue(quotes.get(i - 1) <= quotes.get(i), "the cheapest first: " + boosted + " " + quotes);
         Stack home = p.stacks.get(BernalStack.homeKey(p));
         List<String> robonauts = new ArrayList<>(g.decks.get("radiator"));
         for (String id : robonauts) {
@@ -226,17 +232,6 @@ class ThirdRoundFixesTest {
             home.cards.add(CardInst.patent(id, "w", 990500 + home.cards.size()));
         }
         assertTrue(leaf.propose(g, me, ctx).isEmpty(), "no room left on the Home at " + StateOps.cargoMass(p, BernalStack.homeKey(p)));
-    }
-
-    /** The Hand index with the cheapest single boost. */
-    private static int cheapest(GameState g, int me) {
-        GameState c = com.hf4all.game.bot.Sim.asCurrent(g, me);
-        int best = 0, low = Integer.MAX_VALUE;
-        for (int i = 0; i < c.players.get(me).hand.size(); i++) {
-            int q = Operations.boostQuote(c, List.of(new Operations.BoostItem(i, null)), true, null);
-            if (q < low) { low = q; best = i; }
-        }
-        return best;
     }
 
     @Test
