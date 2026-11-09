@@ -144,6 +144,11 @@ Tests: `mvn test` in `server/`:
   Atmospheric Scoop's Adjacent Sites, Scavenging on ISRU and Factory refuels, Project
   Valkyrie's Felony, the Magnetocaloric
   Refrigerator cooling its own generator;
+- **the player's choices** (`PlayerChoicesTest`): the supports decommissioned with an industrialization
+  are picked (a pick that cannot support is refused), an ET production offers the cards of the stacks
+  (decommissioned to the Hand first);
+- **water as Cargo and as Fuel** (`WaterMassTest`): Aquas as Cargo move both chits, as Fuel only the
+  Wet chit, Cargo FTs <-> Fuel only the Dry chit, a jettison only the Wet chit;
 - **isotope fuel and GW/TW thrusters** (`IsotopeTest`): gold FTs as cargo (transfer, load, jettison,
   Fuel <-> FT, mass), fuel mixing, the iso-standard, isotope factory refuel, the additive refuel
   count, the GW afterburn "+X" and its Oberth bonus, no movement-modifying supports, TW Synodic
@@ -299,16 +304,18 @@ The complete HTTP API - endpoints, seats and errors, the game loop for a client 
 | Request | Does |
 |---|---|
 | `GET /api/games` | the saved games, most recent first |
-| `POST /api/games` `{players:[{name,crew,face}], cycles, seed, modules?}` | new game; `modules` lists the expansion modules in play (any of `["m0","m1","m2"]` = Module 0 Politics, Module 1 Terawatt, Module 2 Colonization; omitted = core game, `G.config.modules` stays null) |
+| `POST /api/games` `{players:[{name,crew,face,bot?}], cycles, seed, modules?}` | new game; `modules` lists the expansion modules in play (any of `["m0","m1","m2"]` = Module 0 Politics, Module 1 Terawatt, Module 2 Colonization; omitted = core game, `G.config.modules` stays null); `bot: "goal"` seats the server's bot, which then plays that seat by itself whenever it is up (the reply and every `GET` carry `bots`, `botBusy`, `botError`) |
 | `POST /api/games/demo` `{scenario?}` | a new copy of the demo position, or of a demo scenario (the reply adds `scenario`: id, group, title, text) |
 | `GET /api/scenarios` | the demo scenarios: id, group, title, what to do |
-| `POST /api/games/bots` `{seed?, delayMs?}` | a game of two bots, played by the server at once (title screen: "Bot vs bot game"); `GET /api/games/{id}/bots` polls them, `POST .../bots/stop` and `.../bots/start` stop them and let them play on; they play only while a tab watches the game (`.../bots/leave` when it closes, or 90 s without a poll) and play on when it is opened again |
+| `POST /api/games/bots` `{seed?, delayMs?}` | a game of two bots, played by the server at once (title screen: "Bot vs bot game"; the reply and every `GET` carry their status as `botRun`); `GET /api/games/{id}/bots` polls them, `POST .../bots/stop` and `.../bots/start` stop them and let them play on; they play only while a tab watches the game (`.../bots/leave` when it closes, or 90 s without a poll) and play on when it is opened again |
 | `POST /api/games/import` `{state}` | a saved game file becomes a new game |
 | `GET /api/games/{id}` | `{id, version, canUndo, state, view}` |
 | `POST /api/games/{id}/commands` `{version?, seat?, cmd, args}` or `{batch:[{cmd,args}]}` | run commands as one step; `422 {error}` on a rule violation, `409` on a stale version, `403` when the seat may not decide; the reply adds `events`: new dice `rolls`, the sunspot `lastEvent` and `booms` (cards lost against their owner's will, for the explosion effect - never stored in the state) |
-| `POST /api/games/{id}/undo` `{version?}` | undo the last step of the turn (not past a die roll) |
+| `POST /api/games/{id}/undo` `{version?, to?}` | undo the last step of the turn (not past a die roll); with `to` (a trace record index) back to the position before that command, however far - the trace is replayed, nothing is deleted from it (for training the bot) |
+| `GET /api/games/{id}/rewinds` | the positions the game can go back to: every command of the trace's live line with `year`, `turnNo`, `pending`, `turnStart` |
 | `POST /api/games/{id}/query` `{cmd, args}` | a read-only question, e.g. `movement.plan` with a support chain |
 | `GET /api/games/{id}/export` / `DELETE /api/games/{id}` | download / delete a game |
+| `GET /api/games/{id}/trace` | the move trace (`<id>.trace.jsonl` beside the save): the newGame config, then every executed command of every seat - the bot's too - and every undo; replayable with `GameTrace.replay` |
 
 Command and query names are `module.function` (`movement.step`, `ops.prospect`,
 `negotiation.giveSite`, ...) with positional arguments; the full list is
@@ -367,7 +374,9 @@ Spacecraft can never stop on them and the drawn path follows the printed curves.
      flare, glitch, pad explosion, sail burn-up, ...) blow up on the map in a comic-book burst
      at their stack's Space - a shouted word by cause (KABOOM!, ZAP!, FRZZT!, BZZT!), debris,
      smoke, a shaking map and a caption naming the lost cards (`HF.ui.fx.demo('hazard')` in
-     the console shows one).
+     the console shows one). Then a human seat gets the **list of its losses** (each card's
+     picture, the cause, the stack and Space) with only an OK button - also for the losses of
+     the bot's steps (the server numbers them: `losses` / `lossSeq` in every response).
    - **Playmat** (`P`, the dock, the player chips or the **Mat** button of the side panel) -
      a view over the whole map column (the side panel stays) of a
      player's mat as on the table, with the original graphics: the rulebook's Fuel Strip with
@@ -379,7 +388,8 @@ Spacecraft can never stop on them and the drawn path follows the printed curves.
      transfer, free action), onto an empty slot to create it (a Freighter slot, with Module 1: the Freighter card only), onto the Fuel Strip to load
      fuel, or a stack card onto the Hand to decommission it; drag a Hand card onto LEO to
      boost it, onto *Sell* (Free Market) or *Discard*; click a Hand card for Boost / Sell /
-     Discard / both sides; click FT beads to jettison them. Hovering a card shows it large
+     Discard / both sides; click FT beads to jettison them; drag the Wet Mass chit left along
+     the black line to jettison Fuel (the dock's strip too). Hovering a card shows it large
      with its Operational status. Other players' mats are read-only (player chips at the
      top). It also opens during a movement, read-only (no free actions mid-move, H1c), with
      the movement's numbers and a ghost Wet chit for the fuel the move will burn. `Esc`
@@ -388,11 +398,27 @@ Spacecraft can never stop on them and the drawn path follows the printed curves.
      Strip (large, with the Dry and Wet chits) and, in the empty corner under its curve, the
      weight class, Dry/Wet mass, fuel steps, the engines that can fire (net thrust, burns of
      fuel; "🔧 Build an engine" while a thruster needing supports has none) and the Move /
-     Load fuel / engine builder / Playmat buttons; card-art thumbnails with Operational dots,
-     the other own stacks on the same Space, a "New outpost" slot and the Hand. Cards and FT
-     chips are **dragged** between stacks; FTs dropped on the Fuel Strip are loaded as fuel.
+     Load fuel / Unload (Fuel -> FT Cargo) / Jettison / engine builder / Playmat buttons; card-art
+     thumbnails with Operational dots, **every own stack wherever it is** (those away from the Rocket
+     say where; LEO always, empty too), a "New outpost" slot and the Hand. The sections are **packed** with as little empty
+     space as possible, in any order (`Dock.pack`: bottom-left on a skyline; the given order and the
+     tallest / widest / largest first are tried, then two sections swap while the dock gets lower),
+     never sideways; a new dock width packs them again. A stack shows at most 5 cards in a row and
+     3 rows, then scrolls down. The **◂ Fuel** handle beside the Rocket's and each Bernal's Fuel Strip
+     hides / shows that strip (saved per stack in the settings); a hidden strip leaves its numbers,
+     engines and buttons, still a place to drop FTs on as fuel.
+     Cards and FT chips are **dragged** between stacks; FTs dropped on the Fuel Strip are loaded as fuel.
+     On a bot seat's Turn the side panel's Turn buttons, the dock and the playmat show that player's
+     position read-only: their buttons are dimmed and a click says whose Turn it is (looking around,
+     the log and negotiating stay open).
      Collapsible (`D`). During a movement it stays available, collapsed by default and
      read-only (the movement HUD sits above it).
+   - **Card names show their cards** - a card name anywhere in the page's text (the log, the turn
+     report, events, hints, toasts, dialog texts) is dotted-underlined and shows the card on hover
+     (Alt: the other side); a list (select) of cards shows the chosen card as a thumbnail beside it.
+     One MutationObserver does it for everything rendered (`UI.cardRefs`, `js/ui/cardview.js`); text
+     that already shows its card (thumbnails, full cards, picture tips) and the map are skipped. Crew
+     cards are left out: their names are the factions, the players' names. Pointing at a toast keeps it.
    - **Site inspector** - click a Site: size, spectral type, hydration, flags, landing and
      prospect thresholds, delivery cost, stock price, owner, every stack there.
    - **Movement HUD** - while moving: activated thruster, burn pips (used / limit), bonus
@@ -405,7 +431,8 @@ Spacecraft can never stop on them and the drawn path follows the printed curves.
      - *Turn* - player header (privilege, Aquas, hand, VP), clickable **Next steps** hints
        computed from the position (move with which thruster, empty tanks, jettison to a
        lighter class, site Operations possible here, glory, glitches, flare exposure), the turn checklist: Movement,
-       the nine Operations (each greyed out with the reason when impossible), contextual
+       the nine Operations (each greyed out with the reason when impossible; Research only
+       lightly, it still opens the decks to look at, nothing can be bought), contextual
        free actions (take glory, build colony, claim jump, Murder/Suicide, dirt refuel,
        Mooncable, glitch repair, heroism vote), End turn, recent log.
      - *Mat* - not a tab: the button opens the playmat (above), as do `2` and `P`.
@@ -420,8 +447,9 @@ Spacecraft can never stop on them and the drawn path follows the printed curves.
    - **Other side of every card** - hold `Alt`: every card on the screen (Hand, stacks,
      dock, playmat, tooltips, dialogs) shows its other side (White ↔ Black, Crew faction
      sides) until the key is released.
-   - **Dialogs** - movement preparation (only the player's **engines**, each with a full
-     net-thrust breakdown, afterburn and the negotiated push; a 🗑 deletes a built engine),
+   - **Dialogs** - movement preparation (only the player's **engines**, one line each: name, net
+     thrust, fuel per burn, burns, what is special - the thrust breakdown and the supports are in
+     tooltips - afterburn and the negotiated push; a 🗑 deletes a built engine),
      the **engine builder** (pick a thrust-triangle card of the Rocket and one support per
      requirement, recursively - J1c; the player adds every support: the stack's cards stand next to the engine, those that can meet the current requirement are highlighted, a click or a drag onto the requirement adds one, a wrong drop says why, ✕ takes one out; nothing fills itself; the
      engine is saved with the Rocket until one of its cards leaves it; thrust triangles that
@@ -429,11 +457,14 @@ Spacecraft can never stop on them and the drawn path follows the printed curves.
      building), another player's **permission** as an orange tick box that starts unticked
      every time (an opponent's Factory, prospecting Luna, a Powersat push; a Factory Hijack
      is the alternative tick) and FINAO-or-roll before using an opponent's Factory or
-     entering hazards, cargo transfer, fuel loading with a live Fuel Strip
-     preview, jettison preview, the nine operations (auction with every player's bid and
+     entering hazards; a liftoff with too little thrust from a Site with a Factory asks first
+     ("Thrust too low: factory-assisted liftoff?", with its cost and risk); cargo transfer, fuel
+     loading with a live Fuel Strip preview and a "Load all" button (from the Home Bernal's Bank
+     when there is one), jettison preview, the nine operations (auction with every player's bid and
      tie-break, free market, boost with radiator orientation and running cost, site refuel,
-     prospect with success odds, industrialize with a preview of what is decommissioned,
-     ET production, delivery - refuel and ET production also at an opponent's Factory with
+     prospect with success odds, industrialize with the supports to decommission picked by the
+     player and a preview of what is decommissioned, ET production (Hand cards and the cards of
+     every own stack - decommissioned to the Hand first - up to 1 + the Engineers present), delivery - refuel and ET production also at an opponent's Factory with
      permission or a hijack), Murder/Suicide, budget cuts, sunspot events, dice, heroism
      vote, card details, card library, final scores.
    - **Negotiation screen (N)** - pick a giver and a receiver (any two players, on anyone's
@@ -451,9 +482,11 @@ Spacecraft can never stop on them and the drawn path follows the printed curves.
      `Z`/`Ctrl+Z` undo, `1`-`7` tabs, `D` dock, arrows pan (Shift: farther), `F` fit, `C` centre,
      `+`/`-` zoom, `N` deal, `?` Help tab,
      hold `Alt` for the other side of every card.
-4. **Hand-over** - "Year 5 · Yellow season - pass the device to Bo" between turns, with the
-   player's Aquas / Hand / VP / Rocket and **"Since your last turn"**: everything that
-   happened since they last ended a turn.
+4. **Turn report** - when a human seat's Turn begins (after the bot's Turn, or between turns of a
+   hot-seat game, where it also says "pass the device to Bo"): the player's Aquas / Hand / VP / Rocket,
+   the events since their last Turn, the cards they lost (pictures), the Glitches they got, and per
+   other player only the main action and its effects (Operations and Colonists' free actions,
+   claims, Factories, purchases - no movement, bids or cargo).
 5. **Game over** - ranking with the full M2 breakdown (claims, factories, colonies, rocket,
    stock price, colony bonus, glory, heroism, Aqua tiebreak).
 

@@ -25,16 +25,18 @@ import java.util.regex.Pattern;
  * <pre>
  *   GET    /api/health
  *   GET    /api/games                      list of saved games
- *   POST   /api/games                      {players:[{name,crew,face}], cycles, seed, modules?:["m0","m1","m2"]} -> new game
+ *   POST   /api/games                      {players:[{name,crew,face,bot?}], cycles, seed, modules?:["m0","m1","m2"]} -> new game (bot: a bot kind, "goal", plays that seat)
  *   POST   /api/games/demo                 {scenario?} the demo position, or a demo scenario (+ scenario info)
- *   POST   /api/games/bots                 {seed?, delayMs?} a game of two bots, played on the server at once (+ bots)
+ *   POST   /api/games/bots                 {seed?, delayMs?} a game of two bots, played on the server at once (+ botRun)
  *   GET    /api/scenarios                  the demo scenarios {id, group, title, text}
  *   POST   /api/games/import               {state} (a saved game file)
  *   GET    /api/games/{id}                 {id, version, canUndo, state, view}
  *   POST   /api/games/{id}/commands        {seat?, version?, cmd, args} -> same + events {rolls, lastEvent, booms}
- *   POST   /api/games/{id}/undo            {version?}
+ *   POST   /api/games/{id}/undo            {version?, to?}  one step back, or (to) back to the position before trace record #to
+ *   GET    /api/games/{id}/rewinds         the positions the game can go back to: every command of the trace's live line
  *   POST   /api/games/{id}/query           {cmd, args} -> {result}
  *   GET    /api/games/{id}/export          the game state as a file
+ *   GET    /api/games/{id}/trace           the game's move trace (JSON lines: the newGame config, then every command of every seat)
  *   GET    /api/games/{id}/bots            what the bots of a bot game do: {running, stopping, acts, delayMs, error?, version, year, gameOver}
  *   POST   /api/games/{id}/bots/start      {delayMs?} new bots play a bot game on; /bots/stop stops them after their current act
  *   POST   /api/games/{id}/bots/leave      the watching browser left (its tab closed): the bots stop as unwatched
@@ -48,7 +50,7 @@ import java.util.regex.Pattern;
 final class ApiHandler implements HttpHandler {
 
     private static final Logger LOG = Logger.getLogger(ApiHandler.class.getName());
-    private static final Pattern GAME = Pattern.compile("^/api/games/([a-z0-9-]{1,40})(?:/(commands|undo|query|export|bots|bots/start|bots/stop|bots/leave))?/?$");
+    private static final Pattern GAME = Pattern.compile("^/api/games/([a-z0-9-]{1,40})(?:/(commands|undo|query|export|trace|rewinds|bots|bots/start|bots/stop|bots/leave))?/?$");
 
     private final GameService games;
     private final Runnable stop;
@@ -143,7 +145,11 @@ final class ApiHandler implements HttpHandler {
                 return;
             } else if (action.equals("undo") && method.equals("POST")) {
                 JsonObject b = body(ex).getAsJsonObject();
-                json(ex, 200, games.undo(id, integer(b, "version")));
+                Integer to = integer(b, "to");
+                json(ex, 200, to == null ? games.undo(id, integer(b, "version")) : games.undoTo(id, integer(b, "version"), to));
+                return;
+            } else if (action.equals("rewinds") && method.equals("GET")) {
+                json(ex, 200, Json.GSON.toJsonTree(games.rewindPoints(id)));
                 return;
             } else if (action.equals("query") && method.equals("POST")) {
                 JsonObject b = body(ex).getAsJsonObject();
@@ -170,6 +176,11 @@ final class ApiHandler implements HttpHandler {
                 JsonObject state = games.export(id);
                 ex.getResponseHeaders().set("Content-Disposition", "attachment; filename=\"hf4a-" + id + "-year" + state.get("year").getAsInt() + ".json\"");
                 json(ex, 200, state);
+                return;
+            } else if (action.equals("trace") && method.equals("GET")) {
+                String trace = games.trace(id);
+                ex.getResponseHeaders().set("Content-Disposition", "attachment; filename=\"hf4a-" + id + ".trace.jsonl\"");
+                StaticHandler.send(ex, 200, "application/x-ndjson; charset=utf-8", GameServer.utf8(trace));
                 return;
             }
         }

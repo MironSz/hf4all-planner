@@ -22,8 +22,12 @@
     el.className = 'toast ' + (kind || 'info');
     el.textContent = HF.noRefs(msg);
     root.appendChild(el);
-    setTimeout(() => el.classList.add('gone'), 3800);
-    setTimeout(() => el.remove(), 4400);
+    // Pointing at a toast keeps it (a card name in it shows the card); it goes soon after the pointer leaves.
+    let gone, removed;
+    const arm = ms => { gone = setTimeout(() => el.classList.add('gone'), ms); removed = setTimeout(() => el.remove(), ms + 600); };
+    el.addEventListener('mouseenter', () => { clearTimeout(gone); clearTimeout(removed); el.classList.remove('gone'); });
+    el.addEventListener('mouseleave', () => arm(1500));
+    arm(3800);
   };
 
   /* ---------- modal ---------- */

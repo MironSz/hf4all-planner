@@ -7,6 +7,7 @@ import com.hf4all.game.model.Player;
 import com.hf4all.game.model.Site;
 import com.hf4all.game.model.Stack;
 import com.hf4all.game.util.Fmt;
+import com.hf4all.game.util.Json;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -66,7 +67,7 @@ public final class Actions {
         s.cards.remove(idx);
         if (opts.involuntary) {
             if (g.booms == null) g.booms = new ArrayList<>();
-            g.booms.add(new GameState.Boom(pi, key, StateOps.stackNode(p, key), st.name, opts.why));
+            g.booms.add(new GameState.Boom(pi, key, StateOps.stackNode(p, key), st.name, opts.why, Json.read(Json.write(card), CardInst.class)));
         }
         if (card.crew != null) {
             Player owner = g.players.get(StateOps.crewOwner(g, card, pi));

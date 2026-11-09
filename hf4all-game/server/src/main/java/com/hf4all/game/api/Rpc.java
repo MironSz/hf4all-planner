@@ -214,7 +214,7 @@ public final class Rpc {
         cmd("actions.buildBernal", (g, a) -> { BernalStack.buildBernal(g, a.integer(0, -1), a.str(1)); return null; });
         cmd("ops.refuel", (g, a) -> { Operations.refuel(g, a.integer(0, -1), a.str(1), a.bool(2), a.str(3)); return null; });
         cmd("ops.prospect", (g, a) -> { Operations.prospect(g, a.integer(0, -1), a.strList(1), a.bool(2), a.strList(3), a.strList(4), a.bool(5)); return null; });
-        cmd("ops.industrialize", (g, a) -> { Operations.industrialize(g, a.integer(0, -1), a.integer(1), a.integer(2, -1)); return null; });
+        cmd("ops.industrialize", (g, a) -> { Operations.industrialize(g, a.integer(0, -1), a.integer(1), a.integer(2, -1), Args.intMap(a.get(3))); return null; });
         cmd("ops.etProduce", (g, a) -> { Operations.etProduce(g, a.str(0), a.integer(1, -1), a.str(2), a.str(3), a.str(4), a.has(5) ? a.intList(5) : null); return null; });
         cmd("ops.deliver", (g, a) -> { Operations.deliver(g, a.integer(0, -1)); return null; });
         cmd("ops.mineRevival", (g, a) -> { Operations.mineRevival(g, a.integer(0, -1), a.strList(1)); return null; });

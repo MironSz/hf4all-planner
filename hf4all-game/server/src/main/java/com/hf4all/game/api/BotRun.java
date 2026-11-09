@@ -159,7 +159,7 @@ final class BotRun {
                 try {
                     long now = System.currentTimeMillis();
                     boolean save = now - saved >= SAVE_EVERY_MS;
-                    games.apply(s, null, null, batch, save);
+                    games.apply(s, null, null, batch, seat, c.label(), save);
                     if (save) saved = now;
                     return new Result(true, null);
                 } catch (RuleError e) {

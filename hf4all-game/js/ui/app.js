@@ -14,6 +14,8 @@
   const MAP = HF.map;
   const esc = HF.escape;
   const SETTINGS_KEY = 'hf4a-hotseat-settings-v1';
+  /** Side-panel actions that only look (or negotiate, allowed at any time): open during another player's Turn. */
+  const VIEW_ACTS = ['tab', 'goto', 'mat-player', 'playmat', 'card-detail', 'hints-off', 'log-filter', 'negotiate', 'assembly', 'rules-summary', 'final-scores', 'new-game'];
 
   const App = {
     G: null,
@@ -25,8 +27,8 @@
     screen: 'title',
     seenRoll: 0,
     lastTurnKey: null,
-    /** A bot game: what its bots do ({ running, stopping, acts, error? }, GET /api/games/{id}/bots); null in a game of people. */
-    bots: null,
+    /** A bot game: what its bots do ({ running, stopping, acts, error? }, GET /api/games/{id}/bots); null in other games. */
+    botRun: null,
     watchTimer: null,
     ui: { tab: 'turn', handBlack: false, logFilter: 'all', selectedNode: null, showSpaces: false },
     settings: { handover: true, cardArt: true },
@@ -70,7 +72,8 @@
 
     /* ---------------- screens ---------------- */
     showTitle() { App.leaveBots(); App.screen = 'title'; App.setHash(null); UI.closeAllModals(); UI.setup.title(App.root()); },
-    showSetup() { App.leaveBots(); App.screen = 'setup'; App.setHash(null); UI.closeAllModals(); UI.setup.setup(App.root()); },
+    /** mode "bot": the setup of a game against the server's bot. */
+    showSetup(mode) { App.leaveBots(); App.screen = 'setup'; App.setHash(null); UI.closeAllModals(); UI.setup.setup(App.root(), mode); },
 
     showOffline() {
       App.root().innerHTML = '<div class="title-screen"><div class="title-card"><div class="logo">HF<span>4A</span></div>' +
@@ -91,8 +94,188 @@
       App.version = res.version;
       App.canUndo = !!res.canUndo;
       App.gameId = res.id;
-      App.bots = res.bots || null;
+      App.bots = res.bots || null;       // seat -> bot kind, in a game against the server's bot
+      App.botRun = res.botRun || null;   // what the bots of a bot game (every seat a bot's, BotRun) do
+      App.botBusy = !!res.botBusy;
+      App.botError = res.botError || null;
+      // The human seats' losses, numbered by the server: those of a game just opened are old news; a lower count means the server restarted.
+      App.losses = res.losses || [];
+      App.lossSeq = res.lossSeq || 0;
+      if (App.lossGame !== res.id) { App.lossGame = res.id; App.seenLoss = App.lossSeq; }
+      else if (App.lossSeq < App.seenLoss) App.seenLoss = 0;
       App.setHash(res.id);
+    },
+
+    /* ---------------- bot seats ---------------- */
+    /** Is this seat played by the server's bot? */
+    isBot(pi) { return !!(App.bots && App.bots[pi]); },
+
+    /** The seat that must act now: the open decision's seat, else the current player. */
+    actor() {
+      const G = App.G, V = App.V;
+      if (!G) return null;
+      if (V && V.actor != null) return V.actor;
+      if (G.pending && V && V.pending) return V.pending.seat;
+      return G.current;
+    },
+
+    /** The bot's seat is up: the game changes by itself until a human seat is up again. */
+    botTurn() { return !!App.G && !App.G.gameOver && App.isBot(App.actor()); },
+
+    /**
+     * It is a bot seat's Turn (even while a human answers one of its decisions - a bid, an offer): the Turn's buttons, the dock and the
+     * playmat belong to that player, so they are read-only here. Looking around (tabs, map, mats, log) and negotiating stay open.
+     */
+    othersTurn() { return !!App.G && !App.G.gameOver && App.isBot(App.G.current); },
+
+    /** Refuse an action of the player whose Turn it is when that is not this screen's seat; true when refused. */
+    refuseOthers() {
+      if (!App.othersTurn()) return false;
+      UI.toast('It is ' + App.G.players[App.G.current].name + '’s Turn: wait for yours.', 'info');
+      return true;
+    },
+
+    /**
+     * While the bot plays, keep the screen current: ask the server for the game until a human seat is up (the request waits
+     * while the bot thinks, so this is a long poll), then show what happened (dice, the hand-over) and open the human's decision.
+     */
+    async watchBot() {
+      if (App.watching || !App.botTurn()) { App.renderBotOverlay(); return; }
+      App.watching = true;
+      App.renderBotOverlay();
+      const id = App.gameId;
+      const seen = App.turnKey();
+      while (App.screen === 'game' && App.gameId === id && App.botTurn() && !App.botError) {
+        await new Promise(r => setTimeout(r, 400));
+        if (App.screen !== 'game' || App.gameId !== id) break;
+        try {
+          const res = await HF.api.get(id);
+          if (App.gameId !== id) break;
+          if (res.version !== App.version) { App.apply(res); App.render(); }
+          else { App.botBusy = !!res.botBusy; App.botError = res.botError || null; }
+          App.renderBotOverlay();
+        } catch (e) {
+          UI.toast(e.message, 'bad');
+          await new Promise(r => setTimeout(r, 1500));
+        }
+      }
+      App.watching = false;
+      App.renderBotOverlay();
+      if (App.screen !== 'game' || App.gameId !== id) return;
+      if (App.botError) UI.toast('The bot stopped: ' + App.botError, 'bad');
+      const turnChanged = App.turnKey() !== seen;
+      App.lastTurnKey = App.turnKey();
+      if (turnChanged) { App.ui.selectedNode = null; App.ui.tab = 'turn'; UI.playmat.pi = null; }
+      App.render();
+      App.afterEffects(turnChanged, null, {}); // the human's Turn begins: the turn report
+    },
+
+    /** The "bot is playing" banner over the board (and the bot's failure, when it stopped). */
+    renderBotOverlay() {
+      let el = document.getElementById('bot-overlay');
+      const G = App.G;
+      if (App.screen !== 'game' || !G || !App.bots) { if (el) el.remove(); return; }
+      const main = App.root().querySelector('.main');
+      if (!main) return;
+      if (!el) { el = document.createElement('div'); el.id = 'bot-overlay'; main.appendChild(el); }
+      const seat = App.actor();
+      if (App.botError && App.isBot(seat)) {
+        const p = G.players[seat];
+        el.className = 'bot-overlay stopped';
+        el.innerHTML = '<div class="bo-box" style="--pc:' + S.color(p) + '">' + UI.dot(p) + ' <b>' + esc(p.name) + '</b> (bot) stopped: <span class="bad">' + esc(App.botError) + '</span>' +
+          '<div class="small muted">The game cannot go on from here. Save the game file and the move trace (Menu) for the bot\'s author.</div></div>';
+        return;
+      }
+      if (!App.botTurn()) { el.className = 'bot-overlay hidden'; el.innerHTML = ''; return; }
+      const p = G.players[seat];
+      el.className = 'bot-overlay';
+      el.innerHTML = '<div class="bo-box" style="--pc:' + S.color(p) + '"><span class="bo-spin"></span>' + UI.dot(p) + ' <b>' + esc(p.name) + '</b> is playing…' +
+        '<span class="muted small"> ' + (G.pending ? 'deciding (' + esc(G.pending.type) + ')' : 'Turn of year ' + G.year) + '</span></div>';
+    },
+
+    /**
+     * Against the bot: back to any earlier decision of the human (for training the bot). The dialog lists the human's decision points of
+     * the game's record, newest first - the start of each of its Turns, each answer to a decision (an auction, a tally...), every other
+     * command - with a quick button for the start of the current Turn. The server replays the record to the chosen point and the bot plays
+     * on afresh from there.
+     */
+    async rewindDialog() {
+      if (App.busy || !App.gameId) return;
+      let pts;
+      try { pts = await HF.api.rewinds(App.gameId); } catch (e) { return UI.toast(e.message, 'bad'); }
+      const G = App.G;
+      const mine = pts.filter(p => p.who === 'human' && !App.isBot(p.seat));
+      const label = p => {
+        const who = p.seat != null && G.players[p.seat] ? G.players[p.seat].name : 'me';
+        const y = p.year != null ? 'Y' + p.year + (p.turnNo ? ' · turn ' + p.turnNo : '') : '#' + p.to;
+        if (p.pending) return 'before my answer to the ' + esc(App.pendingName(p.pending)) + ' · ' + y;
+        if (p.turnStart) return 'start of ' + (G.players.length > 2 ? esc(who) + '\'s' : 'my') + ' Turn · ' + y;
+        return 'before ' + esc(App.cmdName(p.fn)) + ' · ' + y;
+      };
+      // The start of the current Turn: the earliest point of the human's in this Turn (a decision answered at its start counts; a bid during the bot's Turn has the bot's turnNo).
+      const cur = mine.find(p => p.year === G.year && p.turnNo === G.turnNo && p.seat === G.current);
+      const list = mine.slice().reverse().slice(0, 60);
+      UI.modal({
+        title: '↶ Undo…', cls: 'rewind',
+        body: '<p class="small muted">Back to an earlier decision of yours: the game is replayed to that point (the bot\'s moves in between as they were), then the bot plays on afresh. ' +
+          'Nothing is lost from the game\'s record - both lines of play stay in the move trace.</p>' +
+          (App.canUndo ? '<button class="btn" data-r="step">↶ Undo the last step</button>' : '') +
+          '<button class="btn primary" data-r="turn" ' + (cur ? 'data-to="' + cur.to + '"' : 'disabled title="You have not acted in this Turn yet"') + '>⟲ Back to the start of this Turn' + (cur ? ' (Y' + cur.year + ')' : '') + '</button>' +
+          (list.length ? '<div class="rw-h">Earlier points, newest first</div><div class="rw-list">' + list.map(p =>
+            '<button class="btn sm' + (p.turnStart ? ' rw-turn' : '') + '" data-r="to" data-to="' + p.to + '">' + label(p) + (p.year != null ? '<span class="muted small"> · #' + p.to + '</span>' : '') + '</button>').join('') + '</div>'
+            : '<p class="muted small">No decision of yours is recorded yet.</p>'),
+        buttons: [{ label: 'Cancel', kind: 'ghost' }],
+        onMount(root, close) {
+          root.addEventListener('click', e => {
+            const b = e.target.closest('button[data-r]');
+            if (!b || b.disabled) return;
+            close();
+            if (b.dataset.r === 'step') return App.undo();
+            App.rewind(+b.dataset.to);
+          });
+        }
+      });
+    },
+
+    /** A readable name of a pending decision type ("auction" -> "auction", "politicsTally" -> "vote tally"...). */
+    pendingName(type) {
+      const names = { auction: 'research auction', contractAuction: 'contract auction', politicsTally: 'vote tally', politicsRepresent: 'representation', politicsMartial: 'martial law', politicsInsure: 'insurance', politicsLegacy: 'legacy disk',
+        politicsBaton: 'baton pass', budgetCuts: 'budget cuts', glitchEvent: 'glitch', padExplosion: 'pad explosion', colonistQueue: 'colonist queue', futureGrant: 'research grant', regimeChange: 'regime change' };
+      return names[type] || type.replace(/([A-Z])/g, ' $1').toLowerCase();
+    },
+
+    /** A readable name of a command ("ops.startAuction" -> "start auction"). */
+    cmdName(fn) { return fn.replace(/^[a-z]+\./, '').replace(/([A-Z])/g, ' $1').toLowerCase(); },
+
+    /** Back to the position before trace record `to`; then the usual flow (the bot's seat may be up). */
+    async rewind(to) {
+      if (App.busy) return;
+      App.setBusy(true);
+      try {
+        App.apply(await HF.api.undoTo(App.gameId, App.version, to));
+        App.lastTurnKey = App.turnKey();
+        App.seenRoll = App.G.rollSeq || 0;
+        App.ui.selectedNode = null;
+        UI.closeAllModals();
+        UI.toast('Back to an earlier point of the game.', 'info');
+      } catch (e) {
+        UI.toast(e.message, 'bad');
+        if (e.status === 409) { try { App.apply(await HF.api.get(App.gameId)); } catch (e2) { /* keep */ } }
+      } finally {
+        App.setBusy(false);
+      }
+      App.render();
+      App.watchBot();
+    },
+
+    /** Download the move trace (every command of every seat, the bot's too). */
+    saveTrace() {
+      if (!App.gameId) return;
+      const a = document.createElement('a');
+      a.href = HF.api.traceUrl(App.gameId);
+      a.download = 'hf4a-' + App.gameId + '.trace.jsonl';
+      document.body.appendChild(a); a.click(); a.remove();
+      UI.toast('Move trace downloaded.', 'good');
     },
 
     /** Open a server response as the game on screen. */
@@ -165,7 +348,7 @@
      */
     watch() {
       App.unwatch();
-      if (!App.bots) return;
+      if (!App.botRun) return;
       const id = App.gameId;
       const live = () => App.screen === 'game' && App.gameId === id;
       const tick = async () => {
@@ -185,12 +368,12 @@
             App.render();
             if (App.G.gameOver && !wasOver) UI.dialogs.gameOver();
           } else {
-            const was = JSON.stringify(App.bots);
-            App.bots = st;
-            if (JSON.stringify(App.bots) !== was) App.renderTop(App.G);
+            const was = JSON.stringify(App.botRun);
+            App.botRun = st;
+            if (JSON.stringify(App.botRun) !== was) App.renderTop(App.G);
           }
         } catch (e) { /* the server is away for a moment: try again */ }
-        if (live()) App.watchTimer = setTimeout(tick, App.bots && App.bots.running ? 1000 : 3000);
+        if (live()) App.watchTimer = setTimeout(tick, App.botRun && App.botRun.running ? 1000 : 3000);
       };
       App.watchTimer = setTimeout(tick, 1000);
     },
@@ -200,13 +383,13 @@
     /** Leave the bot game on screen (another screen or game, the tab closes): its bots stop until someone opens it again. */
     leaveBots() {
       App.unwatch();
-      if (App.bots && App.bots.running && App.gameId && App.screen === 'game') HF.api.botsLeave(App.gameId);
+      if (App.botRun && App.botRun.running && App.gameId && App.screen === 'game') HF.api.botsLeave(App.gameId);
     },
 
     async botsControl(start) {
       try {
         if (start) App.apply(await HF.api.botsStart(App.gameId));
-        else App.bots = await HF.api.botsStop(App.gameId);
+        else App.botRun = await HF.api.botsStop(App.gameId);
       } catch (e) { UI.toast(e.message, 'bad'); }
       App.render();
       App.watch();
@@ -214,7 +397,7 @@
 
     /** The bot game's line in the top bar: what the bots do, Stop / Play on. */
     botsLine(G) {
-      const b = App.bots;
+      const b = App.botRun;
       const what = G.gameOver ? 'Game over' : b.running ? (b.stopping ? 'Bots stopping…' : 'Bots playing') : 'Bots stopped';
       const err = b.error ? '<span class="bad small" data-tip="' + esc(b.error) + '">' + esc(b.error.length > 60 ? b.error.slice(0, 60) + '…' : b.error) + '</span>' : '';
       return '<div class="tb-bots' + (b.running ? ' on' : '') + '"><span class="tb-bots-st">🤖 ' + what + '</span><span class="muted small">' + (b.acts || 0) + ' bot acts</span>' + err +
@@ -234,9 +417,10 @@
       App.ui.tab = 'turn';
       App.layout();
       App.render();
-      if (App.settings.handover && !App.G.gameOver && !quiet && !App.bots) UI.dialogs.handover(App.G);
+      if (App.settings.handover && !App.bots && !App.botRun && !App.G.gameOver && !quiet) UI.dialogs.handover(App.G);
       if (App.G.gameOver) UI.dialogs.gameOver();
       App.watch();
+      App.watchBot();
     },
 
     saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(App.settings)); } catch (e) { /* ignore */ } },
@@ -275,6 +459,7 @@
      */
     act(fn, after) {
       if (App.busy) { UI.toast('Waiting for the server…', 'info'); return Promise.resolve(false); }
+      if (App.botTurn()) { UI.toast('The bot is playing - wait for your seat.', 'info'); return Promise.resolve(false); }
       const batch = [];
       HF.remote.recording = batch;
       try {
@@ -298,7 +483,7 @@
       } catch (e) {
         App.setBusy(false);
         if (e.status === 409) {
-          UI.toast(App.bots && App.bots.running ? e.message : 'The game changed elsewhere - reloaded.', 'info');
+          UI.toast(App.botRun && App.botRun.running ? e.message : 'The game changed elsewhere - reloaded.', 'info');
           try { App.apply(await HF.api.get(App.gameId)); } catch (e2) { /* keep the old state */ }
         } else UI.toast(e.message, e.status === 422 ? 'bad' : 'bad');
         App.render();
@@ -338,9 +523,16 @@
       }
       // Cards lost against their owner's will blow up on the map.
       if (events && events.booms && events.booms.length) steps.push(next => UI.fx.booms(events.booms, next));
+      // ...and the human seats get the list of what they lost, also in the bot's steps (numbered by the server).
+      const losses = (App.losses || []).filter(l => l.seq > App.seenLoss);
+      App.seenLoss = Math.max(App.seenLoss, App.lossSeq || 0);
+      // A human seat's Turn begins (after the bot's, or the hand-over in a hot-seat game): the turn report, which lists the losses too.
+      const report = turnChanged && !G.gameOver && !App.botTurn() && (App.bots || App.settings.handover);
+      if (losses.length && !report) steps.push(next => UI.dialogs.losses(losses, next));
       if (G.gameOver) steps.push(() => UI.dialogs.gameOver());
+      else if (App.botTurn()) steps.push(next => { App.watchBot(); next(); }); // the bot's seat is up: follow it until a human seat is
       else {
-        if (turnChanged && App.settings.handover) steps.push(next => UI.dialogs.handover(G, next));
+        if (report) steps.push(next => UI.dialogs.handover(G, next, losses));
         if (G.pending) steps.push(() => App.openPending());
         else if (App.ui.contractOffer && !G.move) steps.push(next => UI.contracts.offer(next)); // Module 4: the contract auction ends a Fundraise
       }
@@ -352,6 +544,9 @@
     openPending() {
       const G = App.G;
       if (!G.pending || UI.hasModal()) return;
+      if (App.V && App.V.pending && App.isBot(App.V.pending.seat)) return; // the bot's decision: never a dialog for the human
+      // Against the bot the bids go seat by seat (the server's bot bids on its own): the live table from the server's view.
+      if ((G.pending.type === 'auction' || G.pending.type === 'contractAuction') && App.bots) return UI.auction.openSeat();
       if (G.pending.type === 'auction') UI.auction.open();
       if (G.pending.type === 'budgetCuts') UI.dialogs.budgetCuts();
       if (G.pending.type === 'glitchEvent') UI.dialogs.glitchChoice();
@@ -397,6 +592,7 @@
         App.setBusy(false);
       }
       App.render();
+      App.watchBot();
     },
 
     /* ---------------- layout & render ---------------- */
@@ -425,6 +621,7 @@
     render() {
       if (App.screen !== 'game' || !App.G) return;
       const G = App.G;
+      document.body.classList.toggle('others-turn', App.othersTurn()); // another player's Turn: their buttons are dimmed and refused
       App.renderTop(G);
       UI.panels.render(G);
       UI.board.render(G);
@@ -439,7 +636,8 @@
       const dockH = dock.classList.contains('hidden') ? 0 : dock.offsetHeight;
       main.style.setProperty('--dock-off', dockH + 'px');
       main.style.setProperty('--dock-h', (G.move ? dockH + hud.offsetHeight + 16 : dockH) + 'px');
-      if (G.pending && !UI.hasModal() && !App.bots) App.openPending(); // a bot game's decisions are the bots'
+      App.renderBotOverlay();
+      if (G.pending && !UI.hasModal() && !App.botRun) App.openPending(); // a bot game's decisions are the bots'
     },
 
     cycleSvg(G) {
@@ -479,13 +677,15 @@
         '<div class="tb-order">' + order.map(pi => {
           const p = G.players[pi];
           return '<button class="tb-p' + (pi === G.current ? ' on' : '') + '" style="--pc:' + S.color(p) + '" data-act="mat-player" data-p="' + pi + '" data-tip="' + esc(p.name + ' (' + p.faction + ') - ' + p.aquas + ' Aquas, ' + HF.events.score(G, pi).total + ' VP') + '">' +
-            UI.dot(p) + '<span>' + esc(p.name) + '</span><i>' + HF.events.score(G, pi).total + '</i></button>';
+            UI.dot(p) + '<span>' + esc(p.name) + (App.isBot(pi) ? ' 🤖' : '') + '</span><i>' + HF.events.score(G, pi).total + '</i></button>';
         }).join('') + '</div>' +
         '<div class="tb-actions"><button class="btn sm" data-act="negotiate" data-tip="<b>Deal</b> (N): trade Aquas, Hand cards, stack cargo, stacks and Claims between players - at any time, even on an opponent’s Turn">🤝<span class="tb-lbl"> Deal</span></button>' +
-        '<button class="btn sm" data-act="undo" ' + (App.canUndo ? '' : 'disabled') + ' data-tip="<b>Undo</b> (Ctrl+Z). Dice rolls are final and clear the undo history.">↶<span class="tb-lbl"> Undo</span></button>' +
+        (App.bots
+          ? '<button class="btn sm" data-act="rewind" data-tip="<b>Undo…</b> (Ctrl+Z): back to any earlier decision of yours - the start of this Turn, the Turn before, an auction... The server replays the game\'s record to that point; the bot then plays on afresh.">↶<span class="tb-lbl"> Undo…</span></button>'
+          : '<button class="btn sm" data-act="undo" ' + (App.canUndo ? '' : 'disabled') + ' data-tip="<b>Undo</b> (Ctrl+Z). Dice rolls are final and clear the undo history.">↶<span class="tb-lbl"> Undo</span></button>') +
         '<button class="btn sm" data-act="save" data-tip="<b>Save</b>: download the game as a JSON file (the server keeps every game anyway)">💾<span class="tb-lbl"> Save</span></button>' +
         '<button class="btn sm" data-act="menu" data-tip="<b>Menu</b>: settings, new game, load, rules">☰<span class="tb-lbl"> Menu</span></button></div>' +
-        (App.bots ? App.botsLine(G) : '');
+        (App.botRun ? App.botsLine(G) : '');
     },
 
     renderHud(G) {
@@ -645,6 +845,7 @@
       if (!b) return;
       const a = b.dataset.act;
       if (a === 'undo') App.undo();
+      if (a === 'rewind') App.rewindDialog();
       if (a === 'save') App.saveFile();
       if (a === 'menu') App.menu();
       if (a === 'bots-stop') App.botsControl(false);
@@ -669,7 +870,7 @@
       const t = e.target;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
       const k = e.key;
-      if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'z') { if (!UI.hasModal()) { e.preventDefault(); App.undo(); } return; }
+      if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'z') { if (!UI.hasModal()) { e.preventDefault(); if (App.bots) App.rewindDialog(); else App.undo(); } return; }
       if (e.ctrlKey || e.metaKey || e.altKey || UI.hasModal()) return;
       if (k === 'Escape' && UI.playmat.isOpen) { UI.playmat.close(); App.render(); return; }
       const G = App.G;
@@ -695,6 +896,7 @@
       const lk = k.toLowerCase();
       if (lk === 'z') App.undo();
       else if (lk === 'p') UI.playmat.toggle();
+      else if ((lk === 'm' || lk === 'e') && App.refuseOthers()) return;
       else if (lk === 'm' && !G.move && !G.pending) { UI.playmat.close(); UI.dialogs.movePrep(); }
       else if (lk === 'e' && !G.move && !G.pending) UI.assist.guardEndTurn(G, () => App.act(g => HF.events.endTurn(g)));
       else if (lk === 'd') UI.dock.toggle();
@@ -725,8 +927,9 @@
         title: 'Menu',
         body: '<div class="menu-list">' +
           '<button class="btn" data-m="save">💾 Save game to file</button>' +
+          '<button class="btn" data-m="trace">📜 Download move trace (every command of every seat' + (App.bots ? ', the bot\'s too' : '') + ')</button>' +
           '<button class="btn" data-m="load">📂 Load game file…</button>' +
-          '<label class="chk"><input type="checkbox" data-m="handover" ' + (App.settings.handover ? 'checked' : '') + '> "Pass the device" screen between turns</label>' +
+          (App.bots ? '' : '<label class="chk"><input type="checkbox" data-m="handover" ' + (App.settings.handover ? 'checked' : '') + '> Turn report and "pass the device" screen between turns</label>') +
           '<label class="chk"><input type="checkbox" data-m="hints" ' + (App.settings.hints !== false ? 'checked' : '') + '> "Next steps" hints in the Turn tab</label>' +
           '<label class="chk"><input type="checkbox" data-m="confirmEnd" ' + (App.settings.confirmEnd !== false ? 'checked' : '') + '> Ask before ending a turn with the move or Operation unused</label>' +
           '<label class="chk"><input type="checkbox" data-m="cardArt" ' + (App.settings.cardArt !== false ? 'checked' : '') + '> Original game graphics: cards, playmat, chits, pieces (from assets/; drawn otherwise)</label>' +
@@ -743,6 +946,7 @@
             const m = b.dataset.m;
             close();
             if (m === 'save') App.saveFile();
+            if (m === 'trace') App.saveTrace();
             if (m === 'load') App.loadFile();
             if (m === 'rules') UI.modal({ title: 'Rules summary', wide: true, body: UI.panels.rules() });
             if (m === 'library') App.library();
@@ -812,6 +1016,8 @@
         return;
       }
       const a = b.dataset.act;
+      // Another player's Turn: only looking around and negotiating (N, at any time).
+      if (!VIEW_ACTS.includes(a) && App.refuseOthers()) return;
       const D = UI.dialogs;
       const A = HF.actions;
       const ui = App.ui;

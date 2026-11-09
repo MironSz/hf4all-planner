@@ -212,5 +212,91 @@
     }
   };
 
+  /**
+   * The same auction in a game against the server's bot: the bids are sent seat by seat (ops.bid / ops.pass / ops.chooseWinner,
+   * contracts.* for a contract auction) and the table is the server's view of the auction (view.pending.auction). The dialog
+   * opens whenever a human seat must act, sends one command and closes; the bot answers on the server, and the dialog opens
+   * again with the new bids when it is the human's turn once more.
+   */
+  Auc.openSeat = function () {
+    const App = HF.app;
+    const g = App.G;
+    const pd = g.pending;
+    const pv = App.V.pending;
+    const a = pv && pv.auction;
+    if (!a) return;
+    const con = pd.type === 'contractAuction';
+    const pre = con ? 'contracts' : 'ops';
+    const unit = con ? 'years' : 'Aquas';
+    const me = pv.seat;
+    const P = pi => g.players[pi];
+    const choices = pv.choices || [];
+    const canPass = choices.some(c => c.cmd === pre + '.pass');
+    const bidOk = a.tied == null && a.maxBid >= a.minBid;
+    const opening = !con && a.best < 0;
+    let name = pd.card;
+    try { name = HF.cards.front(pd.card).name; } catch (e) { /* a contract card */ }
+    const send = (close, cmd, args) => { close(); App.send([{ cmd, args }]); };
+
+    let h = '<div class="auction live-auc">' + (con ? '' : '<div class="la-card">' + Auc.lotHtml(g, pd, '<button class="btn xs" data-a="black">' + Auc.seeLabel(pd.card) + '</button>') + '</div>') + '<div class="la-main">';
+    h += '<div class="la-high">' + (a.best < 0 ? '<span class="muted">No bids yet - ' + esc(P(a.initiator).name) + ' (initiator) opens, 0 or more.</span>' :
+      '<b>' + (con ? 'Lowest bid' : 'High bid') + ': ' + a.best + ' ' + unit + '</b>') + '</div>';
+    h += '<div class="la-rows">' + a.order.map(pi => {
+      const p = P(pi);
+      const passed = (a.passed || []).includes(pi);
+      const bid = a.bids && a.bids[pi] != null ? a.bids[pi] : null;
+      let status = '';
+      if (passed) status = '<span class="muted">' + (bid != null && bid === a.best ? 'stands at ' + bid : 'passed') + '</span>';
+      else if (a.tied == null && a.turn === pi) status = '<span class="la-turn">to act</span>';
+      return '<div class="la-row' + (a.turn === pi ? ' cur' : '') + (passed ? ' off' : '') + '" style="--pc:' + S.color(p) + '">' +
+        '<div class="la-who">' + UI.pname(p) + (App.isBot(pi) ? ' 🤖' : '') + (pi === a.initiator ? ' <span class="tag">initiator</span>' : '') + '</div>' +
+        '<div class="la-bid">' + (bid != null ? '<b' + (bid === a.best ? ' class="lead"' : '') + '>' + bid + '</b>' : '<span class="muted">-</span>') + '</div><div></div><div class="la-status">' + status + '</div></div>';
+    }).join('') + '</div>';
+    if (a.tied) {
+      h += '<div class="la-end"><b>Tie at ' + a.best + '.</b> ' + esc(P(a.initiator).name) + ' (initiator) chooses the winner:<div class="btn-row">' +
+        a.tied.map(pi => '<button class="btn sm" data-a="win" data-p="' + pi + '">' + esc(P(pi).name) + '</button>').join('') + '</div></div>';
+    } else if (a.turn === me) {
+      const start = con ? a.maxBid : Math.max(a.minBid, Math.min(a.maxBid, a.best + 1));
+      h += '<div class="la-act"><div class="la-you">' + UI.pname(P(me)) + ', your bid (' + a.minBid + ' .. ' + a.maxBid + ' ' + unit + ')' + (con ? ' - the lowest bid wins' : '') + ':</div>' +
+        (bidOk ? '<div class="la-ctl"><button class="btn sm" data-a="dec">−</button><input class="la-n" type="number" min="' + a.minBid + '" max="' + a.maxBid + '" value="' + start + '"><button class="btn sm" data-a="inc">+</button>' +
+          '<button class="btn sm primary" data-a="bid">' + (opening ? 'Open' : con ? 'Bid' : 'Raise') + '</button>' +
+          (!opening && a.best >= a.minBid && a.best <= a.maxBid ? '<button class="btn sm" data-a="match">' + (a.bids && a.bids[me] === a.best ? 'Hold at ' : 'Match ') + a.best + '</button>' : '') + '</div>'
+          : '<div class="muted small">You cannot ' + (con ? 'lower' : 'raise') + ' the bid.</div>') +
+        (canPass ? '<button class="btn sm ghost" data-a="pass">Pass</button>' : '') + '</div>';
+    } else {
+      h += '<div class="muted">Waiting for ' + esc(P(a.turn).name) + '…</div>';
+    }
+    h += '</div></div>';
+
+    UI.modal({
+      title: '🔨 ' + (con ? 'Contract auction' : 'Research auction') + ' · ' + esc(name), wide: !con, dismissable: false, cls: 'live',
+      body: h,
+      buttons: [],
+      onMount(r, close) {
+        r.addEventListener('click', e => {
+          const b = e.target.closest('.modal-body [data-a]');
+          if (!b) return;
+          const act = b.dataset.a;
+          const inp = r.querySelector('.la-n');
+          if (act === 'black') return UI.showCard(pd.card);
+          if (act === 'inc' || act === 'dec') { inp.value = Math.max(+inp.min, Math.min(+inp.max, +inp.value + (act === 'inc' ? 1 : -1))); return; }
+          if (act === 'bid') {
+            const v = Math.floor(+inp.value);
+            if (!(v >= +inp.min && v <= +inp.max)) return UI.toast('Bid between ' + inp.min + ' and ' + inp.max + ' ' + unit + '.', 'bad');
+            return send(close, pre + '.bid', [v]);
+          }
+          if (act === 'match') return send(close, pre + '.bid', [a.best]);
+          if (act === 'pass') return send(close, pre + '.pass', []);
+          if (act === 'win') return send(close, pre + '.chooseWinner', [+b.dataset.p]);
+        });
+        r.addEventListener('keydown', e => {
+          if (e.key === 'Enter' && e.target.classList.contains('la-n')) { e.preventDefault(); const b = r.querySelector('[data-a="bid"]'); if (b) b.click(); }
+        });
+        const n = r.querySelector('.la-n');
+        if (n) n.focus();
+      }
+    });
+  };
+
   UI.auction = Auc;
 })(window.HF = window.HF || {});

@@ -61,6 +61,12 @@
 
     isCollapsed(G) { return G && G.move ? Dock.moveCollapsed : Dock.collapsed; },
 
+    /** The player hid the Fuel Strip of this stack (rocket, bernal1, bernal2): saved in the settings, per stack. */
+    stripHidden(k) { return !!(HF.app.settings.stripHidden || {})[k]; },
+    stripToggle(k, hid) {
+      return '<button class="strip-tog" data-d="strip" data-key="' + k + '" data-tip="' + (hid ? 'Show' : 'Hide') + ' the Fuel Strip">' + (hid ? '▸' : '◂') + '<span>Fuel</span></button>';
+    },
+
     /** Show / hide the dock body (D); while moving this does not change the saved preference. */
     toggle() {
       const App = HF.app;
@@ -77,7 +83,7 @@
       if (moving && !Dock.wasMoving) Dock.moveCollapsed = true;
       Dock.wasMoving = moving;
       const collapsed = Dock.isCollapsed(G);
-      const act = !moving && !G.pending;
+      const act = !moving && !G.pending && !HF.app.othersTurn(); // another player's Turn: their stacks are only shown
       const p = G.players[G.current];
       const frMove = !!G.move && (G.move.craft === 'freighter' || /^mf:/.test(G.move.craft || ''));    // the Freighter Stack or a Mobile Factory is the Spacecraft moving (Module 1, 1B4, 1B6)
       const rocketMoving = moving && !frMove;
@@ -100,11 +106,12 @@
         const best = Dock.bestThrust(G);
         const m = G.move;
         const unbuilt = r.cards.some(c => HF.movement.needsSupports(HF.cards.stats(c))) && !Dock.engines(G).some(e => !e.simple);
-        h += '<section class="dock-sum' + (act ? ' dnd-zone' : '') + '" data-key="rocket" data-fuel="1">' +
+        const hid = Dock.stripHidden('rocket');
+        h += '<section class="dock-sum' + (act ? ' dnd-zone' : '') + '" data-key="rocket" data-fuel="1">' + Dock.stripToggle('rocket', hid) +
           // The original Fuel Strip, large: drop FTs / Aquas on it to load them as fuel. The Rocket's
-          // numbers, engines and buttons fill the empty corner under the strip's curve.
-          '<div class="ds-gauge ds-strip" data-tip="' + (act ? 'Fuel Strip: drop FTs or Aquas here to load them as fuel' : 'Fuel Strip') + '">' +
-          UI.fuelStrip(fuel, { color: S.color(p), pending: rocketMoving ? m.spent : 0 }) +
+          // numbers, engines and buttons fill the empty corner under the strip's curve (alone when the strip is hidden).
+          '<div class="ds-gauge ds-strip' + (hid ? ' off' : '') + '" data-tip="' + (act ? 'Fuel Strip: drop FTs or Aquas here to load them as fuel' : 'Fuel Strip') + '">' +
+          (hid ? '' : UI.fuelStrip(fuel, { color: S.color(p), pending: rocketMoving ? m.spent : 0, jet: act })) +
           '<div class="ds-over">' +
           '<div class="ds-row"><b class="wc wc-' + wc.name.toLowerCase() + '">' + wc.name + ' ' + (wc.mod > 0 ? '+' : '') + wc.mod + '</b>' +
           '<span class="ds-k">Dry</span><b>' + fuel.dry + '</b><span class="ds-k">Wet</span><b>' + FS.label(fuel.wet) + '</b>' +
@@ -119,6 +126,8 @@
           '<div class="ds-btns">' +
           (moving ? '' : (!G.turn.moved ? '<button class="btn primary xs" data-d="move" data-tip="Choose an engine and move (M)">Move ▸</button>' : '<span class="state done">✓ moved</span>') +
             '<button class="btn xs" data-d="load" data-tip="Load FTs / Aquas as fuel">Load fuel</button>' +
+            (fuel.grade !== 'dirt' && fuel.dry < FS.MAX_MASS && fuel.wet >= FS.massToStep(fuel.dry + 1) ? '<button class="btn xs" data-d="unload" data-tip="Unload fuel: pump Fuel back into FT beads carried as Cargo (G2b) - nothing is jettisoned">Unload</button>' : '') +
+            (FS.fuelSteps(fuel) ? '<button class="btn xs" data-d="jettison" data-tip="Jettison Fuel to space (free action, G1f), e.g. to reach a lighter weight class - or drag the Wet Mass chit left">Jettison</button>' : '') +
             '<button class="btn xs" data-d="engines" data-tip="Engine builder: a thrust triangle with the supports you choose">🔧</button>') +
           '<button class="btn xs" data-d="mat" data-tip="Your playmat as on the table (P)">Playmat ▸</button></div></div></div></section>';
       } else {
@@ -169,11 +178,14 @@
         const thisMoving = moving && G.move.craft === k;
         const used = G.turn.bernal && G.turn.bernal !== k;      // 2B2d: the other Bernal Stack is this Turn's
         const bmoved = (G.turn.movedCraft || []).includes(k);
+        const hid = Dock.stripHidden(k);
+        const row = '<div class="ds-row"><b class="wc wc-' + wc.name.toLowerCase() + '">' + wc.name + ' ' + (wc.mod > 0 ? '+' : '') + wc.mod + '</b><span class="ds-fuel"><b>' + FS.fuelSteps(fuel) + '</b> steps ' + (FS.fuelSteps(fuel) ? 'dirt' : '') + '</span></div>';
         h += '<section class="dock-bernal dnd-zone" data-key="' + k + '"' + (act ? ' data-fuel="1"' : '') + '><div class="dk-h">' + UI.bernal(k, S.color(p), 20) + ' ' + S.STACK_NAME[k] +
           ' <span class="muted">at <a data-d="goto" data-fk="' + p.idx + ':' + k + '" data-node="' + b.node + '">' + esc(MAP.name(b.node)) + '</a> · mass ' + S.cargoMass(p, k) + ' · ❄' + sv.therms + '</span>' +
           (b.glitch ? ' <span class="glitch">GLITCH</span>' : '') + '</div>' +
-          '<div class="ds-gauge" data-tip="' + (act ? 'Bernal Fuel Strip (dirt Fuel only): drop FTs or Aquas here to load them' : 'Fuel Strip') + '">' + UI.fuelStrip(fuel, { color: S.color(p), pending: thisMoving ? G.move.spent : 0 }) + '</div>' +
-          '<div class="ds-row"><b class="wc wc-' + wc.name.toLowerCase() + '">' + wc.name + ' ' + (wc.mod > 0 ? '+' : '') + wc.mod + '</b><span class="ds-fuel"><b>' + FS.fuelSteps(fuel) + '</b> steps ' + (FS.fuelSteps(fuel) ? 'dirt' : '') + '</span></div>' +
+          // A hidden strip leaves its numbers, still a place to drop FTs on as fuel.
+          '<div class="ds-fold">' + Dock.stripToggle(k, hid) + '<div class="ds-gauge' + (hid ? ' off' : '') + '" data-tip="' + (act ? 'Bernal Fuel Strip (dirt Fuel only): drop FTs or Aquas here to load them' : 'Fuel Strip') + '">' +
+          (hid ? row : UI.fuelStrip(fuel, { color: S.color(p), pending: thisMoving ? G.move.spent : 0, jet: act })) + '</div></div>' + (hid ? '' : row) +
           '<div class="thumbs">' + b.cards.map((c, i) => { const st = HF.cards.statusAt(p.idx, k, i); return UI.cardThumb(c, { drag: act, status: st, statusOk: st === 'Operational', attrs: 'data-d="card" data-p="' + p.idx + '" data-key="' + k + '" data-i="' + i + '"' }); }).join('') +
           UI.ftChip(p.idx, k, b.fts, act) + '</div>' +
           UI.bernalAbilityLine(k) +
@@ -184,19 +196,24 @@
                 '<button class="btn primary xs" data-d="move-bernal" data-key="' + k + '" data-tip="Move this Bernal Stack (only one Bernal Stack per Turn)">Move Bernal ▸</button>'
                 : '<span class="muted small">no engine can fire</span>')) +
           (moving ? '' : '<button class="btn xs" data-d="load-bernal" data-key="' + k + '" data-tip="Load FTs / Aquas as dirt fuel; it stays while this is your flying Bernal (moving another Bernal forfeits it, house rule)">Load fuel</button>' +
+            (FS.fuelSteps(fuel) ? '<button class="btn xs" data-d="jettison-bernal" data-key="' + k + '" data-tip="Jettison Fuel to space (free action, G1f) - or drag the Wet Mass chit left">Jettison</button>' : '') +
             '<button class="btn xs" data-d="engines-bernal" data-key="' + k + '" data-tip="Engine builder for this Bernal">🔧</button>') + '</div></section>';
       }
-      // Other own stacks on the same Space (where cargo can move to/from)
-      for (const k of S.ownStackKeysAt(p, node)) {
-        if (k === 'rocket' || S.isBernal(k)) continue;
+      // The player's other stacks, wherever they are: those on the Rocket's Space take cargo, the others say where they are.
+      // LEO is always there, empty too (with a Home Bernal it holds only cards: the Aquas are in the Bank, 2B3a).
+      for (const k of ['leo', 'out1', 'out2', 'freighter']) {
         const s = p.stacks[k];
+        if (!s) continue;
+        const fts = k === 'leo' && S.homeKey(p) ? 0 : S.stackFts(p, k); // the Aquas are in the Bank then
+        const sn = S.stackNode(p, k);
         const fl = k === 'freighter' ? S.freighterLoad(p) : null; // Module 1: Load used / limit, no Fuel Strip (1B3)
         h += '<section class="dock-stack dnd-zone" data-key="' + k + '"><div class="dk-h">' + (fl ? UI.bigCube(S.color(p), 18) + ' Freighter Stack' : S.STACK_NAME[k]) +
-          ' <span class="muted">here' + (fl ? ' · <b data-tip="Load-limit: the Mass carried besides the Freighter card, FTs included">Load ' + fl.used + '/' + fl.limit + '</b>' +
+          ' <span class="muted">' + (sn === node ? 'here' : 'at <a data-d="goto"' + (k === 'leo' ? '' : ' data-fk="' + p.idx + ':' + k + '"') + ' data-node="' + sn + '">' + esc(MAP.name(sn)) + '</a>') +
+          (fl ? ' · <b data-tip="Load-limit: the Mass carried besides the Freighter card, FTs included">Load ' + fl.used + '/' + fl.limit + '</b>' +
             (fl.factoryOnly ? ' · <span data-tip="Cards can be added only at a Factory; taking them out is allowed anywhere">Factory loading only</span>' : '') : '') + '</span></div><div class="thumbs">' +
           s.cards.map((c, i) => { const st = HF.cards.statusAt(p.idx, k, i); return UI.cardThumb(c, { drag: act, status: st, statusOk: st === 'Operational', attrs: 'data-d="card" data-p="' + p.idx + '" data-key="' + k + '" data-i="' + i + '"' }); }).join('') +
-          UI.ftChip(p.idx, k, k === 'leo' && S.homeKey(p) ? 0 : S.stackFts(p, k), act) + UI.ftChip(p.idx, k, S.stackIsoFts(p, k), act, 'isotope') +
-          (s.cards.length || S.stackFts(p, k) || S.stackIsoFts(p, k) ? '' : '<span class="muted small">empty</span>') + '</div></section>';
+          UI.ftChip(p.idx, k, fts, act) + UI.ftChip(p.idx, k, S.stackIsoFts(p, k), act, 'isotope') +
+          (s.cards.length || fts || S.stackIsoFts(p, k) ? '' : '<span class="muted small">empty</span>') + '</div></section>';
       }
       // Free Outpost slots as drop targets (new Outpost on this Space)
       const free = ['out1', 'out2'].filter(k => !p.stacks[k]);
@@ -224,6 +241,71 @@
         }).join('') + (p.hand.length ? '' : '<span class="muted small">empty</span>') + '</div></section>';
       h += '</div>';
       el.innerHTML = h;
+      Dock.pack(el.querySelector('.dock-body'));
+      // The packing depends on the dock's width (the window, the side panel): another width lays it out again.
+      if (Dock.watched !== el && window.ResizeObserver) {
+        Dock.watched = el;
+        let w = el.clientWidth, later = null;
+        new ResizeObserver(() => { if (el.clientWidth === w) return; w = el.clientWidth; clearTimeout(later); later = setTimeout(() => { if (HF.app.G) HF.app.render(); }, 100); }).observe(el);
+      }
+    },
+
+    /**
+     * Lay the dock's sections out with as little empty space as possible, in any order: each order is laid bottom-left on a
+     * skyline (every section at the lowest place it fits, leftmost on a tie); the given order and the tallest / widest / largest
+     * first are tried, then two sections swap places while that makes the dock lower (or, as low, the sections higher). The
+     * sections keep their natural sizes, measured in the plain wrapping layout first.
+     */
+    pack(body) {
+      if (!body) return;
+      const secs = Array.from(body.children);
+      body.classList.remove('packed');
+      body.style.height = '';
+      secs.forEach(s => { s.style.left = s.style.top = s.style.width = ''; });
+      const cs = getComputedStyle(body);
+      const gap = parseFloat(cs.columnGap) || 0, padL = parseFloat(cs.paddingLeft), padT = parseFloat(cs.paddingTop);
+      const items = secs.map(s => { const r = s.getBoundingClientRect(); return { s, w: r.width + gap, h: r.height + gap }; });
+      const W = Math.max(body.clientWidth - padL - parseFloat(cs.paddingRight) + gap, ...items.map(it => it.w));
+      const place = order => {
+        let sky = [{ x: 0, y: 0, w: W }], H = 0, sumY = 0;
+        const at = [];
+        for (const it of order) {
+          let bx = 0, by = Infinity;
+          for (let i = 0; i < sky.length && sky[i].x + it.w <= W + .01; i++) {
+            let y = 0;
+            for (let j = i; j < sky.length && sky[j].x < sky[i].x + it.w - .01; j++) y = Math.max(y, sky[j].y);
+            if (y < by) { by = y; bx = sky[i].x; }
+          }
+          at.push({ it, x: bx, y: by });
+          H = Math.max(H, by + it.h);
+          sumY += by;
+          const x2 = bx + it.w, next = [{ x: bx, y: by + it.h, w: it.w }];
+          for (const s of sky) {
+            if (s.x + s.w <= bx + .01 || s.x >= x2 - .01) { next.push(s); continue; }
+            if (s.x < bx) next.push({ x: s.x, y: s.y, w: bx - s.x });
+            if (s.x + s.w > x2) next.push({ x: x2, y: s.y, w: s.x + s.w - x2 });
+          }
+          next.sort((a, b) => a.x - b.x);
+          sky = next.reduce((out, s) => { const l = out[out.length - 1]; if (l && l.y === s.y) l.w += s.w; else out.push(s); return out; }, []);
+        }
+        return { H, sumY, at };
+      };
+      const better = (a, b) => a.H < b.H - .5 || (a.H < b.H + .5 && a.sumY < b.sumY - .5);
+      const first = f => items.slice().sort((a, b) => f(b) - f(a));
+      let order = items, best = place(items);
+      for (const o of [first(it => it.h), first(it => it.w), first(it => it.w * it.h)]) { const r = place(o); if (better(r, best)) { best = r; order = o; } }
+      for (let more = true, round = 0; more && round < 20; round++) {
+        more = false;
+        for (let i = 0; i < order.length; i++) for (let j = i + 1; j < order.length; j++) {
+          const o = order.slice();
+          [o[i], o[j]] = [o[j], o[i]];
+          const r = place(o);
+          if (better(r, best)) { best = r; order = o; more = true; }
+        }
+      }
+      body.classList.add('packed');
+      best.at.forEach(a => { a.it.s.style.left = padL + a.x + 'px'; a.it.s.style.top = padT + a.y + 'px'; a.it.s.style.width = a.it.w - gap + 'px'; });
+      body.style.height = padT + Math.max(0, best.H - gap) + parseFloat(cs.paddingBottom) + 'px';
     },
 
     /**
@@ -266,7 +348,9 @@
       if (!b) return;
       const d = b.dataset.d;
       const App = HF.app;
+      if (!['toggle', 'strip', 'goto', 'mat', 'hand'].includes(d) && App.refuseOthers()) return; // another player's Turn: only looking
       if (d === 'toggle') Dock.toggle();
+      if (d === 'strip') { const sh = App.settings.stripHidden = App.settings.stripHidden || {}; sh[b.dataset.key] = !sh[b.dataset.key]; App.saveSettings(); App.render(); }
       if (d === 'goto') UI.board.focus(b.dataset.node, b.dataset.fk);
       if (d === 'move') UI.dialogs.movePrep();
       if (d === 'move-freighter') UI.dialogs.moveFreighter();
@@ -278,6 +362,9 @@
       if (d === 'move-cube') UI.dialogs.moveFreighter(b.dataset.key);
       if (d === 'swap-big-cube') UI.dialogs.swapBigCube();
       if (d === 'load') UI.dialogs.loadFuel();
+      if (d === 'jettison') UI.dialogs.jettisonFuel();
+      if (d === 'unload') UI.dialogs.fuelToFt();
+      if (d === 'jettison-bernal') UI.dialogs.jettisonFuel(b.dataset.key);
       if (d === 'engines') UI.dialogs.engineBuilder(false);
       if (d === 'mat') UI.playmat.open();
       if (d === 'hand') { App.ui.tab = 'hand'; App.render(); }
@@ -292,11 +379,49 @@
     src: null,
 
     bind(root) {
+      // Jettison Fuel (G1f) by hand: drag the Wet Mass chit left along the black line; the jettison dialog opens with the steps chosen.
+      root.addEventListener('pointerdown', e => {
+        const chit = e.target.closest('.fs-chit.jet');
+        if (!chit || e.button !== 0) return;
+        const svg = chit.closest('svg.fs-orig'), zone = chit.closest('[data-key]');
+        const G = HF.app.G;
+        const st = zone && G.players[G.current].stacks[zone.dataset.key];
+        if (!svg || !st || !st.fuel || G.move || G.pending || G.gameOver || HF.app.othersTurn()) return;
+        e.preventDefault();
+        UI.tip(null);
+        const min = FS.massToStep(st.fuel.dry), wet = st.fuel.wet;
+        const [x0, y0] = UI.fuelStepXY(wet);
+        const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        label.setAttribute('class', 'fs-jet-txt');
+        svg.appendChild(label);
+        chit.classList.add('dragging');
+        let to = wet;
+        const move = ev => {
+          to = UI.fuelStepAt(svg, ev.clientX, ev.clientY, min, wet);
+          const [x, y] = UI.fuelStepXY(to);
+          chit.setAttribute('transform', 'translate(' + (x - x0).toFixed(1) + ' ' + (y - y0).toFixed(1) + ')');
+          label.setAttribute('x', x.toFixed(1));
+          label.setAttribute('y', (y - 34).toFixed(1));
+          label.textContent = to < wet ? '−' + (wet - to) : '';
+        };
+        const up = () => {
+          window.removeEventListener('pointermove', move);
+          window.removeEventListener('pointerup', up);
+          window.removeEventListener('pointercancel', up);
+          chit.classList.remove('dragging');
+          chit.removeAttribute('transform');
+          label.remove();
+          if (to < wet) UI.dialogs.jettisonFuel(zone.dataset.key, wet - to);
+        };
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', up);
+        window.addEventListener('pointercancel', up);
+      });
       root.addEventListener('dragstart', e => {
         const c = e.target.closest('.dnd-card, .dnd-ft, .dnd-hand');
         if (!c) return;
         const G = HF.app.G;
-        if (+c.dataset.p !== G.current || G.move || G.pending || G.gameOver) { e.preventDefault(); return; }
+        if (+c.dataset.p !== G.current || G.move || G.pending || G.gameOver || HF.app.othersTurn()) { e.preventDefault(); return; }
         DnD.src = c.classList.contains('dnd-hand') ? { hand: true, i: +c.dataset.hi }
           : { key: c.dataset.key, i: c.dataset.i != null ? +c.dataset.i : null, n: c.dataset.n != null ? +c.dataset.n : 0, ft: c.classList.contains('dnd-ft'), grade: c.dataset.g || 'water' };
         e.dataTransfer.effectAllowed = 'move';
@@ -407,7 +532,8 @@
             n => App.act(g => (src.key === to ? A.ftToFuel(g, n, src.grade, bern ? to : null) : A.loadFuel(g, src.key, n, src.grade, bern ? to : null))));
         }
         if (to === src.key) return;
-        return UI.askNumber('Move FTs', '<p>Move ' + what + ' from ' + S.STACK_NAME[src.key] + ' to ' + S.STACK_NAME[to] + ' as cargo.</p>', 1, max, max, 'Move',
+        return UI.askNumber('Move FTs', '<p>Move ' + what + ' from ' + S.STACK_NAME[src.key] + ' to ' + S.STACK_NAME[to] + ' as cargo.</p>' +
+          (S.isFueled(to) && p.stacks[to] ? '<p class="muted small">Cargo has Mass: each FT moves both the Dry and the Wet Mass chit one Mass right (G1a). To load them as Fuel instead, drop them on the Fuel Strip.</p>' : ''), 1, max, max, 'Move',
           n => App.act(g => (gold ? A.transfer(g, src.key, to, [], 0, n) : A.transfer(g, src.key, to, [], n))));
       }
       if (to === src.key) return;

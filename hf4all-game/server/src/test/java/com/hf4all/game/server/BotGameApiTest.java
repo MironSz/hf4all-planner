@@ -74,7 +74,7 @@ class BotGameApiTest {
         assertTrue(cfg.get("futures").getAsBoolean());
         assertTrue(cfg.get("noPadExplosion").getAsBoolean());
         assertEquals(7, state.get("seed").getAsLong());
-        assertTrue(g.getAsJsonObject("bots").get("running").getAsBoolean());
+        assertTrue(g.getAsJsonObject("botRun").get("running").getAsBoolean());
 
         // The bots move on their own: the version climbs with nobody sending commands.
         JsonObject st = await(id, 120, s -> s.get("version").getAsInt() > 1 && s.get("acts").getAsInt() > 0);
@@ -99,7 +99,7 @@ class BotGameApiTest {
         // Play on: new bots take over from where the game stands.
         Res again = call("POST", "/api/games/" + id + "/bots/start", "{\"delayMs\":0}");
         assertEquals(200, again.status());
-        assertTrue(again.body().getAsJsonObject("bots").get("running").getAsBoolean());
+        assertTrue(again.body().getAsJsonObject("botRun").get("running").getAsBoolean());
         call("POST", "/api/games/" + id + "/bots/stop", "{}");
         JsonObject asked = await(id, 120, s -> !s.get("running").getAsBoolean());
         assertFalse(asked.has("unwatched"), "a Stop asked for is not a closed tab");
@@ -124,7 +124,7 @@ class BotGameApiTest {
     void onlyABotGameTakesBots() throws Exception {
         Res created = call("POST", "/api/games", "{\"seed\":42,\"cycles\":1,\"players\":[{\"crew\":\"CW\",\"face\":0},{\"crew\":\"CP\",\"face\":0}]}");
         String id = created.body().get("id").getAsString();
-        assertFalse(created.body().has("bots"));
+        assertFalse(created.body().has("botRun"));
         assertEquals(409, call("POST", "/api/games/" + id + "/bots/start", "{}").status());
         assertFalse(call("GET", "/api/games/" + id + "/bots", null).body().get("running").getAsBoolean());
     }

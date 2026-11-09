@@ -136,22 +136,29 @@
           const pl = planOf(e) || e.plan;
           const ready = !!planOf(e);
           if (state.pick == null && pl.ok && ready) state.pick = k;
+          // One line per engine: its name, its numbers and what is special about it; the supports and the thrust breakdown are in the tooltips.
+          const st = an.st[e.idx];
+          const breakdown = '<table class="breakdown">' + pl.parts.map(x => '<tr><td>' + esc(x.label) + '</td><td>' + (x.value > 0 ? '+' : '') + x.value + '</td></tr>').join('') +
+            '<tr class="tot"><td>Net thrust (burn limit)</td><td>' + pl.net + '</td></tr></table>';
+          const tags = [];
+          if (st.thrust && st.thrust.push) tags.push(['⇉ pushable', 'Pushable: +1 net thrust with a Powersat push']);
+          if (pl.pivots) tags.push(['✦ ' + pl.pivots + ' bonus pivot' + (pl.pivots === 1 ? '' : 's'), 'Bonus Pivots: Hohmann pivots without burns']);
+          if (st.deck === 'gw') tags.push(['GW/TW', 'GW/TW thrusters ignore movement-modifying supports (1C-a)']);
+          if (pl.twSynodic) tags.push(['☄ synodic comets', 'Terawatt: may enter and exit Synodic Comets in any season']);
+          if (pl.grade && pl.grade !== 'water') tags.push([HF.cards.gradeName(pl.grade), 'Burns ' + HF.cards.gradeName(pl.grade).toLowerCase() + ' grade Fuel or better']);
           return '<label class="thr-row' + (pl.ok ? '' : ' bad') + (state.pick === k ? ' on' : '') + (ready ? '' : ' plan-loading') + '">' +
             '<input type="radio" name="thr" value="' + k + '" ' + (state.pick === k ? 'checked' : '') + (pl.ok && ready ? '' : ' disabled') + '>' +
-            '<div class="thr-card">' + UI.thrustSvg(an.st[e.idx].thrust, 46) + '</div>' +
-            '<div class="thr-thumbs">' + [e.idx].concat(Object.values(e.chain || {})).map(j => r.cards[j] ? UI.cardThumb(r.cards[j], { cls: 'eb-mini' }) : '').join('') + '</div>' +
-            '<div class="thr-info"><div class="thr-name">' + esc(pl.name) + (pl.chainNames && pl.chainNames.length ? ' <span class="muted">+ ' + esc(pl.chainNames.join(' + ')) + '</span>' : '') +
+            '<div class="thr-thumbs">' + (r.cards[e.idx] ? UI.cardThumb(r.cards[e.idx], { cls: 'eb-mini' }) : '') + '</div>' +
+            '<div class="thr-info"><div class="thr-name">' + esc(e.name || pl.name) +
             (e.simple ? ' <span class="tag" data-tip="Needs no generator or reactor: always available">no supports</span>'
-              : ' <button type="button" class="icon-btn eng-del" data-del="' + e.id + '" data-tip="Delete this engine">🗑</button>') + '</div>' +
-            '<table class="breakdown">' + pl.parts.map(x => '<tr><td>' + esc(x.label) + '</td><td>' + (x.value > 0 ? '+' : '') + x.value + '</td></tr>').join('') +
-            '<tr class="tot"><td>Net thrust (burn limit)</td><td>' + pl.net + '</td></tr></table>' +
-            '<div class="thr-foot">Fuel ' + HF.fmtNum(pl.fuelCons) + ' steps/burn' + (pl.fuelMul !== 1 ? ' (×' + HF.fmtNum(pl.fuelMul) + ')' : '') + ' · ' + pl.fuelAvail + ' steps available' +
-            (pl.fuelCons > 0 ? ' ≈ ' + Math.floor(pl.fuelAvail / pl.fuelCons) + ' burns' : '') +
+              : ' <span class="muted small" data-tip="' + esc('Supports: ' + (pl.chainNames || []).join(', ')) + '">🔧</span>' +
+                ' <button type="button" class="icon-btn eng-del" data-del="' + e.id + '" data-tip="Delete this engine">🗑</button>') + '</div>' +
+            '<div class="thr-vals"><span data-tip="' + esc(breakdown) + '">Net thrust <b>' + pl.net + '</b></span> · Fuel <b>' + HF.fmtNum(pl.fuelCons) + '</b>/burn' +
+            (pl.fuelCons > 0 ? ' · <b>' + Math.floor(pl.fuelAvail / pl.fuelCons) + '</b> burn' + (Math.floor(pl.fuelAvail / pl.fuelCons) === 1 ? '' : 's') : ' · no Fuel needed') +
+            tags.map(t => ' <span class="tag" data-tip="' + esc(t[1]) + '">' + esc(t[0]) + '</span>').join('') +
             (pl.gradeOk ? '' : ' · <span class="bad">' + (pl.grade === 'isotope' ? 'an Isotope thruster needs gold Fuel' : 'fuel grade too low') + '</span>') +
-            (pl.thermsNeeded ? ' · cooling ' + pl.thermsNeeded + '/' + pl.thermsHave + ' ❄' : '') +
-            (pl.coastOnly ? ' · <span class="warn">net &lt; 1: coasting only</span>' : '') + (pl.pivots ? ' · ' + pl.pivots + ' bonus pivot' : '') + '</div>' +
-            (an.st[e.idx].deck === 'gw' ? '<div class="thr-foot muted small">' + (pl.twSynodic ? 'Terawatt: may enter and exit Synodic Comets in any season. ' : '') +
-              'GW/TW thrusters ignore movement-modifying supports (1C-a).</div>' : '') +
+            (pl.thermsNeeded > pl.thermsHave ? ' · <span class="bad">cooling ' + pl.thermsNeeded + '/' + pl.thermsHave + ' ❄</span>' : '') +
+            (pl.coastOnly ? ' · <span class="warn">net &lt; 1: coasting only</span>' : '') + '</div>' +
             (pl.canAfterburn ? '<label class="ab"><input type="checkbox" data-ab="' + k + '" ' + (state.ab[k] ? 'checked' : '') + '> Afterburn (+' + (pl.afterburnGain || 1) + ' thrust for ' + pl.abSteps + ' fuel step' + (pl.abSteps === 1 ? '' : 's') + ', +1 Therm' +
               (pl.afterburnGain ? '; a GW/TW afterburn,' : '') + ')</label>' : '') +
             (pl.ok ? '' : '<div class="why">✖ ' + esc(pl.reason) + '</div>') + '</div></label>';
@@ -445,6 +452,18 @@
       }
       const needsRoll = opt.hazard || ((opt.factoryLiftoff || opt.factoryLanding) && opt.hazardRoll);
       const owner = opt.factoryOwner != null ? g.players[opt.factoryOwner] : null;
+      // H6a: the thrust is too low for a powered liftoff - the Factory lifts the Rocket off (H6c); say so, with its cost and risk.
+      const weak = opt.factoryLiftoff && !opt.rocketplane;
+      const weakIntro = weak ? '<p>Your net thrust <b>' + g.move.net + '</b> is not above the Size <b>' + MAP.node(g.move.node).size + '</b> of <b>' + esc(MAP.name(g.move.node)) +
+        '</b>: a powered liftoff is impossible (H6a). The Factory there can lift you off instead - a <b>factory-assisted liftoff</b> (H6c), which also ignores a Crash Hazard in the first Space.</p>' : '';
+      if (weak && !needsRoll && !owner) {
+        UI.modal({
+          title: '🏭 Thrust too low: factory-assisted liftoff?',
+          body: weakIntro + '<p><b>Cost:</b> none. <b>Risk:</b> none - no Hazard Roll, ' + (MAP.node(g.move.node) && g.sites[g.move.node] && g.sites[g.move.node].colony ? 'the Site is colonized' : 'you have Powersat') + ' (H6c).</p>',
+          buttons: [{ label: 'Cancel' }, { label: 'Factory-assisted liftoff ▸', kind: 'primary', onClick: c => { c(); act(g2 => Mv.step(g2, nodeId, {})); } }]
+        });
+        return true;
+      }
       if (!needsRoll && !owner && !opt.rocketplane) { act(g2 => Mv.step(g2, nodeId, {})); return true; }
       // null when the opponent's Factory is used without a ticked permission or hijack.
       const choices = (w, finao, tophat) => {
@@ -465,7 +484,8 @@
         'without thrust above the Site’s Size; after it, lander burns are burns you cannot stop on.</p>' : '';
       if (!needsRoll) {
         UI.modal({
-          title: opt.rocketplane ? '🛩 Acetylene rocketplane' : '🏭 Opponent’s Factory', body: plane + factory,
+          title: opt.rocketplane ? '🛩 Acetylene rocketplane' : weak ? '🏭 Thrust too low: factory-assisted liftoff?' : '🏭 Opponent’s Factory',
+          body: weakIntro + plane + factory + (weak ? '<p><b>Risk:</b> none - no Hazard Roll (a colonized Site or Powersat, H6c).</p>' : ''),
           buttons: [{ label: 'Cancel' }, { label: opt.rocketplane ? 'Spend ' + opt.rocketplane + ' FTs & lift off ▸' : 'Move ▸', kind: 'primary', onClick: (c, w) => { const ch = choices(w, false); if (!ch) return; c(); act(g2 => Mv.step(g2, nodeId, ch)); } }]
         });
         return true;
@@ -486,8 +506,8 @@
       const what = opt.hazard ? (opt.hazard === 'aero' ? 'an Aerobrake Hazard' : 'a Crash Hazard') :
         opt.rocketplane ? 'a factory-assisted rocketplane liftoff' : 'a factory-assisted ' + (opt.factoryLanding ? 'landing' : 'liftoff');
       UI.modal({
-        title: '⚠ Hazard Roll',
-        body: plane + factory + '<p>Moving to <b>' + esc(MAP.name(nodeId)) + '</b> means ' + what + '. Roll 1d6: on a <b>1</b> every card and FT in your Rocket is lost.</p>' +
+        title: weak ? '🏭 Thrust too low: factory-assisted liftoff?' : '⚠ Hazard Roll',
+        body: weakIntro + plane + factory + '<p>' + (weak ? '<b>Risk:</b> ' : '') + 'Moving to <b>' + esc(MAP.name(nodeId)) + '</b> means ' + what + '. Roll 1d6: on a <b>1</b> every card and FT in your Rocket is lost.</p>' +
           (opt.flags.includes('Sails burn up!') ? '<p class="warn">Your Sails are decommissioned on entering the aerobrake regardless of the roll.</p>' : '') +
           '<p>You may instead pay <b>FINAO</b> (' + cost + ' ' + HF.actions.finaoUnit() + ', you have ' + HF.actions.finaoPurse() + ') to succeed automatically.</p>' +
           (opt.tophat ? '<p>🎩 Your <b>tophat</b> contract can pay for this Hazard: no roll and no FINAO (once a Turn).</p>' : ''),
@@ -623,25 +643,41 @@
       if (r.isoFts) srcs.push({ k: tk, g: 'isotope', n: r.isoFts });
       if (!srcs.length) return UI.toast('No FTs or Aquas are Colocated with your ' + S.STACK_NAME[tk] + '.', 'bad');
       const room = FS.MAX_MASS - FS.stepToPos(r.fuel ? r.fuel.wet : FS.massToStep(r.fuel ? r.fuel.dry : 1)).mass;
-      const label = x => (x.k === tk ? S.STACK_NAME[tk] + ' cargo' : S.STACK_NAME[x.k]) + ' (' + x.n + (x.g === 'isotope' ? ' isotope FT, gold' : (x.k === 'leo' ? ' Aquas' : ' FT')) + ')';
+      // With a Home Bernal the Aquas are in the Bank there (2B3a), not in LEO.
+      const label = x => (x.k === tk ? S.STACK_NAME[tk] + ' cargo' : x.k === 'leo' && S.homeKey(p) ? 'Home Bernal (Bank)' : S.STACK_NAME[x.k]) + ' (' + x.n + (x.g === 'isotope' ? ' isotope FT, gold' : (x.k === 'leo' ? ' Aquas' : ' FT')) + ')';
+      // "Load all": every FT of the source that fits (the craft's own Cargo FTs always fit: the Wet chit stays).
+      const most = x => x.k === tk ? x.n : Math.max(0, Math.min(x.n, room));
+      const load = (x, n) => act(g2 => (x.k === tk ? A.ftToFuel(g2, n, x.g, ck) : A.loadFuel(g2, x.k, n, x.g, ck)));
       UI.modal({
         title: 'Load fuel' + (ck ? ' · ' + S.STACK_NAME[ck] : ''),
         body: '<div class="form-row"><label>From</label><select class="lf-src">' + srcs.map((x, i) => '<option value="' + i + '">' + esc(label(x)) + '</option>').join('') + '</select></div>' +
-          '<div class="form-row"><label>Tanks</label><input type="number" class="lf-n" min="1" value="1"></div><p class="hint">Each tank moves the Wet Mass chit one step right along the red line; room left on the strip: ' + room + ' tanks. ' +
+          '<div class="form-row"><label>Tanks</label><input type="number" class="lf-n" min="1" value="1"></div><p class="hint">' +
           (ck ? 'A Bernal is a dirt rocket: every FT you load becomes dirt Fuel. A Bernal keeps its Fuel across Turns while it is your flying Bernal; moving another Bernal forfeits it (house rule, 2B2d).' : 'Gold (isotope) FTs give isotope Fuel, the only grade a GW/TW thruster burns; Fuel of two grades mixes down to the lower one.') + '</p>' +
           '<div class="lf-preview"></div>',
-        buttons: [{ label: 'Cancel' }, { label: 'Load', kind: 'primary', onClick: (c, w) => {
-          const x = srcs[+sel(w, '.lf-src').value], n = +sel(w, '.lf-n').value;
-          c(); act(g2 => (x.k === tk ? A.ftToFuel(g2, n, x.g, ck) : A.loadFuel(g2, x.k, n, x.g, ck)));
-        } }],
+        buttons: [{ label: 'Cancel' },
+          { label: 'Load all', id: 'lf-all', onClick: (c, w) => { const x = srcs[+sel(w, '.lf-src').value]; if (!most(x)) return UI.toast('No room left on the Fuel Strip.', 'bad'); c(); load(x, most(x)); } },
+          { label: 'Load', kind: 'primary', onClick: (c, w) => { const x = srcs[+sel(w, '.lf-src').value], n = +sel(w, '.lf-n').value; c(); load(x, n); } }],
         onMount(root) {
           const upd = () => {
+            const all = document.getElementById('lf-all');
+            if (all) all.textContent = 'Load all (' + most(srcs[+sel(root, '.lf-src').value]) + ')';
             const n = +sel(root, '.lf-n').value || 0;
             const x = srcs[+sel(root, '.lf-src').value];
-            const f = Object.assign({}, r.fuel || FS.create(Math.max(1, S.cargoMass(p, tk))));
+            const f0 = r.fuel || FS.create(Math.max(1, S.cargoMass(p, tk)));
+            const f = Object.assign({}, f0);
+            const own = x.k === tk;
             try {
-              FS.addFuel(f, n, ck ? 'dirt' : x.g);
-              sel(root, '.lf-preview').innerHTML = (ck ? '' : D.mixNote(r.fuel, x.g)) + UI.fuelStrip(f, { color: S.color(p) }) + '<p>' + UI.fuelSummary(f) + '</p>';
+              if (n > x.n) throw new Error('Only ' + x.n + (own ? ' FTs are carried as Cargo.' : x.k === 'leo' ? ' Aquas are there.' : ' FTs are there.'));
+              if (own) { // the craft's own Cargo FTs (G2a): they leave the Cargo - the Dry chit drops, the Wet chit stays
+                const had = FS.fuelSteps(f) > 0;
+                FS.setDry(f, Math.max(1, f.dry - n), 'fixed');
+                f.grade = ck ? 'dirt' : had ? FS.lowerGrade(f.grade, x.g) : x.g;
+              } else FS.addFuel(f, n, ck ? 'dirt' : x.g); // G1b: Fuel is not Cargo - only the Wet chit moves
+              sel(root, '.lf-preview').innerHTML = (ck ? '' : D.mixNote(r.fuel, x.g)) + UI.fuelStrip(f, { color: S.color(p) }) +
+                '<p>Dry <b>' + f0.dry + ' → ' + f.dry + '</b> · Wet <b>' + FS.label(f0.wet) + ' → ' + FS.label(f.wet) + '</b> · ' +
+                (own ? 'Cargo FTs become Fuel: the Dry Mass drops, the Wet Mass stays (G2a).'
+                  : 'Fuel is not Cargo: each tank moves only the Wet Mass chit one Mass right along the red line (G1b); room left on the strip: ' + room + ' tanks.') + '</p>' +
+                '<p>' + UI.fuelSummary(f) + '</p>';
             } catch (e) { sel(root, '.lf-preview').innerHTML = '<p class="bad">' + esc(e.message) + '</p>'; }
           };
           sel(root, '.lf-n').addEventListener('input', upd);
@@ -669,18 +705,21 @@
       while (r.fuel.wet >= FS.massToStep(r.fuel.dry + max + 1) && r.fuel.dry + max + 1 <= FS.MAX_MASS) max++;
       if (!max) return UI.toast('Not enough fuel for a whole FT.', 'bad');
       const gold = r.fuel.grade === 'isotope';
-      UI.askNumber('Fuel → FT', '<p>Turn fuel into ' + (gold ? 'gold (isotope) ' : '') + 'FT beads carried as cargo (not possible with dirt fuel).</p>', 1, max, max, 'Convert', n => act(g2 => A.fuelToFt(g2, n, ck)));
+      UI.askNumber('Unload fuel (Fuel → FT)', '<p>Pump Fuel back into ' + (gold ? 'gold (isotope) ' : '') + 'FT beads carried as Cargo in the ' + S.STACK_NAME[ck || 'rocket'] +
+        ' (G2b): the Dry Mass grows by one per FT, the Wet Mass stays - nothing is jettisoned. Not possible with dirt Fuel.</p>', 1, max, max, 'Unload', n => act(g2 => A.fuelToFt(g2, n, ck)));
     },
 
-    jettisonFuel(craft) {
+    /** G1f: dump Fuel steps to space; n = the steps first proposed (the Wet Mass chit dragged on the strip), default 1. */
+    jettisonFuel(craft, n) {
       const ck = craft && craft !== 'rocket' ? craft : null;
       const r = me().stacks[ck || 'rocket'];
       if (!r) return UI.toast('You have no ' + S.STACK_NAME[ck || 'rocket'] + '.', 'bad');
       const steps = FS.fuelSteps(r.fuel);
       if (!steps) return UI.toast('No fuel to jettison.', 'bad');
+      const n0 = Math.max(1, Math.min(steps, Math.round(+n || 1)));
       UI.modal({
-        title: 'Jettison fuel', body: '<p>Dump fuel steps to space, e.g. to reach a lighter weight class before moving.</p>' +
-          '<div class="num-row"><input type="range" min="1" max="' + steps + '" value="1" class="num-range"><input type="number" min="1" max="' + steps + '" value="1" class="num-input"></div><div class="jf-prev"></div>',
+        title: 'Jettison fuel' + (ck ? ' · ' + S.STACK_NAME[ck] : ''), body: '<p>Dump fuel steps to space, e.g. to reach a lighter weight class before moving.</p>' +
+          '<div class="num-row"><input type="range" min="1" max="' + steps + '" value="' + n0 + '" class="num-range"><input type="number" min="1" max="' + steps + '" value="' + n0 + '" class="num-input"></div><div class="jf-prev"></div>',
         buttons: [{ label: 'Cancel' }, { label: 'Jettison', kind: 'danger', onClick: (c, w) => { const n = +sel(w, '.num-input').value; c(); act(g2 => A.jettisonFuel(g2, n, ck)); } }],
         onMount(root) {
           const rng = sel(root, '.num-range'), num = sel(root, '.num-input');
@@ -785,7 +824,10 @@
       // One row of patent decks, one of the three support decks, one of the Module 1 decks when in play.
       // A deck the player may not auction for (1A4: they already own its card) shows why instead of a button.
       // Solitaire: no auctions - the top card and its bonus supports for 1 Aqua per card (Marketeer: 3+ cards one less).
+      // When the Operation is not possible now the dialog only shows the decks: every button is disabled.
       const solo = g.players.length === 1, me = g.players[g.current];
+      const av = UI.panels.opAvailability().auction;
+      const peek = !av.ok;
       const row = decks => '<div class="card-grid deck-row">' + decks.filter(d => (g.decks[d] || []).length).map(d => {
         const grants = !!((HF.politics.view() || {}).grants); // Module 0, Research Grants (O5e)
         let why = O.bidBlock(g, g.current, d);
@@ -799,15 +841,15 @@
         const label = g.war ? 'War grant · free' : grants ? 'Research grant · 1 Aqua' : sub ? 'Subsidized research · free' : offer ? 'Research · ' + offer.cost + ' Aqua' + (offer.cost === 1 ? '' : 's') : 'Auction this';
         return '<div class="deck-col pick" data-deck="' + d + '">' + UI.cardFull(HF.cards.front(g.decks[d][0]), { footer: '<div class="card-actions">' +
           (why ? '<span class="muted small">' + esc(why) + '</span>' : takes) +
-          '<button class="btn xs primary" data-deck="' + d + '"' + (why ? ' disabled' : '') + '>' + label + '</button></div>' }) + '</div>';
+          '<button class="btn xs primary" data-deck="' + d + '"' + (why || peek ? ' disabled' : '') + '>' + label + '</button></div>' }) + '</div>';
       }).join('') + '</div>';
       const moduleDecks = HF.cards.decksIn(g).filter(d => HF.cards.isModuleDeck(d));
-      const insight = g.war || (HF.politics.view() || {}).grants ? 0 : ((HF.contracts.view() || {}).insight || 0);
+      const insight = peek || g.war || (HF.politics.view() || {}).grants ? 0 : ((HF.contracts.view() || {}).insight || 0);
       const insightHtml = insight ? '<div class="insight-box"><b>Insight</b> (a fulfilled contract): before the auction you may move the top card of ' + (insight === 1 ? 'one patent deck' : 'up to ' + insight + ' patent decks') + ' to the bottom.' +
         Array.from({ length: insight }, (_, k) => ' <select class="insight-deck"><option value="">no deck</option>' + HF.cards.decksIn(g).map(d => '<option value="' + d + '">' + esc(HF.cards.DECK_INFO[d].name) + '</option>').join('') + '</select>').join('') + '</div>' : '';
       UI.modal({
-        title: g.war ? 'War grant: choose a deck' : (HF.politics.view() || {}).grants ? 'Research grant: choose a deck' : solo ? 'Research: choose a deck' : 'Research auction: choose a deck', wide: true,
-        body: (g.war ? '<p class="hint"><b>War of Independence</b>: no auction. Take the top card of a deck for free - no bonus supports.</p>' : '') + ((HF.politics.view() || {}).grants && !g.war ? '<p class="hint"><b>Research Grants</b> are in force: no auction. Pay 1 Aqua and take the top card of a deck - no bonus supports, no academia hand limit.</p>' : '') + (solo && (HF.politics.view() || {}).subsidized ? '<p class="hint"><b>Subsidized Research</b> (solitaire Equality Law): the top card and one bonus support are free; tick a second bonus support for 2 Aquas.</p>' : '') + (solo && !(HF.politics.view() || {}).grants && !(HF.politics.view() || {}).subsidized ? '<p class="hint">Solitaire: no auctions. Take the top card of a deck together with its bonus supports, for 1 Aqua per card taken' +
+        title: peek ? 'Research: the decks on offer' : g.war ? 'War grant: choose a deck' : (HF.politics.view() || {}).grants ? 'Research grant: choose a deck' : solo ? 'Research: choose a deck' : 'Research auction: choose a deck', wide: true,
+        body: (peek ? '<p class="warn">You cannot research now: ' + esc((av.why || 'not available').replace(/[.\s]*$/, '')) + '. You can only look at the decks.</p>' : '') + (g.war ? '<p class="hint"><b>War of Independence</b>: no auction. Take the top card of a deck for free - no bonus supports.</p>' : '') + ((HF.politics.view() || {}).grants && !g.war ? '<p class="hint"><b>Research Grants</b> are in force: no auction. Pay 1 Aqua and take the top card of a deck - no bonus supports, no academia hand limit.</p>' : '') + (solo && (HF.politics.view() || {}).subsidized ? '<p class="hint"><b>Subsidized Research</b> (solitaire Equality Law): the top card and one bonus support are free; tick a second bonus support for 2 Aquas.</p>' : '') + (solo && !(HF.politics.view() || {}).grants && !(HF.politics.view() || {}).subsidized ? '<p class="hint">Solitaire: no auctions. Take the top card of a deck together with its bonus supports, for 1 Aqua per card taken' +
             (HF.state.privilegeActive(g, me, 'marketeer') ? ' (Marketeer: 3 or more cards cost 1 Aqua less)' : '') + '.</p>' : '') +
           insightHtml + row(['thruster', 'robonaut', 'refinery']) + row(['generator', 'reactor', 'radiator']) + (moduleDecks.length ? row(moduleDecks) : ''),
         onMount(root, close) {
@@ -1119,20 +1161,31 @@
       const opts = O.industrializeOptions(g);
       const shown = opts.map((o, i) => i).filter(i => !freeOnly || opts[i].free);
       const p = me();
+      // The supports decommissioned with the robonaut and the refinery are the player's pick ("k:type" -> card index, J1c).
+      let choice = {};
       const draw = (root, i) => {
         const o = opts[i];
         const s = p.stacks[o.key];
+        const zone = HF.zone(MAP.zoneOf(o.node));
+        const solar = zone ? zone.solar : null;
+        choice = {};
         const roboOpts = o.robos.map(j => '<option value="' + j + '">' + esc(o.an.st[j].name) + '</option>').join('') +
           (o.arcology.length ? '<option value="-1">none - ARCOLOGY refinery works alone here</option>' : '');
         sel(root, '.in-pick').innerHTML = '<div class="form-row"><label>Robonaut</label><select class="in-r">' + roboOpts + '</select></div>' +
           '<div class="form-row"><label>Refinery</label><select class="in-f">' + o.refs.map(j => '<option value="' + j + '">' + esc(o.an.st[j].name) + '</option>').join('') + '</select></div><div class="in-prev"></div>';
         const prev = () => {
           const rI = +sel(root, '.in-r').value, fI = +sel(root, '.in-f').value;
-          const set = new Set((rI >= 0 ? HF.cards.chain(o.an, rI, null) : []).concat(HF.cards.chain(o.an, fI, null)));
-          sel(root, '.in-prev').innerHTML = '<p>These cards will be decommissioned (radiators are not needed):</p>' +
+          const parts = (rI >= 0 ? [rI] : []).concat([fI]).map(j => ({ j, cs: HF.cards.chainSlots(o.an, j, solar, choice) }));
+          const set = new Set([].concat(...parts.map(x => x.cs.chain)));
+          sel(root, '.in-prev').innerHTML = parts.map(x => D.chainPicker(o.an, x.j, x.cs.slots, solar, false)).join('') +
+            '<p>These cards will be decommissioned (radiators are not needed):</p>' +
             [...set].filter(j => o.an.st[j].deck !== 'radiator').map(j => UI.cardMini(s.cards[j])).join('');
         };
-        root.querySelector('.in-pick').addEventListener('change', prev);
+        root.querySelector('.in-pick').addEventListener('change', e => {
+          if (e.target.dataset.slot) { if (e.target.value === '') delete choice[e.target.dataset.slot]; else choice[e.target.dataset.slot] = +e.target.value; }
+          else if (!e.target.closest('.in-prev')) choice = {}; // another robonaut or refinery: its own chain
+          prev();
+        });
         prev();
       };
       UI.modal({
@@ -1144,7 +1197,7 @@
         buttons: [{ label: 'Cancel' }, { label: 'Build Factory', kind: 'primary', onClick: (c, w) => {
           const i = +sel(w, 'input[name=ino]:checked').value;
           const rI = +sel(w, '.in-r').value, fI = +sel(w, '.in-f').value;
-          c(); act(g2 => O.industrialize(g2, i, rI, fI));
+          c(); act(g2 => O.industrialize(g2, i, rI, fI, Object.keys(choice).length ? choice : null));
         } }],
         onMount(root) {
           draw(root, shown[0]);
@@ -1219,19 +1272,6 @@
     },
 
     /* ================= Module 2: Anchoring, Dirtsides, the Home Bernal, Colonists ================= */
-
-    /** Colonists of the player (of a profession) Colocated with a Space - or with an Anchored Bernal that the Site there is a Dirtside of (2C1). */
-    colocatedColonists(p, node, prof) {
-      const nodes = new Set([node]);
-      for (const d of O.dirtsides()) if (d.pi === p.idx && d.site === node && p.stacks[d.key]) nodes.add(p.stacks[d.key].node);
-      let n = 0;
-      for (const k of S.STACKS) {
-        const s = p.stacks[k];
-        if (!s || !nodes.has(S.stackNode(p, k))) continue;
-        for (const c of s.cards) if (S.isColonist(c) && (!prof || HF.cards.stats(c).profession === prof)) n++;
-      }
-      return n;
-    },
 
     /**
      * NANOFACTURE (Modules 1+2, 1A7): with a promoted Freighter, an Anchored Bernal that is not your Home Bernal produces its own Mobile Factory:
@@ -1546,55 +1586,72 @@
     op_etProduction() {
       const g = G();
       const p = me();
-      const opts = O.etOptions(g).filter(o => o.cards.length);
+      const opts = O.etOptions(g).filter(o => o.cards.length || (o.stackCards || []).length);
+      // The candidates of a Factory: Hand cards, then cards of the player's stacks (decommissioned to the Hand first, G6). Up to 1 + Engineers of them (2C1d).
+      const cands = o => o.cards.concat(o.stackCards || []);
+      let picked = []; // indices into cands(o), in the order ticked: the first is the produced card, the others the Engineers' extras
       const draw = (root, k) => {
         const o = opts[k];
-        sel(root, '.et-cards').innerHTML = '<div class="card-grid">' + o.cards.map((x, j) => '<label class="pickable"><input type="radio" name="etc" value="' + x.i + '" ' + (j === 0 ? 'checked' : '') + '>' +
-          UI.cardFull(HF.cards.sideStats(x.cid, 'b')) + '</label>').join('') + '</div>' +
+        const list = cands(o);
+        const limit = 1 + (o.engineers || 0);
+        picked = [0];
+        sel(root, '.et-cards').innerHTML = '<p class="hint">Choose ' + (limit > 1 ? 'up to <b>' + limit + '</b> cards (1 + ' + o.engineers + ' Engineer' + (o.engineers === 1 ? '' : 's') + ' here, 2C1d)' : 'one card') + '.</p>' +
+          '<div class="card-grid">' + list.map((x, j) => '<label class="pickable"><input type="checkbox" class="etc" value="' + j + '" ' + (j === 0 ? 'checked' : '') + '>' +
+          UI.cardFull(HF.cards.sideStats(x.cid, 'b')) +
+          (x.key ? '<div class="et-from warn small">Decommissioned from ' + esc(S.STACK_NAME[x.key]) + ' at ' + esc(MAP.name(S.stackNode(p, x.key))) + '</div>' : '') + '</label>').join('') + '</div>' +
           // Module 1: a GW thruster in space sets the iso-standard, the type of isotope FTs this player can make (1C-b).
-          (o.cards.some(x => HF.cards.deckOf(x.cid) === 'gw') ? '<p class="hint">' + UI.goldBead() + ' A GW thruster in space sets your <b>iso-standard</b> to its spectral type (1C-b); ' +
+          (list.some(x => HF.cards.deckOf(x.cid) === 'gw') ? '<p class="hint">' + UI.goldBead() + ' A GW thruster in space sets your <b>iso-standard</b> to its spectral type (1C-b); ' +
             'gold isotope FTs are then refuelled at Factories of that type, 1 per refuel.' + (p.isoStd ? ' Now: ' + esc(p.isoStd) + '.' : '') + '</p>' : '') +
           '<div class="form-row"><label>Place into</label><span class="et-tsel"></span></div>' +
           '<div class="form-row et-orow" hidden><label>Radiator orientation</label><select class="et-o"><option value="heavy">heavy</option><option value="light">light</option></select></div>';
       };
       UI.modal({
         title: '⚙ ET production', wide: true,
-        body: '<p>Bring a Hand card into play Black-Side up at a Factory; its spectral type must match the Factory’s. An opponent’s Factory needs their permission, ' +
-          'or a Factory Hijack (Felony: your Human there, no enemy Human). The card comes into play in an Outpost; choosing the Rocket moves it there by cargo transfer ' +
+        body: '<p>Bring a card into play Black-Side up at a Factory; its spectral type must match the Factory’s. A card in one of your stacks is first decommissioned to your Hand (a free action). ' +
+          'An opponent’s Factory needs their permission, or a Factory Hijack (Felony: your Human there, no enemy Human). The cards come into play in an Outpost; choosing the Rocket moves them there by cargo transfer ' +
           '(a Glitch Roll if the Rocket is glitched).</p>' +
           opts.map((o, i) => '<label class="opt-row"><input type="radio" name="eto" value="' + i + '" ' + (i === 0 ? 'checked' : '') + '> ' +
-            (o.owner != null ? UI.dot(g.players[o.owner]) + '<span><b>' + esc(g.players[o.owner].name) + '’s</b> ' : '<span>Your ') + 'Factory on ' + esc(MAP.name(o.node)) + ' (type ' + o.spec + ')</span>' +
+            (o.owner != null ? UI.dot(g.players[o.owner]) + '<span><b>' + esc(g.players[o.owner].name) + '’s</b> ' : '<span>Your ') + 'Factory on ' + esc(MAP.name(o.node)) + ' (type ' + o.spec + ')' +
+            (o.engineers ? ' · ' + o.engineers + ' Engineer' + (o.engineers === 1 ? '' : 's') : '') + '</span>' +
             '</label>' + D.permBox(o, 'et', i, 'N6')).join('') +
-          '<div class="et-cards"></div><div class="et-extra"></div>',
+          '<div class="et-cards"></div>',
         buttons: [{ label: 'Cancel' }, { label: 'Produce', kind: 'primary', onClick: (c, w) => {
           const k = +sel(w, 'input[name=eto]:checked').value;
           const o = opts[k];
-          const hi = +sel(w, 'input[name=etc]:checked').value;
+          const list = cands(o);
+          if (!picked.length) return UI.toast('Choose a card to produce.', 'bad');
           const t = sel(w, '.et-t').value, or = sel(w, '.et-orow').hidden ? null : sel(w, '.et-o').value; // the orientation only matters for a radiator
           const use = D.permUse(w, 'et', k);
           if (D.permMissing(o, use)) return;
-          const extra = UI.$$('.et-x:checked', w).map(x => +x.value);
-          c(); act(g2 => (extra.length ? O.etProduce(g2, o.node, hi, t, or, use, extra) : O.etProduce(g2, o.node, hi, t, or, use)));
+          c(); act(g2 => {
+            // Stack cards first go to the Hand (G6), each to its end; from the highest index down so the others keep theirs.
+            const hand = new Map();
+            let n = p.hand.length;
+            picked.map(j => list[j]).filter(x => x.key).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : b.idx - a.idx)).forEach(x => { A.voluntaryDecommission(g2, x.key, x.idx); hand.set(x, n++); });
+            const hi = x => (x.key ? hand.get(x) : x.i);
+            const extra = picked.slice(1).map(j => hi(list[j]));
+            return extra.length ? O.etProduce(g2, o.node, hi(list[picked[0]]), t, or, use, extra) : O.etProduce(g2, o.node, hi(list[picked[0]]), t, or, use);
+          });
         } }],
         onMount(root) {
-          // The target list follows the chosen card: a Freighter card can start a Freighter Stack (1Ba).
+          // The target list follows the produced card (the first ticked): a Freighter card can start a Freighter Stack (1Ba).
           const fill = () => {
             const k = +sel(root, 'input[name=eto]:checked').value;
-            const x = sel(root, 'input[name=etc]:checked');
-            const cid = x ? (opts[k].cards.find(y => y.i === +x.value) || {}).cid : null;
+            const list = cands(opts[k]), limit = 1 + (opts[k].engineers || 0);
+            const cid = picked.length ? list[picked[0]].cid : null;
+            UI.$$('.etc', root).forEach(b => { b.disabled = !b.checked && picked.length >= limit; });
             sel(root, '.et-tsel').innerHTML = D.targetSelect(p, opts[k].node, 'et-t', cid, true);
             sel(root, '.et-orow').hidden = !(cid && HF.cards.deckOf(cid) === 'radiator'); // Radiator orientation only for a radiator
-            // Module 2 (2C1d): one extra card of the Factory's type per Engineer Colonist present at the Factory or its Bernal.
-            const eng = S.hasModule(G(), 'm2') ? D.colocatedColonists(p, opts[k].node, 'engineer') : 0;
-            const others = opts[k].cards.filter(y => !x || y.i !== +x.value);
-            sel(root, '.et-extra').innerHTML = eng && others.length ? '<div class="sec-h">Engineers: up to ' + eng + ' extra card' + (eng === 1 ? '' : 's') + ' of the same type (2C1d)</div>' +
-              others.map(y => '<label class="chk"><input type="checkbox" class="et-x" value="' + y.i + '"> ' + esc(HF.cards.sideStats(y.cid, 'b').name) + '</label>').join('') : '';
           };
           draw(root, 0);
           fill();
           root.addEventListener('change', e => {
             if (e.target.name === 'eto') { draw(root, +e.target.value); fill(); }
-            if (e.target.name === 'etc') fill();
+            if (e.target.classList.contains('etc')) {
+              const j = +e.target.value;
+              picked = e.target.checked ? picked.concat([j]) : picked.filter(x => x !== j);
+              fill();
+            }
           });
         }
       });
@@ -1756,6 +1813,38 @@
       });
     },
 
+    /**
+     * What a human seat lost against its will (the server's losses: {seq, player, key, node, card, why, inst}), one row per player with the
+     * picture of every lost card (a cube for a lost Factory cube). Only OK closes it.
+     */
+    losses(list, after) {
+      const g = G();
+      const players = new Set(list.map(l => l.player));
+      const n = list.length;
+      UI.modal({
+        title: '💥 ' + (players.size === 1 ? esc(g.players[list[0].player].name) + ' lost ' : 'Lost: ') + n + ' card' + (n === 1 ? '' : 's'), cls: 'losses-modal', dismissable: false,
+        body: D.lossList(list), buttons: [{ label: 'OK', kind: 'primary' }], onClose: after
+      });
+    },
+
+    /** The lost cards grouped by player (a heading only when several): each card's picture (a cube for a Factory cube), the cause, stack and Space. */
+    lossList(list) {
+      const g = G();
+      const groups = [];
+      for (const l of list) {
+        let gr = groups.find(x => x.player === l.player);
+        if (!gr) groups.push(gr = { player: l.player, items: [] });
+        gr.items.push(l);
+      }
+      const item = (p, l) => '<div class="loss-item">' + (l.inst ? UI.cardThumb(l.inst, {}) : '<span class="loss-cube">' + UI.smallCube(S.color(p), 34) + '</span>') +
+        '<div class="loss-txt"><b>' + esc(l.card) + '</b><span class="muted small">' + esc(HF.cap(l.why || 'lost')) + ' · ' + esc(S.STACK_NAME[l.key] || 'Factory') +
+        (l.node ? ' at ' + esc(HF.map.name(l.node)) : '') + '</span></div></div>';
+      return groups.map(gr => {
+        const p = g.players[gr.player];
+        return (groups.length > 1 ? '<h3 class="loss-who">' + UI.pname(p) + '</h3>' : '') + '<div class="loss-list">' + gr.items.map(l => item(p, l)).join('') + '</div>';
+      }).join('');
+    },
+
     eventPopup(ev, after) {
       UI.modal({
         title: '☀ Sunspot event: ' + esc(ev.name), cls: 'event-modal',
@@ -1764,21 +1853,34 @@
       });
     },
 
-    handover(g, after) {
+    /**
+     * The start of a human seat's Turn: who plays, then what happened since their last Turn - the events, the cards they lost (losses: the
+     * server's new losses), where they got a Glitch, and what each other player did (main action and effects only, UI.assist.report).
+     * In a hot-seat game it also asks to pass the device.
+     */
+    handover(g, after, losses) {
       const p = g.players[g.current];
       const r = p.stacks.rocket;
-      const news = UI.assist.digest(g, g.current);
-      const shown = news.slice(-12);
+      const rep = UI.assist.report(g, g.current);
       const line = UI.panels.logLine(g);
+      const sec = (title, html) => '<div class="ho-news"><div class="ho-news-h">' + title + '</div>' + html + '</div>';
+      const others = S.order(g).filter(i => i !== g.current).map(i => {
+        const row = rep.others.find(x => x.pi === i);
+        const lines = row ? row.lines.slice(-8) : [];
+        return '<div class="ho-other"><div class="ho-who">' + UI.pname(g.players[i]) + '</div>' +
+          (lines.length ? '<ul>' + lines.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul>' : '<div class="muted small">no Operation</div>') + '</div>';
+      }).join('');
       UI.modal({
-        title: 'Year ' + g.year + ' · ' + HF.cap(S.season(g)) + ' season', cls: 'handover', dismissable: false,
+        title: 'Year ' + g.year + ' · ' + HF.cap(S.season(g)) + ' season', cls: 'handover', dismissable: false, wide: true,
         body: '<div class="handover-box" style="--pc:' + S.color(p) + '">' + UI.gfx.logoHtml(p, 56) + '<div><div class="ho-name">' + esc(p.name) + '</div><div class="ho-fac">' + esc(p.faction) +
           ' · ' + esc(HF_RULES.privileges[p.privilege].name) + '</div></div>' +
           '<div class="ho-stats"><span><i class="aqua"></i> ' + p.aquas + '</span><span>🂠 ' + p.hand.length + '</span><span>★ ' + HF.events.score(g, g.current).total + ' VP</span>' +
           '<span class="muted">' + (r ? 'Rocket at ' + esc(HF.map.name(r.node)) : 'no Rocket') + '</span></div></div>' +
-          (news.length ? '<div class="ho-news"><div class="ho-news-h">Since your last turn' + (news.length > shown.length ? ' <span class="muted">(last ' + shown.length + ' of ' + news.length + ')</span>' : '') + '</div>' +
-            shown.map(line).join('') + '</div>' : '') +
-          '<p class="hint">Pass the device to ' + esc(p.name) + '.</p>',
+          (rep.events.length ? sec('☀ Events', rep.events.map(line).join('')) : '') +
+          (losses && losses.length ? sec('💥 Lost', D.lossList(losses)) : '') +
+          (rep.glitches.length ? sec('⚡ Glitches', rep.glitches.map(line).join('')) : '') +
+          (g.players.length > 1 ? sec('👥 The other players', others) : '') +
+          (HF.app.bots ? '' : '<p class="hint">Pass the device to ' + esc(p.name) + '.</p>'),
         buttons: [{ label: 'Start turn ▸', kind: 'primary', onClick: c => { c(); if (after) after(); } }]
       });
     },
