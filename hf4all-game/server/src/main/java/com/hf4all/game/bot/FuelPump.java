@@ -28,7 +28,7 @@ public final class FuelPump {
         if (!"rocket".equals(key) || !("isotope".equals(grade) || "water".equals(grade))) return true;
         Stack s = ops.state().players.get(ops.me()).stacks.get(key);
         if (s == null) return true;
-        if (s.fuel != null && FuelTrack.fuelSteps(s.fuel) > 0 && !grade.equals(s.fuel.grade)) {
+        if (s.fuel != null && FuelTrack.fuelSteps(s.fuel) > 0 && !grade.equals(s.fuel.grade) && !("water".equals(grade) && freeGw(s))) {
             if ("dirt".equals(s.fuel.grade)) return true;
             int n = wholeFts(s);
             if (n > 0 && !ops.exec(Cmd.of("actions.fuelToFt", n, key).labeled("pump the " + s.fuel.grade + " Fuel into " + n + " FTs for the " + grade + " engine (G2b)"))) return false;
@@ -52,6 +52,23 @@ public final class FuelPump {
         int n = 0;
         while (s.fuel.wet >= FuelTrack.massToStep(s.fuel.dry + n + 1)) n++;
         return n;
+    }
+
+    /**
+     * Change 161 (gw-tw-02): the stack's GW/TW thrusters all burn nothing per Burn (the Levitated Dipole 6Li-H Fusion, every TW): isotopes serve them
+     * only for the afterburn, so a water engine's leg mixes its water into the isotope tank (F4d) rather than pumping the isotopes out as FTs - cargo
+     * that made the ship heavier than its route home. Seed 131 (loop g04) P0 Y52-Y84 at Dione: 7 water FTs refuelled, the 4 isotope steps pumped
+     * into FTs, Dry Mass 10 -> 20, and no way home either way.
+     */
+    public static boolean freeGw(Stack s) {
+        boolean any = false;
+        for (CardInst c : s.cards) {
+            if (c.crew != null || !Isotope.isGw(c)) continue;
+            com.hf4all.game.data.CardDb.Thrust t = com.hf4all.game.engine.Cards.stats(c).thrust;
+            if (t == null || t.f > 1e-9) return false;
+            any = true;
+        }
+        return any;
     }
 
     /** Does the stack carry a GW/TW thruster? */
@@ -102,7 +119,7 @@ public final class FuelPump {
     /** Is the stack's tank already as {@code grade} wants it (nothing to pump)? */
     public static boolean ready(Stack s, String grade) {
         if (s == null) return true;
-        boolean tankOther = s.fuel != null && FuelTrack.fuelSteps(s.fuel) > 0 && !grade.equals(s.fuel.grade) && !"dirt".equals(s.fuel.grade);
+        boolean tankOther = s.fuel != null && FuelTrack.fuelSteps(s.fuel) > 0 && !grade.equals(s.fuel.grade) && !"dirt".equals(s.fuel.grade) && !("water".equals(grade) && freeGw(s));
         int fts = "isotope".equals(grade) ? s.isoFtsOr0() : s.ftsOr0();
         return !tankOther && fts == 0;
     }

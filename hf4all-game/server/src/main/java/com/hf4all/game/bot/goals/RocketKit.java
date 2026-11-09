@@ -291,7 +291,11 @@ public final class RocketKit {
         // A Cargo transfer moves both markers by the same mass along the red line (F2b), which is not the same number of steps: seed 7 P1 Y40 had
         // 2 steps at Dry Mass 10 and 1 once the kit made it 12, on a route planned for the 2 with no tank loaded.
         int wet = fuel == null ? FuelTrack.massToStep(best.dry()) : Math.max(FuelTrack.massToStep(best.dry()), FuelTrack.redShift(fuel.wet, best.dry() - fuel.dry));
-        return new Ship(null, node, best.engine(), best.dry(), wet - FuelTrack.massToStep(best.dry()), wet, true, chosen(all, best.engine()));
+        // Change 161 (gw-tw-02): an isotope tank (a GW's) takes no water at the Bank - it would mix the isotopes down (F4d) and loadFuel refuses it -
+        // as shipOf reads it (isotopeTank). Seed 131 (loop g04) P1 Y64-Y84: the kit priced "out 1 Turns, 1 tanks" on tanks the Rocket never
+        // loaded; every leg was refused at 368 for want of fuel and the plan never changed.
+        boolean buys = fuel == null || !"isotope".equals(fuel.grade) || FuelTrack.fuelSteps(fuel) <= 0;
+        return new Ship(null, node, best.engine(), best.dry(), wet - FuelTrack.massToStep(best.dry()), wet, buys, chosen(all, best.engine()));
     }
 
     /* ---------------------------------------------------------------- the Crew's craft and routes */

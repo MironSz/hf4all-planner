@@ -122,7 +122,8 @@ public final class GwRocketGoal implements Goal {
         // Change 147: the tank's isotope grade counts, empty or not - the grade stays until water is mixed in (F4d). Seed 131 P0 (fix135):
         // the GW Operational with isotopes from Y73, yet every flight burnt them and read as the stage lost (gw-rocket -0.16 to -0.26 against
         // the flight's +0.09 to +0.11): the Rocket never flew again. The fuel a flight burns is the flight's cost, as for a ship on water.
-        return s.isoFtsOr0() > 0 || s.fuel != null && "isotope".equals(s.fuel.grade);
+        // Change 161 (gw-tw-02): a GW that burns nothing per Burn flies on any tank - its isotopes serve only the afterburn (FuelPump.freeGw).
+        return s.isoFtsOr0() > 0 || s.fuel != null && "isotope".equals(s.fuel.grade) || com.hf4all.game.bot.FuelPump.freeGw(s);
     }
 
     /** The GW's stack holds isotopes to burn now: isotope FTs or isotope Fuel in the tank. */
@@ -130,7 +131,7 @@ public final class GwRocketGoal implements Goal {
         String k = gwStack(g, me);
         if (k == null) return false;
         Stack s = g.players.get(me).stacks.get(k);
-        return s.isoFtsOr0() > 0 || s.fuel != null && "isotope".equals(s.fuel.grade) && FuelTrack.fuelSteps(s.fuel) > 0;
+        return s.isoFtsOr0() > 0 || s.fuel != null && "isotope".equals(s.fuel.grade) && FuelTrack.fuelSteps(s.fuel) > 0 || com.hf4all.game.bot.FuelPump.freeGw(s);
     }
 
     @Override public boolean active(GameState g, int me) {
@@ -284,7 +285,12 @@ public final class GwRocketGoal implements Goal {
     /* ---------------------------------------------------------------- the trip */
 
     /** The Rocket's way to one of {@code sites}: the Turn to set out and the safest route there (the route null when it stands on one); null when none. */
-    record Trip(String site, double turns, RoutePlan route) {}
+    record Trip(String site, double turns, RoutePlan route, int tanks) {
+        Trip(String site, double turns, RoutePlan route) { this(site, turns, route, 0); }
+    }
+
+    /** The flight ask's plan of a trip: its route, with the water tanks it loads at the Bank first (change 161). */
+    private static FlightLeaf.Plan planOf(Trip t) { return t.tanks() > 0 ? FlightLeaf.Plan.of(t.route(), t.tanks(), null) : FlightLeaf.Plan.of(t.route(), 0, null); }
 
     private Trip trip(GameState g, int me, List<String> sites) {
         Stack r = g.players.get(me).stacks.rocket;
@@ -303,6 +309,27 @@ public final class GwRocketGoal implements Goal {
                 if (route == null) continue;
                 double t = cur.turns(1 + price.turns(route));
                 if (best == null || t < best.turns()) best = new Trip(site, t, route);
+            }
+            // Change 161 (gw-tw-02): at the Bank, the water tanks bought there. Seed 131 (loop g04) P1 Y50-Y84: the Operational Amat-catalyzed
+            // Fission-fusion at the Bank on a water tank, the Crew its only engine (9 per Burn) with 5 steps aboard - no trip to Unitas, its iso
+            // Factory, was ever found, though about 20 tanks (P1 held 80 Aquas) take it there in 2 Turns; the GW never got an isotope.
+            if (best == null && ship.atBank() && RocketKit.takesFuel(ship)) {
+                int purse = g.players.get(me).aquas - params.economy.reserveAquas;
+                for (int tanks = params.factoryNetwork.maxFuelTanks; best == null && tanks <= Math.max(params.factoryNetwork.maxFuelTanks, purse); tanks += params.factoryNetwork.maxFuelTanks) {
+                    int n = Math.min(tanks, purse);
+                    if (n <= 0) break;
+                    int steps = RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), n);
+                    for (String site : sites) {
+                        Routes rt = RocketKit.routesTo(ctx, ship, ship.node(), steps, g.cyclePos, site);
+                        RoutePlan route = rt == null ? null : price.best(rt, site);
+                        if (route == null) continue;
+                        int load = n; // the fewest tanks whose steps hold the route's fuel
+                        for (int k = 1; k < n; k++) if (RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), k) >= route.fuelSpent) { load = k; break; }
+                        double t = cur.turns(1 + price.turns(route));
+                        if (best == null || t < best.turns()) best = new Trip(site, t, route, load);
+                    }
+                    if (n >= purse) break;
+                }
             }
         }
         if (m != null) m.put(mk, best == null ? "none" : best);
@@ -343,7 +370,13 @@ public final class GwRocketGoal implements Goal {
         if (!left.contains("isotopes") && "rocket".equals(gwStack(g, me))) {
             Stack rk = g.players.get(me).stacks.rocket;
             double shortFts = Math.max(0, isotopeTarget(g, rk) - com.hf4all.game.bot.FuelPump.isotopes(rk));
-            if (shortFts > 1e-9) d += Math.min(cur.vp(params.gwRocket.stage("isotopes")), shortFts * cur.turns(1));
+            // Change 161 (gw-tw-02): plus the trip to our iso Factory where they are refuelled - without it a flight there only burnt isotopes and
+            // scored a loss (seed 131 loop g04 P1 Y64-Y78: 2 isotope steps at the Bank, "the Rocket to Unitas for isotopes" -0.010 every Turn).
+            if (shortFts > 1e-9) {
+                Trip t = trip(g, me, isoFactories(g, me));
+                double cap = cur.vp(params.gwRocket.stage("isotopes"));
+                d += Math.min(cap, shortFts * cur.turns(1) + (t == null ? cap : t.turns()));
+            }
         }
         return d;
     }
@@ -381,6 +414,7 @@ public final class GwRocketGoal implements Goal {
      * the game where it flew home and to a Colony instead). One refuel a Turn, one isotope FT each.
      */
     public static int isotopeTarget(GameState g, Stack r) {
+        if (com.hf4all.game.bot.FuelPump.freeGw(r)) return 0; // change 161: it burns nothing
         double have = com.hf4all.game.bot.FuelPump.isotopes(r);
         int refuels = (int) Math.ceil(Math.max(0, MIN_ISOTOPE_FTS - have) - 1e-9);
         int left = g.config.cycles * 12 - g.year;
@@ -396,10 +430,28 @@ public final class GwRocketGoal implements Goal {
     public static String flyGrade(GameState g, int me) {
         Stack s = g.players.get(me).stacks.rocket;
         if (s == null || !com.hf4all.game.bot.FuelPump.hasGw(s)) return null;
-        if (operational(g, me) && com.hf4all.game.bot.FuelPump.isotopes(s) > 1e-9) return "isotope";
+        if (operational(g, me) && com.hf4all.game.bot.FuelPump.isotopes(s) > 1e-9 && gwLiftsOff(g, me, s)) return "isotope";
         boolean water = com.hf4all.game.bot.FuelPump.hasWater(s) || RocketKit.sellsFuel(g.players.get(me), s.node); // water aboard, or bought here
         if (water && com.hf4all.game.bot.FuelPump.isotopes(s) > 1e-9) return "water";
         return null;
+    }
+
+    /**
+     * Change 161 (gw-tw-02): can the Rocket's GW lift off where the Rocket stands (H6a: net thrust, with its afterburn, above the Site's Size; any
+     * Space but a Site)? The commitment to the GW ({@link #flyGrade} "isotope": only the GW and the engines that burn nothing fly) stranded a ship it
+     * cannot lift: seed 131 (loop g04) P0, the Levitated Dipole 6Li-H Fusion (net 1) on Dione (Size 6) at its own Factory Y52-Y84, the De Laval
+     * Nozzle (net 8) and the Crew (net 13) beside it never priced, "no engine of the leg can lift off 644", the next kit waiting in the Hand.
+     */
+    static boolean gwLiftsOff(GameState g, int me, Stack s) {
+        com.hf4all.game.data.GameMap.Node n = GameData.get().map.node(s.node);
+        if (n == null || !n.isSite() || n.size <= 0) return true;
+        GameState c = com.hf4all.game.bot.Sim.asCurrent(g, me);
+        for (com.hf4all.game.engine.Movement.Plan pl : com.hf4all.game.engine.Movement.thrustOptions(c, null, "rocket")) {
+            if (!pl.ok || pl.idx < 0 || pl.idx >= s.cards.size() || !Isotope.isGw(s.cards.get(pl.idx))) continue;
+            int net = pl.net + (pl.canAfterburn && pl.afterburnGain != null ? pl.afterburnGain : pl.canAfterburn ? 1 : 0);
+            if (net > n.size) return true;
+        }
+        return false;
     }
 
     /** Is the GW Operational in its stack (its supports and Therms, in the stack's zone)? */
@@ -501,7 +553,7 @@ public final class GwRocketGoal implements Goal {
         if (any || !"rocket".equals(key) || fx.isEmpty() || StateOps.hasMoved(g, "rocket")) return out;
         Trip t = trip(g, me, fixPlaces(g, me, fx));
         if (t != null && t.route() != null)
-            out.add(Asks.flight(this, params, "rocket", t.site(), null, FlightLeaf.Plan.of(t.route(), 0, null), "the Rocket to " + GameData.get().map.name(t.site()) + " for the supports of " + name));
+            out.add(Asks.flight(this, params, "rocket", t.site(), null, planOf(t), "the Rocket to " + GameData.get().map.name(t.site()) + " for the supports of " + name));
         return out;
     }
 
@@ -586,7 +638,7 @@ public final class GwRocketGoal implements Goal {
             if (t != null && t.route() == null)
                 out.add(Asks.to(this, params, EtProduceLeaf.NAME, Map.of("site", t.site(), "card", hand, "into", "rocket"), "ET-produce " + name + " into the Rocket"));
             else if (t != null && !StateOps.hasMoved(g, "rocket"))
-                out.add(Asks.flight(this, params, "rocket", t.site(), null, FlightLeaf.Plan.of(t.route(), 0, null), "the Rocket to " + GameData.get().map.name(t.site()) + " to make " + name));
+                out.add(Asks.flight(this, params, "rocket", t.site(), null, planOf(t), "the Rocket to " + GameData.get().map.name(t.site()) + " to make " + name));
             return out;
         }
         CardInst gw = null;
@@ -598,7 +650,7 @@ public final class GwRocketGoal implements Goal {
         if (full || !"rocket".equals(key)) return out;
         Trip t = trip(g, me, isoFactories(g, me));
         if (t != null && t.route() == null) out.add(Asks.refuel(this, params, "rocket", Map.of(), "isotopes for the GW at " + GameData.get().map.name(t.site())));
-        else if (t != null && !StateOps.hasMoved(g, "rocket")) out.add(Asks.flight(this, params, "rocket", t.site(), null, FlightLeaf.Plan.of(t.route(), 0, null), "the Rocket to " + GameData.get().map.name(t.site()) + " for isotopes"));
+        else if (t != null && !StateOps.hasMoved(g, "rocket")) out.add(Asks.flight(this, params, "rocket", t.site(), null, planOf(t), "the Rocket to " + GameData.get().map.name(t.site()) + " for isotopes"));
         return out;
     }
 }
