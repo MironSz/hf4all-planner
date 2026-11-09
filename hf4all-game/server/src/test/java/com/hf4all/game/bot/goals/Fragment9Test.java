@@ -460,7 +460,6 @@ class Fragment9Test {
     void theCardsBoostedForTheReliefShipFlyToTheOutpost() {
         Fragment7Test.Setup s = Fragment7Test.setup();
         GameState g = at(s, "3", 0);
-        g.cyclePos = 10; // the first blue year: the merged ship's way on from #3 needs blue past its first Turn (from position 1 it has none, sim-vs-real 02)
         int me = g.current;
         StuckShipGoal goal = goal(s.ctx(), g, 2);
         GameState st = parkedWithReliefHand(s, goal, g);
@@ -605,7 +604,6 @@ class Fragment9Test {
     void aReliefShipWithoutTheMoneyForItsFlightStaysAtTheBank() {
         Fragment7Test.Setup s = Fragment7Test.setup();
         GameState g = at(s, "3", 0);
-        g.cyclePos = 10; // the first blue year: the merged ship's way on from #3 needs blue past its first Turn (from position 1 it has none, sim-vs-real 02)
         int me = g.current;
         StuckShipGoal goal = goal(s.ctx(), g, 2);
         GameState st = parkedWithReliefHand(s, goal, g);

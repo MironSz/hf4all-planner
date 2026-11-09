@@ -383,7 +383,6 @@ class StrongEngineTest {
     void everyRefuelAtAFactoryBringsARocketThreeRefuelsFromHomeNearer() {
         // Seed 7 P1 Y50-Y84, 2026-11-05: the Rocket on Fortuna read no way home after one refuel, was priced as its write-off, which grows with the fuel aboard, and never refuelled.
         GameState g = FactoryNetworkGoalTest.home();
-        g.cyclePos = 10; // the first blue year, as every route of the season was searched before sim-vs-real 02 (from position 0 the way home is no longer in blue)
         int me = g.current;
         Player p = g.players.get(me);
         String site = "472";

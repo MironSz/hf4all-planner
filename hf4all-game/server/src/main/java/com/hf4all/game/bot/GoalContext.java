@@ -173,12 +173,13 @@ public final class GoalContext {
     public DecisionLog log() { return log; }
 
     /**
-     * The routes of a query, from the cache kept across plans, else searched (null without a route planner). The search runs for the
-     * query's own Sunspot space ({@link #searchPos}), so every Turn of a route reads its own season.
+     * The routes of a query, from the cache kept across plans, else searched (null without a route planner). The search runs
+     * for the first year of the query's season (the cache is keyed by season, BOT-KONCEPCJA-2 section 3): a leg flown later is
+     * checked Space by Space by {@link Flight} anyway.
      */
     public Routes routes(RoutePlanner.Query q) {
         if (routes == null) return null;
-        int season = searchPos(q.cyclePos());
+        int season = seasonStart(q.cyclePos());
         if (!params.planner.routeFuelBands) {
             RoutePlanner.Query k = new RoutePlanner.Query(q.startNode(), q.engines(), q.dryMass(), q.fuelSteps(), season);
             Routes r = routeCache.get(k);
@@ -200,7 +201,7 @@ public final class GoalContext {
     public Routes routesTo(RoutePlanner.Query q, String target) {
         if (routes == null) return null;
         if (!params.planner.routeTargets) return routes(q);
-        int season = searchPos(q.cyclePos());
+        int season = seasonStart(q.cyclePos());
         RoutePlanner.Query asked = new RoutePlanner.Query(q.startNode(), q.engines(), q.dryMass(), q.fuelSteps(), season);
         RoutePlanner.Query key = params.planner.routeFuelBands ? new RoutePlanner.Query(q.startNode(), q.engines(), q.dryMass(), fuelBand(q.dryMass(), q.fuelSteps()), season) : asked;
         Routes plain = routeCache.get(key);
@@ -237,15 +238,6 @@ public final class GoalContext {
         int top = Math.min(com.hf4all.game.engine.FuelTrack.MAX_STEP, com.hf4all.game.engine.FuelTrack.weightClass(wet).top());
         return Math.max(steps, top - bottom);
     }
-
-    /**
-     * The Sunspot space a route search runs for: {@code cyclePos} itself (mod 12). Searched for the first year of the season (the cache
-     * keyed by season, BOT-KONCEPCJA-2 section 3), a route of a later year of the season read its last Turns in the old season: sim-vs-real
-     * 02, seed 23 P1 Y38 (the last blue year): the kit left the Bank with fuel 0 on a 3-Turn route over the Venus flyby (H8c: blue only)
-     * that the search saw in blue; at Y39 the season was yellow, the Rocket stood in Radiation Belt #38 with no fuel and no way on, the kit
-     * was written off. With the search depth (planner.maxTurns 6) longer than a season (4 years) no two spaces of a season fly alike.
-     */
-    static int searchPos(int cyclePos) { return ((cyclePos % 12) + 12) % 12; }
 
     /** The first Sunspot space of the season {@code cyclePos} lies in. */
     static int seasonStart(int cyclePos) {
