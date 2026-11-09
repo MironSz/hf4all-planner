@@ -1331,20 +1331,25 @@
     buildColony() {
       const g = G();
       const p = me();
+      // G3a: the settler is a Human card on your Factory without a Colony - your Crew or (Module 2) a Human Colonist.
+      const okSite = node => { const site = node && g.sites[node]; return !!(site && site.factory && site.claim === p.idx && !site.colony); };
       const cands = [];
       for (const k of S.STACKS) {
         const s = p.stacks[k];
         if (!s) continue;
-        const site = g.sites[S.stackNode(p, k)];
-        if (!site || !site.factory || site.claim !== p.idx || site.colony) continue;
-        for (const c of s.cards) if (S.isColonist(c) && (HF.cards.stats(c).human || g.emancipated)) cands.push(c);
+        const node = S.stackNode(p, k);
+        if (!okSite(node)) continue;
+        for (const c of s.cards) if (S.isColonist(c) && (HF.cards.stats(c).human || g.emancipated)) cands.push({ c, node });
       }
+      const crew = S.crewLocation(g, p);
+      const crewOk = !!(crew && okSite(crew.node));
       if (!cands.length) return UI.confirm('Build colony', 'Your Crew settles at your Factory and returns to LEO as a card (it becomes the colonists). Continue?', 'Build colony', () => act(g2 => A.buildColony(g2)));
       UI.modal({
         title: '⌂ Build colony',
-        body: '<p>Decommission your Crew, or a Human Colonist of yours standing on your Factory, to place a Colony dome there. A Colonist goes to the bottom of the queue and exomigration follows (2A7b).</p>' +
-          '<label class="opt-row"><input type="radio" name="bc" value="" checked> Your <b>Crew</b> (it returns to the Bank)</label>' +
-          cands.map(c => '<label class="opt-row"><input type="radio" name="bc" value="' + c.uid + '"> ' + UI.cardThumb(c, { cls: 'eb-mini' }) + ' <b>' + esc(HF.cards.stats(c).name) + '</b> (' + HF.cards.stats(c).profession + ')</label>').join(''),
+        body: '<p>Decommission your Crew, or a Human Colonist of yours standing on your Factory, to place a Colony dome there (G3a). A Colonist goes to the bottom of the queue and exomigration follows (G3d, 2A6).</p>' +
+          (crewOk ? '<label class="opt-row"><input type="radio" name="bc" value="" checked> Your <b>Crew</b> on ' + esc(MAP.name(crew.node)) + ' (it returns to the Bank)</label>' : '') +
+          cands.map(({ c, node }, i) => '<label class="opt-row"><input type="radio" name="bc" value="' + c.uid + '"' + (!crewOk && i === 0 ? ' checked' : '') + '> ' + UI.cardThumb(c, { cls: 'eb-mini' }) +
+            ' <b>' + esc(HF.cards.stats(c).name) + '</b> (' + HF.cards.stats(c).profession + ') on ' + esc(MAP.name(node)) + '</label>').join(''),
         buttons: [{ label: 'Cancel' }, { label: 'Build colony', kind: 'primary', onClick: (c, w) => {
           const v = sel(w, 'input[name=bc]:checked').value;
           c(); act(g2 => (v === '' ? A.buildColony(g2) : A.buildColony(g2, +v)));

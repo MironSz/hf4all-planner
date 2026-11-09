@@ -293,8 +293,12 @@ class ColonistsTest {
         CardInst h = put(g, out, MALCOLM, "w");
         p.stacks.out1 = out;
         queue(g, SIREN);
+        // G3a: the Colonist alone makes the free action available, wherever the Crew is.
+        assertFalse(StateOps.crewLocation(g, p) != null && site.equals(StateOps.crewLocation(g, p).node()), "the Crew is elsewhere");
+        assertTrue(ViewModel.of(g).free.get("buildColony").ok(), "a Human Colonist on the Factory can found the Colony");
         Actions.buildColony(g, h.uid);
         assertTrue(StateOps.site(g, site).colony);
+        assertFalse(ViewModel.of(g).free.get("buildColony").ok(), "the Factory has its Colony now");
         assertEquals(1, Colonists.count(p), "exomigration refilled");
         assertTrue(g.colonists.contains(MALCOLM));
         assertThrows(RuleError.class, () -> Actions.buildColony(g, 12345), "not a Colonist of yours");

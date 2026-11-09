@@ -685,6 +685,21 @@ public final class Actions {
 
     public static void buildColony(GameState g) { buildColony(g, null); }
 
+    /** Is {@code node} a Factory of {@code p} without a Colony, where G3 can place a dome. */
+    public static boolean colonySiteOk(GameState g, Player p, String node) {
+        if (node == null || !map().isSite(node)) return false;
+        Site site = g.sites.get(node);
+        return site != null && site.factory && site.claim != null && site.claim == p.idx && !site.colony;
+    }
+
+    /** G3a: the player's Human Colonists standing on a Factory of theirs without a Colony - each one can found it instead of the Crew. */
+    public static List<Colonists.Held> colonyColonists(GameState g, Player p) {
+        List<Colonists.Held> out = new ArrayList<>();
+        for (Colonists.Held h : Colonists.inPlay(p))
+            if (Colonists.isHuman(g, h.card()) && colonySiteOk(g, p, StateOps.stackNode(p, h.key()))) out.add(h);
+        return out;
+    }
+
     /**
      * G3 / 2A7b: build a Colony at your Factory by decommissioning your Crew there, or (Module 2) a Human Colonist of yours on it ({@code colonistUid}):
      * it goes to the bottom of the Colonist queue and exomigration follows if that leaves you under the limit.

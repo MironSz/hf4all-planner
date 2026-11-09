@@ -252,7 +252,7 @@
         add('lobby', '🏛 Lobby', 'Pay 1 Aqua and discard one of your delegates in an Ideology whose Law is not in force: that Law is in force for you for the rest of your Turn (once per Turn).', { ok: !pv.lobbyBlock, why: pv.lobbyBlock });
       }
       if (G.assembly) add('discard-delegate', '🏛 Discard delegate', 'Discard one of your delegates from the assembly (frees a cube); a vote tally follows.', { ok: Object.values(G.assembly.delegates).some(a => a[p.idx] > 0), why: 'You have no delegates.' });
-      add('build-colony', '⌂ Build colony', 'Decommission your Crew at your Factory to place a Colony dome.', av('buildColony'));
+      add('build-colony', '⌂ Build colony', 'Decommission your Crew or a Human Colonist at your Factory to place a Colony dome (G3a).', av('buildColony'));
       if (free.claimJump) {
         add('claim-jump', '☠ Claim jump', 'Felony: replace an opponent\'s Claim where your Crew stands (no Factory, no defending Human).', free.claimJump);
       }

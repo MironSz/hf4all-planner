@@ -534,8 +534,9 @@ public final class ViewModel {
         boolean gloryOk = crew != null && crew.node().equals(g.turn.gloryEligible) && Boolean.TRUE.equals(g.glory.get(zone));
         free.put("loadGlory", new Avail(gloryOk, "Land your Crew on a Site no Human visited, in a zone whose glory is still on the map."));
         Site site = crew != null ? g.sites.get(crew.node()) : null;
-        boolean colonyOk = site != null && site.factory && site.claim != null && site.claim == p.idx && !site.colony;
-        free.put("buildColony", new Avail(colonyOk, "Your Crew must be at your Factory without a Colony."));
+        // G3a: the Human decommissioned to found the Colony is the Crew or (Module 2) a Human Colonist on the Factory.
+        boolean colonyOk = crew != null && Actions.colonySiteOk(g, p, crew.node()) || !Actions.colonyColonists(g, p).isEmpty();
+        free.put("buildColony", new Avail(colonyOk, "Your Crew or a Human Colonist must be at your Factory without a Colony."));
         if (!StateOps.canFelony(g, p) && crew != null && Futures.manifestDestiny(g, p, crew.node())) { // Manifest Destiny (1D1c): a Future of yours names this Site
             boolean cj = site != null && site.claim != null && site.claim != p.idx && !site.factory;
             free.put("claimJump", new Avail(cj, "Your Crew must be on an opponent's unindustrialized Claim (Manifest Destiny: your Future names this Site)."));

@@ -39,7 +39,8 @@
         const best = UI.dock.bestThrust(G);
         const unbuilt = r.cards.some(c => HF.movement.needsSupports(HF.cards.stats(c))) && !UI.dock.engines(G).some(e => !e.simple);
         if (unbuilt) add('🔧', 'Build an engine: pick a thruster of your Rocket and the supports it fires with.', 'engines', '', best ? 'info' : 'warn');
-        if (!best && !unbuilt) add('⚠', 'Your Rocket has no engine that can fire - add a thruster and its supports.', 'tab', ' data-tab="mat"', 'warn');
+        // No engine can fire: with an unbuilt thruster the build hint above says what to do.
+        if (!best) { if (!unbuilt) add('⚠', 'Your Rocket has no engine that can fire - add a thruster and its supports.', 'tab', ' data-tab="mat"', 'warn'); }
         else if (!fuel && best.fuelCons > 0) {
           const here = S.ownStackKeysAt(p, r.node).some(k => k !== 'rocket' && (S.stackFts(p, k) > 0 || S.stackIsoFts(p, k) > 0)) || r.fts > 0 || r.isoFts > 0;
           add('⛽', here ? 'Your tanks are empty: load fuel (drop Aquas/FTs on the fuel gauge).' : 'Your tanks are empty and no FTs are here: refuel on a Site or coast.', here ? 'load-fuel' : null, '', 'warn');
