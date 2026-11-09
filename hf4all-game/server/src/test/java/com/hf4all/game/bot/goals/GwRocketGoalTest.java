@@ -82,9 +82,13 @@ class GwRocketGoalTest {
         assertTrue(goal.active(g, 0));
         List<Boost> bs = goal.boosts(g, 0, c);
         assertTrue(bs.stream().anyMatch(b -> com.hf4all.game.bot.goals.leaf.AcquireCardLeaf.NAME.equals(b.to()) && "yes".equals(b.params().get("cycle"))), "the cycle: " + bs);
-        // No GW our Factories make left in the deck: inactive.
+        // No GW our Factories make left in the deck: change 160 - the goal stays active and asks the network for a Factory of a type still in the deck.
         deck.removeIf(id -> "S".equals(GameData.get().cards.def(id).b.spec));
-        assertFalse(new GwRocketGoal(PARAMS).active(g, 0));
+        GwRocketGoal after = new GwRocketGoal(PARAMS);
+        assertTrue(after.active(g, 0));
+        String type = GwRocketGoal.factoryType(g, 0, PARAMS);
+        assertTrue(type != null && !"S".equals(type), "another GW type: " + type);
+        assertTrue(after.boosts(g, 0, ctx(after)).stream().anyMatch(b -> FactoryNetworkGoal.ID.equals(b.to()) && type.equals(b.params().get("type")) && "yes".equals(b.params().get(FactoryNetworkGoal.GW_ASK))));
     }
 
     /**
@@ -181,7 +185,10 @@ class GwRocketGoalTest {
         g.players.get(0).hand.add(GW);
         GwRocketGoal goal = new GwRocketGoal(PARAMS);
         GoalContext c = ctx(goal);
-        assertFalse(goal.active(g, 0), "no Factory makes it: inactive");
+        // Change 160: no Factory makes it - the goal is active and asks the network for a Factory of the GW's Black-Side type.
+        assertTrue(goal.active(g, 0), "no Factory makes it: the goal asks for one");
+        String spec = GameData.get().cards.def(GW).b.spec;
+        assertTrue(goal.boosts(g, 0, c).stream().anyMatch(b -> FactoryNetworkGoal.ID.equals(b.to()) && spec.equals(b.params().get("type"))), "the Factory of type " + spec);
         g.year = g.config.cycles * 12 - PARAMS.gwRocket.holdYears;
         assertTrue(c.cardValue(g, 0, GW) > 0, "kept with " + PARAMS.gwRocket.holdYears + " years left");
         assertFalse(com.hf4all.game.bot.goals.leaf.AquasLeaf.spareCards(g, 0, c).contains(g.players.get(0).hand.indexOf(GW)), "not spare");

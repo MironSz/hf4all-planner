@@ -71,7 +71,7 @@ public final class GwRocketGoal implements Goal {
     @Override public String id() { return ID; }
     @Override public int layer() { return STRATEGIC; }
     @Override public void begin(GoalContext ctx) { this.ctx = ctx; }
-    @Override public Set<String> boostsTo() { return Set.of(GoodRocketGoal.NAME, SupportChainGoal.NAME, EtProduceLeaf.NAME, FlightLeaf.NAME, RefuelLeaf.NAME, BoostLeaf.NAME, TransferLeaf.NAME, com.hf4all.game.bot.goals.leaf.AcquireCardLeaf.NAME); }
+    @Override public Set<String> boostsTo() { return Set.of(FactoryNetworkGoal.ID, GoodRocketGoal.NAME, SupportChainGoal.NAME, EtProduceLeaf.NAME, FlightLeaf.NAME, RefuelLeaf.NAME, BoostLeaf.NAME, TransferLeaf.NAME, com.hf4all.game.bot.goals.leaf.AcquireCardLeaf.NAME); }
 
     /* ---------------------------------------------------------------- the card */
 
@@ -137,10 +137,53 @@ public final class GwRocketGoal implements Goal {
         if (!StateOps.hasModule(g, "m1") || g.players.get(me).stacks.rocket == null) return false;
         if (gwStack(g, me) != null) return true;
         String hand = gwInHand(g, me);
-        if (hand != null) return !makers(g, me, hand).isEmpty() || plannedFor(g, me, hand);
-        return (GoodRocketGoal.gwUsable(g, me) || gwReachable(g, me) || plannedTop(g, me) || reachableFor(g, plannedTypes(g, me)))
+        if (hand != null) return !makers(g, me, hand).isEmpty() || plannedFor(g, me, hand) || factoryType(g, me) != null;
+        return (GoodRocketGoal.gwUsable(g, me) || gwReachable(g, me) || plannedTop(g, me) || reachableFor(g, plannedTypes(g, me)) || factoryType(g, me) != null)
                 && com.hf4all.game.bot.goals.leaf.AcquireCardLeaf.available(g, me, Isotope.DECK);
     }
+
+    /** The order a GW Factory type is chosen in among equally many GW cards of the deck: the belt's common types first (S 46 Sites, V 24, ...). */
+    private static final List<String> TYPE_ORDER = List.of("S", "V", "H", "M", "D");
+
+    /**
+     * Change 160 (gw-tw-01, the GW -> TW path): the spectral type of the Factory the GW waits for, which the goal asks of the factory network
+     * ({@code factory-network[type=X, gw=yes]}); null when no Factory is missing. The GW goal used to wake only with a Factory of ours of a GW's
+     * Black-Side type, and nothing asked for one: seed 131 (loop g01) P1 held Amat-catalyzed Fission-fusion (S) Y43-Y64 while the network built
+     * V and C Factories, the S Factory came by chance in Y64; seed 139 (g02) P1 built three C Factories (no GW is made on C) and never had a GW.
+     * <ul>
+     *   <li>a GW card in the Hand that no Factory of ours makes: its Black-Side type, while {@code gwRocket.holdYears} years are left;</li>
+     *   <li>no GW card, a Factory of ours already (the first one is the kit's), none of a type a GW card of the deck is made on: the visible
+     *       top's Black-Side type, else the type most GW cards of the deck have ({@link #TYPE_ORDER} on a tie), while {@code holdYears} + 12
+     *       years are left (the card, the Factory and the flights still fit).</li>
+     * </ul>
+     */
+    public static String factoryType(GameState g, int me, BotParams params) {
+        if (!StateOps.hasModule(g, "m1") || gwStack(g, me) != null) return null;
+        int left = g.config.cycles * 12 - g.year;
+        String hand = gwInHand(g, me);
+        if (hand != null) {
+            if (!makers(g, me, hand).isEmpty() || left < params.gwRocket.holdYears) return null;
+            com.hf4all.game.data.CardDb.CardDef def = GameData.get().cards.def(hand);
+            return def == null || def.b == null ? null : def.b.spec;
+        }
+        if (left < params.gwRocket.holdYears + 12 || FactoryNetworkGoal.ownsFactory(g, me, null) == null || gwReachable(g, me)) return null;
+        List<String> d = g.decks.get(Isotope.DECK);
+        if (d == null || d.isEmpty()) return null;
+        if (com.hf4all.game.model.SimHooks.visible(g, d.get(0))) {
+            com.hf4all.game.data.CardDb.CardDef top = GameData.get().cards.def(d.get(0));
+            if (top != null && top.b != null && top.b.spec != null) return top.b.spec;
+        }
+        Map<String, Integer> count = new java.util.HashMap<>();
+        for (String id : d) {
+            com.hf4all.game.data.CardDb.CardDef def = GameData.get().cards.def(id);
+            if (def != null && def.b != null && def.b.spec != null) count.merge(def.b.spec, 1, Integer::sum);
+        }
+        String best = null;
+        for (String t : TYPE_ORDER) if (count.getOrDefault(t, 0) > 0 && (best == null || count.get(t) > count.get(best))) best = t;
+        return best;
+    }
+
+    private String factoryType(GameState g, int me) { return factoryType(g, me, params); }
 
     /**
      * Change 146 (the user's rule, 2026-11-09: the GW is bought once the bot set out to build its Factory): the spectral types of the Factories
@@ -475,11 +518,43 @@ public final class GwRocketGoal implements Goal {
      * only a V Factory; the S Factory at Flora came in Y59, the next GW card in Y72, made only in Y75).
      */
     @Override public double cardValue(GameState g, int me, String cardId) {
+        if (!Contracts.isContract(cardId) && StateOps.hasModule(g, "m1") && SupportChainGoal.SUPPORTS.contains(GameData.get().cards.deckOf(cardId)))
+            return supportHelps(g, me, cardId) ? cur.vp(params.gwRocket.stage("operational")) : 0;
         if (Contracts.isContract(cardId) || !Isotope.DECK.equals(GameData.get().cards.deckOf(cardId)) || !StateOps.hasModule(g, "m1")) return 0;
         if (gwStack(g, me) != null) return 0;
         if (makers(g, me, cardId).isEmpty())
             return cardId.equals(gwInHand(g, me)) && (g.config.cycles * 12 - g.year >= params.gwRocket.holdYears || plannedFor(g, me, cardId)) ? cur.vp(params.gwRocket.stage("card")) : 0;
         return 10 * cur.vp(params.gwRocket.stage("made") + params.gwRocket.stage("operational") + params.gwRocket.stage("isotopes"));
+    }
+
+    /** The ask of a Factory of {@code type} for the GW (change 160): {@code gw=yes} makes the type the network's first wish ({@link FactoryNetworkGoal#wantedType}). */
+    private Boost factoryAsk(String type, String label) {
+        return Asks.to(this, params, FactoryNetworkGoal.ID, Map.of("type", type, FactoryNetworkGoal.GW_ASK, "yes"), label);
+    }
+
+    /**
+     * Change 160: a Hand support that lowers what our GW lacks ({@link #lack}) - the GW in its stack (on the stack's cards, in its zone), or the
+     * Hand GW on its own Black-Side (in the Bank's zone) - on its White-Side or Black-Side. Seed 131 (loop g01) P1 sold the Mini-Mag RF Paul Trap,
+     * the exotic reactor its Amat-catalyzed Fission-fusion needs, in Y48 and Y62 as a spare card; the GW then stood Non-operational Y64-Y74.
+     */
+    private static boolean supportHelps(GameState g, int me, String cardId) {
+        List<CardInst> cards;
+        String zone;
+        String key = gwStack(g, me);
+        if (key != null) {
+            Stack s = g.players.get(me).stacks.get(key);
+            cards = s.cards;
+            zone = GameData.get().map.zoneOf(s.node);
+        } else {
+            String hand = gwInHand(g, me);
+            if (hand == null) return false;
+            cards = List.of(CardInst.patent(hand, "b", 728510));
+            zone = GameData.get().map.zoneOf(StateOps.bankNode(g.players.get(me)));
+        }
+        int now = lack(cards, zone);
+        if (now == 0 || now == Integer.MAX_VALUE) return false;
+        if (helps(cards, CardInst.patent(cardId, "w", 728511), zone, now)) return true;
+        return GameData.get().cards.def(cardId).b != null && helps(cards, CardInst.patent(cardId, "b", 728512), zone, now);
     }
 
     @Override public List<Boost> boosts(GameState g, int me, GoalContext c) {
@@ -498,11 +573,15 @@ public final class GwRocketGoal implements Goal {
                 out.add(Asks.to(this, params, com.hf4all.game.bot.goals.leaf.AcquireCardLeaf.NAME, Map.of("deck", Isotope.DECK, "cycle", "yes"),
                         "cycle the GW deck (research " + GameData.get().cards.def(top).front().name + " to sell) toward a GW our Factory makes"));
             }
+            String type = factoryType(g, me); // change 160: no Factory of ours of a GW type yet - ask the network for one
+            if (type != null) out.add(factoryAsk(type, "a Factory of type " + type + " where a GW thruster is made"));
             return out;
         }
         if (key == null) {
             String name = GameData.get().cards.def(hand).front().name;
             out.add(Asks.supportChain(this, params, hand, "the supports of " + name));
+            String type = factoryType(g, me); // change 160: the Factory that makes it
+            if (type != null) out.add(factoryAsk(type, "a Factory of type " + type + " to make " + name));
             Trip t = trip(g, me, makers(g, me, hand));
             if (t != null && t.route() == null)
                 out.add(Asks.to(this, params, EtProduceLeaf.NAME, Map.of("site", t.site(), "card", hand, "into", "rocket"), "ET-produce " + name + " into the Rocket"));

@@ -349,7 +349,7 @@
   },
 
   "gwRocket": {
-    "_doc": "A GW rocket (Module 1, rebuilt 2026-11-08, change 105): active while we own a GW card (the Hand one only with a Factory of ours that makes it) or the GW deck top is one a Factory of ours makes; importance = priority; distance = vp(stageValue.card) without a GW card + min(vp(made), Turns to our Factory that makes it + 1) until it is in space + min(vp(operational), Turns to the next support aboard + 1) until it is Operational (change 111: ET-produced, boosted or transferred into its stack) + min(vp(isotopes), Turns to our Factory of the iso-standard + 1) until its stack holds isotopes; boosts good-rocket[gw=yes], support-chain[card=GW], the flight there and et-produce into the Rocket, then the flight and refuel at the iso-standard Factory.",
+    "_doc": "A GW rocket (Module 1, rebuilt 2026-11-08, change 105): active while we own a GW card (the Hand one only with a Factory of ours that makes it) or the GW deck top is one a Factory of ours makes; importance = priority; distance = vp(stageValue.card) without a GW card + min(vp(made), Turns to our Factory that makes it + 1) until it is in space + min(vp(operational), Turns to the next support aboard + 1) until it is Operational (change 111: ET-produced, boosted or transferred into its stack) + min(vp(isotopes), Turns to our Factory of the iso-standard + 1) until its stack holds isotopes; boosts good-rocket[gw=yes], support-chain[card=GW], the flight there and et-produce into the Rocket, then the flight and refuel at the iso-standard Factory. Change 160: also active while a Hand GW waits for a Factory of its Black-Side type (holdYears or more years left), and with no GW card while we have Factories but none of a GW type (holdYears + 12 years left): it asks factory-network[type=X, gw=yes], which the network takes before its own type wish (weighed by factoryNetwork.blackSideTypeBonus).",
     "_group": {"priority": "priority", "stageValue": "stage"},
     "priority": 1.4636725240420922,
     "isotopes": 4,
@@ -421,6 +421,7 @@
       "gw-rocket->refuel": "high",
       "gw-rocket->flight": "mid",
       "gw-rocket->acquire-card": "mid",
+      "gw-rocket->factory-network": "mid",
       "promotions->promote": "high",
       "promotions->colony": "high",
       "promotions->transport": "high",

@@ -113,6 +113,8 @@ import java.util.Set;
 public final class FactoryNetworkGoal implements Goal {
 
     public static final String ID = "factory-network";
+    /** The ask parameter of a type the GW/TW path needs (change 160): {@code factory-network[type=X, gw=yes]}. */
+    public static final String GW_ASK = "gw";
     /** Turns of the flight to a Site assumed before the kit is on the map. */
     public static final int FLIGHT_TURNS = 4;
     /** Size Rolls a prospect is assumed to take before the Site is known. */
@@ -278,13 +280,17 @@ public final class FactoryNetworkGoal implements Goal {
     /** Change 113: the temporary Saturn goal asks ({@code saturn=yes}, {@link SaturnFactoriesGoal}). */
     private boolean saturnAsked;
     private String typeAsked;
+    /** Change 160: the type the GW/TW path asks for ({@link #GW_ASK}); it wins over the rocket's own wish. */
+    private String gwTypeAsked;
 
     /** The boosts of the other strategic goals: {@code powersat=yes} (the Powersat goal), {@code type=X} (GW rocket, promotions). */
     @Override public void receive(GameState g, int me, List<Boost> boosts) {
         powersatAsked = false;
         saturnAsked = false;
         typeAsked = null;
+        gwTypeAsked = null;
         for (Boost b : boosts) {
+            if ("yes".equals(b.params().get(GW_ASK)) && b.params().get("type") != null && gwTypeAsked == null) gwTypeAsked = b.params().get("type");
             if ("yes".equals(b.params().get("powersat"))) powersatAsked = true;
             if ("yes".equals(b.params().get("saturn"))) saturnAsked = true;
             if (b.params().get("type") != null && typeAsked == null) typeAsked = b.params().get("type");
@@ -293,6 +299,9 @@ public final class FactoryNetworkGoal implements Goal {
 
     /** The spectral type wanted: the best thruster's Black-Side, else the most frequent Black-Side type of the cards the rocket goal values, else a type another goal asks for; null = any. */
     public String wantedType(GameState g, int me) {
+        // Change 160: the GW's Factory comes first (seed 131 loop g01 P1: Amat-catalyzed Fission-fusion, S, in the Hand Y43-Y64 while the rocket's
+        // own wish chose the V and C Sites; the S Factory came by chance in Y64, its GW flew Operational only in Y75 and was never promoted).
+        if (gwTypeAsked != null) return gwTypeAsked;
         String own = ownWantedType(g, me);
         return own != null ? own : typeAsked;
     }
@@ -1257,6 +1266,7 @@ public final class FactoryNetworkGoal implements Goal {
 
     /** The wanted type's bonus: {@code blackSideTypeBonus} for the type of a Black-Side upgrade ({@link GoodRocketGoal#blackUpgradeType}), else {@code wantedTypeBonus}. */
     private double typeBonus(GameState g, int me, String type) {
+        if (type != null && type.equals(gwTypeAsked)) return params.factoryNetwork.blackSideTypeBonus; // change 160: the GW's type pulls as a Black-Side upgrade
         return type != null && type.equals(blackUpgradeType(g, me)) ? params.factoryNetwork.blackSideTypeBonus : params.factoryNetwork.wantedTypeBonus;
     }
 
@@ -1453,7 +1463,7 @@ public final class FactoryNetworkGoal implements Goal {
         Map<Object, Object> m = memo();
         StringBuilder others = new StringBuilder();
         for (Player q : g.players) if (q.idx != me) for (String k : StateOps.STACKS) if (q.stacks.get(k) != null) others.append(StateOps.stackNode(q, k)).append(',');
-        Object mk = List.of("siteMap", me, String.valueOf(type), claimsSignature(g), List.copyOf(p.hand), Json.write(p.stacks).hashCode(), others.toString(), g.firstPlayer, String.valueOf(p.powersat), powersatAsked, saturnAsked);
+        Object mk = List.of("siteMap", me, String.valueOf(type) + "/" + gwTypeAsked, claimsSignature(g), List.copyOf(p.hand), Json.write(p.stacks).hashCode(), others.toString(), g.firstPlayer, String.valueOf(p.powersat), powersatAsked, saturnAsked);
         if (m != null && m.containsKey(mk)) {
             @SuppressWarnings("unchecked") Map<String, Double> hit = (Map<String, Double>) m.get(mk);
             return hit;

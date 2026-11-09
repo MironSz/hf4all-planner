@@ -180,7 +180,11 @@ public final class PromotionsGoal implements Goal {
         }
         List<String> bare = domeFactories(g, me, dome);
         if (bare.isEmpty()) {
-            if (dome != null && dome.spec != null) out.add(Asks.to(this, params, FactoryNetworkGoal.ID, Map.of("type", dome.spec), "a Factory of type " + dome.spec + " to promote the GW to " + name));
+            // Change 160: the TW's type is the GW path's wish (gw=yes, it wins over the rocket's own) once the GW is Operational - before that the
+            // network chasing the dome's type (D: comets, Trojans, the outer moons) left the Rocket on kit trips while the GW waited for its supports.
+            if (dome != null && dome.spec != null)
+                out.add(Asks.to(this, params, FactoryNetworkGoal.ID, GwRocketGoal.operational(g, me) ? Map.of("type", dome.spec, FactoryNetworkGoal.GW_ASK, "yes") : Map.of("type", dome.spec),
+                        "a Factory of type " + dome.spec + " to promote the GW to " + name));
             return out;
         }
         String site = bare.get(0);
@@ -199,16 +203,18 @@ public final class PromotionsGoal implements Goal {
         return false;
     }
 
-    /** A Site with a Colony where a card with this dome promotes (1A5a): our own Colony first, else anyone's; null when none stands. */
+    /**
+     * A Site with a Colony of ours where a card with this dome promotes (1A5a); null when none stands. Change 160: a rival's Colony no longer
+     * counts - the promotion there needs the owner's permission (N6), which {@link PromoteLeaf} never asks (it takes our own places only).
+     * Seed 131 (loop g01) P1: the Operational Amat-catalyzed Fission-fusion (dome D) flew to P0's Colony on Comet Wilson-Harrington in Y78 and
+     * stood there to the end unpromoted; with that "place" found the goal never asked for a D Factory of our own.
+     */
     static String promotionPlace(GameState g, int me, CardDb.Dome dome) {
         if (dome == null) return null;
-        String other = null;
         for (String id : StateOps.siteIds(g)) {
             com.hf4all.game.model.Site s = g.sites.get(id);
-            if (s == null || !s.colony || s.claim == null || Promotion.colonyKind(dome, com.hf4all.game.data.GameData.get().map.node(id)) == null) continue;
-            if (s.claim == me) return id;
-            if (other == null) other = id;
+            if (s != null && s.colony && s.claim != null && s.claim == me && Promotion.colonyKind(dome, com.hf4all.game.data.GameData.get().map.node(id)) != null) return id;
         }
-        return other;
+        return null;
     }
 }

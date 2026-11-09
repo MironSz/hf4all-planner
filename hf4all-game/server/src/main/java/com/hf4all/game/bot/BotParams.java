@@ -256,7 +256,8 @@ public final class BotParams {
         public double wantedTypeBonus = 1.0;
         /**
          * In place of {@code wantedTypeBonus} when the wanted type is that of a Factory we lack whose Black-Sides of our cards better the ship by
-         * {@code goodRocket.significantDrop} or more ({@code GoodRocketGoal.blackUpgradeType}, the user's rule of 2026-11-06: a strong pull).
+         * {@code goodRocket.significantDrop} or more ({@code GoodRocketGoal.blackUpgradeType}, the user's rule of 2026-11-06: a strong pull); also for the
+         * type the GW/TW path asks for (change 160: {@code factory-network[type=X, gw=yes]}, the Factory that makes the GW or the Colony that promotes it).
          */
         public double blackSideTypeBonus = 4.0;
         /**
