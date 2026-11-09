@@ -319,16 +319,25 @@ public class GoodRocketGoal implements Goal {
         return out;
     }
 
-    /** The owned cards by the node they stand on: the Hand's (and the cards imagined in it) at the Bank node, a stack's where the stack stands. */
+    /**
+     * The owned cards by the node they stand on: the Hand's (and the cards imagined in it) at the Bank node, a stack's where the stack stands, a
+     * Black-Side imagined made ({@link #flipSets}: in no stack, no Hand index) where the Rocket stands - it is made into the Rocket (change 160:
+     * at the Bank it joined the Hand's cards and not the Rocket's, so with one card of a set made the rest of the set was no target any more,
+     * and the first ET production read as a loss).
+     */
     static Map<String, List<Owned>> places(GameState g, int me, List<Owned> own) {
         Player p = g.players.get(me);
         String bank = StateOps.bankNode(p);
         Map<String, List<Owned>> out = new java.util.LinkedHashMap<>();
         for (Owned o : own) {
             String node = bank;
-            if (o.handIdx() < 0) for (String k : List.of("rocket", "leo", BernalStack.KALPANA, BernalStack.STANFORD)) {
-                Stack s = p.stacks.get(k);
-                if (s != null && s.cards.contains(o.card())) { node = StateOps.stackNode(p, k); break; }
+            if (o.handIdx() < 0) {
+                boolean found = false;
+                for (String k : List.of("rocket", "leo", BernalStack.KALPANA, BernalStack.STANFORD)) {
+                    Stack s = p.stacks.get(k);
+                    if (s != null && s.cards.contains(o.card())) { node = StateOps.stackNode(p, k); found = true; break; }
+                }
+                if (!found && "b".equals(o.card().side) && p.stacks.rocket != null && p.stacks.rocket.node != null) node = p.stacks.rocket.node;
             }
             out.computeIfAbsent(node == null ? bank : node, x -> new ArrayList<>()).add(o);
         }
@@ -756,9 +765,17 @@ public class GoodRocketGoal implements Goal {
         return out;
     }
 
-    /** The owned cards a target may count on, with {@code extraIds} imagined in the Hand and one copy of {@code withoutId} less. */
+    /**
+     * The owned cards a target may count on, with {@code extraIds} imagined in the Hand and one copy of {@code withoutId} less. The factory kit's
+     * Hand cards count (change 160): a card made into the Rocket flies the kit too, which counts it aboard (its boost is cheaper by it), as
+     * {@link #bestKit} already shares a support with the kit. Seed 131 P0 Y30 (2026-11-09): the Rocket stood at its C Factory on Mars with
+     * Hall Effect unpowered (its generator went with the industrialization), the kit's Cascade Photovoltaic in the Hand made Buckyball C60
+     * there, yet the kit's claim on the card hid it: the Crew's engine flew home at 8 fuel per Burn.
+     */
     private List<Owned> flipBase(GameState g, int me, List<String> extraIds, String withoutId) {
-        List<Owned> own = new ArrayList<>(withoutFactoryKit(g, me, owned(g, me)));
+        List<Owned> all = owned(g, me);
+        List<Owned> own = new ArrayList<>(withoutFactoryKit(g, me, all));
+        for (Owned o : all) if (o.handIdx() >= 0 && !own.contains(o)) own.add(o);
         if (withoutId != null) {
             int at = -1;
             for (int i = 0; i < own.size(); i++) if (own.get(i).card().id.equals(withoutId) && (at < 0 || (own.get(i).handIdx() >= 0 && own.get(at).handIdx() < 0))) at = i;
@@ -1023,18 +1040,27 @@ public class GoodRocketGoal implements Goal {
         if (now != null) for (BlackSide b : blackSides(g, me)) {
             if (view(now) - b.view() < params.goodRocket.significantDrop) continue;
             double q = b.view();
-            double cost = cur.turns(1) + cur.turns(2);
+            // Change 160: the ET production there, and the way there from elsewhere - a Rocket that leaves the Factory with the Black-Sides
+            // unmade loses the trip back (counted on every goal, GoalPlanner.leavesFactory), so the greedy planner no longer refuels and flies
+            // home past them (seed 131 P0 Y30: the refuel scored 0.108, the ET 0.079, and the Rocket never came back).
+            Stack rk = g.players.get(me).stacks.rocket;
+            double cost = cur.turns(1) + (rk != null && b.node().equals(rk.node) ? 0 : cur.turns(params.goodRocket.etTripTurns));
             out.add(new Target(b.card(), true, true, List.of(), q, cost, q + cost, "ET-produce " + b.name() + " at " + GameData.get().map.name(b.node())));
         }
         return out;
     }
 
-    /** The cards a target ship may count on: not those of the factory kit, which stay at the Factory (one kit per card). */
+    /**
+     * The cards a target ship may count on: not those of the factory kit, which stay at the Factory (one kit per card) - but for a kit card made
+     * into the Rocket on its Black-Side (change 160): it was made for the ship (its target asked it, {@link #flipBase}) and flies it until the
+     * industrialization takes it back to the Hand; hiding it made the ET production read as a loss of the target it reached.
+     */
     List<Owned> withoutFactoryKit(GameState g, int me, List<Owned> own) {
         if (ctx == null) return own;
         Set<String> kit = new java.util.HashSet<>();
         for (Goal goal : ctx.goals()) if (goal instanceof FactoryNetworkGoal fg && fg.active(g, me)) for (Owned o : fg.kit(g, me).cards()) kit.add(o.card().id);
-        return own.stream().filter(o -> !kit.contains(o.card().id)).toList();
+        Stack r = g.players.get(me).stacks.rocket;
+        return own.stream().filter(o -> !kit.contains(o.card().id) || o.handIdx() < 0 && "b".equals(o.card().side) && r != null && r.cards.contains(o.card())).toList();
     }
 
     /** One candidate: its support chain completed from owned cards, then visible deck tops, then generic supports. */

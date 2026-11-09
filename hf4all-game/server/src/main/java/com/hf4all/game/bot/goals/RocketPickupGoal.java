@@ -64,6 +64,9 @@ public final class RocketPickupGoal implements Goal {
         Player p = g.players.get(me);
         Stack r = p.stacks.rocket;
         if (r == null || FactoryNetworkGoal.kitAboard(g, me)) return List.of();
+        // Nor while a factory kit boosted waits on the map for the Rocket (change 160, seed 131 P0 Y35: the kit went up to the Home Bernal, the same
+        // Turn the Rocket set out for a Black-Side at Mars, and the Crew's way home brought it back a Turn later).
+        if (FactoryKitGoal.kit(g, me, ctx).onMap()) return List.of();
         boolean atBank = StateOps.bankNode(p).equals(r.node);
         GoodRocketGoal.Kit aboard = ship.bestKitAboard(g, me), best = ship.bestKit(g, me, List.of());
         if (aboard == null || best == null) return List.of();
@@ -76,7 +79,9 @@ public final class RocketPickupGoal implements Goal {
         for (GoodRocketGoal.BlackSide b : ship.blackSides(g, me)) {
             if (b.kit().inHand()) continue; // a White-Side Hand card of that ship is boosted at the Bank first
             double gain = from - b.kit().distance(); // the upgrade is the goal: its trip and ET Turns are the investment, weighed by the planner against the other goals
-            if (gain >= margin && !b.node().equals(r.node) && (!factories.containsKey(b.node()) || factories.get(b.node()).gain() < gain))
+            // The Factory where the Rocket stands is a stop too (change 160): one Turn away, its ET production. Left out, the Bank's farther
+            // upgrade pulled the Rocket away past it (seed 131 P0 Y31: the flight home scored rocket-pickup +0.047 over Buckyball C60 at Mars).
+            if (gain >= margin && (!factories.containsKey(b.node()) || factories.get(b.node()).gain() < gain))
                 factories.put(b.node(), new Stop(b.node(), gain, "the Factory for " + b.name(), b, null));
         }
         out.addAll(factories.values());

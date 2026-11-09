@@ -272,6 +272,13 @@ public final class BotParams {
          */
         public double etAbilityBonus = 0.2;
         /**
+         * Change 160: VP-equivalent of one point of the factory kit's ISRU (lower is better) in the quality of a kit bettered by ET production at
+         * the Factory where the Rocket stands ({@code FactoryKitGoal.etUpgrade}): a point is a sixth of a prospect's chance on most Sites.
+         */
+        public double kitIsruValue = 0.3;
+        /** Change 160: VP-equivalent of one Mass point of the factory kit in the same quality (as {@code goodRocket.wMass} for the ship). */
+        public double kitMassValue = 0.02;
+        /**
          * Change 102 (the user's rule of 2026-11-08): VP a Site costs more when its Factory would duplicate a type we own, in full in the same zone,
          * falling linearly to none 3 zones away ({@code FactoryNetworkGoal.duplicatePenalty}); on top of the stock price's own fall.
          */
@@ -475,6 +482,11 @@ public final class BotParams {
         public double pickupFullGain = 2;
         /** The rocket goals' importance times this while the purse is rich ({@link Aquas#rich}). */
         public double richFactor = 2;
+        /**
+         * Change 160: the Turns an ET-produced Black-Side target of the ship counts for the way to the Factory from elsewhere (before: always,
+         * also with the Rocket standing there); at that Factory only its ET production counts, so leaving it with the Black-Sides unmade is a loss.
+         */
+        public double etTripTurns = 2;
         /** A research that lowers a rocket goal's distance by this much is worth discarding useless Hand cards for. */
         public double significantDrop = 0.5;
         /**

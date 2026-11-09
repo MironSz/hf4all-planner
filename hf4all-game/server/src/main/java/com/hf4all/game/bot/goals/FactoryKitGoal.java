@@ -88,7 +88,9 @@ public final class FactoryKitGoal extends Capability {
         }
         if (kit.onMap()) return 0;
         double made = cur.turns(etTurns(g, me, bestEt(g, me)));
-        if (kit.complete()) return Math.min(made, cur.turns(1) + cur.aquas(plannedQuote(g, me, kit)));
+        // Change 160: a kit card made on its Black-Side keeps what it gained (quality against the kit on its White-Sides), so the ET production
+        // that betters the kit gains its whole worth; the upgrade not made yet is no credit (no pull to stay at the Factory, no loss to leave).
+        if (kit.complete()) return Math.max(0, Math.min(made, cur.turns(1) + cur.aquas(plannedQuote(g, me, kit))) + quality(kit) - quality(whiteKit(g, me, kit)));
         long decks = kit.missing().stream().filter(d -> !"robonaut".equals(d)).count();
         return Math.min(made, decks * cur.card(1, params.research.assumedCost) + (kit.cycle() ? cur.turns(1) : 0) + cur.turns(1) + cur.aquas(plannedQuote(g, me, kit)));
     }
@@ -97,7 +99,9 @@ public final class FactoryKitGoal extends Capability {
         Kit kit = kit(g, me, ctx);
         EtKit et = kit.onMap() ? null : bestEt(g, me);
         String made = et == null ? "" : "; made at " + GameData.get().map.name(et.node()) + ": " + names(et.kit());
-        return (kit.onMap() ? "on the map" : kit.complete() ? "in the Hand: " + names(kit) : "missing " + kit.missing()) + made;
+        EtUpgrade up = kit.onMap() ? null : etUpgrade(g, me);
+        String better = up == null ? "" : String.format("; bettered here by ET production: %s, ISRU %d (gap %.2f)", names(up.kit()), up.kit().isru(), up.gap());
+        return (kit.onMap() ? "on the map" : kit.complete() ? "in the Hand: " + names(kit) : "missing " + kit.missing()) + made + better;
     }
 
     @Override public List<Boost> boosts(GameState g, int me, GoalContext c) {
@@ -108,6 +112,10 @@ public final class FactoryKitGoal extends Capability {
         out.addAll(leoAsks(g, me));
         if (kit.onMap()) return out;
         out.addAll(etAsks(g, me));
+        EtUpgrade up = etUpgrade(g, me);
+        if (up != null) for (GoodRocketGoal.Owned o : up.flips())
+            out.add(Asks.to(this, params, EtProduceLeaf.NAME, Map.of("site", up.node(), "card", o.card().id, "into", "rocket"),
+                    "ET-produce " + Cards.sideStats(o.card().id, "b").name + " into the Rocket: a better factory kit " + names(up.kit())));
         if (!kit.complete()) {
             String d = kit.missing().isEmpty() ? null : kit.missing().get(0);
             if (d == null || !AcquireCardLeaf.available(g, me, d)) return out;
@@ -307,6 +315,107 @@ public final class FactoryKitGoal extends Capability {
         RoutePlan route = rocket == null ? null : etRoute(g, me, rocket, e.node());
         if (route != null) out.add(Asks.flight(this, params, "rocket", e.node(), null, FlightLeaf.Plan.of(route, CrewHomeGoal.tanks(g, me, rocket, route), null), "fly the Rocket to the Factory at " + at + " to make the factory kit"));
         return out;
+    }
+
+    /* ---------------------------------------------------------------- the kit bettered at the Factory where the Rocket stands (change 160) */
+
+    /**
+     * The kit bettered by ET production where the Rocket stands (change 160, the user's ideal game of 2026-11-09: the first Factory upgrades
+     * the kit): {@code flips}, Hand cards of the kit's decks, made there on their Black-Side into the Rocket, give {@code kit} - the rest from
+     * the Hand or aboard, as the kit is boosted and flown anyway - and {@code gap}, the quality it gains ({@link #quality}).
+     */
+    public record EtUpgrade(String node, Kit kit, List<GoodRocketGoal.Owned> flips, double gap) {}
+
+    /** The Hand cards tried together, as {@link GoodRocketGoal}'s Black-Side sets. */
+    private static final int MAX_UPGRADE_CARDS = 6, MAX_UPGRADE_FLIPS = 3;
+
+    /**
+     * The best upgrade of the kit at the Factory of ours where the Rocket stands, or null: a set of the Hand's kit cards made there on their
+     * Black-Side whose kit (every card of the set in it, a dry-run industrialization) has an ISRU no worse than today's and is better by
+     * {@code quality} plus the Aquas of its boost, net of the extra Operations; a kit missing a card is bettered by one the set completes.
+     * Memoised per plan.
+     * <pre>
+     *   gap = max(0, quality(today's kit) - quality(the made kit))      0 for a kit not complete today (its distance falls on its own)
+     *   quality(kit) = vp(kitIsruValue x ISRU + kitMassValue x Mass - etAbilityBonus x Black-only abilities)
+     *   chosen by gap + aquas(boost quote saved) - turns(flips) > 0       worth its Operations
+     * </pre>
+     * The distance counts the made kit's quality against the kit on its White-Sides ({@link #whiteKit}): the ET production gains the whole
+     * upgrade. The upgrade still to make is no credit: as a target (min(today, bettered + turns(flips)), the rocket goals' form) the ET gained only
+     * its Turn and leaving the Factory lost the rest (GoalPlanner.leavesFactory), so seed 131 P1 stood at Peking for years with the ET outbid
+     * every Turn by a Hand boost or a research.
+     * Seed 131, 2026-11-09: in 84 years no kit card was ever made on its Black-Side - the made kit ({@link #etKits}) needs every missing card of
+     * the Factory's type, and nothing else asked for one; P1's V Factory at Peking could make the kit's Magma Electrolysis as Ionosphere Lasing (no
+     * generator needed, Powersat on industrializing), P0's C Factory on Mars its Cascade Photovoltaic as Buckyball C60 (lighter).
+     */
+    EtUpgrade etUpgrade(GameState g, int me) {
+        Player p = g.players.get(me);
+        Stack r = p.stacks.rocket;
+        if (r == null || r.node == null) return null;
+        Site s = g.sites.get(r.node);
+        if (s == null || !s.factory || s.claim == null || s.claim != me) return null;
+        Kit now = kit(g, me, ctx);
+        if (now.onMap()) return null;
+        boolean bernal = bernalSupports(g, me, ctx);
+        List<GoodRocketGoal.Owned> own = owned(g, me, bernal);
+        List<GoodRocketGoal.Owned> makeable = new ArrayList<>();
+        for (GoodRocketGoal.Owned o : own)
+            if (o.handIdx() >= 0 && o.handIdx() < p.hand.size() && makeable.size() < MAX_UPGRADE_CARDS && Operations.etMatches(g, p, r.node, o.card().id)) makeable.add(o);
+        if (makeable.isEmpty()) return null;
+        List<String> sig = new ArrayList<>();
+        for (CardInst c : r.cards) sig.add(c.id + ":" + c.side + ":" + c.orient);
+        Object mk = List.of("etUpgrade", me, r.node, sig, List.copyOf(p.hand), FactoryNetworkGoal.claimsSignature(g), bernal, BernalKit.reserved(g, me));
+        Map<Object, Object> m = ctx == null ? null : ctx.memo();
+        if (m != null && m.containsKey(mk)) return m.get(mk) instanceof EtUpgrade e ? e : null;
+        String zone = GameData.get().map.zoneOf(StateOps.bankNode(p));
+        double qNow = now.complete() ? quality(now) : 0;
+        int quoteNow = now.complete() ? quote(g, me, now, 0, ctx) : 0;
+        EtUpgrade best = null;
+        double top = 1e-9;
+        for (int mask = 1; mask < 1 << makeable.size(); mask++) {
+            if (Integer.bitCount(mask) > MAX_UPGRADE_FLIPS) continue;
+            List<GoodRocketGoal.Owned> pool = new ArrayList<>(own), flips = new ArrayList<>();
+            Set<Integer> uids = new HashSet<>();
+            for (int i = 0; i < makeable.size(); i++) {
+                if ((mask & 1 << i) == 0) continue;
+                GoodRocketGoal.Owned o = makeable.get(i);
+                flips.add(o);
+                pool.remove(o);
+                uids.add(860000 + i);
+                pool.add(new GoodRocketGoal.Owned(CardInst.patent(o.card().id, "b", 860000 + i), -1, o.deck()));
+            }
+            Kit k = pair(g, me, pool, zone);
+            if (k == null) continue;
+            Set<Integer> used = new HashSet<>();
+            for (GoodRocketGoal.Owned o : k.cards()) if (o.card().uid != null) used.add(o.card().uid);
+            if (!used.containsAll(uids) || (now.complete() && k.isru() > now.isru()) || !industrializes(g, me, k)) continue;
+            double gap = now.complete() ? Math.max(0, qNow - quality(k)) : 0;
+            double gain = now.complete() ? gap + cur.aquas(quoteNow - quote(g, me, k, 0, ctx)) : cur.turns(1);
+            double net = gain - cur.turns(flips.size());
+            if (net > top) { top = net; best = new EtUpgrade(r.node, k, flips, gap); }
+        }
+        if (m != null) m.put(mk, best == null ? "none" : best);
+        return best;
+    }
+
+    /** The kit with every card on its White-Side (the reference of {@link #quality}: what an ET production bettered), its ISRU read on them. */
+    private Kit whiteKit(GameState g, int me, Kit kit) {
+        if (kit.cards().stream().noneMatch(o -> "b".equals(o.card().side))) return kit;
+        List<GoodRocketGoal.Owned> cards = new ArrayList<>();
+        List<CardInst> insts = new ArrayList<>();
+        for (GoodRocketGoal.Owned o : kit.cards()) {
+            CardInst c = "b".equals(o.card().side) ? CardInst.patent(o.card().id, "w", o.card().uid == null ? 0 : o.card().uid) : o.card();
+            cards.add(new GoodRocketGoal.Owned(c, o.handIdx(), o.deck()));
+            insts.add(c);
+        }
+        String zone = GameData.get().map.zoneOf(StateOps.bankNode(g.players.get(me)));
+        return new Kit(cards, true, List.of(), false, Operations.isruOnStack(g, g.players.get(me), insts, zone, 0));
+    }
+
+    /** The kit's quality in VP-equivalents, lower is better ({@link #etUpgrade}): its ISRU, its Mass and its Black-only abilities. */
+    private double quality(Kit kit) {
+        int abilities = 0;
+        for (GoodRocketGoal.Owned o : kit.cards()) if ("b".equals(o.card().side)) abilities += blackOnlyAbilities(o.card().id);
+        return cur.vp(params.factoryNetwork.kitIsruValue * kit.isru() + params.factoryNetwork.kitMassValue * mass(kit) - params.factoryNetwork.etAbilityBonus * abilities);
     }
 
     /**

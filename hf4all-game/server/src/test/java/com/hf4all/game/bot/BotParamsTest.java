@@ -79,9 +79,9 @@ class BotParamsTest {
             "homeBernal.homeValue", "homeBernal.estimatedVp", "factoryNetwork.value", "dirtside.value", "freighter.value", "gwRocket.value",
             "powersatGoal.value", "promotions.value", "promotions.twValue", "claimTour.claimValue", "claimTour.sailValue",
             // prices in the currency's units
-            "factoryNetwork.wantedTypeBonus", "factoryNetwork.blackSideTypeBonus", "factoryNetwork.kitBlackTypeBonus", "factoryNetwork.etAbilityBonus", "factoryNetwork.duplicateTypePenalty", "factoryNetwork.crewBonus", "factoryNetwork.noWayHome", "factoryNetwork.priceShare", "factoryNetwork.prospectStake", "factoryNetwork.cubePenalty", "factoryNetwork.cubePenaltyPerMissing",
+            "factoryNetwork.wantedTypeBonus", "factoryNetwork.blackSideTypeBonus", "factoryNetwork.kitBlackTypeBonus", "factoryNetwork.etAbilityBonus", "factoryNetwork.kitIsruValue", "factoryNetwork.kitMassValue", "factoryNetwork.duplicateTypePenalty", "factoryNetwork.crewBonus", "factoryNetwork.noWayHome", "factoryNetwork.priceShare", "factoryNetwork.prospectStake", "factoryNetwork.cubePenalty", "factoryNetwork.cubePenaltyPerMissing",
             "competition.weight", "glitch.penalty", "writeOff.felony", "writeOff.strandedCrew", "goodRocket.wNet", "goodRocket.wFuel", "goodRocket.handStep",
-            "goodRocket.wMass", "goodRocket.wFuelOver", "goodRocket.switchMargin", "goodRocket.pushBonus","goodRocket.strongFuel", "goodRocket.wStrongNet", "goodRocket.wStrongFuel", "goodRocket.significantDrop", "goodRocket.pickupFullGain", "rocketCatalog.softness", "rocketCatalog.minDrop", "routePrice.flightTurn", "routePrice.riskMass", "routePrice.riskRareCard", "aquas.spareCardValue", "handHygiene.boostBonus",
+            "goodRocket.wMass", "goodRocket.wFuelOver", "goodRocket.switchMargin", "goodRocket.pushBonus","goodRocket.strongFuel", "goodRocket.wStrongNet", "goodRocket.wStrongFuel", "goodRocket.significantDrop", "goodRocket.etTripTurns", "goodRocket.pickupFullGain", "rocketCatalog.softness", "rocketCatalog.minDrop", "routePrice.flightTurn", "routePrice.riskMass", "routePrice.riskRareCard", "aquas.spareCardValue", "handHygiene.boostBonus",
             // probabilities
             "homeBernal.maxBeltLossP", "hazard.maxPWithoutFinao",
             // shape factors inside one goal's own importance
