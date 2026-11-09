@@ -105,5 +105,13 @@ class RouteSwitchTest {
         planner.context().legFlown("rocket", true);
         assertEquals(0, planner.context().legsFlown("rocket"));
         assertEquals(Math.max(PARAMS.planner.routeSwitchTurns, toA.turns), toBLeaf.routeSwitch(g, me, FlightLeaf.Plan.of(toB)).get(GoalPlanner.EV_ROUTE_SWITCH));
+        // Change 157: the legs of a trip to another destination are not this route's; a route not flown for 2 years is abandoned.
+        planner.context().legFlown("rocket", false, toB.end, g.year - 1);
+        planner.context().legFlown("rocket", false, toB.end, g.year - 1);
+        planner.context().legFlown("rocket", false, toA.end, g.year - 1);
+        assertEquals(1, planner.context().legsFlown("rocket"), "a leg toward a new destination starts a new trip");
+        assertEquals(Math.max(PARAMS.planner.routeSwitchTurns, 1 + toA.turns), toBLeaf.routeSwitch(g, me, FlightLeaf.Plan.of(toB)).get(GoalPlanner.EV_ROUTE_SWITCH));
+        planner.context().legFlown("rocket", false, toA.end, g.year - FlightLeaf.ROUTE_ABANDONED_YEARS);
+        assertNull(toBLeaf.routeSwitch(g, me, FlightLeaf.Plan.of(toB)), "not flown for 2 years: the route is abandoned");
     }
 }

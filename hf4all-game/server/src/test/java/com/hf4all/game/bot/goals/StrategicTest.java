@@ -229,7 +229,8 @@ class StrategicTest {
         assertEquals(FactoryNetworkGoal.STAGES, fn.stagesLeft(g, me), "no kit yet");
         double all = 0;
         for (double v : PARAMS.factoryNetwork.stageValue.values()) all += v;
-        assertEquals(CUR.vp(all), fn.distance(g, me), 1e-9);
+        double price = Math.min(Math.max(0, fn.assess(g, me).price()), CUR.vp(PARAMS.factoryNetwork.value)); // change 114: the price, capped at vp(value)
+        assertEquals(CUR.vp(all) + PARAMS.factoryNetwork.priceShare * price, fn.distance(g, me), 1e-9);
     }
 
     @Test

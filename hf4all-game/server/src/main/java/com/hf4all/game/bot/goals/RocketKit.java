@@ -47,8 +47,18 @@ public final class RocketKit {
         /** The engine of this craft a leg of a route was planned on: the one with its spec, else the strongest. */
         public Engines.Handle engineOf(RoutePlan r, RoutePlan.Leg leg) {
             com.hf4all.planner.api.EngineSpec spec = r.engineOf(leg);
-            if (spec != null) for (Engines.Handle h : engines) if (spec.equals(h.spec())) return h;
-            return engine;
+            if (spec == null) return engine;
+            for (Engines.Handle h : engines) if (spec.equals(h.spec())) return h;
+            // Change 128: no card of that spec now (a route remembered from another position): the engine of the same fuel per Burn and solar
+            // power with the nearest thrust, never silently the strongest (seed 103 fix121 P0 Y59: a Dumbo leg, 5 per Burn on 7 Fuel, flown
+            // with the Crew at 8 per Burn: its first step refused).
+            Engines.Handle near = null;
+            for (Engines.Handle h : engines) {
+                com.hf4all.planner.api.EngineSpec e = h.spec();
+                if (e.fuelConsumptionNum() * spec.fuelConsumptionDen() != spec.fuelConsumptionNum() * e.fuelConsumptionDen() || e.solarPowered() != spec.solarPowered()) continue;
+                if (near == null || Math.abs(e.baseThrust() - spec.baseThrust()) < Math.abs(near.spec().baseThrust() - spec.baseThrust())) near = h;
+            }
+            return near != null ? near : engine;
         }
 
         /** The engine that lands at the end of {@code r} (the engine of its last moving leg). */
@@ -383,6 +393,7 @@ public final class RocketKit {
      * the liftoff reserve ({@link #liftoffReserve}) left, unless no reserve is needed there ({@link #needsNoReserve}).
      */
     public static boolean landsSafely(GameState g, int me, Ship ship, RoutePlan r, com.hf4all.game.bot.BotParams params) {
+        if (!stopsSafely(g, me, ship, r, params)) return false; // change 120: the landings on the way too
         com.hf4all.game.data.GameMap.Node n = com.hf4all.game.data.GameData.get().map.node(r.end);
         Player p = g.players.get(me);
         if (n == null || !n.isSite() || n.size <= 0 || StateOps.atBank(p, r.end)) return true;
@@ -391,6 +402,45 @@ public final class RocketKit {
         if (ship.landing(r).net() <= n.size) return false;
         Stack s = ship.key() == null ? null : p.stacks.get(ship.key());
         return (s != null && needsNoReserve(g, p, s, r.end)) || r.fuelLeft >= liftoffReserve(ship, r, n, params);
+    }
+
+    /**
+     * Change 120: every Site route {@code r} lands on before its end (a leg that ends on a Site of Size 1 or more) keeps what the invariant
+     * fuel-for-return asks there (WNIOSKI 5): an engine with net thrust above its Size and the liftoff reserve ({@link #liftoffReserve}) after
+     * the leg, unless it is a Bank, a Factory of ours or a Site the stack refuels on. Seed 109 fix116 P1 Y67-Y72: the kit's route to Titan:
+     * Kraken Mare landed on Titan Aerostat with 5 fuel steps (the reserve 9); the network priced "out 2 Turns, 0 tanks", the invariant refused
+     * every flight, and the kit stood 2 Turns from its Site until the goal went away.
+     */
+    public static boolean stopsSafely(GameState g, int me, Ship ship, RoutePlan r, com.hf4all.game.bot.BotParams params) {
+        return stopsFuel(g, me, ship, r, params) <= r.fuelLeft + r.fuelSpent;
+    }
+
+    /**
+     * Change 135: the fuel steps at the start of route {@code r} that keep every landing on the way ({@link #stopsSafely}) at its liftoff
+     * reserve - what the tanks loaded at the Bank must hold besides the final landing; 0 with no such landing, {@code Integer.MAX_VALUE}
+     * when no engine lifts off from one. Seed 131 fix129 P0 Y51-Y60: the kit's route to Titan: Kraken Mare stops on Size 9 before its
+     * Site; the network loaded the 4 tanks of the final landing, and from the first Space on the route failed {@link #stopsSafely} with
+     * the fuel aboard: no remembered Site, the target hopped (Phoebe, Rhea, Hertha) and the kit drifted 8 years.
+     */
+    public static int stopsFuel(GameState g, int me, Ship ship, RoutePlan r, com.hf4all.game.bot.BotParams params) {
+        com.hf4all.game.data.GameMap map = com.hf4all.game.data.GameData.get().map;
+        Player p = g.players.get(me);
+        List<RoutePlan.Leg> legs = r.movingLegs();
+        int start = r.fuelLeft + r.fuelSpent, need = 0;
+        for (int i = 0; i < legs.size() - 1; i++) {
+            RoutePlan.Leg l = legs.get(i);
+            com.hf4all.game.data.GameMap.Node n = map.node(l.to());
+            if (n == null || !n.isSite() || n.size <= 0 || StateOps.atBank(p, l.to())) continue;
+            com.hf4all.game.model.Site site = g.sites.get(l.to());
+            if (site != null && site.factory && site.claim != null && site.claim == me) continue;
+            Stack s = ship.key() == null ? null : p.stacks.get(ship.key());
+            if (s != null && com.hf4all.game.engine.Operations.refuelsOn(g, p, s, l.to())) continue;
+            boolean lifts = false;
+            for (Engines.Handle h : ship.engines()) if (h.net() > n.size) lifts = true;
+            if (!lifts) return Integer.MAX_VALUE;
+            need = Math.max(need, start - l.fuelAfter() + liftoffReserve(ship, r, n, params));
+        }
+        return need;
     }
 
     /**
@@ -440,7 +490,12 @@ public final class RocketKit {
         return s;
     }
 
-    private static Ship shipOfNow(GameState g, int me, String key, GoalContext ctx) {
+    private static Ship shipOfNow(GameState real, int me, String key, GoalContext ctx) {
+        // Change 153 (the user's rule of 2026-11-09): the Rocket is read as it will fly, its fuel pumped to the grade it flies on
+        // (GwRocketGoal.flyGrade, FuelPump); committed to an Operational GW it flies only the GW and the engines that burn nothing.
+        String grade = "rocket".equals(key) ? GwRocketGoal.flyGrade(real, me) : null;
+        GameState g = grade == null || com.hf4all.game.bot.FuelPump.ready(real.players.get(me).stacks.get(key), grade) ? real
+                : com.hf4all.game.bot.FuelPump.pumped(real, me, key, grade);
         Player p = g.players.get(me);
         Stack s = p.stacks.get(key);
         if (s == null) return null;
@@ -448,7 +503,22 @@ public final class RocketKit {
         if (e == null) return null;
         int dry = s.fuel != null ? s.fuel.dry : Math.max(1, StateOps.cargoMass(p, key));
         List<Engines.Handle> engines = "rocket".equals(key) ? rocketEngines(g, me, ctx, e) : List.of(e);
+        if ("isotope".equals(grade)) {
+            List<Engines.Handle> gw = new ArrayList<>();
+            for (Engines.Handle h : engines) if (isotopeEngine(s, h) || h.fuelCons() <= 1e-9) gw.add(h);
+            if (gw.stream().anyMatch(h -> isotopeEngine(s, h))) {
+                engines = gw;
+                Engines.Handle best = null;
+                for (Engines.Handle h : gw) if (best == null || h.net() > best.net()) best = h;
+                e = best;
+            }
+        }
         return new Ship(key, s.node, e, dry, FuelTrack.fuelSteps(s.fuel), s.fuel != null ? s.fuel.wet : FuelTrack.massToStep(dry), bankNode(p, s.node) && !isotopeTank(s), engines);
+    }
+
+    /** Is this engine of stack {@code s} a GW/TW thruster (it burns only isotopes)? */
+    public static boolean isotopeEngine(Stack s, Engines.Handle h) {
+        return s != null && h.idx() >= 0 && h.idx() < s.cards.size() && s.cards.get(h.idx()).crew == null && com.hf4all.game.engine.Isotope.isGw(s.cards.get(h.idx()));
     }
 
     /** The Rocket's engines ({@link #chosen}), read as {@link #bestEngine} reads them. */
@@ -486,7 +556,11 @@ public final class RocketKit {
     /** Load {@code tanks} of water from the Bank into the Rocket standing at the Bank; true when done or nothing to load. */
     public static boolean loadFuel(GameOps ops, String key, int tanks) {
         if (tanks <= 0) return true;
-        if (isotopeTank(ops.state().players.get(ops.me()).stacks.get(key))) return false; // water would mix the isotopes down and the GW would not burn it (F4d)
+        if (isotopeTank(ops.state().players.get(ops.me()).stacks.get(key))) {
+            // water would mix the isotopes down and the GW would not burn it (F4d); a Rocket flying on water pumps them into FTs first (change 153)
+            if (!"rocket".equals(key) || !"water".equals(GwRocketGoal.flyGrade(ops.state(), ops.me())) || !com.hf4all.game.bot.FuelPump.to(ops, key, "water")) return false;
+            if (isotopeTank(ops.state().players.get(ops.me()).stacks.get(key))) return false;
+        }
         return ops.exec(Cmd.of("actions.loadFuel", "leo", tanks, "water", key).labeled("fuel: " + tanks + " tanks"));
     }
 

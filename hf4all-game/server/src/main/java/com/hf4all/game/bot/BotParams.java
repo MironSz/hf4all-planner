@@ -51,6 +51,7 @@ public final class BotParams {
     public Freighter freighter = new Freighter();
     public Elevator elevator = new Elevator();
     public Powersat powersatGoal = new Powersat();
+    public ClaimTour claimTour = new ClaimTour();
     public GwRocket gwRocket = new GwRocket();
     public Promotions promotions = new Promotions();
     public SiteMap siteMap = new SiteMap();
@@ -243,6 +244,8 @@ public final class BotParams {
         public double crewBonus = 0.3;
         /** VP-equivalent a Site costs more with no way home from it (a Factory there refuels the ship; a Bust would strand it). */
         public double noWayHome = 0.5;
+        /** Change 114: the share of the assessment's price (the cost to go to the Factory, capped at vp(value)) counted in the distance, in place of the refuel Turns; 0 = off. */
+        public double priceShare = 1.0;
         /** The goal is active while at least this many years are left. */
         public int minYearsLeft = 12;
         public double priority = 6.0;
@@ -262,6 +265,17 @@ public final class BotParams {
          * Black-Side that needs no supports.
          */
         public double kitBlackTypeBonus = 2.0;
+        /**
+         * VP-equivalent of each special ability of a factory-kit card that only its Black-Side has ({@code FactoryKitGoal.ET_ABILITIES}: the Size
+         * Roll modifier, reroll, Powersat on industrializing, scavenging, assay, arcology, mine revival, jellybots, MagBeam push), taken off the price
+         * of the kit made at our Factory by ET production (change 99, the user's rule of 2026-11-08: small and equal for every ability for now).
+         */
+        public double etAbilityBonus = 0.2;
+        /**
+         * Change 102 (the user's rule of 2026-11-08): VP a Site costs more when its Factory would duplicate a type we own, in full in the same zone,
+         * falling linearly to none 3 zones away ({@code FactoryNetworkGoal.duplicatePenalty}); on top of the stock price's own fall.
+         */
+        public double duplicateTypePenalty = 3.0; // change 155 (the user, 2026-11-09): was 1.0
         /** VP-equivalent of the prospect's value Q in the rank of a Site: {@code vp(prospectStake x (1 - Q))} ({@code goals.ProspectOdds}). */
         public double prospectStake = 2.0;
         /** Candidate Sites (best rank first) priced per ship. */
@@ -328,7 +342,7 @@ public final class BotParams {
         public int fadeYears = 20;
         public double priority = 3.0;
         /** VP-equivalent of each stage of the coarse distance (card, built, aboard, atAnchorage, anchored): what the second Bernal scores. */
-        public java.util.Map<String, Double> stageValue = stages("card", 0.5, "built", 1.5, "aboard", 0.3, "atAnchorage", 0.7, "anchored", 2.0);
+        public java.util.Map<String, Double> stageValue = stages("card", 0.5, "built", 1.1, "supported", 0.4, "aboard", 0.3, "atAnchorage", 0.7, "anchored", 2.0);
         /** VP-equivalent of the second Bernal, the sum of {@code stageValue}. */
         public double value = 5.0;
 
@@ -463,6 +477,12 @@ public final class BotParams {
         public double richFactor = 2;
         /** A research that lowers a rocket goal's distance by this much is worth discarding useless Hand cards for. */
         public double significantDrop = 0.5;
+        /**
+         * The distance of a kit (or a target) whose cards wait in the Hand, on top of the boost's Turn and Aquas: a card in the Hand is not a ship
+         * that flies (change 86, seed 73 fix84 P0 Y30-Y60: Ablative Plate net 14 fuel 2 in the Hand, the boost scored 0.03-0.1 against the
+         * factory kit's flights at 0.2-0.25, and every flight was the Crew's 8 fuel per Burn).
+         */
+        public double handStep = 0; // 0.8 cost Factories in the A/B of 2026-11-08 (seeds 73, 75, 77: 15 -> 11); off until tuned
         /** Useless Hand cards may be discarded for it above this many Aquas: one, and one more per {@code discardPerAquas} Aquas above it. */
         public int discardFromAquas = 5;
         public int discardPerAquas = 3;
@@ -473,8 +493,8 @@ public final class BotParams {
 
     /** The rocket catalog ({@code goals.RocketCatalog}, the user's rule of 2026-11-06): the ships the bot could build of every card it can reach, the whole of each deck in order. */
     public static final class Catalog {
-        /** Cards under the top of a deck the search reaches (the listing holds the whole deck). */
-        public int maxDepth = 8;
+        /** Cards under the top of a deck the search reaches (16: the whole decks, so the decks moving never call for a new search; the listing holds the whole deck). */
+        public int maxDepth = 16;
         /** The cheapest providers of a missing support a chain tries. */
         public int options = 4;
         /** The partial chains kept per thruster, and the finished ones. */
@@ -533,15 +553,33 @@ public final class BotParams {
         public double value = 1.0;
     }
 
+    /** The Claim tour goal (Module 2, change 103): a Prospector Colonist of ours prospects nearby Sites as its free action, a sail flies it for free. */
+    public static final class ClaimTour {
+        /** Importance = share x factoryNetwork.priority: below the Factory flights (the user's rule of 2026-11-08). */
+        public double share = 0.15;
+        /** VP-equivalent of one Claim of the tour (its token VP). */
+        public double claimValue = 1.0;
+        /** VP-equivalent of a sail aboard the Rocket while the tour is on (half with one in the Hand): the pull to research and boost one. */
+        public double sailValue = 0.5;
+        /** Claims of ours (Factories included) at which the tour stops. */
+        public int maxClaims = 4;
+        /** Turns out at most to a stop of the tour. */
+        public int maxTurns = 4;
+        /** Fuel steps the route search assumes the Rocket may load at the Bank for a tour (half of them out, half back). */
+        public int bankFuelSteps = 6;
+    }
+
     /** The GW rocket goal (Module 1): a GW thruster with its isotopes. */
     public static final class GwRocket {
         public double priority = 2.0;
         /** Isotope FTs the GW rocket wants. */
         public int isotopes = 4;
-        /** VP-equivalent of each stage (card: a GW thruster owned, isotopes: the FTs held). */
-        public java.util.Map<String, Double> stageValue = stages("card", 1.0, "isotopes", 1.0);
+        /** Change 123: a GW card in the Hand with no Factory of ours that makes it is kept (worth its card stage) while this many years or more are left. */
+        public int holdYears = 20;
+        /** VP-equivalent of each stage (card: a GW thruster owned, made: ET produced into space, operational: its supports aboard (change 111), isotopes: isotope Fuel or FTs in its stack). */
+        public java.util.Map<String, Double> stageValue = stages("card", 1.0, "made", 2.0, "operational", 2.0, "isotopes", 2.0);
         /** VP-equivalent of a GW rocket with its isotopes, the sum of {@code stageValue}. */
-        public double value = 2.0;
+        public double value = 7.0;
 
         public double stage(String stage) { return BotParams.stage(stageValue, stage, "gwRocket"); }
     }
@@ -552,6 +590,8 @@ public final class BotParams {
         public double priority = 2.0;
         /** VP-equivalent of one promotion still open. */
         public double value = 1.0;
+        /** VP-equivalent of a GW thruster's promotion to its TW Purple-Side still open (change 112: a strong thruster, and the Futures it opens). */
+        public double twValue = 4.0;
     }
 
     /** The transport capability (BOT-KONCEPCJA-3, section 3): the factory kit's rendezvous with the Crew. */

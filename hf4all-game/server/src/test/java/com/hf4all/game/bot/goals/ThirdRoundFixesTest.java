@@ -168,6 +168,36 @@ class ThirdRoundFixesTest {
         assertTrue(leaf.propose(g, me, ctx).stream().anyMatch(m -> m.evidence().get("handHygieneQuote") instanceof Integer q && q > 0), "a paid boost for room again");
     }
 
+    /** Values every card: no spare card in the Hand. */
+    private record Keeper() implements com.hf4all.game.bot.Goal {
+        public String id() { return "keeper"; }
+        public boolean active(GameState g, int me) { return true; }
+        public double importance(GameState g, int me) { return 1; }
+        public double distance(GameState g, int me) { return 0; }
+        @Override public double cardValue(GameState g, int me, String cardId) { return 1; }
+    }
+
+    /** Change 94 (seed 91 P0 Y10-Y18): a research barred, every card valued, no Aquas for a boost: the least valued card's sale is the way out. */
+    @Test
+    void aLockedHandWithNoPurseSellsTheLeastValuedCard() {
+        HandHygieneLeaf leaf = new HandHygieneLeaf(PARAMS);
+        GoalPlanner planner = planner(new Keeper(), leaf);
+        GoalContext ctx = planner.context();
+        leaf.begin(ctx);
+        GameState g = withHand("refinery", 4);
+        int me = g.current;
+        g.players.get(me).aquas = 0;
+        assertTrue(com.hf4all.game.bot.goals.leaf.AquasLeaf.spareCards(g, me, ctx).isEmpty(), "every card valued");
+        leaf.receive(g, me, List.of());
+        assertTrue(leaf.propose(g, me, ctx).isEmpty(), "no research barred: nothing");
+        leaf.receive(g, me, List.of(blocked("reactor")));
+        List<MacroAction> out = leaf.propose(g, me, ctx);
+        assertEquals(1, out.size(), "the sale: " + out);
+        assertTrue(out.get(0).label().contains("least valued: research barred"), out.get(0).label());
+        g.players.get(me).aquas = 40;
+        assertTrue(leaf.propose(g, me, ctx).stream().noneMatch(m -> m.label().startsWith("sell")), "a purse for the boost: no sale");
+    }
+
     @Test
     void anAnchoredHomeTakesTheCardsAtDoubleCostUntilItIsFull() {
         HandHygieneLeaf leaf = new HandHygieneLeaf(PARAMS);

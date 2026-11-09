@@ -63,6 +63,34 @@ class RoutePriceTest {
         return card;
     }
 
+    /** Change 130: a Turn of the route that ends in open space before a red-season Event Roll (a Solar Flare) adds the chance the CME Roll takes a card. */
+    @Test
+    void aTurnEndingInOpenSpaceBeforeASolarFlareIsPricedAsARisk() {
+        GameState g = FactoryNetworkGoalTest.home();
+        int me = g.current;
+        Player p = g.players.get(me);
+        p.stacks.rocket = null;
+        CardInst card = rocket(g, me, "w", 9001, "229");
+        var rules = GameData.get().rules;
+        int flare = -1, calm = -1;
+        for (int i = 0; i < rules.cycle.size(); i++) {
+            boolean red = rules.cycle.get(i).event() && "red".equals(rules.seasonAt(i));
+            if (red && flare < 0) flare = i;
+            if (!red && calm < 0) calm = i;
+        }
+        RocketKit.Ship ship = new RocketKit.Ship("rocket", "229", RocketKit.bestEngineOf(g, me, List.of()).engine(), 5, 3, FuelTrack.massToStep(5) + 3, false);
+        RoutePlan open = TestRoutes.oneLeg("229", List.of("316"), 0);
+        RoutePlan site = TestRoutes.oneLeg("229", List.of("365"), 0);
+        g.cyclePos = Math.floorMod(flare - 1, rules.cycle.size());
+        RoutePrice price = RoutePrice.of(g, me, null, ship, PARAMS);
+        assertTrue(price.flareLoss(open, 0) > 0, "open space before a flare: rad " + com.hf4all.game.engine.Cards.stats(card).radOr0());
+        assertEquals(0, price.flareLoss(site, 0), 1e-9, "a Site is a bunker");
+        assertTrue(price.turns(open) > price.turns(site), "the open-space end is dearer");
+        g.cyclePos = Math.floorMod(calm - 1, rules.cycle.size());
+        assertEquals(0, RoutePrice.of(g, me, null, ship, PARAMS).flareLoss(open, 0), 1e-9, "no red Event Roll after this Turn");
+        assertEquals(price.flareLoss(open, 0), RoutePrice.of(g, me, null, ship, PARAMS).flareLoss(open, Math.floorMod(flare - calm, rules.cycle.size())), 1e-9, "a later Turn reads its own year");
+    }
+
     @Test
     void waterIsWhatTheStepsHoldFromTheBottomOfTheStrip() {
         assertEquals(2, RoutePrice.water(5, FuelTrack.massToStep(7) - FuelTrack.massToStep(5)), 1e-9);

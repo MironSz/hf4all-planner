@@ -19,4 +19,7 @@ public interface GameOps {
 
     /** Why the last command was refused, or null. */
     String lastRefusal();
+
+    /** A macro-action that sends no command gives up for this reason ({@link #lastRefusal} in the planner's log; 2026-11-08). */
+    default void refuse(String why) {}
 }

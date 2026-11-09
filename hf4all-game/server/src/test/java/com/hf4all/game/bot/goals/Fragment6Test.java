@@ -235,24 +235,39 @@ class Fragment6Test {
     }
 
     @Test
-    void theGwRocketGoalNeedsAnIsotopeSourceOrAnHFactory() {
+    void theGwRocketGoalNeedsAFactoryThatMakesTheGw() {
         GameState g = FactoryNetworkGoalTest.home();
         int me = g.current;
+        com.hf4all.game.model.Player p = g.players.get(me);
+        StateOps.CrewLoc cl = StateOps.crewLocation(g, p);
+        com.hf4all.game.model.CardInst crew = p.stacks.get(cl.key()).cards.remove(cl.idx());
+        StateOps.syncFuelDry(p, cl.key());
+        p.stacks.rocket = com.hf4all.game.model.Stack.at(StateOps.bankNode(p));
+        p.stacks.rocket.cards.add(crew);
+        StateOps.syncRocketDry(p);
+        List<String> deck = g.decks.get("gw");
+        deck.remove(GwScenarioChecks.VISTA);
+        deck.add(0, GwScenarioChecks.VISTA); // VISTA D-T Inertial Fusion: Black-Side H
         GwRocketGoal goal = new GwRocketGoal(PARAMS);
         begin(goal);
-        assertFalse(goal.active(g, me), "no isotope source");
+        assertFalse(goal.active(g, me), "no Factory of ours makes the VISTA");
         GameMap.Node h = GameData.get().map.sites().stream().filter(n -> "H".equals(n.spec)).findFirst().orElseThrow();
         factory(g, me, h.id);
-        assertTrue(goal.active(g, me));
+        assertTrue(goal.active(g, me), "an H Factory makes the VISTA on top of the deck");
         assertEquals(GwRocketGoal.STAGES, goal.stagesLeft(g, me));
         List<Boost> bs = goal.boosts(g, me, null);
         assertEquals("yes", to(bs, GoodRocketGoal.NAME).get(0).params().get("gw"));
-        assertEquals(1, to(bs, IsotopesGoal.NAME).size());
-        assertTrue(to(bs, FactoryNetworkGoal.ID).isEmpty(), "the H Factory is there");
         // The good rocket's GW instance researches the GW thruster.
         GoodRocketGoal gw = new GoodRocketGoal(Map.of("gw", "yes"), PARAMS);
         assertFalse(gw.satisfies(g, me, gw.params()));
         assertTrue(gw.distance(g, me) > 0);
+        // In the Hand: its supports, and the Rocket to the H Factory to make it; the card is worth keeping.
+        deck.remove(GwScenarioChecks.VISTA);
+        p.hand.add(GwScenarioChecks.VISTA);
+        assertEquals(List.of("made", "operational", "isotopes"), goal.stagesLeft(g, me));
+        assertTrue(goal.cardValue(g, me, GwScenarioChecks.VISTA) > 0, "a GW we can make is not for sale");
+        bs = goal.boosts(g, me, null);
+        assertEquals(1, to(bs, SupportChainGoal.NAME).size(), "the VISTA's supports: " + bs);
     }
 
     @Test

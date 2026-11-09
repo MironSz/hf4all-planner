@@ -129,6 +129,7 @@ public final class MacroAction {
             @Override public com.hf4all.game.model.GameState state() { return ops.state(); }
             @Override public int me() { return ops.me(); }
             @Override public String lastRefusal() { return ops.lastRefusal(); }
+            @Override public void refuse(String why) { ops.refuse(why); }
             @Override public boolean exec(Cmd c) {
                 Cmd withEv = c;
                 for (Map.Entry<String, Object> e : evidence.entrySet()) if (c.evidence() == null || !c.evidence().containsKey(e.getKey())) withEv = withEv.withEvidence(e.getKey(), e.getValue());

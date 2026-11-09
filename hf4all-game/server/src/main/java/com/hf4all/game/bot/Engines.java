@@ -39,6 +39,11 @@ public final class Engines {
             // A GW/TW triangle on a tank of water or dirt (F4, 1C1: it burns only isotopes): the move would be refused. Other triangles stay
             // (a Crew riding a Bernal on dirt fuel is read to coast, HomeRoutes.crewEngine).
             if (fuelled && "isotope".equals(pl.grade) && !pl.gradeOk) continue;
+            // Change 124: a triangle that burns on this tank but cannot afterburn on it (F4c: an Isotope thruster afterburns only on gold Fuel) is
+            // modelled without its afterburn. Seed 103 fix117, P0 Y53-Y84: Levitated Dipole (thrust 2 at 0 per Burn, so Operational on water)
+            // aboard a water tank; every route the planner drew with its afterburn was refused by the engine, the flight to Vesta for its
+            // isotopes too, and the GW never got them.
+            boolean ab = pl.canAfterburn && (fuelled ? FuelTrack.gradeOk(pl.grade, s.fuel.grade) : !"isotope".equals(pl.grade));
             int weight = classMod(pl.weightClass);
             int solar = pl.parts.stream().filter(x -> x.label.startsWith("Solar power")).mapToInt(x -> x.value).sum();
             Fraction perBurn;
@@ -50,12 +55,12 @@ public final class Engines {
             EngineSpec spec;
             try {
                 spec = new EngineSpec(pl.net - weight - solar, perBurn.numerator(), perBurn.denominator(), pl.engine.solarPowered(), pl.pivots,
-                        pl.canAfterburn ? pl.abSteps : 0, pl.canAfterburn ? 1 : 0, pl.engine.magSail(), pl.engine.decommissionsOnAerobrake());
+                        ab ? pl.abSteps : 0, ab ? 1 : 0, pl.engine.magSail(), pl.engine.decommissionsOnAerobrake());
             } catch (IllegalArgumentException e) {
                 continue;
             }
             CardInst c = s.cards.get(pl.idx);
-            out.add(new Handle(pl.idx, c.uid, pl.name, spec, pl.net, pl.fuelCons, pl.canAfterburn, pl.abSteps));
+            out.add(new Handle(pl.idx, c.uid, pl.name, spec, pl.net, pl.fuelCons, ab, ab ? pl.abSteps : 0));
         }
         return out;
     }

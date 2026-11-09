@@ -32,9 +32,11 @@ import java.util.function.BiFunction;
  *   counted  = a gain: the goals the action serves ({@link MacroAction#servedIds}), the goals above them in this decision's DAG and
  *              the {@linkplain Goal#resource resources};
  *              a loss: the goals it serves and the resources, every goal once the action loses a card we own ({@link #losesCard})
+ *              or takes a stack of ours away from our Factory ({@link #leavesFactory}, change 115)
  *   stake    = Σ imp_g × dist_g(s) over the counted goals whose distance dropped (what the risky path is worth, weighted like the gains);
  *              Σ imp_g × (dist_g(s) − dist_g(s')) for an action marked {@link #EV_GAIN_AT_STAKE}, whose failed roll costs the
- *              attempt only (a prospect: the Bust leaves the kit and the Crew where they are), so it scores P(success) × its gain
+ *              attempt only (a prospect: the Bust leaves the kit and the Crew where they are), so it scores P(success) × its gain;
+ *              a Glitch Roll's share of the drop is always priced on that gain: a glitch sends one card to the Hand (change 134)
  *   imp_g    = the propagation over the goal DAG ({@link Importances}, BOT-KONCEPCJA-3 section 2):
  *              own importance_g(s) + the boosts of the goals above it (capped)
  *            + continuationBonus x imp_g for the goal the last real Turn served, on the first planned Turn only
@@ -221,6 +223,8 @@ public final class GoalPlanner {
             int year = start.year;
             FreeActions.glitchRepairs(sim); // free and always taken, as in the real Turn
             FreeActions.freeProspects(sim);
+            FreeActions.isotopeFuel(sim);
+            FreeActions.isotopeRefuel(sim);
             if (sim.state().pending != null) sim.resolvePending();
             List<String> hand = sortedHand(sim.state(), me);
             for (int k = 0; k < MAX_ACTIONS_PER_TURN; k++) {
@@ -290,12 +294,15 @@ public final class GoalPlanner {
             }
             Profile.add(Profile.TRIALS, 1);
             int hits = sim.hardViolations().size();
+            int rolls = sim.risks().size();
             if (!apply(sim, a)) {
-                scored.add(new Scored(a, Double.NEGATIVE_INFINITY, Map.of("refused", 0.0)));
+                String why = sim.lastRefusal(); // the engine's reason in the log (2026-11-08: a kit flight to Titan refused for 6 years with no reason shown)
+                scored.add(new Scored(a, Double.NEGATIVE_INFINITY, Map.of(why == null ? "refused" : "refused (" + (why.length() > 160 ? why.substring(0, 160) : why) + ")", 0.0)));
             } else if (sim.hardViolations().size() > hits) { // it carried on past a hard invariant (a landing below the liftoff reserve)
-                scored.add(new Scored(a, Double.NEGATIVE_INFINITY, Map.of("invariant", 0.0)));
+                String v = sim.hardViolations().get(sim.hardViolations().size() - 1); // which one, in the log (2026-11-08)
+                scored.add(new Scored(a, Double.NEGATIVE_INFINITY, Map.of("invariant (" + (v.length() > 160 ? v.substring(0, 160) : v) + ")", 0.0)));
             } else {
-                Scored s = score(a, frozen, sim.state(), me, active, imps, distBefore, pBefore, sim.pSuccess());
+                Scored s = score(a, frozen, sim.state(), me, active, imps, distBefore, pBefore, sim.pSuccess(), pBefore * restSuccess(sim.risks(), rolls));
                 String why = pruning.pruned(sim.state(), lastDistAfter, turn); // mechanisms 1 and 3
                 if (why != null) { Profile.add(Profile.PRUNED, 1); s = new Scored(a, Double.NEGATIVE_INFINITY, Map.of(why, 0.0)); }
                 scored.add(s);
@@ -385,6 +392,24 @@ public final class GoalPlanner {
         return false;
     }
 
+    /**
+     * Change 115: the action takes a stack of ours away from a Site with our Factory - what every goal whose next step is an Operation there
+     * (an ET production, a factory refuel) really loses. Seed 109 fix113 P1 Y71: the Rocket on the D Factory that makes its GW refuelled and flew
+     * home for the network (+0.379), the GW's ET production (+0.111) left behind at no loss; the GW was never made in the 13 years left.
+     */
+    public static boolean leavesFactory(GameState before, GameState after, int me) {
+        com.hf4all.game.model.Player b = before.players.get(me), a = after.players.get(me);
+        for (String k : StateOps.STACKS) {
+            com.hf4all.game.model.Stack s = b.stacks.get(k);
+            if (s == null || s.node == null) continue;
+            com.hf4all.game.model.Site site = before.sites.get(s.node);
+            if (site == null || !site.factory || site.claim == null || site.claim != me) continue;
+            com.hf4all.game.model.Stack t = a.stacks.get(k);
+            if (t == null || !s.node.equals(t.node)) return true;
+        }
+        return false;
+    }
+
     /** Run the action on the simulation and answer the decisions it opened; false when it did nothing or failed. */
     private static boolean apply(Simulator sim, MacroAction a) {
         try {
@@ -399,24 +424,45 @@ public final class GoalPlanner {
     /** The goals' distances after the last scored trial ({@link #score}), for the pruning. */
     private Map<String, Double> lastDistAfter = Map.of();
 
+    /**
+     * Π(1 − pFail) of the trial's rolls (from index {@code from} on) but its Glitch Rolls: a glitch sends a card to the Hand, the
+     * stack and the rest of what the action did stay (change 134).
+     */
+    static double restSuccess(List<SimHooks.RiskEntry> risks, int from) {
+        double q = 1;
+        for (int i = Math.max(0, from); i < risks.size(); i++) if (!isGlitch(risks.get(i))) q *= 1 - risks.get(i).pFail();
+        return q;
+    }
+
+    /**
+     * The risk penalty: riskWeight × (the drop of P(all rolls succeed) by the rolls but the glitches × {@code stake} + the drop by
+     * the Glitch Rolls × {@code gainStake}). {@code pRest} is P(s') without the trial's Glitch Rolls (change 134).
+     */
+    static double risk(double weight, double pBefore, double pAfter, double pRest, double stake, double gainStake) {
+        return weight * (Math.max(0, pBefore - pRest) * stake + Math.max(0, pRest - pAfter) * gainStake);
+    }
+
+    static boolean isGlitch(SimHooks.RiskEntry r) { return r.label() != null && r.label().startsWith("Glitch Roll"); }
+
     private Scored score(MacroAction a, GameState before, GameState after, int me, List<Goal> active, Importances imps,
-                         Map<String, Double> distBefore, double pBefore, double pAfter) {
+                         Map<String, Double> distBefore, double pBefore, double pAfter, double pRest) {
         Map<String, Double> imp = imps.values();
         Map<String, Double> contrib = new LinkedHashMap<>();
-        double total = 0, stake = 0;
+        double total = 0, stake = 0, gainStake = 0;
         boolean gainAtStake = a.evidence() != null && Boolean.TRUE.equals(a.evidence().get(EV_GAIN_AT_STAKE));
         Map<String, Double> distAfter = new HashMap<>();
         lastDistAfter = distAfter;
         Map<String, Goal> counted = new HashMap<>(); // per group of alternatives, the one with the largest gain
         Set<String> serves = a.servedIds();
         Set<String> above = imps.withSources(serves);
-        boolean loses = losesCard(before, after, me);
+        boolean loses = losesCard(before, after, me) || leavesFactory(before, after, me);
         long tDist = System.nanoTime();
         for (Goal g : active) {
             double af = Currency.capped(g.distanceAfter(before, after, me, above));
             distAfter.put(g.id(), af);
             if (imps.executor(g.id())) continue; // an executor's step is priced by the capability that boosts it (one owner per cost)
             double change = Currency.capped(distBefore.get(g.id())) - af;
+            if (change < -1e-3 && serves.contains(g.id()) && MiscountDump.on()) MiscountDump.record(a, g, before, me, distBefore.get(g.id()), af);
             if (!(change > 0 ? above.contains(g.id()) || g.resource() : serves.contains(g.id()) || g.resource() || loses)) continue;
             double gain = imp.get(g.id()) * change;
             Goal top = counted.get(g.alternatives());
@@ -429,11 +475,14 @@ public final class GoalPlanner {
             double i = imp.get(g.id());
             boolean gains = counted.get(g.alternatives()) == g;
             double c = (gains ? i * (b - af) : 0) + i * g.manualScore(before, after, a, me);
-            if (af < b && gains) stake += i * (gainAtStake ? b - af : b); // what the risky path is worth to the goals it serves, weighted as their gains are
+            if (af < b && gains) { stake += i * (gainAtStake ? b - af : b); gainStake += i * (b - af); } // what the risky path is worth to the goals it serves, weighted as their gains are
             if (c != 0) contrib.put(g.id(), c);
             total += c;
         }
-        double risk = params.planner.riskWeight * Math.max(0, pBefore - pAfter) * stake;
+        // A Glitch Roll costs one card to the Hand, not the path: its share of the drop is priced on the gain (change 134; seed 131 P1
+        // Y47-Y59: a refuel at a watered Site refused for 13 years, a 1/3 glitch priced on the whole factory-network distance).
+        // pRest: P(s') without the glitches of this trial.
+        double risk = risk(params.planner.riskWeight, pBefore, pAfter, pRest, stake, gainStake);
         if (risk != 0) contrib.put("risk", -risk);
         // A route change throws the trip so far away: a flight off the remembered route pays its Turns (the out-and-back trips, 2026-11-04).
         Object sw = a.evidence() == null ? null : a.evidence().get(EV_ROUTE_SWITCH);

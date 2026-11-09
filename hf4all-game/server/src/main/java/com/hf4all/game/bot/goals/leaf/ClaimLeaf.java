@@ -85,7 +85,8 @@ public final class ClaimLeaf extends Leaf {
         if (!ourTurn(g, me) || !there(g, me) || satisfies(g, me, params())) return out;
         String name = GameData.get().map.name(site());
         Integer opt = FreeActions.prospectOption(g, me, site());
-        boolean free = ColonistUse.freeProspector(g, me, site());
+        // 2C1b: the Prospector must be Colocated with the prospecting stack (a raygun prospects from orbit: the stack's Space, not the Site).
+        boolean free = opt != null ? ColonistUse.freeProspector(g, me, com.hf4all.game.engine.Operations.prospectOptions(g).get(opt).node) : ColonistUse.freeProspector(g, me, site());
         List<String> ids = opt == null ? List.of(site()) : targets(g, me, opt, site());
         if (ids.size() > 1) { // the rerolls of the Operation (the Blink Telescope's on the first Site, the Nanites' by this order) go where a Claim is worth most
             com.hf4all.game.bot.goals.RocketKit.Ship ship = com.hf4all.game.bot.goals.RocketKit.shipOf(g, me, arg("stack", "rocket"), ctx);

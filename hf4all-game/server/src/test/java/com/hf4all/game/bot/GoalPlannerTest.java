@@ -206,4 +206,24 @@ class GoalPlannerTest {
         b.retainAll(plan.usedDecks());
         assertEquals(java.util.Set.of(used), b, "a new top on " + used + " drops it");
     }
+
+    @Test
+    void aGlitchRollIsPricedOnTheGainTheOtherRollsOnTheStake() {
+        // Change 134 (seed 131 fix127 P1 Y47-Y59): a 1/3 Glitch Roll of a site refuel cost the whole factory-network distance and the
+        // refuel lost for 13 years; a glitch sends one card to the Hand (or fails the refuel), the path stays.
+        List<com.hf4all.game.model.SimHooks.RiskEntry> rolls = List.of(
+                new com.hf4all.game.model.SimHooks.RiskEntry("Hazard Roll", 1.0 / 6, "rocket"),
+                new com.hf4all.game.model.SimHooks.RiskEntry("Glitch Roll (site refuel)", 1.0 / 3, "AMTEC"),
+                new com.hf4all.game.model.SimHooks.RiskEntry("Belt Roll", 0.5, "earlier, not this trial's"));
+        assertEquals(5.0 / 6, GoalPlanner.restSuccess(rolls.subList(0, 2), 0), 1e-12, "the glitch left out");
+        assertEquals(1.0, GoalPlanner.restSuccess(rolls, 3), 1e-12, "only the trial's rolls");
+        double pBefore = 1, stake = 1.0, gain = 0.1;
+        double glitchOnly = GoalPlanner.risk(0.7, pBefore, pBefore * 2 / 3, pBefore, stake, gain);
+        assertEquals(0.7 * (1.0 / 3) * gain, glitchOnly, 1e-12, "a glitch costs the gain");
+        double hazardOnly = GoalPlanner.risk(0.7, pBefore, pBefore * 5 / 6, pBefore * 5 / 6, stake, gain);
+        assertEquals(0.7 * (1.0 / 6) * stake, hazardOnly, 1e-12, "a Hazard costs the stake");
+        double both = GoalPlanner.risk(0.7, pBefore, pBefore * 5 / 6 * 2 / 3, pBefore * 5 / 6, stake, gain);
+        assertEquals(0.7 * ((1.0 / 6) * stake + (5.0 / 6) * (1.0 / 3) * gain), both, 1e-12, "the glitch after a passed Hazard");
+        assertEquals(0.7 * 1.0 / 3 * gain, GoalPlanner.risk(0.7, 1, 0, 1, stake, gain) / 3, 1e-12, "every rad value hit: P(glitch) 1, still the gain");
+    }
 }

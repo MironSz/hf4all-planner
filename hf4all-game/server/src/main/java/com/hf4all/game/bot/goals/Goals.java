@@ -43,7 +43,7 @@ public final class Goals {
     public static List<Goal> standard(BotParams params) {
         return List.of(new HomeBernalGoal(params), new FactoryNetworkGoal(params), new EndgameGoal(params),
                 new DirtsideBernalGoal(params), new FuturesGoal(params), new ColoniesGoal(params), new PoliticsGoal(params), new FreighterGoal(params),
-                new ElevatorGoal(params), new PowersatGoal(params), new GwRocketGoal(params), new PromotionsGoal(params), new CruiseEngineGoal(params), new LanderEngineGoal(params), new StrongEngineGoal(params), new RocketPickupGoal(params), new AquasLeaf(params), new HandHygieneLeaf(params),
+                new ElevatorGoal(params), new PowersatGoal(params), new ClaimTourGoal(params), new GwRocketGoal(params), new PromotionsGoal(params), new SaturnFactoriesGoal(params), new CruiseEngineGoal(params), new LanderEngineGoal(params), new StrongEngineGoal(params), new RocketPickupGoal(params), new AquasLeaf(params), new HandHygieneLeaf(params),
                 new StuckShipGoal("rocket", params), new StuckShipGoal(com.hf4all.game.engine.BernalStack.KALPANA, params),
                 new StuckShipGoal(com.hf4all.game.engine.BernalStack.STANFORD, params));
     }

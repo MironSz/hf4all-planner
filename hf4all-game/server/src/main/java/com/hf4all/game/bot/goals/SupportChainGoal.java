@@ -88,11 +88,14 @@ public final class SupportChainGoal extends Capability {
     /** The card as a stack card: ours in a stack, else a White-Side copy (in the Hand or not). */
     private CardInst subject(GameState g, int me) {
         Player p = g.players.get(me);
+        String side = arg("side", null); // change 112: a side of the card's own (a GW's Purple-Side, the TW thruster it promotes to)
+        if (side != null) return CardInst.patent(card(), side, 729998);
         for (String k : StateOps.STACKS) {
             Stack s = p.stacks.get(k);
             if (s != null) for (CardInst c : s.cards) if (card().equals(c.id)) return c;
         }
-        return CardInst.patent(card(), "w", 729999);
+        // A GW card has no White-Side: it is made on its Black-Side (1A2a, change 105).
+        return CardInst.patent(card(), GameData.get().cards.def(card()).w == null ? "b" : "w", 729999);
     }
 
     private static String zone(GameState g, int me) { return GameData.get().map.zoneOf(StateOps.bankNode(g.players.get(me))); }

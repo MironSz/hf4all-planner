@@ -152,8 +152,12 @@ final class OutOfTurn {
         why.add(new DecisionLog.Candidate(GameData.get().cards.def(a.card()).front().name, wanted ? 1 : 0, (mine ? "own" : "rival") + " auction, high " + high + ", cap " + cap));
         if (high < 0) return Cmd.of("ops.bid", 0).labeled("open at 0"); // the initiator opens
         if (myBid != null && myBid == high) return Cmd.of("ops.bid", high).labeled("hold");
-        int raise = high + 1;
-        if (wanted && raise <= cap && raise <= a.maxBid() && raise >= a.minBid()) return Cmd.of("ops.bid", raise).labeled("raise for a wanted card");
+        // The initiator wins a tie it is in unless a tied rival is the Marketeer (I2, Operations.resolveAuction): matching is enough,
+        // a raise only pays one Aqua more (change 150; seeds 131/139 fix135: every own auction a rival bid 1 on went for 2).
+        boolean marketeer = false;
+        for (int pi = 0; pi < g.players.size(); pi++) if (pi != seat && com.hf4all.game.engine.StateOps.privilegeActive(g, g.players.get(pi), "marketeer")) marketeer = true;
+        int raise = mine && !marketeer ? high : high + 1;
+        if (wanted && raise <= cap && raise <= a.maxBid() && raise >= a.minBid()) return Cmd.of("ops.bid", raise).labeled(raise == high ? "match: the initiator wins the tie" : "raise for a wanted card");
         return Cmd.of("ops.pass").labeled(wanted ? "too dear" : "not wanted");
     }
 

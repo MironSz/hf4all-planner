@@ -168,4 +168,17 @@ class Seed23StallsTest {
         plan.turns().get(0).decisions().get(0).candidates().forEach(s -> labels.add(s.action().label()));
         assertTrue(labels.stream().anyMatch(l -> l.startsWith("boost ") || l.startsWith("sell ")), "the Hand opens: " + labels + " " + StateOps.atBank(p, StateOps.bankNode(p)));
     }
+    /** Change 93: a Fundraise of 1 Aqua opens the least valued card's sale like one of 0; two glory chits under the Paleoconservative Directive do not. */
+    @Test
+    void aOneAquaFundraiseIsNoIncomeBesideASale() {
+        GameState g = HomeBernalGoalTest.game();
+        int me = g.current;
+        Player p = g.players.get(me);
+        p.glories.clear();
+        g.assembly.law = "freedom";
+        assertEquals(1, com.hf4all.game.engine.Politics.fundraiseIncome(g, me));
+        assertTrue(AquasLeaf.poorIncome(g, me), "1 Aqua is no income");
+        g.assembly.law = "honor";
+        assertTrue(AquasLeaf.poorIncome(g, me), "0 Aquas is none");
+    }
 }

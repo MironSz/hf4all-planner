@@ -121,8 +121,12 @@ public final class EtProduceLeaf extends Leaf {
             int engineers = ColonistUse.engineersAt(g, me, site());
             for (Operations.EtCard c : o.cards) if (extra.size() < engineers && c.i != hi) extra.add(c.i);
             String name = GameData.get().cards.def(p.hand.get(hi)).front().name;
+            // A Freighter card starts the Freighter Stack (1B2): "new" made it a plain stack, so the Freighter goal read the production as the
+            // card lost (stages card+boosted+working again: a loss), never as the Freighter at work (2026-11-08, the miscount hunt).
+            String into = arg("into", null);
+            if (into == null) into = "freighter".equals(GameData.get().cards.deckOf(p.hand.get(hi))) && p.stacks.freighter == null ? com.hf4all.game.engine.FreighterStack.KEY : "new";
             out.add(MacroAction.of(label("ET-produce " + name + " at " + GameData.get().map.name(site())) + (extra.isEmpty() ? "" : " (+" + extra.size() + " by the Engineers)"), this,
-                    Cmd.of("ops.etProduce", site(), hi, arg("into", "new"), null, null, extra)));
+                    Cmd.of("ops.etProduce", site(), hi, into, null, null, extra)));
         }
         int d = delivery(g, me);
         if (d >= 0) out.add(MacroAction.of("deliver " + arg("card", null) + " to LEO", this, Cmd.of("ops.deliver", d)));

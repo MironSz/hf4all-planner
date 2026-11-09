@@ -200,7 +200,88 @@ class RocketCatalogTest {
             for (int i = 1; i < sh.cards().size(); i++) assertTrue(GoodRocketGoal.SUPPORTS.contains(sh.cards().get(i).deck()));
             assertTrue(sh.cards().stream().allMatch(r -> r.depth() <= PARAMS.rocketCatalog.maxDepth));
         }
-        assertTrue(s.ship().context().memo().values().stream().anyMatch(v -> v == ships), "memoised for the plan");
+        RocketCatalog.ships(s.ship(), g, me, PARAMS);
+        assertEquals(1, RocketCatalog.searches(s.ship().context()), "one search for the plan");
+    }
+
+    @Test
+    void aCardInAStackAwayFromTheBankIsNotAtHand() {
+        // Seed 61, P1: the Rocket at Ceres held a Black-Side thruster and the catalog paired it with a support at the Bank for 0 steps, so the
+        // engine goals looked met and nothing asked for a real engine. The ships are assembled at the Bank: a card elsewhere is away.
+        Setup s = setup();
+        GameState g = FactoryNetworkGoalTest.home();
+        int me = g.current;
+        com.hf4all.game.model.Player p = g.players.get(me);
+        String hall = place(g, "thruster", "Hall Effect", 0);
+        g.decks.get("thruster").remove(hall);
+        p.hand.add(place(g, "generator", "Photon Tether Rectenna", 0));
+        g.decks.values().forEach(d -> d.removeAll(p.hand));
+        String bank = StateOps.bankNode(p);
+        String far = GameData.get().map.nodes().keySet().stream().filter(n -> !n.equals(bank) && GameData.get().map.isSite(n)).findFirst().orElseThrow();
+        com.hf4all.game.model.Stack r = com.hf4all.game.model.Stack.at(far);
+        r.cards.add(CardInst.patent(hall, "w", 990001));
+        p.stacks.rocket = r;
+        RocketCatalog.Reach away = RocketCatalog.cards(s.ship(), g, me, PARAMS).stream().filter(x -> x.cardId().equals(hall)).findFirst().orElseThrow();
+        assertEquals(RocketCatalog.Where.AWAY, away.where(), "the Rocket is out at " + far);
+        assertTrue(RocketCatalog.ships(s.ship(), g, me, PARAMS).stream().noneMatch(sh -> sh.thrusterId().equals(hall)), "no ship of a card away");
+        r.node = bank;
+        Setup s2 = setup();
+        RocketCatalog.Ship home = RocketCatalog.ships(s2.ship(), g, me, PARAMS).stream().filter(sh -> sh.thrusterId().equals(hall)).findFirst().orElse(null);
+        assertNotNull(home, "the Rocket back at the Bank: its Hall Effect makes a ship");
+        assertEquals(RocketCatalog.Where.STACK, home.cards().get(0).where());
+    }
+
+    @Test
+    void aBlackSideInAStackNamesNoMaker() {
+        String id = GameData.get().cards.deck("thruster").stream().filter(c -> c.b != null).findFirst().orElseThrow().id;
+        String text = new RocketCatalog.Reach(id, "b", "thruster", RocketCatalog.Where.STACK, "rocket", 0, 0, null).text();
+        assertTrue(text.endsWith("(Black-Side) in the rocket"), text);
+        assertFalse(text.contains("?"), text);
+    }
+
+    @Test
+    void theSearchRunsAgainOnlyWhenTheHandOrTheStacksGainACardOrLoseOneAShipUses() {
+        // The user's rule of 2026-11-08: no new search while the cards in the Hand and the stacks do not change in a way that matters.
+        GoodRocketGoal ship = new GoodRocketGoal(PARAMS);
+        GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
+        Goals.registerFactories(planner, PARAMS);
+        List<com.hf4all.game.bot.Goal> goals = List.of(new HomeBernalGoal(PARAMS), ship);
+        planner.begin(goals);
+        GameState g = FactoryNetworkGoalTest.home();
+        int me = g.current;
+        List<String> hand = g.players.get(me).hand;
+        hand.add(place(g, "thruster", "Hall Effect", 0));
+        hand.add(place(g, "generator", "Photon Tether Rectenna", 0));
+        hand.addAll(g.decks.get("radiator")); // more radiators than the ships use
+        g.decks.get("radiator").clear();
+        java.util.function.IntSupplier plan = () -> {
+            planner.begin(goals); // a new plan: the memo cleared, the catalog's search kept
+            RocketCatalog.ships(ship, g, me, PARAMS);
+            return RocketCatalog.searches(ship.context());
+        };
+        assertEquals(1, plan.getAsInt());
+        assertEquals(1, plan.getAsInt(), "the same cards: no search");
+        for (String d : List.of("thruster", "generator", "reactor")) g.players.get(1 - me).hand.add(g.decks.get(d).remove(0));
+        assertEquals(1, plan.getAsInt(), "the decks moved: no search");
+        String robonaut = g.decks.get("robonaut").remove(0);
+        hand.add(robonaut);
+        assertEquals(1, plan.getAsInt(), "a card of no rocket deck in the Hand: no search");
+        hand.remove(robonaut);
+        assertEquals(1, plan.getAsInt(), "and gone again: no search");
+        hand.add(g.decks.get("reactor").remove(0));
+        assertEquals(2, plan.getAsInt(), "a new support in the Hand: a search");
+        List<RocketCatalog.Ship> ships = RocketCatalog.ships(ship, g, me, PARAMS);
+        java.util.Set<String> used = new java.util.HashSet<>();
+        for (RocketCatalog.Ship sh : ships) for (RocketCatalog.Reach r : sh.cards()) if (r.owned()) used.add(r.cardId());
+        String unused = hand.stream().filter(id -> !used.contains(id) && GameData.get().cards.deckOf(id) != null && GoodRocketGoal.SUPPORTS.contains(GameData.get().cards.deckOf(id))).findFirst().orElseThrow(() -> new AssertionError("every Hand support is in a ship: " + used));
+        hand.remove(unused);
+        assertEquals(2, plan.getAsInt(), "a support no ship uses gone: no search");
+        String rectenna = hand.stream().filter(id -> Cards.sideStats(id, "w").name.equals("Photon Tether Rectenna")).findFirst().orElseThrow();
+        assertTrue(used.contains(rectenna), "a ship uses the Rectenna");
+        hand.remove(rectenna);
+        assertEquals(3, plan.getAsInt(), "a support a ship uses gone: a search");
+        List<RocketCatalog.Ship> now = RocketCatalog.ships(ship, g, me, PARAMS);
+        assertTrue(now.stream().allMatch(sh -> sh.cards().stream().noneMatch(r -> r.cardId().equals(rectenna))), "no ship of a card gone");
     }
 
     @Test
@@ -217,7 +298,7 @@ class RocketCatalogTest {
         assertNotNull(t, s.ship().targets(g, me).toString());
         Currency cur = new Currency(PARAMS);
         assertEquals(RocketCatalog.Where.DECK, t.plan().cards().get(0).where());
-        double boost = cur.turns(1) + cur.aquas(Cards.sideStats(moth, "w").massOr0());
+        double boost = cur.turns(1) + cur.aquas(Cards.sideStats(moth, "w").massOr0()) + PARAMS.goodRocket.handStep; // change 86
         assertEquals(cur.turns(1) + cur.aquas(PARAMS.research.assumedCost) + 2 * cur.turns(PARAMS.rocketCatalog.cycleTurns) + boost, t.cost(), 1e-9);
         // The best ships' next cards are asked for: the thruster deck is cycled for the Moth when its ship is among them.
         List<Boost> asks = RocketCatalog.asks(s.ship(), g, me, 99, java.util.Set.of("generator", "reactor", "radiator"), PARAMS);

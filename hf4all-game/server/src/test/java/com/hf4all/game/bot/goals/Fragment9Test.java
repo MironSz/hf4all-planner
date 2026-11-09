@@ -11,6 +11,7 @@ import com.hf4all.game.bot.GoalPlanner;
 import com.hf4all.game.bot.InProcessRoutePlanner;
 import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.bot.RoutePlan;
+import com.hf4all.game.bot.Sim;
 import com.hf4all.game.bot.Simulator;
 import com.hf4all.game.bot.goals.leaf.AquasLeaf;
 import com.hf4all.game.bot.goals.leaf.FlightLeaf;
@@ -343,6 +344,40 @@ class Fragment9Test {
         Boost wo = goal.boosts(parked, me, s.ctx()).stream().filter(b -> WriteOffLeaf.NAME.equals(b.to())).findFirst().orElse(null);
         assertNotNull(wo, "a write-off ask: " + goal.boosts(parked, me, s.ctx()));
         assertEquals("out1", wo.params().get("stack"), "of the parked Outpost, not the empty Rocket slot");
+    }
+
+    /**
+     * Change 92: a parked Outpost beside a Rocket stranded on its own (no relief ship on its way): the Outpost's write-off hands the goal
+     * over to that Rocket and must still score as a gain (seed 85 P0 Y47-Y72, 2026-11-08: the write-off scored -0.03, the Crew waited 25 years).
+     */
+    @Test
+    void aStrandedRocketBesideAParkedOutpostIsWrittenOffAndSoIsTheOutpost() {
+        Fragment7Test.Setup s = Fragment7Test.setup();
+        GameState g = at(s, "3", 0);
+        int me = g.current;
+        StuckShipGoal goal = goal(s.ctx(), g, 2);
+        GameState parked = parkedWithReliefHand(s, goal, g);
+        Player p = parked.players.get(me);
+        p.hand.clear();
+        p.aquas = 0;
+        if (p.stacks.leo != null) p.stacks.leo.cards.removeIf(c -> c.crew == null);
+        Stack stranded = Stack.at("7"); // a Lagrange point, no help point, no engine aboard
+        stranded.cards.add(CardInst.patent("CD096", "w", 992200));
+        p.stacks.rocket = stranded;
+        StateOps.syncRocketDry(p);
+        goal.realTurn(parked, me);
+        assertTrue(goal.variants(parked, me).stream().noneMatch(v -> "rescue".equals(v.kind())), "no relief ship: " + goal.variants(parked, me));
+        assertTrue(goal.strandedBeside(parked, me) > 0, "the stranded Rocket counts beside the Outpost");
+        // Change 95: its write-off is a variant and an ask of its own (it holds the Rocket slot the relief ship needs).
+        assertTrue(goal.variants(parked, me).stream().anyMatch(v -> "write-off".equals(v.kind()) && "rocket".equals(v.out())), "the Rocket's write-off: " + goal.variants(parked, me));
+        assertTrue(goal.boosts(parked, me, s.ctx()).stream().anyMatch(b -> WriteOffLeaf.NAME.equals(b.to()) && "rocket".equals(b.params().get("stack"))), "asked of the Rocket");
+        GameState freedRocket = Sim.copy(parked);
+        freedRocket.players.get(me).stacks.rocket = null;
+        assertTrue(goal.distance(freedRocket, me) < goal.distance(parked, me) - 1e-9, "the Rocket's write-off is a gain");
+        GameState after = Sim.copy(parked);
+        after.players.get(me).stacks.set("out1", null);
+        assertTrue(goal.inTrouble(after, me), "the stranded Rocket is the goal's after the write-off");
+        assertTrue(goal.distance(after, me) < goal.distance(parked, me) - 1e-9, "the write-off is a gain: " + goal.distance(parked, me) + " -> " + goal.distance(after, me));
     }
 
     /** The Rocket parked for its rescue with a Hand of thrusters and the money for the flight. */

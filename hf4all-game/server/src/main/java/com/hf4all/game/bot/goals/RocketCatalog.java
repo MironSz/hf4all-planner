@@ -35,8 +35,11 @@ import java.util.TreeSet;
  *   {@code turns(1) + aquas(research.assumedCost)}; at depth k {@code turns(rocketCatalog.cycleTurns)} more per card above it (each researched
  *   to be sold: the deck cycled); its Black-Side at a Factory of ours of the card's spectral type {@code turns(etTurns)} more, at a Claim of ours
  *   of that type {@code turns(industrializeTurns)} more on top. A GW card counts only by its Black-Side (it enters the map only by ET
- *   production, 1A2a). The cards in our other stacks (outposts, a Freighter, the factory kit) are listed as {@link Where#AWAY}, not built from.</li>
- *   <li>{@link #ships} (once per plan): each reachable thruster (the top {@code maxDepth} cards of each deck, the owned ones, their Black-Sides)
+ *   production, 1A2a). The cards in our other stacks (outposts, a Freighter, the factory kit) and in a stack away from the Bank (the Rocket
+ *   out on a flight, LEO while the Home Bernal anchors elsewhere) are listed as {@link Where#AWAY}, not built from: the ships are assembled at
+ *   the Bank.</li>
+ *   <li>{@link #ships} (kept across plans, searched again only when the Hand or our stacks gain a thruster or support card or lose one a ship
+ *   uses): each reachable thruster (the top {@code maxDepth} cards of each deck - the whole decks -, the owned ones, their Black-Sides)
  *   with the cheapest supports its requirements name ({@link Cards#analyze}: generator, reactor, radiator; a beam of {@code beam} chains, each
  *   missing support tried with its {@code options} cheapest providers), then the engines of the {@code exact} most promising ships read on the
  *   real rules ({@link RocketKit#enginesOn}, one copy of the game for all; the factory kit aboard as cargo, as the rocket goals judge a ship).</li>
@@ -83,7 +86,8 @@ public final class RocketCatalog {
                 case DECK -> "at depth " + depth + " of the " + deck + " deck";
                 case AWAY -> "in the " + place + " (away)";
             };
-            return name + ("b".equals(side) ? " (Black-Side at " + GameData.get().map.name(place.startsWith("site:") ? place.substring(5) : place) + ")" : "") + " " + at;
+            String black = !"b".equals(side) ? "" : place.startsWith("site:") ? " (Black-Side at " + GameData.get().map.name(place.substring(5)) + ")" : " (Black-Side)";
+            return name + black + " " + at;
         }
     }
 
@@ -119,6 +123,7 @@ public final class RocketCatalog {
         for (Map.Entry<String, String> e : making.entrySet()) makeCost.put(e.getKey(), cur.turns(rc.etTurns + (e.getValue().startsWith("claim:") ? rc.industrializeTurns : 0)));
         List<Reach> out = new ArrayList<>();
         Set<CardInst> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        String bank = StateOps.bankNode(p);
         for (GoodRocketGoal.Owned o : goal.withoutFactoryKit(g, me, GoodRocketGoal.owned(g, me))) {
             String id = o.card().id;
             if (o.handIdx() >= 0) {
@@ -127,7 +132,11 @@ public final class RocketCatalog {
                 if (spec != null && making.containsKey(spec)) out.add(new Reach(id, "b", o.deck(), Where.HAND, site(making.get(spec)), 0, makeCost.get(spec), null));
             } else {
                 seen.add(o.card());
-                out.add(new Reach(id, o.card().side == null ? "w" : o.card().side, o.deck(), Where.STACK, stackOf(p, o.card()), 0, 0, o.card()));
+                String k = stackOf(p, o.card());
+                // A card is at hand only in a stack at the Bank, where the catalog's ships are assembled (seed 61, P1: the Rocket at Ceres with its
+                // Black-Side and a parachute in LEO were a ship of 0 steps, and nothing asked for a real engine for 36 years).
+                boolean here = bank.equals(StateOps.stackNode(p, k));
+                out.add(new Reach(id, o.card().side == null ? "w" : o.card().side, o.deck(), here ? Where.STACK : Where.AWAY, k, 0, here ? 0 : Double.POSITIVE_INFINITY, o.card()));
             }
         }
         for (String k : StateOps.STACKS) { // the rest of our cards, out of reach of a ship at the Bank
@@ -206,19 +215,128 @@ public final class RocketCatalog {
     /** At most this many supports in a chain. */
     private static final int MAX_SUPPORTS = 5;
 
-    /** The ships of the reachable cards (memoised per plan: the cards are priced afresh on each position, {@link #price}). */
+    /**
+     * A search's result kept across plans: its ships, the owned cards ({@code id/side}, in the Hand or on the map at hand) it was built from, the
+     * owned cards its ships use, and what else it read (the Crew, the Bank's zone, the Black-Side makers).
+     */
+    private record Built(List<Ship> ships, Set<String> owned, Set<String> used, Object fixed) {}
+
+    /** A bot's searches: per cargo the last one, and how many ran. */
+    private static final class Searches {
+        final Map<Object, Built> last = new java.util.concurrent.ConcurrentHashMap<>();
+        final java.util.concurrent.atomic.AtomicInteger runs = new java.util.concurrent.atomic.AtomicInteger();
+    }
+
+    /** Per bot (its context, kept across its plans), its searches ({@link #ships}). */
+    private static final Map<com.hf4all.game.bot.GoalContext, Searches> SEARCHES = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+    /** How many searches a bot's catalog ran (the tests). */
+    static int searches(com.hf4all.game.bot.GoalContext ctx) {
+        Searches s = SEARCHES.get(ctx);
+        return s == null ? 0 : s.runs.get();
+    }
+
+    /**
+     * The ships of the reachable cards, their cards where they are now ({@link #at}). The search runs again only when the cards in the Hand or
+     * on the map at hand change in a way that matters (the user's rule of 2026-11-08): a thruster or support card we did not hold at the last
+     * search, or one a ship of it uses gone; a card no ship uses gone, a card moved between the Hand and a stack, the decks moving (the search
+     * covers the whole decks, {@code maxDepth}) do not. Within a plan the search runs once per cargo, whatever the trials do.
+     */
     static List<Ship> ships(GoodRocketGoal goal, GameState g, int me, BotParams params) {
         List<CardInst> cargo = goal.cargo(g, me);
         List<String> cargoIds = new ArrayList<>();
         for (CardInst c : cargo) cargoIds.add(c.id);
-        Map<Object, Object> m = goal.context() == null ? null : goal.context().memo();
+        com.hf4all.game.bot.GoalContext ctx = goal.context();
+        Map<Object, Object> m = ctx == null ? null : ctx.memo();
+        Object pk = m == null ? null : List.of("rocketCatalogAt", me, cargoIds, position(g, me));
+        if (pk != null && m.containsKey(pk)) {
+            @SuppressWarnings("unchecked") List<Ship> hit = (List<Ship>) m.get(pk);
+            return hit;
+        }
+        List<Reach> cards = cardsAt(goal, g, me, params);
+        Map<String, Reach> now = index(cards);
         Object mk = List.of("rocketCatalog", me, cargoIds);
         if (m != null && m.containsKey(mk)) {
             @SuppressWarnings("unchecked") List<Ship> hit = (List<Ship>) m.get(mk);
-            return hit;
+            List<Ship> out = at(hit, now);
+            m.put(pk, out);
+            return out;
         }
-        List<Ship> out = build(g, me, cards(goal, g, me, params), cargo, params);
-        if (m != null) m.put(mk, out);
+        Set<String> owned = new TreeSet<>();
+        for (Reach r : cards) if (r.owned()) owned.add(r.key());
+        Object fixed = fixed(g, me);
+        Searches per = ctx == null ? null : SEARCHES.computeIfAbsent(ctx, k -> new Searches());
+        Built b = per == null ? null : per.last.get(mk);
+        List<Ship> out;
+        if (b != null && b.fixed().equals(fixed) && b.owned().containsAll(owned) && owned.containsAll(b.used())) out = b.ships();
+        else {
+            out = build(g, me, cards, cargo, params);
+            Set<String> used = new TreeSet<>();
+            for (Ship s : out) for (Reach r : s.cards()) if (r.owned()) used.add(r.key());
+            if (per != null) {
+                per.runs.incrementAndGet();
+                per.last.put(mk, new Built(out, owned, used, fixed));
+            }
+        }
+        List<Ship> here = at(out, now);
+        if (m != null) {
+            m.put(mk, out);
+            m.put(pk, here);
+        }
+        return here;
+    }
+
+    /**
+     * What the listing of the cards reads of a position: our Hand and stacks, the decks a ship is built of and whether we may research them,
+     * the Factories and Claims of ours (a key for the memo: the cards are listed once per position, not on each of the goals' many calls).
+     */
+    private static Object position(GameState g, int me) {
+        Player p = g.players.get(me);
+        List<Object> decks = new ArrayList<>();
+        for (String d : decks()) {
+            List<String> cs = g.decks.get(d);
+            decks.add(cs == null ? List.of() : List.copyOf(cs));
+            decks.add(AcquireCardLeaf.available(g, me, d));
+        }
+        return List.of(List.copyOf(p.hand), com.hf4all.game.util.Json.write(p.stacks), decks, makers(g, me));
+    }
+
+    /** {@link #cards} memoised per position ({@link #position}). */
+    private static List<Reach> cardsAt(GoodRocketGoal goal, GameState g, int me, BotParams params) {
+        Map<Object, Object> m = goal.context() == null ? null : goal.context().memo();
+        if (m == null) return cards(goal, g, me, params);
+        List<String> cargoIds = new ArrayList<>();
+        for (CardInst c : goal.cargo(g, me)) cargoIds.add(c.id);
+        Object k = List.of("rocketCatalogCards", me, cargoIds, position(g, me));
+        @SuppressWarnings("unchecked") List<Reach> hit = (List<Reach>) m.get(k);
+        if (hit != null) return hit;
+        List<Reach> out = cards(goal, g, me, params);
+        m.put(k, out);
+        return out;
+    }
+
+    /** What a search reads besides the cards: the Crew, the Bank's zone and the Factories and Claims of ours that make Black-Sides. */
+    private static Object fixed(GameState g, int me) {
+        Player p = g.players.get(me);
+        CardInst crew = RocketKit.crewCard(p);
+        return List.of(crew == null ? "-" : crew.id, String.valueOf(GameData.get().map.zoneOf(StateOps.bankNode(p))), new java.util.TreeMap<>(makers(g, me)));
+    }
+
+    /** The ships with their cards where they are now (the boost's Mass too); a ship one of whose cards is gone or away is left out. */
+    private static List<Ship> at(List<Ship> ships, Map<String, Reach> now) {
+        List<Ship> out = new ArrayList<>(ships.size());
+        next:
+        for (Ship s : ships) {
+            List<Reach> cards = new ArrayList<>(s.cards().size());
+            int quote = 0;
+            for (Reach r0 : s.cards()) {
+                Reach r = now.get(r0.key());
+                if (r == null || r.where() == Where.AWAY) continue next;
+                cards.add(r);
+                if (r.toBoost()) quote += Cards.sideStats(r.cardId(), r.side()).massOr0();
+            }
+            out.add(cards.equals(s.cards()) && quote == s.quote() ? s : new Ship(List.copyOf(cards), s.options(), quote));
+        }
         return out;
     }
 
@@ -463,7 +581,7 @@ public final class RocketCatalog {
             cost += c;
             boost |= r.toBoost();
         }
-        if (boost) cost += cur.turns(1) + cur.aquas(ship.quote());
+        if (boost) cost += cur.turns(1) + cur.aquas(ship.quote()) + params.goodRocket.handStep; // change 86: a Hand card does not fly yet
         return new Priced(ship, cards, cost);
     }
 
@@ -473,7 +591,7 @@ public final class RocketCatalog {
         List<Ship> ships = ships(goal, g, me, params);
         if (ships.isEmpty()) return List.of();
         Currency cur = new Currency(params);
-        Map<String, Reach> now = index(cards(goal, g, me, params));
+        Map<String, Reach> now = index(cardsAt(goal, g, me, params));
         double net = goal.targetNet(g, me);
         Map<String, GoodRocketGoal.Target> best = new LinkedHashMap<>(); // one per card set
         for (Ship s : ships) {

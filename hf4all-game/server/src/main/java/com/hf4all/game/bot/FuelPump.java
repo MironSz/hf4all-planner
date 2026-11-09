@@ -1,0 +1,109 @@
+package com.hf4all.game.bot;
+
+import com.hf4all.game.api.Rpc;
+import com.hf4all.game.engine.FuelTrack;
+import com.hf4all.game.engine.Isotope;
+import com.hf4all.game.model.CardInst;
+import com.hf4all.game.model.GameState;
+import com.hf4all.game.model.Stack;
+
+/**
+ * The fuel pump (the user's rule of 2026-11-09): a stack carrying both grades keeps the one its next engine burns in the tank and the
+ * other as FTs, moved by free actions only - "gdy silnik chce użyć wody, wypompowuje cały IF do baniaków, gdy chce użyć IF, wytankowuje
+ * całe aqua do baniaków".
+ * <ul>
+ *   <li>Fuel of the other grade in the tank becomes FTs of its colour (G2b), every whole FT of it.</li>
+ *   <li>A remainder below one FT: water left under isotopes would mix them down to water (F4d), so it is jettisoned (G1f, less than one FT);
+ *       isotopes left under water simply become water (F4d), nothing is lost, so they stay.</li>
+ *   <li>Then the FTs of the wanted grade become Fuel (G2a).</li>
+ * </ul>
+ * Dirt never moves (no dirt FTs, G2b); Bernal Stacks are dirt rockets and are left alone.
+ */
+public final class FuelPump {
+
+    private FuelPump() {}
+
+    /** Pump stack {@code key} of the seat playing {@code ops} to {@code grade} ("isotope" or "water"); false when a command was refused. */
+    public static boolean to(GameOps ops, String key, String grade) {
+        if (!"rocket".equals(key) || !("isotope".equals(grade) || "water".equals(grade))) return true;
+        Stack s = ops.state().players.get(ops.me()).stacks.get(key);
+        if (s == null) return true;
+        if (s.fuel != null && FuelTrack.fuelSteps(s.fuel) > 0 && !grade.equals(s.fuel.grade)) {
+            if ("dirt".equals(s.fuel.grade)) return true;
+            int n = wholeFts(s);
+            if (n > 0 && !ops.exec(Cmd.of("actions.fuelToFt", n, key).labeled("pump the " + s.fuel.grade + " Fuel into " + n + " FTs for the " + grade + " engine (G2b)"))) return false;
+            s = ops.state().players.get(ops.me()).stacks.get(key);
+            int left = s.fuel == null ? 0 : FuelTrack.fuelSteps(s.fuel);
+            if (left > 0 && "isotope".equals(grade)
+                    && !ops.exec(Cmd.of("actions.jettisonFuel", left, key).labeled("jettison the water left below one FT: it would mix the isotopes down (F4d)"))) return false;
+        }
+        s = ops.state().players.get(ops.me()).stacks.get(key);
+        int fts = "isotope".equals(grade) ? s.isoFtsOr0() : s.ftsOr0();
+        if (fts > 0) {
+            boolean clean = s.fuel == null || FuelTrack.fuelSteps(s.fuel) <= 0 || grade.equals(s.fuel.grade) || "water".equals(grade);
+            if (clean && !ops.exec(Cmd.of("actions.ftToFuel", fts, grade, key).labeled("pump " + fts + " " + grade + " FTs into the tank (G2a)"))) return false;
+        }
+        return true;
+    }
+
+    /** The whole FTs the tank of {@code s} holds (G2b: the Dry Mass chit moves right one step per FT while the Wet Mass chit allows). */
+    static int wholeFts(Stack s) {
+        if (s.fuel == null) return 0;
+        int n = 0;
+        while (s.fuel.wet >= FuelTrack.massToStep(s.fuel.dry + n + 1)) n++;
+        return n;
+    }
+
+    /** Does the stack carry a GW/TW thruster? */
+    public static boolean hasGw(Stack s) {
+        if (s == null) return false;
+        for (CardInst c : s.cards) if (c.crew == null && Isotope.isGw(c)) return true;
+        return false;
+    }
+
+    /** Isotope FTs aboard: gold FTs as cargo plus the isotope Fuel in the tank, in FTs (a step inside an interval counts as its share). */
+    public static double isotopes(Stack s) {
+        if (s == null) return 0;
+        double t = s.fuel != null && "isotope".equals(s.fuel.grade) ? com.hf4all.game.bot.goals.RoutePrice.water(s.fuel.dry, FuelTrack.fuelSteps(s.fuel)) : 0;
+        return s.isoFtsOr0() + t;
+    }
+
+    /** Water aboard to pump in: blue FTs as cargo or water Fuel in the tank. */
+    public static boolean hasWater(Stack s) {
+        if (s == null) return false;
+        return s.ftsOr0() > 0 || s.fuel != null && "water".equals(s.fuel.grade) && FuelTrack.fuelSteps(s.fuel) > 0;
+    }
+
+    /**
+     * A copy of {@code g} with seat {@code me} current and its stack {@code key} pumped to {@code grade} (the planner's view of the stack as
+     * it will fly); {@code g} itself when nothing moves or the pump is refused.
+     */
+    public static GameState pumped(GameState g, int me, String key, String grade) {
+        GameState c = Sim.asCurrent(g, me);
+        if (c.gameOver != null) return g;
+        GameOps local = new GameOps() {
+            String why;
+            @Override public GameState state() { return c; }
+            @Override public int me() { return me; }
+            @Override public boolean exec(Cmd cmd) {
+                try {
+                    Rpc.call(c, cmd.cmd(), cmd.args());
+                    return true;
+                } catch (RuntimeException e) {
+                    why = e.getMessage();
+                    return false;
+                }
+            }
+            @Override public String lastRefusal() { return why; }
+        };
+        return to(local, key, grade) ? c : g;
+    }
+
+    /** Is the stack's tank already as {@code grade} wants it (nothing to pump)? */
+    public static boolean ready(Stack s, String grade) {
+        if (s == null) return true;
+        boolean tankOther = s.fuel != null && FuelTrack.fuelSteps(s.fuel) > 0 && !grade.equals(s.fuel.grade) && !"dirt".equals(s.fuel.grade);
+        int fts = "isotope".equals(grade) ? s.isoFtsOr0() : s.ftsOr0();
+        return !tankOther && fts == 0;
+    }
+}

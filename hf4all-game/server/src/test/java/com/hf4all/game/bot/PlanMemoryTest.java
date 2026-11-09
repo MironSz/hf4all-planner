@@ -167,4 +167,22 @@ class PlanMemoryTest {
         g.players.get(0).hand.add(g.decks.get("robonaut").remove(0));
         assertNotNull(GoalBot.stale(new GoalPlanner.TurnPlan(g.year, fundraise, List.of(), hand), g, 0), "a card the plan did not expect");
     }
+
+    @Test
+    void aRememberedLegOverTheVenusFlybyHoldsOnlyInBlue() {
+        // Change 137 (seed 131 fix130 P1 Y63-Y67): the remembered rest over the Venus flyby out of season stopped short in every trial; the kit
+        // stood 5 years one Space out of LEO.
+        GameMap map = GameData.get().map;
+        String venus = map.nodes().values().stream().filter(n -> "venus".equals(n.t)).findFirst().orElseThrow().id;
+        var rules = GameData.get().rules;
+        int blue = -1, other = -1;
+        for (int p = 0; p < 12; p++) { if ("blue".equals(rules.seasonAt(p))) { if (blue < 0) blue = p; } else if (other < 0) other = p; }
+        assertTrue(blue >= 0 && other >= 0, "the cycle has a blue season and another");
+        GoalContext ctx = new GoalPlanner(BotParams.defaults(), null, null, null).context();
+        RoutePlan rest = TestRoutes.oneLeg("7", List.of(venus), 0);
+        ctx.remember("rocket", "7", 5, blue, rest);
+        assertNotNull(ctx.remembered("rocket", "7", 5, blue, null), "the flyby is open in blue");
+        ctx.remember("rocket", "7", 5, other, rest);
+        assertNull(ctx.remembered("rocket", "7", 5, other, null), "out of season the remembered leg is no route");
+    }
 }

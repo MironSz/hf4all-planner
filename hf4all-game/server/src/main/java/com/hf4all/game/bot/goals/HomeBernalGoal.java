@@ -181,7 +181,24 @@ public final class HomeBernalGoal implements Goal {
             case 0 -> List.of();
             case 5 -> List.of("anchored");
             case 4 -> stranded(g, me, a) ? FROM_KIT : List.of("atOrbit", "anchored");
-            case -1 -> oneCardFromHome(g, me, a) ? List.of("kit", "anchored") : stranded(g, me, a) ? FROM_KIT : List.of("kit", "atOrbit", "anchored");
+            case -1 -> {
+                if (stranded(g, me, a)) yield FROM_KIT;
+                List<String> left = new ArrayList<>(oneCardFromHome(g, me, a) ? List.of("kit", "anchored") : List.of("kit", "atOrbit", "anchored"));
+                // Change 89: each support still needed beyond the next one is a kit stage of its own (seed 81 P0 Y25-Y42, 2026-11-08: the stack
+                // needed 3 Therms, Qu Tube in the Hand gave 2; its boost changed no stage, scored 0.02-0.04 and lost to boosts for room in the Hand;
+                // seed 83 P0 Y9-Y29: two reactors, then two radiators, the Home Bernal in Y37).
+                Stack at = a.key() == null ? null : p.stacks.get(a.key());
+                String d = a.missingDeck();
+                if (at != null && ("radiator".equals(d) || "reactor".equals(d) || "generator".equals(d)))
+                    for (int k = supportsShort(g, p, at); k > 1; k--) left.add(0, "kit");
+                if (SWAP.equals(d)) left.add(0, "kit"); // change 96: the swap is two steps, the card out and the Hand's in; the first is a stage done
+                // Change 97: the missing support not in the Hand is researched first, a stage of its own (seed 101 P1 Y12-Y28, 2026-11-08: the
+                // Bernal at LEO a radiator short, only Li Heatsink Fountain in the Hand; "research a radiator for the Bernal" changed no stage,
+                // scored -0.002 and lost to 13 Fundraises of +1; the Home anchored in Y30).
+                if (at != null && StateOps.atBank(p, at.node) && ("radiator".equals(d) || "reactor".equals(d) || "generator".equals(d)) && supportInHand(g, p, d, at) < 0)
+                    left.add(0, "kit");
+                yield left;
+            }
             case 3 -> {
                 BernalKit.Bundle b = kit.bundle(g, me);
                 boolean paid = b != null && p.aquas >= b.cost() + kit.fuelMoney(g, me, b);
@@ -203,7 +220,11 @@ public final class HomeBernalGoal implements Goal {
         if (Operations.canBid(g, me) || b.cost() + kit.fuelMoney(g, me, b) - p.aquas < params.homeBernal.sellForRoomShort) return false;
         // A spare patent outside the bundle makes the room by its own sale (aquas); one another goal values does not go (seed 7 P2 Y18-Y25: a generator the rocket wanted).
         List<Integer> spare = AquasLeaf.spareCards(g, me, ctx);
-        for (int i = 0; i < p.hand.size(); i++) if (!Contracts.isContract(p.hand.get(i)) && !b.handIdxs().contains(i) && spare.contains(i)) return false;
+        // The miscount hunt (2026-11-08, seed 109 P1 Y9-Y11): only when their sales open the Hand - the academia limit bars research from 4 patents
+        // on (I2a); one spare card among 6 patents was read as the room, so its sale "for the Bernal boost" lost the kit stage (7 -> 8).
+        int spares = 0;
+        for (int i = 0; i < p.hand.size(); i++) if (!Contracts.isContract(p.hand.get(i)) && !b.handIdxs().contains(i) && spare.contains(i)) spares++;
+        if (spares > 0 && Contracts.patentHand(p) - spares < 4) return false;
         // The Aquas pay for the Bernal with some of its supports: that partial boost opens the Hand, nothing is barred (seed 29 P0 Y4-Y13,
         // 2026-11-06: the sale of the spare radiator beside the bundle gave the Aquas for it, yet lost the kit stage and was never made).
         return partialBoost(g, me, b.handIdxs()) == null;
@@ -242,6 +263,11 @@ public final class HomeBernalGoal implements Goal {
             String key = BernalKit.keyOf(p, s);
             Engines.Handle eng = routes.bestEngine(g, me, key);
             boolean deadOnArrival = StateOps.atBank(p, s.node) && bernalSupported(s) && !holdsAfterFlight(s);
+            // Change 131: a Bernal already on a free Home Orbit and Operational there anchors, whatever its thrust - it has nowhere to fly (seed 109 fix124
+            // P1 Y43-Y84: the Rectenna ferried to the Bernal at Lagrange #80 left it net 0, the hand-over read "too heavy to fly: shed a spare card" and
+            // scored nothing, the Crew flew the Rocket off for upgrades; no Home Bernal in the game).
+            if (!deadOnArrival && BernalStack.isHomeOrbit(s.node) && bernalSupported(s) && BernalStack.anchorOpt(g, p, key, false).ok)
+                return new Assessment(5, anchor, "at " + s.node + ", anchor", null, key);
             if (!deadOnArrival && eng != null && eng.net() >= params.homeBernal.minNetThrust) {
                 if (BernalStack.isHomeOrbit(s.node) && BernalStack.anchorOpt(g, p, key, false).ok) return new Assessment(5, anchor, "at " + s.node + ", anchor", null, key);
                 HomeRoutes.HomeRoute r = routes.homeRoute(g, me, key, eng);
@@ -249,22 +275,35 @@ public final class HomeBernalGoal implements Goal {
                 if (r == null && refused != null) // a safe route may come with another season or another free orbit: wait with the fuel (house rule)
                     return new Assessment(4, cur.turns(FLIGHT_TURNS) + cur.aquas(FLIGHT_TANKS) + anchor, "waiting: every route to a free Home Orbit crosses a belt (" + refused + ")", null, key);
                 if (r == null && FuelTrack.fuelSteps(s.fuel) == 0 && !StateOps.atBank(p, s.node)) return fuelFerryAssessment(g, me, s, key, eng, anchor);
-                if (r == null) return new Assessment(4, rebuild(g, me, key), "no free Home Orbit reachable from " + s.node + ": write-off", null, key);
+                if (r == null) {
+                    Swap sw = swapAtBank(g, me, key);
+                    if (sw != null) return new Assessment(-1, cur.turns(1) + boostShare(p, quote(g, me, List.of(sw.handIdx()))) + fly + anchor, "no free Home Orbit with "
+                            + GameData.get().cards.def(sw.out()).front().name + ": swap it for " + GameData.get().cards.def(sw.in()).front().name + " at the Bank", SWAP, key);
+                    return new Assessment(4, rebuild(g, me, key), "no free Home Orbit reachable from " + s.node + ": write-off", null, key);
+                }
                 int shortBy = Math.max(0, r.load() - (p.aquas - params.economy.reserveAquas));
                 return new Assessment(4, cur.turns(r.plan().turns) + cur.aquas(r.load()) + cur.fullAquas(shortBy) + r.risk() + anchor, "fly " + s.node + " -> " + r.orbit() + " in " + r.plan().turns + " Turns, load " + r.load()
                         + (r.pLoss() > 0 ? String.format(java.util.Locale.ROOT, ", belt loss p=%.2f", r.pLoss()) : ""), null, key);
             }
             // Operational but too weak to fly: the stack is too heavy for the Bernal card's thrust (game C of 2026-11-04, P2: generator after
             // generator went into a Bernal of Mass 32 and net 0 for 40 years) - shed a spare card, never add one.
-            if (!deadOnArrival && eng != null && bernalSupported(s)) {
-                List<Integer> shed = shedCandidates(s);
-                if (!shed.isEmpty()) return new Assessment(-1, cur.turns(1) + fly + anchor, "too heavy to fly (net " + eng.net() + ", Mass " + StateOps.cargoMass(p, key) + "): shed a spare card", SHED, key);
-                return new Assessment(-1, rebuild(g, me, key), "too weak to fly (net " + eng.net() + ") with nothing to shed: write-off", null, key);
+            // Change 87: no engine at all from an Operational Bernal card with a triangle is the same weight (seed 81 P0 Y10-Y84, 2026-11-08:
+            // Mass 30 on a thrust-3 Bernal at LEO hid its engine, so the stack read as "not Operational" and took support after support aboard).
+            if (!deadOnArrival && (eng != null || heavyNoEngine(s)) && bernalSupported(s)) {
+                String net = eng == null ? "none" : String.valueOf(eng.net());
+                List<Integer> shed = flyingShed(g, me, key);
+                if (shed != null) return new Assessment(-1, cur.turns(1) + fly + anchor, "too heavy to fly (net " + net + ", Mass " + StateOps.cargoMass(p, key) + "): shed a spare card", SHED, key);
+                return new Assessment(-1, rebuild(g, me, key), "too weak to fly (net " + net + ") with nothing to shed: write-off", null, key);
             }
             // Not Operational: the missing support, boosted to LEO and transferred into the stack.
             String deck = deadOnArrival ? "radiator" : missingInStack(g, p, s);
             if (!StateOps.atBank(p, s.node)) return ferryAssessment(g, me, s, key, deck, anchor);
-            int hi = supportInHand(g, p, deck);
+            int hi = homeSupportInHand(g, me, deck, key);
+            Heavy heavy = heavySupport(g, me, deck, key, hi);
+            if (heavy == Heavy.NONE) return new Assessment(-1, rebuild(g, me, key), "no " + deck + " lets the Bernal at LEO fly (Mass " + StateOps.cargoMass(p, key) + "): write-off", null, key);
+            if (heavy == Heavy.RESEARCH) hi = -1;
+            if (hi >= 0 && tooWeakWith(g, me, key, p.hand.get(hi)))
+                return new Assessment(-1, rebuild(g, me, key), "too weak to fly even with the " + deck + " aboard, nothing to shed: write-off", null, key);
             if (hi >= 0) return new Assessment(-1, boostShare(p, quote(g, me, List.of(hi))) + fly + anchor, "boost a " + deck + " into the Bernal at LEO", deck, key);
             return new Assessment(-1, researchShare(g, p, deck) + boostShare(p, SUPPORT_COST) + fly + anchor, "research a " + deck + " for the Bernal at LEO", deck, key);
         }
@@ -522,17 +561,24 @@ public final class HomeBernalGoal implements Goal {
                 if (a.price() >= rebuild(g, me, a.key()) - 1e-9 && !oneCardFromHome) out.add(Asks.writeOff(this, params, a.key(), false, a.detail())); // only a repair dearer than the rebuild: the coarse distance alone favours giving up (seed 7 P0 Y36: a ferry of 0.92, written off for 9 -> 7) (a Crew aboard: stuck-ship)
                 String d = a.missingDeck();
                 Stack bs = p.stacks.get(a.key());
-                if (SHED.equals(d)) { // too heavy to fly: the heaviest spare card to the Hand
-                    List<Integer> shed = bs == null ? List.of() : shedCandidates(bs);
-                    if (!shed.isEmpty()) out.add(Asks.writeOffCards(this, params, a.key(), List.of(shed.get(0)), "the Bernal is too heavy to fly: shed a spare card"));
+                if (SWAP.equals(d)) { // change 96: the support that keeps it from every free Home Orbit to the Hand, the Hand's that reaches one into the Bernal
+                    Swap sw = swapAtBank(g, me, a.key());
+                    if (sw != null) {
+                        out.add(Asks.writeOffCards(this, params, a.key(), List.of(sw.uid()), "swap " + GameData.get().cards.def(sw.out()).front().name + " for a support that reaches a free Home Orbit"));
+                        out.add(Asks.boost(this, params, List.of(sw.in()), "leo", a.key(), 0, "boost " + GameData.get().cards.def(sw.in()).front().name + " into the Bernal (it reaches a free Home Orbit)"));
+                    }
+                } else if (SHED.equals(d)) { // too heavy to fly: the heaviest spare card to the Hand
+                    List<Integer> shed = bs == null ? null : flyingShed(g, me, a.key());
+                    if (shed != null) out.add(Asks.writeOffCards(this, params, a.key(), shed, "the Bernal is too heavy to fly: shed " + shed.size() + " spare card(s)"));
                 } else if (d == null) {
                     out.add(Asks.writeOff(this, params, a.key(), false, a.detail()));
                 } else {
-                    int hi = supportInHand(g, p, d);
+                    int hi = bs != null && StateOps.atBank(p, bs.node) ? homeSupportInHand(g, me, d, a.key()) : supportInHand(g, p, d, bs);
+                    if (bs != null && StateOps.atBank(p, bs.node) && heavySupport(g, me, d, a.key(), hi) == Heavy.RESEARCH) hi = -1; // change 124: a lighter one
                     boolean away = bs != null && !StateOps.atBank(p, bs.node);
-                    boolean underway = ferried(g, me, d) != null;
+                    boolean underway = ferried(g, me, d, bs) != null;
                     Stack r = p.stacks.rocket;
-                    int at = r == null || bs == null || !r.node.equals(bs.node) ? -1 : supportIn(g, p, r, d);
+                    int at = r == null || bs == null || !r.node.equals(bs.node) ? -1 : supportIn(g, p, r, d, bs);
                     // The Rocket's card that makes the Bernal fly first; and the Hand's card asked for beside the handover, the plan weighs both (change 75:
                     // seed 47 P0 Y36-Y84, 2026-11-07, the Rocket at LEO carried Photon Tether Rectenna: handed over, the Bernal reached no free Home Orbit,
                     // a write-off; that handover was the only ask, and H2-O2 Fuel Cell in the Hand was never boosted: no Home Bernal in the game).
@@ -746,13 +792,51 @@ public final class HomeBernalGoal implements Goal {
     /* ---------------------------------------------------------------- the ferry: a support to a Bernal Stack away from LEO */
 
     /** Where a support card of {@code deck} for the Bernal waits outside the Hand: the Crew's Rocket ("rocket") or LEO ("leo"), else null. */
-    private static String ferried(GameState g, int me, String deck) {
+    private static String ferried(GameState g, int me, String deck) { return ferried(g, me, deck, null); }
+
+    /** {@link #ferried(GameState, int, String)} of a card that fills the gap of Bernal Stack {@code bs} ({@link #fills}; null: any card of the deck). */
+    private static String ferried(GameState g, int me, String deck, Stack bs) {
         Player p = g.players.get(me);
         for (String k : List.of("rocket", "leo")) {
             Stack st = p.stacks.get(k);
-            if (st != null && supportIn(g, p, st, deck) >= 0) return k;
+            if (st != null && supportIn(g, p, st, deck, bs) >= 0) return k;
         }
         return null;
+    }
+
+    /** {@link #supportIn(GameState, Player, Stack, String)} of a card that fills the gap of Bernal Stack {@code bs} (null: any). */
+    private static int supportIn(GameState g, Player p, Stack st, String deck, Stack bs) {
+        if (bs == null) return supportIn(g, p, st, deck);
+        CardDb db = GameData.get().cards;
+        for (int i = 0; i < st.cards.size(); i++) {
+            CardInst c = st.cards.get(i);
+            if (c.crew != null || !deck.equals(db.deckOf(c.id))) continue;
+            if ("generator".equals(deck) && !BernalKit.goodGenerator(g, p, c.id)) continue;
+            if (!c.isLight() && Cards.stats(c).ab("fountain")) continue;
+            if (fills(g, p, bs, c, deck)) return i;
+        }
+        return -1;
+    }
+
+    /**
+     * Change 128: card {@code c} of {@code deck} brings Bernal Stack {@code bs} closer to Operational: supported with it, or another deck missing
+     * next, or (a radiator) fewer Therms short. Seed 103 P1 Y59-Y73 (fix19, 2026-11-09): Metallic Hydrogen aboard the Crew's Rocket beside the Bernal
+     * at 96 read as "deliver the reactor" (4), its hand-over left the Bernal a reactor short (4, scored 0): the Rocket waited 14 years.
+     */
+    static boolean fills(GameState g, Player p, Stack bs, CardInst c, String deck) {
+        Stack with = Stack.at(bs.node);
+        with.cards.addAll(bs.cards);
+        with.cards.add(c);
+        if (bernalSupported(with) || !deck.equals(missingInStack(g, p, with))) return true;
+        return "radiator".equals(deck) && thermDeficit(with) < thermDeficit(bs);
+    }
+
+    private static int thermDeficit(Stack s) {
+        int bi = BernalStack.indexOfCard(s.cards);
+        if (bi < 0) return Integer.MAX_VALUE;
+        Cards.Analysis an = Cards.analyze(FactoryKitGoal.afterFirstUse(s.cards), GameData.get().map.zoneOf(s.node));
+        if (!an.supported[bi]) return Integer.MAX_VALUE;
+        return Cards.chainTherms(an, Cards.chain(an, bi, null)) - an.therms;
     }
 
     /** The index of a usable support card of {@code deck} in the stack, or -1. */
@@ -792,7 +876,7 @@ public final class HomeBernalGoal implements Goal {
      * The support's ferry without the Crew: the cards, the Hand's among them (boosted first), the route from the Bank or from where the Rocket
      * carrying the support stands, the tanks, the boost, the price; {@code withSupport} false when the support is still to be researched.
      */
-    private record Ferry(List<String> ids, List<String> inHand, RoutePlan route, int tanks, int boost, double price, boolean withSupport, boolean inFlight) {}
+    private record Ferry(List<String> ids, List<String> inHand, RoutePlan route, int tanks, int boost, double price, boolean withSupport, boolean inFlight, boolean back) {}
 
     /**
      * A ship without the Crew that carries the missing support to the Bernal Stack {@code bs}: a relief ship of the cards at the Bank and in the
@@ -800,17 +884,41 @@ public final class HomeBernalGoal implements Goal {
      * first; or the Rocket already on its way with the support. Null when none flies there. Seed 23 P1 Y21-Y84, 2026-11-05: the Bernal on GEO
      * one radiator short with the Crew aboard and no fuel, "the Crew cannot fly to fetch one" for 63 years, while LEO held thrusters enough.
      */
+    /**
+     * Change 125: the Rocket without the Crew idle on the Bernal's Space, with no card that makes it Operational, flies back to the Bank first and
+     * ferries from there: its way back, then the ferry as if it stood at the Bank (seed 103 P1 Y32-Y84, fix15 2026-11-09: the anchoring Hazard
+     * cost the Bernal its generator at 96, the Rocket beside it held none that works, "the one Rocket is away on another trip", so "the Crew
+     * cannot fly to fetch one" and no ask at all for 52 years). Null when it cannot fly back.
+     */
+    private Ferry backFirst(GameState g, int me, Stack bs, String deck) {
+        Player p = g.players.get(me);
+        Stack rocket = p.stacks.rocket;
+        String bank = StateOps.bankNode(p);
+        if (rocket == null || !rocket.node.equals(bs.node) || StateOps.hasMoved(g, "rocket")) return null;
+        RocketKit.Ship ship = RocketKit.shipOf(g, me, "rocket", ctx);
+        RoutePlan back = ship == null ? null : route(g, ship, ship.node(), bank, ship.fuelSteps());
+        if (back == null) return null;
+        GameState c = Sim.copy(g);
+        c.players.get(me).stacks.rocket.node = bank;
+        Ferry f = crewlessFerry(c, me, bs, deck);
+        if (f == null) return null;
+        return new Ferry(f.ids(), f.inHand(), back, 0, 0, cur.turns(back.turns) + f.price(), f.withSupport(), false, true);
+    }
+
     private Ferry crewlessFerry(GameState g, int me, Stack bs, String deck) {
         Player p = g.players.get(me);
         String bank = StateOps.bankNode(p);
         Stack rocket = p.stacks.rocket;
         if (rocket != null && rocket.cards.stream().anyMatch(c -> c.crew != null)) return null; // the Crew flies it: the Crew's ferry
         if (rocket != null && !bank.equals(rocket.node)) {
-            if (supportIn(g, p, rocket, deck) < 0) return null; // the one Rocket is away on another trip
-            if (rocket.node.equals(bs.node)) return new Ferry(List.of(), List.of(), null, 0, 0, 0, true, true);
+            if (supportIn(g, p, rocket, deck) < 0) return backFirst(g, me, bs, deck); // the one Rocket is away on another trip
+            // Change 123: the Rocket's card of the deck must make the Bernal Operational (seed 103 P1 Y46-Y84, 2026-11-09: the crewless Rocket at 96
+            // held a generator that needs a reactor; the ferry read as done (4), its hand-over as the rebuild (8), and the Bernal waited 38 years).
+            if (rocket.cards.stream().noneMatch(c -> c.crew == null && deck.equals(GameData.get().cards.deckOf(c.id)) && makesItFly(bs, c))) return backFirst(g, me, bs, deck);
+            if (rocket.node.equals(bs.node)) return new Ferry(List.of(), List.of(), null, 0, 0, 0, true, true, false);
             RocketKit.Ship ship = RocketKit.shipOf(g, me, "rocket", ctx);
             RoutePlan r = ship == null ? null : route(g, ship, ship.node(), bs.node, ship.fuelSteps());
-            return r == null ? null : new Ferry(List.of(), List.of(), r, 0, 0, cur.turns(r.turns), true, true);
+            return r == null ? null : new Ferry(List.of(), List.of(), r, 0, 0, cur.turns(r.turns), true, true, false);
         }
         if (StateOps.hasMoved(g, "rocket")) return null;
         Set<Integer> stacked = new java.util.HashSet<>();
@@ -823,7 +931,7 @@ public final class HomeBernalGoal implements Goal {
             if (support == null && supportIn(g, p, st, deck) >= 0) support = st.cards.get(supportIn(g, p, st, deck));
             for (CardInst c : st.cards) if (working == null && c.crew == null && deck.equals(GameData.get().cards.deckOf(c.id)) && makesItFly(bs, c)) working = c;
         }
-        int hi = supportInHand(g, p, deck);
+        int hi = supportInHand(g, p, deck, bs);
         if (support == null && hi >= 0) support = CardInst.patent(p.hand.get(hi), "w", 990999);
         // The card that makes the Bernal Operational, from the Bank's stacks or the Hand, before any card of the deck (seed 41 P0 Y29, 2026-11-06:
         // the ferry took a generator from LEO that needs a reactor, the hand-over gained nothing and the Rocket flew back with the Crew).
@@ -857,15 +965,15 @@ public final class HomeBernalGoal implements Goal {
             int boost = idxs.isEmpty() ? 0 : quote(g, me, idxs);
             int purse = boost + tanks + r.hazards * Actions.finaoCost(g, p);
             double price = (idxs.isEmpty() ? 0 : cur.turns(1)) + cur.aquas(purse) + cur.turns(r.turns) + cur.fullAquas(Math.max(0, purse - (p.aquas - params.economy.reserveAquas)));
-            if (best == null || price < best.price()) best = new Ferry(ids, inHand, r, tanks, boost, price, support != null, false);
+            if (best == null || price < best.price()) best = new Ferry(ids, inHand, r, tanks, boost, price, support != null, false, false);
         }
         return best;
     }
 
     private Assessment crewFerryAssessment(GameState g, int me, Stack s, String key, String deck, double anchor) {
         Player p = g.players.get(me);
-        String where = ferried(g, me, deck);
-        int hi = supportInHand(g, p, deck);
+        String where = ferried(g, me, deck, s);
+        int hi = supportInHand(g, p, deck, s);
         RocketKit.Ship ship = RocketKit.crewShip(g, me, ctx);
         if (ship == null) return new Assessment(-1, rebuild(g, me, key), "the Bernal at " + s.node + " lacks a " + deck + " and the Crew cannot fly to fetch one", deck, key);
         String leo = GameData.get().map.leo;
@@ -916,7 +1024,7 @@ public final class HomeBernalGoal implements Goal {
         Stack bs = p.stacks.get(key);
         StateOps.CrewLoc loc = RocketKit.crew(g, me);
         if (bs == null || loc == null) return out;
-        String where = ferried(g, me, deck);
+        String where = ferried(g, me, deck, bs);
         boolean moved = StateOps.hasMoved(g, "rocket");
         if (!leo.equals(loc.node()) && !"rocket".equals(where)) {
             RocketKit.Ship ship = RocketKit.crewShip(g, me, ctx);
@@ -925,7 +1033,7 @@ public final class HomeBernalGoal implements Goal {
             return out;
         }
         if (where == null) {
-            int hi = supportInHand(g, p, deck);
+            int hi = supportInHand(g, p, deck, bs);
             if (hi >= 0) out.add(Asks.transport(this, params, TransportGoal.args("support", "rocket", bs.node, null), TransportGoal.Plan.boost(List.of(p.hand.get(hi)), "leo", null, 0, null), "boost the " + deck + " to LEO for the Bernal at " + bs.node));
             return out;
         }
@@ -933,7 +1041,7 @@ public final class HomeBernalGoal implements Goal {
         FlightLeaf.Plan plan = null;
         if ("leo".equals(where)) {
             Stack leoStack = p.stacks.get("leo");
-            Integer uid = leoStack.cards.get(supportIn(g, p, leoStack, deck)).uid;
+            Integer uid = leoStack.cards.get(supportIn(g, p, leoStack, deck, bs)).uid;
             plan = FlightLeaf.Plan.after(c -> uid != null && uid.equals(c.uid), 0);
         }
         out.add(Asks.transport(this, params, TransportGoal.args("support", "rocket", bs.node, null), TransportGoal.Plan.flight(plan), "ferry a " + deck + " to the Bernal"));
@@ -950,9 +1058,14 @@ public final class HomeBernalGoal implements Goal {
         Player p = g.players.get(me);
         Stack bs = p.stacks.get(key);
         Ferry f = bs == null ? null : crewlessFerry(g, me, bs, deck);
-        if (f == null || !f.withSupport() || f.route() == null) return out;
-        Map<String, String> args = TransportGoal.args("support", "rocket", bs.node, null);
+        if (f == null || f.route() == null) return out;
         String text = CREWLESS + deck + " to the Bernal at " + bs.node;
+        if (f.back()) { // change 125: the Rocket back to the Bank first
+            out.add(Asks.transport(this, params, TransportGoal.args("support", "rocket", StateOps.bankNode(p), null), TransportGoal.Plan.flight(FlightLeaf.Plan.of(f.route())), text + ": the Rocket back to the Bank first"));
+            return out;
+        }
+        if (!f.withSupport()) return out;
+        Map<String, String> args = TransportGoal.args("support", "rocket", bs.node, null);
         if (f.inFlight()) {
             out.add(Asks.transport(this, params, args, TransportGoal.Plan.flight(FlightLeaf.Plan.of(f.route())), text));
             return out;
@@ -1000,6 +1113,164 @@ public final class HomeBernalGoal implements Goal {
     /** What the Bernal Stack lacks to be Operational: "generator", "reactor" or "radiator" (a generator when unclear). */
     /** The marker of a stage -1 assessment whose step is shedding a card, not adding one ({@link #shedCandidates}). */
     static final String SHED = "shed";
+    /** Change 96: the stage -1 kind "swap a support at the Bank" ({@link #swapAtBank}). */
+    static final String SWAP = "swap";
+
+    /** A support aboard ({@code uid}, card {@code out}) and the Hand's card {@code in} (at {@code handIdx}) of its deck that takes the Bernal to a free Home Orbit. */
+    record Swap(int uid, String out, String in, int handIdx) {}
+
+    /**
+     * Change 96: a Bernal Stack at the Bank with no route to a free Home Orbit, yet one support swapped for a Hand card of its deck gives
+     * one: the swap, not the write-off of the whole stack (seed 97 P1 Y14, 2026-11-08: Photon Tether Rectenna left net 1, the rival took
+     * L1; the Bernal was written off and boosted again for 10 Aquas, while H2-O2 Fuel Cell in the Hand flew it to L5 when it came back in
+     * Y24; the Home anchored in Y27-Y30). Null when none.
+     */
+    Swap swapAtBank(GameState g, int me, String key) {
+        Player p = g.players.get(me);
+        Stack s = p.stacks.get(key);
+        if (s == null || !StateOps.atBank(p, s.node)) return null;
+        Map<Object, Object> m = memo();
+        Object mk = List.of("homeSwap", me, key, com.hf4all.game.util.Json.write(s), List.copyOf(p.hand), g.cyclePos);
+        if (m != null && m.containsKey(mk)) return m.get(mk) instanceof Swap sw ? sw : null;
+        Swap out = null;
+        CardDb db = GameData.get().cards;
+        search:
+        for (CardInst c : s.cards) {
+            if (c.crew != null || c.uid == null || BernalStack.isBernalCard(c)) continue;
+            String deck = db.deckOf(c.id);
+            for (int i = 0; i < p.hand.size(); i++) {
+                String id = p.hand.get(i);
+                if (Contracts.isContract(id) || !deck.equals(db.deckOf(id))) continue;
+                if (reachesHome(g, me, key, c.uid, id)) { out = new Swap(c.uid, c.id, id, i); break search; }
+            }
+        }
+        if (m != null) m.put(mk, out == null ? "none" : out);
+        return out;
+    }
+
+    /**
+     * The Hand's support of {@code deck} to boost into the Bernal Stack at the Bank: the first that takes it to a free Home Orbit (change 96),
+     * else {@link #supportInHand}'s.
+     */
+    int homeSupportInHand(GameState g, int me, String deck, String key) {
+        Player p = g.players.get(me);
+        Stack s = p.stacks.get(key);
+        int first = supportInHand(g, p, deck, s);
+        if (first < 0 || s == null) return first;
+        List<String> hand = p.hand;
+        p.hand = new ArrayList<>(hand);
+        try {
+            for (int skip = 0; skip < 3; skip++) {
+                int i = supportInHand(g, p, deck, s);
+                if (i < 0) break;
+                String id = p.hand.get(i);
+                if (reachesHome(g, me, key, null, id)) return hand.indexOf(id);
+                p.hand.set(i, "");
+            }
+        } finally {
+            p.hand = hand;
+        }
+        return first;
+    }
+
+    /** The verdict of {@link #heavySupport}: the Hand's support flies the Bernal (or is no case of weight), research a lighter one, or none in the game does. */
+    enum Heavy { FINE, RESEARCH, NONE }
+
+    /**
+     * Change 124: the Hand's radiator {@code hi} for Bernal Stack {@code key} at the Bank makes it Operational but too heavy to fly. Seed 109 P1
+     * Y20-Y84 (fix14, 2026-11-09): "boost a radiator into the Bernal" priced the way home (7), the boost itself read as the write-off (8,
+     * too heavy, nothing to shed), and no research was asked while the Hand held a radiator: 64 years at LEO. RESEARCH when some radiator
+     * of the game flies it, NONE when none does (the stack is written off), FINE otherwise.
+     */
+    Heavy heavySupport(GameState g, int me, String deck, String key, int hi) {
+        Player p = g.players.get(me);
+        Stack s = p.stacks.get(key);
+        if (hi < 0 || s == null || !"radiator".equals(deck)) return Heavy.FINE;
+        String id = p.hand.get(hi);
+        if (!makesItFly(s, CardInst.patent(id, "w", 959501)) || fliesWith(g, me, key, id)) return Heavy.FINE;
+        Map<Object, Object> m = memo();
+        Object mk = List.of("homeHeavy", me, key, Json.write(s), deck, g.cyclePos);
+        if (m != null && m.get(mk) instanceof Heavy h) return h;
+        Heavy out = Heavy.NONE;
+        for (CardDb.CardDef d : GameData.get().cards.deck(deck)) if (d.id != null && fliesWith(g, me, key, d.id)) { out = Heavy.RESEARCH; break; }
+        if (m != null) m.put(mk, out);
+        return out;
+    }
+
+    /** Does Bernal Stack {@code key} fly (Operational, net thrust at least {@code minNetThrust}) with card {@code inId} added? */
+    private boolean fliesWith(GameState g, int me, String key, String inId) {
+        GameState c = Sim.copy(g);
+        Player q = c.players.get(me);
+        Stack cs = q.stacks.get(key);
+        cs.cards.add(CardInst.patent(inId, "w", 959502));
+        if (StateOps.cargoMass(q, key) > FuelTrack.MAX_MASS || !bernalSupported(cs) || !holdsAfterFlight(cs)) return false;
+        StateOps.syncFuelDry(q, key);
+        Engines.Handle e = routes.bestEngine(c, me, key);
+        return e != null && e.net() >= params.homeBernal.minNetThrust;
+    }
+
+    /** Does stack {@code key}, with the support {@code outUid} out (null: none) and the Hand card {@code inId} in, reach a free Home Orbit? */
+    private boolean reachesHome(GameState g, int me, String key, Integer outUid, String inId) {
+        GameState c = Sim.copy(g);
+        Player q = c.players.get(me);
+        Stack cs = q.stacks.get(key);
+        if (outUid != null) cs.cards.removeIf(x -> outUid.equals(x.uid));
+        cs.cards.add(CardInst.patent(inId, "w", 959500));
+        q.hand.remove(inId);
+        if (StateOps.cargoMass(q, key) > FuelTrack.MAX_MASS || !bernalSupported(cs) || !holdsAfterFlight(cs)) return false;
+        StateOps.syncFuelDry(q, key);
+        Engines.Handle e = routes.bestEngine(c, me, key);
+        return e != null && e.net() >= params.homeBernal.minNetThrust && routes.homeRoute(c, me, key, e) != null;
+    }
+
+    /**
+     * Change 122: the spare cards of Bernal Stack {@code key} whose shedding makes it fly (net thrust at least {@code minNetThrust}), found
+     * greedily (a card that makes it fly at once, else the heaviest spare one and again); null when no shedding does. Seed 109 P1 Y19-Y84
+     * (2026-11-09): Mass 17 and net -1 at LEO, the heaviest spare card (Pebble Bed Fission) left net -1 and nothing more to shed; the
+     * assessment priced the shed as the way home (7) and its result as the write-off (8), so the shed was never done, the write-off never
+     * asked for, and the Bernal stood at LEO for 65 years: no Home Bernal in the game.
+     */
+    List<Integer> flyingShed(GameState g, int me, String key) {
+        Stack s = g.players.get(me).stacks.get(key);
+        if (s == null) return null;
+        Map<Object, Object> m = memo();
+        Object mk = List.of("homeShed", me, key, Json.write(s), g.cyclePos);
+        if (m != null && m.containsKey(mk)) return m.get(mk) instanceof List<?> l ? castInts(l) : null;
+        List<Integer> out = null;
+        GameState c = Sim.copy(g);
+        Stack cs = c.players.get(me).stacks.get(key);
+        List<Integer> shed = new ArrayList<>();
+        search:
+        for (int step = 0; step < 4; step++) {
+            List<Integer> cand = shedCandidates(cs);
+            if (cand.isEmpty()) break;
+            for (int uid : cand) if (fliesWithout(c, me, key, uid)) { shed.add(uid); out = shed; break search; }
+            int heaviest = cand.get(0);
+            cs.cards.removeIf(x -> Integer.valueOf(heaviest).equals(x.uid));
+            StateOps.syncFuelDry(c.players.get(me), key);
+            shed.add(heaviest);
+        }
+        if (m != null) m.put(mk, out == null ? Boolean.FALSE : List.copyOf(out));
+        return out;
+    }
+
+    private static List<Integer> castInts(List<?> l) {
+        List<Integer> out = new ArrayList<>();
+        for (Object o : l) out.add((Integer) o);
+        return out;
+    }
+
+    /** Does Bernal Stack {@code key} of state {@code g} fly (net thrust at least {@code minNetThrust}) without its card {@code uid}? */
+    private boolean fliesWithout(GameState g, int me, String key, int uid) {
+        GameState c = Sim.copy(g);
+        Player q = c.players.get(me);
+        Stack cs = q.stacks.get(key);
+        cs.cards.removeIf(x -> Integer.valueOf(uid).equals(x.uid));
+        if (!bernalSupported(cs)) return false;
+        StateOps.syncFuelDry(q, key);
+        Engines.Handle e = routes.bestEngine(c, me, key);
+        return e != null && e.net() >= params.homeBernal.minNetThrust;
+    }
 
     /** Is the Bernal of stack {@code bs} supported and Operational with card {@code c} added (its fountains after their first use)? */
     static boolean makesItFly(Stack bs, CardInst c) {
@@ -1029,6 +1300,32 @@ public final class HomeBernalGoal implements Goal {
         if (bi < 0) return false;
         Cards.Analysis an = Cards.analyze(cards, GameData.get().map.zoneOf(s.node));
         return an.supported[bi] && Cards.operational(an, bi);
+    }
+
+    /**
+     * Change 127: would the Bernal Stack {@code key}, with Hand card {@code cardId} aboard on its White-Side, be Operational and still too
+     * weak to fly (its best engine below {@code homeBernal.minNetThrust}, read on one dirt tank) with no spare card to shed? Then boosting the
+     * card is no way home: the stack is the write-off. Seed 109 fix119 P1 Y17-Y84: L3 Lofstrom Loop (thrust 3, Mass 10) with In-core
+     * Thermionic and Lyman Alpha Trap at LEO, a radiator short; with Bubble Membrane aboard it is Operational at net 0, so every boost of a
+     * radiator scored a loss (the card lost, the distance the same), "boost a radiator" stood as the stage for 55 years, no write-off, no
+     * other Bernal.
+     */
+    boolean tooWeakWith(GameState g, int me, String key, String cardId) {
+        GameState c = com.hf4all.game.bot.Sim.asCurrent(g, me);
+        Player cp = c.players.get(me);
+        Stack cs = cp.stacks.get(key);
+        if (cs == null) return false;
+        cs.cards.add(CardInst.patent(cardId, "w", com.hf4all.game.engine.Operations.newUid(c)));
+        StateOps.syncFuelDry(cp, key);
+        if (!bernalSupported(cs) || !shedCandidates(cs).isEmpty()) return false;
+        Engines.Handle eng = routes.bestEngine(c, me, key);
+        return eng == null ? heavyNoEngine(cs) : eng.net() < params.homeBernal.minNetThrust;
+    }
+
+    /** The Bernal card of {@code s} has a triangle of its own (no engine read from it then means its weight hides it, change 87). */
+    static boolean heavyNoEngine(Stack s) {
+        int bi = BernalStack.indexOfCard(s.cards);
+        return bi >= 0 && Cards.hasThrust(FactoryKitGoal.afterFirstUse(s.cards.get(bi)));
     }
 
     /**
@@ -1071,17 +1368,100 @@ public final class HomeBernalGoal implements Goal {
         return "generator";
     }
 
-    /** A Hand card of {@code deck} that would do for the Bernal (a good generator for a generator), or -1. */
-    static int supportInHand(GameState g, Player p, String deck) {
+    /**
+     * A Hand card of {@code deck} that would do for the Bernal Stack {@code s} (a good generator for a generator; a reactor of a type a
+     * card of {@code s} waits for, when {@code s} is given), or -1. Change 88: seed 81 P0 Y29-Y48, 2026-11-08, AMTEC Thermoelectric asked
+     * for a stationary reactor and Project Orion, Lyman Alpha Trap, Mini-Mag RF Paul Trap and D-D Fusion (burst, exotic) went aboard
+     * one after another, none of them a support of it, until the stack was too heavy for its engine.
+     */
+    static int supportInHand(GameState g, Player p, String deck, Stack s) {
         CardDb db = GameData.get().cards;
+        List<String> wanted = "reactor".equals(deck) && s != null ? reactorsWanted(s) : null;
         for (int i = 0; i < p.hand.size(); i++) {
             String id = p.hand.get(i);
             if (Contracts.isContract(id) || !deck.equals(db.deckOf(id))) continue;
             if ("generator".equals(deck) && !BernalKit.goodGenerator(g, p, id)) continue;
+            if (wanted != null && !wanted.isEmpty() && !Cards.provides(Cards.stats(CardInst.patent(id, "w", 0)), "reactor", wanted)) continue;
             if (Cards.stats(CardInst.patent(id, "w", 0)).ab("fountain")) continue; // dead after the flight it cools (holdsAfterFlight)
             return i;
         }
         return -1;
+    }
+
+    /**
+     * How many support cards the Bernal card of {@code s} is still short of (change 89), at most 3: the Hand's card for each missing deck
+     * added in turn ({@link #supportInHand}); a deck with none in the Hand ends the count, with its radiators ({@link #radiatorsShort}) or 1.
+     */
+    static int supportsShort(GameState g, Player p, Stack s) {
+        Stack with = Stack.at(s.node);
+        with.cards.addAll(s.cards);
+        List<String> hand = p.hand;
+        p.hand = new ArrayList<>(hand); // the Hand's cards used up one by one, restored below
+        try {
+            int n = 0;
+            Set<Integer> used = new java.util.HashSet<>();
+            while (n < 3 && !bernalSupported(with)) {
+                String deck = missingInStack(g, p, with);
+                int hi = supportInHand(g, p, deck, with);
+                // Change 126: a card of the deck waiting in the Rocket or in LEO (a ferry's cargo) counts like a Hand card, so the supports still
+                // short after it count too (seed 103 P1 Y40-Y58, fix17 2026-11-09: the reactor aboard the Rocket beside the Bernal at 96, its
+                // hand-over scored 0 because the radiator it then needs was not counted before it: 18 years of Fundraises).
+                if (hi < 0) {
+                    CardInst waiting = null;
+                    for (String k : List.of("rocket", "leo")) {
+                        Stack st = p.stacks.get(k);
+                        if (st == null || waiting != null) continue;
+                        for (CardInst c : st.cards)
+                            if (c.crew == null && c.uid != null && !used.contains(c.uid) && deck.equals(GameData.get().cards.deckOf(c.id))
+                                    && (!"generator".equals(deck) || BernalKit.goodGenerator(g, p, c.id)) && (c.isLight() || !Cards.stats(c).ab("fountain")) && fills(g, p, with, c, deck)) { waiting = c; break; }
+                    }
+                    if (waiting != null) {
+                        used.add(waiting.uid);
+                        with.cards.add(waiting);
+                        n++;
+                        continue;
+                    }
+                }
+                if (hi < 0) return Math.min(3, n + ("radiator".equals(deck) ? Math.max(1, radiatorsShort(g, p, with)) : 1));
+                with.cards.add(CardInst.patent(p.hand.remove(hi), "w", 959000 + n));
+                n++;
+            }
+            return n;
+        } finally {
+            p.hand = hand;
+        }
+    }
+
+    /**
+     * How many radiators the Bernal card of {@code s} is still short of (change 89): its chain's Therm deficit over the Therms of the best
+     * radiator in the Hand, else of 2 a card; 0 when the Bernal is not supported or not short of Therms, at most 3.
+     */
+    static int radiatorsShort(GameState g, Player p, Stack s) {
+        int bi = BernalStack.indexOfCard(s.cards);
+        if (bi < 0) return 0;
+        Cards.Analysis an = Cards.analyze(FactoryKitGoal.afterFirstUse(s.cards), GameData.get().map.zoneOf(s.node));
+        if (!an.supported[bi]) return 0;
+        int deficit = Cards.chainTherms(an, Cards.chain(an, bi, null)) - an.therms;
+        if (deficit <= 0) return 0;
+        int per = 2;
+        int hi = supportInHand(g, p, "radiator", s);
+        if (hi >= 0) {
+            Integer th = Cards.stats(FactoryKitGoal.afterFirstUse(CardInst.patent(p.hand.get(hi), "w", 0))).therms;
+            if (th != null && th > 0) per = th;
+        }
+        return Math.min(3, (deficit + per - 1) / per);
+    }
+
+    /** The reactor types the cards of {@code s} still wait for (a card not supported for want of a reactor), empty when none. */
+    static List<String> reactorsWanted(Stack s) {
+        Cards.Analysis an = Cards.analyze(FactoryKitGoal.afterFirstUse(s.cards), GameData.get().map.zoneOf(s.node));
+        List<String> out = new ArrayList<>();
+        for (int j = 0; j < s.cards.size(); j++) {
+            CardInst c = s.cards.get(j);
+            if (c.crew != null || an.supported[j] || !String.join(" ", an.reasons.get(j)).contains("reactor")) continue;
+            for (String type : Cards.stats(FactoryKitGoal.afterFirstUse(c)).reqList("reactor")) if (!out.contains(type)) out.add(type);
+        }
+        return out;
     }
 
     private static List<Integer> supportsAndBernal(GameState g, Player p) {

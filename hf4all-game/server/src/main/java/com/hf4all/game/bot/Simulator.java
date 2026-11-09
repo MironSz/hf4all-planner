@@ -123,6 +123,8 @@ public final class Simulator implements GameOps {
     /** Why the last refused command was refused (null when the last command was accepted). */
     @Override public String lastRefusal() { return lastRefusal; }
 
+    @Override public void refuse(String why) { lastRefusal = why; }
+
     /** What {@link #snapshot} keeps: the copy, the risk record, the acquired cards and the Turn count. */
     private record Snap(GameState state, List<SimHooks.RiskEntry> risks, List<String> acquired, int turns) {}
 

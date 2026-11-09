@@ -10,7 +10,11 @@ import com.hf4all.game.bot.Sim;
 import com.hf4all.game.data.GameData;
 import com.hf4all.game.data.GameMap;
 import com.hf4all.game.engine.Actions;
+import com.hf4all.game.engine.CardStats;
+import com.hf4all.game.engine.Cards;
+import com.hf4all.game.engine.Contracts;
 import com.hf4all.game.engine.FuelTrack;
+import com.hf4all.game.engine.Futures;
 import com.hf4all.game.engine.Operations;
 import com.hf4all.game.engine.StateOps;
 import com.hf4all.game.model.CardInst;
@@ -31,8 +35,11 @@ import java.util.Map;
  *   price = routePrice.flightTurn x Turns flown
  *         + water burnt / water per Turn (bought at a Bank: times the purse's share, {@link Currency#frozenShare})
  *         + Aquas for FINAO (1 Aqua = 1 Turn, times the purse's share)
- *         + P(belt loss) x (the whole ship's mass x routePrice.riskMass + its black and purple cards x routePrice.riskRareCard)
+ *         + (P(belt loss) + P(flare loss)) x (the whole ship's mass x routePrice.riskMass + its black and purple cards x routePrice.riskRareCard)
  * </pre>
+ * P(flare loss) (change 130): every Turn of the route followed by a red-season Event Roll - a Solar Flare for sure, its CME Roll sets
+ * what it takes (K2d, {@code Events.solarFlare}) - that ends with the ship in open space ({@link FlareShelter#sheltered}) adds the
+ * chance the CME Roll beats the least rad-hard card aboard (seed 127 fix123 P0: the kit to Vesta taken twice at Hohmann #316, Y45 and Y67).
  * The water burnt is what the route's fuel steps hold from the bottom of the Fuel Strip - the steps the ship does not hold yet (2026-11-04:
  * the water aboard is paid for; counting it again priced the rest of a route from open space dearer than the whole route from the
  * watered Site it left, and every leg away scored a loss, so kits sat on Sites and at Lagrange points for the rest of the game).
@@ -47,26 +54,36 @@ public final class RoutePrice {
     private final double waterPerTurn;
     private final int finao;
     private final List<CardInst> cards;
+    private final Flares flares;
 
-    private RoutePrice(BotParams params, int dry, int fuel, double waterPerTurn, int finao, List<CardInst> cards) {
+    /** What the flare risk needs: the Sunspot space now, the owner (an Anchored Bernal shelters), the CME shield; null when flares do not touch the owner. */
+    record Flares(int cyclePos, Player p, int shield) {
+        static Flares of(GameState g, int me) {
+            Player p = g.players.get(me);
+            return Futures.has(g, p, "ignoreFlares") ? null : new Flares(g.cyclePos, p, Contracts.shieldedBy(g, p));
+        }
+    }
+
+    private RoutePrice(BotParams params, int dry, int fuel, double waterPerTurn, int finao, List<CardInst> cards, Flares flares) {
         this.params = params;
         this.dry = dry;
         this.fuel = fuel;
         this.waterPerTurn = waterPerTurn;
         this.finao = finao;
         this.cards = cards;
+        this.flares = flares;
     }
 
     /** The prices of {@code ship}'s routes from where it stands now; the cards at risk are its stack's. */
     public static RoutePrice of(GameState g, int me, GoalContext ctx, RocketKit.Ship ship, BotParams params) {
-        return new RoutePrice(params, ship.dry(), ship.fuelSteps(), waterPerTurn(g, me, ctx, ship), Actions.finaoCost(g, g.players.get(me)), cardsOf(g, me, ctx, ship));
+        return new RoutePrice(params, ship.dry(), ship.fuelSteps(), waterPerTurn(g, me, ctx, ship), Actions.finaoCost(g, g.players.get(me)), cardsOf(g, me, ctx, ship), Flares.of(g, me));
     }
 
     /** These prices with {@code more} cards aboard too (a kit not on the map yet, a relief ship's cards). */
     public RoutePrice with(Collection<CardInst> more) {
         List<CardInst> all = new ArrayList<>(cards);
         for (CardInst c : more) if (all.stream().noneMatch(x -> x == c || (x.uid != null && x.uid.equals(c.uid)))) all.add(c);
-        return new RoutePrice(params, dry, fuel, waterPerTurn, finao, all);
+        return new RoutePrice(params, dry, fuel, waterPerTurn, finao, all, flares);
     }
 
     /** A stack's cards; a Rocket not assembled yet: what the Crew would take along from the Bank ({@link RocketKit#crewKit}). */
@@ -119,15 +136,51 @@ public final class RoutePrice {
         for (RoutePlan r : routes) if (r != null) spent += r.fuelSpent;
         double atRisk = FuelTrack.stepToPos(Math.min(FuelTrack.massToStep(dry) + Math.max(fuel, (int) spent), FuelTrack.MAX_STEP)).mass() * params.routePrice.riskMass
                 + rareCards() * params.routePrice.riskRareCard;
+        int offset = 0;
         for (RoutePlan r : routes) {
             if (r == null) continue;
             flown += r.turns;
             money += r.hazards * finao;
-            risk += BeltRisk.pFailOfWorst(cards, r.worstBelt) * atRisk;
+            risk += (BeltRisk.pFailOfWorst(cards, r.worstBelt) + flareLoss(r, offset)) * atRisk;
+            offset += r.turns;
         }
         double burnt = water(dry, (int) Math.max(0, spent - fuel));
         double bought = waterPerTurn <= 1 ? Currency.frozenShare(burnt) : 1; // a rate of 1 is a Bank's: the water is money, a full purse hardly feels it
         return flown * params.routePrice.flightTurn + burnt / waterPerTurn * bought + money * Currency.frozenShare(money) + risk;
+    }
+
+    /** The chance a Solar Flare takes a card at the end of one of {@code r}'s Turns, the route starting {@code offset} Turns from now. */
+    double flareLoss(RoutePlan r, int offset) {
+        if (flares == null || r.legs == null) return 0;
+        var rules = GameData.get().rules;
+        double safe = 1;
+        String at = r.start;
+        int li = 0;
+        for (int t = 1; t <= r.turns; t++) {
+            while (li < r.legs.size() && r.legs.get(li).turn() <= t) at = r.legs.get(li++).to();
+            int next = Math.floorMod(flares.cyclePos() + offset + t, rules.cycle.size()); // the year's Event Roll reads the next Sunspot space (Features.flareNextYear)
+            if (rules.cycle.get(next).event() && "red".equals(rules.seasonAt(next))) safe *= 1 - flareLossAt(at);
+        }
+        return 1 - safe;
+    }
+
+    /** The chance the CME Roll (d6 + the zone's flare modifier - the shield) beats the least rad-hard card that a flare can take on {@code node}. */
+    private double flareLossAt(String node) {
+        if (node == null || FlareShelter.sheltered(flares.p(), node)) return 0;
+        GameMap.Node n = GameData.get().map.node(node);
+        if (n == null) return 0;
+        Cards.Analysis an = Cards.analyze(cards, n.z);
+        int least = Integer.MAX_VALUE;
+        for (int i = 0; i < cards.size(); i++) {
+            CardInst c = cards.get(i);
+            if (c.crew != null) continue; // the Crew goes back to the Bank (B6a)
+            CardStats st = Cards.stats(c);
+            if (st.ab("flareImmune") && Cards.operational(an, i)) continue;
+            least = Math.min(least, st.radOr0());
+        }
+        if (least == Integer.MAX_VALUE) return 0;
+        int above = least - GameData.get().rules.zone(n.z).flare() + flares.shield(); // lost when the d6 rolls more than this
+        return Math.max(0, Math.min(6, 6 - above)) / 6.0;
     }
 
     private int rareCards() {

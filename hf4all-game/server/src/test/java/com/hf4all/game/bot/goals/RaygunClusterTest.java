@@ -200,7 +200,16 @@ class RaygunClusterTest {
      * one of them, refuels there and flies to its Claim, no write-off on the way.
      */
     @Test
-    void afterTheBustsTheKitRefuelsOnABustedSiteInsteadOfTheWriteOff() {
+    void afterTheBustsTheKitRefuelsOnABustedSiteInsteadOfTheWriteOff() { refuelsOnABustToCeres(false); }
+
+    /**
+     * Change 158: the same with our Factory of Ceres' type in Ceres' zone (seed 139 fix141 P1 Y65-Y73: the refuels to the Claim were priced
+     * without the duplicate penalty the flight after them pays, the refuel raised the distance and the kit stood until its write-off).
+     */
+    @Test
+    void theRefuelsForAClaimPayTheDuplicatePenaltyTheFlightPays() { refuelsOnABustToCeres(true); }
+
+    private void refuelsOnABustToCeres(boolean duplicate) {
         GameState g = scenario(KIT, 0);
         int me = g.current;
         Player p = g.players.get(me);
@@ -214,6 +223,17 @@ class RaygunClusterTest {
         com.hf4all.game.model.Site ceres = new com.hf4all.game.model.Site();
         ceres.claim = me;
         g.sites.put("353", ceres);
+        if (duplicate) {
+            com.hf4all.game.data.GameMap map = GameData.get().map;
+            String twin = map.sites().stream().map(n -> n.id)
+                    .filter(id -> !List.of("349", "350", "351", "352", "353").contains(id) && !g.sites.containsKey(id))
+                    .filter(id -> map.node("353").spec.equals(map.node(id).spec) && map.zoneOf("353").equals(map.zoneOf(id)))
+                    .findFirst().orElseThrow();
+            com.hf4all.game.model.Site f = new com.hf4all.game.model.Site();
+            f.claim = me;
+            f.factory = true;
+            g.sites.put(twin, f);
+        }
         BotParams threeTurns = BotParams.defaults();
         threeTurns.planner.horizon = 3;
         List<Goal> goals = Goals.standard(threeTurns);

@@ -165,11 +165,20 @@ public final class AquasLeaf extends Leaf {
             if (out.size() >= ctx.maxProposals()) break;
             out.add(MacroAction.of("sell hand " + i + " (" + GameData.get().cards.def(hand.get(i)).front().name + ", spare)", this, Cmd.of("ops.sellHand", i).withEvidence(com.hf4all.game.bot.GoalPlanner.EV_DISCARDS, List.of(hand.get(i))))); // never a card another goal needs
         }
-        int least = !pays && spare.isEmpty() && !Operations.canBid(g, me) && waits(g, me) ? leastValued(g, me, ctx) : -1;
+        // No research to sell either: the engine's bid limit, or our own Hand budget before the budget cuts (change 83, seed 67 P1 Y22-Y50:
+        // Paleoconservative, no glory, 0 Aquas, a research allowed by the engine but over the Hand budget - 28 years of "nothing").
+        int least = poorIncome(g, me) && spare.isEmpty() && (!Operations.canBid(g, me) || AcquireCardLeaf.saleResearches(g, me, params).isEmpty()) && waits(g, me) ? leastValued(g, me, ctx) : -1;
         if (least >= 0) out.add(MacroAction.of("sell hand " + least + " (" + GameData.get().cards.def(hand.get(least)).front().name + ", least valued: no income)", this,
                 Cmd.of("ops.sellHand", least).withEvidence(com.hf4all.game.bot.GoalPlanner.EV_DISCARDS, List.of(hand.get(least)))));
         return out; // its own proposals: the money serves every goal, none is credited with them
     }
+
+    /**
+     * Change 93: a Fundraise of at most 1 Aqua (the usual one; 0 under the Paleoconservative Directive) is no income beside a 3-Aqua sale
+     * (seed 89 P1 Y8-Y13, 2026-11-08: six Fundraises of +1 for the 6 Aquas of a reactor's boost, the Home Bernal anchored only in Y29).
+     * Before it only a Fundraise of 0 opened the least valued card's sale; the planner still weighs the card's loss.
+     */
+    public static boolean poorIncome(GameState g, int me) { return g.war == null && Politics.fundraiseIncome(g, me) <= 1; }
 
     /**
      * No income at all - a Fundraise that pays nothing, research barred by the academia limit, no spare card - while a booster waits for
@@ -177,7 +186,7 @@ public final class AquasLeaf extends Leaf {
      * 2026-11-06: a Bernal at LEO 6 Aquas short of a one-Turn flight home for 35 years, four valued cards in the Hand, "nothing" the only
      * proposal). The Hand index, or -1.
      */
-    private static int leastValued(GameState g, int me, GoalContext ctx) {
+    static int leastValued(GameState g, int me, GoalContext ctx) {
         List<String> hand = g.players.get(me).hand;
         int best = -1;
         double bestValue = Double.MAX_VALUE;

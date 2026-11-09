@@ -65,6 +65,8 @@ class GwGoalsTest {
         assertTrue(asks(boosts, TransportGoal.NAME, "cargo", "promote"), boosts.toString());
         StateOps.site(g, GwScenarioChecks.LUNA_H).colony = false;
         boosts = goal.boosts(g, me, planner.context());
-        assertFalse(asks(boosts, TransportGoal.NAME, null, null), "without a Colony: no flight, a Factory of the type instead: " + boosts);
+        // Change 112: without a Colony, our H Factory on Luna gets one - the Colony there and the Crew's flight (with the GW), not the GW's own flight.
+        assertFalse(asks(boosts, TransportGoal.NAME, "cargo", "promote"), "without a Colony: no flight to promote: " + boosts);
+        assertTrue(asks(boosts, com.hf4all.game.bot.goals.leaf.ColonyLeaf.NAME, "site", GwScenarioChecks.LUNA_H), "the Colony on our H Factory: " + boosts);
     }
 }

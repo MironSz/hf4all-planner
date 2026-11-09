@@ -29,6 +29,13 @@ import java.util.Set;
  * Boosts: the promotion where the engine offers it ({@code promote[card=uid, at]} HIGH), else the Rocket's flight with the card to a
  * Colony of the dome's type that stands on the map ({@code transport[cargo=promote, stack=rocket, to=SITE]}), else a Factory of the
  * card's dome type ({@code factory-network[type=X]} MID).
+ * <p>Change 112 (the user's rule of 2026-11-08: the GW is upgraded to a TW thruster - the goal promotes a Factory on the right Site, a Colony
+ * there, the GW brought there and its supports): a GW card counts from the Hand too, once a Factory of ours makes it; its distance is
+ * {@code vp(promotions.twValue)} (other cards {@code vp(value)}) times the share of the steps left - our Factory on a Site of the dome
+ * ({@code factory}), a Colony on it ({@code colony}), the card there ({@code there}), each {@link #STEP_SHARE}, and the promotion. The asks
+ * follow the steps: the Factory ({@code factory-network[type]}), the Colony on our bare Factory of the dome ({@code colony[site]}) and the
+ * Rocket's flight there with the Crew to found it, the card's flight there, and the supports of its Purple-Side
+ * ({@code support-chain[card, side=p]}).
  */
 public final class PromotionsGoal implements Goal {
 
@@ -44,7 +51,7 @@ public final class PromotionsGoal implements Goal {
 
     @Override public String id() { return ID; }
     @Override public int layer() { return STRATEGIC; }
-    @Override public Set<String> boostsTo() { return Set.of(PromoteLeaf.NAME, FactoryNetworkGoal.ID, TransportGoal.NAME); }
+    @Override public Set<String> boostsTo() { return Set.of(PromoteLeaf.NAME, FactoryNetworkGoal.ID, TransportGoal.NAME, SupportChainGoal.NAME, com.hf4all.game.bot.goals.leaf.ColonyLeaf.NAME); }
 
     /** Our cards on the map with a dome to promote with. */
     static List<CardInst> promotable(GameState g, int me) {
@@ -54,14 +61,73 @@ public final class PromotionsGoal implements Goal {
             Stack s = p.stacks.get(k);
             if (s != null) for (CardInst c : s.cards) if (c.uid != null && Promotion.domeOf(c) != null) out.add(c);
         }
+        String gw = GwRocketGoal.gwInHand(g, me); // change 112: the GW to make counts from the Hand (its Black-Side, uid null)
+        if (gw != null && GwRocketGoal.gwStack(g, me) == null && !GwRocketGoal.makers(g, me, gw).isEmpty()) {
+            CardInst c = new CardInst();
+            c.id = gw;
+            c.side = "b";
+            out.add(c);
+        }
         return out;
+    }
+
+    /** Each step before the promotion: our Factory on a Site of the dome, a Colony on it, the card there (change 112). */
+    static final double STEP_SHARE = 0.25;
+
+    /** Our Factories on a Site where a card with this dome promotes once a Colony stands there (1A5a). */
+    static List<String> domeFactories(GameState g, int me, CardDb.Dome dome) {
+        List<String> out = new ArrayList<>();
+        if (dome == null) return out;
+        for (String id : StateOps.siteIds(g)) {
+            com.hf4all.game.model.Site s = g.sites.get(id);
+            if (s != null && s.factory && s.claim != null && s.claim == me && Promotion.colonyKind(dome, com.hf4all.game.data.GameData.get().map.node(id)) != null) out.add(id);
+        }
+        return out;
+    }
+
+    /** Our Colony where a card with this dome promotes, or null. */
+    static String ownPlace(GameState g, int me, CardDb.Dome dome) {
+        for (String id : domeFactories(g, me, dome)) if (g.sites.get(id).colony) return id;
+        return null;
+    }
+
+    /** The node of the card's stack, or null (a Hand card). */
+    private static String nodeOf(Player p, CardInst card) {
+        if (card.uid == null) return null;
+        for (String k : StateOps.STACKS) {
+            Stack s = p.stacks.get(k);
+            if (s != null) for (CardInst c : s.cards) if (card.uid.equals(c.uid)) return s.node;
+        }
+        return null;
+    }
+
+    /** The share of the card's promotion still open: 1 less {@link #STEP_SHARE} per step done (change 112). */
+    static double shareLeft(GameState g, int me, CardInst card) {
+        CardDb.Dome dome = Promotion.domeOf(card);
+        double left = 1;
+        if (dome == null) return left;
+        boolean factory = !domeFactories(g, me, dome).isEmpty();
+        String place = ownPlace(g, me, dome);
+        if (place == null) place = promotionPlace(g, me, dome);
+        if (factory || place != null) left -= STEP_SHARE;
+        if (place != null) left -= STEP_SHARE;
+        if (place != null && place.equals(nodeOf(g.players.get(me), card))) left -= STEP_SHARE;
+        return left;
+    }
+
+    private double valueOf(CardInst card) {
+        return com.hf4all.game.engine.Isotope.isGw(card) ? params.promotions.twValue : params.promotions.value;
     }
 
     @Override public boolean active(GameState g, int me) { return (StateOps.hasModule(g, "m1") || StateOps.hasModule(g, "m2")) && !promotable(g, me).isEmpty(); }
 
     @Override public double importance(GameState g, int me) { return params.promotions.priority * promotable(g, me).size(); }
 
-    @Override public double distance(GameState g, int me) { return cur.vp(params.promotions.value * promotable(g, me).size()); }
+    @Override public double distance(GameState g, int me) {
+        double d = 0;
+        for (CardInst c : promotable(g, me)) d += cur.vp(valueOf(c) * shareLeft(g, me, c));
+        return d;
+    }
 
     @Override public String status(GameState g, int me) { return promotable(g, me).size() + " card(s) to promote"; }
 
@@ -80,6 +146,10 @@ public final class PromotionsGoal implements Goal {
         for (CardInst card : promotable(g, me)) {
             if (offered.contains(card.uid)) continue;
             CardDb.Dome dome = Promotion.domeOf(card);
+            if (com.hf4all.game.engine.Isotope.isGw(card)) { // change 112: the TW thruster's way
+                out.addAll(twAsks(g, me, card, dome));
+                continue;
+            }
             // A Colony of the dome's type stands somewhere and the card rides in the Rocket: fly there (GwScenarioChecks, 2026-11-04: a VISTA in the
             // Rocket at the Bank and an H Colony on Luna - ten years without a flight, the goal only asking for a Factory of the type).
             String place = card.uid != null && inRocket(p, card.uid) ? promotionPlace(g, me, dome) : null;
@@ -87,6 +157,37 @@ public final class PromotionsGoal implements Goal {
                     "fly the Rocket with " + com.hf4all.game.engine.Cards.stats(card).name + " to " + com.hf4all.game.data.GameData.get().map.name(place) + " to promote it"));
             else if (dome != null && dome.spec != null) out.add(Asks.to(this, params, FactoryNetworkGoal.ID, Map.of("type", dome.spec), "a Factory of the type to promote at"));
         }
+        return out;
+    }
+
+    /**
+     * The asks of a GW's promotion to its TW Purple-Side (change 112): the supports of the Purple-Side; with our Colony of the dome the Rocket's flight
+     * there with the card; with our bare Factory of the dome the Colony on it and the Crew's flight there (in the Rocket, with the card); else the
+     * Factory of the dome's type.
+     */
+    private List<Boost> twAsks(GameState g, int me, CardInst card, CardDb.Dome dome) {
+        List<Boost> out = new ArrayList<>();
+        Player p = g.players.get(me);
+        String name = com.hf4all.game.engine.Cards.sideStats(card.id, "p").name;
+        out.add(Asks.to(this, params, SupportChainGoal.NAME, Map.of("card", card.id, "side", "p"), "the supports of " + name));
+        String place = ownPlace(g, me, dome);
+        if (place == null) place = promotionPlace(g, me, dome);
+        boolean inRocket = card.uid != null && inRocket(p, card.uid);
+        if (place != null) {
+            if (inRocket && !place.equals(p.stacks.rocket.node))
+                out.add(Asks.transport(this, params, TransportGoal.args("promote", "rocket", place, null), null, "fly the Rocket with the GW to " + com.hf4all.game.data.GameData.get().map.name(place) + " to promote it to " + name));
+            return out;
+        }
+        List<String> bare = domeFactories(g, me, dome);
+        if (bare.isEmpty()) {
+            if (dome != null && dome.spec != null) out.add(Asks.to(this, params, FactoryNetworkGoal.ID, Map.of("type", dome.spec), "a Factory of type " + dome.spec + " to promote the GW to " + name));
+            return out;
+        }
+        String site = bare.get(0);
+        out.add(Asks.colony(this, params, site, "a Colony at " + com.hf4all.game.data.GameData.get().map.name(site) + " to promote the GW to " + name));
+        StateOps.CrewLoc loc = RocketKit.crew(g, me);
+        if (loc != null && !site.equals(loc.node()) && !StateOps.hasMoved(g, "rocket"))
+            out.add(Asks.transport(this, params, TransportGoal.args("crew", "rocket", site, null), null, "fly the Crew to " + com.hf4all.game.data.GameData.get().map.name(site) + " for the Colony that promotes the GW"));
         return out;
     }
 

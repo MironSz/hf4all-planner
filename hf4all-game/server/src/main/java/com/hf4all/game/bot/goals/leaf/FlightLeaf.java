@@ -367,6 +367,11 @@ public final class FlightLeaf extends Leaf {
         out.add(new MacroAction(label("fly the " + key + " to " + dest), this, ops -> fly(ops, pl), (gg, pi) -> {
             if (!from.equals(craftNode(gg, pi, key, given))) return "the " + key + " is not at " + from;
             if (StateOps.hasMoved(gg, key)) return "the " + key + " moved this Turn";
+            // Change 90: a plan stored Turns ago flew on the fuel of its simulation (seed 85 P1 Y61, 2026-11-08: the plan's ISRU refuels at
+            // 422 gave more than the real ones, the kit left the Bank with 1 fuel step on a 3-Turn route and stood at Hohmann #72 for years).
+            Stack fs = gg.players.get(pi).stacks.get(key);
+            boolean tanksFirst = fs != null && pl.tanks() > 0 && RocketKit.sellsFuel(gg.players.get(pi), fs.node); // the leg loads them (fly)
+            if (fs != null && !tanksFirst && FuelTrack.fuelSteps(fs.fuel) < pl.route().fuelSpent) return "the " + key + " holds " + FuelTrack.fuelSteps(fs.fuel) + " fuel steps, the route spends " + pl.route().fuelSpent;
             // The plan's prospect won in the simulation; the real one may have Busted the Site this flight was for.
             if (openWhenPlanned && gg.sites.get(end) != null && gg.sites.get(end).busted) return GameData.get().map.name(end) + " went Bust";
             // The Home Orbit the Bernal flies to was free when planned; a rival's Bernal may have reached it since (seed 31 P0 Y14, 2026-11-06:
@@ -384,12 +389,19 @@ public final class FlightLeaf extends Leaf {
      * the change throws away, {@code max(planner.routeSwitchTurns, legs flown since the Bank + the Turns the remembered route had left)}.
      * Null for a flight on its route, from a Bank, or without a remembered route (one the engine refused is forgotten, {@link #leg}).
      */
+    /** Change 157: the years without a leg after which a remembered route counts as abandoned (no route-switch penalty). */
+    public static final int ROUTE_ABANDONED_YEARS = 2;
+
     Map<String, Object> routeSwitch(GameState g, int me, Plan pl) {
         Player p = g.players.get(me);
         Stack s = p.stacks.get(key());
         if (ctx == null || s == null || pl == null || pl.route() == null || StateOps.atBank(p, s.node)) return null;
         RoutePlan mem = ctx.remembered(key(), s.node, FuelTrack.fuelSteps(s.fuel), g.cyclePos, null);
         if (mem == null || mem.end.equals(pl.route().end) || !stillOpen(g, me, mem.end)) return null;
+        // change 157: a route the stack has not flown on for ROUTE_ABANDONED_YEARS is abandoned already, its change throws nothing away
+        // (seed 131 fix140 P0 Y63-Y67: the remembered rest to a weak pickup at Mars scored -0.001 and was not flown, the flight home paid -0.27)
+        int idle = ctx.yearsSinceLeg(key(), g.year);
+        if (idle >= ROUTE_ABANDONED_YEARS) return null;
         int turns = Math.max(params.planner.routeSwitchTurns, ctx.legsFlown(key()) + mem.turns);
         return turns > 0 ? Map.of(GoalPlanner.EV_ROUTE_SWITCH, turns) : null;
     }
@@ -435,12 +447,12 @@ public final class FlightLeaf extends Leaf {
         if (assemble != null) {
             boolean aboard = pl.leaveCrew() ? s != null : loc != null && "rocket".equals(loc.key());
             boolean moved = RocketKit.assemble(ops, assemble, pl.leaveCrew());
-            if (!aboard && !moved) return false;
+            if (!aboard && !moved) { ops.refuse("the kit does not assemble and the Crew is not aboard"); return false; }
             did |= moved;
         }
         if (pl.fts() > 0) {
             Player p = ops.state().players.get(me);
-            if (p.aquas - params.economy.reserveAquas < pl.fts()) return did;
+            if (p.aquas - params.economy.reserveAquas < pl.fts()) { if (!did) ops.refuse(pl.fts() + " FTs as cargo, the purse pays " + (p.aquas - params.economy.reserveAquas)); return did; }
             if (!ops.exec(Cmd.of("actions.transfer", "leo", key, List.of(), pl.fts(), 0).labeled(pl.fts() + " FTs as cargo"))) return did;
             did = true;
         }
@@ -448,7 +460,7 @@ public final class FlightLeaf extends Leaf {
         String node = craftNode(ops.state(), me, key, payload(Plan.class));
         if (go.route() == null || !go.route().start.equals(node)) { // the leaf's own route for the craft as it is now
             Plan own = own(ops.state(), me);
-            if (own == null || own.route().movingLegs().isEmpty()) return did;
+            if (own == null || own.route().movingLegs().isEmpty()) { if (!did) ops.refuse("no route of its own from " + node + (go.route() == null ? "" : " (the plan's starts at " + go.route().start + ")")); return did; }
             go = own;
         }
         if (go.tanks() > 0) {
@@ -456,6 +468,7 @@ public final class FlightLeaf extends Leaf {
             Stack st = p.stacks.get(key);
             if (st == null || !RocketKit.sellsFuel(p, st.node) || p.aquas - params.economy.reserveAquas < go.tanks()) {
                 if (log != null && ops.state().sim == null) log.note(ops.state(), me, id() + ": the leg needs " + go.tanks() + " tanks, the Bank pays for " + (p.aquas - params.economy.reserveAquas));
+                if (!did) ops.refuse("the leg needs " + go.tanks() + " tanks, the Bank pays for " + (p.aquas - params.economy.reserveAquas));
                 return did;
             }
             if (!RocketKit.loadFuel(ops, key, go.tanks())) return did;
@@ -485,12 +498,13 @@ public final class FlightLeaf extends Leaf {
         Integer uid = pl.uids() != null && leg.engine() >= 0 && leg.engine() < pl.uids().size() ? pl.uids().get(leg.engine()) : null;
         if (uid == null) {
             RocketKit.Ship ship = RocketKit.shipOf(g, me, key, ctx);
-            if (ship == null) return Flight.Outcome.NOT_STARTED;
+            if (ship == null) { ops.refuse("no ship of the " + key); return Flight.Outcome.NOT_STARTED; }
             uid = ship.engineOf(pl.route(), leg).uid();
         }
         DecisionLog log = ctx == null ? null : ctx.log();
         if (leg.hazards() * Actions.finaoCost(g, p) > Actions.finaoPurse(g, p)) {
             if (log != null && g.sim == null) log.note(g, me, "FINAO for the leg " + leg.from() + " -> " + leg.to() + " is not in the purse");
+            ops.refuse("FINAO for the leg " + leg.from() + " -> " + leg.to() + " (" + leg.hazards() + " hazards x " + Actions.finaoCost(g, p) + ") is not in the purse " + Actions.finaoPurse(g, p));
             return Flight.Outcome.NOT_STARTED;
         }
         String from = before.node;
@@ -502,7 +516,7 @@ public final class FlightLeaf extends Leaf {
             RoutePlan rest = pl.route().rest();
             // A route from the Bank was searched with the tanks it could load: the rest reads what is aboard.
             if (s != null) ctx.remember(key, s.node, FuelTrack.fuelSteps(s.fuel), GoalContext.cardsOf(s), s.fuel == null ? 0 : s.fuel.dry, ops.state().cyclePos, rest == null ? null : rest.withFuelAboard(FuelTrack.fuelSteps(s.fuel)));
-            if (s != null && ops.state().sim == null) ctx.legFlown(key, StateOps.atBank(ops.state().players.get(me), s.node)); // the trip's length, on the real game only
+            if (s != null && ops.state().sim == null) ctx.legFlown(key, StateOps.atBank(ops.state().players.get(me), s.node), pl.route().end, ops.state().year); // the trip's length, on the real game only
         }
         return o;
     }

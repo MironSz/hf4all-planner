@@ -29,7 +29,7 @@ import java.util.Set;
  * A card to get, the leaf {@code acquire-card[deck=D, card=ID | not=ID | feature=F, cycle=yes]} (BOT-KONCEPCJA-3, section 3): the research
  * of deck {@code D} (an auction opened at 0; the bonus supports of the researched card come with it, I2g). {@code card}: only
  * when that card shows on top; {@code not}: never when that card shows on top; {@code feature}: only a top that has the feature
- * ({@link #matches}: {@code isru<=N}, {@code therms>=N}, {@code spec=X}); {@code cycle}: the top is useless to the booster
+ * ({@link #matches}: {@code isru<=N}, {@code therms>=N}, {@code spec=X}, {@code sail}); {@code cycle}: the top is useless to the booster
  * and is researched to be sold (the deck is cycled to the next card). The bids in auctions opened by rivals stay with the
  * decision tables ({@code OutOfTurn}).
  * <pre>
@@ -98,10 +98,10 @@ public final class AcquireCardLeaf extends Leaf {
         Player p = g.players.get(me);
         CardDb db = GameData.get().cards;
         int n = 0;
-        for (String id : p.hand) if (!Contracts.isContract(id) && deck.equals(db.deckOf(id)) && matches(id, feature)) n++;
+        for (String id : p.hand) if (!Contracts.isContract(id) && deck.equals(db.deckOf(id)) && matches(g, me, id, feature)) n++;
         for (String k : StateOps.STACKS) {
             Stack s = p.stacks.get(k);
-            if (s != null) for (CardInst c : s.cards) if (c.crew == null && deck.equals(db.deckOf(c.id)) && matches(c.id, feature)) n++;
+            if (s != null) for (CardInst c : s.cards) if (c.crew == null && deck.equals(db.deckOf(c.id)) && (matches(g, me, c.id, feature) || blackIsru(c, feature))) n++;
         }
         return n;
     }
@@ -127,9 +127,14 @@ public final class AcquireCardLeaf extends Leaf {
         if (card != null && !card.equals(top)) return out;
         if (top.equals(arg("not", null))) return out;
         boolean cycleAsked = "yes".equals(arg("cycle", null));
-        if (!cycleAsked && !matches(top, arg("feature", null))) return out;
+        if (!cycleAsked && !matches(g, me, top, arg("feature", null))) return out;
         boolean cycle = "yes".equals(arg("cycle", null));
-        if (cycle && saleResearches(g, me, params).stream().noneMatch(r -> r.deck().equals(deck))) return out; // its cards could not all be sold before Budget Cuts
+        // Change 145: a cycle checks only that the research is allowed and its top sellable, not the Hand before Budget Cuts. Budget Cuts (K2f)
+        // discards one card of our choice: the cycled card is that card, the deck moved on anyway (seed 131 P0 Y58-Y66, fix132 2026-11-09:
+        // "cycle the GW deck" scored 0.08 against the refuel's 0.05 each year, yet three spare patents in the Hand barred it until Y66).
+        // The GW deck only: for every deck (fix133, seed 131) the reactor deck was cycled for the Home Bernal in Y2 instead of a sale, the
+        // opening went another way and P0's Bernal stood at LEO from Y10 to Y58 (17 VP against 48).
+        if (cycle && saleResearches(g, me, params, !com.hf4all.game.engine.Isotope.DECK.equals(deck)).stream().noneMatch(r -> r.deck().equals(deck))) return out;
         // The hand limit before Budget Cuts (WNIOSKI 12, v2's hand hygiene as a filter): no research right before the yellow Event
         // Roll that leaves more patents in the Hand than hand.maxCardsYellowEven.
         if (!cycle && turnsBeforeBudgetCuts(g) == 0 && Contracts.patentHand(g.players.get(me)) + 1 + bonusCards(g, top) > params.hand.maxCardsYellowEven) return out;
@@ -142,11 +147,27 @@ public final class AcquireCardLeaf extends Leaf {
      * The feature registry (null = any card): {@code isru<=N} the ISRU reading (a robonaut, the White-Side), {@code therms>=N}
      * the Therms a card sheds (a radiator), {@code spec=X} the Black-Side spectral type (the Factory type that makes it).
      */
+    /** A stack card on its Black-Side with an ISRU reading {@code isru<=N} meets (change 100). */
+    private static boolean blackIsru(CardInst c, String feature) {
+        if (feature == null || !feature.startsWith("isru<=") || !"b".equals(c.side)) return false;
+        com.hf4all.game.engine.CardStats b = com.hf4all.game.engine.Cards.stats(c);
+        return b.isru != null && b.isru.r <= Integer.parseInt(feature.substring(6));
+    }
+
+    /** {@link #matches(String, String)}, with {@code isru<=N} also met by the Black-Side ISRU of a card a Factory of ours makes (change 100). */
+    public static boolean matches(GameState g, int me, String cardId, String feature) {
+        if (matches(cardId, feature)) return true;
+        if (feature == null || !feature.startsWith("isru<=") || !com.hf4all.game.bot.goals.FactoryKitGoal.makeable(g, me, cardId)) return false;
+        com.hf4all.game.engine.CardStats b = com.hf4all.game.engine.Cards.sideStats(cardId, "b");
+        return b.isru != null && b.isru.r <= Integer.parseInt(feature.substring(6));
+    }
+
     public static boolean matches(String cardId, String feature) {
         if (feature == null) return true;
         com.hf4all.game.engine.CardStats w = com.hf4all.game.engine.Cards.stats(com.hf4all.game.bot.goals.FactoryKitGoal.afterFirstUse(CardInst.patent(cardId, "w", 0))); // a fountain at its 1 Therm
         if (feature.startsWith("isru<=")) return w.isru != null && w.isru.r <= Integer.parseInt(feature.substring(6));
         if (feature.startsWith("therms>=")) return w.therms != null && w.therms >= Integer.parseInt(feature.substring(8));
+        if (feature.equals("sail")) return com.hf4all.game.bot.goals.ClaimTourGoal.isSail(w); // change 103: a thruster that flies with no Fuel
         if (feature.startsWith("spec=")) {
             CardDb.CardDef def = GameData.get().cards.def(cardId);
             return def.b != null && feature.substring(5).equals(def.b.spec);
@@ -231,7 +252,10 @@ public final class AcquireCardLeaf extends Leaf {
      * the research allowed. Before a yellow-season Event Roll (Budget Cuts) the Hand must be down to {@code hand.maxCardsYellowEven}
      * by our last Turn before it: none whose cards could not all be sold in the Turns left (one sale a Turn).
      */
-    public static List<SaleResearch> saleResearches(GameState g, int me, BotParams params) {
+    public static List<SaleResearch> saleResearches(GameState g, int me, BotParams params) { return saleResearches(g, me, params, true); }
+
+    /** {@link #saleResearches(GameState, int, BotParams)}; {@code budgetCuts} false: without the Hand limit before Budget Cuts (a cycle, change 145). */
+    public static List<SaleResearch> saleResearches(GameState g, int me, BotParams params, boolean budgetCuts) {
         List<SaleResearch> out = new ArrayList<>();
         Player p = g.players.get(me);
         CardDb db = GameData.get().cards;
@@ -242,7 +266,7 @@ public final class AcquireCardLeaf extends Leaf {
             if (Operations.freeMarketBlock(db.def(top)) != null) continue;
             int cards = 1 + bonusCards(g, top);
             int turns = turnsBeforeBudgetCuts(g); // our Turns after this one before the roll
-            if (turns >= 0 && Contracts.patentHand(p) + cards - turns > params.hand.maxCardsYellowEven) continue;
+            if (budgetCuts && turns >= 0 && Contracts.patentHand(p) + cards - turns > params.hand.maxCardsYellowEven) continue;
             out.add(new SaleResearch(d, top, cards));
         }
         out.sort(Comparator.comparingInt(SaleResearch::cards).reversed());

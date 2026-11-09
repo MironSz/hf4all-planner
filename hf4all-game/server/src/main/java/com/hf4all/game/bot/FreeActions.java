@@ -1,5 +1,6 @@
 package com.hf4all.game.bot;
 
+import com.hf4all.game.bot.goals.GwRocketGoal;
 import com.hf4all.game.data.GameData;
 import com.hf4all.game.engine.Colonists;
 import com.hf4all.game.engine.Operations;
@@ -52,11 +53,64 @@ public final class FreeActions {
             String node = p.stacks.get(key) == null ? null : StateOps.stackNode(p, key);
             if (node == null || Colonists.freeUnused(g, p, node, "prospector") == null) continue;
             Site s = g.sites.get(node);
-            if (s != null && (s.claim != null || s.busted)) continue;
-            Integer opt = prospectOption(g, ops.me(), node);
-            if (opt == null) continue;
-            Cmd c = Cmd.of("ops.prospect", opt, List.of(node), false, null, null, true).labeled("the Prospector's free prospect of " + GameData.get().map.name(node) + " (2C1b)");
+            Integer opt = s != null && (s.claim != null || s.busted) ? null : prospectOption(g, ops.me(), node);
+            if (opt != null) {
+                Cmd c = Cmd.of("ops.prospect", opt, List.of(node), false, null, null, true).labeled("the Prospector's free prospect of " + GameData.get().map.name(node) + " (2C1b)");
+                if (ops.exec(c)) n++;
+                continue;
+            }
+            // A raygun of this stack prospects every Site in reach from orbit (I6a), as the Prospector's free action too (2026-11-08).
+            Integer ray = raygunOption(g, ops.me(), key);
+            if (ray == null) continue;
+            List<String> ids = com.hf4all.game.bot.goals.ProspectOdds.order(g, ops.me(), node, raygunTargets(g, ops.me(), ray), true, t -> true);
+            Cmd c = Cmd.of("ops.prospect", ray, ids, false, null, ids, true).labeled("the Prospector's free prospect of " + ids.size() + " Sites from " + GameData.get().map.name(node) + " with the raygun (2C1b, I6a)");
             if (ops.exec(c)) n++;
+        }
+        return n;
+    }
+
+    /**
+     * The mandatory isotope refuel (change 154, the user's rule of 2026-11-09: "Po zbudowaniu operacyjnego GW dodaj krok obligatoryjnego
+     * tankowania minimum 3 IF"): the Rocket with an Operational GW, fewer than {@link GwRocketGoal#MIN_ISOTOPE_FTS} isotope FTs aboard (tank and
+     * cargo) and an isotope refuel where it stands takes it before anything else this Turn - its Operation (G1c, I5). Returns whether it did.
+     */
+    public static boolean isotopeRefuel(GameOps ops) {
+        GameState g = ops.state();
+        if (g.current != ops.me() || g.move != null || g.pending != null || g.turn == null || g.turn.op != null) return false;
+        Player p = g.players.get(ops.me());
+        Stack s = p.stacks.rocket;
+        if (s == null || !FuelPump.hasGw(s) || !GwRocketGoal.operational(g, ops.me())) return false;
+        // change 156: skipped near the end, when the refuels short of 3 and GwRocketGoal.USE_YEARS of flying no longer fit
+        if (GwRocketGoal.isotopeTarget(g, s) < GwRocketGoal.MIN_ISOTOPE_FTS || FuelPump.isotopes(s) >= GwRocketGoal.MIN_ISOTOPE_FTS - 1e-9) return false;
+        List<com.hf4all.game.engine.Operations.RefuelOpt> opts = com.hf4all.game.engine.Operations.refuelOptions(g);
+        for (int i = 0; i < opts.size(); i++) {
+            com.hf4all.game.engine.Operations.RefuelOpt o = opts.get(i);
+            if (!"rocket".equals(o.key) || !"isotope".equals(o.grade)) continue;
+            if (!ops.exec(Cmd.of("ops.refuel", i, "rocket", false, null).labeled("the mandatory isotope refuel: " + String.format(java.util.Locale.ROOT, "%.1f", FuelPump.isotopes(s))
+                    + " of " + GwRocketGoal.MIN_ISOTOPE_FTS + " isotope FTs aboard the Operational GW"))) return false;
+            FuelPump.to(ops, "rocket", "isotope");
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Isotope FTs carried as cargo by a stack of ours with a GW/TW thruster become its Fuel (G2a, a free action) once its tank holds no other
+     * grade: an empty tank, or isotope Fuel already (2026-11-08: water in the tank would mix them down to water, F4d, and the GW burns only
+     * isotopes, so {@link com.hf4all.game.bot.goals.leaf.RefuelLeaf} keeps them as cargo until the water is burnt). Returns the conversions made.
+     */
+    public static int isotopeFuel(GameOps ops) {
+        int n = 0;
+        for (String key : StateOps.STACKS) {
+            GameState g = ops.state();
+            if (g.current != ops.me() || g.move != null || g.pending != null) return n;
+            if (!StateOps.isFueled(key)) continue;
+            Player p = g.players.get(ops.me());
+            Stack s = p.stacks.get(key);
+            if (s == null || s.isoFtsOr0() <= 0 || s.cards.stream().noneMatch(com.hf4all.game.engine.Isotope::isGw)) continue;
+            boolean clean = s.fuel == null || com.hf4all.game.engine.FuelTrack.fuelSteps(s.fuel) <= 0 || "isotope".equals(s.fuel.grade);
+            if (!clean) continue;
+            if (ops.exec(Cmd.of("actions.ftToFuel", s.isoFtsOr0(), "isotope", key).labeled("the isotope FTs become the " + key + "'s Fuel (G2a)"))) n++;
         }
         return n;
     }
@@ -90,6 +144,25 @@ public final class FreeActions {
             if (best == null || o.isru < opts.get(best).isru) best = i;
         }
         return best;
+    }
+
+    /** The raygun prospect option of stack {@code key} with the lowest ISRU and some target (Luna only as the 1st Player), or null. */
+    public static Integer raygunOption(GameState g, int me, String key) {
+        List<Operations.ProspectOpt> opts = Operations.prospectOptions(g);
+        Integer best = null;
+        for (int i = 0; i < opts.size(); i++) {
+            Operations.ProspectOpt o = opts.get(i);
+            if (!o.raygun || !key.equals(o.key) || raygunTargets(g, me, i).isEmpty()) continue;
+            if (best == null || o.isru < opts.get(best).isru) best = i;
+        }
+        return best;
+    }
+
+    /** The targets of prospect option {@code opt}, Luna only as the 1st Player (WNIOSKI 18). */
+    static List<String> raygunTargets(GameState g, int me, int opt) {
+        List<String> out = new java.util.ArrayList<>();
+        for (String id : Operations.prospectOptions(g).get(opt).targets) if (!Operations.isLuna(id) || g.firstPlayer == me) out.add(id);
+        return out;
     }
 
     /** Is {@code key} a glitched stack of ours with no Human of ours on its Space? */

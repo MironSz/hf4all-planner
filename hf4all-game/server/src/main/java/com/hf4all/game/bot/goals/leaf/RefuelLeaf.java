@@ -108,9 +108,27 @@ public final class RefuelLeaf extends Leaf {
             if (!key.equals(o.key)) continue;
             int idx = i;
             boolean iso = "isotope".equals(o.grade);
-            out.add(new MacroAction("refuel the " + key + " at " + st.node + " (" + o.kind + ")", this, ops -> {
+            boolean water = iso && st.fuel != null && FuelTrack.fuelSteps(st.fuel) > 0 && !"isotope".equals(st.fuel.grade);
+            if (water) {
+                // 2026-11-08: isotopes into a tank of water mix down to water (F4d) and the GW burns only isotopes. The FTs stay cargo
+                // (FreeActions.isotopeFuel makes them Fuel once the water is burnt); with a GW aboard also: the water jettisoned (G1f) first.
+                out.add(new MacroAction("refuel the " + key + " at " + st.node + " (" + o.kind + ", the isotope FTs kept as cargo)", this,
+                        ops -> ops.exec(Cmd.of("ops.refuel", idx, key, false, null).labeled("refuel the " + key + " (" + o.kind + ", isotope FTs as cargo)")), null, null));
+                if (st.cards.stream().anyMatch(com.hf4all.game.engine.Isotope::isGw))
+                    // Change 153: the water pumped into FTs (G2b), not jettisoned (seeds 131 P0 Y72 and 139 P1 Y75: 3 and 1 water steps lost).
+                    out.add(new MacroAction("refuel the " + key + " at " + st.node + " (" + o.kind + ", the water pumped into FTs for the GW)", this, ops -> {
+                        if (!ops.exec(Cmd.of("ops.refuel", idx, key, false, null).labeled("refuel the " + key + " (" + o.kind + ")"))) return false;
+                        com.hf4all.game.bot.FuelPump.to(ops, key, "isotope");
+                        return true;
+                    }, null, null));
+                continue;
+            }
+            // Change 153: water for a Rocket committed to its GW, or with isotopes in the tank, stays FTs (it would mix them down, F4d).
+            boolean keepWater = !iso && st.fuel != null && FuelTrack.fuelSteps(st.fuel) > 0 && "isotope".equals(st.fuel.grade);
+            out.add(new MacroAction("refuel the " + key + " at " + st.node + " (" + o.kind + (keepWater ? ", the water kept as FTs" : "") + ")", this, ops -> {
                 if (!ops.exec(Cmd.of("ops.refuel", idx, key, false, null).labeled("refuel the " + key + " (" + o.kind + ")"))) return false;
                 Stack s = ops.state().players.get(me).stacks.get(key);
+                if (keepWater) return true;
                 int n = s == null ? 0 : (iso ? s.isoFtsOr0() : s.ftsOr0());
                 if (n > 0) ops.exec(Cmd.of("actions.ftToFuel", n, iso ? "isotope" : "water", key).labeled("the FTs become the " + key + "'s Fuel"));
                 return true;

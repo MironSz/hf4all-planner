@@ -43,16 +43,28 @@ class Fragment13Test {
         g.year = g.config.cycles * 12 - 10; // 10 years left
         p.aquas = 25;
         p.hand.clear();
-        // Our Factory on Luna without a Colony, a spare card and a second Bernal in the Hand.
-        Site s = StateOps.site(g, "260"); // Phobos: Mars orbits around it are anchorages (Luna's are never, 2A5a)
-        s.claim = me;
-        s.factory = true;
+        // Our Factory without a Colony, a spare card and a second Bernal in the Hand. Change 149: a Site whose kind promotes that Bernal,
+        // with an anchorage next to it (Phobos before: Mars orbits are anchorages, but no Bernal's dome matches Phobos).
         p.hand.add(g.decks.get("thruster").remove(0));
         String bernal = null;
-        for (String id : new ArrayList<>(g.decks.get("bernal"))) if (BernalKitTestSupport.notSpecial(id)) { bernal = id; break; }
+        for (com.hf4all.game.data.GameMap.Node n : com.hf4all.game.data.GameData.get().map.sites()) {
+            if (com.hf4all.game.engine.Operations.isLuna(n.id) || n.water <= 0) continue;
+            Site s = StateOps.site(g, n.id);
+            if (s.claim != null) continue;
+            s.claim = me;
+            s.factory = true;
+            for (String id : new ArrayList<>(g.decks.get("bernal")))
+                if (BernalKitTestSupport.notSpecial(id) && com.hf4all.game.engine.Promotion.colonyKind(com.hf4all.game.engine.Cards.sideStats(id, "w").dome, n) != null) {
+                    p.hand.add(id);
+                    if (!dirtside.anchorages(g, me).isEmpty()) { bernal = id; break; }
+                    p.hand.remove(id);
+                }
+            if (bernal != null) break;
+            s.claim = null;
+            s.factory = false;
+        }
         assertNotNull(bernal);
         g.decks.get("bernal").remove(bernal);
-        p.hand.add(bernal);
         planner.begin(List.of(endgame, dirtside, colonies, new AquasLeaf(PARAMS)));
         List<MacroAction> ps = Proposals.of(endgame, g, me, planner.context());
         assertTrue(ps.stream().anyMatch(a -> a.label().contains("endgame: cards into Aquas")), "a sale: " + ps);

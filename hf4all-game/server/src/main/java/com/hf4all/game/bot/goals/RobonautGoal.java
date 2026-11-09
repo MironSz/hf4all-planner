@@ -48,14 +48,19 @@ public final class RobonautGoal extends Capability {
     /** The readings asked for are alternatives: one researched robonaut serves every reading it meets. */
     @Override public String alternatives() { return NAME; }
 
-    /** Our robonauts with a reading of {@code isru} or better, the best first (as stack cards: Hand cards on their White-Side). */
+    /**
+     * Our robonauts with a reading of {@code isru} or better, the best first (as stack cards: Hand cards on their White-Side, and on their Black-Side
+     * too when a Factory of ours makes it, change 100).
+     */
     static List<CardInst> robonauts(GameState g, int me, int isru) {
         Player p = g.players.get(me);
         CardDb db = GameData.get().cards;
         List<CardInst> out = new ArrayList<>();
         for (int i = 0; i < p.hand.size(); i++) {
             String id = p.hand.get(i);
-            if (!Contracts.isContract(id) && "robonaut".equals(db.deckOf(id))) out.add(CardInst.patent(id, "w", 730000 + i));
+            if (Contracts.isContract(id) || !"robonaut".equals(db.deckOf(id))) continue;
+            out.add(CardInst.patent(id, "w", 730000 + i));
+            if (FactoryKitGoal.makeable(g, me, id)) out.add(CardInst.patent(id, "b", 731000 + i));
         }
         for (String k : StateOps.STACKS) {
             Stack s = p.stacks.get(k);

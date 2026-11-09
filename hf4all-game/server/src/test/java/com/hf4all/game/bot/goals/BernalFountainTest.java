@@ -84,9 +84,9 @@ class BernalFountainTest {
     void theFountainIsNotTheRadiatorInTheHand() {
         GameState g = atLeo(List.of(BERNAL, THERMIONIC, NERVA), FOUNTAIN, WINDOW);
         Player p = g.players.get(g.current);
-        assertEquals(1, HomeBernalGoal.supportInHand(g, p, "radiator"), "the Window, not the fountain before it");
+        assertEquals(1, HomeBernalGoal.supportInHand(g, p, "radiator", null), "the Window, not the fountain before it");
         p.hand.remove(WINDOW);
-        assertEquals(-1, HomeBernalGoal.supportInHand(g, p, "radiator"));
+        assertEquals(-1, HomeBernalGoal.supportInHand(g, p, "radiator", null));
     }
 
     @Test

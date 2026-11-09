@@ -57,8 +57,12 @@ class DirtsideCargoTest {
         p.aquas = 40;
         GameMap map = GameData.get().map;
         String site = null, anchorage = null;
+        String homeCard0 = p.stacks.get(BernalStack.homeKey(p)).cards.get(BernalStack.indexOfCard(p.stacks.get(BernalStack.homeKey(p)).cards)).id;
+        // Change 149: the second Bernal anchors only where it can be promoted - a Factory of ours of its dome's Site kind.
+        java.util.function.Predicate<GameMap.Node> matches = n -> g.decks.get("bernal").stream().anyMatch(id -> !id.equals(homeCard0)
+                && com.hf4all.game.engine.Promotion.colonyKind(com.hf4all.game.engine.Cards.sideStats(id, "w").dome, n) != null);
         for (GameMap.Node n : map.sites()) {
-            if (n.water <= 0 || Operations.isLuna(n.id)) continue;
+            if (n.water <= 0 || Operations.isLuna(n.id) || !matches.test(n)) continue;
             for (String a : map.adj(n.id)) {
                 GameMap.Node A = map.node(a);
                 if (A != null && !A.isSite() && A.land == 0 && A.haz == null && !"radhaz".equals(A.t) && !"decorative".equals(A.t) && !BernalStack.isHomeOrbit(a)
@@ -67,7 +71,7 @@ class DirtsideCargoTest {
             if (site != null) break;
         }
         if (site == null) for (GameMap.Node n : map.sites()) { // any zone when the map has no inner one
-            if (n.water <= 0 || Operations.isLuna(n.id)) continue;
+            if (n.water <= 0 || Operations.isLuna(n.id) || !matches.test(n)) continue;
             for (String a : map.adj(n.id)) {
                 GameMap.Node A = map.node(a);
                 if (A != null && !A.isSite() && A.land == 0 && A.haz == null && !"radhaz".equals(A.t) && !"decorative".equals(A.t) && !BernalStack.isHomeOrbit(a)) { site = n.id; anchorage = a; break; }
@@ -81,7 +85,9 @@ class DirtsideCargoTest {
         String fig = BernalStack.freeFigures(p).get(0);
         Stack bs = Stack.at(home);
         String homeCard = p.stacks.get(BernalStack.homeKey(p)).cards.get(BernalStack.indexOfCard(p.stacks.get(BernalStack.homeKey(p)).cards)).id;
-        String bernal = g.decks.get("bernal").stream().filter(id -> !id.equals(homeCard)).findFirst().orElseThrow();
+        final GameMap.Node siteNode = map.node(site);
+        String bernal = g.decks.get("bernal").stream().filter(id -> !id.equals(homeCard)
+                && com.hf4all.game.engine.Promotion.colonyKind(com.hf4all.game.engine.Cards.sideStats(id, "w").dome, siteNode) != null).findFirst().orElseThrow();
         bs.cards.add(take(g, bernal));
         p.stacks.set(fig, bs);
         DirtsideBernalGoal goal = new DirtsideBernalGoal(PARAMS);
@@ -164,6 +170,46 @@ class DirtsideCargoTest {
         return null;
     }
 
+    /**
+     * Change 149, the user's rules: the second Bernal anchors only where a Factory of ours promotes it; a top Bernal that matches a Factory of
+     * ours is bought (researched, worth keeping in an auction) unless a second Bernal we can promote is ours already; a Hand Bernal no Factory
+     * of ours promotes counts for nothing.
+     */
+    @Test
+    void aBernalOurFactoryPromotesIsBoughtUnlessWeHoldOne() {
+        Setup st = setup();
+        GameState g = st.g();
+        int me = st.me();
+        Player p = g.players.get(me);
+        Stack built = BernalKit.bernalStack(p);
+        String promotes = built.cards.get(BernalStack.indexOfCard(built.cards)).id;
+        p.stacks.set(BernalKit.keyOf(p, built), null);
+        assertTrue(st.goal().promotable(g, me, promotes));
+        String other = g.decks.get("bernal").stream().filter(id -> !st.goal().promotable(g, me, id)).findFirst().orElseThrow();
+        g.decks.get("bernal").remove(other);
+        p.hand.add(other);
+        g.decks.get("bernal").add(0, promotes);
+        GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
+        Goals.registerFactories(planner, PARAMS);
+        DirtsideBernalGoal goal = new DirtsideBernalGoal(PARAMS);
+        planner.begin(List.of(goal));
+        goal.begin(planner.context());
+        assertEquals(-1, goal.handIndex(g, me), "the Hand Bernal no Factory of ours promotes counts for nothing");
+        assertTrue(goal.active(g, me));
+        if (Operations.limitBlock(p, "bernal") != null) { // the useless Bernal takes the room of the 2-Bernal limit (2A7c): it is sold first
+            assertTrue(goal.boosts(g, me, planner.context()).stream().anyMatch(b -> "discard".equals(b.to()) && other.equals(b.params().get("card"))), "the useless Bernal sold");
+            p.hand.remove(other);
+        }
+        assertTrue(goal.boosts(g, me, planner.context()).stream().anyMatch(b -> "acquire-card".equals(b.to()) && !"yes".equals(b.params().get("cycle"))), "the matching top is researched");
+        assertEquals(50, goal.cardValue(g, me, promotes), 1e-9, "and worth keeping");
+        assertEquals(0, goal.cardValue(g, me, other), 1e-9);
+        g.decks.get("bernal").remove(promotes);
+        p.hand.add(promotes);
+        String second = g.decks.get("bernal").stream().filter(id -> goal.promotable(g, me, id)).findFirst().orElse(null);
+        if (second != null) assertEquals(0, goal.cardValue(g, me, second), 1e-9, "not with a second Bernal we can promote in the Hand");
+        assertTrue(goal.boosts(g, me, planner.context()).stream().noneMatch(b -> "acquire-card".equals(b.to())), "no research then");
+    }
+
     @Test
     void aThriftyRocketLoadsFliesAndUnloadsTheSecondBernal() {
         Setup st = setup();
@@ -223,5 +269,46 @@ class DirtsideCargoTest {
         Boost ask = asks.stream().filter(b -> GoodRocketGoal.NAME.equals(b.to())).findFirst().orElse(null);
         assertNotNull(ask, "good-rocket asked: " + asks);
         assertEquals(Map.of("fuel", "2"), ask.params());
+    }
+    /**
+     * Change 82: the supports that make the second Bernal Operational on an anchorage are a stage of their own ("supported"): moved in from
+     * the Home Bernal they lower the distance (before, the ask scored nothing and seed 59 P0's second Bernal waited at home for 23 years).
+     */
+    @Test
+    void theSupportsFromTheHomeBernalAreAStage() {
+        Setup st = setup();
+        GameState g = st.g();
+        int me = st.me();
+        Player p = g.players.get(me);
+        Stack bs = BernalKit.bernalStack(p);
+        Stack hs = p.stacks.get(BernalStack.homeKey(p));
+        assertEquals(hs.node, bs.node, "the second Bernal stands at the Home Bernal");
+        for (String deck : List.of("generator", "reactor", "radiator")) { // the Home Bernal Operational on its own cards, as in a game
+            if (DirtsideBernalGoal.worksNow(hs.cards, hs.node)) break;
+            for (String id : new ArrayList<>(g.decks.get(deck))) {
+                List<CardInst> with = new ArrayList<>(hs.cards);
+                with.add(CardInst.patent(id, "w", 0));
+                if (DirtsideBernalGoal.worksNow(with, hs.node)) { hs.cards.add(take(g, id)); break; }
+            }
+        }
+        assertTrue(DirtsideBernalGoal.worksNow(hs.cards, hs.node), "the Home Bernal works: " + hs.cards.stream().map(c -> c.id).toList());
+        List<CardInst> own = new ArrayList<>(hs.cards);
+        List<CardInst> supports = new ArrayList<>(bs.cards.stream().filter(c -> !BernalStack.isBernalCard(c)).toList());
+        bs.cards.removeAll(supports);
+        hs.cards.addAll(supports); // the supports wait in the Home Bernal
+        assertEquals("supported", st.goal().stagesLeft(g, me).get(0), "bare, it needs its supports");
+        double before = st.goal().distance(g, me);
+        List<Boost> asks = asks(st);
+        Boost b = asks.stream().filter(x -> x.note() != null && x.note().startsWith("supports from the Home Bernal")).findFirst().orElse(null);
+        assertNotNull(b, "the supports are asked for: " + asks);
+        List<String> uids = List.of(b.params().get("cards").split(","));
+        for (CardInst c : supports) assertTrue(uids.contains(String.valueOf(c.uid)), c.id + " is asked for: " + uids);
+        Stack after = Stack.at(hs.node);
+        for (CardInst c : hs.cards) if (c.uid == null || !uids.contains(String.valueOf(c.uid))) after.cards.add(c);
+        assertTrue(DirtsideBernalGoal.worksNow(after.cards, after.node), "the Home Bernal keeps what it needs: " + uids);
+        hs.cards.removeAll(supports);
+        bs.cards.addAll(supports);
+        assertEquals("aboard", st.goal().stagesLeft(g, me).get(0), "Operational on the anchorage, it waits for the Rocket");
+        assertTrue(st.goal().distance(g, me) < before - 1e-9, "the move scores: " + before + " -> " + st.goal().distance(g, me));
     }
 }

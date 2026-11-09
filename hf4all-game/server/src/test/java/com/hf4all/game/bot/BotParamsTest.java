@@ -77,15 +77,15 @@ class BotParamsTest {
     static final java.util.Set<String> NOT_WEIGHTS = java.util.Set.of(
             // VP constants of the rules / the goal's worth (the stage group's sums)
             "homeBernal.homeValue", "homeBernal.estimatedVp", "factoryNetwork.value", "dirtside.value", "freighter.value", "gwRocket.value",
-            "powersatGoal.value", "promotions.value",
+            "powersatGoal.value", "promotions.value", "promotions.twValue", "claimTour.claimValue", "claimTour.sailValue",
             // prices in the currency's units
-            "factoryNetwork.wantedTypeBonus", "factoryNetwork.blackSideTypeBonus", "factoryNetwork.kitBlackTypeBonus", "factoryNetwork.crewBonus", "factoryNetwork.noWayHome", "factoryNetwork.prospectStake", "factoryNetwork.cubePenalty", "factoryNetwork.cubePenaltyPerMissing",
-            "competition.weight", "glitch.penalty", "writeOff.felony", "writeOff.strandedCrew", "goodRocket.wNet", "goodRocket.wFuel",
+            "factoryNetwork.wantedTypeBonus", "factoryNetwork.blackSideTypeBonus", "factoryNetwork.kitBlackTypeBonus", "factoryNetwork.etAbilityBonus", "factoryNetwork.duplicateTypePenalty", "factoryNetwork.crewBonus", "factoryNetwork.noWayHome", "factoryNetwork.priceShare", "factoryNetwork.prospectStake", "factoryNetwork.cubePenalty", "factoryNetwork.cubePenaltyPerMissing",
+            "competition.weight", "glitch.penalty", "writeOff.felony", "writeOff.strandedCrew", "goodRocket.wNet", "goodRocket.wFuel", "goodRocket.handStep",
             "goodRocket.wMass", "goodRocket.wFuelOver", "goodRocket.switchMargin", "goodRocket.pushBonus","goodRocket.strongFuel", "goodRocket.wStrongNet", "goodRocket.wStrongFuel", "goodRocket.significantDrop", "goodRocket.pickupFullGain", "rocketCatalog.softness", "rocketCatalog.minDrop", "routePrice.flightTurn", "routePrice.riskMass", "routePrice.riskRareCard", "aquas.spareCardValue", "handHygiene.boostBonus",
             // probabilities
             "homeBernal.maxBeltLossP", "hazard.maxPWithoutFinao",
             // shape factors inside one goal's own importance
-            "homeBernal.importanceAtAbandon", "aquas.floor", "colonies.idleShare", "factoryNetwork.nextFactoryShare", "factoryNetwork.beforeHomeShare", "planner.idleTurns", "goodRocket.richFactor");
+            "homeBernal.importanceAtAbandon", "aquas.floor", "colonies.idleShare", "factoryNetwork.nextFactoryShare", "claimTour.share", "factoryNetwork.beforeHomeShare", "planner.idleTurns", "goodRocket.richFactor");
 
     /** Every weight of the parameters (a double, or a table of doubles) is in exactly one group of the Normalizer, or a listed non-weight. */
     @Test

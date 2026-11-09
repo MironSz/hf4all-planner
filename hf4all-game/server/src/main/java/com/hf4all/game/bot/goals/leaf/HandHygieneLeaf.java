@@ -87,8 +87,17 @@ public final class HandHygieneLeaf extends Leaf {
         int n = keep.size();
         while (n > 0 && quote(g, me, keep.subList(0, n), home) > purse) n--;
         List<String> ids = new ArrayList<>(keep.subList(0, n));
-        for (String id : freeRiders(g, me, home)) if (!ids.contains(id)) ids.add(id); // every card of Mass 0 goes up with them: it costs nothing (the user's rule, 2026-11-04)
+        Set<String> made = home ? union(etMade(g, me), kitBoostAsked(g, me, ctx)) : etMade(g, me);
+        for (String id : freeRiders(g, me, home)) if (!ids.contains(id) && !made.contains(id)) ids.add(id); // every card of Mass 0 goes up with them: it costs nothing (the user's rule, 2026-11-04)
         if (!ids.isEmpty()) addBoost(out, g, me, ids, home, purse);
+        // Change 94: no boost the purse pays for, no spare card, and a research the Home or a goal needs waits behind the limit: the least valued
+        // card is sold (seed 91 P0 Y10-Y18, 2026-11-08: 4 valued patents, 0 Aquas, "research a reactor for the Bernal" barred for 8 years while
+        // Fundraise paid 1 Aqua a Turn; the Home Bernal anchored in Y48). The planner weighs the card's loss against the room and the money.
+        if (out.isEmpty() && !incoming.isEmpty() && AquasLeaf.spareCards(g, me, ctx).isEmpty()) {
+            int least = AquasLeaf.leastValued(g, me, ctx);
+            if (least >= 0) out.add(MacroAction.of("sell hand " + least + " (" + GameData.get().cards.def(p.hand.get(least)).front().name + ", least valued: research barred)", this,
+                    Cmd.of("ops.sellHand", least).withEvidence(com.hf4all.game.bot.GoalPlanner.EV_DISCARDS, List.of(p.hand.get(least)))));
+        }
         return out;
     }
 
@@ -104,12 +113,51 @@ public final class HandHygieneLeaf extends Leaf {
         boolean bernalWaits = false;
         if (!home) for (String id : p.hand) if ("bernal".equals(GameData.get().cards.deckOf(id))) bernalWaits = true;
         Set<String> planned = home ? null : plannedKits(g, me, ctx);
+        Set<String> made = etMade(g, me);
+        if (home) made = union(made, kitBoostAsked(g, me, ctx));
         for (String id : p.hand) {
-            if (AquasLeaf.neverSpare(id)) continue;
+            if (AquasLeaf.neverSpare(id) || made.contains(id)) continue;
             if (bernalWaits && List.of("bernal", "generator", "reactor", "radiator").contains(GameData.get().cards.deckOf(id))) continue;
             if (planned != null) { if (planned.contains(id)) out.add(id); continue; }
             if (FactoryKitGoal.kitDeck(GameData.get().cards.deckOf(id)) || (ctx != null && ctx.cardValue(g, me, id) > 0)) out.add(id);
         }
+        return out;
+    }
+
+    private static Set<String> union(Set<String> a, Set<String> b) {
+        if (b.isEmpty()) return a;
+        Set<String> out = new HashSet<>(a);
+        out.addAll(b);
+        return out;
+    }
+
+    /**
+     * Change 126: the Hand cards of a complete factory kit whose own boost the factory kit asks (a ship flies it from the Bank, the purse pays
+     * its quote, no Home Bernal first): that boost takes them all at once, the Hand's room with them. Before, the cheapest of them went up as
+     * "room in the Hand" with this leaf's bonus (0.164 against the kit's boost 0.090, GoalPromotionChecks.boostingTheFactoryKitIsPromotedByTheFactoryKit),
+     * and the rest of the kit waited for another boost.
+     */
+    static Set<String> kitBoostAsked(GameState g, int me, GoalContext ctx) {
+        if (ctx == null || !BernalStack.hasHome(g.players.get(me))) return Set.of();
+        return com.hf4all.game.bot.goals.FactoryKitGoal.boostAskedCards(g, me, ctx);
+    }
+
+    /**
+     * Change 109: the Hand cards a Factory of ours makes on their Black-Side for a made kit (ET production, {@link FactoryKitGoal#makeable}): each
+     * robonaut and refinery, and, with one of them, the supports (a made robonaut's generator or Therms, change 106). Boosted on their White-Side
+     * for room they are lost to the made kit. Seed 109 fix108 P0 Y55: the made laser + Vesta refinery kit priced at 2.91 against 4.4, the laser
+     * boosted to the Home Bernal for room in the Hand (+0.127) instead of its ET production (+0.020).
+     */
+    public static Set<String> etMade(GameState g, int me) {
+        Set<String> out = new HashSet<>();
+        Player p = g.players.get(me);
+        boolean kitCard = false;
+        for (String id : p.hand) {
+            String deck = GameData.get().cards.deckOf(id);
+            if (("robonaut".equals(deck) || "refinery".equals(deck)) && FactoryKitGoal.makeable(g, me, id)) { out.add(id); kitCard = true; }
+        }
+        if (kitCard) for (String id : p.hand)
+            if (FactoryKitGoal.SUPPORTS.contains(GameData.get().cards.deckOf(id)) && FactoryKitGoal.makeable(g, me, id)) out.add(id);
         return out;
     }
 

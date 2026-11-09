@@ -168,6 +168,30 @@ class CapabilityTest {
         throw new AssertionError("no generator that needs a reactor");
     }
 
+    /**
+     * Change 145: Budget Cuts discards one card of our choice (K2f), so a GW deck cycle is not barred by the Hand before the roll: the
+     * cycled card is the one to go (seed 131 P0 Y58-Y66: three spare patents kept "cycle the GW deck" off the plan for 8 years).
+     */
+    @Test
+    void aCycleIsNotBarredByTheHandBeforeBudgetCuts() {
+        GoalContext ctx = planner().context();
+        GameState g = HomeBernalGoalTest.game();
+        int me = g.current;
+        Player p = g.players.get(me);
+        int pos = -1;
+        for (int c = 0; c < 12 && pos < 0; c++) { g.cyclePos = c; if (AcquireCardLeaf.turnsBeforeBudgetCuts(g) == 0) pos = c; }
+        assertTrue(pos >= 0, "a year right before a yellow Event Roll");
+        p.hand.removeIf(id -> !"bernal".equals(GameData.get().cards.deckOf(id)) && com.hf4all.game.engine.Contracts.patentHand(p) > 0);
+        while (com.hf4all.game.engine.Contracts.patentHand(p) < 3) p.hand.add(g.decks.get("reactor").remove(g.decks.get("reactor").size() - 1));
+        assertTrue(AcquireCardLeaf.saleResearches(g, me, PARAMS).stream().noneMatch(r -> r.deck().equals("gw")), "a research to sell is barred");
+        AcquireCardLeaf cycle = bound(new AcquireCardLeaf(Map.of("deck", "gw", "cycle", "yes"), PARAMS), null, g, me, ctx);
+        assertEquals(1, cycle.propose(g, me, ctx).size(), "the GW cycle is proposed");
+        AcquireCardLeaf other = bound(new AcquireCardLeaf(Map.of("deck", "thruster", "cycle", "yes"), PARAMS), null, g, me, ctx);
+        assertTrue(other.propose(g, me, ctx).isEmpty(), "another deck's cycle still waits for the roll (seed 131 fix133)");
+        AcquireCardLeaf plain = bound(new AcquireCardLeaf(Map.of("deck", "thruster"), PARAMS), null, g, me, ctx);
+        assertTrue(plain.propose(g, me, ctx).isEmpty(), "a card to keep still waits for the roll");
+    }
+
     @Test
     void aGoodRocketInstanceIsSatisfiedByTheCrewsEngine() {
         GoalContext ctx = planner().context();

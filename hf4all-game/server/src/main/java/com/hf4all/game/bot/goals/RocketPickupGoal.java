@@ -24,7 +24,7 @@ import java.util.Set;
  * flew, so they buy it wherever the Rocket is; this goal orders the pickup: with the Rocket away and the ship it could have better than the ship aboard by
  * {@code goodRocket.significantDrop} or more, the distance is the way to the nearest place that gives it: the Bank (the boost and the assembly happen there), or a Factory of
  * ours that makes Black-Sides of our cards, the Rocket's own included ({@link GoodRocketGoal#blackSides}; the production itself is the rocket goals' ask), plus the Turn it
- * takes - from the Bank too, against the ship the Bank gives. Never while the Rocket carries a factory kit: the mission comes first. Importance: {@code goodRocket.pickupPriority} x the rocket goals' fade and rich factor x the share of
+ * takes - from the Bank too, against the ship the Bank gives. Never while the Rocket carries a factory kit: the mission comes first. LEO, with cards of a better kit lying there while the Bank stands elsewhere, is a place too: the Rocket takes them aboard there (change 85). Importance: {@code goodRocket.pickupPriority} x the rocket goals' fade and rich factor x the share of
  * {@code goodRocket.pickupFullGain} the upgrade is worth.
  */
 public final class RocketPickupGoal implements Goal {
@@ -58,7 +58,7 @@ public final class RocketPickupGoal implements Goal {
 
     @Override public boolean active(GameState g, int me) { return g.players.get(me).stacks.rocket != null; }
 
-    @Override public Set<String> boostsTo() { return Set.of(RefuelLeaf.NAME, FlightLeaf.NAME); }
+    @Override public Set<String> boostsTo() { return Set.of(RefuelLeaf.NAME, FlightLeaf.NAME, com.hf4all.game.bot.goals.leaf.TransferLeaf.NAME); }
 
     private List<Stop> stops(GameState g, int me) {
         Player p = g.players.get(me);
@@ -80,6 +80,22 @@ public final class RocketPickupGoal implements Goal {
                 factories.put(b.node(), new Stop(b.node(), gain, "the Factory for " + b.name(), b, null));
         }
         out.addAll(factories.values());
+        // The kit's cards lying in LEO while the Bank stands elsewhere (change 85): the Rocket flies there and takes them aboard.
+        GoodRocketGoal.Kit withLeo = ship.bestKitWithLeo(g, me);
+        if (withLeo != null && from - withLeo.distance() >= margin)
+            out.add(new Stop(StateOps.stackNode(p, "leo"), from - withLeo.distance(), LEO, null, null));
+        return out;
+    }
+
+    private static final String LEO = "the rocket kit's cards in LEO";
+
+    /** The uids of the LEO cards in the best kit of the Rocket's and LEO's cards ({@link GoodRocketGoal#bestKitWithLeo}). */
+    private List<Integer> leoUids(GameState g, int me) {
+        GoodRocketGoal.Kit k = ship.bestKitWithLeo(g, me);
+        Stack leo = g.players.get(me).stacks.leo;
+        List<Integer> out = new ArrayList<>();
+        if (k == null || leo == null) return out;
+        for (GoodRocketGoal.Owned o : k.cards()) if (o.card().uid != null && leo.cards.contains(o.card())) out.add(o.card().uid);
         return out;
     }
 
@@ -124,6 +140,7 @@ public final class RocketPickupGoal implements Goal {
         RoutePrice price = RoutePrice.of(g, me, ctx, rocket, params);
         Double best = null;
         for (Stop s : stops) {
+            if (s.node().equals(rocket.node())) { best = 0.0; continue; } // there: the hand-over is a free action
             RoutePlan r = route(g, me, rocket, s);
             if (r != null && (best == null || price.turns(r) < best)) best = price.turns(r);
         }
@@ -140,9 +157,15 @@ public final class RocketPickupGoal implements Goal {
         if (stops.isEmpty()) return out;
         RocketKit.Ship rocket = RocketKit.shipOf(g, me, "rocket", ctx);
         if (rocket == null) return out;
+        for (Stop s : stops) {
+            if (!LEO.equals(s.what()) || !s.node().equals(rocket.node())) continue;
+            List<Integer> uids = leoUids(g, me);
+            if (!uids.isEmpty()) out.add(Asks.transfer(this, params, "leo", "rocket", uids, "take the rocket kit's cards from LEO aboard"));
+        }
         out.add(Asks.refuel(this, params, "rocket", Map.of(), "refuel to fetch the upgrades"));
         if (StateOps.hasMoved(g, "rocket")) return out;
         for (Stop s : stops) {
+            if (s.node().equals(rocket.node())) continue;
             RoutePlan r = route(g, me, rocket, s);
             if (r != null) out.add(Asks.flight(this, params, "rocket", s.node(), null, FlightLeaf.Plan.of(r, CrewHomeGoal.tanks(g, me, rocket, r), null), "fly the Rocket to " + s.what() + " for the upgrades"));
         }

@@ -81,14 +81,60 @@ public final class GoalContext {
         // nothing with the fuel aboard and the kit was written off one leg short of its Site).
         int ahead = ((cyclePos - c) % 12 + 12) % 12;
         if (sameSeason ? seasonStart(cyclePos) != seasonStart(c) : ahead > Math.max(1, m.rest().turns)) return null;
+        if (!firstLegOpen(m.rest(), cyclePos)) return null; // change 137: a leg the season shuts is no route now, the fresh search decides
         return dest == null || dest.equals(m.rest().end) ? m.rest() : null;
+    }
+
+    /**
+     * Change 137: the first moving leg of {@code rest} passes the season gates of its Spaces in the season of {@code cyclePos} - the Venus flyby
+     * only in blue (H8c), a Synodic Comet entered or left only in its season (B7h). Seed 131 fix130 P1 Y63-Y67: the kit's remembered rest to
+     * Unitas went over the Venus flyby out of season; every trial stopped the leg short of it ("step to 33 is not legal now"), the flight scored
+     * -0.346 and the kit stood one Space out of LEO for 5 years, while a fresh search from there flew it (+0.70).
+     */
+    static boolean firstLegOpen(RoutePlan rest, int cyclePos) {
+        List<RoutePlan.Leg> legs = rest.movingLegs();
+        if (legs.isEmpty()) return true;
+        var data = com.hf4all.game.data.GameData.get();
+        com.hf4all.planner.model.Season sea = com.hf4all.planner.model.Season.valueOf(data.rules.seasonAt(((cyclePos % 12) + 12) % 12).toUpperCase(java.util.Locale.ROOT));
+        RoutePlan.Leg first = legs.get(0);
+        com.hf4all.game.data.GameMap.Node from = data.map.node(first.from());
+        if (from != null && !com.hf4all.planner.rules.MoveRules.seasonGateOpen(data.map.solar(), from.planner, sea)) return false;
+        for (String id : first.steps()) {
+            com.hf4all.game.data.GameMap.Node n = data.map.node(id);
+            if (n == null) continue;
+            if (!com.hf4all.planner.rules.MoveRules.venusOpen(n.planner, sea)) return false;
+            if (!com.hf4all.planner.rules.MoveRules.seasonGateOpen(data.map.solar(), n.planner, sea)) return false;
+        }
+        return true;
     }
 
     /** Legs flown by each stack since it last left a Bank (the real game only): the length of the trip a route change would abandon. */
     private final Map<String, Integer> legsFlown = new HashMap<>();
 
+    /** The destination of each stack's last leg and the year it was flown (change 157). */
+    private final Map<String, String> legDest = new HashMap<>();
+    private final Map<String, Integer> legYear = new HashMap<>();
+
     /** A leg of stack {@code key} flown on the real game; {@code atBank}: it ended at a Bank, the trip is over. */
     public void legFlown(String key, boolean atBank) { if (atBank) legsFlown.remove(key); else legsFlown.merge(key, 1, Integer::sum); }
+
+    /**
+     * As {@link #legFlown(String, boolean)}, on a route to {@code dest} in {@code year}: a leg toward another destination than the last one starts
+     * a new trip (change 157: seed 131 fix140 P0 flew home from Phoebe, its Factory built, after one leg toward a weak pickup at Mars; the legs of
+     * the whole finished Saturn expedition were charged to the route change, -0.27, and the Rocket stood Y63-Y67).
+     */
+    public void legFlown(String key, boolean atBank, String dest, int year) {
+        if (dest != null && !dest.equals(legDest.get(key))) legsFlown.remove(key);
+        if (dest != null) legDest.put(key, dest);
+        legYear.put(key, year);
+        legFlown(key, atBank);
+    }
+
+    /** Years since stack {@code key} last flew a leg on the real game, or -1 when none is recorded. */
+    public int yearsSinceLeg(String key, int year) {
+        Integer y = legYear.get(key);
+        return y == null ? -1 : year - y;
+    }
 
     /** Legs stack {@code key} has flown since it last left a Bank. */
     public int legsFlown(String key) { return legsFlown.getOrDefault(key, 0); }

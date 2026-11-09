@@ -261,6 +261,8 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             fulfilContract();
             FreeActions.glitchRepairs(ops);
             FreeActions.freeProspects(ops);
+            FreeActions.isotopeFuel(ops);
+            FreeActions.isotopeRefuel(ops);
             memo.stage = 1;
             if (channel.state().pending != null) return true;
         }

@@ -2,6 +2,7 @@ package com.hf4all.game.bot;
 
 import com.hf4all.game.engine.FuelTrack;
 import com.hf4all.game.engine.Movement;
+import com.hf4all.game.model.CardInst;
 import com.hf4all.game.model.GameState;
 import com.hf4all.game.model.Player;
 import com.hf4all.game.model.Stack;
@@ -38,9 +39,19 @@ public final class Flight {
         GameState g = ctx.state();
         Player p = g.players.get(ctx.me());
         Stack s = p.stacks.get(key);
-        if (s == null || !leg.from().equals(s.node)) return Outcome.NOT_STARTED;
+        if (s == null || !leg.from().equals(s.node)) { ctx.refuse("the " + key + " stands at " + (s == null ? "none" : s.node) + ", the leg starts at " + leg.from()); return Outcome.NOT_STARTED; }
         int idx = Engines.indexOf(s, engineUid);
-        if (idx < 0) return Outcome.NOT_STARTED;
+        if (idx < 0) { ctx.refuse("the leg's engine " + engineUid + " is not in the " + key); return Outcome.NOT_STARTED; }
+        // Change 153: the fuel pumped to the grade this leg's engine burns - a GW leg flies on the isotopes with the water as FTs, a water
+        // engine beside a GW keeps the isotopes as FTs (FuelPump). Free actions, the card indices do not move.
+        if ("rocket".equals(key) && FuelPump.hasGw(s)) {
+            CardInst eng = s.cards.get(idx);
+            String grade = eng.crew == null && com.hf4all.game.engine.Isotope.isGw(eng) ? "isotope" : FuelPump.hasWater(s) ? "water" : null;
+            if (grade != null && !FuelPump.ready(s, grade) && !FuelPump.to(ctx, key, grade)) { ctx.refuse("the fuel pump to " + grade + " was refused: " + ctx.lastRefusal()); return Outcome.NOT_STARTED; }
+            g = ctx.state();
+            p = g.players.get(ctx.me());
+            s = p.stacks.get(key);
+        }
         if (leg.jettison() > 0 && s.fuel != null) {
             int have = FuelTrack.fuelSteps(s.fuel);
             int target = leg.fuelAfter(); // the plan's fuel after the Turn is what matters; jettison only the surplus above the plan's start
@@ -67,6 +78,13 @@ public final class Flight {
         g = ctx.state();
         p = g.players.get(ctx.me());
         if (p.stacks.get(key) == null) return Outcome.LOST;
+        if (g.move != null && g.move.path.size() == 1) {
+            // Change 128: nothing flown is no leg started - the caller drops the remembered route (seed 103 fix121 P0 Y59-Y62: a remembered
+            // leg's first step refused, "insufficient Fuel (H5d)", every Turn, the memory kept because the leg counted as stopped early).
+            ctx.exec(Cmd.of("movement.cancel").labeled("nothing flown"));
+            ctx.refuse("the leg " + leg.from() + " -> " + leg.to() + " flew no Space: its first step is not legal");
+            return Outcome.NOT_STARTED;
+        }
         if (g.move != null) {
             if (g.move.path.size() == 1) ctx.exec(Cmd.of("movement.cancel").labeled("nothing flown"));
             else if (Movement.canEnd(g).ok) ctx.exec(Cmd.of("movement.end"));

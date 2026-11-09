@@ -1,0 +1,242 @@
+package com.hf4all.game.bot.goals;
+
+import com.hf4all.game.TestSupport;
+import com.hf4all.game.bot.Boost;
+import com.hf4all.game.bot.BotParams;
+import com.hf4all.game.bot.FreeActions;
+import com.hf4all.game.bot.GoalContext;
+import com.hf4all.game.bot.GoalPlanner;
+import com.hf4all.game.bot.InProcessRoutePlanner;
+import com.hf4all.game.bot.MacroAction;
+import com.hf4all.game.bot.Simulator;
+import com.hf4all.game.bot.goals.leaf.EtProduceLeaf;
+import com.hf4all.game.bot.goals.leaf.RefuelLeaf;
+import com.hf4all.game.data.GameData;
+import com.hf4all.game.data.GameMap;
+import com.hf4all.game.engine.FuelTrack;
+import com.hf4all.game.engine.Operations;
+import com.hf4all.game.engine.StateOps;
+import com.hf4all.game.model.CardInst;
+import com.hf4all.game.model.GameState;
+import com.hf4all.game.model.Player;
+import com.hf4all.game.model.Site;
+import com.hf4all.game.model.Stack;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** Change 105: the GW rocket made at our Factory of its type, fuelled with isotopes there, never mixed down to water. */
+class GwRocketGoalTest {
+
+    @BeforeAll
+    static void data() { TestSupport.data(); }
+
+    private static final BotParams PARAMS = BotParams.defaults();
+    private static final String GW = "M1W156"; // Salt-water Zubrin: Black-Side S, thrust 14 at 1/2 isotope per Burn
+
+    /** Two seats, Modules 0-2, the Rocket with the Crew standing on our S Factory (no Synodic comet). */
+    private static GameState atSFactory() {
+        GameState g = StateOps.newGame(7, 2, List.of(new StateOps.PlayerConfig("A", "CW", 0), new StateOps.PlayerConfig("B", "CY", 0)), List.of("m0", "m1", "m2"), false, true);
+        g.current = 0;
+        Player p = g.players.get(0);
+        String site = null;
+        for (GameMap.Node n : GameData.get().map.sites()) if ("S".equals(n.spec) && n.syn == null && n.size < 6) { site = n.id; break; }
+        Site s = StateOps.site(g, site);
+        s.factory = true;
+        s.claim = 0;
+        StateOps.CrewLoc loc = StateOps.crewLocation(g, p);
+        CardInst crew = p.stacks.get(loc.key()).cards.remove(loc.idx());
+        StateOps.syncFuelDry(p, loc.key());
+        p.stacks.rocket = Stack.at(site);
+        p.stacks.rocket.cards.add(crew);
+        StateOps.syncRocketDry(p);
+        for (List<String> d : g.decks.values()) d.remove(GW);
+        return g;
+    }
+
+    private static GoalContext ctx(GwRocketGoal goal) {
+        GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
+        Goals.registerFactories(planner, PARAMS);
+        planner.begin(List.of(new HomeBernalGoal(PARAMS), goal));
+        return planner.context();
+    }
+
+    /** Change 116: a GW on top that no Factory of ours makes, one further down that our S Factory makes: the goal is active and cycles the deck. */
+    @Test
+    void aGwFurtherDownTheDeckIsCycledTo() {
+        GameState g = atSFactory();
+        List<String> deck = g.decks.get(com.hf4all.game.engine.Isotope.DECK);
+        String other = deck.stream().filter(id -> !"S".equals(GameData.get().cards.def(id).b.spec)).findFirst().orElseThrow();
+        deck.remove(other);
+        deck.add(0, other);
+        assertTrue(deck.stream().anyMatch(id -> "S".equals(GameData.get().cards.def(id).b.spec)), "an S GW below: " + deck);
+        assertFalse(GoodRocketGoal.gwUsable(g, 0), "the top is not made here");
+        GwRocketGoal goal = new GwRocketGoal(PARAMS);
+        GoalContext c = ctx(goal);
+        assertTrue(goal.active(g, 0));
+        List<Boost> bs = goal.boosts(g, 0, c);
+        assertTrue(bs.stream().anyMatch(b -> com.hf4all.game.bot.goals.leaf.AcquireCardLeaf.NAME.equals(b.to()) && "yes".equals(b.params().get("cycle"))), "the cycle: " + bs);
+        // No GW our Factories make left in the deck: inactive.
+        deck.removeIf(id -> "S".equals(GameData.get().cards.def(id).b.spec));
+        assertFalse(new GwRocketGoal(PARAMS).active(g, 0));
+    }
+
+    /**
+     * Change 146: a Claim of ours on an S Site without its Factory yet (the Factory on the way): the goal wakes and researches the S GW on
+     * top for it; a GW of that type in the Hand is kept at any year; with no Claim and no Factory the goal sleeps.
+     */
+    @Test
+    void aGwIsResearchedForTheFactoryOnTheWay() {
+        GameState g = atSFactory();
+        Site s = null;
+        for (String id : StateOps.siteIds(g)) { Site x = g.sites.get(id); if (x != null && x.factory) s = x; }
+        s.factory = false; // our Claim, the Factory still to come
+        List<String> deck = g.decks.get(com.hf4all.game.engine.Isotope.DECK);
+        String sGw = deck.stream().filter(id -> "S".equals(GameData.get().cards.def(id).b.spec)).findFirst().orElseThrow();
+        deck.remove(sGw);
+        deck.add(0, sGw);
+        assertFalse(GoodRocketGoal.gwUsable(g, 0), "no Factory of ours makes it yet");
+        GwRocketGoal goal = new GwRocketGoal(PARAMS);
+        GoalContext c = ctx(goal);
+        assertTrue(goal.active(g, 0), "the Factory on the way wakes the goal");
+        List<Boost> bs = goal.boosts(g, 0, c);
+        assertTrue(bs.stream().anyMatch(b -> com.hf4all.game.bot.goals.leaf.AcquireCardLeaf.NAME.equals(b.to())
+                && (sGw.equals(b.params().get("card")) || "yes".equals(b.params().get("cycle")))), "the research for it: " + bs);
+        g.players.get(0).hand.add(deck.remove(0));
+        g.year = g.config.cycles * 12 - 2;
+        GwRocketGoal late = new GwRocketGoal(PARAMS);
+        ctx(late);
+        assertTrue(late.active(g, 0), "a GW for the Factory on the way keeps the goal awake");
+        assertTrue(late.cardValue(g, 0, sGw) > 0, "and is kept, late as it is");
+        s.claim = null;
+        GwRocketGoal none = new GwRocketGoal(PARAMS);
+        ctx(none);
+        assertFalse(none.active(g, 0), "no Claim, no Factory: asleep");
+    }
+
+    /**
+     * Change 146, the user's rule: the Rocket with the kit on the way to (here: on) a Site counts for the GW only when its prospect is sure
+     * (a Claim at 100%); an uncertain Site counts for nothing.
+     */
+    @Test
+    void onlyASureProspectCountsAsTheFactoryOnTheWay() {
+        GameState g = RaygunClusterTest.scenario(RaygunClusterTest.KIT, 10);
+        int me = g.current;
+        Player p = g.players.get(me);
+        FactoryKitGoal.Kit kit = FactoryKitGoal.kitIn(g, me, p.stacks.rocket, "earth");
+        String sure = null, unsure = null;
+        for (GameMap.Node n : GameData.get().map.sites()) {
+            if (n.spec == null || g.sites.get(n.id) != null && (g.sites.get(n.id).claim != null || g.sites.get(n.id).factory)) continue;
+            p.stacks.rocket.node = n.id;
+            ProspectOdds.Reading r = ProspectOdds.now(g, me, p.stacks.rocket, kit).read(n.id, t -> true);
+            if (r.targets().size() != 1 || !r.targets().contains(n.id)) continue;
+            if (r.pAny() >= 1 - 1e-9 && sure == null) sure = n.id;
+            if (r.pAny() < 0.9 && unsure == null) unsure = n.id;
+        }
+        assertTrue(sure != null && unsure != null, "a sure and an unsure Site: " + sure + " " + unsure);
+        p.stacks.rocket.node = sure;
+        assertEquals(java.util.Set.of(GameData.get().map.node(sure).spec), new GwRocketGoal(PARAMS).plannedTypes(g, me), "on a sure Site");
+        p.stacks.rocket.node = unsure;
+        assertTrue(new GwRocketGoal(PARAMS).plannedTypes(g, me).isEmpty(), "on an unsure Site");
+    }
+
+    /** Change 123: a GW card in the Hand no Factory of ours makes yet is kept while 20 years or more are left, spare after. */
+    @Test
+    void aGwWithoutItsFactoryIsKeptWhileTimeIsLeft() {
+        GameState g = atSFactory();
+        Site s = null;
+        for (String id : StateOps.siteIds(g)) { Site x = g.sites.get(id); if (x != null && x.factory) s = x; }
+        s.factory = false; // no Factory of ours
+        s.claim = null;
+        g.players.get(0).hand.add(GW);
+        GwRocketGoal goal = new GwRocketGoal(PARAMS);
+        GoalContext c = ctx(goal);
+        assertFalse(goal.active(g, 0), "no Factory makes it: inactive");
+        g.year = g.config.cycles * 12 - PARAMS.gwRocket.holdYears;
+        assertTrue(c.cardValue(g, 0, GW) > 0, "kept with " + PARAMS.gwRocket.holdYears + " years left");
+        assertFalse(com.hf4all.game.bot.goals.leaf.AquasLeaf.spareCards(g, 0, c).contains(g.players.get(0).hand.indexOf(GW)), "not spare");
+        g.year++;
+        GoalContext c2 = ctx(new GwRocketGoal(PARAMS));
+        assertEquals(0, c2.cardValue(g, 0, GW), 1e-9);
+    }
+
+    @Test
+    void theGwInTheHandIsMadeIntoTheRocketAtItsFactory() {
+        GameState g = atSFactory();
+        Player p = g.players.get(0);
+        p.hand.add(GW);
+        GwRocketGoal goal = new GwRocketGoal(PARAMS);
+        GoalContext c = ctx(goal);
+        assertTrue(goal.active(g, 0));
+        List<Boost> bs = goal.boosts(g, 0, c);
+        assertTrue(bs.stream().anyMatch(b -> EtProduceLeaf.NAME.equals(b.to()) && GW.equals(b.params().get("card")) && "rocket".equals(b.params().get("into"))), "made here: " + bs);
+        double before = goal.distance(g, 0);
+        // Made: the GW in the Rocket, the S iso-standard set; then the isotope refuel here.
+        p.hand.remove(GW);
+        p.stacks.rocket.cards.add(CardInst.patent(GW, "b", Operations.newUid(g)));
+        StateOps.syncRocketDry(p);
+        p.isoStd = "S";
+        GwRocketGoal g2 = new GwRocketGoal(PARAMS);
+        GoalContext c2 = ctx(g2);
+        assertEquals(List.of("operational", "isotopes"), g2.stagesLeft(g, 0)); // change 111: Zubrin needs 5 Therms, none aboard
+        assertTrue(g2.distance(g, 0) < before, before + " -> " + g2.distance(g, 0));
+        assertTrue(g2.boosts(g, 0, c2).stream().anyMatch(b -> RefuelLeaf.NAME.equals(b.to())), "the isotope refuel at the S Factory");
+    }
+
+    @Test
+    void isotopesNeverMixDownIntoAWaterTank() {
+        GameState g = atSFactory();
+        Player p = g.players.get(0);
+        p.stacks.rocket.cards.add(CardInst.patent(GW, "b", Operations.newUid(g)));
+        StateOps.syncRocketDry(p);
+        p.isoStd = "S";
+        FuelTrack.addFuel(p.stacks.rocket.fuel, 2, "water");
+        RefuelLeaf leaf = new RefuelLeaf(Map.of("stack", "rocket"), PARAMS);
+        List<MacroAction> ms = leaf.propose(g, 0, null);
+        assertTrue(ms.stream().anyMatch(m -> m.label().contains("kept as cargo")), "the FTs kept as cargo: " + ms);
+        assertTrue(ms.stream().anyMatch(m -> m.label().contains("water pumped into FTs")), "or the water pumped into FTs for the GW (change 153): " + ms);
+        MacroAction pump = ms.stream().filter(m -> m.label().contains("water pumped into FTs")).findFirst().orElseThrow();
+        Simulator ps = new Simulator(g, 0, PARAMS);
+        int steps = FuelTrack.fuelSteps(p.stacks.rocket.fuel);
+        assertTrue(pump.run(ps), "the pumped refuel runs");
+        Stack pr = ps.state().players.get(0).stacks.rocket;
+        assertEquals("isotope", pr.fuel.grade, "the isotopes in the tank");
+        assertEquals(2, pr.ftsOr0(), "the 2 water tanks kept as 2 FTs, none jettisoned (" + steps + " steps before)");
+        assertTrue(ps.state().log.stream().noneMatch(e -> e.text.contains("jettisons")), "nothing jettisoned");
+        MacroAction cargo = ms.stream().filter(m -> m.label().contains("kept as cargo")).findFirst().orElseThrow();
+        Simulator sim = new Simulator(g, 0, PARAMS);
+        assertTrue(cargo.run(sim), "the refuel runs");
+        Stack r = sim.state().players.get(0).stacks.rocket;
+        assertTrue(r.isoFtsOr0() > 0, "isotope FTs as cargo");
+        assertEquals("water", r.fuel.grade, "the water tank untouched");
+        // The water burnt: the free action makes the isotopes Fuel.
+        com.hf4all.game.engine.FuelTrack.burn(r.fuel, FuelTrack.fuelSteps(r.fuel));
+        assertEquals(1, FreeActions.isotopeFuel(sim));
+        r = sim.state().players.get(0).stacks.rocket;
+        assertEquals("isotope", r.fuel.grade);
+        assertTrue(FuelTrack.fuelSteps(r.fuel) > 0);
+        assertFalse(GwRocketGoal.fuelled(sim.state(), 0) == false, "the GW's stack holds isotopes");
+        // Change 147: the isotopes burnt by a flight are the flight's cost, not the stage lost; the empty tank still asks for its refuel.
+        r.setIsoFts(0);
+        FuelTrack.burn(r.fuel, FuelTrack.fuelSteps(r.fuel));
+        assertEquals("isotope", r.fuel.grade, "the grade stays");
+        assertTrue(GwRocketGoal.fuelled(sim.state(), 0) && !GwRocketGoal.hasIsotopes(sim.state(), 0));
+        GwRocketGoal goal = new GwRocketGoal(PARAMS);
+        GoalContext c = ctx(goal);
+        assertFalse(goal.stagesLeft(sim.state(), 0).contains("isotopes"), "the stage holds with the tank empty");
+        assertTrue(goal.boosts(sim.state(), 0, c).stream().anyMatch(b -> RefuelLeaf.NAME.equals(b.to())), "the refuel is still asked");
+        // Change 151: the empty tank costs the goal what restores it (one Turn), so the refuel gains something; less than the whole stage.
+        double empty = goal.distance(sim.state(), 0);
+        FuelTrack.addFuel(r.fuel, 1, "isotope");
+        assertTrue(GwRocketGoal.hasIsotopes(sim.state(), 0));
+        double full = goal.distance(sim.state(), 0);
+        assertTrue(empty > full + 1e-9, "the refuel lowers the distance: " + empty + " vs " + full);
+        assertTrue(empty - full < new com.hf4all.game.bot.Currency(PARAMS).vp(PARAMS.gwRocket.stage("isotopes")) + 1e-9, "at most the stage: " + (empty - full));
+    }
+}

@@ -124,7 +124,10 @@ class FactoryNetworkGoalTest {
         assertTrue(inHandDistance >= boostedDistance, inHandDistance + " >= " + boostedDistance + " " + boosted.detail()); // equal when the boost was paid for (the money stage counts as done)
         assertTrue(boosted.price() > atSite.price(), boosted.price() + " > " + atSite.price());
         assertTrue(atSite.price() > claimed.price(), atSite.price() + " > " + claimed.price());
-        assertEquals(new com.hf4all.game.bot.Currency(PARAMS).vp(PARAMS.factoryNetwork.value) * PARAMS.factoryNetwork.nextFactoryShare, built, 1e-9);
+        // The next Factory: every stage, plus (change 114) its price capped at vp(value), times the next Factory's share - at most 10, what the
+        // Factory's manual score gives back (manualScore), so building it is never a loss.
+        double value = new com.hf4all.game.bot.Currency(PARAMS).vp(PARAMS.factoryNetwork.value) * PARAMS.factoryNetwork.nextFactoryShare;
+        assertTrue(built >= value - 1e-9 && built <= value * (1 + PARAMS.factoryNetwork.priceShare) + 1e-9 && built <= 10, value + " .. " + built);
     }
 
     /** A robonaut, a refinery and a generator that needs a reactor in the Hand; on the decks a reactor and a radiator too few to cool them. */
@@ -293,5 +296,29 @@ class FactoryNetworkGoalTest {
         assertEquals(s2 + (1 - s2) * 12 / 48.0, goal.nextShare(g, me), 1e-9, "a cycle in");
         g.year = end;
         assertEquals(1, goal.nextShare(g, me), 1e-9, "at the end every Factory is worth 1");
+    }
+
+    /** Change 125: the kit in the Hand flies only with the Rocket at the Bank: the Rocket away prices its way home into the kit's stages. */
+    @Test
+    void aRocketAwayPricesItsWayHomeIntoTheKit() {
+        FactoryNetworkGoal goal = goal();
+        GameState g = home();
+        int me = g.current;
+        kitInHand(goal, g, me);
+        Player p = g.players.get(me);
+        StateOps.CrewLoc loc = StateOps.crewLocation(g, p);
+        CardInst crew = p.stacks.get(loc.key()).cards.remove(loc.idx());
+        StateOps.syncFuelDry(p, loc.key());
+        p.stacks.rocket = Stack.at(StateOps.bankNode(p));
+        p.stacks.rocket.cards.add(crew);
+        StateOps.syncRocketDry(p);
+        FuelTrack.addFuel(p.stacks.rocket.fuel, 20, "water");
+        assertEquals(0, goal.rocketHome(g, me), 1e-9, "at the Bank");
+        double atBank = goal.assess(g, me).price();
+        p.stacks.rocket.node = "33"; // LEO: no Bank once the Home Bernal is anchored
+        FactoryNetworkGoal away = goal();
+        double home = away.rocketHome(g, me);
+        assertTrue(home > 0, "the way home from LEO is priced: " + home);
+        assertTrue(away.assess(g, me).price() >= atBank + home - 1e-9, away.assess(g, me) + " vs " + atBank + " + " + home);
     }
 }

@@ -46,7 +46,8 @@ import java.util.Map;
  * <b>Cargo only</b> (the user's rule of 2026-11-08): the second Bernal never flies itself. The Rocket carries it, on its engines of
  * at most {@link #CARRIER_FUEL} fuel per Burn (never the Bernal's own triangle). Without such an engine, or without a route on it,
  * the goal asks {@code good-rocket[fuel=2]} for one and the Bernal waits at the Home Bernal.
- * Importance: {@code dirtside.priority x (hydration of the Factories that would become Dirtsides) / 10}, falling to 0 over
+ * Importance: {@code dirtside.priority x (hydration of the Factories that would become Dirtsides + DOME_VP + COLONIST_VP + PROMOTION_BONUS where the
+ * Bernal promotes) / dirtside.value} (changes 148, 152), falling to 0 over
  * {@code dirtside.fadeYears} down to {@code minYearsLeft}.
  */
 public final class DirtsideBernalGoal implements Goal {
@@ -57,7 +58,10 @@ public final class DirtsideBernalGoal implements Goal {
     public static final double CARRIER_FUEL = 2;
 
     /** An anchorage: the Space, the hydration of the Factories that would become its Dirtsides. */
-    public record Anchorage(String node, int hydration) {}
+    /** {@code promotes}: next to a Factory of ours whose Site matches the second Bernal's dome (a Colony there promotes it, 2A3b; change 149). */
+    public record Anchorage(String node, int hydration, boolean promotes) {
+        public Anchorage(String node, int hydration) { this(node, hydration, false); }
+    }
 
     private final BotParams params;
     private final Currency cur;
@@ -83,22 +87,40 @@ public final class DirtsideBernalGoal implements Goal {
         if (anchorages(g, me).isEmpty()) return false;
         if (BernalKit.bernalStack(p) != null || aboard(p)) return true;
         if (BernalStack.freeFigures(p).isEmpty()) return false;
-        boolean card = BernalKit.handIndex(p, "bernal") >= 0 || (g.decks.get("bernal") != null && !g.decks.get("bernal").isEmpty() && Operations.limitBlock(p, "bernal") == null);
+        boolean card = handIndex(g, me) >= 0 || (g.decks.get("bernal") != null && !g.decks.get("bernal").isEmpty() && (Operations.limitBlock(p, "bernal") == null || uselessHand(g, me) >= 0));
         return card;
     }
 
+    /** The Colony dome on an Anchored Bernal (Token VP, +2 for a Bernal dome location) and the Colonist of the exomigration (2A6), in VP. */
+    static final double DOME_VP = 2, COLONIST_VP = 1;
+
+    /** Change 152 (the user's rule of 2026-11-09: "Gdy bernal będzie mógł tam być ulepszony, powiększ ten cel o stałe 6"): an anchorage where the Bernal promotes. */
+    static final double PROMOTION_BONUS = 6;
+
+    /**
+     * Change 148: {@code dirtside.priority x (hydration + DOME_VP + COLONIST_VP) / dirtside.value} - what the anchoring scores (the Dirtside
+     * hydration VP, 2B5; the dome; the Colonist) against the goal's value. Before, {@code priority x hydration / 10}: seed 139 P0 (fix135) at
+     * hydration 1 had the goal at 0.003 of the importances from Y49, researched the Bernal only in Y79 and anchored none; no seat of four games
+     * got further than "supported".
+     */
     @Override public double importance(GameState g, int me) {
         List<Anchorage> as = anchorages(g, me);
-        int hyd = as.isEmpty() ? 0 : as.get(0).hydration();
+        if (as.isEmpty()) return 0;
+        int hyd = as.get(0).hydration();
         double f = (yearsLeft(g) - params.dirtside.minYearsLeft) / (double) Math.max(1, params.dirtside.fadeYears);
-        return params.dirtside.priority * hyd / 10.0 * Math.max(0, Math.min(1, f));
+        double promo = as.get(0).promotes() ? PROMOTION_BONUS : 0;
+        return params.dirtside.priority * (hyd + DOME_VP + COLONIST_VP + promo) / Math.max(1e-9, params.dirtside.value) * Math.max(0, Math.min(1, f));
     }
 
     /**
      * The Spaces next to our Factories where a Bernal may anchor (no Site, no lander burn, no Hazard, no Home Orbit, no Anchored
      * Bernal there), with the hydration of the Factories that would become Dirtsides; the richest first.
      */
-    public List<Anchorage> anchorages(GameState g, int me) {
+    public List<Anchorage> anchorages(GameState g, int me) { return anchorages(g, me, secondDomes(g, me)); }
+
+    /** {@link #anchorages(GameState, int)} for a second Bernal of one of {@code domes}. */
+    List<Anchorage> anchorages(GameState g, int me, List<com.hf4all.game.data.CardDb.Dome> domes) {
+        if (domes.isEmpty()) return List.of();
         GameMap map = GameData.get().map;
         List<String> ours = new ArrayList<>();
         for (String id : StateOps.siteIds(g)) {
@@ -122,11 +144,73 @@ public final class DirtsideBernalGoal implements Goal {
                 hyd += map.node(site).water;
             }
             boolean nextToOurs = map.adjacentSites(n).stream().anyMatch(x -> ours.contains(x) && !taken.contains(x) && !Operations.isLuna(x));
-            if (nextToOurs) out.add(new Anchorage(n, hyd));
+            boolean promotes = map.adjacentSites(n).stream().anyMatch(x -> ours.contains(x) && !Operations.isLuna(x)
+                    && domes.stream().anyMatch(d -> com.hf4all.game.engine.Promotion.colonyKind(d, map.node(x)) != null));
+            // Change 149 (the user's rules, 2026-11-09: "anchor it at the Factory matching its promotion condition"; "Dirtside Bernals are
+            // anchored only where they can be promoted"): only a Space next to a Factory of ours whose Site matches the second Bernal's dome
+            // (a Colony there promotes the Anchored Bernal, 2A3b) is an anchorage.
+            if (nextToOurs && promotes) out.add(new Anchorage(n, hyd, true));
         }
         out.sort((a, b) -> Integer.compare(b.hydration(), a.hydration()));
         return out;
     }
+
+    /**
+     * The domes the second Bernal may have: its own once we hold a second Bernal we can promote ({@link #secondDome}), none for a stack or
+     * a Rocket's Bernal that cannot be promoted, else those of the Bernal cards still in the deck (its make-up is known, not its order).
+     * A Hand Bernal that no Factory of ours promotes counts for nothing (the user's rule, 2026-11-09: a top Bernal that matches a Factory of
+     * ours is bought unless we hold a second Bernal we can promote).
+     */
+    List<com.hf4all.game.data.CardDb.Dome> secondDomes(GameState g, int me) {
+        Player p = g.players.get(me);
+        com.hf4all.game.data.CardDb.Dome own = secondDome(g, me);
+        if (own != null) return List.of(own);
+        if (BernalKit.bernalStack(p) != null || aboard(p)) return List.of();
+        List<com.hf4all.game.data.CardDb.Dome> out = new ArrayList<>();
+        List<String> deck = g.decks.get("bernal");
+        if (deck != null) for (String id : deck) { var d = com.hf4all.game.engine.Cards.sideStats(id, "w").dome; if (d != null) out.add(d); }
+        return out;
+    }
+
+    /** The dome of the second Bernal of ours: the unanchored Bernal Stack's, else the Rocket's, else a Hand Bernal's we can promote; null without. */
+    com.hf4all.game.data.CardDb.Dome secondDome(GameState g, int me) {
+        Player p = g.players.get(me);
+        Stack s = BernalKit.bernalStack(p);
+        if (s == null && aboard(p)) s = p.stacks.rocket;
+        if (s != null) {
+            int bi = BernalStack.indexOfCard(s.cards);
+            return bi < 0 ? null : com.hf4all.game.engine.Cards.sideStats(s.cards.get(bi).id, "w").dome;
+        }
+        int hi = handIndex(g, me);
+        return hi < 0 ? null : com.hf4all.game.engine.Cards.sideStats(p.hand.get(hi), "w").dome;
+    }
+
+    /** The Hand index of a Bernal card a Factory of ours would promote at one of its anchorages ({@link #promotable}), or -1. */
+    int handIndex(GameState g, int me) {
+        Player p = g.players.get(me);
+        for (int i = 0; i < p.hand.size(); i++) {
+            String id = p.hand.get(i);
+            if (!Contracts.isContract(id) && "bernal".equals(GameData.get().cards.deckOf(id)) && promotable(g, me, id)) return i;
+        }
+        return -1;
+    }
+
+    /** The Hand index of a Bernal card no Factory of ours promotes (it only takes the room of the 2-Bernal limit, 2A7c), or -1. */
+    int uselessHand(GameState g, int me) {
+        Player p = g.players.get(me);
+        for (int i = 0; i < p.hand.size(); i++) {
+            String id = p.hand.get(i);
+            if (!Contracts.isContract(id) && "bernal".equals(GameData.get().cards.deckOf(id)) && !promotable(g, me, id)) return i;
+        }
+        return -1;
+    }
+
+    /** Could Bernal card {@code id} be promoted at some anchorage of ours (a Factory of ours of its dome's Site kind next to it)? */
+    boolean promotable(GameState g, int me, String id) {
+        var d = com.hf4all.game.engine.Cards.sideStats(id, "w").dome;
+        return d != null && !anchorages(g, me, List.of(d)).isEmpty();
+    }
+
 
     private static boolean anchoredHere(GameState g, String node) {
         for (Player q : g.players) for (String k : BernalStack.KEYS) {
@@ -137,7 +221,7 @@ public final class DirtsideBernalGoal implements Goal {
     }
 
     /** The coarse stages of the distance, in order ({@code dirtside.stageValue}). */
-    public static final List<String> STAGES = List.of("card", "built", "aboard", "atAnchorage", "anchored");
+    public static final List<String> STAGES = List.of("card", "built", "supported", "aboard", "atAnchorage", "anchored");
 
     /** The coarse distance: {@code vp(stageValue)} summed over {@link #stagesLeft}. */
     @Override public double distance(GameState g, int me) {
@@ -154,17 +238,18 @@ public final class DirtsideBernalGoal implements Goal {
         Player p = g.players.get(me);
         Stack s = BernalKit.bernalStack(p);
         if (s == null) {
-            if (aboard(p)) return STAGES.subList(3, 5);
-            return BernalKit.handIndex(p, "bernal") >= 0 ? STAGES.subList(1, 5) : STAGES;
+            if (aboard(p)) return STAGES.subList(4, 6);
+            return handIndex(g, me) >= 0 ? STAGES.subList(1, 6) : STAGES;
         }
         String key = BernalKit.keyOf(p, s);
         for (Anchorage a : anchorages(g, me)) if (a.node().equals(s.node) && BernalStack.anchorOpt(g, p, key, false).ok) return List.of("anchored");
-        return STAGES.subList(2, 5);
+        // "supported": the supports that make it Operational on an anchorage are aboard (change 82: moving them in scored nothing before)
+        return operationalOnAnAnchorage(g, me, s.cards) ? STAGES.subList(3, 6) : STAGES.subList(2, 6);
     }
 
     @Override public String status(GameState g, int me) {
         List<Anchorage> as = anchorages(g, me);
-        return as.isEmpty() ? null : String.format(java.util.Locale.ROOT, "anchorage %s (hydration %d) (distance %.2f, left %s)", as.get(0).node(), as.get(0).hydration(), distance(g, me), stagesLeft(g, me));
+        return as.isEmpty() ? null : String.format(java.util.Locale.ROOT, "anchorage %s (hydration %d%s) (distance %.2f, left %s)", as.get(0).node(), as.get(0).hydration(), as.get(0).promotes() ? ", promotes it" : "", distance(g, me), stagesLeft(g, me));
     }
 
     /**
@@ -217,6 +302,14 @@ public final class DirtsideBernalGoal implements Goal {
         Stack t = Stack.at(node);
         t.cards.addAll(cards);
         return HomeBernalGoal.bernalSupported(t);
+    }
+
+    /** Is the Bernal card among {@code cards} Operational on {@code node} as the cards stand (an anchored Bernal's fountains are not flipped again)? */
+    static boolean worksNow(List<CardInst> cards, String node) {
+        int bi = BernalStack.indexOfCard(cards);
+        if (bi < 0) return false;
+        com.hf4all.game.engine.Cards.Analysis an = com.hf4all.game.engine.Cards.analyze(cards, GameData.get().map.zoneOf(node));
+        return an.supported[bi] && com.hf4all.game.engine.Cards.operational(an, bi);
     }
 
     /** Is the second Bernal's stack Operational on some anchorage (the supports it needs are aboard)? */
@@ -275,7 +368,7 @@ public final class DirtsideBernalGoal implements Goal {
     /* ---------------------------------------------------------------- the asks to the leaves and the proposals */
 
     @Override public java.util.Set<String> boostsTo() {
-        return java.util.Set.of(BoostLeaf.NAME, TransportGoal.NAME, AcquireCardLeaf.NAME, AnchorLeaf.NAME, TransferLeaf.NAME, BuildBernalLeaf.NAME, GlitchRepairGoal.ID, GoodRocketGoal.NAME);
+        return java.util.Set.of(BoostLeaf.NAME, TransportGoal.NAME, AcquireCardLeaf.NAME, AnchorLeaf.NAME, TransferLeaf.NAME, BuildBernalLeaf.NAME, GlitchRepairGoal.ID, GoodRocketGoal.NAME, com.hf4all.game.bot.goals.leaf.DiscardCardLeaf.NAME);
     }
 
     /**
@@ -343,9 +436,18 @@ public final class DirtsideBernalGoal implements Goal {
             } else if (r == null) out.add(thrifty());
             return out;
         }
-        int bi = BernalKit.handIndex(p, "bernal");
+        int bi = handIndex(g, me);
         if (bi >= 0) out.add(Asks.to(this, params, BuildBernalLeaf.NAME, Map.of("card", p.hand.get(bi)), "construct the second Bernal at the Home Bernal"));
-        else if (AcquireCardLeaf.available(g, me, "bernal")) out.add(Asks.research(this, params, "bernal", false, "research a second Bernal"));
+        else if (Operations.limitBlock(p, "bernal") != null && uselessHand(g, me) >= 0) { // change 149: the useless Hand Bernal goes to make room
+            String id = p.hand.get(uselessHand(g, me));
+            out.add(Asks.sale(this, params, id, "sell " + GameData.get().cards.def(id).front().name + ": no Factory of ours promotes it, room for one that does"));
+        } else if (AcquireCardLeaf.available(g, me, "bernal")) {
+            String top = g.decks.get("bernal").get(0);
+            // change 149: a top that could not be promoted at any anchorage is cycled past, not bought
+            if (!com.hf4all.game.model.SimHooks.visible(g, top) || promotable(g, me, top)) out.add(Asks.research(this, params, "bernal", false, "research a second Bernal"));
+            else out.add(Asks.research(this, params, "bernal", true,
+                    "cycle the bernal deck (research " + GameData.get().cards.def(top).front().name + " to sell) toward a Bernal promoted at our Factory"));
+        }
         return out;
     }
 
@@ -365,10 +467,18 @@ public final class DirtsideBernalGoal implements Goal {
         java.util.Set<String> kit = new java.util.HashSet<>();
         if (this.ctx != null) for (Goal goal : this.ctx.goals()) if (goal instanceof GoodRocketGoal rg) kit.addAll(rg.kitIds(g, me));
         List<Integer> uids = new ArrayList<>(), colonists = new ArrayList<>();
-        for (CardInst c : hs.cards) {
+        // Never a support the Home Bernal needs to stay Operational (change 82, seed 59 P0 Y61-Y84: the ask took the Home Bernal's own reactor
+        // and generator along, the planner never ran it, and the second Bernal waited at home for 23 years).
+        List<CardInst> left = new ArrayList<>(hs.cards);
+        boolean homeWorks = worksNow(left, hs.node);
+        for (CardInst c : hs.cards.reversed()) { // the last boosted first: the Home Bernal's own supports came with it
             if (c.crew != null || BernalStack.isBernalCard(c) || kit.contains(c.id) || c.uid == null) continue;
             String d = db.deckOf(c.id);
-            if (supports && ("generator".equals(d) || "reactor".equals(d) || "radiator".equals(d))) uids.add(c.uid);
+            if (supports && ("generator".equals(d) || "reactor".equals(d) || "radiator".equals(d))) {
+                List<CardInst> less = new ArrayList<>(left);
+                less.remove(c);
+                if (!homeWorks || worksNow(less, hs.node)) { left = less; uids.add(c.uid); }
+            }
             if (com.hf4all.game.engine.Colonists.isColonist(c) && "industrialist".equals(com.hf4all.game.engine.Cards.stats(c).profession)) colonists.add(c.uid);
         }
         if (!uids.isEmpty()) out.add(Asks.transfer(this, params, home, key, uids, "supports from the Home Bernal into the second Bernal"));
@@ -379,8 +489,12 @@ public final class DirtsideBernalGoal implements Goal {
 
     /** A Bernal card is worth keeping for this goal while it is pursued. */
     @Override public double cardValue(GameState g, int me, String cardId) {
-        if (Contracts.isContract(cardId) || !active(g, me)) return 0;
-        return "bernal".equals(GameData.get().cards.deckOf(cardId)) ? 50 : 0;
+        if (Contracts.isContract(cardId) || !active(g, me) || !"bernal".equals(GameData.get().cards.deckOf(cardId))) return 0;
+        // change 149: only a Bernal we could promote at an anchorage of ours, and none while another such second Bernal is ours already
+        if (!promotable(g, me, cardId)) return 0;
+        int hi = handIndex(g, me);
+        boolean other = BernalKit.bernalStack(g.players.get(me)) != null || aboard(g.players.get(me)) || hi >= 0 && !g.players.get(me).hand.get(hi).equals(cardId);
+        return other ? 0 : 50;
     }
 
     /** Glitch dependency of the second Bernal's stack ({@link Glitches#boost}) and the asks ({@link #asks}). */
