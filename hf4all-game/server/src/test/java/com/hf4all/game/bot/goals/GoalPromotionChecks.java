@@ -223,7 +223,10 @@ class GoalPromotionChecks {
         GameState g = FactoryNetworkGoalTest.home();
         List<String> decks = kitHalfInHand(g);
         Trial t = plan(g, g.current);
-        GoalPlanner.Scored research = t.decision().candidates().stream().filter(c -> decks.stream().anyMatch(d -> c.action().label().contains("research a " + d))).findFirst().orElse(null);
+        // The factory kit names the deck top it researches ("research <card> for the factory kit"); "research a reactor for <robonaut>" is the
+        // robonaut's support chain, which owns a robonaut's supports (README "One owner per cost"), not the factory kit.
+        GoalPlanner.Scored research = t.decision().candidates().stream().filter(c -> c.action().label().endsWith("for the factory kit")
+                && decks.stream().anyMatch(d -> c.action().label().contains("research " + GameData.get().cards.def(g.decks.get(d).get(0)).front().name + " "))).findFirst().orElse(null);
         assertNotNull(research, "the research of a card of " + decks + " among:\n" + t);
         assertPromotedBy(t, research, FactoryKitGoal.NAME);
     }
@@ -282,7 +285,7 @@ class GoalPromotionChecks {
     /* ---------------------------------------------------------------- the rocket */
 
     /** A thruster that a reactor from the deck makes into the best ship; a reactor that does nothing for it (or null); the two engines. */
-    private record ReactorCase(String thruster, String reactor, String useless, RocketKit.EngineInfo engine, RocketKit.EngineInfo crew) {}
+    private record ReactorCase(String thruster, String reactor, String useless, RocketKit.EngineInfo engine, RocketKit.EngineInfo crew, RocketKit.EngineInfo thrifty) {}
 
     /** The largest improvement over the deck: the thruster in the Hand, the reactor still on the deck. */
     private static ReactorCase reactorCase(GameState g, int me) {
@@ -300,10 +303,10 @@ class GoalPromotionChecks {
                 if (gain <= 1e-9 && useless == null) useless = reactor;
                 if (gain > bestGain + 1e-9 && thruster.equals(with.thrusterId())) {
                     bestGain = gain;
-                    best = new ReactorCase(thruster, reactor, null, with.engine(), goal.bestKit(g, me, List.of()).engine());
+                    best = new ReactorCase(thruster, reactor, null, with.engine(), goal.bestKit(g, me, List.of()).engine(), with.thrifty());
                 }
             }
-            if (best != null && best.thruster().equals(thruster)) best = new ReactorCase(best.thruster(), best.reactor(), useless, best.engine(), best.crew());
+            if (best != null && best.thruster().equals(thruster)) best = new ReactorCase(best.thruster(), best.reactor(), useless, best.engine(), best.crew(), best.thrifty());
             p.hand.remove(thruster);
         }
         assertNotNull(best, "a thruster a reactor improves");
@@ -323,8 +326,10 @@ class GoalPromotionChecks {
     void theReactorCaseIsAHighThrustLowBurnShip() {
         GameState g = FactoryNetworkGoalTest.home();
         ReactorCase c = reactorCase(g, g.current);
-        assertTrue(c.engine().net() >= PARAMS.goodRocket.targetNet && c.engine().fuelPerBurn() < c.crew().fuelPerBurn(),
-                "net " + c.crew().net() + " -> " + c.engine().net() + " (wanted " + PARAMS.goodRocket.targetNet + "), fuel per Burn " + c.crew().fuelPerBurn() + " -> " + c.engine().fuelPerBurn());
+        // Since the two-engine ships Kit.engine() is the strongest engine (here the Crew's triangle, for the landing) and Kit.thrifty() the
+        // thriftiest (the thruster with the reactor, for the way): the case is high thrust from the one and a low burn from the other.
+        assertTrue(c.engine().net() >= PARAMS.goodRocket.targetNet && c.thrifty().fuelPerBurn() < c.crew().fuelPerBurn(),
+                "net " + c.crew().net() + " -> " + c.engine().net() + " (wanted " + PARAMS.goodRocket.targetNet + "), fuel per Burn " + c.crew().fuelPerBurn() + " -> " + c.thrifty().fuelPerBurn());
     }
 
     @Test
