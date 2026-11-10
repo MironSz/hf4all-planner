@@ -58,6 +58,17 @@ public final class ColonyLeaf extends Leaf {
         return loc != null && site().equals(loc.node()) && crew != null && crew.glory == null;
     }
 
+    /**
+     * Our Crew may found a Colony: it carries no glory chit (a Colony then is a Tragedy, the parade at the Bank comes first, WNIOSKI 6). Change 194
+     * (gw-tw-06, seed 87247 loop g26 P0 Y66-Y79): the Crew with the Saturn chit, our bare D Factory Titan: Ontario Lacus - "fly the Crew to Titan
+     * for the Colony that promotes the GW" (promotions) and "... for a Colony" (colonies) brought the Rocket back each time crew-home's way home
+     * set out: it shuttled between #1141 and Titan, no Colony, no TW.
+     */
+    public static boolean crewMayFound(GameState g, int me) {
+        CardInst crew = RocketKit.crewCard(g.players.get(me));
+        return crew != null && crew.glory == null;
+    }
+
     /** A Human Colonist of ours on the Site (its uid), or null. */
     private Integer colonistThere(GameState g, int me) {
         Player p = g.players.get(me);

@@ -167,7 +167,7 @@ public final class ColoniesGoal implements Goal {
         int bestT = Integer.MAX_VALUE;
         for (String id : bare) { int t = crewTurnsTo(g, me, id); if (t > 0 && t < bestT) { bestT = t; best = id; } }
         boolean crewTrip = yearsLeft(g) <= params.colonies.years || crewIdle; // change 172: active only for Homesteading, the Crew is not sent
-        if (crewTrip && loc != null && best != null && !bare.contains(loc.node()) && !StateOps.hasMoved(g, "rocket"))
+        if (crewTrip && loc != null && best != null && !bare.contains(loc.node()) && !StateOps.hasMoved(g, "rocket") && ColonyLeaf.crewMayFound(g, me)) // change 194: not before the parade
             out.add(Asks.transport(this, params, TransportGoal.args("crew", "rocket", best, null), null, "fly the Crew to " + GameData.get().map.name(best) + " for a Colony"));
         return out;
     }

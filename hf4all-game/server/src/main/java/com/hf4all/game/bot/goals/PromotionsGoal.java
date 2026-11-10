@@ -213,7 +213,7 @@ public final class PromotionsGoal implements Goal {
         String site = bare.get(0);
         out.add(Asks.colony(this, params, site, "a Colony at " + com.hf4all.game.data.GameData.get().map.name(site) + " to promote the GW to " + name));
         StateOps.CrewLoc loc = RocketKit.crew(g, me);
-        if (loc != null && !site.equals(loc.node()) && !StateOps.hasMoved(g, "rocket"))
+        if (loc != null && !site.equals(loc.node()) && !StateOps.hasMoved(g, "rocket") && com.hf4all.game.bot.goals.leaf.ColonyLeaf.crewMayFound(g, me)) // change 194: not before the parade
             out.add(Asks.transport(this, params, TransportGoal.args("crew", "rocket", site, null), null, "fly the Crew to " + com.hf4all.game.data.GameData.get().map.name(site) + " for the Colony that promotes the GW"));
         return out;
     }

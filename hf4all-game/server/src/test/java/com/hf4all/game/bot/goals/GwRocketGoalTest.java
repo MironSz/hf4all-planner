@@ -260,6 +260,27 @@ class GwRocketGoalTest {
         assertTrue(leaf.propose(g, 0, null).isEmpty(), "and nothing decommissions it");
     }
 
+    /**
+     * Change 194 (seed 87247 loop g26 P0 Y66-Y79): the Crew with a glory chit founds no Colony before the parade (WNIOSKI 6), so no flight
+     * takes it to our bare Factory for one - those flights undid crew-home's way home every other year.
+     */
+    @Test
+    void theCrewWithAGloryChitIsNotFlownToAColony() {
+        GameState g = atSFactory();
+        Player p = g.players.get(0);
+        String site = p.stacks.rocket.node;
+        p.stacks.rocket.node = StateOps.bankNode(p);
+        ColoniesGoal colonies = new ColoniesGoal(PARAMS);
+        GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
+        Goals.registerFactories(planner, PARAMS);
+        planner.begin(List.of(new HomeBernalGoal(PARAMS), colonies));
+        java.util.function.Predicate<com.hf4all.game.bot.Boost> toColony = b -> b.note() != null && b.note().contains("for a Colony");
+        assertTrue(colonies.boosts(g, 0, planner.context()).stream().anyMatch(toColony), "the Crew is flown to " + site + " for a Colony");
+        RocketKit.crewCard(p).glory = "saturn";
+        assertTrue(com.hf4all.game.bot.goals.leaf.ColonyLeaf.crewMayFound(g, 0) == false);
+        assertTrue(colonies.boosts(g, 0, planner.context()).stream().noneMatch(toColony), "not with a glory chit: the parade first");
+    }
+
     @Test
     void isotopesNeverMixDownIntoAWaterTank() {
         GameState g = atSFactory();
