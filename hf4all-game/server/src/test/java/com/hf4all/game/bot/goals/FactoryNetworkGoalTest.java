@@ -274,6 +274,40 @@ class FactoryNetworkGoalTest {
         FactoryNetworkGoal.Assessment fresh = goal.assess(g, me);
         assertTrue(fresh.site() == null || fresh.site().out() != rest, fresh.detail());
     }
+    /**
+     * Change 179 (economy-01): in the last {@code minYearsLeft} years the next Factory is pursued while its price in Turns fits in the years left
+     * (loop games g19-g26: at Y71 nearly every seat held a ready kit and the goal went away at Y72), never with fewer than {@code minYearsFit}.
+     */
+    @Test
+    void aReadyKitIsStillFlownInTheLastYearsWhenItsPriceFits() {
+        GameState g = home();
+        int me = g.current;
+        int end = g.config.cycles * 12;
+        FactoryNetworkGoal probe = goal();
+        g.year = end - PARAMS.factoryNetwork.minYearsLeft + 2;
+        double noKitTurns = FactoryNetworkGoal.turnsAhead(probe.assess(g, me));
+        assertEquals(noKitTurns + 1 <= end - g.year, probe.active(g, me), "no kit: active only if its price fits (" + noKitTurns + " Turns)");
+
+        kitInHand(probe, g, me);
+        Player p = g.players.get(me);
+        List<Map<String, Integer>> items = new ArrayList<>();
+        for (int i = 0; i < p.hand.size(); i++) items.add(Map.of("handIdx", i));
+        p.aquas = 40;
+        Rpc.call(g, "ops.boost", Cmd.of("ops.boost", items, null, true).args());
+        g.turn = com.hf4all.game.model.Turn.fresh();
+        g.year = end - PARAMS.factoryNetwork.minYearsLeft - 1;
+        FactoryNetworkGoal early = goal();
+        assertTrue(early.active(g, me), "before the last years: active as before");
+        g.year = end - PARAMS.factoryNetwork.minYearsLeft + 2;
+        FactoryNetworkGoal late = goal();
+        FactoryNetworkGoal.Assessment a = late.assess(g, me);
+        double turns = FactoryNetworkGoal.turnsAhead(a);
+        assertTrue(turns + 1 <= end - g.year, "the boosted kit's trip fits: " + turns + " Turns, " + a.detail());
+        assertTrue(late.active(g, me), "the boosted kit is still flown with " + (end - g.year) + " years left");
+        g.year = end - PARAMS.factoryNetwork.minYearsFit + 1;
+        assertFalse(goal().active(g, me), "never with fewer than minYearsFit years left");
+    }
+
     @Test
     void theNextFactorysDropFadesOverTheLastFourCycles() {
         // The user's rule of 2026-11-06: share^factories until the 4th cycle starts, then the drop shrinks by 1/48 a year, to none at the end.

@@ -38,6 +38,9 @@ final class OutOfTurn {
 
         /** Price a contract seen in an auction for this seat. */
         ContractEvaluator.Eval contractEval(GameState g, String cardId, String side, int maxYears);
+
+        /** The Aquas of {@code seat} no goal asked for (change 177; default: all of them). */
+        default int freeAquas(GameState g, int seat) { return g.players.get(seat).aquas; }
     }
 
     /** An offer from another player (a deal at the table). Stage 1 rejects every offer. */
@@ -145,8 +148,8 @@ final class OutOfTurn {
             return Cmd.of(pv.cmd(), pick).labeled("tie: choose the winner");
         }
         boolean mine = a.initiator() == seat;
-        int cap = mine ? params.research.maxBidOwn : params.research.maxBidRival;
         boolean wanted = bot.wantsCard(g, a.card(), a.deck());
+        int cap = bidCap(params, mine, com.hf4all.game.engine.BernalStack.hasHome(p(g, seat)), bot.freeAquas(g, seat), Currency.yearsLeft(g));
         Integer myBid = a.bids() == null ? null : a.bids().get(String.valueOf(seat));
         int high = a.best();
         why.add(new DecisionLog.Candidate(GameData.get().cards.def(a.card()).front().name, wanted ? 1 : 0, (mine ? "own" : "rival") + " auction, high " + high + ", cap " + cap));
@@ -159,6 +162,23 @@ final class OutOfTurn {
         int raise = mine && !marketeer ? high : high + 1;
         if (wanted && raise <= cap && raise <= a.maxBid() && raise >= a.minBid()) return Cmd.of("ops.bid", raise).labeled(raise == high ? "match: the initiator wins the tie" : "raise for a wanted card");
         return Cmd.of("ops.pass").labeled(wanted ? "too dear" : "not wanted");
+    }
+
+    private static Player p(GameState g, int seat) { return g.players.get(seat); }
+
+    /**
+     * Change 177 (economy-01): the most a wanted card is bid. {@code research.maxBidOwn} / {@code maxBidRival}, and with a Home Bernal and a free
+     * purse above {@code aquas.high} that plus {@code richBidShare x} the free Aquas above it, divided by the endgame fade, up to {@code maxBidRich}
+     * and never above the free purse. Loop games (26, bot-loop 8ac4803): 1774 bids, every one 0 or 1, while 41 Aquas per seat went unspent at the
+     * end; a rival's GW or key thruster went for 2.
+     */
+    static int bidCap(BotParams params, boolean mine, boolean home, int free, int yearsLeft) {
+        int cap = mine ? params.research.maxBidOwn : params.research.maxBidRival;
+        int high = params.aquas.high(home);
+        if (!home || free <= high) return cap;
+        double extra = params.research.richBidShare * (free - high) / Currency.fade(params, yearsLeft);
+        int rich = Math.min(params.research.maxBidRich, cap + (int) Math.floor(extra));
+        return Math.max(cap, Math.min(rich, free));
     }
 
     /* ---------------------------------------------------------------- contract auction (4B3): the lowest bid in years wins */

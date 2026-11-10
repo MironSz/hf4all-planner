@@ -11,6 +11,9 @@ import com.hf4all.game.engine.BernalStack;
 import com.hf4all.game.engine.Contracts;
 import com.hf4all.game.engine.Operations;
 import com.hf4all.game.engine.Politics;
+import com.hf4all.game.engine.Promotion;
+import com.hf4all.game.engine.StateOps;
+import com.hf4all.game.bot.GoalPlanner;
 import com.hf4all.game.model.GameState;
 import com.hf4all.game.model.Player;
 
@@ -32,7 +35,9 @@ import java.util.Set;
  * A spare card is a sellable Hand card no goal values ({@link GoalContext#cardValue} 0), never a Bernal card; it counts as
  * {@code aquas.spareCardValue} Aquas: 3 at the sale less the Turn it takes and a margin. Proposals: the Fundraise, the research
  * to sell ({@link AcquireCardLeaf#researchToSell}) while below {@code aquas.high} or while a booster waits for more Aquas
- * than are held, the sale of a spare card.
+ * than are held, the sale of a spare card, and (change 178) the sale of a Black-Side card in a stack of ours at the Bank at its stock price
+ * (I3b, {@link #blackSales}): the card returns to the Hand on its White-Side, so the action carries {@link GoalPlanner#EV_LOSES} and every
+ * goal counting on the Black-Side weighs it against the money.
  */
 public final class AquasLeaf extends Leaf {
 
@@ -165,12 +170,46 @@ public final class AquasLeaf extends Leaf {
             if (out.size() >= ctx.maxProposals()) break;
             out.add(MacroAction.of("sell hand " + i + " (" + GameData.get().cards.def(hand.get(i)).front().name + ", spare)", this, Cmd.of("ops.sellHand", i).withEvidence(com.hf4all.game.bot.GoalPlanner.EV_DISCARDS, List.of(hand.get(i))))); // never a card another goal needs
         }
+        // Change 178 (economy-01, gap 7 of bot-blind-spots-01): the Black-Side sale at the stock price (I3b, 4-10 Aquas) was never generated
+        // (0 in 26 loop games) beside 882 Hand sales for 3. The dearest first; the planner weighs what each goal loses with the Black-Side.
+        for (BlackSale b : blackSales(g, me)) {
+            if (out.size() >= ctx.maxProposals() + 2) break;
+            out.add(MacroAction.of("sell the Black-Side " + b.name() + " (" + b.key() + ") for " + b.price() + " (stock price)", this,
+                    Cmd.of("ops.sellBlack", b.key(), b.idx()).withEvidence(GoalPlanner.EV_DISCARDS, List.of(b.cardId())).withEvidence(GoalPlanner.EV_LOSES, true)));
+        }
         // No research to sell either: the engine's bid limit, or our own Hand budget before the budget cuts (change 83, seed 67 P1 Y22-Y50:
         // Paleoconservative, no glory, 0 Aquas, a research allowed by the engine but over the Hand budget - 28 years of "nothing").
         int least = poorIncome(g, me) && spare.isEmpty() && (!Operations.canBid(g, me) || AcquireCardLeaf.saleResearches(g, me, params).isEmpty()) && waits(g, me) ? leastValued(g, me, ctx) : -1;
         if (least >= 0) out.add(MacroAction.of("sell hand " + least + " (" + GameData.get().cards.def(hand.get(least)).front().name + ", least valued: no income)", this,
                 Cmd.of("ops.sellHand", least).withEvidence(com.hf4all.game.bot.GoalPlanner.EV_DISCARDS, List.of(hand.get(least)))));
         return out; // its own proposals: the money serves every goal, none is credited with them
+    }
+
+    /** A Black-Side card in a stack of ours at the Bank that sells at its stock price (I3b): the stack, its index there, the card, its name and price. */
+    public record BlackSale(String key, int idx, String cardId, String name, int price) {}
+
+    /**
+     * Change 178: the Black-Side cards of our stacks standing at the Bank (LEO or the Home Bernal's Space) that the Free Market buys at their stock
+     * price ({@link Operations#blackSalePrice}: not a Crew, not type ANY, not promoted), the dearest first. Empty while the Free Market is barred
+     * (War on Earth) or the Operation is used.
+     */
+    public static List<BlackSale> blackSales(GameState g, int me) {
+        List<BlackSale> out = new ArrayList<>();
+        if (g.war != null) return out;
+        Player p = g.players.get(me);
+        for (String key : StateOps.STACKS) {
+            com.hf4all.game.model.Stack s = p.stacks.get(key);
+            if (s == null || !StateOps.atBank(p, StateOps.stackNode(p, key))) continue;
+            for (int i = 0; i < s.cards.size(); i++) {
+                com.hf4all.game.model.CardInst c = s.cards.get(i);
+                if (c.crew != null || Promotion.isPromoted(c)) continue;
+                Integer price = Operations.blackSalePrice(g, c);
+                if (price == null || price <= 0) continue;
+                out.add(new BlackSale(key, i, c.id, com.hf4all.game.engine.Cards.stats(c).name, price));
+            }
+        }
+        out.sort((a, b) -> b.price() - a.price());
+        return out;
     }
 
     /**

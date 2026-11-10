@@ -83,7 +83,7 @@ and the stuck write-off bonus):
 | Leaf | Instance | Distance | Proposals |
 |---|---|---|---|
 | `AcquireCardLeaf` | `acquire-card[deck, card \| not, cycle]` | `card(1, research.assumedCost)` until the card (or one more of the deck) is ours | the research of the deck; a cycle (research to sell) only when its cards can be sold before Budget Cuts |
-| `AquasLeaf` | `aquas` (standing in the goal list) | `worth(target) − worth(aquas − Σ amount + spare value)` | Fundraise (not when it pays 0: the Paleoconservative Directive without glory chits), research to sell (below `aquas.high`, a booster waits, or no paying Fundraise), sale of a spare card |
+| `AquasLeaf` | `aquas` (standing in the goal list) | `worth(target) − worth(aquas − Σ amount + spare value)` | Fundraise (not when it pays 0: the Paleoconservative Directive without glory chits), research to sell (below `aquas.high`, a booster waits, or no paying Fundraise), sale of a spare card ; the sale of a Black-Side card in a stack of ours at the Bank at its stock price (I3b, `AquasLeaf.blackSales`, change 178: the card returns to the Hand, so the action carries `GoalPlanner.EV_LOSES` and every goal counting on the Black-Side weighs it) |
 | `BoostLeaf` | `boost[cards, to, into]` (+ `reserve`) | `aquas(quote) + turns(1)` while the cards are in the Hand | the boost, then the transfer into `into` |
 | `FlightLeaf` | `flight[stack, to, back, route]` (+ `risk`) | `turns(route) + aquas(tanks + FINAO) + belt risk`; the write-off without a route | the next leg: the booster's `FlightLeaf.Plan` (route, engines, tanks, assembly, FTs, the Crew boarding), else the remembered route, else its own search |
 | `RefuelLeaf` | `refuel[stack, steps \| fts \| from]` | the tanks / FTs still missing; 0 for a refuel where the stack stands | tanks at the Bank, FTs as cargo, FTs handed over, the refuels on the spot |
@@ -349,6 +349,16 @@ route length: `planner.maxTurns` still bounds the search.
 `goodRocket.switchMargin`, and never with a card of the factory kit; a factory kit goes to the Bank only when a ship there can fly it at
 once. Before the Home Bernal neither is boosted (LEO has no fuel once a Home Bernal is anchored, 2B3a), the research goes on. The remote
 Home Orbits (`homeBernal.remoteOrbits`, L3) are homes only when the Crew reaches a Site from there within `planner.maxTurns`.
+
+**Money turned into VP (economy-01, changes 176-179).** Loop games (26, bot-loop 8ac4803) ended with 41 unspent Aquas per seat (20 at Y72),
+every research bid 0 or 1 and no Black-Side ever sold. Over the last `aquas.fadeYears` (24) years the free Aquas fade
+(`Currency.fade`: `endShare + (1 − endShare) × clamp(yearsLeft / fadeYears, 0, 1)`, frozen with the Turn's purse; a shortfall below 0 keeps its full
+price), so a Fundraise is worth less than any step that spends (change 176); a stored Turn that only fundraises is planned anew in those years
+(`GoalBot.stale`: replay g24 Y76-Y79 kept a stored Fundraise plan where a fresh plan flew the Colony trip). With a Home Bernal and a free purse above `aquas.high` a wanted card is bid
+up to `research.maxBidRich` (`OutOfTurn.bidCap`: the old cap + `richBidShare ×` the free Aquas above high, divided by the fade, never above the free
+purse; `GoalBot.freeAquas` = what no goal asked for; change 177). A Black-Side at the Bank is sold at its stock price (change 178, above). In the last
+`factoryNetwork.minYearsLeft` years the factory network stays active while its Turns ahead (`FactoryNetworkGoal.turnsAhead`: research, boost, flight,
+refuels, prospect tries, industrialization) plus one fit in the years left, never with fewer than `minYearsFit` (`FactoryNetworkGoal.fits`, change 179: at Y71 nearly every seat held a ready kit and the goal went away at Y72).
 
 **Never wait while you can buy cards.** A spare Hand card (no goal values it, never a Bernal card) counts as
 `aquas.spareCardValue` Aquas, for at most `aquas.spareCardsValued` cards, in the Aquas goal and in the Home Bernal's boost money, so a research to sell (`AcquireCardLeaf.researchToSell`: the top card and its

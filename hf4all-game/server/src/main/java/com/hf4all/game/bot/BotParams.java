@@ -127,6 +127,12 @@ public final class BotParams {
         public int assumedCost = 0;
         public int maxBidOwn = 2;
         public int maxBidRival = 1;
+        /**
+         * Change 177 (economy-01): with a Home Bernal and more free Aquas than {@code aquas.high}, a wanted card's cap rises by this share of the
+         * free Aquas above it, divided by the endgame fade ({@link Currency#fade}), up to {@code maxBidRich}; never above the free purse.
+         */
+        public double richBidShare = 0.25;
+        public int maxBidRich = 8;
     }
 
     public static final class Hazard {
@@ -248,6 +254,8 @@ public final class BotParams {
         public double priceShare = 1.0;
         /** The goal is active while at least this many years are left. */
         public int minYearsLeft = 12;
+        /** Change 179: in the last {@code minYearsLeft} years the next Factory is pursued while its Turns ahead (FactoryNetworkGoal.turnsAhead) fit in the years left, never with fewer than this. */
+        public int minYearsFit = 3;
         public double priority = 6.0;
         /**
          * VP-equivalent a Site of the wanted spectral type is worth more than another (a bonus, not a condition: a Factory of any
@@ -333,6 +341,10 @@ public final class BotParams {
         public int reserveForResearch = 1;
         /** With a Home Bernal and more Aquas than this the money goes into a better rocket, not into more money (the user's rule, 2026-11-05). */
         public int richAbove = 15;
+        /** Change 176: over the last this many years the free Aquas fade to {@code endShare} of their worth ({@link Currency#fade}); 0 = no fade. */
+        public int fadeYears = 24;
+        /** Change 176: the share of its worth a free Aqua keeps at the end of the game. */
+        public double endShare = 0.1;
 
         public boolean rich(int aquas, boolean home) { return home && aquas > richAbove; }
 

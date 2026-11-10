@@ -168,6 +168,21 @@ class PlanMemoryTest {
         assertNotNull(GoalBot.stale(new GoalPlanner.TurnPlan(g.year, fundraise, List.of(), hand), g, 0), "a card the plan did not expect");
     }
 
+    /** Change 176 (economy-01): in the last aquas.fadeYears years a stored Turn that only fundraises is planned anew (replay g24 P1 Y76-Y79). */
+    @Test
+    void aStoredFundraiseIsPlannedAnewWhileTheAquasFade() {
+        GameState g = InvariantsTest.game();
+        List<GoalPlanner.Scored> fundraise = List.of(new GoalPlanner.Scored(MacroAction.of("fundraise", null, Cmd.of("ops.fundraise", (Object) null)), 1, Map.of()));
+        List<String> hand = GoalPlanner.sortedHand(g, 0);
+        int fade = BotParams.defaults().aquas.fadeYears;
+        g.year = g.config.cycles * 12 - fade - 1;
+        assertNull(GoalBot.stale(new GoalPlanner.TurnPlan(g.year, fundraise, List.of(), hand), g, 0, fade), "before the fade: the Fundraise stays");
+        g.year = g.config.cycles * 12 - fade + 3;
+        String why = GoalBot.stale(new GoalPlanner.TurnPlan(g.year, fundraise, List.of(), hand), g, 0, fade);
+        assertNotNull(why, "in the fade: a Fundraise Turn is looked at again");
+        assertTrue(why.contains("fundraises"), why);
+    }
+
     @Test
     void aRememberedLegOverTheVenusFlybyHoldsOnlyInBlue() {
         // Change 137 (seed 131 fix130 P1 Y63-Y67): the remembered rest over the Venus flyby out of season stopped short in every trial; the kit

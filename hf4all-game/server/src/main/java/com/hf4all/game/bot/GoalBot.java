@@ -314,7 +314,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             String why = !changed.isEmpty() ? "new cards are visible on the decks " + changed + " (planned without them)" : changedGoals(planActive, activeIds(g));
             if (why == null) why = replanWhy;
             if (why == null) why = aquasArrived(planAquas, planDemand, g.players.get(pi).aquas);
-            if (why == null) why = stale(next, g, pi);
+            if (why == null) why = stale(next, g, pi, params.aquas.fadeYears);
             if (why == null) why = invalid(next);
             if (why == null) {
                 log.note(g, pi, "plan memory: Turn " + (planTurn + 1) + " of the stored plan is still valid");
@@ -360,8 +360,17 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
      * Why a stored Turn is not worth keeping though it could be executed, or null: an empty Turn is looked at again (seed 7 P0 Y28-Y36
      * replayed nine of them with the money for a research), and a Hand the plan did not expect (an auction won or lost) is planned anew.
      */
-    static String stale(GoalPlanner.TurnPlan next, GameState g, int me) {
+    static String stale(GoalPlanner.TurnPlan next, GameState g, int me) { return stale(next, g, me, 0); }
+
+    /**
+     * As {@link #stale(GoalPlanner.TurnPlan, GameState, int)}; change 176 (economy-01): in the last {@code fadeYears} years (the Aquas fading,
+     * {@link Currency#fade}) a stored Turn that only fundraises ({@link #frozen}) is looked at again too. Replay g24 (seed 92919) from Y60: P1's
+     * plan of Y73 held four Fundraises Y76-Y79 that stayed valid, the Colony trip a fresh plan takes (+0.008 against 0.000) waited until Y80 -
+     * one Colony at the end instead of three.
+     */
+    static String stale(GoalPlanner.TurnPlan next, GameState g, int me, int fadeYears) {
         if (next.actions().isEmpty()) return "the stored Turn does nothing";
+        if (fadeYears > 0 && Currency.yearsLeft(g) <= fadeYears && frozen(next.macroActions())) return "the stored Turn only fundraises (the Aquas fade)";
         return next.hand() != null && !next.hand().equals(GoalPlanner.sortedHand(g, me)) ? "the Hand is not the one planned with" : null;
     }
 
@@ -457,6 +466,11 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
     }
 
     @Override public boolean wantsCard(GameState g, String cardId, String deck) { return cardValue(g, cardId) > 0; }
+
+    /** Change 177: the Aquas no goal asked for at the last plan ({@link com.hf4all.game.bot.goals.leaf.AquasLeaf#free}). */
+    @Override public int freeAquas(GameState g, int seat) {
+        return com.hf4all.game.bot.goals.leaf.AquasLeaf.free(g, seat, planner.context(), null);
+    }
 
     @Override public String wantedIdeology(GameState g) { return Politics.factionIdeology(g.players.get(pi)); }
 

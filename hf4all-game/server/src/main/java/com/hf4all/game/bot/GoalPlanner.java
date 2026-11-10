@@ -73,6 +73,11 @@ public final class GoalPlanner {
     public static final String EV_BOOSTS = "boosts";
     /** The card ids it sells, discards or decommissions to the Hand. */
     public static final String EV_DISCARDS = "discards";
+    /**
+     * Change 178: an action that takes a card's Black-Side away though the card stays ours (the Black-Side sale, I3b: the card returns to the
+     * Hand on its White-Side), so {@link #losesCard} cannot see it: every goal's loss counts, as for a card sold.
+     */
+    public static final String EV_LOSES = "losesBlackSide";
     /** The stack a flight moves and the Space its leg ends at. */
     public static final String EV_FLIGHT_STACK = "flightStack", EV_FLIGHT_TO = "flightTo";
 
@@ -189,7 +194,7 @@ public final class GoalPlanner {
     /** The purse the prices of seat {@code me} are read from in the position {@code g}. */
     public Currency.Purse purse(GameState g, int me) {
         Player p = g.players.get(me);
-        return Currency.purse(params, p.aquas - openDemand, com.hf4all.game.engine.BernalStack.hasHome(p));
+        return Currency.purse(params, p.aquas - openDemand, com.hf4all.game.engine.BernalStack.hasHome(p), Currency.yearsLeft(g));
     }
 
     /** Plan {@code params.planner.horizon} Turns for seat {@code me} from the real position (never changed). */
@@ -455,7 +460,7 @@ public final class GoalPlanner {
         Map<String, Goal> counted = new HashMap<>(); // per group of alternatives, the one with the largest gain
         Set<String> serves = a.servedIds();
         Set<String> above = imps.withSources(serves);
-        boolean loses = losesCard(before, after, me) || leavesFactory(before, after, me);
+        boolean loses = losesCard(before, after, me) || leavesFactory(before, after, me) || a.evidence() != null && Boolean.TRUE.equals(a.evidence().get(EV_LOSES));
         long tDist = System.nanoTime();
         for (Goal g : active) {
             double af = Currency.capped(g.distanceAfter(before, after, me, above));

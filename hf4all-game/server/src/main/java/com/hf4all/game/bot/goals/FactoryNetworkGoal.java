@@ -98,7 +98,7 @@ import java.util.Set;
  *   <li>the prospect: {@code turns(1) + turns(expected Operations - 1)}, expected = 1 / the chance of a Claim;</li>
  *   <li>the industrialization: {@code turns(1)}, plus {@code factoryNetwork.cubePenalty} without a free cube.</li>
  * </ol>
- * Inactive without a free cube and in the last {@code factoryNetwork.minYearsLeft} years. While the Home Bernal goal is active (WNIOSKI 1:
+ * Inactive without a free cube and in the last {@code factoryNetwork.minYearsLeft} years unless the next Factory's price fits in them (change 179, {@link #fits}). While the Home Bernal goal is active (WNIOSKI 1:
  * the Bernal first) the importance is {@code beforeHomeShare} of its value and the kit's boost waits ({@link #homeFirst}).
  * Every stage still ahead adds {@code cubePenaltyPerMissing x max(0, 3 - free cubes)} to the price. A Factory of any type counts (the wanted
  * type is a bonus in the Site's price, not a condition) and there is no limit but the free cubes: the goal opens again
@@ -201,10 +201,57 @@ public final class FactoryNetworkGoal implements Goal {
     }
 
     @Override public boolean active(GameState g, int me) {
-        if (yearsLeft(g) < params.factoryNetwork.minYearsLeft && !finishing(g, me)) return false;
         if (!com.hf4all.game.engine.BernalStack.hasHome(g.players.get(me))) return false; // no factory network before the Home Bernal is anchored (the user's rule, 2026-11-04)
-        return Politics.cubesFree(g, me) > 0; // no cube free: freeing one (a delegate, a Factory) is not modelled yet
+        if (Politics.cubesFree(g, me) <= 0) return false; // no cube free: freeing one (a delegate, a Factory) is not modelled yet
+        return yearsLeft(g) >= params.factoryNetwork.minYearsLeft || finishing(g, me) || fits(g, me);
     }
+
+    /**
+     * Change 179 (economy-01): in the last {@code factoryNetwork.minYearsLeft} years the next Factory is still pursued while its Turns ahead
+     * ({@link #turnsAhead}: the kit's boost, the flight, the prospect and the industrialization) and one Turn more fit in the years left, never
+     * with fewer than {@code factoryNetwork.minYearsFit} left. 16 seats of the loop games g19-g26 (bot-loop 9149f21-8ac4803): at Y71 nearly every one
+     * held a ready kit - its boost money in hand (15-50 Aquas) or a flight of 1-2 Turns to its Site - and the goal went away at Y72, the Aquas
+     * piling up to the end (41 per seat at Y84).
+     */
+    boolean fits(GameState g, int me) {
+        int left = yearsLeft(g);
+        if (left < params.factoryNetwork.minYearsFit) return false;
+        // The assessment asks other goals that ask whether this goal is active (the good rocket keeps the factory kit's cards): inside it the
+        // network counts as active, as it assumes (a StackOverflowError otherwise, replay g25 Y63).
+        if (IN_FITS.get()) return true;
+        Map<Object, Object> m = memo();
+        Object mk = List.of("fits", RocketKit.stateKey(g, me), List.copyOf(g.players.get(me).hand), g.players.get(me).aquas, g.year, g.cyclePos);
+        if (m != null && m.get(mk) instanceof Boolean b) return b;
+        IN_FITS.set(true);
+        boolean out;
+        try {
+            out = turnsAhead(assess(g, me)) + 1 <= left;
+        } finally {
+            IN_FITS.set(false);
+        }
+        if (m != null) m.put(mk, out);
+        return out;
+    }
+
+    /**
+     * The Turns still ahead of the next Factory ({@link #fits}): a research Turn per missing card (and one to cycle a top), the boost (stages 1-2),
+     * the flight (the chosen Site's route, else {@link #FLIGHT_TURNS}), the refuel Turns, the prospect's tries and the industrialization. Not the
+     * price read in Turns: the price carries the tanks, the Aquas, the hazards and the Site's score too (a boosted kit 2 Turns from its Site read
+     * as 14 Turns).
+     */
+    static double turnsAhead(Assessment a) {
+        double t = 0;
+        if (a.stage() <= 1 && a.kit() != null) t += a.kit().missing().size() + (a.kit().cycle() ? 1 : 0);
+        if (a.stage() <= 2) t += 1;
+        SiteChoice s = a.site();
+        t += s != null && s.out() != null ? s.out().turns : FLIGHT_TURNS;
+        t += a.refuelTurns();
+        t += s != null ? s.tries() : EST_TRIES; // 0 on our Claim: no prospect
+        return t + 1;
+    }
+
+    /** Re-entry guard of {@link #fits} (per thread: the tests run bots in parallel). */
+    private static final ThreadLocal<Boolean> IN_FITS = ThreadLocal.withInitial(() -> false);
 
     /** WNIOSKI 1: the Home Bernal first - while it is pursued its money and Operations come before a factory kit (the research goes on at a low importance). */
     public static boolean homeFirst(GameState g, int me, GoalContext ctx) {

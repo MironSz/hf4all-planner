@@ -49,10 +49,12 @@
   },
 
   "research": {
-    "_doc": "Aquas the bot bids in research auctions for a card its project wants: its own auctions and a rival's; assumedCost = what a goal assumes its own research costs.",
+    "_doc": "Aquas the bot bids in research auctions for a card its project wants: its own auctions and a rival's; assumedCost = what a goal assumes its own research costs. Change 177 (economy-01): with a Home Bernal and more free Aquas than aquas.high, a wanted card's cap rises by richBidShare x the free Aquas above high, divided by the endgame fade (aquas.fadeYears), up to maxBidRich, never above the free purse; 1774 bids in 26 loop games were all 0 or 1 while the purses filled.",
     "assumedCost": 0,
     "maxBidOwn": 2,
-    "maxBidRival": 1
+    "maxBidRival": 1,
+    "richBidShare": 0.25,
+    "maxBidRich": 8
   },
 
   "hazard": {
@@ -107,7 +109,7 @@
   },
 
   "aquas": {
-    "_doc": "Money in the Bank: distance = max(0, worth(target) - worth(aquas - demand + spareCardValue x spare cards)). worth is the integral of what an Aqua is worth at a free purse: 1 up to low, floor from high on, linear between (Currency); low and high fall once the Home Bernal is anchored. Every price in Aquas reads the same curve from the purse frozen at the start of a Turn. A spare card (no goal values it, never a Bernal) counts as spareCardValue Aquas (sold for 3, less the Turn of the sale) for at most spareCardsValued cards, so a research to sell beats a Fundraise; research to sell only while a goal waits for Aquas or below high. reserveForResearch: the planner's never-wait rule needs this many Aquas.",
+    "_doc": "Money in the Bank: distance = max(0, worth(target) - worth(aquas - demand + spareCardValue x spare cards)). worth is the integral of what an Aqua is worth at a free purse: 1 up to low, floor from high on, linear between (Currency); low and high fall once the Home Bernal is anchored. Every price in Aquas reads the same curve from the purse frozen at the start of a Turn. A spare card (no goal values it, never a Bernal) counts as spareCardValue Aquas (sold for 3, less the Turn of the sale) for at most spareCardsValued cards, so a research to sell beats a Fundraise; research to sell only while a goal waits for Aquas or below high. reserveForResearch: the planner's never-wait rule needs this many Aquas. Change 176 (economy-01): money scores nothing at the end, so over the last fadeYears years the free Aquas (the integral above 0) fade to endShare of their worth, fade = endShare + (1 - endShare) x clamp(yearsLeft / fadeYears, 0, 1), frozen with the Turn's purse; a shortfall (free below 0) keeps its full price. 26 loop games on bot-loop 8ac4803: 41 Aquas unspent per seat at Y84, 20 at Y72. Change 178: the sale of a Black-Side card in a stack of ours at the Bank at its stock price (I3b) is proposed too.",
     "_group": {"priority": "priority"},
     "target": 100,
     "priority": 0.16263028044912142,
@@ -119,7 +121,9 @@
     "spareCardValue": 1.5,
     "spareCardsValued": 4,
     "reserveForResearch": 1,
-    "richAbove": 15
+    "richAbove": 15,
+    "fadeYears": 24,
+    "endShare": 0.1
   },
 
   "dirtside": {
@@ -190,7 +194,7 @@
   },
 
   "factoryNetwork": {
-    "_doc": "The factory network (layer 1; v2 first factory): a Factory of ours on the Site the site map wants (the wanted type - the type of a Factory we lack whose Black-Sides of our cards better the ship by goodRocket.significantDrop, weighed by blackSideTypeBonus; a type we lack whose Factory makes the factory kit's robonaut or refinery on its Black-Side multiplies its Sites by 1 + kitBlackTypeBonus per such card, doubled for a Black-Side that needs no supports; the kit made at our Factory by ET production is cheaper by vp(etAbilityBonus) per special ability only the Black-Side of a card made has (change 99); the kit bettered where the Rocket stands at a Factory of ours (FactoryKitGoal.etUpgrade, change 160: Hand cards of its decks made there on their Black-Side into the Rocket) is asked when it gains more than its Operations, and the factory kit's distance counts a made card's quality vp(kitIsruValue x ISRU + kitMassValue x Mass - etAbilityBonus x Black-only abilities) against the kit on its White-Sides, on the map too and below 0 (change 161) - a point of ISRU 0.3, a sixth of a prospect's chance; a Mass point 0.02 as goodRocket.wMass; the want counts in the rank times the Site's chance of a Claim, 1 / tries (change 161); a Site whose Factory duplicates a type we own costs vp(duplicateTypePenalty) more (3 VP since change 155, was 1), in full in the same zone, falling linearly to none 3 zones away (change 102); else the best thruster's Black-Side, weighed by wantedTypeBonus): Factories of any type count, with no limit but the free cubes, the distance and the importance of the next one times nextFactoryShare per Factory built, that drop fading linearly to none over the last 4 cycles (48 years; every Factory worth 1 at the end of the game); targets = the front Sites whose hydration and landing it asks for. Distance (layer 1, coarse) = vp(stageValue) summed over the stages not done: kit (a working kit owned or on the map), money (its boost quote in hand above the reserve, or boosted), atSite (the kit on the Site, with the Crew or without it), claimed, built; a kit with no Site, or a Crew stranded without the kit, counts every stage. The values sum to 6, what a first Factory is worth in VP-equivalents (its 1-2 VP, the ET production, the refuel base and the Colony and Dirtside it opens), split by what each stage secures: the kit 1.5 (the research), the money 0.5, the Site 2 (the flight with the kit at risk), the Claim 1 (a Size Roll), the Factory 1. The price (the v2 distance: kit research + boost + the best Site - route, tanks, FINAO, ranked with the prospect (goals.ProspectOdds: vp(prospectStake x (1 - Q)) - vp(X), Q the value of the best Claim - chance x Size x our cards of the type - and X the Claims beyond the first, only the Sites the engine lets the kit prospect) and the site map's want; below an even chance of a Claim only with a way back - + prospect + industrialize, + cubePenaltyPerMissing per stage and cube short of 3) chooses the Site and the asks; the Crew is an engine like any other: the ship is priced with it and without it + vp(crewBonus), the way home is the cheaper of its tanks and vp(noWayHome); importance = priority x the next Factory's share, no fade with the years left (x beforeHomeShare while the Home Bernal goal is active and comes first - moot since 2026-11-04: the goal is inactive until a Home Bernal is anchored, the user\u0027s rule); priority 12 (was 6): with the coarse distances the seed-7 game scored 18/21/25 at 6 and 34/19/21 at 12 (fragment 5b tuning; strength x0.5 gave 25/22/24, boostCap 6 gave 25/19/13). priceShare (change 114): the distance adds priceShare x the price (capped at vp(value)) in place of the refuel Turns, so a cheaper way (the kit made by ET production against its boost) is a shorter distance and breaking it a loss. banTurns (2026-11-04): a Site a stuck goal gave up comes back into the choice after that many years; the goal is waiting, not stuck, while it only lacks the Aquas of the step it chose (the kit's boost, the trip's tanks and FINAO) or the kit waits at the Bank for the Rocket.",
+    "_doc": "The factory network (layer 1; v2 first factory): a Factory of ours on the Site the site map wants (the wanted type - the type of a Factory we lack whose Black-Sides of our cards better the ship by goodRocket.significantDrop, weighed by blackSideTypeBonus; a type we lack whose Factory makes the factory kit's robonaut or refinery on its Black-Side multiplies its Sites by 1 + kitBlackTypeBonus per such card, doubled for a Black-Side that needs no supports; the kit made at our Factory by ET production is cheaper by vp(etAbilityBonus) per special ability only the Black-Side of a card made has (change 99); the kit bettered where the Rocket stands at a Factory of ours (FactoryKitGoal.etUpgrade, change 160: Hand cards of its decks made there on their Black-Side into the Rocket) is asked when it gains more than its Operations, and the factory kit's distance counts a made card's quality vp(kitIsruValue x ISRU + kitMassValue x Mass - etAbilityBonus x Black-only abilities) against the kit on its White-Sides, on the map too and below 0 (change 161) - a point of ISRU 0.3, a sixth of a prospect's chance; a Mass point 0.02 as goodRocket.wMass; the want counts in the rank times the Site's chance of a Claim, 1 / tries (change 161); a Site whose Factory duplicates a type we own costs vp(duplicateTypePenalty) more (3 VP since change 155, was 1), in full in the same zone, falling linearly to none 3 zones away (change 102); else the best thruster's Black-Side, weighed by wantedTypeBonus): Factories of any type count, with no limit but the free cubes, the distance and the importance of the next one times nextFactoryShare per Factory built, that drop fading linearly to none over the last 4 cycles (48 years; every Factory worth 1 at the end of the game); targets = the front Sites whose hydration and landing it asks for. Distance (layer 1, coarse) = vp(stageValue) summed over the stages not done: kit (a working kit owned or on the map), money (its boost quote in hand above the reserve, or boosted), atSite (the kit on the Site, with the Crew or without it), claimed, built; a kit with no Site, or a Crew stranded without the kit, counts every stage. The values sum to 6, what a first Factory is worth in VP-equivalents (its 1-2 VP, the ET production, the refuel base and the Colony and Dirtside it opens), split by what each stage secures: the kit 1.5 (the research), the money 0.5, the Site 2 (the flight with the kit at risk), the Claim 1 (a Size Roll), the Factory 1. The price (the v2 distance: kit research + boost + the best Site - route, tanks, FINAO, ranked with the prospect (goals.ProspectOdds: vp(prospectStake x (1 - Q)) - vp(X), Q the value of the best Claim - chance x Size x our cards of the type - and X the Claims beyond the first, only the Sites the engine lets the kit prospect) and the site map's want; below an even chance of a Claim only with a way back - + prospect + industrialize, + cubePenaltyPerMissing per stage and cube short of 3) chooses the Site and the asks; the Crew is an engine like any other: the ship is priced with it and without it + vp(crewBonus), the way home is the cheaper of its tanks and vp(noWayHome); importance = priority x the next Factory's share, no fade with the years left (x beforeHomeShare while the Home Bernal goal is active and comes first - moot since 2026-11-04: the goal is inactive until a Home Bernal is anchored, the user\u0027s rule); priority 12 (was 6): with the coarse distances the seed-7 game scored 18/21/25 at 6 and 34/19/21 at 12 (fragment 5b tuning; strength x0.5 gave 25/22/24, boostCap 6 gave 25/19/13). priceShare (change 114): the distance adds priceShare x the price (capped at vp(value)) in place of the refuel Turns, so a cheaper way (the kit made by ET production against its boost) is a shorter distance and breaking it a loss. banTurns (2026-11-04): a Site a stuck goal gave up comes back into the choice after that many years; the goal is waiting, not stuck, while it only lacks the Aquas of the step it chose (the kit's boost, the trip's tanks and FINAO) or the kit waits at the Bank for the Rocket. Change 179 (economy-01): in the last minYearsLeft years the goal stays active while its Turns ahead (research, boost, flight, refuels, prospect tries, industrialization) plus one fit in the years left, never with fewer than minYearsFit (3): at Y71 nearly every seat of the loop games g19-g26 held a ready kit (its boost money in hand, or 1-2 Turns of flight from its Site) and the goal went away at Y72.",
     "_group": {"priority": "priority", "stageValue": "stage"},
     "targets": 2,
     "nextFactoryShare": 0.8,
@@ -199,6 +203,7 @@
     "noWayHome": 0.5,
     "priceShare": 1.0,
     "minYearsLeft": 12,
+    "minYearsFit": 3,
     "priority": 2.5370323750062935,
     "wantedTypeBonus": 1.0,
     "blackSideTypeBonus": 4.0,
@@ -472,6 +477,8 @@
     "research.assumedCost": {"min": 0, "max": 6, "scale": "int"},
     "research.maxBidOwn": {"min": 0, "max": 8, "scale": "int"},
     "research.maxBidRival": {"min": 0, "max": 6, "scale": "int"},
+    "research.richBidShare": {"min": 0, "max": 1, "scale": "lin"},
+    "research.maxBidRich": {"min": 0, "max": 20, "scale": "int"},
     "hazard.maxPWithoutFinao": {"min": 0, "max": 0.34, "scale": "lin"},
     "hand.maxCardsYellowEven": {"min": 0, "max": 5, "scale": "int"},
     "landing.minBurnsReserve": {"min": 0, "max": 4, "scale": "int"},
@@ -497,6 +504,8 @@
     "aquas.spareCardsValued": {"min": 0, "max": 8, "scale": "int"},
     "aquas.reserveForResearch": {"min": 0, "max": 6, "scale": "int"},
     "aquas.richAbove": {"min": 8, "max": 30, "scale": "int"},
+    "aquas.fadeYears": {"min": 0, "max": 48, "scale": "int"},
+    "aquas.endShare": {"min": 0.01, "max": 1.0, "scale": "log"},
     "dirtside.minYearsLeft": {"min": 1, "max": 30, "scale": "int"},
     "dirtside.fadeYears": {"min": 1, "max": 30, "scale": "int"},
     "dirtside.priority": {"min": 0.3864, "max": 6.182, "scale": "log"},
@@ -542,6 +551,7 @@
     "factoryNetwork.noWayHome": {"min": 0, "max": 4, "scale": "lin"},
     "factoryNetwork.priceShare": {"min": 0, "max": 2, "scale": "lin"},
     "factoryNetwork.minYearsLeft": {"min": 4, "max": 30, "scale": "int"},
+    "factoryNetwork.minYearsFit": {"min": 1, "max": 12, "scale": "int"},
     "factoryNetwork.priority": {"min": 0.7727, "max": 12.36, "scale": "log"},
     "factoryNetwork.wantedTypeBonus": {"min": 0, "max": 4, "scale": "lin"},
     "factoryNetwork.blackSideTypeBonus": {"min": 0, "max": 12, "scale": "lin"},
