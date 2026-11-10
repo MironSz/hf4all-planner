@@ -41,7 +41,8 @@ import java.util.Set;
  *   distance   = vp(card) without a GW card of ours
  *              + min(vp(made), Turns to our Factory that makes it + 1) until it is in space (ET produced into the Rocket, 1A2a)
  *              + min(vp(operational), Turns to the next support aboard + 1) until it is Operational in its stack (change 111)
- *              + min(vp(isotopes), Turns to our Factory of the iso-standard + 1) until the GW's stack holds isotope Fuel or FTs
+ *              + min(vp(isotopes), Turns to our Factory of the iso-standard + 1) until the GW's stack holds isotope Fuel or FTs, once
+ *                it is Operational (vp(isotopes) before: change 168)
  *              + min(vp(isotopes), Turns x isotope FTs short of MIN_ISOTOPE_FTS) once the isotopes stage is done (changes 151, 154: the refuels)
  *   (vp(s) = vp(gwRocket.stageValue[s]))
  * </pre>
@@ -361,7 +362,11 @@ public final class GwRocketGoal implements Goal {
                 d += t == null ? v : Math.min(v, t.turns() + cur.turns(1));
             } else if ("operational".equals(s) && !left.contains("made")) {
                 d += Math.min(v, fixTurns(g, me));
-            } else if ("isotopes".equals(s) && !left.contains("made")) {
+            } else if ("isotopes".equals(s) && !left.contains("made") && !left.contains("operational")) {
+                // Change 168 (expansion-01, seed 95254 loop g22 P0 Y51-Y80): a GW not yet Operational has no use for isotopes, so the iso
+                // Factory pulls only after the supports - before, the trip back to it outweighed every flight away: the Dense Plasma GW,
+                // made on our D Factory Titan: Ontario Lacus (iso-standard D), its supports at Mars, "fly the Rocket to the Bank" and "the
+                // Rocket to Mars: north pole for the supports" both scored gw-rocket -0.057..-0.078; the Crew's Rocket stood there 30 years.
                 Trip t = "rocket".equals(gwStack(g, me)) ? trip(g, me, isoFactories(g, me)) : null;
                 d += t == null ? v : Math.min(v, t.turns() + cur.turns(1));
             } else d += v;

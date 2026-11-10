@@ -220,6 +220,28 @@ class GwRocketGoalTest {
         assertTrue(g2.boosts(g, 0, c2).stream().anyMatch(b -> RefuelLeaf.NAME.equals(b.to())), "the isotope refuel at the S Factory");
     }
 
+    /**
+     * Change 168 (seed 95254 loop g22 P0 Y51-Y80): a GW not yet Operational has no use for isotopes - its iso Factory does not hold the
+     * Rocket. The Dense Plasma GW made on our D Factory Titan: Ontario Lacus, its supports at Mars: every flight away scored gw-rocket
+     * -0.06..-0.08 (the trip back for the isotopes stage), the Crew's Rocket stood there 30 years.
+     */
+    @Test
+    void aGwWithoutItsSupportsIsNotHeldByItsIsoFactory() {
+        GameState g = atSFactory();
+        Player p = g.players.get(0);
+        p.stacks.rocket.cards.add(CardInst.patent(GW, "b", Operations.newUid(g)));
+        StateOps.syncRocketDry(p);
+        p.isoStd = "S";
+        GwRocketGoal goal = new GwRocketGoal(PARAMS);
+        ctx(goal);
+        assertEquals(List.of("operational", "isotopes"), goal.stagesLeft(g, 0));
+        double atFactory = goal.distance(g, 0);
+        p.stacks.rocket.node = StateOps.bankNode(p); // flown home, far from the S Factory
+        GwRocketGoal away = new GwRocketGoal(PARAMS);
+        ctx(away);
+        assertEquals(atFactory, away.distance(g, 0), 1e-9, "the iso Factory pulls only once the GW is Operational");
+    }
+
     @Test
     void isotopesNeverMixDownIntoAWaterTank() {
         GameState g = atSFactory();
