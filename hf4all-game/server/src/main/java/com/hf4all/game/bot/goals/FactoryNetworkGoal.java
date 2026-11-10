@@ -953,7 +953,7 @@ public final class FactoryNetworkGoal implements Goal {
         RocketKit.Ship ship = kitShipForFuel(g, me);
         if (ship == null || !refuelsHere(g, me) || (s != null && ownOpenClaim(g, me, s.node()))) return null;
         List<String> claims = new ArrayList<>();
-        for (Map.Entry<String, Site> e : g.sites.entrySet()) if (ownOpenClaim(g, me, e.getKey()) && !e.getValue().busted) claims.add(e.getKey());
+        for (Map.Entry<String, Site> e : g.sites.entrySet()) if (ownOpenClaim(g, me, e.getKey()) && !e.getValue().busted && kreutzPenalty(g, e.getKey()) == 0) claims.add(e.getKey()); // change 171
         RocketKit.Refuelled r = claims.isEmpty() ? null : refuels(g, me, ship, claims);
         if (r == null) return null;
         GameMap map = GameData.get().map;
@@ -1220,7 +1220,7 @@ public final class FactoryNetworkGoal implements Goal {
         double topWant = top, bonus = rankBonus(g, me, out.stream().map(SiteChoice::node).toList());
         // A Claim of ours the ship can land on comes first, as the laser's next cluster waits for it (isHub): game L of 2026-11-04 had three a leg away, its two
         // Hazards priced as 8 Turns of FINAO (the route price), and flew for Mars; that made the prospect itself a loss, the kit never fired.
-        out.sort(Comparator.comparingInt((SiteChoice c) -> ownOpenClaim(g, me, c.node()) ? 0 : 1).thenComparingDouble(c -> c.score() + c.prospect() + wantPenalty(g, me, want, topWant, bonus, c.node(), claimChance(c.tries()))));
+        out.sort(Comparator.comparingInt((SiteChoice c) -> claimFirst(g, me, c.node(), ownOpenClaim(g, me, c.node())) ? 0 : 1).thenComparingDouble(c -> c.score() + c.prospect() + wantPenalty(g, me, want, topWant, bonus, c.node(), claimChance(c.tries()))));
         if (!out.isEmpty() && out.get(0).leo() != null && ctx != null && ctx.log() != null && g.sim == null) {
             SiteChoice first = out.get(0), r = recalled.get(first.node()), f = fetched.get(first.node());
             ctx.log().note(g, me, ID + ": the kit's cards in LEO, to " + GameData.get().map.name(first.node()) + ": recall " + (r == null ? "no" : String.format(java.util.Locale.ROOT, "%.2f (%d Aquas)", r.score(), r.leo().aquas()))
@@ -1231,8 +1231,21 @@ public final class FactoryNetworkGoal implements Goal {
 
     /** A less wanted Site's penalty in the rank. A Claim we hold pays none: its Factory is two Turns away, a better-typed one a whole trip (the laser's harvest, 2026-11-04). */
     private double wantPenalty(GameState g, int me, Map<String, Double> want, double topWant, double bonus, String node, double chance) {
-        return ownOpenClaim(g, me, node) ? 0 : cur.vp(bonus * (1 - wantOf(want, node) * chance / topWant));
+        return kreutzPenalty(g, node) + (ownOpenClaim(g, me, node) ? 0 : cur.vp(bonus * (1 - wantOf(want, node) * chance / topWant)));
     }
+
+    /**
+     * Change 171 (expansion-02; the user's rule of 2026-11-10: the lowest weight, a huge penalty for its effect): the Kreutz Sungrazer's rank
+     * pays vp({@link Sungrazer#PENALTY}) while a perihelion comes before the game's end, a Claim of ours there included - so it is
+     * the kit's Site only when no other is in reach. Seed 95254 loop g25 P1 (8ac4803): Factories made there at Y53 and Y64 (a sure prospect)
+     * melted at the yellow ends of Y54 and Y66, each time with the Crew's Rocket; Factories 1-2-1-2-1, 29 VP.
+     */
+    double kreutzPenalty(GameState g, String node) {
+        return cur.vp(Sungrazer.penalty(g, node));
+    }
+
+    /** A Claim of ours the kit lands on first, the Kreutz Sungrazer's not while it melts before the end (change 171). */
+    private boolean claimFirst(GameState g, int me, String node, boolean ownClaim) { return ownClaim && kreutzPenalty(g, node) == 0; }
 
     /**
      * The chance of a Claim from the Operations a Site's reading takes ({@code ProspectOdds.Reading.tries}, 0 for a Claim of ours): the want of a
@@ -1329,7 +1342,7 @@ public final class FactoryNetworkGoal implements Goal {
         cands.removeIf(c -> wantOf(want, c.node()) <= 0);
         double stake = params.factoryNetwork.prospectStake;
         double topWant = cands.stream().mapToDouble(c -> wantOf(want, c.node()) * claimChance(ownClaims.contains(c.node()) ? 0 : c.odds().tries())).max().orElse(1), bonus = rankBonus(g, me, cands.stream().map(Cand::node).toList());
-        cands.sort(Comparator.comparingInt((Cand c) -> ownClaims.contains(c.node()) ? 0 : 1).thenComparingDouble(c -> cur.turns(price.turns(c.plan())) + c.odds().price(cur, stake) + wantPenalty(g, me, want, topWant, bonus, c.node(), claimChance(ownClaims.contains(c.node()) ? 0 : c.odds().tries())))); // our Claims, then the rank, so a far cluster and a well-typed Site get priced
+        cands.sort(Comparator.comparingInt((Cand c) -> claimFirst(g, me, c.node(), ownClaims.contains(c.node())) ? 0 : 1).thenComparingDouble(c -> cur.turns(price.turns(c.plan())) + c.odds().price(cur, stake) + wantPenalty(g, me, want, topWant, bonus, c.node(), claimChance(ownClaims.contains(c.node()) ? 0 : c.odds().tries())))); // our Claims, then the rank, so a far cluster and a well-typed Site get priced
         int finao = Actions.finaoCost(g, p);
         int purse = p.aquas - params.economy.reserveAquas - pending - (leo != null && leo.recall() ? leo.aquas() : 0); // negative when even the boost is not paid for
         RocketKit.EngineInfo crewOnly = kitShip.crewAboard() ? RocketKit.crewOnly(g, me, ctx) : null;
@@ -1462,7 +1475,9 @@ public final class FactoryNetworkGoal implements Goal {
      *               doubled for a Black-Side that needs no supports ({@link FactoryKitGoal#blackTypePull})
      *   x rivals    1 / (1 + wCompetition) with a rival's stack at or next to it
      * </pre>
-     * sorted by want, highest first. The Size and our cards of the Site's type are the prospect's ({@link ProspectOdds}).
+     * sorted by want, highest first. The Size and our cards of the Site's type are the prospect's ({@link ProspectOdds}). The Kreutz Sungrazer
+     * has the lowest want of all (change 171, the user's rule of 2026-11-10): a thousandth of the least wanted other Site; its rank pays
+     * {@link #kreutzPenalty} on top.
      */
     public Map<String, Double> siteMap(GameState g, int me) { return siteMap(g, me, wantedType(g, me)); }
 
@@ -1472,7 +1487,7 @@ public final class FactoryNetworkGoal implements Goal {
         Map<Object, Object> m = memo();
         StringBuilder others = new StringBuilder();
         for (Player q : g.players) if (q.idx != me) for (String k : StateOps.STACKS) if (q.stacks.get(k) != null) others.append(StateOps.stackNode(q, k)).append(',');
-        Object mk = List.of("siteMap", me, String.valueOf(type) + "/" + gwTypeAsked, claimsSignature(g), List.copyOf(p.hand), Json.write(p.stacks).hashCode(), others.toString(), g.firstPlayer, String.valueOf(p.powersat), powersatAsked, saturnAsked);
+        Object mk = List.of("siteMap", me, String.valueOf(type) + "/" + gwTypeAsked, claimsSignature(g), List.copyOf(p.hand), Json.write(p.stacks).hashCode(), others.toString(), g.firstPlayer, String.valueOf(p.powersat), powersatAsked, saturnAsked, Sungrazer.factoryLasts(g));
         if (m != null && m.containsKey(mk)) {
             @SuppressWarnings("unchecked") Map<String, Double> hit = (Map<String, Double>) m.get(mk);
             return hit;
@@ -1510,6 +1525,9 @@ public final class FactoryNetworkGoal implements Goal {
             if (rivalNear(g, me, n.id)) v /= 1 + w.wCompetition;
             rows.add(Map.entry(n.id, v));
         }
+        String kreutz = Sungrazer.node(); // change 171: the lowest want of all - it melts its Factory and the ship there at each perihelion
+        double least = rows.stream().filter(e -> !e.getKey().equals(kreutz)).mapToDouble(Map.Entry::getValue).filter(x -> x > 0).min().orElse(1);
+        rows.replaceAll(e -> e.getKey().equals(kreutz) ? Map.entry(kreutz, least * 1e-3) : e);
         rows.sort((a, b) -> Double.compare(b.getValue(), a.getValue()));
         Map<String, Double> out = new java.util.LinkedHashMap<>();
         for (Map.Entry<String, Double> e : rows) out.put(e.getKey(), e.getValue());

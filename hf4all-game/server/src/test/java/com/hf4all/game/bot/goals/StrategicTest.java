@@ -99,6 +99,7 @@ class StrategicTest {
         Map<String, Double> pull = FactoryKitGoal.blackTypePull(g, me, null, BotParams.defaults().factoryNetwork.kitBlackTypeBonus);
         int wet = 0, dry = 0;
         for (Map.Entry<String, Double> e : after.entrySet()) {
+            if (e.getKey().equals(Sungrazer.node())) continue; // change 171: pinned to the lowest want of all
             double was = before.get(e.getKey());
             double now = e.getValue() / (1 + pull.getOrDefault(com.hf4all.game.data.GameData.get().map.node(e.getKey()).spec, 0.0));
             if (Operations.siteWater(g, p, e.getKey()) >= 3) { wet++; assertTrue(now > was, e.getKey() + " raised"); }

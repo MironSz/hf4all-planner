@@ -45,7 +45,7 @@ public final class Invariants {
         switch (c.cmd()) {
             case "movement.step" -> step(g, p, c, out);
             case "contracts.startAuction", "contracts.bid" -> contractNeedsRoute(c, evidence, out);
-            case "events.endTurn" -> { handLimit(g, p, out); flareExposure(g, p, out); }
+            case "events.endTurn" -> { handLimit(g, p, out); flareExposure(g, p, out); kreutzExposure(g, p, out); }
             case "ops.boost" -> generatorNotToBernal(g, p, c, out);
             case "actions.buildColony" -> colonyAfterParade(g, p, c, out);
             default -> { }
@@ -85,6 +85,11 @@ public final class Invariants {
         // breaks the liftoff reserve, the reserve is broken here - refusing only the landing would leave the move unfinishable.
         if (B != null && B.land > 0 && Boolean.TRUE.equals(opt.cantStop) && fuelAfter < reserve && !escapes(g, p, key, to, reserve))
             out.add(new Violation("fuel-for-return", true, "entering the lander burn " + to + " would leave " + fuelAfter + " fuel steps, below the reserve of " + reserve + " for the liftoff, and every way on is a landing (WNIOSKI 5)"));
+        if (B != null && B.isSite() && Boolean.TRUE.equals(opt.endsMove) && to.equals(com.hf4all.game.bot.goals.Sungrazer.node()) && com.hf4all.game.bot.goals.Sungrazer.yearsToMelt(g) == 0) {
+            GameMap.Node here = map.node(m.node);
+            boolean committed = here != null && here.land > 0; // on its lander burn the landing is the only way out
+            out.add(new Violation("kreutz-perihelion", !committed, "landing on the Kreutz Sungrazer in the year it passes perihelion: the " + key + " stands there at the year's end and melts with it (change 171)"));
+        }
         if (B != null && B.isSite() && B.size > 0 && Boolean.TRUE.equals(opt.endsMove) && !StateOps.atBank(p, to)) {
             Site site = g.sites.get(to);
             boolean ownFactory = site != null && site.factory && site.claim != null && site.claim == p.idx;
@@ -185,6 +190,14 @@ public final class Invariants {
             int n = com.hf4all.game.bot.goals.FlareShelter.exposed(p, s.cards, StateOps.stackNode(p, k), params.flare.safeRad);
             if (n > 0) out.add(new Violation("flare-exposed", false, "the " + k + " ends the Turn in open space with " + n + " card(s) a Solar Flare could take (K2d)"));
         }
+    }
+
+    /** Change 171: a stack of ours ends the Turn on the Kreutz Sungrazer in the year it passes perihelion - it is decommissioned at the year's end. */
+    private static void kreutzExposure(GameState g, Player p, List<Violation> out) {
+        String kreutz = com.hf4all.game.bot.goals.Sungrazer.node();
+        if (g.current != p.idx || kreutz == null || com.hf4all.game.bot.goals.Sungrazer.yearsToMelt(g) != 0) return;
+        for (String k : StateOps.STACKS) if (p.stacks.get(k) != null && kreutz.equals(StateOps.stackNode(p, k)))
+            out.add(new Violation("kreutz-perihelion", false, "the " + k + " ends the Turn on the Kreutz Sungrazer, which passes perihelion at the year's end"));
     }
 
     /* ---------------------------------------------------------------- boost: the Rocket's engine keeps its generator (a thruster parked in LEO flies nothing) */

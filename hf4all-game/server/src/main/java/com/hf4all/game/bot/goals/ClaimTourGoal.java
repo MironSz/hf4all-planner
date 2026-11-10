@@ -342,7 +342,7 @@ public final class ClaimTourGoal implements Goal {
             int wetStart = tanks == 0 ? ship.wetStep() : FuelTrack.massToStep(Math.min(FuelTrack.MAX_MASS, ship.wetMass() + tanks));
             int wetEnd = Math.max(FuelTrack.massToStep(ship.dry()), wetStart - route.fuelSpent);
             if (!movesIn(ship, map.zoneOf(node), wetEnd)) continue; // never end the move in a zone where the Rocket has no net thrust
-            double pr = op + cur.turns(1 + price.turns(route)) + cur.aquas(tanks);
+            double pr = op + cur.turns(1 + price.turns(route)) + cur.aquas(tanks) + (n.isSite() ? cur.vp(Sungrazer.penalty(g, node)) : 0); // change 171: no landing on the Kreutz Sungrazer to prospect it
             Stop s = new Stop(node, route, tanks, pr, ts, expected(g, me, node, ts, ray));
             if (best == null || gain(s, left) > gain(best, left)) best = s;
         }
