@@ -128,7 +128,8 @@ Factory where it saves most), the Industrialist's free industrializations of our
 replacement exomigrated at the founding). Both `ColoniesGoal` (`founderSites`) and `ColonyLeaf` apply it. Change 190: the crewless kit
 ship without the Colonist is priced too when its mass moves the Dry Mass to another Fuel Strip step (any ship the mass grounds too), and the Site choice counts the
 Colonist's credit on the trip (`riderCredit`: an Industrialist or a Prospector turns(1), a Miner turns(0.5)); the price's prospect
-and industrialization follow the choice's cargo (`siteShare(.., choice)`).
+and industrialization follow the choice's cargo (`siteShare(.., choice)`). Change 191: a write-off never decommissions a Human
+Colonist (a Felony the engine refuses, 2C2b); with no Crew aboard and a Felony possible its Murder/Suicide returns it to the Bank.
 
 ### The capability goals (layer 2)
 

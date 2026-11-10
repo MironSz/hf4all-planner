@@ -226,4 +226,24 @@ class ColonistRidesTest {
         for (String id : StateOps.siteIds(g)) { Site o = g.sites.get(id); if (o != null && !id.equals(site) && o.claim != null && o.claim == me && !o.factory) o.claim = null; }
         assertTrue(ColonistUse.founds(g, me, malcolm, site, params));
     }
+
+    @Test
+    void aWriteOffNeverDecommissionsAHumanColonist() {
+        BotParams params = params(true);
+        GameState g = FactoryNetworkGoalTest.home();
+        int me = g.current;
+        Player p = g.players.get(me);
+        CardInst siren = onlyColonistAtHome(g, me, SIREN);
+        p.stacks.get(BernalStack.homeKey(p)).cards.remove(siren);
+        Stack r = Stack.at("341");
+        CardInst other = CardInst.patent(g.decks.get("radiator").get(0), "w", Operations.newUid(g));
+        r.cards.add(other);
+        r.cards.add(siren);
+        p.stacks.rocket = r;
+        StateOps.syncRocketDry(p);
+        MacroAction a = WriteOff.action(g, me, "rocket", null, "test", true);
+        assertNotNull(a, "the radiator still goes");
+        @SuppressWarnings("unchecked") List<String> ids = (List<String>) a.evidence().get(com.hf4all.game.bot.GoalPlanner.EV_DISCARDS);
+        assertEquals(List.of(other.id), ids, "only the radiator goes back to the Hand, never the Human Colonist (a Felony, 2C2b)");
+    }
 }

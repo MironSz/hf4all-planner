@@ -75,11 +75,16 @@ public final class WriteOff {
         Player p = g.players.get(me);
         Stack s = p.stacks.get(key);
         if (s == null) return null;
-        java.util.function.Predicate<CardInst> mine = c -> c.crew == null && (uids == null || (c.uid != null && uids.contains(c.uid)));
+        // Change 191 (colonists-01): never a Human Colonist - its voluntary decommission is a Felony the engine refuses (2A3e, 2C2b): it stays
+        // aboard with the Crew (the drop), or, with no Crew aboard, its Murder/Suicide returns it to the Bank when a Felony is possible.
+        java.util.function.Predicate<CardInst> human = c -> c.crew == null && com.hf4all.game.engine.Colonists.isColonist(c) && com.hf4all.game.engine.Colonists.isHuman(g, c);
+        java.util.function.Predicate<CardInst> mine = c -> c.crew == null && !human.test(c) && (uids == null || (c.uid != null && uids.contains(c.uid)));
         boolean cards = s.cards.stream().anyMatch(mine);
         List<String> ids = s.cards.stream().filter(mine).map(c -> c.id).toList(); // what goes back to the Hand (PlanPruning)
-        boolean crew = withCrew && s.cards.stream().anyMatch(c -> c.crew != null && c.crew.equals(p.crew)) && StateOps.canFelony(g, p);
-        if (!cards && !crew) return null;
+        boolean crewAboard = s.cards.stream().anyMatch(c -> c.crew != null && c.crew.equals(p.crew));
+        boolean crew = withCrew && crewAboard && StateOps.canFelony(g, p);
+        boolean colonist = withCrew && !crewAboard && uids == null && s.cards.stream().anyMatch(human) && StateOps.canFelony(g, p) && !StateOps.atBank(p, s.node);
+        if (!cards && !crew && !colonist) return null;
         return new MacroAction("write off the " + key + " (" + why + ")", source, ops -> {
             boolean did = false;
             // The Bernal card last: decommissioning it dissolves a Bernal Stack and renames what is left (2B2).
@@ -96,6 +101,13 @@ public final class WriteOff {
             StateOps.CrewLoc loc = StateOps.crewLocation(ops.state(), q); // the stack may have been renamed (a dissolved Bernal Stack)
             if (withCrew && crew && loc != null && loc.pi() == me && StateOps.canFelony(ops.state(), q) && !StateOps.atBank(q, loc.node())) {
                 if (ops.exec(Cmd.of("actions.murder", me, loc.key(), loc.idx()).labeled("write-off: Suicide of the Crew (it returns to the Bank)"))) did = true;
+            } else if (colonist) {
+                Stack st = ops.state().players.get(me).stacks.get(key);
+                for (int i = 0; st != null && i < st.cards.size(); i++)
+                    if (human.test(st.cards.get(i))) {
+                        if (ops.exec(Cmd.of("actions.murder", me, key, i).labeled("write-off: Suicide of the Colonist (it returns to the Bank, 2C2b)"))) did = true;
+                        break; // once per Turn
+                    }
             }
             return did;
         }, null, Map.of(EVIDENCE, true, com.hf4all.game.bot.GoalPlanner.EV_DISCARDS, ids));
