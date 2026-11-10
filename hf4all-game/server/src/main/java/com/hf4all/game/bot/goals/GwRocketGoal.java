@@ -308,7 +308,7 @@ public final class GwRocketGoal implements Goal {
             RoutePrice price = RoutePrice.of(g, me, ctx, ship, params);
             for (String site : sites) {
                 Routes rt = RocketKit.routesTo(ctx, ship, ship.node(), ship.fuelSteps(), g.cyclePos, site);
-                RoutePlan route = rt == null ? null : price.best(rt, site);
+                RoutePlan route = rt == null ? null : safest(g, me, ship, price, rt, site);
                 if (route == null) continue;
                 double t = cur.turns(1 + price.turns(route));
                 if (best == null || t < best.turns()) best = new Trip(site, t, route);
@@ -324,7 +324,7 @@ public final class GwRocketGoal implements Goal {
                     int steps = RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), n);
                     for (String site : sites) {
                         Routes rt = RocketKit.routesTo(ctx, ship, ship.node(), steps, g.cyclePos, site);
-                        RoutePlan route = rt == null ? null : price.best(rt, site);
+                        RoutePlan route = rt == null ? null : safest(g, me, ship, price, rt, site);
                         if (route == null) continue;
                         int load = n; // the fewest tanks whose steps hold the route's fuel
                         for (int k = 1; k < n; k++) if (RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), k) >= route.fuelSpent) { load = k; break; }
@@ -336,6 +336,22 @@ public final class GwRocketGoal implements Goal {
             }
         }
         if (m != null) m.put(mk, best == null ? "none" : best);
+        return best;
+    }
+
+    /**
+     * The cheapest route to {@code site} the invariant fuel-for-return lets fly ({@code RocketKit.landsSafely}: no landing on the way or at
+     * the end below the liftoff reserve, WNIOSKI 5) and with no leg over a season gate it shuts ({@code GoalContext.legsOpen}); null if none.
+     * Change 192 (gw-tw-06, seed 95254 loop g22 P0 Y59-Y69): the Rocket with the GW, 2 fuel steps on Hohmann #1129, had its trip to the iso
+     * Factory Titan: Ontario Lacus over a stop on Titan Aerostat (Size 8, reserve 8): the invariant refused it ten years running, while the
+     * route by the aerobrakes straight to the Factory (FINAO) was flown at Y70.
+     */
+    private RoutePlan safest(GameState g, int me, RocketKit.Ship ship, RoutePrice price, Routes rt, String site) {
+        RoutePlan best = null;
+        for (RoutePlan r : rt.all(site)) {
+            if (!RocketKit.landsSafely(g, me, ship, r, params) || !GoalContext.legsOpen(r, g.cyclePos)) continue;
+            if (best == null || price.order().compare(r, best) < 0) best = r;
+        }
         return best;
     }
 
