@@ -17,7 +17,7 @@ import java.util.*;
  * Loop harness (not part of the build): plays the bots' 2-seat test game (BotGame.Config.twoSeats: 7 cycles, m0+m1+m2, Futures)
  * on a seed and writes into an output directory: decision.log, report.txt (a line per player per year: VP, Aquas, Factories,
  * Bernals, the Rocket's cards with side and Operational flag, GW/TW cards, Black-Sides), state-final.json and a state dump
- * every 12 years (state-yNN.json) for ResumeGame.
+ * every 6 years (state-yNN.json) for ResumeGame, so a replay can start near the year of a bug.
  *
  * Run from hf4all-game/server after mvn compile:
  *   java -cp target/classes:$HOME/.m2/repository/com/google/code/gson/gson/2.11.0/gson-2.11.0.jar tools-loop/LoopGame.java SEED OUTDIR [params.json]
@@ -48,7 +48,7 @@ public class LoopGame {
                 if (s.year != lastYear && s.pending == null && s.move == null) {
                     lastYear = s.year;
                     report(rep, s);
-                    if (s.year % 12 == 0) Files.writeString(dir.resolve(String.format("state-y%02d.json", s.year)), Json.write(s));
+                    if (s.year % 6 == 0) Files.writeString(dir.resolve(String.format("state-y%02d.json", s.year)), Json.write(s));
                 }
                 int seat = s.pending != null ? Pendings.seat(s) : s.current;
                 int before = channel.commands();
