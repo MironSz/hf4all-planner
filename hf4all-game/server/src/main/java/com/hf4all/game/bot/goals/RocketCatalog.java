@@ -727,7 +727,7 @@ public final class RocketCatalog {
             if (d == null || d.isEmpty() || asked.contains(deck) || !AcquireCardLeaf.available(g, me, deck) || !SimHooks.visible(g, d.get(0))) continue;
             if ("gw".equals(deck) && !GoodRocketGoal.gwUsable(g, me)) continue;
             double v = cardValue(all, d.get(0), now, params);
-            if (v <= 0) continue;
+            if (v <= 0 || v / 10 < params.rocketCatalog.askDrop) continue; // change 209: no research for a card worth less than askDrop over the ships
             asked.add(deck);
             String why = "research " + Cards.sideStats(d.get(0), "w").name + " for the rocket (worth " + String.format(java.util.Locale.ROOT, "%.2f", v / 10) + " over the ships)";
             out.add(v / 10 >= params.goodRocket.significantDrop ? Asks.researchClearing(goal, params, deck, why) : Asks.research(goal, params, deck, false, why));
@@ -736,7 +736,7 @@ public final class RocketCatalog {
         for (GoodRocketGoal.Target t : all.stream().sorted(Comparator.comparingDouble((GoodRocketGoal.Target x) -> -x.gain(now))).toList()) {
             if (t.plan() == null || ships >= params.rocketCatalog.askShips) continue;
             double gain = t.gain(now);
-            if (gain <= 1e-9) continue;
+            if (gain <= 1e-9 || gain < params.rocketCatalog.askDrop) continue; // change 209
             ships++;
             List<Reach> next = new ArrayList<>(t.plan().cards());
             next.sort(Comparator.comparingDouble(Reach::cost));

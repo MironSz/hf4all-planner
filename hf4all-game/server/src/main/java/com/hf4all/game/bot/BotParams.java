@@ -561,6 +561,8 @@ public final class BotParams {
         public double softness = 0.3;
         /** A card whose ships lower a goal's distance by less than this is worth nothing to the catalog. */
         public double minDrop = 0.02;
+        /** Change 209: the catalog asks for a deck top or a ship's next card only when its expected gain is at least this (a card's value / 10, a ship's gain): the 0.05-0.13 asks cost planner trials and Turns for no better ship. */
+        public double askDrop = 0.15;
         /**
          * The chance of getting a card on top of its deck (change 206, the user's rule of 2026-11-10: a card not held is never planned as certain; a
          * rival may outbid the research or take it first). A ship counts its gain times the chance of every card it lacks.

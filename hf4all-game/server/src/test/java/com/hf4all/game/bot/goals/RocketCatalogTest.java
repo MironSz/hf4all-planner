@@ -307,6 +307,20 @@ class RocketCatalogTest {
     }
 
     @Test
+    void noResearchIsAskedForACardOrShipWorthLessThanAskDrop() {
+        // Change 209: the 0.05-0.13 asks of loop g25 (P0 Y34-Y42) cost planner trials and Turns for no better ship.
+        Setup s = setup();
+        GameState g = FactoryNetworkGoalTest.home();
+        int me = g.current;
+        double now = s.ship().nowView(g, me);
+        BotParams low = BotParams.defaults(), high = BotParams.defaults();
+        low.rocketCatalog.askDrop = 0;
+        high.rocketCatalog.askDrop = 1e6;
+        assertFalse(RocketCatalog.asks(s.ship(), g, me, now, java.util.Set.of(), low).isEmpty(), "with no threshold the catalog asks");
+        assertTrue(RocketCatalog.asks(s.ship(), g, me, now, java.util.Set.of(), high).isEmpty(), "nothing is worth a threshold above every gain");
+    }
+
+    @Test
     void theCatalogBringsTheRocketGoalCloser() {
         Setup s = setup();
         GameState g = FactoryNetworkGoalTest.home();
