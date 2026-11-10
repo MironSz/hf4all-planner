@@ -95,6 +95,37 @@ class KitEtUpgradeTest {
         assertTrue(after.distance(g, me) < before - 1e-9, "the ET production is a gain: " + before + " -> " + after.distance(g, me));
     }
 
+    /**
+     * Change 161 (seed 139 P0 Y45-Y52, g08): at its D Factory on Hyperion the kit's Flywheel Tractor was made as Electrophoretic Sandworm (ISRU 1, no
+     * supports); its quality credit was larger than the Turn left, the distance read 0 in the Hand already, and Froth Flotation (Femtochemistry,
+     * the refinery needing nothing) was never made - the last ET production of a made kit must still gain.
+     */
+    @Test
+    void theLastCardOfAMadeKitStillGains() {
+        String hyperion = "1147", tractor = "CB059", froth = "CF076";
+        assertEquals("D", GameData.get().map.node(hyperion).spec);
+        GameState g = FactoryNetworkGoalTest.home();
+        int me = g.current;
+        Player p = g.players.get(me);
+        p.hand.clear();
+        for (String id : List.of(tractor, froth)) g.decks.get(GameData.get().cards.deckOf(id)).remove(id);
+        p.hand.add(froth);
+        Site s = StateOps.site(g, hyperion);
+        s.claim = me;
+        s.factory = true;
+        p.stacks.rocket = Stack.at(hyperion);
+        p.stacks.rocket.cards.add(CardInst.patent(tractor, "b", 993100));
+        StateOps.syncRocketDry(p);
+        double before = goal(ctx()).distance(g, me);
+        p.hand.remove(froth);
+        p.stacks.rocket.cards.add(CardInst.patent(froth, "b", 993101));
+        StateOps.syncRocketDry(p);
+        GoalContext ctx = ctx();
+        assertTrue(FactoryKitGoal.kit(g, me, ctx).onMap(), "the made kit is aboard");
+        double after = goal(ctx).distance(g, me);
+        assertTrue(after < before - 1e-9, "the last ET production gains: " + before + " -> " + after);
+    }
+
     @Test
     void noUpgradeAwayFromAFactory() {
         GameState g = kitAtTheFactory(false);

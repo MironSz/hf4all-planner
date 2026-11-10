@@ -86,11 +86,13 @@ public final class FactoryKitGoal extends Capability {
             Integer recall = recallQuote(g, me, kit, lying, ctx);
             return cur.turns(1) + cur.aquas(plannedQuote(g, me, kit) + (recall == null ? CARD_COST * lying.size() : recall)) + cur.turns(RECALL_TURNS);
         }
-        if (kit.onMap()) return 0;
+        // Change 161: a made card's quality counts on the map too, and no clamp at 0 - with the credit larger than the Turns left the kit read 0 in the
+        // Hand already, and its last ET production gained nothing (seed 139 P0 Y45-Y52: Sandworm made at Hyperion, Femtochemistry never).
+        if (kit.onMap()) return madeQuality(g, me, kit);
         double made = cur.turns(etTurns(g, me, bestEt(g, me)));
         // Change 160: a kit card made on its Black-Side keeps what it gained (quality against the kit on its White-Sides), so the ET production
         // that betters the kit gains its whole worth; the upgrade not made yet is no credit (no pull to stay at the Factory, no loss to leave).
-        if (kit.complete()) return Math.max(0, Math.min(made, cur.turns(1) + cur.aquas(plannedQuote(g, me, kit))) + quality(kit) - quality(whiteKit(g, me, kit)));
+        if (kit.complete()) return Math.min(made, cur.turns(1) + cur.aquas(plannedQuote(g, me, kit))) + madeQuality(g, me, kit);
         long decks = kit.missing().stream().filter(d -> !"robonaut".equals(d)).count();
         return Math.min(made, decks * cur.card(1, params.research.assumedCost) + (kit.cycle() ? cur.turns(1) : 0) + cur.turns(1) + cur.aquas(plannedQuote(g, me, kit)));
     }
@@ -396,6 +398,9 @@ public final class FactoryKitGoal extends Capability {
         if (m != null) m.put(mk, best == null ? "none" : best);
         return best;
     }
+
+    /** What the kit's cards made on their Black-Side gained in quality (0 or less): {@link #quality} against {@link #whiteKit}. */
+    private double madeQuality(GameState g, int me, Kit kit) { return quality(kit) - quality(whiteKit(g, me, kit)); }
 
     /** The kit with every card on its White-Side (the reference of {@link #quality}: what an ET production bettered), its ISRU read on them. */
     private Kit whiteKit(GameState g, int me, Kit kit) {

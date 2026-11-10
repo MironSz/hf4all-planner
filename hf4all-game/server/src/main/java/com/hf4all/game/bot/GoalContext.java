@@ -97,6 +97,18 @@ public final class GoalContext {
         return legs.isEmpty() || legOpen(legs.get(0), cyclePos);
     }
 
+    /**
+     * Every moving leg of {@code route}, left at {@code cyclePos}, passes the season gates of its Spaces in the season of the Turn it is flown in
+     * (leg Turn 1: {@code cyclePos}). Change 162 (seed 23 P1 Y38, the last blue year, et-upgrades-03): the kit left the Bank with fuel 0 on a 3-Turn
+     * route to Himalia whose later leg counted on the Venus flyby (H8c: blue only) - the search runs for the first year of the season; at Y39
+     * (yellow) the Rocket stood in Radiation Belt #38 with no fuel and no way on, and the kit was written off. A post-filter on a few candidate
+     * routes, not a search per Sunspot space (sim-vs-real-02, reverted: the cache grew threefold).
+     */
+    public static boolean legsOpen(RoutePlan route, int cyclePos) {
+        for (RoutePlan.Leg l : route.movingLegs()) if (!legOpen(l, cyclePos + Math.max(0, l.turn() - 1))) return false;
+        return true;
+    }
+
     /** Leg {@code leg} flown at Sunspot position {@code cyclePos}: no season gate shut on its way ({@link #gateShut}). */
     private static boolean legOpen(RoutePlan.Leg leg, int cyclePos) {
         if (gateShut(leg.from(), cyclePos, false)) return false;

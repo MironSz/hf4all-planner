@@ -1215,12 +1215,12 @@ public final class FactoryNetworkGoal implements Goal {
         cheapest.keySet().removeIf(Operations::isLuna);
         List<SiteChoice> out = new ArrayList<>(cheapest.values());
         double top = 1e-9;
-        for (SiteChoice c : out) top = Math.max(top, wantOf(want, c.node()));
+        for (SiteChoice c : out) top = Math.max(top, wantOf(want, c.node()) * claimChance(c.tries()));
         // The choice: the price, the prospect ({@link ProspectOdds}) and the want - a less wanted Site ranks as if it cost up to vp(wantedTypeBonus) more (the price stays its own).
         double topWant = top, bonus = rankBonus(g, me, out.stream().map(SiteChoice::node).toList());
         // A Claim of ours the ship can land on comes first, as the laser's next cluster waits for it (isHub): game L of 2026-11-04 had three a leg away, its two
         // Hazards priced as 8 Turns of FINAO (the route price), and flew for Mars; that made the prospect itself a loss, the kit never fired.
-        out.sort(Comparator.comparingInt((SiteChoice c) -> ownOpenClaim(g, me, c.node()) ? 0 : 1).thenComparingDouble(c -> c.score() + c.prospect() + wantPenalty(g, me, want, topWant, bonus, c.node())));
+        out.sort(Comparator.comparingInt((SiteChoice c) -> ownOpenClaim(g, me, c.node()) ? 0 : 1).thenComparingDouble(c -> c.score() + c.prospect() + wantPenalty(g, me, want, topWant, bonus, c.node(), claimChance(c.tries()))));
         if (!out.isEmpty() && out.get(0).leo() != null && ctx != null && ctx.log() != null && g.sim == null) {
             SiteChoice first = out.get(0), r = recalled.get(first.node()), f = fetched.get(first.node());
             ctx.log().note(g, me, ID + ": the kit's cards in LEO, to " + GameData.get().map.name(first.node()) + ": recall " + (r == null ? "no" : String.format(java.util.Locale.ROOT, "%.2f (%d Aquas)", r.score(), r.leo().aquas()))
@@ -1230,9 +1230,17 @@ public final class FactoryNetworkGoal implements Goal {
     }
 
     /** A less wanted Site's penalty in the rank. A Claim we hold pays none: its Factory is two Turns away, a better-typed one a whole trip (the laser's harvest, 2026-11-04). */
-    private double wantPenalty(GameState g, int me, Map<String, Double> want, double topWant, double bonus, String node) {
-        return ownOpenClaim(g, me, node) ? 0 : cur.vp(bonus * (1 - wantOf(want, node) / topWant));
+    private double wantPenalty(GameState g, int me, Map<String, Double> want, double topWant, double bonus, String node, double chance) {
+        return ownOpenClaim(g, me, node) ? 0 : cur.vp(bonus * (1 - wantOf(want, node) * chance / topWant));
     }
+
+    /**
+     * The chance of a Claim from the Operations a Site's reading takes ({@code ProspectOdds.Reading.tries}, 0 for a Claim of ours): the want of a
+     * Site's type counts only with its Claim (change 161). Seed 139 P0 Y36-Y37 (g08, 2026-11-09): the kit's D pull (its robonaut and refinery made
+     * on their Black-Sides with no supports, 8) ranked Icarion, Size 1, a Claim at 1 in 6, as 7 VP better than Nestor next to it; the roll was a 5,
+     * the kit went to Nestor (C) and no card of ours had a C Black-Side worth making - no ET production in 84 years.
+     */
+    private static double claimChance(double tries) { return tries <= 1e-9 ? 1 : Math.min(1, 1 / tries); }
 
     /**
      * The most a less wanted Site's rank loses: the wanted type's bonus, or the kit's Black-Side pull when larger (change 66: seed 37 of 2026-11-06,
@@ -1310,6 +1318,7 @@ public final class FactoryNetworkGoal implements Goal {
             for (RoutePlan c : rt.all(node)) { // the engine that lands has the thrust and keeps what the invariant asks (WNIOSKI 5); the way home is priced below
                 if (lands && (ship.landing(c).net() <= n.size || c.fuelLeft < landingReserve(ship, c, n, prospect))) continue;
                 if (!RocketKit.stopsSafely(g, me, ship, c, params)) continue; // change 120: no landing on the way below the liftoff reserve
+                if (!GoalContext.legsOpen(c, g.cyclePos + (toLeo == null ? 0 : toLeo.turns))) continue; // change 162: no later leg over a gate its season shuts
                 if (plan == null || price.order().compare(c, plan) < 0) plan = c;
             }
             if (plan == null) continue;
@@ -1319,8 +1328,8 @@ public final class FactoryNetworkGoal implements Goal {
         }
         cands.removeIf(c -> wantOf(want, c.node()) <= 0);
         double stake = params.factoryNetwork.prospectStake;
-        double topWant = cands.stream().mapToDouble(c -> wantOf(want, c.node())).max().orElse(1), bonus = rankBonus(g, me, cands.stream().map(Cand::node).toList());
-        cands.sort(Comparator.comparingInt((Cand c) -> ownClaims.contains(c.node()) ? 0 : 1).thenComparingDouble(c -> cur.turns(price.turns(c.plan())) + c.odds().price(cur, stake) + wantPenalty(g, me, want, topWant, bonus, c.node()))); // our Claims, then the rank, so a far cluster and a well-typed Site get priced
+        double topWant = cands.stream().mapToDouble(c -> wantOf(want, c.node()) * claimChance(ownClaims.contains(c.node()) ? 0 : c.odds().tries())).max().orElse(1), bonus = rankBonus(g, me, cands.stream().map(Cand::node).toList());
+        cands.sort(Comparator.comparingInt((Cand c) -> ownClaims.contains(c.node()) ? 0 : 1).thenComparingDouble(c -> cur.turns(price.turns(c.plan())) + c.odds().price(cur, stake) + wantPenalty(g, me, want, topWant, bonus, c.node(), claimChance(ownClaims.contains(c.node()) ? 0 : c.odds().tries())))); // our Claims, then the rank, so a far cluster and a well-typed Site get priced
         int finao = Actions.finaoCost(g, p);
         int purse = p.aquas - params.economy.reserveAquas - pending - (leo != null && leo.recall() ? leo.aquas() : 0); // negative when even the boost is not paid for
         RocketKit.EngineInfo crewOnly = kitShip.crewAboard() ? RocketKit.crewOnly(g, me, ctx) : null;
