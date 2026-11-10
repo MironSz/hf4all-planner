@@ -410,6 +410,24 @@ could see; a card drawn from below is a generic card). `Simulator` runs commands
 rollback and the invariants, freezes the rivals (they end their Turns, pass auctions, take the first valid choice), wins
 our research auctions at 0, and keeps a route cache by season in `GoalContext`, bounded by `planner.routeCacheNodes` (change 175, memory-01: `Routes` keeps the planner's tree flattened into arrays, about 64 bytes a node instead of ~300, so the 1.5M-node budget of a seat is about 100 MB, not 450 MB; the answers are the same, so are the decisions); an answer that went through a Venus flyby or a Synodic Comet shut in the query's own years (`Routes.shutAt`) is searched again for the query's own Sunspot space (sim-vs-real 03).
 
+### Speed of the route searches (speed-01)
+
+A loop game spends about 98% of its time planning and 80-90% of that in the planner's searches (`Pathfinder.traverse`), most of it in a
+few hundred plain searches from the Bernal spaces taking 1-20 s each. Change 213 makes the search itself cheaper with the same answers,
+in the same order: a state evicted from its frontier bucket carries a flag (no bucket scan per poll), a thrust-boost alternative is spawned
+once per turn-start state and needed thrust (a repeat is always refused), neighbor lists are kept per search by node and lane with the
+destination index and the one-way flag, the frontier buckets hold the dominance fields in flat arrays and compare 7 of them at once
+(`SearchState.dom`, one byte each) in one pass instead of two, the output Pareto of `finalPrune` compares distinct cost vectors only,
+synodic gates are looked up per node index and a Site's thrust requirement is parsed once. The answer's order hangs on the exact history
+of `bestFound` (a `HashMap`: an insert with `put` instead of `computeIfAbsent` resizes at another moment and reorders the endpoints), so
+the map is used exactly as before. Change 214: the bot's deep copies (`Sim.copy`, the probe copies of `RocketKit` and `ProspectOdds`) go
+through Gson's JSON tree (`Json.copy`) instead of a JSON string. Change 212: `-Dbot.routeTrace=FILE` writes one line per planner search
+(`RouteTrace`: request, CPU time, tree size, digest of the answer), and `tools-loop/ReplayRoutes.java` runs a trace's searches again with
+no game, for timing a planner change in CPU time and checking its answers (`--canonical` compares what the bot reads, not the order of
+siblings in the tree, which follows identity hashes in `buildResponse`). Seed 3327, full game, byte-identical to the base: about 40% less
+search CPU; with `-XX:+UseParallelGC -XX:ParallelGCThreads=2` instead of the default G1 the whole JVM uses about 40% less CPU again
+(the game thread pays G1's barriers, and G1's own threads compete with the other games of a loaded machine).
+
 ## Parameters
 
 One JSON file, `src/main/resources/bot/bot-params.json` (classpath `bot/bot-params.json`), loaded by `BotParams.defaults()`; any

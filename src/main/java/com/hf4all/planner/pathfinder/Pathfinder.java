@@ -214,7 +214,19 @@ public final class Pathfinder {
             if (legIndex != 0) h = h * 0x9E3779B1 + legIndex;
             return h ^ (h >>> 16);
         }
+
+        /** The record's equality, written out (speed-01): the generated one goes through method handles. */
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof FrontierKey k)) return false;
+            return nodeIdx == k.nodeIdx && prevNodeIdx == k.prevNodeIdx && engineIndex == k.engineIndex
+                    && turnMod12 == k.turnMod12 && thrustKey == k.thrustKey && afterburned == k.afterburned
+                    && decommissioned == k.decommissioned && legIndex == k.legIndex
+                    && Objects.equals(entryLabel, k.entryLabel);
+        }
     }
+
 
     private FrontierKey keyOf(SearchState s) {
         int turnMod = ((s.turn - 1) % 12 + 12) % 12;
@@ -1456,9 +1468,11 @@ public final class Pathfinder {
             if (node == null || node.isDecorative()) continue;
             // Output map keys must remain the String node ids exactly as before.
             String nodeId = node.id();
+            List<SearchState> into = null; // speed-01: looked up once per bucket, at its first state kept (as before)
             for (SearchState s : entry.getValue()) {
                 if (s.turn <= maxTurn) {
-                    byNode.computeIfAbsent(nodeId, k -> new ArrayList<>()).add(s);
+                    if (into == null) into = byNode.computeIfAbsent(nodeId, k -> new ArrayList<>());
+                    into.add(s);
                 }
             }
         }
@@ -1474,14 +1488,48 @@ public final class Pathfinder {
 
     /** Keep only states not strictly dominated on (fuelRemaining, turn, hazards, radRoll). */
     private static List<SearchState> paretoOnOutputCosts(List<SearchState> states) {
-        List<SearchState> result = new ArrayList<>();
-        for (SearchState s : states) {
-            boolean dominated = false;
-            for (SearchState other : states) {
-                if (other != s && outputDominates(other, s)) { dominated = true; break; }
+        // speed-01: dominance reads only the 4 output costs and a cost vector never dominates itself, so each distinct
+        // vector is tested against the other distinct ones (a node's thousands of states have tens of vectors), in ints,
+        // then the states are kept as their vector is: the same set in the same order as testing every pair of states.
+        int n = states.size();
+        int[] fuel = new int[n], turn = new int[n], haz = new int[n], rad = new int[n];
+        int[] vec = new int[n];
+        int k = 0;
+        long[] table = new long[Integer.highestOneBit(Math.max(4, n) * 2) * 2];
+        int[] slot = new int[table.length];
+        java.util.Arrays.fill(slot, -1);
+        int mask = table.length - 1;
+        for (int i = 0; i < n; i++) {
+            SearchState s = states.get(i);
+            int f = s.effectiveFuelStepsRemaining();
+            long key = ((long) f << 48) ^ ((long) (s.turn & 0xFFFF) << 32) ^ ((long) (s.hazards & 0xFFFF) << 16) ^ (s.worstRadRoll & 0xFFFF);
+            int h = (int) ((key * 0x9E3779B97F4A7C15L) >>> 40) & mask;
+            int at = -1;
+            while (slot[h] >= 0) {
+                int j = slot[h];
+                if (table[h] == key && fuel[j] == f && turn[j] == s.turn && haz[j] == s.hazards && rad[j] == s.worstRadRoll) { at = j; break; }
+                h = (h + 1) & mask;
             }
-            if (!dominated) result.add(s);
+            if (at < 0) {
+                at = k++;
+                fuel[at] = f; turn[at] = s.turn; haz[at] = s.hazards; rad[at] = s.worstRadRoll;
+                table[h] = key;
+                slot[h] = at;
+            }
+            vec[i] = at;
         }
+        boolean[] dominated = new boolean[k];
+        for (int a = 0; a < k; a++) {
+            for (int b = 0; b < k; b++) {
+                if (a == b) continue;
+                // outputDominates(b, a)
+                boolean le = fuel[b] >= fuel[a] && turn[b] <= turn[a] && haz[b] <= haz[a] && rad[b] <= rad[a];
+                boolean lt = fuel[b] > fuel[a] || turn[b] < turn[a] || haz[b] < haz[a] || rad[b] < rad[a];
+                if (le && lt) { dominated[a] = true; break; }
+            }
+        }
+        List<SearchState> result = new ArrayList<>();
+        for (int i = 0; i < n; i++) if (!dominated[vec[i]]) result.add(states.get(i));
         return result;
     }
 
@@ -1650,7 +1698,9 @@ public final class Pathfinder {
     // Neighbor generation
     // -------------------------------------------------------------------------
 
-    record Neighbor(MapNode node, String direction) {}
+    /** A move: the Space and the lane it arrives on; speed-01: with the Space's index and whether the edge from the
+     *  node it leaves is one-way (the label of that edge), read once when the move list is built. */
+    record Neighbor(MapNode node, String direction, int destIdx, boolean oneWayEdge) {}
 
     /**
      * Generates logical neighbors for the current search state, following
@@ -1663,8 +1713,24 @@ public final class Pathfinder {
      * </ol>
      */
     private List<Neighbor> getNeighbors(SearchState current) {
-        return neighbors(map, current.node, current.entryLabel);
+        // speed-01: a pure function of (node, lane), asked once per expanded state; kept per search, the lanes
+        // none / "1" / "2" (the Hohmann labels) in an array, any other in a map.
+        String lane = current.entryLabel;
+        int code = lane == null ? 0 : lane.length() == 1 && (lane.charAt(0) == '1' || lane.charAt(0) == '2') ? lane.charAt(0) - '0' : -1;
+        if (code < 0) {
+            if (otherLaneNeighbors == null) otherLaneNeighbors = new HashMap<>();
+            return otherLaneNeighbors.computeIfAbsent(current.nodeIdx + "|" + lane, k -> neighbors(map, current.node, lane));
+        }
+        if (neighborCache == null) neighborCache = new List[map.nodeCount() * 3];
+        int at = current.nodeIdx * 3 + code;
+        List<Neighbor> n = neighborCache[at];
+        if (n == null) neighborCache[at] = n = neighbors(map, current.node, lane);
+        return n;
     }
+
+    /** {@link #getNeighbors} by node index x 3 + lane (none, "1", "2"); other lanes in {@link #otherLaneNeighbors}. */
+    private List<Neighbor>[] neighborCache;
+    private Map<String, List<Neighbor>> otherLaneNeighbors;
 
     /** Where a move at {@code node} on lane {@code dir} may go; also the moves {@link LegBounds} is computed over. */
     static List<Neighbor> neighbors(SolarMap map, MapNode node, String dir) {
@@ -1691,7 +1757,7 @@ public final class Pathfinder {
             String label = labelFromNode[i];
             if (label != null && !MoveRules.isOneWay(label) && !label.equals(dir)
                     && seenLabels.add(label)) {
-                neighbors.add(new Neighbor(node, label));
+                neighbors.add(new Neighbor(node, label, map.indexOf(node), MoveRules.isOneWay(map.edgeLabel(node, node))));
             }
         }
 
@@ -1707,7 +1773,7 @@ public final class Pathfinder {
 
             if (node.equals(adj) && dir != null && arrivalDir == null) continue;
 
-            neighbors.add(new Neighbor(adj, arrivalDir));
+            neighbors.add(new Neighbor(adj, arrivalDir, map.indexOf(adj), MoveRules.isOneWay(labelFromNode[i])));
         }
 
         return neighbors;
@@ -1739,11 +1805,11 @@ public final class Pathfinder {
         // Destination's dense index — resolved ONCE per expansion (same-node
         // reuses the cached current index) and threaded into the expand*
         // constructors, so per-state key building never probes the map.
-        int destIdx = sameNode ? current.nodeIdx : map.indexOf(dest);
+        int destIdx = sameNode ? current.nodeIdx : neighbor.destIdx;
 
         // Crossing a one-way edge (aerobrake-style) consumes all free burns:
         // the maneuver is passive, not a powered burn.
-        boolean oneWay = !sameNode && MoveRules.isOneWay(map.edgeLabel(current.node, dest));
+        boolean oneWay = !sameNode && neighbor.oneWayEdge;
 
         if (!sameNode && dest.isBurn()) {
             return expandBurn(current, neighbor, destIdx, prevNode, oneWay);
@@ -2413,6 +2479,14 @@ public final class Pathfinder {
      */
     private void maybeSpawnBoostAlt(SearchState current, int minThrustNeeded, TriggerKind kind) {
         SearchState ts = current.turnStart();
+        // speed-01: the option and the states it spawns depend only on ts and minThrustNeeded (the trigger kind masks
+        // nothing). Once offered to the frontier, an equal state is refused for good: it stays in its bucket, or what
+        // evicted it dominates it as well (dominance is transitive), so a repeat would only rebuild the menu.
+        long bit = 1L << Math.min(Math.max(minThrustNeeded, 0), 63);
+        if (minThrustNeeded < 63) {
+            if ((ts.boostTried & bit) != 0) return;
+            ts.boostTried |= bit;
+        }
         List<ThrustBoost> menu = boostMenu(ts.engineIndex, ts.node, ts.fuelStepsRemaining,
                 /*turnOne=*/ ts.parent == null, allowFuelJettison, ts.legIndex);
 
@@ -2545,13 +2619,23 @@ public final class Pathfinder {
      */
     private boolean passesSynodicSeasonGate(SearchState from, SearchState to) {
         // Fast path: most Spaces have no gate, and the season is only needed for one.
-        if (map.synodicGate(to.node) == null && map.synodicGate(from.node) == null) return true;
+        if (!synodicGated(to.nodeIdx) && !synodicGated(from.nodeIdx)) return true;
         // Liftoff: 'from' was reached at from.turn; the move into 'to'
         // happens during to.turn (which equals from.turn unless this
         // transition crosses a turn boundary, but that's only true for
         // waitTurn — handled separately by sameNode branch above).
         Season season = seasonAtTurn(to.turn);
         return MoveRules.seasonGateOpen(map, to.node, season) && MoveRules.seasonGateOpen(map, from.node, season);
+    }
+
+    /** speed-01: per node index, 1 = a synodic gate ({@link SolarMap#synodicGate}), -1 = none, 0 = not looked up yet. */
+    private byte[] synodicGateByIdx;
+
+    private boolean synodicGated(int idx) {
+        if (synodicGateByIdx == null) synodicGateByIdx = new byte[map.nodeCount()];
+        byte b = synodicGateByIdx[idx];
+        if (b == 0) synodicGateByIdx[idx] = b = map.synodicGate(map.nodeByIndex(idx)) != null ? (byte) 1 : (byte) -1;
+        return b > 0;
     }
 
     /** A landing-burn node requires {@code thrust ≥ thrustRequired}. */
@@ -2615,7 +2699,8 @@ public final class Pathfinder {
      */
     private boolean addIfBest(SearchState state, Map<FrontierKey, List<SearchState>> bestFound) {
         FrontierKey key = keyOf(state);
-        List<SearchState> existing = bestFound.computeIfAbsent(key, k -> new ArrayList<>());
+        // speed-01: a first bucket of 4 (ArrayList() makes room for 10 at the first add); most buckets stay small.
+        Bucket existing = (Bucket) bestFound.computeIfAbsent(key, k -> new Bucket());
 
         // Thrust handling inside the bucket:
         //  - Proposal 1 (thrust in key): every bucket member shares the same
@@ -2625,16 +2710,34 @@ public final class Pathfinder {
         //    clamp cap is the same for all comparisons here — look it up once.
         final int cap = keyThrustCap > 0 ? 0 : thrustCapFor(state.node);
 
-        // Reject if any existing state dominates or equals the new state.
+        // Reject if any existing state dominates or equals the new state, else evict the existing states the new one
+        // dominates. speed-01: one pass (SearchState.relation) answers both questions per member; the evictions are only
+        // marked on the way and made when no member rejected the state, as the two passes did. An equal member
+        // (equalState) dominates by the visitedNodes tie-break: the bucket's members share node, engine, lane and
+        // previous node, the rest of equalState is the dominance dimensions.
         final boolean sites = bonusSitesSound;
-        for (SearchState e : existing) {
-            if (!state.notDominatedBy(e, cap, sites) || state.equalState(e, cap, sites)) {
+        int n = existing.size();
+        int evict = 0;
+        boolean packed = cap == 0 && !sites && state.dom >= 0;
+        long[] dom = existing.dom;
+        int[] num = existing.num, den = existing.den, visited = existing.visited;
+        for (int i = 0; i < n; i++) {
+            int r = packed && dom[i] >= 0
+                    ? SearchState.relation(state.dom, state.partialNum, state.partialDen, state.visitedNodes, dom[i], num[i], den[i], visited[i])
+                    : state.relation(existing.get(i), cap, sites);
+            if (r == SearchState.OTHER_DOMINATES) {
+                for (int j = 0; j < i && evict > 0; j++) {
+                    SearchState e = existing.get(j);
+                    if (e.evicted) { e.evicted = false; evict--; }
+                }
                 return false;
             }
+            if (r == SearchState.THIS_DOMINATES) {
+                existing.get(i).evicted = true;
+                evict++;
+            }
         }
-
-        // Evict any existing states now dominated by the new state.
-        existing.removeIf(e -> !e.notDominatedBy(state, cap, sites));
+        if (evict > 0) existing.removeEvicted();
 
         existing.add(state);
         // No sort needed — the priority queue governs expansion order; this list
@@ -2643,15 +2746,68 @@ public final class Pathfinder {
     }
 
     /**
+     * speed-01: a frontier bucket, the states in insertion order with their dominance fields alongside in flat arrays
+     * ({@link SearchState#dom}, the fractional fuel, visitedNodes), so the scan of {@link #addIfBest} reads contiguous
+     * memory instead of one object per member. A List of its states for everything else.
+     */
+    static final class Bucket extends AbstractList<SearchState> implements RandomAccess {
+        private SearchState[] items = new SearchState[4];
+        long[] dom = new long[4];
+        int[] num = new int[4], den = new int[4], visited = new int[4];
+        private int size;
+
+        @Override public SearchState get(int i) {
+            Objects.checkIndex(i, size);
+            return items[i];
+        }
+
+        @Override public int size() { return size; }
+
+        @Override public boolean add(SearchState s) {
+            if (size == items.length) {
+                int cap = size * 2;
+                items = Arrays.copyOf(items, cap);
+                dom = Arrays.copyOf(dom, cap);
+                num = Arrays.copyOf(num, cap);
+                den = Arrays.copyOf(den, cap);
+                visited = Arrays.copyOf(visited, cap);
+            }
+            items[size] = s;
+            dom[size] = s.dom;
+            num[size] = s.partialNum;
+            den[size] = s.partialDen;
+            visited[size] = s.visitedNodes;
+            size++;
+            modCount++;
+            return true;
+        }
+
+        /** Drops the members marked {@link SearchState#evicted}, the others keeping their order. */
+        void removeEvicted() {
+            int w = 0;
+            for (int r = 0; r < size; r++) {
+                SearchState s = items[r];
+                if (s.evicted) continue;
+                items[w] = s;
+                dom[w] = dom[r];
+                num[w] = num[r];
+                den[w] = den[r];
+                visited[w] = visited[r];
+                w++;
+            }
+            for (int i = w; i < size; i++) items[i] = null;
+            size = w;
+            modCount++;
+        }
+    }
+
+    /**
      * Returns true if the state is still present in its comparability-context
      * bucket (it may have been evicted by a state enqueued after it).
      */
     private boolean isStillBest(SearchState state, Map<FrontierKey, List<SearchState>> bestFound) {
-        List<SearchState> best = bestFound.get(keyOf(state));
-        if (best == null) return false;
-        for (SearchState s : best) {
-            if (s == state) return true; // identity check
-        }
-        return false;
+        // speed-01: every enqueued state went into its bucket (addIfBest), and only the eviction there takes one out,
+        // so the flag answers what the bucket scan did, without the key and the scan.
+        return !state.evicted;
     }
 }

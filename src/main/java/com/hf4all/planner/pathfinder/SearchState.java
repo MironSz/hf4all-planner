@@ -40,6 +40,14 @@ final class SearchState {
     // Mass / fuel ledger
     final int fuelStepsRemaining;          // chit position (steps from Dry Mass) at start of move
     final Fraction partialStepsThisMove;   // fractional fuel used so far this move (H5b)
+    /** {@link #partialStepsThisMove}'s numerator and denominator (speed-01: read by {@link #relation} without a dereference). */
+    final int partialNum, partialDen;
+    /**
+     * speed-01: the dominance dimensions read by {@link #relation} but the fractional fuel and visitedNodes, one per byte, each
+     * oriented so that lower is better: 127 - fuelStepsRemaining, hazards, worstRadRoll, turn, 127 - pivotsRemaining,
+     * 127 - burnsRemaining, 127 - freeBurns (bytes 0-6, byte 7 zero). -1 when a value is outside 0..127.
+     */
+    final long dom;
 
     // Cumulative output costs (the Pareto dimensions besides fuel)
     final int turn;
@@ -102,6 +110,15 @@ final class SearchState {
      *  the state flies on. Always 0 in a plain search. */
     final int legIndex;
 
+    /** Evicted from its frontier bucket by a state that dominates it (speed-01): {@code Pathfinder#isStillBest} reads this
+     *  instead of scanning the bucket. Set only by the eviction in {@code Pathfinder#addIfBest}. */
+    boolean evicted;
+
+    /** On a turn-start state: the {@code minThrustNeeded} values (bit n = n, bit 63 = 63 or more) a thrust-boost alternative was
+     *  already spawned for from it (speed-01, {@code Pathfinder#maybeSpawnBoostAlt}). The alternative depends only on this state
+     *  and the value, and once offered to the frontier an equal one is always refused again, so a repeat is skipped. */
+    long boostTried;
+
     SearchState(MapNode node, int nodeIdx, String entryLabel, int engineIndex,
                 int burnsRemaining, int pivotsRemaining, int freeBurns, int thrust,
                 int fuelStepsRemaining, Fraction partialStepsThisMove, ThrustBoost boost,
@@ -120,6 +137,9 @@ final class SearchState {
         this.thrust = thrust;
         this.fuelStepsRemaining = fuelStepsRemaining;
         this.partialStepsThisMove = partialStepsThisMove;
+        this.partialNum = partialStepsThisMove.numerator();
+        this.partialDen = partialStepsThisMove.denominator();
+        this.dom = packDominance(fuelStepsRemaining, hazards, worstRadRoll, turn, pivotsRemaining, burnsRemaining, freeBurns);
         this.boost = boost;
         this.turn = turn;
         this.hazards = hazards;
@@ -245,6 +265,96 @@ final class SearchState {
         // longer (other.visitedNodes <= this.visitedNodes).
         if (otherStrictlyBetter) return false;
         return other.visitedNodes > this.visitedNodes;
+    }
+
+    private static long packDominance(int fuel, int hazards, int rad, int turn, int pivots, int burns, int freeBurns) {
+        int[] lanes = {127 - fuel, hazards, rad, turn, 127 - pivots, 127 - burns, 127 - freeBurns};
+        long d = 0;
+        for (int i = 0; i < lanes.length; i++) {
+            if (lanes[i] < 0 || lanes[i] > 127) return -1L;
+            d |= (long) lanes[i] << (8 * i);
+        }
+        return d;
+    }
+
+    private static final long HIGH_BITS = 0x8080808080808080L;
+
+    /**
+     * speed-01: {@link #relation} of states given by their {@link #dom}, fractional fuel and visitedNodes, for the case with no
+     * thrust axis and no consumed-site sets (thrustCap 0, sitesSound off) and both packed. Per byte lane (values 0..127),
+     * {@code ((a | 0x80) - b)} keeps the lane's high bit exactly when a >= b, with no borrow into the next lane; a lane
+     * without it is one where a is lower, i.e. better.
+     */
+    static int relation(long thisDom, int thisNum, int thisDen, int thisVisited, long otherDom, int otherNum, int otherDen, int otherVisited) {
+        boolean thisBetter = (((thisDom | HIGH_BITS) - otherDom) & HIGH_BITS) != HIGH_BITS;
+        boolean otherBetter = (((otherDom | HIGH_BITS) - thisDom) & HIGH_BITS) != HIGH_BITS;
+        int partial = Integer.compare(otherNum * thisDen, thisNum * otherDen);
+        if (partial < 0) otherBetter = true;
+        else if (partial > 0) thisBetter = true;
+        if (!thisBetter && (otherBetter || otherVisited <= thisVisited)) return OTHER_DOMINATES;
+        if (!otherBetter && (thisBetter || thisVisited <= otherVisited)) return THIS_DOMINATES;
+        return 0;
+    }
+
+    /** {@link #relation}: {@code other} dominates this ({@code !this.notDominatedBy(other)}). */
+    static final int OTHER_DOMINATES = 1;
+    /** {@link #relation}: this dominates {@code other} ({@code !other.notDominatedBy(this)}). */
+    static final int THIS_DOMINATES = 2;
+
+    /**
+     * speed-01: both dominance tests of {@link #notDominatedBy} in one pass over the dimensions:
+     * {@link #OTHER_DOMINATES} when {@code !this.notDominatedBy(other, ...)}, else {@link #THIS_DOMINATES} when
+     * {@code !other.notDominatedBy(this, ...)}, else 0. Same dimensions, same rules (the visitedNodes tie-break
+     * only when no real dimension differs), so the same answers.
+     */
+    int relation(SearchState other, int thrustCap, boolean sitesSound) {
+        boolean otherBetter = false; // other strictly better on some real dimension
+        boolean thisBetter = false;  // this strictly better on some real dimension
+
+        if (other.fuelStepsRemaining > this.fuelStepsRemaining) otherBetter = true;
+        else if (other.fuelStepsRemaining < this.fuelStepsRemaining) thisBetter = true;
+
+        // other.partialStepsThisMove.compareTo(this.partialStepsThisMove), in the same int arithmetic.
+        int partial = Integer.compare(other.partialNum * this.partialDen, this.partialNum * other.partialDen);
+        if (partial < 0) otherBetter = true;
+        else if (partial > 0) thisBetter = true;
+
+        if (other.hazards < this.hazards) otherBetter = true;
+        else if (other.hazards > this.hazards) thisBetter = true;
+
+        if (other.worstRadRoll < this.worstRadRoll) otherBetter = true;
+        else if (other.worstRadRoll > this.worstRadRoll) thisBetter = true;
+
+        if (other.turn < this.turn) otherBetter = true;
+        else if (other.turn > this.turn) thisBetter = true;
+
+        if (otherBetter && thisBetter) return 0;
+
+        if (other.pivotsRemaining > this.pivotsRemaining) otherBetter = true;
+        else if (other.pivotsRemaining < this.pivotsRemaining) thisBetter = true;
+
+        if (other.burnsRemaining > this.burnsRemaining) otherBetter = true;
+        else if (other.burnsRemaining < this.burnsRemaining) thisBetter = true;
+
+        if (other.freeBurns > this.freeBurns) otherBetter = true;
+        else if (other.freeBurns < this.freeBurns) thisBetter = true;
+
+        if (thrustCap > 0) {
+            int oThrust = Math.min(other.thrust, thrustCap);
+            int tThrust = Math.min(this.thrust, thrustCap);
+            if (oThrust > tThrust) otherBetter = true;
+            else if (oThrust < tThrust) thisBetter = true;
+        }
+
+        if (sitesSound) {
+            // other is worse when it consumed a site this did not, better when this consumed one other did not.
+            if (!this.bonusSites.containsAll(other.bonusSites)) thisBetter = true;
+            if (!other.bonusSites.containsAll(this.bonusSites)) otherBetter = true;
+        }
+
+        if (!thisBetter && (otherBetter || other.visitedNodes <= this.visitedNodes)) return OTHER_DOMINATES;
+        if (!otherBetter && (thisBetter || this.visitedNodes <= other.visitedNodes)) return THIS_DOMINATES;
+        return 0;
     }
 
     /** Structural equality on all dimensions used for dominance + identity. */

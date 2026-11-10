@@ -16,11 +16,13 @@ public final class SiteData {
     private final String name;
     private final String siteSize;   // raw string, e.g. "9H"
     private final int    water;      // 0–4
+    private final int    thrustRequired; // parsed once (speed-01: it was parsed on every landing check of the route search)
 
     public SiteData(String name, String siteSize, int water) {
         this.name     = Objects.requireNonNull(name,     "site name must not be null");
         this.siteSize = Objects.requireNonNull(siteSize, "siteSize must not be null");
         this.water    = water;
+        this.thrustRequired = parseThrustRequired(siteSize);
     }
 
     public String name()     { return name; }
@@ -31,7 +33,9 @@ public final class SiteData {
      * Extracts the numeric thrust requirement from siteSize.
      * e.g. "9H" → 9,  "11C" → 11,  "1S" → 1
      */
-    public int thrustRequired() {
+    public int thrustRequired() { return thrustRequired; }
+
+    private static int parseThrustRequired(String siteSize) {
         StringBuilder digits = new StringBuilder();
         for (char c : siteSize.toCharArray()) {
             if (Character.isDigit(c)) digits.append(c);
