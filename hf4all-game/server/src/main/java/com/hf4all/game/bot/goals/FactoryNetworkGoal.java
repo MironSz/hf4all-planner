@@ -1578,10 +1578,10 @@ public final class FactoryNetworkGoal implements Goal {
         }
         List<KitShip> out = new ArrayList<>();
         if (loc != null && bank.equals(loc.node())) {
-            RocketKit.Ship with = RocketKit.shipAt(bank, enginesOf(g, me, list, true, ctx), fuel);
+            RocketKit.Ship with = RocketKit.shipAt(bank, enginesOf(g, me, list, true, ctx), fuel, r == null ? 0 : r.isoFtsOr0());
             if (with != null) out.add(new KitShip(with, true, cargo, recall));
         }
-        RocketKit.Ship without = RocketKit.shipAt(bank, enginesOf(g, me, list, false, ctx), fuel);
+        RocketKit.Ship without = RocketKit.shipAt(bank, enginesOf(g, me, list, false, ctx), fuel, r == null ? 0 : r.isoFtsOr0());
         if (without != null) out.add(new KitShip(without, false, cargo, recall));
         return out;
     }
@@ -1644,7 +1644,7 @@ public final class FactoryNetworkGoal implements Goal {
         List<KitShip> out = new ArrayList<>();
         for (boolean crew : new boolean[] {true, false}) {
             if (crew && (loc == null || !bank.equals(loc.node()))) continue;
-            RocketKit.Ship ship = RocketKit.shipAt(bank, enginesOf(g, me, flying, crew, ctx), fuel);
+            RocketKit.Ship ship = RocketKit.shipAt(bank, enginesOf(g, me, flying, crew, ctx), fuel, r == null ? 0 : r.isoFtsOr0());
             if (ship == null) continue;
             RoutePlan toLeo = routeToLeo(g, me, ship, bank, RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), tankCap(p)), flying);
             RocketKit.Ship at = toLeo == null ? null : RocketKit.shipAt(leo, enginesOf(g, me, all, crew, ctx), fuel);

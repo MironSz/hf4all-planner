@@ -280,7 +280,18 @@ public final class RocketKit {
     }
 
     /** The hypothetical Rocket of these thrust options on {@code node} with the Rocket's {@code fuel} aboard (null: none), standing at a Bank; null when nothing flies. */
-    public static Ship shipAt(String node, List<EngineInfo> options, com.hf4all.game.model.Fuel fuel) {
+    public static Ship shipAt(String node, List<EngineInfo> options, com.hf4all.game.model.Fuel fuel) { return shipAt(node, options, fuel, 0); }
+
+    /**
+     * {@link #shipAt(String, List, com.hf4all.game.model.Fuel)} with {@code isoFts} isotope FTs aboard as cargo. Change 162 (gw-tw-03): a ship that
+     * buys its tanks here (water, the only fuel a Bank sells) with no isotopes aboard - neither in the tank nor as FTs - flies without the triangles
+     * that burn isotopes per Burn ({@link Engines.Handle#burnsIsotopes}); its empty tank was previewed with isotopes ({@link #withFuel}), so the GW
+     * read as its engine. Seed 131 (loop g10) P0 Y62-Y72: the Mini-Mag Orion (net 13, 1/3 isotope per Burn) at the Bank on an empty tank; the kit
+     * priced "out 1 Turns, 3 tanks" to Lagrange #623 on water tanks the GW cannot burn - every Turn's move refused (insufficient Fuel), eleven years.
+     */
+    public static Ship shipAt(String node, List<EngineInfo> options, com.hf4all.game.model.Fuel fuel, double isoFts) {
+        boolean isotopes = isoFts > 1e-9 || fuel != null && "isotope".equals(fuel.grade) && FuelTrack.fuelSteps(fuel) > 0;
+        if (!isotopes) options = options.stream().filter(e -> !e.engine().burnsIsotopes()).toList();
         EngineInfo best = null;
         List<Engines.Handle> all = new ArrayList<>();
         for (EngineInfo e : options) {
@@ -367,7 +378,7 @@ public final class RocketKit {
             options = enginesOf(g, me, cards, !leaveCrew);
             if (m != null) m.put(mk, options);
         }
-        return shipAt(bank, options, r == null ? null : r.fuel);
+        return shipAt(bank, options, r == null ? null : r.fuel, r == null ? 0 : r.isoFtsOr0());
     }
 
     /** The cards other than Crews the Rocket would hold at the Bank node: its own and those {@code want} accepts from the stacks there (see {@link #assemble(GameOps, Predicate, boolean)}). */
@@ -514,6 +525,17 @@ public final class RocketKit {
                 engines = gw;
                 Engines.Handle best = null;
                 for (Engines.Handle h : gw) if (best == null || h.net() > best.net()) best = h;
+                e = best;
+            }
+        }
+        if (bankNode(p, s.node) && com.hf4all.game.bot.FuelPump.isotopes(s) <= 1e-9 && e.burnsIsotopes()) {
+            // Change 162 (gw-tw-03): no isotopes aboard at the Bank - the tanks bought here are water, which a GW triangle that burns per Burn
+            // cannot fly on (its empty tank was previewed with isotopes, withFuel); the ship is the rest of its engines (see shipAt).
+            List<Engines.Handle> water = engines.stream().filter(h -> !h.burnsIsotopes()).toList();
+            if (!water.isEmpty()) {
+                engines = water;
+                Engines.Handle best = null;
+                for (Engines.Handle h : water) if (best == null || h.net() > best.net()) best = h;
                 e = best;
             }
         }

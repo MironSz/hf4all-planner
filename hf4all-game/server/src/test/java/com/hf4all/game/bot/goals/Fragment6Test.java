@@ -287,7 +287,9 @@ class Fragment6Test {
         StateOps.CrewLoc loc = StateOps.crewLocation(g, p);
         p.stacks.get(loc.key()).cards.add(domed);
         assertTrue(goal.active(g, me));
-        assertEquals(PARAMS.promotions.priority * (before + 1), goal.importance(g, me), 1e-9);
+        // change 163 (gw-tw-03): a GW card weighs gwRocket.priority (its TW promotion is the GW path's last stage)
+        double w = com.hf4all.game.engine.Isotope.isGw(domed) ? PARAMS.gwRocket.priority : PARAMS.promotions.priority;
+        assertEquals(PARAMS.promotions.priority * before + w, goal.importance(g, me), 1e-9);
         List<Boost> bs = goal.boosts(g, me, null);
         String spec = Promotion.domeOf(domed).spec;
         assertTrue(to(bs, FactoryNetworkGoal.ID).stream().anyMatch(b -> spec.equals(b.params().get("type"))), "a Factory of the dome's type: " + bs);

@@ -23,7 +23,7 @@ import java.util.Set;
  * Promotions (BOT-KONCEPCJA-3, section 8.6, layer 1; Module 1 1A5, Module 2 2A3): the cards of ours on the map that have a dome to
  * promote with ({@link Promotion#domeOf}: a Black-Side Module 1 card, a Colonist).
  * <pre>
- *   importance = promotions.priority x the number of such cards
+ *   importance = promotions.priority per such card, gwRocket.priority per GW card (change 163)
  *   distance   = vp(promotions.value) per such card not promoted yet       (the one stage: promoted)
  * </pre>
  * Boosts: the promotion where the engine offers it ({@code promote[card=uid, at]} HIGH), else the Rocket's flight with the card to a
@@ -111,8 +111,21 @@ public final class PromotionsGoal implements Goal {
         if (place == null) place = promotionPlace(g, me, dome);
         if (factory || place != null) left -= STEP_SHARE;
         if (place != null) left -= STEP_SHARE;
-        if (place != null && place.equals(nodeOf(g.players.get(me), card))) left -= STEP_SHARE;
+        String at = nodeOf(g.players.get(me), card);
+        // Change 162 (gw-tw-03): the card on our bare Factory of the dome with the Crew there to found the Colony is there too - the flight that brings
+        // them is the step, the Colony a free action on arrival. Seed 131 (loop g10) P1: the Levitated Dipole in the Rocket from Y58, our bare S Factory
+        // on Karin B 1 Turn away; the flight there gained the goal nothing until a Colony stood, scored +0.003 against the Crew's way home, and the
+        // Colony and the TW came in Y74 with the endgame's Colonies.
+        boolean founder = at != null && place == null && domeFactories(g, me, dome).contains(at) && crewAt(g, me, at);
+        if (at != null && (at.equals(place) || founder)) left -= STEP_SHARE;
         return left;
+    }
+
+    /** Our Crew stands on {@code node} (in a stack there), free to found a Colony (no glory chit aboard, WNIOSKI 6). */
+    private static boolean crewAt(GameState g, int me, String node) {
+        StateOps.CrewLoc loc = RocketKit.crew(g, me);
+        CardInst crew = RocketKit.crewCard(g.players.get(me));
+        return loc != null && node.equals(loc.node()) && crew != null && crew.glory == null;
     }
 
     private double valueOf(CardInst card) {
@@ -121,7 +134,17 @@ public final class PromotionsGoal implements Goal {
 
     @Override public boolean active(GameState g, int me) { return (StateOps.hasModule(g, "m1") || StateOps.hasModule(g, "m2")) && !promotable(g, me).isEmpty(); }
 
-    @Override public double importance(GameState g, int me) { return params.promotions.priority * promotable(g, me).size(); }
+    /**
+     * {@code promotions.priority} per promotable card; a GW card (its TW promotion, the last stage of the GW path) at {@code gwRocket.priority}
+     * (change 163, gw-tw-03): the user's target is a TW flying two cycles before the end, promoted "at the same time" as the network expands. At
+     * promotions.priority the TW's Colony trip (seed 131 loop g10 P1: 0.017 of the importances against the network's 0.053) lost every Turn
+     * from Y58 to the third Factory and the endgame; the TW came in Y74 and never flew.
+     */
+    @Override public double importance(GameState g, int me) {
+        double imp = 0;
+        for (CardInst c : promotable(g, me)) imp += com.hf4all.game.engine.Isotope.isGw(c) ? params.gwRocket.priority : params.promotions.priority;
+        return imp;
+    }
 
     @Override public double distance(GameState g, int me) {
         double d = 0;

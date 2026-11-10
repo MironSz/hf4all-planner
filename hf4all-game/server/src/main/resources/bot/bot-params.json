@@ -360,7 +360,7 @@
   },
 
   "promotions": {
-    "_doc": "Promotions (Module 1/2): per card of ours that can be promoted (the engine's ops.promote options; change 112: also a GW in the Hand a Factory of ours makes) importance = priority; distance = vp(value) per such card (vp(twValue) for a GW), times the share of the steps left (our Factory of the dome, a Colony on it, the card there: 0.25 each); a GW asks for its Purple-Side supports, the Colony on our Factory of its dome and the Crew's flight there; boosts promote[card, at] HIGH and factory-network[type=the card's type] MID for a promotable card not at a Colony of its type yet.",
+    "_doc": "Promotions (Module 1/2): per card of ours that can be promoted (the engine's ops.promote options; change 112: also a GW in the Hand a Factory of ours makes) importance = priority (a GW: gwRocket.priority, change 163 - its TW is the GW path's last stage); distance = vp(value) per such card (vp(twValue) for a GW), times the share of the steps left (our Factory of the dome, a Colony on it, the card there - or on our bare Factory of the dome with the Crew to found it, change 163: 0.25 each); a GW asks for its Purple-Side supports, the Colony on our Factory of its dome and the Crew's flight there; boosts promote[card, at] HIGH and factory-network[type=the card's type] MID for a promotable card not at a Colony of its type yet.",
     "_group": {"priority": "priority"},
     "priority": 0.32526056089824285,
     "value": 1.0,

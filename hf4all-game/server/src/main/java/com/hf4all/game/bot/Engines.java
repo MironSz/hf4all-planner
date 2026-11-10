@@ -22,7 +22,14 @@ public final class Engines {
     private Engines() {}
 
     /** One usable thrust triangle: the card's index now, its uid (stable while the card stays), the planner spec and the game's net thrust here. */
-    public record Handle(int idx, Integer uid, String name, EngineSpec spec, int net, double fuelCons, boolean canAfterburn, int abSteps) {}
+    public record Handle(int idx, Integer uid, String name, EngineSpec spec, int net, double fuelCons, boolean canAfterburn, int abSteps, String grade) {
+        public Handle(int idx, Integer uid, String name, EngineSpec spec, int net, double fuelCons, boolean canAfterburn, int abSteps) {
+            this(idx, uid, name, spec, net, fuelCons, canAfterburn, abSteps, null);
+        }
+
+        /** A GW/TW triangle that burns isotopes per Burn (F4, 1C1): it cannot fly on the water a Bank sells (change 163). */
+        public boolean burnsIsotopes() { return "isotope".equals(grade) && fuelCons > 1e-9; }
+    }
 
     /**
      * The usable engines of the current player's stack {@code key} ({@code g} must have that player current, see {@link Sim#asCurrent});
@@ -60,7 +67,7 @@ public final class Engines {
                 continue;
             }
             CardInst c = s.cards.get(pl.idx);
-            out.add(new Handle(pl.idx, c.uid, pl.name, spec, pl.net, pl.fuelCons, ab, ab ? pl.abSteps : 0));
+            out.add(new Handle(pl.idx, c.uid, pl.name, spec, pl.net, pl.fuelCons, ab, ab ? pl.abSteps : 0, pl.grade));
         }
         return out;
     }
