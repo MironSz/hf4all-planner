@@ -84,6 +84,9 @@ class RoutePriceTest {
         g.cyclePos = Math.floorMod(flare - 1, rules.cycle.size());
         RoutePrice price = RoutePrice.of(g, me, null, ship, PARAMS);
         assertTrue(price.flareLoss(open, 0) > 0, "open space before a flare: rad " + com.hf4all.game.engine.Cards.stats(card).radOr0());
+        // change 219: a red Event Roll is a Solar Flare on 5-6 only (1-2 Inspiration, 3 Glitch, 4 Pad Explosion)
+        assertTrue(price.flareLoss(open, 0) <= RoutePrice.FLARE_CHANCE + 1e-9, "at most the chance of the flare itself: " + price.flareLoss(open, 0));
+        assertEquals(2.0 / 6, RoutePrice.FLARE_CHANCE, 1e-12);
         assertEquals(0, price.flareLoss(site, 0), 1e-9, "a Site is a bunker");
         assertTrue(price.turns(open) > price.turns(site), "the open-space end is dearer");
         g.cyclePos = Math.floorMod(calm - 1, rules.cycle.size());
@@ -113,6 +116,7 @@ class RoutePriceTest {
         g.turn.moved = true;
         RoutePrice flown = RoutePrice.of(g, me, null, open, PARAMS);
         assertTrue(flown.flareNow("316") > 0 && flown.turns() > 0, "flown into open space before the flare: " + flown.turns());
+        assertTrue(flown.flareNow("316") <= RoutePrice.FLARE_CHANCE + 1e-9, "change 219: a flare on 5-6 of the Event Roll only");
         assertEquals(0, RoutePrice.of(g, me, null, site, PARAMS).turns(), 1e-9, "flown onto a Site: sheltered");
     }
 
