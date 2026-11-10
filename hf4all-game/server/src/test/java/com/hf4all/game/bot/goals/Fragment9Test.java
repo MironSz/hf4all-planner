@@ -193,7 +193,7 @@ class Fragment9Test {
         home.begin(s.ctx());
         assertTrue(home.active(g, me));
         assertTrue(home.boosts(g, me, s.ctx()).stream().noneMatch(b -> WriteOffLeaf.NAME.equals(b.to())), "crew-home asks no write-off");
-        assertFalse(home.boostsTo().contains(WriteOffLeaf.NAME), "crew-home has no write-off edge any more");
+        // Change 167: crew-home's write-off edge is only the cards-only drop of a Rocket only the Crew alone flies home (CrewDropsCargoTest).
         StuckShipGoal goal = goal(s.ctx(), g, 3);
         assertFalse(goal.active(g, me), "not stuck: no rescue, no write-off");
     }
@@ -342,7 +342,7 @@ class Fragment9Test {
         com.hf4all.game.model.Site site = StateOps.site(g, "718");
         site.claim = me;
         site.factory = true;
-        assertTrue(StuckShipGoal.crewMarooned(g, me, s.ctx(), r), "no fuel takes the Crew home from Prospero");
+        assertTrue(StuckShipGoal.crewMarooned(g, me, s.ctx(), r, PARAMS), "no fuel takes the Crew home from Prospero");
         assertTrue(StuckShipGoal.stuck(g, me, s.ctx(), "rocket", PARAMS), "stuck on our own Factory");
         for (int i = 0; i < 2; i++) goal.realTurn(g, me);
         assertTrue(goal.active(g, me), goal.status(g, me));

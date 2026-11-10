@@ -181,7 +181,7 @@ public final class StuckShipGoal implements Goal {
         // lost to the kits at the Bank (seed 61 P1 Y46: the kit's supports industrialized, the Crew home with the Colony, 36 idle years).
         boolean dead = "rocket".equals(key) && !StateOps.bankNode(p).equals(s.node) && RocketKit.shipOf(g, me, key, ctx) == null;
         if (!dead && "rocket".equals(key)) dead = marooned(g, me, ctx, s);
-        if ("rocket".equals(key) && crewMarooned(g, me, ctx, s)) return true; // change 199: its only way out is the Outpost (or a Felony)
+        if ("rocket".equals(key) && crewMarooned(g, me, ctx, s, params)) return true; // change 199: its only way out is the Outpost (or a Felony)
         if (!dead &&(helpPoint(g, me, s.node) || refuelsHere(g, me, key) && refuelsLeadHome(g, me, ctx, key))) return false;
         Map<Object, Object> m = ctx == null ? null : ctx.memo();
         Object mk = List.of("stuck", me, key, RocketKit.stateKey(g, me), g.cyclePos, shielded);
@@ -236,9 +236,10 @@ public final class StuckShipGoal implements Goal {
      * Black-Side Pulsed Plasmoid on our Factory at Prospero (Uranus) with an empty tank, the Factory's refuel scored -0.004 (no way home after
      * it), the kit at the Home Bernal written off and boosted again three times, 21 idle years. The Crew left there is a small minus next to
      * the next Factory (the user's rule, writeOff.strandedCrew). Not while the factory network makes the kit into it at this Factory
-     * (change 98). Memoised per position.
+     * (change 98). Nor while the Crew alone, the cargo dropped to the Hand, has a way home (change 167, {@link CrewHomeGoal#dropped}: played
+     * on a copy, the Crew's own Fuel Strip - the whole ship's wet step under-reads it). Memoised per position.
      */
-    static boolean crewMarooned(GameState g, int me, GoalContext ctx, Stack s) {
+    static boolean crewMarooned(GameState g, int me, GoalContext ctx, Stack s, BotParams params) {
         Player p = g.players.get(me);
         if (ctx == null || !helpPoint(g, me, s.node) || StateOps.bankNode(p).equals(s.node) || s.cards.stream().noneMatch(c -> c.crew != null)) return false;
         Map<Object, Object> m = ctx.memo();
@@ -263,6 +264,7 @@ public final class StuckShipGoal implements Goal {
             if (c == null) c = g.current == me ? g : com.hf4all.game.bot.Sim.asCurrent(g, me);
             if (RocketKit.afterRefuels(c, me, ctx, x, bank) != null) out = false;
         }
+        if (out && CrewHomeGoal.dropped(c != null ? c : g.current == me ? g : com.hf4all.game.bot.Sim.asCurrent(g, me), me, ctx, params) != null) out = false; // change 167
         if (m != null) m.put(mk, out);
         return out;
     }
@@ -272,7 +274,7 @@ public final class StuckShipGoal implements Goal {
         if (!"rocket".equals(key)) return null;
         Player p = g.players.get(me);
         Stack s = p.stacks.rocket;
-        if (s == null || !crewMarooned(g, me, ctx, s)) return null;
+        if (s == null || !crewMarooned(g, me, ctx, s, params)) return null;
         return p.stacks.out1 == null ? "out1" : p.stacks.out2 == null ? "out2" : null;
     }
 
@@ -458,7 +460,7 @@ public final class StuckShipGoal implements Goal {
         boolean parkedNow = out != null;
         if (!parkedNow) {
             if (!stuck(g, me, ctx, key, params)) return null;
-            if (crewMarooned(g, me, ctx, p.stacks.rocket)) return null; // on our Factory: the outpost variant (an Outpost there is no rescue's)
+            if (crewMarooned(g, me, ctx, p.stacks.rocket, params)) return null; // on our Factory: the outpost variant (an Outpost there is no rescue's)
             out = p.stacks.out1 == null ? "out1" : p.stacks.out2 == null ? "out2" : null;
             if (out == null) return null;
         }

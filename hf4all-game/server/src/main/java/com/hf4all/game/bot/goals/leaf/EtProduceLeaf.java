@@ -101,6 +101,22 @@ public final class EtProduceLeaf extends Leaf {
 
     @Override public String status(GameState g, int me) { return "make " + (arg("card", null) != null ? arg("card", null) : "a " + arg("deck", "card")) + " at " + site(); }
 
+    /**
+     * Change 167: after these commands (on a copy) the Crew's Rocket away from the Bank gets home only with its cargo dropped to the Hand
+     * ({@code CrewHomeGoal.onlyCrewGetsHome}): the card made into it would be decommissioned again, so it is not made.
+     */
+    private boolean strandsTheCrew(GameState g, int me, GoalContext ctx, Cmd... cmds) {
+        Stack r = g.players.get(me).stacks.rocket;
+        if (ctx == null || r == null || r.cards.stream().noneMatch(c -> c.crew != null) || com.hf4all.game.engine.StateOps.bankNode(g.players.get(me)).equals(r.node)) return false;
+        GameState c = com.hf4all.game.bot.Sim.copy(g);
+        try {
+            for (Cmd cmd : cmds) com.hf4all.game.api.Rpc.call(c, cmd.cmd(), cmd.args());
+        } catch (RuntimeException e) {
+            return false; // the engine refuses it: the planner's trial says so
+        }
+        return com.hf4all.game.bot.goals.CrewHomeGoal.onlyCrewGetsHome(c, me, ctx, params);
+    }
+
     @Override public List<MacroAction> propose(GameState g, int me, GoalContext ctx) {
         List<MacroAction> out = new ArrayList<>();
         if (!opFree(g, me) || satisfies(g, me, params())) return out;
@@ -110,6 +126,7 @@ public final class EtProduceLeaf extends Leaf {
             if (!remakeable(g, me)) return out;
             String uid = arg("uid", null), node = site();
             String name = GameData.get().cards.def(p.stacks.rocket.cards.get(aboardIdx(g, me, uid)).id).front().name;
+            if (strandsTheCrew(g, me, ctx, Cmd.of("actions.voluntaryDecommission", "rocket", aboardIdx(g, me, uid)), Cmd.of("ops.etProduce", node, p.hand.size(), "rocket", null, null, List.of()))) return out;
             out.add(MacroAction.ofSteps(label("remake " + name + " on its Black-Side at " + GameData.get().map.name(node)), this, List.of(
                     s -> { int i = aboardIdx(s, me, uid); return i < 0 ? null : Cmd.of("actions.voluntaryDecommission", "rocket", i); },
                     s -> { int hi = s.players.get(me).hand.size() - 1; return hi < 0 ? null : Cmd.of("ops.etProduce", node, hi, "rocket", null, null, List.of()); })));
@@ -126,6 +143,7 @@ public final class EtProduceLeaf extends Leaf {
             // card lost (stages card+boosted+working again: a loss), never as the Freighter at work (2026-11-08, the miscount hunt).
             String into = arg("into", null);
             if (into == null) into = "freighter".equals(GameData.get().cards.deckOf(p.hand.get(hi))) && p.stacks.freighter == null ? com.hf4all.game.engine.FreighterStack.KEY : "new";
+            if ("rocket".equals(into) && strandsTheCrew(g, me, ctx, Cmd.of("ops.etProduce", site(), hi, into, null, null, extra))) return tagAll(out);
             out.add(MacroAction.of(label("ET-produce " + name + " at " + GameData.get().map.name(site())) + (extra.isEmpty() ? "" : " (+" + extra.size() + " by the Engineers)"), this,
                     Cmd.of("ops.etProduce", site(), hi, into, null, null, extra)));
         }

@@ -119,7 +119,9 @@ class WriteOffTest {
         String robo = g.decks.get("robonaut").remove(0);
         Stack r = stranded(g, me, CardInst.patent(rad, "w", 990001), CardInst.patent(robo, "w", 990002));
         int mass = Cards.massOf(r.cards.get(1)) + Cards.massOf(r.cards.get(2));
-        assertEquals(CUR.turns(2) + CUR.aquas(mass) + PARAMS.writeOff.strandedCrew, home.distance(g, me), 1e-9, "boosted again: the cards' mass");
+        CrewHomeGoal.Dropped d = home.dropped(g, me); // change 167: the Crew alone, the cargo in the Hand, may still get home after refuels
+        assertEquals(d != null ? CUR.turns(d.steps()) : CUR.turns(2) + CUR.aquas(mass) + PARAMS.writeOff.strandedCrew, home.distance(g, me), 1e-9,
+                "boosted again: the cards' mass, or the Crew's drop of the cargo");
         List<MacroAction> ps = Proposals.of(stuckShip(planner, g), g, me, planner.context());
         MacroAction w = writeOff(ps);
         assertNotNull(w, "the decommission-and-rebuild: " + ps);
