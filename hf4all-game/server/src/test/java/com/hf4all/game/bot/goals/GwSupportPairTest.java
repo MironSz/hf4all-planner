@@ -68,4 +68,22 @@ class GwSupportPairTest {
         bernal.cards.add(CardInst.patent("CD097", "w", 900013));
         assertTrue(GwRocketGoal.bernalChain(bernal).isEmpty(), "no Bernal card, nothing kept");
     }
+
+    /** Change 195 (seed 95254 loop g25 P0 Y66): the chain of an Operational GW is its own - no kit write-off takes it. */
+    @Test
+    void theChainOfAnOperationalGwIsItsOwn() {
+        Stack r = Stack.at("96");
+        r.cards.add(CardInst.patent("M1W160", "b", 900031));
+        r.cards.add(CardInst.patent("CD101", "w", 900032));
+        r.cards.add(CardInst.patent("CG108", "w", 900033));
+        r.cards.add(CardInst.patent("CX091", "w", 900034));
+        r.cards.add(CardInst.patent("CD097", "w", 900035));
+        r.cards.add(CardInst.patent("CT052", "w", 900036)); // a thruster the GW does not need
+        assertEquals(0, GwRocketGoal.lack(r.cards, GameData.get().map.zoneOf("96")), "Operational");
+        Set<Integer> chain = GwRocketGoal.gwChain(r);
+        assertTrue(chain.containsAll(List.of(900031, 900033, 900034)), "the GW, its generator and its reactor: " + chain);
+        assertTrue(!chain.contains(900036), "not a card outside it: " + chain);
+        r.cards.remove(2); // the generator gone: not Operational, no chain kept
+        assertTrue(GwRocketGoal.gwChain(r).isEmpty(), "no Operational GW, nothing kept");
+    }
 }

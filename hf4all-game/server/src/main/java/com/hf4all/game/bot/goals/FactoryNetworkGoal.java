@@ -2000,7 +2000,8 @@ public final class FactoryNetworkGoal implements Goal {
             Stack s = p.stacks.get(k);
             if (s == null) continue;
             List<Integer> here = new ArrayList<>();
-            for (CardInst c : s.cards) if (c.uid != null && uids.contains(c.uid)) here.add(c.uid);
+            Set<Integer> gw = GwRocketGoal.gwChain(s); // change 195: never the chain of an Operational GW/TW
+            for (CardInst c : s.cards) if (c.uid != null && uids.contains(c.uid) && !gw.contains(c.uid)) here.add(c.uid);
             if (!here.isEmpty()) out.add(Asks.writeOffCards(this, params, k, here, "the kit waited " + kitWaited(g) + " Turns for a ship"));
         }
         return out;

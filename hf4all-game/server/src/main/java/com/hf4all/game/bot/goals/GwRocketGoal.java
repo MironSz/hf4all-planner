@@ -599,6 +599,23 @@ public final class GwRocketGoal implements Goal {
         return out;
     }
 
+    /**
+     * The cards of the Operational GW/TW chains in stack {@code o} (the thruster and its supports): they fly the GW path (this goal and the
+     * promotions own them). Change 195 (gw-tw-06, seed 95254 loop g25 P0 Y66): the factory kit waiting for a ship wrote off its D-T Gun Fusion
+     * and Rankine Multiphase from the Rocket - the supports of the TW Crossfire H-B Focus Fusion promoted the year before; the TW was
+     * non-Operational from Y67 and the Rocket never moved again.
+     */
+    public static Set<Integer> gwChain(Stack o) {
+        Set<Integer> out = new java.util.HashSet<>();
+        if (o == null || o.cards.stream().noneMatch(Isotope::isGw)) return out;
+        Cards.Analysis an = Cards.analyze(o.cards, GameData.get().map.zoneOf(o.node));
+        for (int i = 0; i < o.cards.size(); i++) {
+            if (!Isotope.isGw(o.cards.get(i)) || !an.supported[i]) continue;
+            for (int j : Cards.chain(an, i, null)) if (o.cards.get(j).uid != null) out.add(o.cards.get(j).uid);
+        }
+        return out;
+    }
+
     private static int therms(CardInst c) { Integer t = Cards.stats(c).therms; return t == null ? 0 : t; }
 
     private static boolean helps(List<CardInst> cards, CardInst add, String zone, int now) {
