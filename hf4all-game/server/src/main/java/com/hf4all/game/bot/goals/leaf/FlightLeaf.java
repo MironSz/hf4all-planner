@@ -353,6 +353,20 @@ public final class FlightLeaf extends Leaf {
         Plan pl = plan(g, me);
         if (pl == null || pl.route().movingLegs().isEmpty()) return out;
         if (flareVeto(g, me, pl)) return out;
+        Plan shelter = shelter(g, me, pl);
+        String dest = BANK.equals(to()) ? "a Bank" : GameData.get().map.name(to());
+        out.add(action(g, me, pl, label("fly the " + key + " to " + dest), true));
+        if (shelter != null)
+            out.add(action(g, me, shelter, label("fly the " + key + " to " + dest) + ", this Turn to the flare shelter " + GameData.get().map.name(shelter.route().end), false));
+        return tagAll(out);
+    }
+
+    /**
+     * The flight action of plan {@code pl}, labelled {@code text}; {@code switchPriced}: a leg off the remembered route pays the route change ({@link #routeSwitch}) - not
+     * a stop in a flare shelter, which the trip goes on from.
+     */
+    private MacroAction action(GameState g, int me, Plan pl, String text, boolean switchPriced) {
+        String key = key();
         String from = pl.route().start;
         Plan given = payload(Plan.class);
         List<Integer> planned = cards(g, me, key);
@@ -361,13 +375,12 @@ public final class FlightLeaf extends Leaf {
         String to = to();
         boolean homeOrbit = BernalStack.isKey(key) && to != null && BernalStack.isHomeOrbit(to);
         boolean freeWhenPlanned = homeOrbit && !com.hf4all.game.bot.goals.HomeRoutes.taken(g, to, me);
-        String dest = BANK.equals(to()) ? "a Bank" : GameData.get().map.name(to());
         Map<String, Object> ev = new LinkedHashMap<>();
         ev.put(GoalPlanner.EV_FLIGHT_STACK, key);
         ev.put(GoalPlanner.EV_FLIGHT_TO, pl.route().movingLegs().get(0).to());
-        Map<String, Object> sw = routeSwitch(g, me, pl);
+        Map<String, Object> sw = switchPriced ? routeSwitch(g, me, pl) : null;
         if (sw != null) ev.putAll(sw);
-        out.add(new MacroAction(label("fly the " + key + " to " + dest), this, ops -> fly(ops, pl), (gg, pi) -> {
+        return new MacroAction(text, this, ops -> fly(ops, pl), (gg, pi) -> {
             if (!from.equals(craftNode(gg, pi, key, given))) return "the " + key + " is not at " + from;
             if (StateOps.hasMoved(gg, key)) return "the " + key + " moved this Turn";
             // Change 90: a plan stored Turns ago flew on the fuel of its simulation (seed 85 P1 Y61, 2026-11-08: the plan's ISRU refuels at
@@ -382,8 +395,39 @@ public final class FlightLeaf extends Leaf {
             if (freeWhenPlanned && com.hf4all.game.bot.goals.HomeRoutes.taken(gg, to, pi)) return "the Home Orbit " + to + " is taken";
             // A plan stored Turns ago names the cards of the simulation: the stack must still hold the cards it was planned for.
             return planned.equals(cards(gg, pi, key)) ? null : "the " + key + " holds other cards than the route was planned for";
-        }, ev));
-        return tagAll(out);
+        }, ev);
+    }
+
+    /**
+     * sim-vs-real 04: before a red-season Event Roll, a leg that would end in open space with cards a Solar Flare could take has an
+     * alternative - this Turn's leg to the cheapest Space that shelters the stack ({@link FlareShelter#sheltered}: a Site, LEO, a planetary
+     * belt, our Anchored Bernal), landing safely; the trip goes on from there next Turn. The planner weighs the two: the flare at the end of
+     * this Turn is in the route price of a stack that has flown ({@code RoutePrice.flareNow}). Null when no flare comes, the leg ends
+     * sheltered or nothing a flare could take is aboard, or no shelter is a Turn away. Seed 92919 g16 P0 Y33: from Hohmann #443 (0 fuel)
+     * the leg ended at Hohmann #441, the Solar Flare took the radiator and the robonaut, the kit was written off; Elst-Pizarro, a Site,
+     * was three free Spaces back.
+     */
+    private Plan shelter(GameState g, int me, Plan pl) {
+        if (!FlareShelter.flareComing(g, me)) return null;
+        Player p = g.players.get(me);
+        Stack s = p.stacks.get(key());
+        if (s == null) return null;
+        String end = pl.route().movingLegs().get(0).to();
+        if (FlareShelter.sheltered(p, end) || FlareShelter.exposed(p, s.cards, end, params.flare.safeRad) == 0) return null;
+        RocketKit.Ship ship = RocketKit.shipOf(g, me, key(), ctx);
+        if (ship == null) return null;
+        Routes rt = RocketKit.routes(ctx, ship, ship.node(), ship.fuelSteps(), g.cyclePos);
+        if (rt == null) return null;
+        java.util.Comparator<RoutePlan> order = RoutePrice.of(g, me, ctx, ship, params).order();
+        RoutePlan best = null;
+        for (String node : rt.reachable()) {
+            if (node.equals(ship.node()) || !FlareShelter.sheltered(p, node)) continue;
+            for (RoutePlan r : rt.all(node)) {
+                if (r.turns != 1 || BeltRisk.pFailOfWorst(s.cards, r.worstBelt) > 0 || !RocketKit.landsSafely(g, me, ship, r, params)) continue;
+                if (best == null || order.compare(r, best) < 0) best = r;
+            }
+        }
+        return best == null ? null : Plan.of(best);
     }
 
     /**

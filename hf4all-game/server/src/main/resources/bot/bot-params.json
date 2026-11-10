@@ -102,7 +102,7 @@
   },
 
   "flare": {
-    "_doc": "The Solar Flare shelter before a red-season Event Roll (v2's flare goal, now a filter): no flight leg leaves a sheltered stack in open space with a card of rad-hardness below safeRad, and the soft invariant flare-exposed warns at the end of a Turn.",
+    "_doc": "The Solar Flare shelter before a red-season Event Roll (v2's flare goal, now a filter): no flight leg leaves a sheltered stack in open space with a card of rad-hardness below safeRad; a leg that would end exposed has an alternative, this Turn's leg to a shelter a Turn away (sim-vs-real 04, the route price of a stack that has flown charges this year's flare where it stands); the soft invariant flare-exposed warns at the end of a Turn.",
     "safeRad": 6
   },
 

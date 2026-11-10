@@ -91,6 +91,31 @@ class RoutePriceTest {
         assertEquals(price.flareLoss(open, 0), RoutePrice.of(g, me, null, ship, PARAMS).flareLoss(open, Math.floorMod(flare - calm, rules.cycle.size())), 1e-9, "a later Turn reads its own year");
     }
 
+    /**
+     * sim-vs-real 04: a stack that has flown this Turn meets this year's Event Roll where it stands, and its route is next year's (seed 92919
+     * g16 P0 Y33: the leg ended at Hohmann #441 before a red Event Roll and read as no risk; the Solar Flare took the radiator and the robonaut).
+     */
+    @Test
+    void aStackThatHasFlownMeetsThisYearsFlareWhereItStands() {
+        GameState g = FactoryNetworkGoalTest.home();
+        int me = g.current;
+        Player p = g.players.get(me);
+        p.stacks.rocket = null;
+        rocket(g, me, "w", 9001, "316");
+        var rules = GameData.get().rules;
+        int flare = -1;
+        for (int i = 0; i < rules.cycle.size() && flare < 0; i++) if (rules.cycle.get(i).event() && "red".equals(rules.seasonAt(i))) flare = i;
+        g.cyclePos = Math.floorMod(flare - 1, rules.cycle.size()); // this year ends with a red Event Roll
+        RocketKit.Ship open = new RocketKit.Ship("rocket", "316", RocketKit.bestEngineOf(g, me, List.of()).engine(), 5, 3, FuelTrack.massToStep(5) + 3, false);
+        RocketKit.Ship site = new RocketKit.Ship("rocket", "365", open.engine(), 5, 3, FuelTrack.massToStep(5) + 3, false);
+        double before = RoutePrice.of(g, me, null, open, PARAMS).turns();
+        assertEquals(0, before, 1e-9, "not flown yet: the Turn's own leg carries the flare");
+        g.turn.moved = true;
+        RoutePrice flown = RoutePrice.of(g, me, null, open, PARAMS);
+        assertTrue(flown.flareNow("316") > 0 && flown.turns() > 0, "flown into open space before the flare: " + flown.turns());
+        assertEquals(0, RoutePrice.of(g, me, null, site, PARAMS).turns(), 1e-9, "flown onto a Site: sheltered");
+    }
+
     @Test
     void waterIsWhatTheStepsHoldFromTheBottomOfTheStrip() {
         assertEquals(2, RoutePrice.water(5, FuelTrack.massToStep(7) - FuelTrack.massToStep(5)), 1e-9);

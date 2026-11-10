@@ -15,7 +15,8 @@ import com.hf4all.game.model.Player;
 import java.util.List;
 
 /**
- * The Solar Flare shelter (K2d; v2's flare goal, now a filter: a flight-leaf veto and a soft invariant): a stack is sheltered in
+ * The Solar Flare shelter (K2d; v2's flare goal, now a filter: a flight-leaf veto, the flight leaf's leg to a shelter when its leg would end
+ * exposed, and a soft invariant): a stack is sheltered in
  * LEO, on the cycler Space, on a Site, in a planetary radiation belt or with our Anchored Bernal (the predicate of
  * {@code Events.solarFlare}); elsewhere every card with rad-hardness below {@code flare.safeRad} (and not flare-immune) is at risk
  * when next year's Sunspot space holds a red-season Event Roll.

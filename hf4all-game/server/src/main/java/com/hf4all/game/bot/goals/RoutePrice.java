@@ -56,11 +56,18 @@ public final class RoutePrice {
     private final List<CardInst> cards;
     private final Flares flares;
 
-    /** What the flare risk needs: the Sunspot space now, the owner (an Anchored Bernal shelters), the CME shield; null when flares do not touch the owner. */
-    record Flares(int cyclePos, Player p, int shield) {
-        static Flares of(GameState g, int me) {
+    /**
+     * What the flare risk needs: the Sunspot space now, the owner (an Anchored Bernal shelters), the CME shield; null when flares do not touch
+     * the owner. {@code movedAt}: the Space of a stack that has flown this Turn - this year's Event Roll finds it there, and its route starts
+     * next Turn (sim-vs-real 04); null when the route is flown this Turn.
+     */
+    record Flares(int cyclePos, Player p, int shield, String movedAt) {
+        static Flares of(GameState g, int me, RocketKit.Ship ship) {
             Player p = g.players.get(me);
-            return Futures.has(g, p, "ignoreFlares") ? null : new Flares(g.cyclePos, p, Contracts.shieldedBy(g, p));
+            if (Futures.has(g, p, "ignoreFlares")) return null;
+            String key = ship == null ? null : ship.key();
+            boolean moved = key != null && p.stacks.get(key) != null && StateOps.hasMoved(g, key);
+            return new Flares(g.cyclePos, p, Contracts.shieldedBy(g, p), moved ? ship.node() : null);
         }
     }
 
@@ -76,7 +83,7 @@ public final class RoutePrice {
 
     /** The prices of {@code ship}'s routes from where it stands now; the cards at risk are its stack's. */
     public static RoutePrice of(GameState g, int me, GoalContext ctx, RocketKit.Ship ship, BotParams params) {
-        return new RoutePrice(params, ship.dry(), ship.fuelSteps(), waterPerTurn(g, me, ctx, ship), Actions.finaoCost(g, g.players.get(me)), cardsOf(g, me, ctx, ship), Flares.of(g, me));
+        return new RoutePrice(params, ship.dry(), ship.fuelSteps(), waterPerTurn(g, me, ctx, ship), Actions.finaoCost(g, g.players.get(me)), cardsOf(g, me, ctx, ship), Flares.of(g, me, ship));
     }
 
     /** These prices with {@code more} cards aboard too (a kit not on the map yet, a relief ship's cards). */
@@ -137,6 +144,10 @@ public final class RoutePrice {
         double atRisk = FuelTrack.stepToPos(Math.min(FuelTrack.massToStep(dry) + Math.max(fuel, (int) spent), FuelTrack.MAX_STEP)).mass() * params.routePrice.riskMass
                 + rareCards() * params.routePrice.riskRareCard;
         int offset = 0;
+        if (flares != null && flares.movedAt() != null) { // flown this Turn: this year's Event Roll finds the stack where it stands, the route is next year's
+            risk += flareNow(flares.movedAt()) * atRisk;
+            offset = 1;
+        }
         for (RoutePlan r : routes) {
             if (r == null) continue;
             flown += r.turns;
@@ -147,6 +158,19 @@ public final class RoutePrice {
         double burnt = water(dry, (int) Math.max(0, spent - fuel));
         double bought = waterPerTurn <= 1 ? Currency.frozenShare(burnt) : 1; // a rate of 1 is a Bank's: the water is money, a full purse hardly feels it
         return flown * params.routePrice.flightTurn + burnt / waterPerTurn * bought + money * Currency.frozenShare(money) + risk;
+    }
+
+    /**
+     * The chance this year's Event Roll is a Solar Flare that takes a card from the ship on {@code node} (sim-vs-real 04: the flight leaf's
+     * leg is scored after it is flown; without this the flare at the end of its Turn fell out of the price, so a leg ending in open space
+     * before a red Event Roll read as no risk and a leg to a shelter as no gain - seed 92919 g16 P0 Y33 ended at Hohmann #441, the flare took
+     * the radiator and the robonaut, the kit was written off).
+     */
+    double flareNow(String node) {
+        if (flares == null) return 0;
+        var rules = GameData.get().rules;
+        int next = Math.floorMod(flares.cyclePos() + 1, rules.cycle.size());
+        return rules.cycle.get(next).event() && "red".equals(rules.seasonAt(next)) ? flareLossAt(node) : 0;
     }
 
     /** The chance a Solar Flare takes a card at the end of one of {@code r}'s Turns, the route starting {@code offset} Turns from now. */

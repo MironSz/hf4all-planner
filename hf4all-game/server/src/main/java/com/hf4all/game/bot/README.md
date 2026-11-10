@@ -261,7 +261,7 @@ not all, the Bernal goes up with as many as they pay for (`partialBoostAsks`, th
 rest follows into the stack at LEO (stage -1). A support never goes up without the Bernal: a Bernal in the Hand is assessed from the Hand.
 The Budget Cuts limit and the flare are filters, not goals: no research right before Budget Cuts that leaves more than
 `hand.maxCardsYellowEven` patents (`AcquireCardLeaf`), no leg that leaves a sheltered stack in open space before a red Event Roll
-(`FlightLeaf`, `FlareShelter`) and the soft invariant `flare-exposed`. The factory kit's rendezvous: one Rocket flies at a time, so while it is away from
+(`FlightLeaf`, `FlareShelter`), a leg that would end exposed offered with this Turn's leg to a shelter a Turn away, a stack that has flown paying this year's flare where it stands in its route price (`RoutePrice.flareNow`, sim-vs-real 04), and the soft invariant `flare-exposed`. The factory kit's rendezvous: one Rocket flies at a time, so while it is away from
 the Bank node without the kit, the kit stays in the Hand and the transport asks `crew-home` HIGH with the Crew aboard, else the Rocket's flight home (once the kit is aboard the
 Rocket it flies on leg by leg, `FactoryNetworkGoal.kitAboard`); a kit boosted that waits more than
 `transport.maxWaitTurns` real Turns (`Goal.realTurn`) is written off to the Hand (`write-off[cards=only, uids]`). No hoarding: the

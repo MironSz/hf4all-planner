@@ -108,6 +108,51 @@ class SmallGoalsTest {
         assertTrue(FlareShelter.sheltered(g.players.get(me), GameData.get().map.leo));
     }
 
+    /**
+     * sim-vs-real 04: before a red Event Roll a flight whose leg ends in open space is offered with a leg to a shelter a Turn away (seed 92919
+     * g16 P0 Y33: the leg ended at Hohmann #441, the Solar Flare took the radiator and the robonaut; Elst-Pizarro was three free Spaces back).
+     */
+    @Test
+    void aLegEndingInOpenSpaceBeforeARedEventRollHasAShelterLeg() {
+        GameState g = beforeRed();
+        int me = g.current;
+        GoalPlanner planner = planner(new GlitchRepairGoal(PARAMS));
+        var ctx = planner.context();
+        Stack r = crewRocketAt(g, me, "116");
+        r.cards.get(0).glory = "earth"; // a chit the flare would take
+        Player p = g.players.get(me);
+        RocketKit.Ship ship = RocketKit.shipOf(g, me, "rocket", ctx);
+        com.hf4all.game.bot.Routes routes = RocketKit.routes(ctx, ship, ship.node(), ship.fuelSteps(), g.cyclePos);
+        boolean found = false;
+        for (String to : routes.reachable()) {
+            com.hf4all.game.bot.RoutePlan best = routes.best(to);
+            if (best == null || best.turns < 2 || FlareShelter.sheltered(p, to)) continue;
+            com.hf4all.game.bot.goals.leaf.FlightLeaf leaf = new com.hf4all.game.bot.goals.leaf.FlightLeaf(com.hf4all.game.bot.goals.leaf.FlightLeaf.args("rocket", to, null), PARAMS);
+            leaf.begin(ctx);
+            List<MacroAction> legs = leaf.propose(g, me, ctx);
+            if (legs.isEmpty()) continue;
+            String end = (String) legs.get(0).evidence().get(GoalPlanner.EV_FLIGHT_TO);
+            if (FlareShelter.sheltered(p, end)) continue;
+            assertEquals(2, legs.size(), "the leg to " + to + " ends exposed at " + end + ": " + legs);
+            MacroAction shelter = legs.get(1);
+            assertTrue(shelter.label().contains("flare shelter"), shelter.label());
+            assertTrue(FlareShelter.sheltered(p, (String) shelter.evidence().get(GoalPlanner.EV_FLIGHT_TO)), "it ends sheltered: " + shelter.evidence());
+            Simulator sim = new Simulator(g, me, PARAMS);
+            assertTrue(shelter.run(sim), "the shelter leg flies");
+            assertTrue(FlareShelter.sheltered(p, sim.state().players.get(me).stacks.rocket.node), "sheltered at " + sim.state().players.get(me).stacks.rocket.node);
+            // No flare coming: only the leg.
+            int pos = g.cyclePos;
+            for (int c = 0; c < 12; c++) { g.cyclePos = c; if (!Features.flareNextYear(g)) break; }
+            com.hf4all.game.bot.goals.leaf.FlightLeaf calm = new com.hf4all.game.bot.goals.leaf.FlightLeaf(com.hf4all.game.bot.goals.leaf.FlightLeaf.args("rocket", to, null), PARAMS);
+            calm.begin(ctx);
+            assertTrue(calm.propose(g, me, ctx).stream().noneMatch(a -> a.label().contains("flare shelter")), "no flare: no shelter leg");
+            g.cyclePos = pos;
+            found = true;
+            break;
+        }
+        assertTrue(found, "a destination whose leg ends in open space");
+    }
+
     @Test
     void theColoniesGoalBuildsAColonyButNotWithAGloryChit() {
         ColoniesGoal goal = new ColoniesGoal(PARAMS);
