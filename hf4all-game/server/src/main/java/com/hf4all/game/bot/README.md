@@ -229,8 +229,12 @@ T = (1 + our cards of its type) / (1 + our cards of the most numerous type)
 V = S x T, 0 when no engine of the ship can land there
 Q = sum over V descending of V x P x product(1 - P before it)
 X = sum(P) - P(at least one Claim)
-rank = flight price + vp(factoryNetwork.prospectStake x (1 - Q)) - vp(X) + want penalty
+rank = flight price + misses + vp(factoryNetwork.prospectStake x (1 - Q)) - vp(X) + want penalty
+misses = turns(factoryNetwork.missTrips x (tries - 1) x the trip's Turns), tries = 1 / P(a Claim) up to 6
 ```
+
+The misses (change 218, opening-02): a missed Size Roll Busts the Site and the kit flies on to another, so each expected miss costs a trip like this one
+(seed 92919 P1 flew to two Size 1 Sites in a row, both missed, first Claim Y51). A term of the rank only (the sort of the Sites and the merge of the ships), not of the stage price.
 
 A Size 1 Site at an even chance gives Q = 1, as a sure Size 6 does. The `factoryNetwork.candidates` cut is made on this rank, so a far cluster
 and a well-typed Site get priced. A Claim of ours has Q = S. Below an even chance of a Claim to land on, a trip needs the way home.

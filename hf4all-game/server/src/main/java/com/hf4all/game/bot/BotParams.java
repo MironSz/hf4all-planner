@@ -294,6 +294,11 @@ public final class BotParams {
         public double duplicateTypePenalty = 3.0; // change 155 (the user, 2026-11-09): was 1.0
         /** VP-equivalent of the prospect's value Q in the rank of a Site: {@code vp(prospectStake x (1 - Q))} ({@code goals.ProspectOdds}). */
         public double prospectStake = 2.0;
+        /**
+         * Change 218 (opening-02): the trips a Size Roll's miss costs in the rank of a Site: {@code turns(missTrips x (tries - 1) x the trip's Turns)}, a
+         * Busted Site sends the kit to another one ({@code tries} = 1 / P(a Claim), at most 6).
+         */
+        public double missTrips = 1.0;
         /** Candidate Sites (best rank first) priced per ship. */
         public int candidates = 6;
         /** Tanks the route search assumes the kit's ship may load at the Bank (the money is counted separately); a kit is heavy. */

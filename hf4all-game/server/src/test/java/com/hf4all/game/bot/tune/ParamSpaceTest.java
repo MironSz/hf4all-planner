@@ -53,7 +53,7 @@ class ParamSpaceTest {
         covered.addAll(space.gauges());
         assertEquals(tunable, covered, "the _tune section and its gauges cover exactly the tunable numeric keys");
         for (String g : space.gauges()) assertTrue(!space.keys().contains(g), g + ": a gauge is not searched");
-        assertEquals(212, space.keys().size()); // change 176-177, 179: aquas.fadeYears, endShare, research.richBidShare, maxBidRich, factoryNetwork.minYearsFit; change 160: factoryNetwork.kitIsruValue, kitMassValue, goodRocket.etTripTurns
+        assertEquals(213, space.keys().size()); // change 176-177, 179: aquas.fadeYears, endShare, research.richBidShare, maxBidRich, factoryNetwork.minYearsFit; change 160: factoryNetwork.kitIsruValue, kitMassValue, goodRocket.etTripTurns; change 218: factoryNetwork.missTrips
         for (String k : space.keys()) {
             ParamSpace.Range r = space.range(k);
             double v = space.get(d, k);

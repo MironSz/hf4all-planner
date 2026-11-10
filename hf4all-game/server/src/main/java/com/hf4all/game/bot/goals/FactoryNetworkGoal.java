@@ -1274,7 +1274,7 @@ public final class FactoryNetworkGoal implements Goal {
         Map<String, SiteChoice> recalled = new java.util.HashMap<>(), fetched = new java.util.HashMap<>(); // the two ways to the kit's cards in LEO, for the log
         List<KitShip> ships = new ArrayList<>(kitShips(g, me, kit, ctx));
         ships.addAll(fetchShips(g, me, kit));
-        java.util.function.BinaryOperator<SiteChoice> cheaper = (a, b) -> b.score() + b.prospect() < a.score() + a.prospect() ? b : a; // a ship that lands on more of a hub's Sites may be worth its price
+        java.util.function.BinaryOperator<SiteChoice> cheaper = (a, b) -> b.score() + b.prospect() + misses(b) < a.score() + a.prospect() + misses(a) ? b : a; // a ship that lands on more of a hub's Sites may be worth its price
         for (KitShip ship : ships)
             for (SiteChoice c : priceShip(g, me, kit, ship, want, pending)) {
                 cheapest.merge(c.node(), c, cheaper);
@@ -1291,7 +1291,7 @@ public final class FactoryNetworkGoal implements Goal {
         double topWant = top, bonus = rankBonus(g, me, out.stream().map(SiteChoice::node).toList());
         // A Claim of ours the ship can land on comes first, as the laser's next cluster waits for it (isHub): game L of 2026-11-04 had three a leg away, its two
         // Hazards priced as 8 Turns of FINAO (the route price), and flew for Mars; that made the prospect itself a loss, the kit never fired.
-        out.sort(Comparator.comparingInt((SiteChoice c) -> claimFirst(g, me, c.node(), ownOpenClaim(g, me, c.node())) ? 0 : 1).thenComparingDouble(c -> c.score() + c.prospect() + wantPenalty(g, me, want, topWant, bonus, c.node(), claimChance(c.tries()))));
+        out.sort(Comparator.comparingInt((SiteChoice c) -> claimFirst(g, me, c.node(), ownOpenClaim(g, me, c.node())) ? 0 : 1).thenComparingDouble(c -> c.score() + c.prospect() + misses(c) + wantPenalty(g, me, want, topWant, bonus, c.node(), claimChance(c.tries()))));
         if (!out.isEmpty() && out.get(0).leo() != null && ctx != null && ctx.log() != null && g.sim == null) {
             SiteChoice first = out.get(0), r = recalled.get(first.node()), f = fetched.get(first.node());
             ctx.log().note(g, me, ID + ": the kit's cards in LEO, to " + GameData.get().map.name(first.node()) + ": recall " + (r == null ? "no" : String.format(java.util.Locale.ROOT, "%.2f (%d Aquas)", r.score(), r.leo().aquas()))
@@ -1455,6 +1455,21 @@ public final class FactoryNetworkGoal implements Goal {
             out.add(new SiteChoice(c.node(), Math.min(priceBack, priceOneWay) + duplicatePenalty(g, me, landOn.id), c.plan(), returns ? back : null, returns ? withBack : oneWay, tries, odds.price(cur, stake), kitShip.crewAboard(), kitShip.cargo(), leo));
         }
         return out;
+    }
+
+    /** {@link #missPrice} of a Site choice, by its tries and its outbound route: a term of the rank only (the sort and the merge of the ships), never of the price. */
+    double misses(SiteChoice c) { return missPrice(c.tries(), c.out()); }
+
+    /**
+     * Change 218 (opening-02): the expected misses of a Site's Size Rolls, each a trip like {@code plan} to another Site (a miss Busts this one):
+     * {@code turns(factoryNetwork.missTrips x (tries - 1) x the plan's Turns)}; 0 for our Claim or a Site that cannot fail. The odds' term and the
+     * stage price's Size Rolls (one Turn per try, as if on the spot) left a Size 1 Site 2 Turns out ahead of a sure one 5 Turns out: seed 92919 P1
+     * prospected Mjolnir (Y29) and Nyx (Y43), both Size 1, both missed; its first Claim came in Y51 with the Rocket out since Y28. Only the rank:
+     * in the price it made a finished kit dearer than an unfinished one (no Site term at stage 1; MadeKitTest.aSupportFromTheHandJoinsTheMadeKit).
+     */
+
+    double missPrice(double tries, RoutePlan plan) {
+        return tries <= 1 || plan == null ? 0 : cur.turns(params.factoryNetwork.missTrips * (tries - 1) * Math.max(1, plan.turns));
     }
 
     /** Heliocentric zones from one of our Factories of the same type at which a new Factory costs no {@link #duplicatePenalty} any more. */
