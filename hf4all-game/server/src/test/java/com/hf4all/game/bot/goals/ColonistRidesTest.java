@@ -133,4 +133,97 @@ class ColonistRidesTest {
         g.turn.colonistFree = new ArrayList<>(List.of(malcolm.uid));
         assertEquals(without.price(), s.goal().assess(g, me).price(), 1e-9, "its free action used this Turn: the Operation again");
     }
+
+    @Test
+    void aColonistOnABareFactoryFoundsTheColonyAnyYearAndTheCrewDoesNot() {
+        BotParams params = params(true);
+        Setup s = setup(params);
+        GameState g = FactoryNetworkGoalTest.home();
+        int me = g.current;
+        Player p = g.players.get(me);
+        g.year = 20; // far before the Crew's window (colonies.years)
+        CardInst siren = onlyColonistAtHome(g, me, SIREN);
+        String site = "341";
+        Site st = StateOps.site(g, site);
+        st.claim = me;
+        st.factory = true;
+        ColoniesGoal colonies = new ColoniesGoal(params);
+        colonies.begin(s.planner().context());
+        assertFalse(colonies.active(g, me), "the Colonist at home, the Crew's window far: nothing to do");
+
+        // The Crew and the Colonist on the Factory.
+        StateOps.CrewLoc loc = StateOps.crewLocation(g, p);
+        CardInst crew = p.stacks.get(loc.key()).cards.remove(loc.idx());
+        p.stacks.get(BernalStack.homeKey(p)).cards.remove(siren);
+        Stack r = Stack.at(site);
+        r.cards.add(crew);
+        r.cards.add(siren);
+        p.stacks.rocket = r;
+        StateOps.syncRocketDry(p);
+        assertTrue(colonies.active(g, me), "a founder Colonist stands there (change 188)");
+        assertEquals(params.colonies.priority, colonies.importance(g, me), 1e-9);
+        assertTrue(colonies.distance(g, me) > 0);
+        List<Boost> bs = colonies.boosts(g, me, s.planner().context()).stream().filter(b -> ColonyLeaf.NAME.equals(b.to())).toList();
+        assertEquals(1, bs.size(), "boosts: " + bs);
+        assertEquals(Map.of("site", site, "founder", "colonist"), bs.get(0).params());
+        assertTrue(colonies.boosts(g, me, s.planner().context()).stream().noneMatch(b -> TransportGoal.NAME.equals(b.to())), "no Crew sent for Colonies before its window");
+
+        ColonyLeaf leaf = new ColonyLeaf(Map.of("site", site, "founder", "colonist"), params);
+        leaf.begin(s.planner().context());
+        assertEquals(0, leaf.distance(g, me), 1e-9);
+        List<MacroAction> ps = leaf.propose(g, me, s.planner().context());
+        assertEquals(1, ps.size(), "only the Colonist founds it, not the Crew standing there: " + ps);
+        assertTrue(ps.get(0).label().endsWith("with a Colonist"), ps.get(0).label());
+        assertNotNull(ps.get(0));
+    }
+
+    @Test
+    void aColonistWorthMoreKeptThanAColonyStaysAndFoundsOnceItIsNot() {
+        BotParams params = params(true);
+        Setup s = setup(params);
+        GameState g = FactoryNetworkGoalTest.home();
+        int me = g.current;
+        Player p = g.players.get(me);
+        g.year = 20;
+        CardInst malcolm = onlyColonistAtHome(g, me, MALCOLM);
+        String site = "341";
+        Site st = StateOps.site(g, site);
+        st.claim = me;
+        st.factory = true;
+        p.stacks.get(BernalStack.homeKey(p)).cards.remove(malcolm);
+        Stack r = Stack.at(site);
+        r.cards.add(malcolm);
+        p.stacks.rocket = r;
+        StateOps.syncRocketDry(p);
+        ColoniesGoal colonies = new ColoniesGoal(params);
+        colonies.begin(s.planner().context());
+        assertTrue(ColonistUse.founds(g, me, malcolm, site, params), "no open Claim: the Colony (1 VP) beats keeping it");
+        assertTrue(colonies.active(g, me));
+
+        // Six open Claims of ours: its free industrializations save six Operations, more than the Colony is worth (change 189).
+        int claims = 0;
+        for (com.hf4all.game.data.GameMap.Node n : com.hf4all.game.data.GameData.get().map.sites()) {
+            String id = n.id;
+            if (claims == 6) break;
+            if (id.equals(site)) continue;
+            Site o = StateOps.site(g, id);
+            if (o.claim != null || o.factory || o.busted) continue;
+            o.claim = me;
+            claims++;
+        }
+        assertEquals(6, claims);
+        double keep = ColonistUse.keepValue(g, me, malcolm, params);
+        assertTrue(keep > ColonistUse.colonyValue(site, params), "keep " + keep);
+        assertFalse(ColonistUse.founds(g, me, malcolm, site, params));
+        assertFalse(colonies.active(g, me), "the Industrialist is kept: no Colony goal before the Crew's window");
+        ColonyLeaf leaf = new ColonyLeaf(Map.of("site", site, "founder", "colonist"), params);
+        leaf.begin(s.planner().context());
+        assertTrue(leaf.propose(g, me, s.planner().context()).isEmpty(), "the leaf does not found it either");
+
+        // The game's end near: the rate part fades, but the open Claims still count - the Colony waits for them, then comes.
+        g.year = 80;
+        assertFalse(ColonistUse.founds(g, me, malcolm, site, params));
+        for (String id : StateOps.siteIds(g)) { Site o = g.sites.get(id); if (o != null && !id.equals(site) && o.claim != null && o.claim == me && !o.factory) o.claim = null; }
+        assertTrue(ColonistUse.founds(g, me, malcolm, site, params));
+    }
 }

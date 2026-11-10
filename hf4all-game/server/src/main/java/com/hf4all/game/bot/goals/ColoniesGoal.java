@@ -56,10 +56,14 @@ public final class ColoniesGoal implements Goal {
     private static int yearsLeft(GameState g) { return g.config.cycles * 12 - g.year; }
 
     @Override public boolean active(GameState g, int me) {
-        return !bareFactories(g, me).isEmpty() && (yearsLeft(g) <= params.colonies.years || ((crewIdle || homesteadable(g, me)) && params.colonies.idleShare > 0));
+        return !bareFactories(g, me).isEmpty() && (crewWindow(g) || (homesteadable(g, me) && params.colonies.idleShare > 0) || colonistFounder(g, me));
     }
 
+    /** The Crew may found Colonies: the last {@code colonies.years}, or earlier while it has nothing else to do. */
+    private boolean crewWindow(GameState g) { return yearsLeft(g) <= params.colonies.years || (crewIdle && params.colonies.idleShare > 0); }
+
     @Override public double importance(GameState g, int me) {
+        if (!crewWindow(g) && colonistFounder(g, me)) return params.colonies.priority; // change 188: a Colonist's Colony (the only one before the window) costs no Crew and no Operation
         int y = params.colonies.years;
         double share = (y - yearsLeft(g) + 1) / (double) Math.max(1, y);
         return params.colonies.priority * Math.min(1.0, crewIdle || homesteadable(g, me) ? Math.max(share, params.colonies.idleShare) : share);
@@ -76,6 +80,29 @@ public final class ColoniesGoal implements Goal {
         Colonists.HomesteadInfo h = Colonists.homesteadInfo(g, g.players.get(me));
         return !h.cards.isEmpty() && !h.colonists.isEmpty() && !h.sites.isEmpty();
     }
+
+    /**
+     * Change 188 (colonists-01): a Human Colonist of ours stands on a bare Factory of ours (it rode there with the factory kit, change 186). Its
+     * Colony is a free action (G3) that loses neither the Crew nor a Colonist - one exomigrates to the Bank at once (2A6), with a delegate - so
+     * the goal works any year, not only in the last {@code colonies.years}.
+     */
+    /**
+     * The Sites a Human Colonist of ours stands on that is a bare Factory of ours, where that Colonist founds the Colony now (change 189,
+     * {@link ColonistUse#founds}: the Colony is worth more than keeping the Colonist).
+     */
+    static Set<String> founderSites(GameState g, int me, BotParams params) {
+        Set<String> out = new java.util.LinkedHashSet<>();
+        if (!StateOps.hasModule(g, "m2")) return out;
+        com.hf4all.game.model.Player p = g.players.get(me);
+        List<String> bare = bareFactories(g, me);
+        for (com.hf4all.game.engine.Colonists.Held h : com.hf4all.game.engine.Colonists.inPlay(p)) {
+            String node = StateOps.stackNode(p, h.key());
+            if (com.hf4all.game.engine.Colonists.isHuman(g, h.card()) && bare.contains(node) && ColonistUse.founds(g, me, h.card(), node, params)) out.add(node);
+        }
+        return out;
+    }
+
+    private boolean colonistFounder(GameState g, int me) { return !founderSites(g, me, params).isEmpty(); }
 
     /** Read at the Bank on every real Turn and kept while the Crew flies: a target seen on the way does not turn the founder back. */
     private boolean crewIdle;
@@ -127,7 +154,10 @@ public final class ColoniesGoal implements Goal {
 
     @Override public double distance(GameState g, int me) {
         double d = 0;
+        boolean window = crewWindow(g);
+        Set<String> founders = window ? Set.of() : founderSites(g, me, params);
         for (String id : bareFactories(g, me)) {
+            if (!window && !founders.contains(id) && !homesteadable(g, me)) continue; // change 188: before the window the goal is the Colonists' Colonies (and Homesteading) only
             boolean founder = new ColonyLeaf(java.util.Map.of("site", id, "homestead", "yes"), params).distance(g, me) == 0; // change 172: Homesteading founds too
             d += cur.vp(colonyVp(id) * ((founder ? 0 : params.colonies.stage("atSite")) + params.colonies.stage("founded")));
         }
@@ -159,6 +189,13 @@ public final class ColoniesGoal implements Goal {
         List<Boost> out = new ArrayList<>(Glitches.boost(g, me, this, params, "rocket"));
         if (g.current != me || g.move != null || g.pending != null) return out;
         List<String> bare = bareFactories(g, me);
+        if (!crewWindow(g)) { // change 188: before the Crew's window only the Colonists found Colonies (change 189: where it pays) or Homesteading (change 172), never the Crew
+            boolean hs = homesteadable(g, me);
+            Set<String> at = new java.util.LinkedHashSet<>(founderSites(g, me, params));
+            if (hs) at.addAll(bare);
+            for (String id : at) out.add(Asks.colonistColony(this, params, id, hs, "build a Colony at " + GameData.get().map.name(id) + (hs ? " with a Colonist or by Homesteading" : " with a Colonist")));
+            return out;
+        }
         for (String id : bare) out.add(Asks.colonyOrHomestead(this, params, id, "build a Colony at " + GameData.get().map.name(id))); // change 172: or homestead it
         Boost home = blackSideHome(g, me);
         if (home != null) out.add(home);

@@ -218,6 +218,16 @@ public final class BotParams {
         public double idleShare = 0.5;
         /** Shares of a Colony's VP per stage of the coarse distance (atSite: a founder stands there, founded). */
         public java.util.Map<String, Double> stageShare = stages("atSite", 0.4, "founded", 0.6);
+        /**
+         * Change 189 (colonists-01): the Operations a Colonist's profession saves a year while it stays in play (2C1), for the keep value
+         * a Colony founded with it must beat ({@code goals.ColonistUse#keepValue}): an Engineer per Factory of ours (its extra ET card),
+         * a Miner (its extra Site refuel), an Industrialist (the next Factory's free industrialization), a Prospector (its free prospect).
+         * The replacement exomigrated at the founding is worth the mean of the four.
+         */
+        public double engineerPerFactoryYear = 0.05;
+        public double minerPerYear = 0.05;
+        public double industrialistPerYear = 0.05;
+        public double prospectorPerYear = 0.08;
 
         public double stage(String stage) { return BotParams.stage(stageShare, stage, "colonies"); }
     }
