@@ -42,7 +42,10 @@ class CrewlessFactoryTest {
     static void data() { TestSupport.data(); }
 
     private static final BotParams PARAMS = BotParams.defaults();
-    static { PARAMS.factoryNetwork.maxFuelTanks = 24; } // this fixture's Rocket reaches no Site on fewer
+    static {
+        PARAMS.factoryNetwork.maxFuelTanks = 24; // this fixture's Rocket reaches no Site on fewer
+        PARAMS.factoryNetwork.colonistRides = false; // the Home Bernal's Colonist stays home: these are the Crew's ships (ColonistRidesTest has the Colonist's)
+    }
 
     private record Setup(FactoryNetworkGoal goal, GoodRocketGoal rocket, GoalPlanner planner) {}
 

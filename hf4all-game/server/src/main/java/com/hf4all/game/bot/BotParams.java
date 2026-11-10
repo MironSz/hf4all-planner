@@ -248,6 +248,8 @@ public final class BotParams {
         public double beforeHomeShare = 0.15;
         /** VP-equivalent of the Crew aboard the kit's ship: it repairs a Glitch, founds a Colony, lands on a heavy Site as a second engine. A small bonus, not a requirement. */
         public double crewBonus = 0.3;
+        /** Change 186 (colonists-01): a Human Colonist of ours at the Bank rides with the factory kit (free industrialization or prospect, the Colony on the new Factory). */
+        public boolean colonistRides = true;
         /** VP-equivalent a Site costs more with no way home from it (a Factory there refuels the ship; a Bust would strand it). */
         public double noWayHome = 0.5;
         /** Change 114: the share of the assessment's price (the cost to go to the Factory, capped at vp(value)) counted in the distance, in place of the refuel Turns; 0 = off. */

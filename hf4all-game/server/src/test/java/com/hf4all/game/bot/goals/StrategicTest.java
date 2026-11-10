@@ -138,16 +138,19 @@ class StrategicTest {
         p.aquas = 30;
         g.turn = com.hf4all.game.model.Turn.fresh();
         assertEquals(3, goal.assess(g, me).stage(), goal.assess(g, me).detail());
-        String cargo = "colonist:industrialist";
-        assertTrue(to(goal.boosts(g, me, null), TransportGoal.NAME).stream().noneMatch(b -> cargo.equals(b.params().get("cargo"))), "no Industrialist, no transport");
+        // Change 186 (colonists-01): the Industrialist is the kit's own cargo; the separate colonist transport (never flown: the flight leaf took
+        // the kit's plan first) is gone.
+        for (String k : StateOps.STACKS) { Stack st = p.stacks.get(k); if (st != null) st.cards.removeIf(com.hf4all.game.engine.Colonists::isColonist); }
         Stack home = p.stacks.get(StateOps.crewLocation(g, p).key());
         CardInst ind = CardInst.patent(MALCOLM, "w", Operations.newUid(g));
         home.cards.add(ind);
         List<Boost> ts = to(goal.boosts(g, me, null), TransportGoal.NAME);
-        assertTrue(ts.stream().anyMatch(b -> "kit".equals(b.params().get("cargo"))), "the kit's transport: " + ts);
-        Boost along = ts.stream().filter(b -> cargo.equals(b.params().get("cargo"))).findFirst().orElseThrow(() -> new AssertionError("the Industrialist's transport: " + ts));
-        assertEquals(Boost.Strength.HIGH, along.strength());
-        assertEquals(goal.assess(g, me).site().node(), along.params().get("to"));
+        assertTrue(ts.stream().noneMatch(b -> String.valueOf(b.params().get("cargo")).startsWith("colonist:")), "no colonist transport: " + ts);
+        Boost kit = ts.stream().filter(b -> "kit".equals(b.params().get("cargo"))).findFirst().orElseThrow(() -> new AssertionError("the kit's transport: " + ts));
+        assertEquals(Boost.Strength.HIGH, kit.strength());
+        assertEquals(goal.assess(g, me).site().node(), kit.params().get("to"));
+        TransportGoal.Plan plan = (TransportGoal.Plan) kit.payload();
+        assertTrue(plan.flight().assemble().test(ind), "the Industrialist boards with the kit");
     }
 
     @Test

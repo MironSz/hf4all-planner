@@ -478,9 +478,56 @@ public final class FactoryNetworkGoal implements Goal {
         return params.factoryNetwork.cubePenaltyPerMissing * Math.max(0, 3 - Politics.cubesFree(g, me)) * stagesAhead;
     }
 
-    private double industrializeShare(GameState g, int me) { return cur.turns(1) + (Politics.cubesFree(g, me) <= 0 ? params.factoryNetwork.cubePenalty : 0); }
+    /**
+     * The industrialization's Operation, none with an Industrialist of ours on {@code node} whose free action is unused (2C1c, change 187: the
+     * Industrialist that rode with the kit industrializes the landing Turn, the Operation stays for the prospect).
+     */
+    private double industrializeShare(GameState g, int me, String node) {
+        boolean free = node != null && ColonistUse.freeIndustrialist(g, me, node);
+        return (free ? 0 : cur.turns(1)) + (Politics.cubesFree(g, me) <= 0 ? params.factoryNetwork.cubePenalty : 0);
+    }
 
-    private double prospectShare(double tries) { return cur.turns(1) + cur.turns(tries - 1); }
+    /** The prospect and the industrialization ahead of the kit on its Site, each one's Operation free with a Colonist of its profession that rides with it (change 187). */
+    private double siteShare(GameState g, int me, double tries) { return (rides(g, me, "prospector") ? 0 : cur.turns(1)) + cur.turns(tries - 1) + industrializeRides(g, me); }
+
+    /** {@link #siteShare(GameState, int, double)} for the trip of choice {@code s}: the Colonist at the Bank rides only when its cargo has it (change 190). */
+    private double siteShare(GameState g, int me, double tries, SiteChoice s) {
+        boolean pro = ridesIn(g, me, "prospector", s), ind = ridesIn(g, me, "industrialist", s);
+        return (pro ? 0 : cur.turns(1)) + cur.turns(tries - 1) + (ind ? 0 : cur.turns(1)) + (Politics.cubesFree(g, me) <= 0 ? params.factoryNetwork.cubePenalty : 0);
+    }
+
+    /** {@link #rides}, the Bank's Colonist only when choice {@code s} carries it. */
+    private boolean ridesIn(GameState g, int me, String profession, SiteChoice s) {
+        if (!rides(g, me, profession)) return false;
+        Stack r = g.players.get(me).stacks.rocket;
+        if (r != null) for (CardInst c : r.cards) if (com.hf4all.game.engine.Colonists.isColonist(c) && profession.equals(Cards.stats(c).profession)) return true;
+        CardInst b = riderAtBank(g, me);
+        return s == null || s.cargo() == null || b == null || s.cargo().contains(b.uid);
+    }
+
+    /** The industrialization ahead of the kit: free with an Industrialist that rides with it ({@link #rides}, change 187). */
+    private double industrializeRides(GameState g, int me) {
+        return (rides(g, me, "industrialist") ? 0 : cur.turns(1)) + (Politics.cubesFree(g, me) <= 0 ? params.factoryNetwork.cubePenalty : 0);
+    }
+
+    /**
+     * A Colonist of ours with this profession rides with the kit (change 187): aboard the Rocket, or the kit's rider at the Bank
+     * ({@link #riderAtBank}) while the Rocket stands there or is not on the map.
+     */
+    boolean rides(GameState g, int me, String profession) {
+        if (!StateOps.hasModule(g, "m2")) return false;
+        Player p = g.players.get(me);
+        Stack r = p.stacks.rocket;
+        if (r != null) for (CardInst c : r.cards) if (com.hf4all.game.engine.Colonists.isColonist(c) && profession.equals(Cards.stats(c).profession)) return true;
+        if (!params.factoryNetwork.colonistRides || (r != null && !StateOps.atBank(p, r.node))) return false;
+        CardInst b = riderAtBank(g, me);
+        return b != null && profession.equals(Cards.stats(b).profession);
+    }
+
+    /** The prospect's tries, one Operation each; the first try is free with a Prospector of ours on {@code node} whose free action is unused (2C1b, change 187). */
+    private double prospectShare(GameState g, int me, String node, double tries) {
+        return (node != null && ColonistUse.freeProspector(g, me, node) ? 0 : cur.turns(1)) + cur.turns(tries - 1);
+    }
 
     /**
      * The position read stage by stage. While the Crew rides in our flying Bernal, the position is read as the Home Bernal goal
@@ -631,19 +678,19 @@ public final class FactoryNetworkGoal implements Goal {
             if (aboard != null) {
                 Site site = g.sites.get(rocket.node);
                 if (map.isSite(rocket.node) && site != null && site.claim != null && site.claim == me && !site.factory)
-                    return new Assessment(5, industrializeShare(g, me) + cubeExtra(g, me, 1), "industrialize " + map.name(rocket.node), aboard, null);
+                    return new Assessment(5, industrializeShare(g, me, rocket.node) + cubeExtra(g, me, 1), "industrialize " + map.name(rocket.node), aboard, null);
                 ProspectOdds.Reading odds = hereNow(g, me, rocket, aboard);
                 if (hubNow(g, me, rocket, aboard, odds)) // the laser: every Site in reach in one Operation
-                    return new Assessment(4, prospectShare(odds.tries()) + cur.turns(map.isSite(rocket.node) ? 0 : 1) + industrializeShare(g, me) + cubeExtra(g, me, 2),
+                    return new Assessment(4, prospectShare(g, me, rocket.node, odds.tries()) + cur.turns(map.isSite(rocket.node) ? 0 : 1) + industrializeRides(g, me) + cubeExtra(g, me, 2),
                             "prospect " + odds.targets().size() + " Sites from " + map.name(rocket.node) + " with the laser", aboard, null);
                 if (map.isSite(rocket.node) && odds.targets().contains(rocket.node))
-                    return new Assessment(4, prospectShare(odds.tries()) + industrializeShare(g, me) + cubeExtra(g, me, 2), "prospect " + map.name(rocket.node), aboard, null);
+                    return new Assessment(4, prospectShare(g, me, rocket.node, odds.tries()) + industrializeRides(g, me) + cubeExtra(g, me, 2), "prospect " + map.name(rocket.node), aboard, null);
             }
         }
         FactoryKitGoal.Kit kit = flyingKit(g, me);
         if (kit == null) kit = kit(g, me);
         double estFlight = cur.turns(FLIGHT_TURNS) + cur.aquas(params.factoryNetwork.maxFuelTanks);
-        double tail = prospectShare(EST_TRIES) + industrializeShare(g, me);
+        double tail = siteShare(g, me, EST_TRIES);
         if (kit.onMap()) {
             Assessment on = onMapNow(g, me, kit, type, typeText, estFlight, tail);
             // Change 100: the kit aboard bettered at a Factory of ours (a lower ISRU, or an ability of its own) when that is cheaper than flying it as it is.
@@ -657,7 +704,7 @@ public final class FactoryNetworkGoal implements Goal {
         SiteChoice planned = null;
         if (!kit.cards().isEmpty()) {
             planned = bestSite(g, me, kit, type, quote);
-            if (planned != null) ahead = planned.score() + prospectShare(planned.tries()) + industrializeShare(g, me);
+            if (planned != null) ahead = planned.score() + siteShare(g, me, planned.tries(), planned);
         }
         ahead += rocketHome(g, me);
         Assessment boosted;
@@ -697,11 +744,11 @@ public final class FactoryNetworkGoal implements Goal {
             return new Assessment(3, w + estFlight + tail + cubeExtra(g, me, 3), "no Site for the kit (" + typeText + "): write-off " + String.format(java.util.Locale.ROOT, "%.2f", w), kit, null);
         }
         if (s.leo() != null && s.leo().recall()) // the kit is as good as in the Hand: decommissioned for free, the boost ahead
-            return new Assessment(2, s.score() + prospectShare(s.tries()) + industrializeShare(g, me) + cubeExtra(g, me, 4),
+            return new Assessment(2, s.score() + siteShare(g, me, s.tries(), s) + cubeExtra(g, me, 4),
                     "recall the kit's cards from LEO and boost them for " + s.leo().aquas() + " (" + typeText + ")", kit, s);
         List<String> targets = hubs.get(s.node());
         String what = targets != null ? "laser: " + targets.size() + " Sites in reach" : s.tries() == 0 ? "our Claim" : map.node(s.node()).spec + ", Size " + map.node(s.node()).size;
-        return new Assessment(3, s.score() + prospectShare(s.tries()) + industrializeShare(g, me) + cubeExtra(g, me, 3),
+        return new Assessment(3, s.score() + siteShare(g, me, s.tries(), s) + cubeExtra(g, me, 3),
                 "fly the kit to " + map.name(s.node()) + " (" + what + ", " + typeText + ", out " + s.out().turns + " Turns, " + s.tanks() + " tanks)", kit, s);
 }
 
@@ -1033,7 +1080,7 @@ public final class FactoryNetworkGoal implements Goal {
         // duplicate in Minerva's zone, change 155): the refuel never won, the kit was written off in Y74
         double turns = cur.turns(r.refuels() + RoutePrice.of(g, me, ctx, ship, params).turns(r.route()))
                 + (crewAboard(g, me) ? 0 : cur.vp(params.factoryNetwork.crewBonus)) + duplicatePenalty(g, me, r.route().end);
-        return new Assessment(3, turns + industrializeShare(g, me) + cubeExtra(g, me, 3), REFUELS + " on " + map.name(ship.node()) + ", " + r.refuels() + " refuels from our Claim on " + map.name(r.route().end) + " (" + typeText + ")",
+        return new Assessment(3, turns + industrializeRides(g, me) + cubeExtra(g, me, 3), REFUELS + " on " + map.name(ship.node()) + ", " + r.refuels() + " refuels from our Claim on " + map.name(r.route().end) + " (" + typeText + ")",
                 kit, new SiteChoice(r.route().end, turns, null, null, 0, 0, 0, crewAboard(g, me), Set.of()), r.refuels());
     }
 
@@ -1085,7 +1132,7 @@ public final class FactoryNetworkGoal implements Goal {
             t.fuel.wet = com.hf4all.game.engine.FuelTrack.massToStep(t.fuel.dry) + steps;
             SiteChoice s = bestSite(c, me, kit, type);
             if (s == null) continue;
-            return new Assessment(3, cur.turns(n) + s.score() + prospectShare(s.tries()) + industrializeShare(g, me) + cubeExtra(g, me, 3),
+            return new Assessment(3, cur.turns(n) + s.score() + siteShare(g, me, s.tries(), s) + cubeExtra(g, me, 3),
                     REFUELS + " on " + GameData.get().map.name(ship.node()) + ", " + n + " refuels, then fly the kit to " + GameData.get().map.name(s.node()) + " (" + typeText + ")", kit, null, n);
         }
         return null;
@@ -1274,7 +1321,7 @@ public final class FactoryNetworkGoal implements Goal {
         Map<String, SiteChoice> recalled = new java.util.HashMap<>(), fetched = new java.util.HashMap<>(); // the two ways to the kit's cards in LEO, for the log
         List<KitShip> ships = new ArrayList<>(kitShips(g, me, kit, ctx));
         ships.addAll(fetchShips(g, me, kit));
-        java.util.function.BinaryOperator<SiteChoice> cheaper = (a, b) -> b.score() + b.prospect() + misses(b) < a.score() + a.prospect() + misses(a) ? b : a; // a ship that lands on more of a hub's Sites may be worth its price
+        java.util.function.BinaryOperator<SiteChoice> cheaper = (a, b) -> b.score() + b.prospect() + misses(b) - riderCredit(g, me, b) < a.score() + a.prospect() + misses(a) - riderCredit(g, me, a) ? b : a; // a ship that lands on more of a hub's Sites may be worth its price
         for (KitShip ship : ships)
             for (SiteChoice c : priceShip(g, me, kit, ship, want, pending)) {
                 cheapest.merge(c.node(), c, cheaper);
@@ -1291,7 +1338,7 @@ public final class FactoryNetworkGoal implements Goal {
         double topWant = top, bonus = rankBonus(g, me, out.stream().map(SiteChoice::node).toList());
         // A Claim of ours the ship can land on comes first, as the laser's next cluster waits for it (isHub): game L of 2026-11-04 had three a leg away, its two
         // Hazards priced as 8 Turns of FINAO (the route price), and flew for Mars; that made the prospect itself a loss, the kit never fired.
-        out.sort(Comparator.comparingInt((SiteChoice c) -> claimFirst(g, me, c.node(), ownOpenClaim(g, me, c.node())) ? 0 : 1).thenComparingDouble(c -> c.score() + c.prospect() + misses(c) + wantPenalty(g, me, want, topWant, bonus, c.node(), claimChance(c.tries()))));
+        out.sort(Comparator.comparingInt((SiteChoice c) -> claimFirst(g, me, c.node(), ownOpenClaim(g, me, c.node())) ? 0 : 1).thenComparingDouble(c -> c.score() + c.prospect() + misses(c) - riderCredit(g, me, c) + wantPenalty(g, me, want, topWant, bonus, c.node(), claimChance(c.tries()))));
         if (!out.isEmpty() && out.get(0).leo() != null && ctx != null && ctx.log() != null && g.sim == null) {
             SiteChoice first = out.get(0), r = recalled.get(first.node()), f = fetched.get(first.node());
             ctx.log().note(g, me, ID + ": the kit's cards in LEO, to " + GameData.get().map.name(first.node()) + ": recall " + (r == null ? "no" : String.format(java.util.Locale.ROOT, "%.2f (%d Aquas)", r.score(), r.leo().aquas()))
@@ -1626,7 +1673,7 @@ public final class FactoryNetworkGoal implements Goal {
      * extra a Turn, so {@code n} cards take {@code ceil(n / (1 + engineers))} Operations. Returns the Operations an Engineer more
      * would save per Factory.
      */
-    public Map<String, Integer> producePlan(GameState g, int me) {
+    public static Map<String, Integer> producePlan(GameState g, int me) {
         Map<String, Integer> out = new java.util.LinkedHashMap<>();
         if (g.current != me) return out;
         for (Operations.EtOpt o : Operations.etOptions(g)) {
@@ -1656,6 +1703,63 @@ public final class FactoryNetworkGoal implements Goal {
      * ships of their recall, none when the kit would not be whole in the Hand; the ships that fetch them are {@link #fetchShips}.
      */
     public static List<KitShip> kitShips(GameState g, int me, FactoryKitGoal.Kit kit, GoalContext ctx) {
+        boolean rides = ctx == null || ctx.params() == null || ctx.params().factoryNetwork.colonistRides;
+        CardInst rider = rides ? riderAtBank(g, me) : null;
+        List<KitShip> without = kitShips(g, me, kit, ctx, null);
+        if (rider == null) return without;
+        List<KitShip> with = kitShips(g, me, kit, ctx, rider);
+        if (with.isEmpty()) return without;
+        // Change 190: a ship without the Colonist too, priced against its credit ({@link #riderCredit}): the crewless one when the Colonist's
+        // mass moves the Dry Mass to another step of the Fuel Strip (else the routes are the same: one search, the ship with it), and any whose
+        // like the Colonist's mass grounds. The crewless one only: a variant per ship cost g24 (seed 92919) 39% more route searches, same game.
+        List<KitShip> out = new ArrayList<>(with);
+        for (KitShip w : without) {
+            KitShip like = with.stream().filter(x -> x.crewAboard() == w.crewAboard()).findFirst().orElse(null);
+            if (like == null || (!w.crewAboard() && com.hf4all.game.engine.FuelTrack.massToStep(like.ship().dry()) != com.hf4all.game.engine.FuelTrack.massToStep(w.ship().dry()))) out.add(w);
+        }
+        return out;
+    }
+
+    /**
+     * Change 190: what the Colonist riding with the kit from the Bank ({@link #riderAtBank}) saves on this trip, the credit of a kit ship
+     * that carries it against one that leaves it home: an Industrialist's free industrialization and a Prospector's free prospect, one
+     * Operation each (2C1b/c), a Miner's extra refuel on a refuelling Site half one (2C1a); an Engineer's ET cards are priced where it
+     * works. 0 when the choice does not carry it.
+     */
+    double riderCredit(GameState g, int me, SiteChoice c) {
+        CardInst rider = params.factoryNetwork.colonistRides ? riderAtBank(g, me) : null;
+        if (rider == null || c.cargo() == null || !c.cargo().contains(rider.uid)) return 0;
+        return switch (String.valueOf(Cards.stats(rider).profession)) {
+            case "industrialist", "prospector" -> cur.turns(1);
+            case "miner" -> cur.turns(0.5);
+            default -> 0;
+        };
+    }
+
+    /**
+     * Change 186 (colonists-01): the Colonist that rides with the factory kit from the Bank - a Human Colonist of ours standing there (the Home
+     * Bernal stack, or LEO with the Bank there), an Industrialist first (its free industrialization, 2C1c), then a Prospector (its free prospect,
+     * 2C1b), then any (the Colony it founds on the new Factory, G3: the dome, its delegate and the exomigration's, and a fresh Colonist at
+     * the Bank for the next kit, 2A6). In 29 loop games every seat kept its one Colonist on the Home Bernal for ~60 years (301 of 310
+     * snapshots). Null when none stands at the Bank.
+     */
+    public static CardInst riderAtBank(GameState g, int me) {
+        if (!StateOps.hasModule(g, "m2")) return null;
+        Player p = g.players.get(me);
+        String bank = StateOps.bankNode(p);
+        CardInst best = null;
+        int bestRank = Integer.MAX_VALUE;
+        for (com.hf4all.game.engine.Colonists.Held h : com.hf4all.game.engine.Colonists.inPlay(p)) {
+            if ("rocket".equals(h.key()) || !bank.equals(StateOps.stackNode(p, h.key())) || !com.hf4all.game.engine.Colonists.isHuman(g, h.card())) continue;
+            String prof = Cards.stats(h.card()).profession;
+            int rank = "industrialist".equals(prof) ? 0 : "prospector".equals(prof) ? 1 : 2;
+            if (rank < bestRank) { bestRank = rank; best = h.card(); }
+        }
+        return best;
+    }
+
+    /** {@link #kitShips(GameState, int, FactoryKitGoal.Kit, GoalContext)} with {@code rider} (a Colonist at the Bank, or null) in the cargo. */
+    private static List<KitShip> kitShips(GameState g, int me, FactoryKitGoal.Kit kit, GoalContext ctx, CardInst rider) {
         Player p = g.players.get(me);
         Stack r = p.stacks.rocket;
         StateOps.CrewLoc loc = RocketKit.crew(g, me);
@@ -1669,6 +1773,7 @@ public final class FactoryNetworkGoal implements Goal {
         if (r != null) for (CardInst c : r.cards) if (c.crew == null) cards.put(c.uid, c);
         for (GoodRocketGoal.Owned o : kit.cards()) cards.putIfAbsent(o.card().uid, o.card());
         for (CardInst c : rocketKitAtBank(g, me, ctx)) cards.putIfAbsent(c.uid, c);
+        if (rider != null) cards.putIfAbsent(rider.uid, rider);
         List<CardInst> list = new ArrayList<>(cards.values());
         Set<Integer> cargo = new HashSet<>();
         for (CardInst c : list) if (c.uid != null) cargo.add(c.uid);
@@ -1881,12 +1986,9 @@ public final class FactoryNetworkGoal implements Goal {
                 }
                 FlightLeaf.Plan plan = FlightLeaf.Plan.of(a.site().out(), a.site().tanks(), x -> x.uid != null && uids.contains(x.uid)).leaving(leaveCrew);
                 out.add(Asks.transport(this, params, TransportGoal.args("kit", "rocket", a.site().node(), null), TransportGoal.Plan.flight(plan), "fly the factory kit to " + GameData.get().map.name(a.site().node()) + (leaveCrew ? " without the Crew" : "")));
-                Integer ind = industrialistAt(g, me, a.site().out().start);
-                if (ind != null) { // spec section 5.2: the Industrialist along (its free industrialization)
-                    FlightLeaf.Plan along = FlightLeaf.Plan.of(a.site().out(), a.site().tanks(), x -> x.uid != null && (uids.contains(x.uid) || ind.equals(x.uid))).leaving(leaveCrew);
-                    out.add(Asks.transport(this, params, TransportGoal.args("colonist:industrialist", "rocket", a.site().node(), null), TransportGoal.Plan.flight(along),
-                            "fly the factory kit and the Industrialist to " + GameData.get().map.name(a.site().node())));
-                }
+                // Change 186: the Colonist at the Bank is in the kit's cargo ({@link #riderAtBank}). The separate ask for the Industrialist's flight
+                // (spec section 5.2) never flew it: the flight leaf takes the first plan it is given (the kit's, without it), and its transport read the
+                // Rocket's arrival as the Industrialist's (572 such boosts in 29 loop games, the Industrialist never left the Home Bernal).
             }
             case 4 -> {
                 Stack rk = g.players.get(me).stacks.rocket;
