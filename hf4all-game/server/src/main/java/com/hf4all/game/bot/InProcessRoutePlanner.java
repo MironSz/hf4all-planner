@@ -40,9 +40,10 @@ public final class InProcessRoutePlanner implements RoutePlanner {
     @Override public Routes routes(Query q) {
         configure();
         TraverseRequest req = new TraverseRequest(q.startNode(), q.engines(), q.dryMass(), q.fuelSteps(), true, plannerYear(q.cyclePos()));
-        long t0 = System.currentTimeMillis();
+        long t0 = System.currentTimeMillis(), c0 = RouteTrace.ON ? RouteTrace.cpu() : 0;
         TraverseResponse res = Pathfinder.traverse(GameData.get().map.solar(), req);
         millis += System.currentTimeMillis() - t0;
+        if (RouteTrace.ON) RouteTrace.plain(req.startNodeId(), req.engines(), req.dryMass(), req.fuelSteps(), req.startingYear(), RouteTrace.cpu() - c0, res);
         if (RouteStats.ON) RouteStats.searched(q, (System.currentTimeMillis() - t0) * 1_000_000);
         searches++;
         return new Routes(q, res);
@@ -54,9 +55,10 @@ public final class InProcessRoutePlanner implements RoutePlanner {
         configure();
         List<Integer> engines = IntStream.range(0, q.engines().size()).boxed().toList();
         MultiLegRequest req = new MultiLegRequest(q.startNode(), q.engines(), q.dryMass(), q.fuelSteps(), true, plannerYear(q.cyclePos()), List.of(new MultiLegRequest.Leg(target, engines, 0)));
-        long t0 = System.currentTimeMillis();
+        long t0 = System.currentTimeMillis(), c0 = RouteTrace.ON ? RouteTrace.cpu() : 0;
         MultiLegResponse res = Pathfinder.traverseLegs(GameData.get().map.solar(), req);
         millis += System.currentTimeMillis() - t0;
+        if (RouteTrace.ON) RouteTrace.toTarget(req.startNodeId(), req.engines(), req.dryMass(), req.fuelSteps(), req.startingYear(), target, RouteTrace.cpu() - c0, res);
         if (RouteStats.ON) RouteStats.searchedTo(q, (System.currentTimeMillis() - t0) * 1_000_000, res.routes().isEmpty());
         searches++;
         return Routes.toTarget(q, target, res);
