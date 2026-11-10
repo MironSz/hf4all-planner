@@ -68,6 +68,8 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         int stage;
         List<MacroAction> actions;
         int next;
+        /** The Turn was planned anew after an action of it became invalid or failed (change 221: once a Turn). */
+        boolean replanned;
         Currency.Purse purse;
         TurnMemo(String key) { this.key = key; }
     }
@@ -275,15 +277,20 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 MacroAction a = memo.actions.get(memo.next++);
                 // A decision of the rivals (an auction we lost) can change what the plan assumed: check before every action.
                 String why = memo.next > 1 ? a.invalid(channel.state(), pi) : null;
+                if (why == null && !a.run(ops)) why = "failed (" + ops.lastRefusal() + ")";
                 if (why != null) {
                     log.note(channel.state(), pi, "plan invalidated: " + a.label() + ": " + why);
                     plan = null;
-                    break;
-                }
-                if (!a.run(ops)) {
-                    log.note(channel.state(), pi, "plan invalidated: " + a.label() + " failed (" + ops.lastRefusal() + ")");
-                    plan = null;
-                    break;
+                    // Change 221 (sim-vs-real-05, B039): the rest of the Turn is planned anew from where the real Turn stands, once - the
+                    // plan's dice were its best outcome. Seed 88803 g32 P0 Y43: the laser prospect from Lagrange #384 claimed three Sites,
+                    // not Neckar, the shelter the plan flew to after it ("Neckar went Bust"); the Turn ended there, exposed before a red
+                    // Event Roll, and the Solar Flare took the kit's refinery, reactor and radiator (the next Factory 25 years later).
+                    if (memo.replanned || channel.state().pending != null) break;
+                    memo.replanned = true;
+                    memo.actions = turnActions();
+                    memo.next = 0;
+                    log.turnChosen(pi, frozen(memo.actions));
+                    continue;
                 }
                 if (channel.state().pending != null) return true; // a decision opened: resume with the next action
             }
