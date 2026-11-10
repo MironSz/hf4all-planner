@@ -390,7 +390,7 @@ when it carries on (a flight whose landing would break the liftoff reserve stops
 run), `dice` (the best outcome of every roll, with `RiskEntry(label, pFail, what)`), `visible` (the deck tops the player
 could see; a card drawn from below is a generic card). `Simulator` runs commands through `Rpc.call` with snapshot
 rollback and the invariants, freezes the rivals (they end their Turns, pass auctions, take the first valid choice), wins
-our research auctions at 0, and keeps a route cache by season in `GoalContext`, bounded by `planner.routeCacheNodes`; an answer that went through a Venus flyby or a Synodic Comet shut in the query's own years (`Routes.shutAt`) is searched again for the query's own Sunspot space (sim-vs-real 03).
+our research auctions at 0, and keeps a route cache by season in `GoalContext`, bounded by `planner.routeCacheNodes` (change 175, memory-01: `Routes` keeps the planner's tree flattened into arrays, about 64 bytes a node instead of ~300, so the 1.5M-node budget of a seat is about 100 MB, not 450 MB; the answers are the same, so are the decisions); an answer that went through a Venus flyby or a Synodic Comet shut in the query's own years (`Routes.shutAt`) is searched again for the query's own Sunspot space (sim-vs-real 03).
 
 ## Parameters
 

@@ -4,20 +4,35 @@ import com.hf4all.planner.api.MultiLegResponse;
 import com.hf4all.planner.api.PathNode;
 import com.hf4all.planner.api.TraverseResponse;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** The answer of one route query: the planner's tree indexed by node id, with the best route to any endpoint on demand. */
+/**
+ * The answer of one route query: the planner's tree, flattened into arrays (memory-01, change 175: a node in 14 ints, its Space and its parent's
+ * index, about 64 bytes instead of the ~300 of a {@link PathNode} indexed in two {@code HashMap}s of boxed ids), with the best route to any
+ * endpoint on demand. The route caches of {@link GoalContext} hold up to {@code planner.routeCacheNodes} of these nodes per seat.
+ */
 public final class Routes {
 
+    /** The ints of a node in {@link #data}: the fields of its {@link PathNode} but its Space and its children. */
+    private static final int ID = 0, FUEL_LEFT = 1, FUEL_SPENT = 2, REMAIN_NUM = 3, REMAIN_DEN = 4, SPENT_NUM = 5, SPENT_DEN = 6, WET = 7, JETTISON = 8,
+            AFTERBURN = 9, TURNS = 10, HAZARDS = 11, WORST_RAD = 12, ENGINE = 13, STRIDE = 14;
+
     public final RoutePlanner.Query query;
-    public final TraverseResponse response;
-    private final Map<Integer, PathNode> byId;
-    private final Map<Integer, Integer> parent;
+    /** The tree's nodes in pre-order (the root at 0): their Spaces, their parents' indexes (-1 for the root) and their fields ({@link #STRIDE} a node). */
+    private final String[] nodeIds;
+    private final int[] parent;
+    private final int[] data;
+    /** The planner's endpoints: per Space the indexes of the nodes that end a Pareto route there, in the planner's order (null = none answered). */
+    private final Map<String, int[]> endpoints;
+    private final String status;
     /** Only the routes that burn at most this many fuel steps are answered ({@link #withFuel}); the search's own budget when unbounded. */
     private final int maxFuel;
     /** The answer holds this one target only ({@link RoutePlanner#routesTo}); null when it holds every endpoint. */
@@ -30,17 +45,74 @@ public final class Routes {
 
     private Routes(RoutePlanner.Query query, TraverseResponse response, String target) {
         this.query = query;
-        this.response = response;
-        this.byId = new HashMap<>();
-        this.parent = new HashMap<>();
+        this.status = response.status();
         this.maxFuel = Integer.MAX_VALUE;
         this.target = target;
         this.shut = new HashMap<>();
-        if (response.tree() != null) index(response.tree(), null);
+        List<PathNode> order = new ArrayList<>();
+        List<Integer> parents = new ArrayList<>();
+        if (response.tree() != null) {
+            Deque<PathNode> todo = new ArrayDeque<>();
+            Deque<Integer> todoParent = new ArrayDeque<>();
+            todo.push(response.tree());
+            todoParent.push(-1);
+            while (!todo.isEmpty()) {
+                PathNode n = todo.pop();
+                int at = order.size();
+                order.add(n);
+                parents.add(todoParent.pop());
+                List<PathNode> children = n.children();
+                for (int i = children.size() - 1; i >= 0; i--) { todo.push(children.get(i)); todoParent.push(at); }
+            }
+        }
+        int count = order.size();
+        this.nodeIds = new String[count];
+        this.parent = new int[count];
+        this.data = new int[count * STRIDE];
+        Map<Integer, Integer> indexOf = new HashMap<>(Math.max(16, count * 2));
+        for (int i = 0; i < count; i++) {
+            PathNode n = order.get(i);
+            nodeIds[i] = n.nodeId();
+            parent[i] = parents.get(i);
+            int b = i * STRIDE;
+            data[b + ID] = n.id();
+            data[b + FUEL_LEFT] = n.fuelStepsRemaining();
+            data[b + FUEL_SPENT] = n.fuelSpent();
+            data[b + REMAIN_NUM] = n.fuelRemainingNum();
+            data[b + REMAIN_DEN] = n.fuelRemainingDen();
+            data[b + SPENT_NUM] = n.fuelSpentNum();
+            data[b + SPENT_DEN] = n.fuelSpentDen();
+            data[b + WET] = n.wetMass();
+            data[b + JETTISON] = n.jettisonedHere();
+            data[b + AFTERBURN] = n.afterburnedHere();
+            data[b + TURNS] = n.turns();
+            data[b + HAZARDS] = n.hazards();
+            data[b + WORST_RAD] = n.worstRadRoll();
+            data[b + ENGINE] = n.engineIndex();
+            indexOf.putIfAbsent(n.id(), i);
+        }
+        if (response.endpoints() == null) this.endpoints = null;
+        else {
+            Map<String, int[]> ends = new LinkedHashMap<>(Math.max(4, response.endpoints().size() * 2));
+            for (Map.Entry<String, List<Integer>> e : response.endpoints().entrySet()) {
+                int[] idx = new int[e.getValue().size()];
+                for (int i = 0; i < idx.length; i++) idx[i] = indexOf.getOrDefault(e.getValue().get(i), -1);
+                ends.put(e.getKey(), idx);
+            }
+            this.endpoints = ends;
+        }
     }
 
-    /** The nodes of the answer's route tree (at least 1): the weight of the answer in the route cache ({@code GoalContext}, about 300 bytes a node). */
-    public int size() { return Math.max(1, byId.size()); }
+    /** The nodes of the answer's route tree (at least 1): the weight of the answer in the route cache ({@code GoalContext}, about 64 bytes a node). */
+    public int size() { return Math.max(1, nodeIds.length); }
+
+    /** The planner's node at index {@code i}, as it was in the tree (without its children). */
+    private PathNode node(int i) {
+        int b = i * STRIDE;
+        return new PathNode(data[b + ID], nodeIds[i], data[b + FUEL_LEFT], data[b + FUEL_SPENT], data[b + REMAIN_NUM], data[b + REMAIN_DEN],
+                data[b + SPENT_NUM], data[b + SPENT_DEN], data[b + WET], data[b + JETTISON], data[b + AFTERBURN], data[b + TURNS], data[b + HAZARDS],
+                data[b + WORST_RAD], data[b + ENGINE]);
+    }
 
     /**
      * Would a craft leaving at Sunspot position {@code cyclePos} meet a season gate shut where this answer's search ({@code query.cyclePos},
@@ -51,8 +123,10 @@ public final class Routes {
         int pos = ((cyclePos % 12) + 12) % 12;
         if (pos == query.cyclePos()) return false;
         return shut.computeIfAbsent(pos, p -> {
-            for (PathNode n : byId.values())
-                if (GoalContext.gateShut(n.nodeId(), p + n.turns() - 1) && !GoalContext.gateShut(n.nodeId(), query.cyclePos() + n.turns() - 1)) return true;
+            for (int i = 0; i < nodeIds.length; i++) {
+                int turns = data[i * STRIDE + TURNS];
+                if (GoalContext.gateShut(nodeIds[i], p + turns - 1) && !GoalContext.gateShut(nodeIds[i], query.cyclePos() + turns - 1)) return true;
+            }
             return false;
         });
     }
@@ -77,9 +151,11 @@ public final class Routes {
 
     private Routes(Routes base, int maxFuel) {
         this.query = base.query;
-        this.response = base.response;
-        this.byId = base.byId;
+        this.nodeIds = base.nodeIds;
         this.parent = base.parent;
+        this.data = base.data;
+        this.endpoints = base.endpoints;
+        this.status = base.status;
         this.maxFuel = maxFuel;
         this.target = base.target;
         this.shut = base.shut;
@@ -92,37 +168,32 @@ public final class Routes {
      */
     public Routes withFuel(int fuel) { return fuel >= query.fuelSteps() ? this : new Routes(this, fuel); }
 
-    private void index(PathNode n, Integer parentId) {
-        byId.put(n.id(), n);
-        if (parentId != null) parent.put(n.id(), parentId);
-        for (PathNode c : n.children()) index(c, n.id());
-    }
-
     /** The Spaces a move can end at (endpoint keys of the planner), within the fuel bound. */
     public Set<String> reachable() {
         if (RouteStats.ON && target == null) RouteStats.scanned(query);
-        if (response.endpoints() == null) return Set.of();
-        if (maxFuel == Integer.MAX_VALUE) return response.endpoints().keySet();
+        if (endpoints == null) return Set.of();
+        if (maxFuel == Integer.MAX_VALUE) return java.util.Collections.unmodifiableSet(endpoints.keySet());
         if (reachable == null) {
             Set<String> out = new java.util.TreeSet<>();
-            for (String node : response.endpoints().keySet()) if (!all(node).isEmpty()) out.add(node);
+            for (String node : endpoints.keySet()) if (!all(node).isEmpty()) out.add(node);
             reachable = out;
         }
         return reachable;
     }
 
-    public boolean reaches(String node) { if (RouteStats.ON && target == null) RouteStats.read(query, node, response.endpoints() == null || !response.endpoints().containsKey(node)); return maxFuel == Integer.MAX_VALUE ? response.endpoints() != null && response.endpoints().containsKey(node) : reachable().contains(node); }
+    public boolean reaches(String node) { if (RouteStats.ON && target == null) RouteStats.read(query, node, endpoints == null || !endpoints.containsKey(node)); return maxFuel == Integer.MAX_VALUE ? endpoints != null && endpoints.containsKey(node) : reachable().contains(node); }
 
     /** Every Pareto route to {@code node}. */
     public List<RoutePlan> all(String node) {
         List<RoutePlan> out = new ArrayList<>();
-        List<Integer> ids = response.endpoints() == null ? null : response.endpoints().get(node);
+        int[] ids = endpoints == null ? null : endpoints.get(node);
         if (RouteStats.ON && target == null) RouteStats.read(query, node, ids == null);
         if (ids == null) return out;
         for (int id : ids) {
+            if (id < 0 || parent[id] < 0) continue; // not in the tree, or the start alone
             List<PathNode> path = new ArrayList<>();
-            for (Integer x = id; x != null; x = parent.get(x)) path.add(0, byId.get(x));
-            if (path.isEmpty() || path.size() == 1) continue;
+            for (int x = id; x >= 0; x = parent[x]) path.add(node(x));
+            java.util.Collections.reverse(path);
             RoutePlan r = RoutePlan.of(path, query.engines());
             if (r.fuelSpent <= maxFuel) out.add(maxFuel == Integer.MAX_VALUE ? r : r.withLessFuel(query.fuelSteps() - maxFuel));
         }
@@ -142,5 +213,5 @@ public final class Routes {
 
     public RoutePlan best(String node) { return best(node, SAFEST_FASTEST); }
 
-    public String status() { return response.status(); }
+    public String status() { return status; }
 }

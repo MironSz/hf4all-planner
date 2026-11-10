@@ -267,7 +267,7 @@ public final class GoalContext {
     /**
      * Keep {@code r} in {@code into}, then drop the least recently used entries: of {@code into} beyond {@link #ROUTE_CACHE_SIZE}, and of
      * {@code into}, then of the other cache, while the two hold more than {@code planner.routeCacheNodes} nodes (0 = no bound). sim-vs-real 03:
-     * a node holds about 300 bytes, a search of a heavy ship from the outer zones up to 14k nodes; with every Sunspot space searched for itself
+     * a node held about 300 bytes (about 64 since memory-01, change 175: Routes flattened), a search of a heavy ship from the outer zones up to 14k nodes; with every Sunspot space searched for itself
      * (sim-vs-real 02, reverted) the 3000 entries filled up and seeds 87247 (g18) and 92919 (g16) died at Y63 of OutOfMemoryError with -Xmx3g.
      */
     private <K> void cache(Map<K, Routes> into, K key, Routes r) {

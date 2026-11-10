@@ -20,6 +20,8 @@
         <maven.compiler.release>21</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <planner.root>${project.basedir}/../..</planner.root>
+        <!-- The heap of the forked test JVM (surefire argLine). -->
+        <test.xmx>2g</test.xmx>
     </properties>
 
     <dependencies>
@@ -78,6 +80,11 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.2.5</version>
+                <configuration>
+                    <!-- memory-01: the forked test JVM gets an explicit heap. Without one it took a quarter of the RAM (8 GB here); three test
+                         runs at once took the machine down with an OOM (2026-11-10). Override with -Dtest.xmx=... -->
+                    <argLine>-Xmx${test.xmx}</argLine>
+                </configuration>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
