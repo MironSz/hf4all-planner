@@ -126,8 +126,9 @@ public final class FactoryKitGoal extends Capability {
                 return out;
             }
             String top = BernalKit.topName(g, d);
-            Map<String, String> a = kit.cycle() ? Map.of("deck", d, "cycle", "yes") : Map.of("deck", d);
-            out.add(ask(AcquireCardLeaf.NAME, a, Boost.Strength.HIGH, (kit.cycle() ? "cycle the " + d + " deck (research " : "research ") + top + (kit.cycle() ? " to sell)" : " for the factory kit")));
+            boolean cycle = kit.cycle() && kit.missing().size() == 1; // change 225: the useless top is the last missing deck's
+            Map<String, String> a = cycle ? Map.of("deck", d, "cycle", "yes") : Map.of("deck", d);
+            out.add(ask(AcquireCardLeaf.NAME, a, Boost.Strength.HIGH, (cycle ? "cycle the " + d + " deck (research " : "research ") + top + (cycle ? " to sell)" : " for the factory kit")));
             return out;
         }
         List<String> ids = new ArrayList<>();
@@ -595,7 +596,7 @@ public final class FactoryKitGoal extends Capability {
             if (!missing.isEmpty() && missing.get(missing.size() - 1).equals(d)) { // the top taken was not enough
                 Integer therms = Cards.stats(afterFirstUse(h.get(h.size() - 1).card())).therms;
                 if ("radiator".equals(d) && therms != null && therms > 0) missing.add(d); // its Therms count: one more radiator, not a useless top
-                else cycle = missing.size() == 1;
+                else cycle = true; // change 225: the last missing deck's top is useless, whichever deck that is (the ask cycles only a lone missing deck)
                 break;
             }
             missing.add(d);
@@ -796,17 +797,33 @@ public final class FactoryKitGoal extends Capability {
     /**
      * The boost of the kit as it will be, for the distance: the quote (on a copy) with the Hand cards to be in the Hand - the deck
      * tops it assumes taken, the flying Bernal's supports - and doubled for a Bernal in flight, the Home Bernal the kit will go to,
-     * so neither the last card nor the anchoring moves it. When no top completes a pair: every kit card of the Hand and
-     * {@link #CARD_COST} per missing deck.
+     * so neither the last card nor the anchoring moves it. When no top completes a pair: every kit card of the Hand, the visible
+     * top of each missing deck (the one {@link #planKit} took) and {@link #CARD_COST} per missing deck without one or with a useless one
+     * (the cycle's next card). Change 225 (B013): with {@code CARD_COST} for every missing deck, the research of a refinery heavier than 3
+     * Aquas of boost raised the quote by more than its deck gained, so the kit's research scored below 0 (seed 3327 g27 P1 Y24-Y33: Basalt
+     * Fiber Spinning -0.04..-0.13 on factory-kit, the kit's cards waited 12 years while the Hand's cards were boosted).
      */
     private int plannedQuote(GameState g, int me, Kit kit) {
         Player p = g.players.get(me);
         boolean noPair = kit.cards().isEmpty() && !kit.complete();
-        List<GoodRocketGoal.Owned> held = noPair ? owned(g, me, bernalSupports(g, me, ctx)) : kit.cards();
+        List<GoodRocketGoal.Owned> held = noPair ? new ArrayList<>(owned(g, me, bernalSupports(g, me, ctx))) : kit.cards();
+        int unknown = 0;
+        if (noPair) {
+            List<String> decks = new ArrayList<>(new java.util.LinkedHashSet<>(kit.missing()));
+            for (int i = 0; i < decks.size(); i++) {
+                String d = decks.get(i);
+                List<String> deck = g.decks.get(d);
+                String top = deck == null || deck.isEmpty() || !SimHooks.visible(g, deck.get(0)) ? null : deck.get(0);
+                boolean cycled = kit.cycle() && i == decks.size() - 1;
+                if (top == null || cycled || held.stream().anyMatch(o -> o.card().id.equals(top))) { unknown++; continue; }
+                held.add(new GoodRocketGoal.Owned(CardInst.patent(top, "w", 720000 + i), 2000 + i, d));
+            }
+            unknown += kit.missing().size() - decks.size(); // a deck missing twice (a radiator's Therms): its second card unseen
+        }
         boolean inFlight = !BernalStack.hasHome(p) && BernalKit.bernalStack(p) != null;
         List<String> sig = new ArrayList<>();
         for (GoodRocketGoal.Owned o : held) if (o.handIdx() >= 0) sig.add(o.card().id);
-        Object mk = List.of("plannedQuote", me, sig, List.copyOf(p.hand), noPair ? kit.missing().size() : 0, inFlight, BernalStack.hasHome(p));
+        Object mk = List.of("plannedQuote", me, sig, List.copyOf(p.hand), noPair ? unknown : 0, inFlight, BernalStack.hasHome(p));
         Map<Object, Object> m = ctx == null ? null : ctx.memo();
         if (m != null && m.containsKey(mk)) return (Integer) m.get(mk);
         GameState c = Sim.asCurrent(g, me);
@@ -818,7 +835,7 @@ public final class FactoryKitGoal extends Capability {
             hand.add(o.card().id);
             cards.add(new GoodRocketGoal.Owned(o.card(), hand.size() - 1, o.deck()));
         }
-        int q = quote(c, me, new Kit(cards, true, List.of(), false, kit.isru()), 0, ctx) * (inFlight ? BernalStack.HOME_BOOST_FACTOR : 1) + (noPair ? CARD_COST * kit.missing().size() : 0);
+        int q = quote(c, me, new Kit(cards, true, List.of(), false, kit.isru()), 0, ctx) * (inFlight ? BernalStack.HOME_BOOST_FACTOR : 1) + (noPair ? CARD_COST * unknown : 0);
         if (m != null) m.put(mk, q);
         return q;
     }
