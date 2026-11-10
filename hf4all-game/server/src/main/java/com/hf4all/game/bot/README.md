@@ -264,7 +264,10 @@ The Budget Cuts limit and the flare are filters, not goals: no research right be
 (`FlightLeaf`, `FlareShelter`), a leg that would end exposed offered with this Turn's leg to a shelter a Turn away, a stack that has flown paying this year's flare where it stands in its route price (`RoutePrice.flareNow`, sim-vs-real 04), and the soft invariant `flare-exposed`. The Kreutz Sungrazer melts its Factory and every stack on it when the yellow season ends (`Sungrazer`, change 171; the user's rule of 2026-11-10: the lowest weight, a huge penalty for its effect): the lowest want of the site map, and while a perihelion comes before the game's end vp(`Sungrazer.PENALTY` 30) on its rank (a Claim of ours there not first, no refuels toward it) and on a claim tour's landing there; a landing on it in the year of a perihelion is the hard invariant `kreutz-perihelion`, and a stack ending the Turn there in that year the soft one. The factory kit's rendezvous: one Rocket flies at a time, so while it is away from
 the Bank node without the kit, the kit stays in the Hand and the transport asks `crew-home` HIGH with the Crew aboard, else the Rocket's flight home (once the kit is aboard the
 Rocket it flies on leg by leg, `FactoryNetworkGoal.kitAboard`); a kit boosted that waits more than
-`transport.maxWaitTurns` real Turns (`Goal.realTurn`) is written off to the Hand (`write-off[cards=only, uids]`). No hoarding: the
+`transport.maxWaitTurns` real Turns (`Goal.realTurn`) is written off to the Hand (`write-off[cards=only, uids]`) only when the Rocket has
+no way home - no route on its fuel and none after its refuels (`FactoryNetworkGoal.rocketWayHome`, change 198: while it can come home the
+kit waits at the Bank, the write-off would throw its boost away and the Hand's room-making boosts it again; seed 37553 g28 P1 Y43-Y66,
+twice written off, three times boosted again). No hoarding: the
 `aquas` leaf's curve is nearly flat above `aquas.high` free Aquas, the never-wait rule takes a research over a Fundraise
 above `aquas.high`, and from `endgame.conversionYears` the endgame asks every free cube as a delegate and the construction of a Bernal
 card in the Hand (`build-bernal`, its figure's VP).
@@ -307,6 +310,11 @@ it to this goal, and the relief Rocket (`FlightLeaf.craftNode`, `RocketKit.assem
 While the rescue with its relief flight still ahead is the cheapest variant, the Rocket flies nowhere else (`StuckShipGoal.reliefDue`,
 checked in `FlightLeaf.propose`, change 161): the relief ship is the only Rocket, and the factory kit flown "without the Crew" in its
 place left the Crew in the Outpost for 20 years (seed 139 g05 P1 Y55-Y75); after the rendezvous the merged ship flies the trips.
+A Rocket with the Crew aboard on a Factory of ours is stuck too when no fuel takes it to the Bank - not on the fuel aboard, not after the
+refuels there, not for the Crew alone (`StuckShipGoal.crewMarooned`, change 199: seed 3327 g27 P0 Y58-Y79, the Crew's Rocket on our
+Factory at Prospero with an empty tank and no way home after the refuels held the Rocket slot for 21 years); its **outpost** variant parks
+it there as an Outpost (`writeOff.strandedCrew + turns(1)`: the Crew left behind is a small minus next to the next Factory), so the next kit
+flies on a Rocket assembled at the Bank without the Crew.
 
 **Route memory.** A multi-Turn flight (crew-home, the factory kit, the Colony trip, the second Bernal) continues on
 the route it was chosen on: `RocketKit.flyTo(ops, ctx, …)` stores the rest of the route after each flown leg in

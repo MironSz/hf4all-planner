@@ -148,6 +148,14 @@ class Fragment6Test {
             g.year = start + y;
             goal.realTurn(g, me);
         }
+        // Change 198: while the Rocket has a way home the kit keeps waiting at the Bank (its boost is not thrown away).
+        assertTrue(goal.rocketWayHome(g, me), "the Crew's Rocket at 116 on 10 fuel flies home");
+        assertTrue(to(goal.boosts(g, me, null), WriteOffLeaf.NAME).isEmpty(), "no write-off while the Rocket can come home");
+        // The Rocket on a dry Site (Eureka, hydration 0) with an empty tank: no liftoff and no refuel, no way home - the kit is written off to the Hand.
+        Stack dry = g.players.get(me).stacks.rocket;
+        dry.node = "4";
+        com.hf4all.game.engine.FuelTrack.burn(dry.fuel, com.hf4all.game.engine.FuelTrack.fuelSteps(dry.fuel));
+        assertFalse(goal.rocketWayHome(g, me), "an empty tank on a dry Site");
         List<Boost> late = to(goal.boosts(g, me, null), WriteOffLeaf.NAME);
         assertFalse(late.isEmpty(), "the kit is written off after waiting");
         assertEquals("only", late.get(0).params().get("cards"));

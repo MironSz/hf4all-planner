@@ -61,6 +61,9 @@ import java.util.Set;
  *   <li>(variant 3) <b>water</b>: a Site in reach where an Operational ISRU card aboard refuels (ISRU at most the hydration; no
  *       Claim needed, I5b): {@code turns(route + 1) + aquas(FINAO x Hazards) + the belt risk}; asks {@code flight[stack, to=Site]};
  *       on the Site the stack is no longer stuck and the goals that fly it refuel there;</li>
+ *   <li>(change 199) <b>outpost</b>: the Crew's Rocket marooned on a Factory of ours ({@link #crewMarooned}) becomes an Outpost
+ *       there ({@link RescueLeaf} park): the Rocket slot is free and the next kit flies on a Rocket assembled at the Bank without the
+ *       Crew; priced {@code writeOff.strandedCrew + turns(1)}. An Outpost on our Factory is no rescue's (no relief ship);</li>
  *   <li>(variant 2) <b>write-off</b>: every card to the Hand, the Crew's Suicide when a Felony is possible ({@link WriteOff#cost});
  *       asks {@code write-off[stack]}. The rebuild is the normal goals' work.</li>
  * </ol>
@@ -178,6 +181,7 @@ public final class StuckShipGoal implements Goal {
         // lost to the kits at the Bank (seed 61 P1 Y46: the kit's supports industrialized, the Crew home with the Colony, 36 idle years).
         boolean dead = "rocket".equals(key) && !StateOps.bankNode(p).equals(s.node) && RocketKit.shipOf(g, me, key, ctx) == null;
         if (!dead && "rocket".equals(key)) dead = marooned(g, me, ctx, s);
+        if ("rocket".equals(key) && crewMarooned(g, me, ctx, s)) return true; // change 199: its only way out is the Outpost (or a Felony)
         if (!dead &&(helpPoint(g, me, s.node) || refuelsHere(g, me, key) && refuelsLeadHome(g, me, ctx, key))) return false;
         Map<Object, Object> m = ctx == null ? null : ctx.memo();
         Object mk = List.of("stuck", me, key, RocketKit.stateKey(g, me), g.cyclePos, shielded);
@@ -223,6 +227,53 @@ public final class StuckShipGoal implements Goal {
         }
         if (m != null) m.put(mk, out);
         return out;
+    }
+
+    /**
+     * Change 199: the Rocket with the Crew aboard on a Factory of ours away from the Bank that no fuel takes home - no route to the Bank on
+     * the fuel aboard, none after the refuels there ({@link RocketKit#afterRefuels}), for the ship as it stands or for the Crew alone - holds the
+     * Rocket slot for good: the next kit "waits for a ship" at the Bank. Seed 3327 g27 P0 Y58-Y79: the Crew, a non-Operational De Laval and a
+     * Black-Side Pulsed Plasmoid on our Factory at Prospero (Uranus) with an empty tank, the Factory's refuel scored -0.004 (no way home after
+     * it), the kit at the Home Bernal written off and boosted again three times, 21 idle years. The Crew left there is a small minus next to
+     * the next Factory (the user's rule, writeOff.strandedCrew). Not while the factory network makes the kit into it at this Factory
+     * (change 98). Memoised per position.
+     */
+    static boolean crewMarooned(GameState g, int me, GoalContext ctx, Stack s) {
+        Player p = g.players.get(me);
+        if (ctx == null || !helpPoint(g, me, s.node) || StateOps.bankNode(p).equals(s.node) || s.cards.stream().noneMatch(c -> c.crew != null)) return false;
+        Map<Object, Object> m = ctx.memo();
+        Object mk = List.of("crewMarooned", me, RocketKit.stateKey(g, me), g.cyclePos);
+        if (m != null && m.get(mk) instanceof Boolean b) return b;
+        boolean out = true;
+        for (com.hf4all.game.bot.Goal goal : ctx.goals())
+            if (goal instanceof FactoryNetworkGoal network) {
+                FactoryNetworkGoal.MadeStep st = network.madeStep(g, me);
+                if (st != null && s.node.equals(st.node())) out = false;
+            }
+        List<String> bank = List.of(StateOps.bankNode(p));
+        RocketKit.Ship ship = RocketKit.shipOf(g, me, "rocket", ctx);
+        RocketKit.EngineInfo alone = RocketKit.crewOnly(g, me, ctx);
+        List<RocketKit.Ship> ships = new ArrayList<>();
+        if (ship != null) ships.add(ship);
+        if (alone != null && ship != null) ships.add(new RocketKit.Ship("rocket", s.node, alone.engine(), alone.dry(), ship.fuelSteps(), ship.wetStep(), false));
+        GameState c = null;
+        for (RocketKit.Ship x : ships) {
+            if (!out) break;
+            if (RocketKit.returnHome(g, me, ctx, x) != null) { out = false; break; }
+            if (c == null) c = g.current == me ? g : com.hf4all.game.bot.Sim.asCurrent(g, me);
+            if (RocketKit.afterRefuels(c, me, ctx, x, bank) != null) out = false;
+        }
+        if (m != null) m.put(mk, out);
+        return out;
+    }
+
+    /** Change 199: the free Outpost slot ({@code out1}, else {@code out2}) for the Crew's Rocket marooned on our Factory, or null. */
+    private String outpostSlot(GameState g, int me) {
+        if (!"rocket".equals(key)) return null;
+        Player p = g.players.get(me);
+        Stack s = p.stacks.rocket;
+        if (s == null || !crewMarooned(g, me, ctx, s)) return null;
+        return p.stacks.out1 == null ? "out1" : p.stacks.out2 == null ? "out2" : null;
     }
 
     /** The Home Bernal goal repairs stack {@code key}: a support is on its way (stage -1) for less than the rebuild. */
@@ -327,6 +378,10 @@ public final class StuckShipGoal implements Goal {
         if (park == null) {
             Variant water = water(g, me);
             if (water != null) out.add(water);
+            // Change 199: the Crew's Rocket marooned on our Factory becomes an Outpost there (G1e, its cards and the FTs of its Fuel kept):
+            // the Rocket slot is free, the next kit flies on a Rocket assembled at the Bank without the Crew. Priced: the Crew left there.
+            String slot = outpostSlot(g, me);
+            if (slot != null) out.add(new Variant("outpost", params.writeOff.strandedCrew + cur.turns(1), g.players.get(me).stacks.rocket.node, null, slot, 0, 0, List.of(), 0));
             if (WriteOff.action(g, me, key, this, "stuck") != null) out.add(Variant.writeOff(WriteOff.cost(g, me, key, cur, params)));
         } else if ((rescue == null || stuckTurns > PARKED_PATIENCE) && WriteOff.action(g, me, park, this, "stuck") != null) {
             // The parked Outpost's write-off is priced too once no relief ship exists, or the rescue has dragged on: a relief that never comes
@@ -403,6 +458,7 @@ public final class StuckShipGoal implements Goal {
         boolean parkedNow = out != null;
         if (!parkedNow) {
             if (!stuck(g, me, ctx, key, params)) return null;
+            if (crewMarooned(g, me, ctx, p.stacks.rocket)) return null; // on our Factory: the outpost variant (an Outpost there is no rescue's)
             out = p.stacks.out1 == null ? "out1" : p.stacks.out2 == null ? "out2" : null;
             if (out == null) return null;
         }
@@ -669,6 +725,7 @@ public final class StuckShipGoal implements Goal {
         if (parked(g, me) != null) return v != null && v.route() == null ? List.of("free") : List.of("relief", "free");
         if (v == null || "write-off".equals(v.kind())) return List.of("plan", "park", "relief", "free");
         if ("rescue".equals(v.kind())) return List.of("park", "relief", "free");
+        if ("outpost".equals(v.kind())) return List.of("park", "free");
         return v.route().turns <= 1 ? List.of("free") : List.of("relief", "free");
     }
 
@@ -693,6 +750,8 @@ public final class StuckShipGoal implements Goal {
                 }
                 case "write-off" -> out.add(Boost.of(GoalId.of(this), WriteOffLeaf.NAME, Map.of("stack", v.out() != null ? v.out() : troubled(g, me)), st, "stuck: no way to a Bank or a Factory" + (parked(g, me) != null ? " and no relief ship worth its price" : "")));
                 case "rescue" -> out.addAll(rescueAsks(g, me, v, st));
+                case "outpost" -> out.add(Boost.of(GoalId.of(this), RescueLeaf.NAME, Map.of("out", v.out(), "step", "park"), st,
+                        "leave the Crew on our Factory " + GameData.get().map.name(v.site()) + " as " + v.out() + ": the Rocket slot for the next kit"));
                 default -> { }
             }
         }

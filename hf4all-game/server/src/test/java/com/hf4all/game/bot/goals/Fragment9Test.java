@@ -319,6 +319,47 @@ class Fragment9Test {
         assertEquals(null, StuckShipGoal.reliefDue(parked, me, s.ctx()), "the relief ship is there");
     }
 
+    /**
+     * Change 199 (seed 3327 g27 P0 Y58-Y79): the Crew's Rocket on our Factory at Prospero (Uranus) with two radiators and an empty tank - the
+     * Factory's refuels lead nowhere home on the Crew's engine. Stuck; the outpost variant parks it there and frees the Rocket slot.
+     */
+    @Test
+    void theCrewMaroonedOnOurFactoryBecomesAnOutpost() {
+        FactoryNetworkGoal net = new FactoryNetworkGoal(PARAMS);
+        GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
+        Goals.registerFactories(planner, PARAMS);
+        StuckShipGoal goal = new StuckShipGoal("rocket", PARAMS);
+        planner.begin(List.of(new HomeBernalGoal(PARAMS), net, goal));
+        Fragment7Test.Setup s = new Fragment7Test.Setup(net, planner.context());
+        GameState g = at(s, "718", 0);
+        int me = g.current;
+        Player p = g.players.get(me);
+        Stack r = p.stacks.rocket;
+        r.cards.removeIf(x -> x.crew == null);
+        for (int i = 0; i < 2; i++) r.cards.add(CardInst.patent(g.decks.get("radiator").remove(0), "w", 990300 + i));
+        StateOps.syncRocketDry(p);
+        FuelTrack.burn(r.fuel, FuelTrack.fuelSteps(r.fuel));
+        com.hf4all.game.model.Site site = StateOps.site(g, "718");
+        site.claim = me;
+        site.factory = true;
+        assertTrue(StuckShipGoal.crewMarooned(g, me, s.ctx(), r), "no fuel takes the Crew home from Prospero");
+        assertTrue(StuckShipGoal.stuck(g, me, s.ctx(), "rocket", PARAMS), "stuck on our own Factory");
+        for (int i = 0; i < 2; i++) goal.realTurn(g, me);
+        assertTrue(goal.active(g, me), goal.status(g, me));
+        List<StuckShipGoal.Variant> vs = goal.variants(g, me);
+        assertTrue(vs.stream().noneMatch(v -> "rescue".equals(v.kind())), "no relief ship for an Outpost on our Factory: " + vs);
+        assertEquals("outpost", vs.get(0).kind(), "the Outpost is the cheapest: " + vs);
+        Boost park = goal.boosts(g, me, s.ctx()).stream().filter(b -> RescueLeaf.NAME.equals(b.to())).findFirst().orElseThrow();
+        assertEquals(Boost.Strength.HIGH, park.strength());
+        GameState after = runRescue(s, g, park);
+        Player pa = after.players.get(me);
+        assertTrue(pa.stacks.rocket == null, "the Rocket slot is free for the next kit");
+        assertTrue(pa.stacks.out1.cards.stream().anyMatch(c -> c.crew != null), "the Crew waits on our Factory");
+        assertFalse(goal.active(after, me), "an Outpost on our Factory is out of trouble");
+        assertEquals(0, goal.distance(after, me), 1e-12);
+        assertEquals(StateOps.bankNode(pa), FlightLeaf.craftNode(after, me, "rocket"), "the next Rocket is assembled at the Bank");
+    }
+
     /** The legs a flight leaf to {@code to} proposes with plan {@code plan}. */
     private static List<MacroAction> flights(Fragment7Test.Setup s, GameState g, String to, FlightLeaf.Plan plan) {
         FlightLeaf leaf = new FlightLeaf(FlightLeaf.args("rocket", to, null), PARAMS);

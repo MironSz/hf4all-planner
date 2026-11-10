@@ -1825,7 +1825,7 @@ public final class FactoryNetworkGoal implements Goal {
                 else if (a.site() == null && !a.detail().startsWith(REFUELS) && rocket != null && FactoryKitGoal.kitIn(g, me, rocket, GameData.get().map.zoneOf(rocket.node)) != null) out.add(Asks.writeOff(this, params, "rocket", false, "no Site for the kit"));
                 if (!rocketFree(g, me) && a.detail().startsWith(WAITS)) { // the rendezvous: the boosted kit waits at the Bank for the Rocket
                     out.add(Asks.transport(this, params, TransportGoal.args("kit", "rocket", StateOps.bankNode(p), null), null, "the factory kit waits for the Rocket at the Bank"));
-                    if (kitWaited(g) > params.transport.maxWaitTurns) out.addAll(kitWriteOffs(g, me, a.kit()));
+                    if (kitWaited(g) > params.transport.maxWaitTurns && !rocketWayHome(g, me)) out.addAll(kitWriteOffs(g, me, a.kit()));
                 }
                 if (a.site() == null) break;
                 LeoCards leo = a.site().leo();
@@ -1965,6 +1965,30 @@ public final class FactoryNetworkGoal implements Goal {
 
     /** Real Turns (years) the kit has waited, 0 when it does not. */
     int kitWaited(GameState g) { return kitWaitSince == null ? 0 : g.year - kitWaitSince; }
+
+    /**
+     * Change 198: can the Rocket away come home - a route on the fuel aboard, or one after its refuels where it stands ({@link RocketKit#afterRefuels})?
+     * While it can, the kit boosted at the Bank waits there for it: the write-off to the Hand would only throw its boost away (seed 37553 g28 P1
+     * Y43-Y66: the Crew's Rocket on our Factory at #626 with a refuel and a 5-Turn way home, the kit's cards on the Home Bernal written off to the
+     * Hand after 3 Turns in Y52 and Y64, boosted again "for room in the Hand" in Y55, Y59 and Y65; 1 Factory all game). Memoised per position.
+     */
+    boolean rocketWayHome(GameState g, int me) {
+        Player p = g.players.get(me);
+        Stack r = p.stacks.rocket;
+        if (r == null || ctx == null) return false;
+        if (StateOps.bankNode(p).equals(r.node)) return true;
+        Map<Object, Object> m = memo();
+        Object mk = List.of("rocketWayHome", me, RocketKit.stateKey(g, me), g.cyclePos);
+        if (m != null && m.get(mk) instanceof Boolean b) return b;
+        RocketKit.Ship ship = RocketKit.shipOf(g, me, "rocket", ctx);
+        boolean out = false;
+        if (ship != null) {
+            GameState c = g.current == me ? g : com.hf4all.game.bot.Sim.asCurrent(g, me);
+            out = RocketKit.returnHome(c, me, ctx, ship) != null || RocketKit.afterRefuels(c, me, ctx, ship, List.of(StateOps.bankNode(p))) != null;
+        }
+        if (m != null) m.put(mk, out);
+        return out;
+    }
 
     /** The write-off of the waiting kit's cards to the Hand (free decommissions), one ask per stack holding them. */
     private List<Boost> kitWriteOffs(GameState g, int me, FactoryKitGoal.Kit kit) {
