@@ -200,7 +200,8 @@ public final class GoalContext {
     /**
      * The routes of a query, from the cache kept across plans, else searched (null without a route planner). The search runs for the first
      * year of the query's season (the cache is keyed by season, BOT-KONCEPCJA-2 section 3), unless that answer went through a season gate
-     * shut in the query's own years ({@link Routes#shutAt}): then for the query's own Sunspot space (sim-vs-real 03).
+     * shut in the query's own years ({@link Routes#shutAt}): then for the query's own Sunspot space (sim-vs-real 03) - the whole query when
+     * that search is cached, else at the first read of an endpoint the shut gate touches ({@link Routes#lazy}, change 222, {@code planner.lazyDepartures}).
      */
     public Routes routes(RoutePlanner.Query q) {
         if (routes == null) return null;
@@ -208,11 +209,27 @@ public final class GoalContext {
         int depart = ((q.cyclePos() % 12) + 12) % 12;
         traceTag = "season";
         Routes r = routesAt(q, season);
-        if (depart != season && r.shutAt(depart)) {
+        if (depart == season || !r.shutAt(depart)) return r;
+        if (!params.planner.lazyDepartures) {
             traceTag = "depart";
             return routesAt(q, depart);
         }
-        return r;
+        Routes searched = cachedAt(q, depart);
+        if (searched != null) return searched;
+        return r.lazy(depart, () -> {
+            traceTag = "depart";
+            return routesAt(q, depart);
+        });
+    }
+
+    /** The whole query's answer for Sunspot space {@code pos} when the cache holds it, else null (no search). */
+    private Routes cachedAt(RoutePlanner.Query q, int pos) {
+        RoutePlanner.Query k = params.planner.routeFuelBands ? new RoutePlanner.Query(q.startNode(), q.engines(), q.dryMass(), fuelBand(q.dryMass(), q.fuelSteps()), pos)
+                : new RoutePlanner.Query(q.startNode(), q.engines(), q.dryMass(), q.fuelSteps(), pos);
+        Routes r = routeCache.get(k);
+        if (r == null || r.query.fuelSteps() < q.fuelSteps()) return null;
+        Profile.add(Profile.ROUTE_HITS, 1);
+        return r.withFuel(q.fuelSteps());
     }
 
     /** Change 215: which search {@link #routes} / {@link #routesTo} runs now, for {@link RouteTrace}: "season" (the season's first year) or "depart" (the query's own year, an answer through a shut gate). */
@@ -247,11 +264,12 @@ public final class GoalContext {
         int depart = ((q.cyclePos() % 12) + 12) % 12;
         traceTag = "season";
         Routes r = routesToAt(q, target, season);
-        if (depart != season && r.shutAt(depart)) {
-            traceTag = "depart";
-            return routesToAt(q, target, depart);
-        }
-        return r;
+        if (depart == season) return r;
+        // change 222: the caller reads the target only - a plain answer's other endpoints do not matter
+        boolean shut = params.planner.lazyDepartures ? r.taintedAt(depart).contains(target) : r.shutAt(depart);
+        if (!shut) return r;
+        traceTag = "depart";
+        return routesToAt(q, target, depart);
     }
 
     private Routes routesToAt(RoutePlanner.Query q, String target, int pos) {

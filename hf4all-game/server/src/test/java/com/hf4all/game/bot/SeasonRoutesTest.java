@@ -54,7 +54,18 @@ class SeasonRoutesTest {
                 c.addChild(d);
                 end = 4;
             }
-            return new Routes(q, new TraverseResponse(q.startNode(), root, Map.of("76", List.of(end)), "ok"));
+            // Change 222: #7 itself ends a route (Turn 1, no gate), and three more Spaces end routes past the flyby's place.
+            Map<String, List<Integer>> ends = new java.util.LinkedHashMap<>();
+            ends.put("76", List.of(end));
+            ends.put("7", List.of(1));
+            PathNode via = blue ? b.children().get(0) : b.children().get(0);
+            int id = 5;
+            for (String more : List.of("77", "78", "79")) {
+                PathNode e = node(id, more, blue ? 2 : 3);
+                via.addChild(e);
+                ends.put(more, List.of(id++));
+            }
+            return new Routes(q, new TraverseResponse(q.startNode(), root, ends, "ok"));
         }
 
         private static PathNode node(int id, String at, int turn) { return new PathNode(id, at, 3, 0, 3, 1, 0, 1, 0, 0, 0, turn, 0, 0, id == 0 ? -1 : 0); }
@@ -82,6 +93,39 @@ class SeasonRoutesTest {
             }
             assertEquals(List.of(10, 1), rec.asked, label + ": the last blue year searched for itself, once");
         }
+    }
+
+    /**
+     * Change 222 (sim-vs-real-06): the answer of a later year of the season is searched again only when a caller reads an endpoint the shut
+     * gate touches - one whole search for the real year, which then answers everything; an endpoint the gate does not touch needs none.
+     */
+    @Test
+    void aLaterYearSearchesAgainOnlyWhenAnEndpointTheShutGateTouchesIsRead() {
+        BotParams params = BotParams.defaults();
+        assertTrue(params.planner.lazyDepartures);
+        Recording rec = new Recording();
+        GoalContext ctx = new GoalContext(null, params, null, rec, null, null);
+        RoutePlanner.Query q = new RoutePlanner.Query("96", List.of(), 5, 3, 1); // the last blue year: the flyby comes in yellow
+        Routes r = ctx.routes(q);
+        assertEquals(List.of(10), rec.asked, "the season's search only");
+        assertTrue(r.reaches("7") && r.best("7") != null && r.best("7").turns == 1, "#7 is reached before the flyby");
+        assertEquals(List.of(10), rec.asked, "no search for an endpoint the gate does not touch");
+        RoutePlan to76 = r.best("76");
+        assertTrue(to76 != null && to76.turns == 3 && to76.legs.stream().noneMatch(l -> l.steps().contains("33")), "#76 read for its real year: " + to76);
+        assertEquals(List.of(10, 1), rec.asked, "one whole search for the real year");
+        r.best("77");
+        r.best("79");
+        r.best("7");
+        r.reachable();
+        assertEquals(2, rec.asked.size(), "then everything from it");
+        ctx.routes(q).best("78");
+        assertEquals(2, rec.asked.size(), "a later call: the cached search for the real year");
+
+        BotParams whole = BotParams.defaults();
+        whole.planner.lazyDepartures = false;
+        Recording rec2 = new Recording();
+        new GoalContext(null, whole, null, rec2, null, null).routes(q).best("7");
+        assertEquals(List.of(10, 1), rec2.asked, "lazyDepartures off: the whole query at once (sim-vs-real-03)");
     }
 
     private static Routes routes(GoalContext ctx, boolean targets, int pos) {

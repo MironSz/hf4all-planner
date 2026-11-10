@@ -41,6 +41,10 @@ public final class Routes {
     private final Map<Integer, Boolean> shut;
     /** Change 232: only the routes that enter no aerobrake hazard ({@link #withoutAerobrake}). */
     private final boolean noAero;
+    /** {@link #taintedAt} by departure position, kept with the searched answer (shared by its views). */
+    private final Map<Integer, Set<String>> tainted;
+    /** A lazy view's re-searches for its real departure ({@link #lazy}); null for a plain answer. */
+    private final Lazy lazy;
     private Set<String> reachable;
 
     Routes(RoutePlanner.Query query, TraverseResponse response) { this(query, response, null); }
@@ -52,6 +56,8 @@ public final class Routes {
         this.target = target;
         this.shut = new HashMap<>();
         this.noAero = false;
+        this.tainted = new HashMap<>();
+        this.lazy = null;
         List<PathNode> order = new ArrayList<>();
         List<Integer> parents = new ArrayList<>();
         if (response.tree() != null) {
@@ -152,9 +158,7 @@ public final class Routes {
         return new Routes(query, new TraverseResponse(query.startNode(), root, ends.isEmpty() ? Map.of() : Map.of(target, ends), res.status()), target);
     }
 
-    private Routes(Routes base, int maxFuel) { this(base, maxFuel, base.noAero); }
-
-    private Routes(Routes base, int maxFuel, boolean noAero) {
+    private Routes(Routes base, int maxFuel, boolean noAero, Lazy lazy) {
         this.noAero = noAero;
         this.query = base.query;
         this.nodeIds = base.nodeIds;
@@ -165,6 +169,67 @@ public final class Routes {
         this.maxFuel = maxFuel;
         this.target = base.target;
         this.shut = base.shut;
+        this.tainted = base.tainted;
+        this.lazy = lazy;
+    }
+
+    /** A lazy view's re-search: the whole query for the real departure, taken at the first read of a tainted endpoint ({@link #lazy}). */
+    private static final class Lazy {
+        final Set<String> tainted;
+        final java.util.function.Supplier<Routes> full;
+        Routes all;
+        /** {@code all} without its aerobrake routes, for a no-aerobrake view (change 232). */
+        Routes allNoAero;
+
+        Lazy(Set<String> tainted, java.util.function.Supplier<Routes> full) {
+            this.tainted = tainted;
+            this.full = full;
+        }
+
+        Routes answer() {
+            if (all == null) all = full.get();
+            return all;
+        }
+    }
+
+    /**
+     * The endpoints with a route that meets a season gate shut for a craft leaving at Sunspot position {@code cyclePos} where this answer's
+     * search went through (as {@link #shutAt}, endpoint by endpoint).
+     */
+    Set<String> taintedAt(int cyclePos) {
+        int pos = ((cyclePos % 12) + 12) % 12;
+        if (pos == query.cyclePos() || endpoints == null) return Set.of();
+        return tainted.computeIfAbsent(pos, p -> {
+            boolean[] shutHere = new boolean[nodeIds.length];
+            boolean any = false;
+            for (int i = 0; i < nodeIds.length; i++) {
+                int turns = data[i * STRIDE + TURNS];
+                shutHere[i] = GoalContext.gateShut(nodeIds[i], p + turns - 1) && !GoalContext.gateShut(nodeIds[i], query.cyclePos() + turns - 1);
+                any |= shutHere[i];
+            }
+            if (!any) return Set.of();
+            Set<String> out = new java.util.HashSet<>();
+            for (Map.Entry<String, int[]> e : endpoints.entrySet()) {
+                outer:
+                for (int id : e.getValue()) for (int x = id; x >= 0; x = parent[x]) if (shutHere[x]) { out.add(e.getKey()); break outer; }
+            }
+            return out;
+        });
+    }
+
+    /**
+     * Change 222 (sim-vs-real-06, SVR-03): this answer read for a craft leaving at Sunspot position {@code cyclePos}, later in the season
+     * than its search. Until a caller reads an endpoint with a route through a season gate shut in its real year ({@link #taintedAt}), every
+     * endpoint is answered as searched; that read takes {@code full} (the whole query searched for the real year, as sim-vs-real-03 always
+     * did; the caller's cache keeps it for the later reads) and everything is answered from it. The departure-year re-searches were about
+     * half of the planner's search CPU (seed 3327, 2bd7219: 1711 s of 3119 s); a third of these queries read no tainted endpoint (the
+     * windows Y24-Y36 of seeds 3327, 37553, 91215: 546 -> 482 re-searches, the same commands). Searching the tainted endpoints one by one
+     * instead was dearer: a one-target search to a far Site from the Bernal Spaces costs about a whole search. {@link #reachable} answers
+     * the searched endpoints until {@code full} is taken. No fuel view of a lazy view ({@link #withFuel}).
+     */
+    Routes lazy(int cyclePos, java.util.function.Supplier<Routes> full) {
+        Set<String> t = taintedAt(cyclePos);
+        return t.isEmpty() ? this : new Routes(this, maxFuel, noAero, new Lazy(t, full));
     }
 
     /**
@@ -172,14 +237,18 @@ public final class Routes {
      * a heavier load of the same weight class is feasible with a lighter one - the same thrust at the start, a lighter craft sooner;
      * {@link GoalContext#fuelBand}), each reading the fuel of that craft ({@link RoutePlan#withLessFuel}).
      */
-    public Routes withFuel(int fuel) { return fuel >= query.fuelSteps() ? this : new Routes(this, fuel); }
+    public Routes withFuel(int fuel) {
+        if (fuel >= query.fuelSteps()) return this;
+        if (lazy != null) throw new IllegalStateException("no fuel view of a lazy view: its re-searches are for the fuel asked");
+        return new Routes(this, fuel, noAero, null);
+    }
 
     /**
      * Change 232 (colonists-02): these routes for a craft that may not enter an aerobrake hazard - a Colonist aboard with the noAerobrake
      * icon (2C4; {@code RocketKit.noAerobrake}). The planner tells no aerobrake from a crash hazard, so the routes that enter a Space whose
      * hazard is an aerobrake ({@code GameMap.Node.haz} "aero") are dropped; a Space reached only through one is out of reach.
      */
-    public Routes withoutAerobrake() { return noAero ? this : new Routes(this, maxFuel, true); }
+    public Routes withoutAerobrake() { return noAero ? this : new Routes(this, maxFuel, true, lazy); }
 
     /** Does the route from the root to node {@code id} enter an aerobrake hazard (the start not counted)? */
     private boolean entersAero(int id) {
@@ -194,21 +263,38 @@ public final class Routes {
 
     /** The Spaces a move can end at (endpoint keys of the planner), within the fuel bound. */
     public Set<String> reachable() {
+        if (lazy != null && lazy.all != null) return lazyAnswer().reachable();
         if (RouteStats.ON && target == null) RouteStats.scanned(query);
         if (endpoints == null) return Set.of();
         if (maxFuel == Integer.MAX_VALUE && !noAero) return java.util.Collections.unmodifiableSet(endpoints.keySet());
         if (reachable == null) {
             Set<String> out = new java.util.TreeSet<>();
-            for (String node : endpoints.keySet()) if (!all(node).isEmpty()) out.add(node);
+            for (String node : endpoints.keySet()) if (!searched(node).isEmpty()) out.add(node);
             reachable = out;
         }
         return reachable;
     }
 
-    public boolean reaches(String node) { if (RouteStats.ON && target == null) RouteStats.read(query, node, endpoints == null || !endpoints.containsKey(node)); return maxFuel == Integer.MAX_VALUE && !noAero ? endpoints != null && endpoints.containsKey(node) : reachable().contains(node); }
+    public boolean reaches(String node) {
+        if (lazy != null && (lazy.all != null || lazy.tainted.contains(node))) return !all(node).isEmpty();
+        if (RouteStats.ON && target == null) RouteStats.read(query, node, endpoints == null || !endpoints.containsKey(node)); return maxFuel == Integer.MAX_VALUE && !noAero ? endpoints != null && endpoints.containsKey(node) : reachable().contains(node); }
 
     /** Every Pareto route to {@code node}. */
     public List<RoutePlan> all(String node) {
+        if (lazy != null && (lazy.all != null || lazy.tainted.contains(node))) return lazyAnswer().all(node);
+        return searched(node);
+    }
+
+    /** A lazy view's re-search, read as this view reads (change 232: a no-aerobrake view of it drops the aerobrake routes there too). */
+    private Routes lazyAnswer() {
+        Routes a = lazy.answer();
+        if (!noAero) return a;
+        if (lazy.allNoAero == null) lazy.allNoAero = a.withoutAerobrake();
+        return lazy.allNoAero;
+    }
+
+    /** The routes to {@code node} as searched (a lazy view's re-searches aside). */
+    private List<RoutePlan> searched(String node) {
         List<RoutePlan> out = new ArrayList<>();
         int[] ids = endpoints == null ? null : endpoints.get(node);
         if (RouteStats.ON && target == null) RouteStats.read(query, node, ids == null);
