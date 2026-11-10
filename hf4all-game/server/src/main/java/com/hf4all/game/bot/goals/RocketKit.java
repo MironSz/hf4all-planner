@@ -495,20 +495,45 @@ public final class RocketKit {
         return s == null ? null : routes(ctx, s, s.node(), fuelStepsAssumed, g.cyclePos);
     }
 
+    /** Change 196: in Space a GW Rocket flies on water when that way home is at least this many Turns cheaper than the GW's (the user's rule of 2026-11-11). */
+    static final double WATER_MARGIN_TURNS = 1.0;
+
     /** Stack {@code key} as a {@link Ship}, or null when it does not fly. */
     public static Ship shipOf(GameState g, int me, String key, GoalContext ctx) {
         Map<Object, Object> memo = ctx == null ? null : ctx.memo();
         Object sk = memo == null ? null : List.of("shipOf", key, stateKey(g, me));
         if (memo != null && memo.containsKey(sk)) return (Ship) memo.get(sk);
-        Ship s = shipOfNow(g, me, key, ctx);
+        Ship s = shipOfNow(g, me, key, ctx, null);
         if (memo != null) memo.put(sk, s);
+        if (s != null && ctx != null && "rocket".equals(key) && !bankNode(g.players.get(me), s.node()) && "isotope".equals(GwRocketGoal.flyGrade(g, me))
+                && com.hf4all.game.bot.FuelPump.hasWater(g.players.get(me).stacks.rocket)) {
+            // Change 196 (gw-tw-07, seed 87247 loop g26 P0 Y67-Y84): the commitment to the Operational GW (change 153) holds only while the GW has
+            // a way home - the Rocket left Titan: Ontario Lacus on water (the GW cannot lift off Size 9, gwLiftsOff) for the Bank; at #1141 (no
+            // Site) the commitment came back, the GW alone (net 0, 3 isotope steps) had no way on, the Crew (net 12) and Dumbo with 6 water steps,
+            // 5 Turns from home, were never read: the Rocket stood there 18 years. The ship on water when only it has the way home - and in
+            // Space (no Site) also when its way home is clearly cheaper (the user's rule of 2026-11-11, WATER_MARGIN_TURNS): one leg on, at
+            // 1130, the GW alone had a way home over a belt (priced 1.3 against the water's 0.4 from #1141), so every flight from #1141 scored
+            // crew-home -0.126 and the Rocket stood there again.
+            RoutePlan gwHome = returnHome(g, me, ctx, s);
+            com.hf4all.game.data.GameMap.Node n = GameData.get().map.node(s.node());
+            if (gwHome == null || n == null || !n.isSite()) {
+                Ship w = shipOfNow(g, me, key, ctx, "water");
+                RoutePlan wHome = w == null ? null : returnHome(g, me, ctx, w);
+                if (wHome != null && (gwHome == null || RoutePrice.of(g, me, ctx, w, ctx.params()).turns(wHome)
+                        <= RoutePrice.of(g, me, ctx, s, ctx.params()).turns(gwHome) - WATER_MARGIN_TURNS)) {
+                    s = w;
+                    if (memo != null) memo.put(sk, s);
+                }
+            }
+        }
         return s;
     }
 
-    private static Ship shipOfNow(GameState real, int me, String key, GoalContext ctx) {
+    private static Ship shipOfNow(GameState real, int me, String key, GoalContext ctx, String force) {
         // Change 153 (the user's rule of 2026-11-09): the Rocket is read as it will fly, its fuel pumped to the grade it flies on
         // (GwRocketGoal.flyGrade, FuelPump); committed to an Operational GW it flies only the GW and the engines that burn nothing.
-        String grade = "rocket".equals(key) ? GwRocketGoal.flyGrade(real, me) : null;
+        // Change 196: {@code force} reads it on that grade instead (shipOf: on water when only that ship has the way home).
+        String grade = force != null ? force : "rocket".equals(key) ? GwRocketGoal.flyGrade(real, me) : null;
         GameState g = grade == null || com.hf4all.game.bot.FuelPump.ready(real.players.get(me).stacks.get(key), grade) ? real
                 : com.hf4all.game.bot.FuelPump.pumped(real, me, key, grade);
         Player p = g.players.get(me);
