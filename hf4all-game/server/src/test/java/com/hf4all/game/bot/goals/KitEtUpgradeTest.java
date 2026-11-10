@@ -126,6 +126,36 @@ class KitEtUpgradeTest {
         assertTrue(after < before - 1e-9, "the last ET production gains: " + before + " -> " + after);
     }
 
+    /**
+     * Change 208 (the user's ideal of 2026-11-10: the robonaut and the refinery made on their Black-Sides, no supports, the Rocket takes both):
+     * at our D Factory on Hyperion with the refinery Froth Flotation in the Hand (Femtochemistry, D, needs nothing), the robonaut deck's top
+     * Flywheel Tractor (Electrophoretic Sandworm, D, no supports) is asked for, and the Hand card the made kit takes is worth keeping.
+     */
+    @Test
+    void aRobonautMadeAloneOnItsBlackSideIsResearchedForTheMadeKit() {
+        String hyperion = "1147", tractor = "CB059", froth = "CF076";
+        GameState g = FactoryNetworkGoalTest.home();
+        int me = g.current;
+        Player p = g.players.get(me);
+        p.hand.clear();
+        for (String id : List.of(tractor, froth)) g.decks.get(GameData.get().cards.deckOf(id)).remove(id);
+        p.hand.add(froth);
+        g.decks.get("robonaut").add(0, tractor);
+        Site s = StateOps.site(g, hyperion);
+        s.claim = me;
+        s.factory = true;
+        p.stacks.rocket = Stack.at(hyperion);
+        StateOps.syncRocketDry(p);
+        GoalContext ctx = ctx();
+        FactoryKitGoal goal = goal(ctx);
+        List<Boost> asks = goal.boosts(g, me, ctx).stream().filter(b -> com.hf4all.game.bot.goals.leaf.AcquireCardLeaf.NAME.equals(b.to()) && "robonaut".equals(b.params().get("deck"))).toList();
+        assertTrue(asks.stream().anyMatch(b -> b.note().contains("no supports")), "the Black-Side robonaut is asked for: " + goal.boosts(g, me, ctx));
+        p.hand.add(tractor);
+        g.decks.get("robonaut").remove(tractor);
+        GoalContext ctx2 = ctx();
+        assertTrue(FactoryKitGoal.etKits(g, me, ctx2).stream().anyMatch(e -> e.node().equals(hyperion) && e.flips().size() == 2), "the kit made at Hyperion: " + FactoryKitGoal.etKits(g, me, ctx2));
+    }
+
     @Test
     void noUpgradeAwayFromAFactory() {
         GameState g = kitAtTheFactory(false);

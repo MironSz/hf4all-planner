@@ -114,6 +114,7 @@ public final class FactoryKitGoal extends Capability {
         out.addAll(leoAsks(g, me));
         if (kit.onMap()) return out;
         out.addAll(etAsks(g, me));
+        out.addAll(blackAsks(g, me));
         EtUpgrade up = etUpgrade(g, me);
         if (up != null) for (GoodRocketGoal.Owned o : up.flips())
             out.add(Asks.to(this, params, EtProduceLeaf.NAME, Map.of("site", up.node(), "card", o.card().id, "into", "rocket"),
@@ -318,6 +319,42 @@ public final class FactoryKitGoal extends Capability {
         RoutePlan route = rocket == null ? null : etRoute(g, me, rocket, e.node());
         if (route != null) out.add(Asks.flight(this, params, "rocket", e.node(), null, FlightLeaf.Plan.of(route, CrewHomeGoal.tanks(g, me, rocket, route), null), "fly the Rocket to the Factory at " + at + " to make the factory kit"));
         return out;
+    }
+
+    /**
+     * The research of a robonaut or refinery on top of its deck whose Black-Side a Factory of ours makes and works with no supports (change 208,
+     * the user's ideal of 2026-11-10: the robonaut and the refinery made near each other on their Black-Sides, needing no supports, the Rocket
+     * takes both and founds the next Factory), when holding it lowers this goal's distance - read on a copy with the card in the Hand, so the made
+     * kit ({@link #etKits}, one Factory or two, FactoryNetworkGoal's chain) prices it. Only the top: a card under it is never planned as had.
+     */
+    private List<Boost> blackAsks(GameState g, int me) {
+        List<Boost> out = new ArrayList<>();
+        Player p = g.players.get(me);
+        if (p.stacks.rocket == null || FreighterGoal.factories(g, me).isEmpty()) return out;
+        String zone = GameData.get().map.zoneOf(StateOps.bankNode(p));
+        double now = -1;
+        for (String deck : List.of("robonaut", "refinery")) {
+            List<String> d = g.decks.get(deck);
+            if (d == null || d.isEmpty() || !SimHooks.visible(g, d.get(0)) || !AcquireCardLeaf.available(g, me, deck)) continue;
+            String top = d.get(0);
+            if (!makeable(g, me, top) || !aloneOnBlack(top, deck, zone)) continue;
+            if (now < 0) now = withNetwork(g, me);
+            GameState c = Sim.asCurrent(g, me);
+            c.decks.get(deck).remove(0);
+            c.players.get(me).hand.add(top);
+            double held = withNetwork(c, me);
+            if (held >= now - 1e-9) continue;
+            String why = "research " + Cards.sideStats(top, "w").name + ": made at our Factory as " + Cards.sideStats(top, "b").name + ", no supports, for the factory kit";
+            out.add(now - held >= params.goodRocket.significantDrop ? Asks.researchClearing(this, params, deck, why) : ask(AcquireCardLeaf.NAME, Map.of("deck", deck), Boost.Strength.HIGH, why));
+        }
+        return out;
+    }
+
+    /** This goal's distance plus the factory network's (the made kit's price is the network's: its Site, the trip, the ET productions). */
+    private double withNetwork(GameState g, int me) {
+        double d = distance(g, me);
+        if (ctx != null) for (com.hf4all.game.bot.Goal goal : ctx.goals()) if (goal instanceof FactoryNetworkGoal fn && fn.active(g, me)) d += fn.distance(g, me);
+        return d;
     }
 
     /* ---------------------------------------------------------------- the kit bettered at the Factory where the Rocket stands (change 160) */

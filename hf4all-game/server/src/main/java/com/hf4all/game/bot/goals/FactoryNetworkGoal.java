@@ -2261,6 +2261,10 @@ public final class FactoryNetworkGoal implements Goal {
         if (kit.onMap()) return 0;
         boolean inKit = FactoryKitGoal.countsOn(kit, g, me, cardId);
         boolean wanted = kit.missing().contains(deck);
+        // Change 208: a Hand card a kit made at a Factory of ours takes (its Black-Side made into the Rocket) is the kit's too - with a whole kit on
+        // its White-Sides in the Hand it counted nothing and the hand hygiene could sell the card that makes the kit needing no supports.
+        if (!inKit && !wanted) for (FactoryKitGoal.EtKit e : FactoryKitGoal.etKits(g, me, ctx))
+            for (GoodRocketGoal.Owned o : e.flips()) if (o.card().id.equals(cardId)) { inKit = true; break; }
         if (!inKit && !wanted) return 0;
         double value = "robonaut".equals(deck) || "refinery".equals(deck) ? 30 : 15;
         return homeFirst(g, me, ctx) ? value * params.factoryNetwork.beforeHomeShare : value;
