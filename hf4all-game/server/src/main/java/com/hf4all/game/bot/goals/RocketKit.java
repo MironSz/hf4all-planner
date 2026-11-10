@@ -210,8 +210,8 @@ public final class RocketKit {
         List<EngineInfo> out = new ArrayList<>();
         if (withCrew && crew == null) return out;
         Stack r = Stack.at(StateOps.bankNode(p));
-        if (withCrew) r.cards.add(Json.read(Json.write(crew), CardInst.class));
-        for (CardInst x : cards) r.cards.add(FactoryKitGoal.afterFirstUse(Json.read(Json.write(x), CardInst.class)));
+        if (withCrew) r.cards.add(Json.copy(crew, CardInst.class));
+        for (CardInst x : cards) r.cards.add(FactoryKitGoal.afterFirstUse(Json.copy(x, CardInst.class)));
         if (r.cards.isEmpty()) return out;
         p.stacks.rocket = r;
         if (StateOps.cargoMass(p, "rocket") >= FuelTrack.MAX_MASS) return out; // no room on the Fuel Strip for the kit and a tank (F2a, F3a): nothing flies
@@ -230,7 +230,7 @@ public final class RocketKit {
         GameState c = Sim.asCurrent(g, me);
         Player p = c.players.get(me);
         Stack r = Stack.at(node);
-        for (CardInst x : cards) r.cards.add(FactoryKitGoal.afterFirstUse(Json.read(Json.write(x), CardInst.class)));
+        for (CardInst x : cards) r.cards.add(FactoryKitGoal.afterFirstUse(Json.copy(x, CardInst.class)));
         p.stacks.rocket = r;
         List<EngineInfo> out = new ArrayList<>();
         if (r.cards.isEmpty() || StateOps.cargoMass(p, "rocket") >= FuelTrack.MAX_MASS) return out;

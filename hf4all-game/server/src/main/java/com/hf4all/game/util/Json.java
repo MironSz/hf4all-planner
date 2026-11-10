@@ -24,6 +24,12 @@ public final class Json {
 
     public static <T> T read(String s, Class<T> type) { return GSON.fromJson(s, type); }
 
+    /**
+     * A deep copy of {@code o} as {@code read(write(o), type)} makes it, through Gson's JSON tree instead of a JSON string (speed-01,
+     * change 214: the same type adapters and null handling, no text to build and parse; the bot's copies were about 5% of a game's CPU).
+     */
+    public static <T> T copy(T o, Class<T> type) { return GSON.fromJson(GSON.toJsonTree(o), type); }
+
     public static JsonElement parse(String s) { return JsonParser.parseString(s); }
 
     /**

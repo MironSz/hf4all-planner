@@ -15,7 +15,7 @@ public final class Sim {
 
     private Sim() {}
 
-    public static GameState copy(GameState g) { return Json.read(Json.write(g), GameState.class); }
+    public static GameState copy(GameState g) { return Json.copy(g, GameState.class); }
 
     /** A copy in which {@code pi} is the current player with a fresh Turn, no move and no decision: the views then read for them. */
     public static GameState asCurrent(GameState g, int pi) {
