@@ -66,7 +66,15 @@ public final class AnchorLeaf extends Leaf {
         boolean free = ColonistUse.freeIndustrialist(g, me, arg("at", null));
         if (!free && g.turn.op != null) return out;
         String label = label("anchor the " + key() + " at " + GameData.get().map.name(arg("at", null))) + (free ? " (the Industrialist's free action)" : "");
-        Cmd anchor = Cmd.of("ops.anchor", key(), Map.of(), free, false);
+        // Change 202 (opening-03): an anchoring with an Epic Hazard (Lofstrom Loop / GEO Elevator in a Home Orbit, 2B4f, 2B4i) pays FINAO, or waits
+        // for its money (the Home Bernal goal asks it) - never a roll, not even at the end of the game or in War (the user's rule of 2026-11-10).
+        Player p = g.players.get(me);
+        boolean epic = BernalStack.anchorOpt(g, p, key(), false).epicHazard;
+        com.hf4all.game.bot.EpicHazards.Choice choice = epic ? com.hf4all.game.bot.EpicHazards.chooseAnchoring(g, me) : com.hf4all.game.bot.EpicHazards.Choice.ROLL;
+        if (choice == com.hf4all.game.bot.EpicHazards.Choice.WAIT) return out;
+        boolean finao = choice == com.hf4all.game.bot.EpicHazards.Choice.PAY;
+        Cmd anchor = Cmd.of("ops.anchor", key(), Map.of(), free, finao);
+        if (finao) label += " (FINAO: no Epic Hazard Roll)";
         if (!crewLeftInLeo(g, me, ctx, arg("at", null))) out.add(MacroAction.of(label, this, anchor));
         else out.add(new MacroAction(label + " (the Crew steps out of its Rocket in LEO to go along)", this, ops -> crewIntoLeoStack(ops) && ops.exec(anchor), null, null));
         return tagAll(out);

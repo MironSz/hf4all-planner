@@ -540,6 +540,19 @@ public final class HomeBernalGoal implements Goal {
                 if (FUEL.equals(a.missingDeck())) out.addAll(fuelFerryAsks(g, me, a.key()));
                 else if (!StateOps.hasMoved(g, a.key())) {
                     List<Boost> flights = flightAsks(g, me, a.key());
+                    // Change 202: a Bernal whose anchoring in a Home Orbit is an Epic Hazard (Lofstrom Loop, GEO Elevator) flies there only with the
+                    // FINAO in the purse besides the tanks: it never arrives to wait or to roll (the user's rule of 2026-11-10).
+                    int finao = !flights.isEmpty() && epicAnchoring(g, me, a.key()) ? com.hf4all.game.bot.EpicHazards.cost(g, p, 0) : 0;
+                    if (finao > 0) {
+                        Engines.Handle eng = routes.bestEngine(g, me, a.key());
+                        HomeRoutes.HomeRoute r = eng == null ? null : routes.homeRoute(g, me, a.key(), eng);
+                        int need = (r == null ? FLIGHT_TANKS : r.load()) + finao + params.economy.reserveAquas;
+                        if (g.war != null || com.hf4all.game.engine.Actions.finaoPurse(g, p, true) < need) {
+                            flights = List.of();
+                            out.add(Asks.aquas(this, params, need, g.year, "the Home Bernal's flight tanks and the FINAO of its anchoring (" + need + ")"));
+                            if (opFree) out.add(Asks.sale(this, params, "money for the Bernal's flight and its FINAO"));
+                        }
+                    }
                     out.addAll(flights);
                     // Ready to fly but short of the tanks' money: the flight asks come back empty (no affordable route) and the goal would otherwise
                     // ask for nothing at all - its importance serving no one while the purse goes to engines (seed 7 P0 Y21-Y29, 2026-11-04: a Bernal
@@ -563,7 +576,10 @@ public final class HomeBernalGoal implements Goal {
                 // costs (seed 19 P0 Y26, 2026-11-04: the Bernal reached L1 with the Crew, lacked a radiator, "the Crew cannot fly to fetch one" priced
                 // as the rebuild and the whole Bernal was decommissioned on the spot; the rebuild then took the rest of the game).
                 boolean oneCardFromHome = oneCardFromHome(g, me, a);
-                if (a.price() >= rebuild(g, me, a.key()) - 1e-9 && !oneCardFromHome) out.add(Asks.writeOff(this, params, a.key(), false, a.detail())); // only a repair dearer than the rebuild: the coarse distance alone favours giving up (seed 7 P0 Y36: a ferry of 0.92, written off for 9 -> 7) (a Crew aboard: stuck-ship)
+                // Change 204: with no ferry of any kind left (no Crew ship, no crewless ship, no thruster to research) the write-off and rebuild is the
+                // way out even one card from Home: the goal must never ask for nothing while it holds the importance (seed 91215 P0 Y16-Y80).
+                boolean deadEnd = a.detail().contains("cannot fly to fetch");
+                if (a.price() >= rebuild(g, me, a.key()) - 1e-9 && (!oneCardFromHome || deadEnd)) out.add(Asks.writeOff(this, params, a.key(), false, a.detail())); // only a repair dearer than the rebuild: the coarse distance alone favours giving up (seed 7 P0 Y36: a ferry of 0.92, written off for 9 -> 7) (a Crew aboard: stuck-ship)
                 String d = a.missingDeck();
                 Stack bs = p.stacks.get(a.key());
                 if (SWAP.equals(d)) { // change 96: the support that keeps it from every free Home Orbit to the Hand, the Hand's that reaches one into the Bernal
@@ -605,7 +621,14 @@ public final class HomeBernalGoal implements Goal {
                     else if (hi < 0 && at < 0 && AcquireCardLeaf.available(g, me, d)) out.add(Asks.research(this, params, d, false, "research a " + d + " for the Bernal"));
                 }
             }
-            case 5 -> out.add(Asks.anchor(this, params, a.key(), BernalKit.bernalStack(p).node, "anchor the Home Bernal at " + BernalKit.bernalStack(p).node));
+            case 5 -> {
+                out.add(Asks.anchor(this, params, a.key(), BernalKit.bernalStack(p).node, "anchor the Home Bernal at " + BernalKit.bernalStack(p).node));
+                // Change 202: an anchoring with an Epic Hazard waits for its FINAO (EpicHazards): its money is asked, a spare card's sale with it.
+                if (BernalStack.anchorOpt(g, p, a.key(), false).epicHazard && com.hf4all.game.bot.EpicHazards.chooseAnchoring(g, me) == com.hf4all.game.bot.EpicHazards.Choice.WAIT) {
+                    out.add(Asks.aquas(this, params, com.hf4all.game.bot.EpicHazards.cost(g, p, 0), g.year, "the FINAO of the anchoring's Epic Hazard"));
+                    if (opFree) out.add(Asks.sale(this, params, "money for the FINAO of the anchoring"));
+                }
+            }
             default -> { }
         }
         return out;
@@ -617,6 +640,15 @@ public final class HomeBernalGoal implements Goal {
         return out;
     }
 
+
+    /** Change 202: would anchoring the Bernal Stack {@code key} in a Home Orbit be an Epic Hazard (Lofstrom Loop, GEO Elevator; read on a copy at 91)? */
+    private static boolean epicAnchoring(GameState g, int me, String key) {
+        GameState c = Sim.copy(g);
+        Stack s = c.players.get(me).stacks.get(key);
+        if (s == null) return false;
+        s.node = "91";
+        return com.hf4all.game.engine.BernalAbilities.anchoringNeedsEpicHazard(c, c.players.get(me), key);
+    }
 
     /** The flight of the Bernal Stack to a free Home Orbit: the fastest route and, when it differs, the safest one. */
     private List<Boost> flightAsks(GameState g, int me, String key) {
@@ -870,7 +902,7 @@ public final class HomeBernalGoal implements Goal {
         Assessment byCrew = crewFerryAssessment(g, me, s, key, deck, anchor);
         if (Math.abs(byCrew.price() - rebuild(g, me, key)) > 1e-9) return byCrew;
         Ferry f = crewlessFerry(g, me, s, deck);
-        if (f == null) return byCrew;
+        if (f == null) return thrusterFerry(g, me, s, key, deck, anchor, byCrew);
         double d = anchor + f.price();
         if (f.withSupport()) return new Assessment(-1, Math.min(d, byCrew.price()), CREWLESS + deck + " to the Bernal at " + s.node, deck, key);
         d += researchShare(g, g.players.get(me), deck) + cur.turns(1) + cur.aquas(SUPPORT_COST); // its research and its boost with the ship
@@ -879,6 +911,29 @@ public final class HomeBernalGoal implements Goal {
 
     /** The prefix of a stage -1 assessment whose ferry flies without the Crew. */
     static final String CREWLESS = "ferry by a ship without the Crew: a ";
+    /** Change 203: the prefixes of a crewless ferry that waits for a thruster: the deck's top flies it, or the deck is cycled for one. */
+    static final String THRUSTER_FERRY = "research a thruster for a ferry without the Crew: ", CYCLE_FERRY = "cycle the thruster deck for a ferry without the Crew: ";
+
+    /**
+     * Change 203 (opening-03): no card of ours flies a ferry without the Crew (no thruster owned: the rocket goals buy none before the Home
+     * Bernal) - the thruster deck's visible top is read as if in the Hand. When it flies the ferry, its research is the way (priced with it);
+     * else the deck is cycled for one. Seed 91215 P0 Y16-Y80, 2026-11-10: the anchoring Hazard took the generator at 91, the Crew aboard
+     * without fuel, AMTEC back in the Hand; "the Crew cannot fly to fetch one" asked for nothing at all and P0 fundraised for 64 years.
+     */
+    private Assessment thrusterFerry(GameState g, int me, Stack s, String key, String deck, double anchor, Assessment byCrew) {
+        if (!AcquireCardLeaf.available(g, me, "thruster")) return byCrew;
+        List<String> top = g.decks.get("thruster");
+        if (top == null || top.isEmpty()) return byCrew;
+        GameState c = Sim.copy(g);
+        c.decks.get("thruster").remove(0);
+        c.players.get(me).hand.add(top.get(0));
+        Stack cs = c.players.get(me).stacks.get(key);
+        Ferry f = cs == null ? null : crewlessFerry(c, me, cs, deck);
+        Player p = g.players.get(me);
+        if (f == null || !f.withSupport())
+            return new Assessment(-1, Math.min(byCrew.price(), anchor + researchShare(g, p, "thruster") + cur.turns(2)), CYCLE_FERRY + "a " + deck + " to the Bernal at " + s.node, deck, key);
+        return new Assessment(-1, Math.min(byCrew.price(), anchor + f.price() + researchShare(g, p, "thruster")), THRUSTER_FERRY + "a " + deck + " to the Bernal at " + s.node, deck, key);
+    }
 
     /**
      * The support's ferry without the Crew: the cards, the Hand's among them (boosted first), the route from the Bank or from where the Rocket
@@ -1026,6 +1081,10 @@ public final class HomeBernalGoal implements Goal {
      */
     private List<Boost> ferryAsks(GameState g, int me, String key, String deck, Assessment a) {
         if (a.detail().startsWith(CREWLESS)) return crewlessAsks(g, me, key, deck);
+        if (a.detail().startsWith(THRUSTER_FERRY) || a.detail().startsWith(CYCLE_FERRY)) { // change 203
+            boolean cycle = a.detail().startsWith(CYCLE_FERRY);
+            return List.of(Asks.research(this, params, "thruster", cycle, cycle ? "cycle the thruster deck for a ferry without the Crew" : "research a thruster for a ferry without the Crew"));
+        }
         List<Boost> out = new ArrayList<>();
         Player p = g.players.get(me);
         String leo = GameData.get().map.leo;
@@ -1081,6 +1140,16 @@ public final class HomeBernalGoal implements Goal {
         int purse = f.tanks() + f.route().hazards * Actions.finaoCost(g, p);
         if (p.aquas - params.economy.reserveAquas < purse + f.boost()) {
             out.add(Asks.aquas(this, params, purse + f.boost() + params.economy.reserveAquas, g.year, "the " + deck + "'s ferry without the Crew (" + (purse + f.boost()) + ")"));
+            // Change 205: a Hand card the ferry does not take is sold for it (3 Aquas a Turn against Fundraise's 1): every support of the lacked deck
+            // is valued, so none was spare (seed 91215 P0 Y26-Y35 of the replay from Y24: three generators in the Hand, the ferry 4 Aquas short, Fundraise).
+            if (g.turn.op == null) {
+                List<String> rest = new ArrayList<>(f.inHand());
+                for (String id : p.hand) {
+                    if (rest.remove(id) || Contracts.isContract(id) || "bernal".equals(GameData.get().cards.deckOf(id)) || Operations.freeMarketBlock(GameData.get().cards.def(id)) != null) continue;
+                    out.add(Asks.sale(this, params, id, "money for the " + deck + "'s ferry without the Crew: a card it does not take"));
+                    break;
+                }
+            }
             return out;
         }
         Set<String> ids = Set.copyOf(f.ids());
@@ -1534,6 +1603,7 @@ public final class HomeBernalGoal implements Goal {
         Player p = g.players.get(me);
         if (!active(g, me) || Contracts.isContract(cardId)) return 0;
         if (lackedByTheStack(g, me, cardId)) return 40;
+        if (ferriesTheSupport(g, me, cardId)) return 50; // above a support of the lacked deck (40): Budget Cuts take a second generator first
         int at = p.hand.indexOf(cardId);
         if (at >= 0 && !"bernal".equals(GameData.get().cards.deckOf(cardId)) && BernalKit.handIndex(p, "bernal") >= 0 && BernalKit.bernalStack(p) == null) {
             BernalKit.Bundle b = kit.bundle(g, me);
@@ -1546,6 +1616,18 @@ public final class HomeBernalGoal implements Goal {
             case "reactor" -> BernalKit.generatorNeedsReactor(p) ? 10 : 0;
             default -> 0;
         };
+    }
+
+    /**
+     * Change 203: a thruster in the Hand while our Bernal Stack stands away from the Bank short of a support: the ferry without the Crew flies on
+     * it (sold as a spare card, the ferry would wait for the next research).
+     */
+    private boolean ferriesTheSupport(GameState g, int me, String cardId) {
+        Player p = g.players.get(me);
+        Stack s = BernalKit.bernalStack(p);
+        if (s == null || StateOps.atBank(p, s.node) || !"thruster".equals(GameData.get().cards.deckOf(cardId)) || !p.hand.contains(cardId)) return false;
+        Engines.Handle e = routes.bestEngine(g, me, BernalKit.keyOf(p, s));
+        return (e == null || e.net() < params.homeBernal.minNetThrust) && missingInStack(g, p, s) != null;
     }
 
     /** A Bernal Stack of ours cannot fly and lacks a support of this card's deck. */

@@ -41,7 +41,7 @@ public final class ElevatorGoal implements Goal {
 
     @Override public String id() { return ID; }
     @Override public int layer() { return STRATEGIC; }
-    @Override public Set<String> boostsTo() { return Set.of(ElevatorLeaf.NAME, CubesLeaf.NAME); }
+    @Override public Set<String> boostsTo() { return Set.of(ElevatorLeaf.NAME, CubesLeaf.NAME, com.hf4all.game.bot.goals.leaf.AquasLeaf.NAME); }
 
     /** Our Factories at an end of an elevator not built yet. */
     List<String> sites(GameState g, int me) {
@@ -69,6 +69,9 @@ public final class ElevatorGoal implements Goal {
         if (g.current != me || g.move != null || g.pending != null) return out;
         for (String s : sites(g, me)) out.add(Asks.to(this, params, ElevatorLeaf.NAME, Map.of("site", s), "a Space Elevator at " + GameData.get().map.name(s)));
         if (!out.isEmpty()) out.add(Asks.to(this, params, CubesLeaf.NAME, Map.of("n", "1"), "a cube for the elevator"));
+        // Change 202: the build pays FINAO (EpicHazards); short of it, its money is asked.
+        if (!out.isEmpty() && com.hf4all.game.bot.EpicHazards.choose(g, me, 0) == com.hf4all.game.bot.EpicHazards.Choice.WAIT)
+            out.add(Asks.aquas(this, params, com.hf4all.game.bot.EpicHazards.cost(g, g.players.get(me), 0), g.year, "the FINAO of the elevator's Epic Hazard"));
         return out;
     }
 }

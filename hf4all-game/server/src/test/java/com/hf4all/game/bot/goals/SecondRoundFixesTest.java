@@ -134,7 +134,13 @@ class SecondRoundFixesTest {
 
         Player p = b.g.players.get(b.me);
         StateOps.CrewLoc loc = StateOps.crewLocation(b.g, p);
-        p.stacks.get(loc.key()).cards.remove(loc.idx()); // no Crew to fly the ferry: only the rebuild is left
+        p.stacks.get(loc.key()).cards.remove(loc.idx()); // no Crew to fly the ferry
+        // Change 203 (opening-03): a thruster from its deck flies a ferry without the Crew - its research (or the deck's cycle) comes before the rebuild.
+        HomeBernalGoal.Assessment byThruster = b.goal.assess(b.g, b.me);
+        assertTrue(byThruster.detail().startsWith(HomeBernalGoal.THRUSTER_FERRY) || byThruster.detail().startsWith(HomeBernalGoal.CYCLE_FERRY), byThruster.detail());
+        assertTrue(byThruster.price() < b.goal.rebuild(b.g, b.me, b.key), byThruster.detail());
+        assertTrue(b.goal.boosts(b.g, b.me, b.planner.context()).stream().anyMatch(x -> com.hf4all.game.bot.goals.leaf.AcquireCardLeaf.NAME.equals(x.to()) && "thruster".equals(x.params().get("deck"))), "the thruster's research is asked");
+        b.g.decks.get("thruster").clear(); // no thruster to be had either: only the rebuild is left (change 204: even one card from Home)
         HomeBernalGoal.Assessment noFerry = b.goal.assess(b.g, b.me);
         assertEquals(b.goal.rebuild(b.g, b.me, b.key), noFerry.price(), 1e-9, noFerry.detail());
         assertTrue(b.goal.boosts(b.g, b.me, b.planner.context()).stream().anyMatch(x -> com.hf4all.game.bot.goals.leaf.WriteOffLeaf.NAME.equals(x.to())), "now the write-off is asked");

@@ -6,7 +6,6 @@ import com.hf4all.game.bot.GoalContext;
 import com.hf4all.game.bot.GoalFactory;
 import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.bot.goals.FuturesGoal;
-import com.hf4all.game.engine.Actions;
 import com.hf4all.game.engine.Futures;
 import com.hf4all.game.engine.Isobank;
 import com.hf4all.game.model.GameState;
@@ -44,15 +43,18 @@ public final class FutureAttemptLeaf extends Leaf {
 
     @Override public List<MacroAction> propose(GameState g, int me, GoalContext ctx) {
         List<MacroAction> out = new ArrayList<>();
-        if (!ourTurn(g, me) || g.turn.op != null || g.war != null) return out;
+        if (!ourTurn(g, me) || g.turn.op != null) return out;
         Futures.View v = view(g, me);
         if (v == null || v.done || !v.ok || v.units == null || v.units.isEmpty()) return out;
         Player p = g.players.get(me);
         boolean uplift = "uplift".equals(v.name);
-        int need = Actions.epicFinaoCost(g, p) + (uplift && !Isobank.on(g) ? 20 : 0);
-        if (Actions.finaoPurse(g, p, true) < need || (uplift && p.aquas < 20)) return out;
+        // Change 202 (opening-03): FINAO always (EpicHazards); a roll only during War or at the end of the game when its money cannot be raised.
+        if (uplift && p.aquas < 20) return out;
+        com.hf4all.game.bot.EpicHazards.Choice choice = com.hf4all.game.bot.EpicHazards.choose(g, me, uplift && !Isobank.on(g) ? 20 : 0);
+        if (choice == com.hf4all.game.bot.EpicHazards.Choice.WAIT) return out;
+        boolean finao = choice == com.hf4all.game.bot.EpicHazards.Choice.PAY;
         Futures.Unit u = v.units.get(0);
-        out.add(MacroAction.of(label("attempt the " + v.title + " (Epic Hazard, FINAO)"), this, Cmd.of("ops.epicFuture", v.key, v.idx, u.key(), u.idx(), true)));
+        out.add(MacroAction.of(label("attempt the " + v.title + " (Epic Hazard" + (finao ? ", FINAO" : ", rolled") + ")"), this, Cmd.of("ops.epicFuture", v.key, v.idx, u.key(), u.idx(), finao)));
         return tagAll(out);
     }
 }

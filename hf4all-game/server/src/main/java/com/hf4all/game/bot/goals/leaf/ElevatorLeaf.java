@@ -16,7 +16,7 @@ import java.util.Map;
 /**
  * A Space Elevator, the leaf {@code elevator[site=NODE]} (BOT-KONCEPCJA-3, section 3; 1B9): the Epic Hazard Operation that builds
  * an elevator with an end at {@code NODE}, performed by the first cube of ours the engine offers (a Factory, the Freighter, a
- * Mobile Factory, a promoted Colonist), with the roll (no FINAO).
+ * Mobile Factory, a promoted Colonist), with FINAO (change 202: EpicHazards; the roll only during War or at the end of the game).
  * <pre>
  *   distance = 0 built, or with the Epic Hazard possible; turns(1) while the cube waits for its transport
  * </pre>
@@ -52,7 +52,11 @@ public final class ElevatorLeaf extends Leaf {
         List<MacroAction> out = new ArrayList<>();
         Elevators.Opt o = opFree(g, me) ? option(g, me) : null;
         if (o == null || satisfies(g, me, params())) return out;
-        out.add(MacroAction.of(label("build the " + o.name + " Space Elevator (Epic Hazard)"), this, Cmd.of("ops.epicHazard", o.elevator, o.units.get(0).key, false)));
+        // Change 202 (opening-03): FINAO always, a roll only where EpicHazards allows (War, the end of the game); short of its money the build waits.
+        com.hf4all.game.bot.EpicHazards.Choice choice = com.hf4all.game.bot.EpicHazards.choose(g, me, 0);
+        if (choice == com.hf4all.game.bot.EpicHazards.Choice.WAIT) return out;
+        boolean finao = choice == com.hf4all.game.bot.EpicHazards.Choice.PAY;
+        out.add(MacroAction.of(label("build the " + o.name + " Space Elevator (Epic Hazard" + (finao ? ", FINAO" : "") + ")"), this, Cmd.of("ops.epicHazard", o.elevator, o.units.get(0).key, finao)));
         return tagAll(out);
     }
 }

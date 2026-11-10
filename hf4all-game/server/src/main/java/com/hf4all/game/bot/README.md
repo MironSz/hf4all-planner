@@ -90,18 +90,18 @@ and the stuck write-off bonus):
 | `DiscardCardLeaf` | `discard[card, discard]` (+ `n`) | `turns(1) × min(n, cards of the kind in the Hand)` | the sale (two with the Free Trade Act, any number with the Artificial Consciousness Future), a discard only with `discard=yes` |
 | `CubesLeaf` | `cubes` (+ `n`) | `turns(1) × (n − delegates)` | a Fundraise that elects a delegate |
 | `WriteOffLeaf` | `write-off[stack, cards, uids]` | 0 (the boosters score it) | the decommissions, the Crew's Suicide (asked with the Crew only by `stuck-ship`) |
-| `AnchorLeaf` | `anchor[stack, at]` | 0 anchored or ready there, else `turns(1)` | `ops.anchor` (no push); the first Home Bernal takes along a Crew that would be stranded in LEO (2B3a) |
+| `AnchorLeaf` | `anchor[stack, at]` | 0 anchored or ready there, else `turns(1)` | `ops.anchor` (no push); the first Home Bernal takes along a Crew that would be stranded in LEO (2B3a); an anchoring with an Epic Hazard (Lofstrom Loop / GEO Elevator in a Home Orbit, 2B4f/2B4i) pays FINAO or waits for it (`EpicHazards`, change 202) |
 | `ClaimLeaf` | `claim[stack, site]` | 0 claimed or a prospect possible there, else `turns(1)` | the prospect (lowest ISRU option, Luna only as 1st Player; its risk priced on the gain), the Claim Jump where legal |
 | `IndustrializeLeaf` | `industrialize[site]` | 0 our Factory or possible there, else `turns(1)` | `ops.industrialize` (the robonaut + refinery pair without an engine clash), `ops.nanofacture` |
 | `ColonyLeaf` | `colony[site, homestead]` | 0 with the Colony or a founder there (or Homesteading possible with `homestead=yes`), else `turns(1)` | the Colony by the Crew (no glory chit aboard) or a Human Colonist, Homesteading (as a Future's free action when one grants it): one proposal per Black-Side card in the Bank and Colonist given up, at most 4 × 3, so the planner keeps the card whose loss costs least (change 173) |
 | `PromoteLeaf` | `promote[card=uid, at]` | 0 promoted or possible there, else `turns(1)` | `ops.promote` at our Colony / Lab |
-| `ElevatorLeaf` | `elevator[site]` | 0 built or possible, else `turns(1)` | `ops.epicHazard` with the first cube offered |
+| `ElevatorLeaf` | `elevator[site]` | 0 built or possible, else `turns(1)` | `ops.epicHazard` with the first cube offered, with FINAO (or waiting for it, `EpicHazards`, change 202) |
 | `EtProduceLeaf` | `et-produce[site, card \| deck]` | 0 produced or possible, else `turns(1)` | `ops.etProduce` with one extra card per Engineer (2C1d), `ops.deliver` without Module 1 |
 | `RescueLeaf` | `rescue[out, step=park \| rendezvous]` | 0 (the stuck-ship goal scores it) | the park (the Fuel into FTs, `actions.swapRocket`), the rendezvous (the relief ship's cards and FTs into the Outpost, the swap back, the FTs into Fuel) |
 | `TransferLeaf` | `transfer[from, to, cards]` | 0 (the booster scores it) | `actions.transfer` of the cards between two stacks on one Space |
 | `BuildBernalLeaf` | `build-bernal[card]` | 0 | `actions.buildBernal` at the Home Bernal (2B1b) |
 | `RocketFigureLeaf` | `rocket-figure` | 0 | the Crew into a Rocket at the Bank (the final Rocket VP) |
-| `FutureAttemptLeaf` | `future-attempt[future]` | 0 | `ops.epicFuture` with FINAO while the engine reports the Future ready (1D) |
+| `FutureAttemptLeaf` | `future-attempt[future]` | 0 | `ops.epicFuture` with FINAO while the engine reports the Future ready (1D); rolled only where `EpicHazards` allows (War, the end of the game, change 202) |
 
 ### The Colonists
 
@@ -255,6 +255,19 @@ its sale). Before a yellow Event Roll a lone Bernal card in the Hand lets a rese
 Budget Cuts take the new card, not the Bernal. When that leaves nothing to
 boost and no spare card to sell, the valued cards go up after all, or the Hand stays locked (`HandHygieneLeaf.valued`). Pad Explosions are not
 priced yet.
+**Epic Hazards** (`EpicHazards`, change 202, the user's rule of 2026-11-10): at every Epic Hazard Roll (anchoring a Lofstrom Loop / GEO
+Elevator Bernal in a Home Orbit, a Space Elevator, a Future) the bot pays FINAO and never rolls, except during War (FINAO forbidden) and at the
+end of the game when the shortfall cannot be raised in the Turns left (1 Aqua a Turn). The anchoring of a Bernal has no exception
+(`EpicHazards.chooseAnchoring`, the user's rule: the Home Bernal never takes the risk): it pays or waits, and a Lofstrom Loop / GEO Elevator
+Bernal flies to a Home Orbit only with the tanks and the FINAO in the purse. Short of the money otherwise the leaf (`AnchorLeaf`,
+`ElevatorLeaf`, `FutureAttemptLeaf`) proposes nothing and its goal asks for the FINAO (the Home Bernal at stage 5 with a spare card's sale,
+`ElevatorGoal`); seed 91215 P0 Y15 rolled a 1 anchoring at 91 and anchored in Y82.
+A Bernal Stack away from the Bank short of a support (stage -1: an anchoring Hazard took its generator, say) is ferried by the Crew, else by a
+ship without the Crew (`HomeBernalGoal.crewlessFerry`); with no thruster of ours for that ship, the thruster deck's visible top is priced as if
+in the Hand and researched when it flies the ferry, else the deck is cycled (change 203; a thruster in the Hand then counts 50, above a support
+of the lacked deck, so Budget Cuts and sales take a second generator first); short of the ferry's money a Hand card it does not take is sold
+(change 205); with no ferry of any kind the write-off and rebuild is asked even one card from Home (change 204): the goal never asks for nothing
+(seed 91215 P0 Y16-Y80: the Crew aboard the fuel-less Bernal at 91, no thruster owned, 64 years of Fundraise).
 The Bernal comes first (`BernalKit.reserved`): until a Home is anchored the Bernal's support chain in the Hand (its generator and
 reactor; every radiator when its Therms are short; the deck an unanchored Bernal Stack lacks) is not an owned card of the rocket
 (`GoodRocketGoal.owned`), the factory kit (`FactoryKitGoal.owned`) or another card's support chain (`SupportChainGoal.ownedSupports`).
