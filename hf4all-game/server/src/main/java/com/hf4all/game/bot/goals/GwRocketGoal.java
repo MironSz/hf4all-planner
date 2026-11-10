@@ -50,7 +50,9 @@ import java.util.Set;
  * (the same type) and the isotope refuel there ({@link RefuelLeaf}: never into a tank of water, F4d). Change 111 (the user's rule of 2026-11-08: the GW
  * goal asks for its supports, boosted or ET-produced, and the Rocket takes them): each support of ours that brings the GW closer to Operational
  * ({@link #fixes}) - a Hand card ET-produced into the Rocket at our Factory that makes it on its Black-Side, a Hand card boosted into the Rocket
- * at the Bank, a card of our stack where the GW stands transferred to it - else the Rocket's flight to such a Factory or to the Bank.
+ * at the Bank, a card of our stack where the GW stands transferred to it - else the Rocket's flight to such a Factory or to the Bank. Change 164:
+ * supports that help only together (a pulsed generator and the reactor it needs) come as one transfer of the chain ({@link #chainFix}), from
+ * the GW's own place or from a Bernal of ours the Rocket flies to.
  */
 public final class GwRocketGoal implements Goal {
 
@@ -367,6 +369,11 @@ public final class GwRocketGoal implements Goal {
         // Change 151 (seed 131 fix136 P0 Y78-Y81): an empty isotope tank kept the stage (147), yet the Rocket stood at its iso Factory three
         // years without the refuel - it gained the goal nothing. Change 154 (the user's rule: at least MIN_ISOTOPE_FTS isotope FTs once the GW
         // is Operational): each isotope FT short of them costs what restores it, one Turn (the refuel Operation gives one).
+        // Change 165 (gw-tw-05): a GW Rocket marooned on a Site (no Crew aboard, no way home even after refuels, StuckShipGoal.marooned) flies
+        // no more - its made, operational and isotopes stages are lost. Seed 92919 (loop g21) P0 Y58: the Colony on Titan sent the Crew (net 12,
+        // the only engine that lifted the Rocket off Size 9) home; the Mini-Mag Orion, promoted there in Y59, stood on Titan to the end.
+        if (ctx != null && "rocket".equals(gwStack(g, me)) && StuckShipGoal.marooned(g, me, ctx, g.players.get(me).stacks.rocket))
+            return Math.max(d, cur.vp(params.gwRocket.stage("made") + params.gwRocket.stage("operational") + params.gwRocket.stage("isotopes")));
         if (!left.contains("isotopes") && "rocket".equals(gwStack(g, me))) {
             Stack rk = g.players.get(me).stacks.rocket;
             double shortFts = Math.max(0, isotopeTarget(g, rk) - com.hf4all.game.bot.FuelPump.isotopes(rk));
@@ -414,7 +421,7 @@ public final class GwRocketGoal implements Goal {
      * the game where it flew home and to a Colony instead). One refuel a Turn, one isotope FT each.
      */
     public static int isotopeTarget(GameState g, Stack r) {
-        if (com.hf4all.game.bot.FuelPump.freeGw(r)) return 0; // change 161: it burns nothing
+        if (com.hf4all.game.bot.FuelPump.freeGw(r)) return afterburns(r) ? 1 : 0; // change 161: it burns nothing; change 165: its afterburn does
         double have = com.hf4all.game.bot.FuelPump.isotopes(r);
         int refuels = (int) Math.ceil(Math.max(0, MIN_ISOTOPE_FTS - have) - 1e-9);
         int left = g.config.cycles * 12 - g.year;
@@ -445,11 +452,28 @@ public final class GwRocketGoal implements Goal {
     static boolean gwLiftsOff(GameState g, int me, Stack s) {
         com.hf4all.game.data.GameMap.Node n = GameData.get().map.node(s.node);
         if (n == null || !n.isSite() || n.size <= 0) return true;
-        GameState c = com.hf4all.game.bot.Sim.asCurrent(g, me);
+        // Change 166: the stack as it flies on isotopes (the pump sheds the water FTs above the F2a Dry Mass limit, FuelPump.overweightFts)
+        GameState c = com.hf4all.game.bot.FuelPump.pumped(g, me, "rocket", "isotope");
+        if (c.current != me) c = com.hf4all.game.bot.Sim.asCurrent(c, me);
+        s = c.players.get(me).stacks.rocket;
         for (com.hf4all.game.engine.Movement.Plan pl : com.hf4all.game.engine.Movement.thrustOptions(c, null, "rocket")) {
             if (!pl.ok || pl.idx < 0 || pl.idx >= s.cards.size() || !Isotope.isGw(s.cards.get(pl.idx))) continue;
             int net = pl.net + (pl.canAfterburn && pl.afterburnGain != null ? pl.afterburnGain : pl.canAfterburn ? 1 : 0);
             if (net > n.size) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Change 165 (gw-tw-05): a GW/TW of the stack with an afterburn (1C1, F4c: on isotope Fuel only). A free TW still needs an isotope for it:
+     * seed 92919 (loop g21) P0's Solem Medusa Tugged Orion (thrust 9 at 0 per Burn, +3 afterburn) stood on Titan (Size 9) on water Y59-Y84 -
+     * net 7 without the afterburn, 10 with it - while its isotope stage read done.
+     */
+    static boolean afterburns(Stack s) {
+        for (CardInst c : s.cards) {
+            if (c.crew != null || !Isotope.isGw(c)) continue;
+            com.hf4all.game.data.CardDb.Thrust t = Cards.stats(c).thrust;
+            if (t != null && t.ab != null && t.ab > 0) return true;
         }
         return false;
     }
@@ -466,7 +490,7 @@ public final class GwRocketGoal implements Goal {
      * One way to bring a support aboard the GW's stack: {@code et} a Hand card made at our Factory {@code site} on its Black-Side, {@code boost} a
      * Hand card boosted into the Rocket at the Bank, {@code transfer} a card ({@code uid}) of our stack {@code from} standing with the GW.
      */
-    record Fix(String kind, String card, String site, String from, Integer uid) {}
+    record Fix(String kind, String card, String site, String from, List<Integer> uids) {}
 
     /** The supports of ours that lower what the GW lacks ({@link #lack}), one card at a time, each with every way it can come aboard. */
     List<Fix> fixes(GameState g, int me, String key) {
@@ -482,18 +506,79 @@ public final class GwRocketGoal implements Goal {
             if (Contracts.isContract(id) || !SupportChainGoal.SUPPORTS.contains(GameData.get().cards.deckOf(id)) || bernal.contains(id)) continue;
             List<String> makers = new ArrayList<>();
             if (GameData.get().cards.def(id).b != null) for (String site : FreighterGoal.factories(g, me)) if (Operations.etMatches(g, p, site, id)) makers.add(site);
-            if (!makers.isEmpty() && helps(s.cards, CardInst.patent(id, "b", 728500), zone, now)) for (String site : makers) out.add(new Fix("et", id, site, null, null));
-            if ("rocket".equals(key) && helps(s.cards, CardInst.patent(id, "w", 728501), zone, now)) out.add(new Fix("boost", id, null, null, null));
+            if (!makers.isEmpty() && helps(s.cards, CardInst.patent(id, "b", 728500), zone, now)) for (String site : makers) out.add(new Fix("et", id, site, null, List.of()));
+            if ("rocket".equals(key) && helps(s.cards, CardInst.patent(id, "w", 728501), zone, now)) out.add(new Fix("boost", id, null, null, List.of()));
         }
         for (String k : StateOps.STACKS) {
             Stack o = p.stacks.get(k);
-            if (k.equals(key) || o == null || !s.node.equals(o.node)) continue;
+            if (k.equals(key) || o == null) continue;
+            boolean with = s.node.equals(o.node);
+            if (!with && !("rocket".equals(key) && BernalStack.isKey(k))) continue; // change 164: the Rocket flies to a Bernal of ours for its supports
+            String at = with ? zone : GameData.get().map.zoneOf(o.node);
+            int base = lack(s.cards, at);
+            if (base == 0) continue;
+            Set<Integer> kept = with ? Set.of() : bernalChain(o);
+            boolean single = false;
             for (CardInst c : o.cards)
-                if (c.crew == null && c.uid != null && SupportChainGoal.SUPPORTS.contains(GameData.get().cards.deckOf(c.id)) && !Contracts.isContractCard(c) && helps(s.cards, c, zone, now))
-                    out.add(new Fix("transfer", c.id, null, k, c.uid));
+                if (transferable(c) && !kept.contains(c.uid) && helps(s.cards, c, at, base)) { out.add(new Fix("transfer", c.id, null, k, List.of(c.uid))); single = true; }
+            if (!single) { Fix set = chainFix(s.cards, o, k, at, base, bernalChain(o)); if (set != null) out.add(set); }
         }
         return out;
     }
+
+    private static boolean transferable(CardInst c) {
+        return c.crew == null && c.uid != null && SupportChainGoal.SUPPORTS.contains(GameData.get().cards.deckOf(c.id)) && !Contracts.isContractCard(c);
+    }
+
+    /**
+     * Change 164 (gw-tw-04): the supports of stack {@code o} that make the GW Operational only together - the cards of its support chain
+     * among all of {@code o}'s supports, plus {@code o}'s radiators until the chain's Therms are met. Seed 95254 (loop g14) P1: the Dense Plasma
+     * H-B Focus Fusion needs a pulsed generator; the In-core Thermionic on the Home Bernal gives one but needs a burst reactor, the D-T Gun
+     * Fusion beside it gives one but needs a pulsed generator (J1e) - no single card lowered what the GW lacks, the pair was never sought, and
+     * the GW stood Non-operational Y58-Y84 (promoted to a Non-operational TW in Y80).
+     */
+    static Fix chainFix(List<CardInst> cards, Stack o, String k, String zone, int now, Set<Integer> kept) {
+        List<CardInst> pool = new ArrayList<>();
+        for (CardInst c : o.cards) if (transferable(c) && !kept.contains(c.uid)) pool.add(c);
+        if (pool.isEmpty()) return null;
+        List<CardInst> all = new ArrayList<>(cards);
+        all.addAll(pool);
+        int gi = -1;
+        for (int j = 0; j < cards.size(); j++) if (Isotope.isGw(cards.get(j))) gi = j;
+        if (gi < 0) return null;
+        Cards.Analysis an = Cards.analyze(all, zone);
+        if (!an.supported[gi]) return null;
+        List<CardInst> take = new ArrayList<>();
+        for (int j : Cards.chain(an, gi, null)) if (j >= cards.size()) take.add(all.get(j));
+        List<CardInst> rads = new ArrayList<>();
+        for (CardInst c : pool) if ("radiator".equals(Cards.stats(c).deck) && !take.contains(c)) rads.add(c);
+        rads.sort((a, b) -> Integer.compare(therms(b), therms(a)));
+        List<CardInst> with = new ArrayList<>(cards);
+        with.addAll(take);
+        int best = lack(all, zone);
+        for (CardInst r : rads) {
+            if (lack(with, zone) <= best) break;
+            take.add(r);
+            with.add(r);
+        }
+        if (take.isEmpty() || lack(with, zone) >= now) return null;
+        List<Integer> uids = new ArrayList<>();
+        for (CardInst c : take) uids.add(c.uid);
+        return new Fix("transfer", take.get(0).id, null, k, uids);
+    }
+
+    /** The cards of an Operational Bernal's own support chain in its stack: they stay with it (the Bernal's goals own them). */
+    static Set<Integer> bernalChain(Stack o) {
+        Set<Integer> out = new java.util.HashSet<>();
+        Cards.Analysis an = Cards.analyze(o.cards, GameData.get().map.zoneOf(o.node));
+        for (int i = 0; i < o.cards.size(); i++) {
+            if (!"bernal".equals(an.st.get(i).deck) || !an.supported[i]) continue;
+            for (int j : Cards.chain(an, i, null)) if (o.cards.get(j).uid != null) out.add(o.cards.get(j).uid);
+        }
+        return out;
+    }
+
+    private static int therms(CardInst c) { Integer t = Cards.stats(c).therms; return t == null ? 0 : t; }
 
     private static boolean helps(List<CardInst> cards, CardInst add, String zone, int now) {
         List<CardInst> with = new ArrayList<>(cards);
@@ -508,7 +593,7 @@ public final class GwRocketGoal implements Goal {
         return switch (f.kind()) {
             case "et" -> s.node.equals(f.site());
             case "boost" -> StateOps.atBank(p, s.node);
-            default -> true;
+            default -> p.stacks.get(f.from()) != null && s.node.equals(p.stacks.get(f.from()).node);
         };
     }
 
@@ -528,7 +613,8 @@ public final class GwRocketGoal implements Goal {
     private static List<String> fixPlaces(GameState g, int me, List<Fix> fx) {
         List<String> out = new ArrayList<>();
         for (Fix f : fx) {
-            String at = "et".equals(f.kind()) ? f.site() : "boost".equals(f.kind()) ? StateOps.bankNode(g.players.get(me)) : null;
+            Stack from = f.from() == null ? null : g.players.get(me).stacks.get(f.from());
+            String at = "et".equals(f.kind()) ? f.site() : "boost".equals(f.kind()) ? StateOps.bankNode(g.players.get(me)) : from != null ? from.node : null;
             if (at != null && !out.contains(at)) out.add(at);
         }
         return out;
@@ -547,7 +633,7 @@ public final class GwRocketGoal implements Goal {
             switch (f.kind()) {
                 case "et" -> out.add(Asks.to(this, params, EtProduceLeaf.NAME, Map.of("site", f.site(), "card", f.card(), "into", key), "ET-produce " + Cards.sideStats(f.card(), "b").name + " into the " + key + " for " + name));
                 case "boost" -> out.add(Asks.to(this, params, BoostLeaf.NAME, BoostLeaf.args(List.of(f.card()), BernalStack.hasHome(p) ? "home" : "leo", key), "boost " + sname + " into the " + key + " for " + name));
-                default -> out.add(Asks.transfer(this, params, f.from(), key, List.of(f.uid()), sname + " aboard the " + key + " for " + name));
+                default -> out.add(Asks.transfer(this, params, f.from(), key, f.uids(), (f.uids().size() > 1 ? f.uids().size() + " supports (" + sname + ", ...)" : sname) + " aboard the " + key + " for " + name));
             }
         }
         if (any || !"rocket".equals(key) || fx.isEmpty() || StateOps.hasMoved(g, "rocket")) return out;

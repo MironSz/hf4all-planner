@@ -43,7 +43,21 @@ public final class FuelPump {
             boolean clean = s.fuel == null || FuelTrack.fuelSteps(s.fuel) <= 0 || grade.equals(s.fuel.grade) || "water".equals(grade);
             if (clean && !ops.exec(Cmd.of("actions.ftToFuel", fts, grade, key).labeled("pump " + fts + " " + grade + " FTs into the tank (G2a)"))) return false;
         }
+        s = ops.state().players.get(ops.me()).stacks.get(key);
+        int over = overweightFts(s, grade);
+        if (over > 0 && !ops.exec(Cmd.of("actions.jettisonFts", key, over, "water").labeled("jettison " + over + " water FTs: the Dry Mass above " + FuelTrack.MAX_DRY_TO_MOVE + " moves nothing (F2a)"))) return false;
         return true;
+    }
+
+    /**
+     * Change 166 (gw-tw-05): the water FTs a stack flying on isotopes sheds so that its Dry Mass (the FTs count, G2b) stays within
+     * {@link FuelTrack#MAX_DRY_TO_MOVE} - above it no engine is activated (F2a). Seed 87247 (loop g23) P1 Y64-Y73: the Operational Amat-catalyzed
+     * Fission-fusion on 28 isotope steps at its Factory Karin A, the tank's water pumped into 21 FTs, Dry Mass 29: "Dry Mass 29 exceeds 23", every
+     * engine refused and the Rocket stood ten years.
+     */
+    static int overweightFts(Stack s, String grade) {
+        if (s == null || s.fuel == null || !"isotope".equals(grade) || s.ftsOr0() <= 0) return 0;
+        return Math.min(s.ftsOr0(), Math.max(0, s.fuel.dry - FuelTrack.MAX_DRY_TO_MOVE));
     }
 
     /**
@@ -125,6 +139,6 @@ public final class FuelPump {
         if (s == null) return true;
         boolean tankOther = s.fuel != null && FuelTrack.fuelSteps(s.fuel) > 0 && !grade.equals(s.fuel.grade) && !"dirt".equals(s.fuel.grade) && !("water".equals(grade) && freeGw(s));
         int fts = "isotope".equals(grade) ? s.isoFtsOr0() : s.ftsOr0();
-        return !tankOther && fts == 0;
+        return !tankOther && fts == 0 && overweightFts(s, grade) == 0;
     }
 }
