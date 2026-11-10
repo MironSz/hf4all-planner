@@ -460,7 +460,7 @@ synodic gates are looked up per node index and a Site's thrust requirement is pa
 of `bestFound` (a `HashMap`: an insert with `put` instead of `computeIfAbsent` resizes at another moment and reorders the endpoints), so
 the map is used exactly as before. Change 214: the bot's deep copies (`Sim.copy`, the probe copies of `RocketKit` and `ProspectOdds`) go
 through Gson's JSON tree (`Json.copy`) instead of a JSON string. Change 212: `-Dbot.routeTrace=FILE` writes one line per planner search
-(`RouteTrace`: request, CPU time, tree size, digest of the answer), and `tools-loop/ReplayRoutes.java` runs a trace's searches again with
+(`RouteTrace`: request, CPU time, tree size, digest of the answer; change 215: the asking call site and whether the search is for the season's first year or the departure year), and `tools-loop/ReplayRoutes.java` runs a trace's searches again with
 no game, for timing a planner change in CPU time and checking its answers (`--canonical` compares what the bot reads, not the order of
 siblings in the tree, which follows identity hashes in `buildResponse`). Seed 3327, full game, byte-identical to the base: about 40% less
 search CPU; with `-XX:+UseParallelGC -XX:ParallelGCThreads=2` instead of the default G1 the whole JVM uses about 40% less CPU again

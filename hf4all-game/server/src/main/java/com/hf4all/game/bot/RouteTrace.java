@@ -22,7 +22,7 @@ import java.util.Map;
  * the request, the CPU time of the search and a digest of its answer, so {@code tools-loop/ReplayRoutes.java} can run the same searches again
  * without a game: to time a change to the planner in CPU time, and to show its answers are the same.
  *
- * <p>Line: {@code P|T start dry fuel plannerYear target|- engines cpuMicros nodes digest}, engines as
+ * <p>Line: {@code P|T start dry fuel plannerYear target|- engines cpuMicros nodes digest asker seat:season:depart}, engines as
  * {@code thrust,num,den,solar,pivots,abCost,abGain,magSail,decom} joined by {@code ;}.
  */
 public final class RouteTrace {
@@ -49,7 +49,26 @@ public final class RouteTrace {
         try {
             if (out == null) out = new PrintWriter(Files.newBufferedWriter(Path.of(FILE)), true);
         } catch (IOException e) { throw new java.io.UncheckedIOException(e); }
-        out.println(kind + " " + start + " " + dry + " " + fuel + " " + year + " " + target + " " + engines(engines) + " " + cpuNanos / 1000 + " " + nodes + " " + digest);
+        out.println(kind + " " + start + " " + dry + " " + fuel + " " + year + " " + target + " " + engines(engines) + " " + cpuNanos / 1000 + " " + nodes + " " + digest
+                + " " + asker() + " " + GoalContext.tracePosition());
+    }
+
+    /** Classes that only pass a search on; the asker is the first frames past them. */
+    private static final java.util.Set<String> PASSING_ON = java.util.Set.of("RouteTrace", "InProcessRoutePlanner", "GoalContext", "Routes", "RoutePrice", "RocketKit");
+    private static final StackWalker WALKER = StackWalker.getInstance();
+
+    /** Who asked for the search (change 215): the first 3 frames past the routing classes, innermost first, joined by {@code <}. */
+    private static String asker() {
+        return WALKER.walk(frames -> frames
+                .map(f -> {
+                    String cls = f.getClassName();
+                    cls = cls.substring(cls.lastIndexOf('.') + 1);
+                    int inner = cls.indexOf('$');
+                    return (inner < 0 ? cls : cls.substring(0, inner)) + "." + f.getMethodName();
+                })
+                .filter(x -> !PASSING_ON.contains(x.substring(0, x.indexOf('.'))))
+                .limit(3)
+                .reduce((a, b) -> a + "<" + b).orElse("?"));
     }
 
     public static String engines(List<EngineSpec> engines) {

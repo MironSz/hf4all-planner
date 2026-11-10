@@ -206,9 +206,19 @@ public final class GoalContext {
         if (routes == null) return null;
         int season = seasonStart(q.cyclePos());
         int depart = ((q.cyclePos() % 12) + 12) % 12;
+        traceTag = "season";
         Routes r = routesAt(q, season);
-        return depart != season && r.shutAt(depart) ? routesAt(q, depart) : r;
+        if (depart != season && r.shutAt(depart)) {
+            traceTag = "depart";
+            return routesAt(q, depart);
+        }
+        return r;
     }
+
+    /** Change 215: which search {@link #routes} / {@link #routesTo} runs now, for {@link RouteTrace}: "season" (the season's first year) or "depart" (the query's own year, an answer through a shut gate). */
+    private static String traceTag = "-";
+
+    static String tracePosition() { return traceTag; }
 
     /** {@link #routes(RoutePlanner.Query)} searched for Sunspot space {@code pos}. */
     private Routes routesAt(RoutePlanner.Query q, int pos) {
@@ -235,8 +245,13 @@ public final class GoalContext {
         if (!params.planner.routeTargets) return routes(q);
         int season = seasonStart(q.cyclePos());
         int depart = ((q.cyclePos() % 12) + 12) % 12;
+        traceTag = "season";
         Routes r = routesToAt(q, target, season);
-        return depart != season && r.shutAt(depart) ? routesToAt(q, target, depart) : r;
+        if (depart != season && r.shutAt(depart)) {
+            traceTag = "depart";
+            return routesToAt(q, target, depart);
+        }
+        return r;
     }
 
     private Routes routesToAt(RoutePlanner.Query q, String target, int pos) {
