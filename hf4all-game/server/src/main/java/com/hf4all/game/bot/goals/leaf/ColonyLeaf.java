@@ -67,10 +67,30 @@ public final class ColonyLeaf extends Leaf {
 
     /** The Homesteading of the Site (a card from the Bank, a Colonist given up), or null. */
     private Cmd homestead(GameState g, int me) {
-        if (!"yes".equals(arg("homestead", null))) return null;
+        List<Homestead> all = homesteads(g, me);
+        return all.isEmpty() ? null : all.get(0).cmd();
+    }
+
+    /** One way to homestead: the command and what it gives up. */
+    private record Homestead(Cmd cmd, String card, String colonist) {}
+
+    /** The most cards and Colonists offered, each a proposal (the planner prices what each loses through the other goals' distances). */
+    private static final int MAX_CARDS = 4, MAX_COLONISTS = 3;
+
+    /**
+     * Every way to homestead the Site (change 173): each Black-Side card in the Bank with each Colonist that may be given up, at most
+     * {@link #MAX_CARDS} x {@link #MAX_COLONISTS}. The engine's first card was often the Rocket's engine or a Home Bernal support; with all of them
+     * offered the planner keeps the one whose loss costs least (a card the ship or the Bernal needs raises good-rocket's or the Bernal's distance).
+     */
+    private List<Homestead> homesteads(GameState g, int me) {
+        List<Homestead> out = new ArrayList<>();
+        if (!"yes".equals(arg("homestead", null))) return out;
         Colonists.HomesteadInfo h = Colonists.homesteadInfo(g, g.players.get(me));
-        if (h.cards.isEmpty() || h.colonists.isEmpty() || h.sites.stream().noneMatch(s -> s.site().equals(site()))) return null;
-        return Cmd.of("ops.homestead", h.cards.get(0).key(), h.cards.get(0).idx(), site(), h.colonists.get(0).uid());
+        if (h.cards.isEmpty() || h.colonists.isEmpty() || h.sites.stream().noneMatch(s -> s.site().equals(site()))) return out;
+        for (Colonists.HomesteadInfo.Card c : h.cards.subList(0, Math.min(MAX_CARDS, h.cards.size())))
+            for (Colonists.HomesteadInfo.Who w : h.colonists.subList(0, Math.min(MAX_COLONISTS, h.colonists.size())))
+                out.add(new Homestead(Cmd.of("ops.homestead", c.key(), c.idx(), site(), w.uid()), c.name(), w.name()));
+        return out;
     }
 
     @Override public double distance(GameState g, int me) {
@@ -87,11 +107,12 @@ public final class ColonyLeaf extends Leaf {
         if (crewThere(g, me)) out.add(MacroAction.of(label("build a Colony at " + name), this, Cmd.of("actions.buildColony")));
         Integer uid = colonistThere(g, me);
         if (uid != null) out.add(MacroAction.of("build a Colony at " + name + " with a Colonist", this, Cmd.of("actions.buildColony", uid)));
-        Cmd h = homestead(g, me);
-        if (h != null) {
-            if (Futures.freeHomesteadBlock(g) == null) out.add(MacroAction.of("homestead " + name + " (the Future's free action)", this, new Cmd("actions.futureHomestead", h.args(), null, null)));
-            else if (Futures.setiBlock(g) == null) out.add(MacroAction.of("Inspiration and homestead " + name + " (the Seti Future's free action)", this, new Cmd("actions.seti", h.args(), null, null)));
-            else if (g.turn.op == null) out.add(MacroAction.of("homestead " + name, this, h));
+        for (Homestead hs : homesteads(g, me)) {
+            Cmd h = hs.cmd();
+            String what = " (" + hs.card() + " to its deck, " + hs.colonist() + " given up)";
+            if (Futures.freeHomesteadBlock(g) == null) out.add(MacroAction.of("homestead " + name + what + " (the Future's free action)", this, new Cmd("actions.futureHomestead", h.args(), null, null)));
+            else if (Futures.setiBlock(g) == null) out.add(MacroAction.of("Inspiration and homestead " + name + what + " (the Seti Future's free action)", this, new Cmd("actions.seti", h.args(), null, null)));
+            else if (g.turn.op == null) out.add(MacroAction.of("homestead " + name + what, this, h));
         }
         return tagAll(out);
     }

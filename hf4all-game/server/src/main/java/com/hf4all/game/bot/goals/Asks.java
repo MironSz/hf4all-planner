@@ -121,6 +121,11 @@ final class Asks {
         return ask(from, params, ColonyLeaf.NAME, Map.of("site", site), label);
     }
 
+    /** A Colony on our Factory at {@code site}, by our Crew or a Colonist there or by Homesteading (change 172). */
+    static Boost colonyOrHomestead(Goal from, BotParams params, String site, String label) {
+        return ask(from, params, ColonyLeaf.NAME, Map.of("site", site, "homestead", "yes"), label);
+    }
+
     /** The Aquas the booster needs in the Bank by year {@code by} ({@code amount}): the money leaf's demand. */
     static Boost aquas(Goal from, BotParams params, int amount, int by, String why) {
         return ask(from, params, AquasLeaf.NAME, Map.of("amount", String.valueOf(amount), "by", String.valueOf(by)), why);
