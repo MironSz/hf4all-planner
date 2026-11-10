@@ -62,7 +62,7 @@ public final class Engines {
             EngineSpec spec;
             try {
                 spec = new EngineSpec(pl.net - weight - solar, perBurn.numerator(), perBurn.denominator(), pl.engine.solarPowered(), pl.pivots,
-                        ab ? pl.abSteps : 0, ab ? 1 : 0, pl.engine.magSail(), pl.engine.decommissionsOnAerobrake());
+                        ab ? pl.abSteps : 0, ab ? afterburnGain(pl) : 0, pl.engine.magSail(), pl.engine.decommissionsOnAerobrake());
             } catch (IllegalArgumentException e) {
                 continue;
             }
@@ -93,4 +93,12 @@ public final class Engines {
         for (int i = 0; i < s.cards.size(); i++) if (uid.equals(s.cards.get(i).uid)) return i;
         return -1;
     }
+
+    /**
+     * The net-thrust gain of {@code pl}'s afterburn: a GW/TW thruster's printed "+X" (1C2a, {@code Movement.Plan.afterburnGain}), else the MW +1
+     * (H3a). Change 197 (gw-tw-07, seed 95254 loop g25 P0 Y66-Y84, B037): the planner read every afterburn as +1 - the promoted Crossfire H-B
+     * Focus Fusion (thrust 3, afterburn +9) on Titan: Ontario Lacus (Size 9) was read as unable to lift off, its Rocket "marooned"
+     * (StuckShipGoal.marooned), and the support that made it Operational scored gw-rocket -0.875; it stood there 18 years.
+     */
+    static int afterburnGain(Movement.Plan pl) { return pl.afterburnGain != null ? pl.afterburnGain : 1; }
 }

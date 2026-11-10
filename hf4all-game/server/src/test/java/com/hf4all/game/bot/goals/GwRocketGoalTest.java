@@ -281,6 +281,27 @@ class GwRocketGoalTest {
         assertTrue(colonies.boosts(g, 0, planner.context()).stream().noneMatch(toColony), "not with a glory chit: the parade first");
     }
 
+    /**
+     * Change 197 (seed 95254 loop g25 P0 Y66-Y84, B037): the planner's engine model reads a GW/TW thruster's afterburn as its printed "+X"
+     * (1C2a), not the MW +1 - the Crossfire H-B Focus Fusion (thrust 3, +9) on Titan: Ontario Lacus (Size 9) was read as unable to lift off.
+     */
+    @Test
+    void aGwAfterburnGainsItsPrintedThrust() {
+        GameState g = atSFactory();
+        Player p = g.players.get(0);
+        p.stacks.rocket.node = "96";
+        CardInst gw = CardInst.patent("M1W160", "b", Operations.newUid(g));
+        p.stacks.rocket.cards.add(gw);
+        for (String id : List.of("CD101", "CG108", "CX091", "CD097")) p.stacks.rocket.cards.add(CardInst.patent(id, "w", Operations.newUid(g)));
+        StateOps.syncRocketDry(p);
+        FuelTrack.addFuel(p.stacks.rocket.fuel, 3, "isotope");
+        int printed = com.hf4all.game.engine.Cards.stats(gw).abGain();
+        assertTrue(printed > 1, "a GW with a printed afterburn: +" + printed);
+        com.hf4all.game.bot.Engines.Handle h = com.hf4all.game.bot.Engines.of(g, "rocket").stream().filter(x -> gw.uid.equals(x.uid())).findFirst().orElseThrow();
+        assertTrue(h.canAfterburn(), "it afterburns on its isotopes");
+        assertEquals(printed, h.spec().afterburnThrustGain(), "the planner's afterburn is the printed +" + printed);
+    }
+
     @Test
     void isotopesNeverMixDownIntoAWaterTank() {
         GameState g = atSFactory();
