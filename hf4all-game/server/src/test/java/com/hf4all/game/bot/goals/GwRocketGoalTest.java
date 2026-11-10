@@ -270,6 +270,7 @@ class GwRocketGoalTest {
         Player p = g.players.get(0);
         String site = p.stacks.rocket.node;
         p.stacks.rocket.node = StateOps.bankNode(p);
+        g.year = g.config.cycles * 12 - PARAMS.colonies.years; // change 172: the Crew is sent for a Colony only in the last years
         ColoniesGoal colonies = new ColoniesGoal(PARAMS);
         GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
         Goals.registerFactories(planner, PARAMS);
