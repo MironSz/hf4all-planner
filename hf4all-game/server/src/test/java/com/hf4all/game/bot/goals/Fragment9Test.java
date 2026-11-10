@@ -193,7 +193,7 @@ class Fragment9Test {
         home.begin(s.ctx());
         assertTrue(home.active(g, me));
         assertTrue(home.boosts(g, me, s.ctx()).stream().noneMatch(b -> WriteOffLeaf.NAME.equals(b.to())), "crew-home asks no write-off");
-        // Change 167: crew-home's write-off edge is only the cards-only drop of a Rocket only the Crew alone flies home (CrewDropsCargoTest).
+        assertFalse(home.boostsTo().contains(WriteOffLeaf.NAME), "crew-home has no write-off edge any more");
         StuckShipGoal goal = goal(s.ctx(), g, 3);
         assertFalse(goal.active(g, me), "not stuck: no rescue, no write-off");
     }

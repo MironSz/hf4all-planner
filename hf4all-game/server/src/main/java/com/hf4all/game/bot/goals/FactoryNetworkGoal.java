@@ -185,22 +185,16 @@ public final class FactoryNetworkGoal implements Goal {
 
     private static int yearsLeft(GameState g) { return g.config.cycles * 12 - g.year; }
 
-    /** The years a kit already flying needs at least to finish its Factory ({@link #finishing}): a short flight, the prospect, the industrialization. */
-    static final int KIT_ABOARD_YEARS = 4;
-
     /**
      * The Rocket stands on a Claim of ours without a Factory: one Operation from the Factory, so the goal finishes it whatever the years left
      * (seed 29 P1 Y72-Y84, 2026-11-06: the kit landed on our Claim on Vesta with 12 years left, the goal went away at 11, the Rocket stood there
      * to the end of the game). Also a Rocket in a Space with a Claim of ours in reach (the laser's hub): a landing and an Operation away (change 72:
      * seed 43 P1 Y72-Y84, 2026-11-07, the laser claimed Vesta, Unitas and Eichsfeldia from Lagrange 369 with 12 years left; at 11 the goal went
-     * away and the stuck-ship goal flew the kit to the busted Kollaa for water). Change 167: also the kit aboard the Rocket away from the Bank with
-     * {@link #KIT_ABOARD_YEARS} or more left - it is on its way (seed 23 g09 replay P1 Y72-Y73: the kit left home for Himalia, 2 Turns out, with
-     * 12 years left; at 11 the goal went away and the kit ended as a Colony trip's cargo).
+     * away and the stuck-ship goal flew the kit to the busted Kollaa for water).
      */
     static boolean finishing(GameState g, int me) {
         Stack r = g.players.get(me).stacks.rocket;
         if (yearsLeft(g) <= 0 || r == null) return false;
-        if (yearsLeft(g) >= KIT_ABOARD_YEARS && !StateOps.atBank(g.players.get(me), r.node) && kitAboard(g, me)) return true;
         if (ownOpenClaim(g, me, r.node)) return true;
         for (String site : GameData.get().map.adjacentSites(r.node)) if (ownOpenClaim(g, me, site)) return true;
         return false;
@@ -419,12 +413,7 @@ public final class FactoryNetworkGoal implements Goal {
         for (String stage : stagesLeft(g, me)) d += cur.vp(LANDING.equals(stage) ? params.factoryNetwork.stage("atSite") / 4 : params.factoryNetwork.stage(stage)); // a leg to our Claim: a quarter of the trip
         Assessment a = assess(g, me);
         double share = params.factoryNetwork.priceShare;
-        if (share > 0) {
-            // Change 167: the Rocket's way home before the next kit (rocketHome, in the price) is counted beside the cap, not under it: with the kit
-            // waiting at the Bank the price passed the cap, so no refuel or leg home moved the distance (seed 23 g09 P0 Y54-Y57 on Vesta, price 7-8).
-            double home = Math.min(Math.max(0, a.price()), rocketHome(g, me));
-            d += share * (Math.min(Math.max(0, a.price()) - home, cur.vp(params.factoryNetwork.value)) + home);
-        }
+        if (share > 0) d += share * Math.min(Math.max(0, a.price()), cur.vp(params.factoryNetwork.value));
         else d += cur.turns(a.refuelTurns()); // each refuel on the way to a flight counts: one alone changes no stage; so does each Turn of a made kit (change 108)
         return d * nextShare(g, me);
     }
@@ -546,10 +535,7 @@ public final class FactoryNetworkGoal implements Goal {
     /**
      * When the Crew's Rocket stands away from the Bank without the kit and with no way home: a copy where the Crew stands in LEO and
      * the Rocket's other cards are in the Hand (the Crew's write-off), else null. With the kit aboard the way home is no condition: the
-     * kit flies on to its Site ({@link #priceSites}). A way home after the refuels where it stands, or for the Crew alone with its cargo
-     * dropped to the Hand, is a way ({@link #rocketHome} prices it, change 167): read as stranded, each refuel gained the network nothing and
-     * only the last one did, so the refuels lost to research and sales on every Turn but that one (seed 23 P0 Y53-Y58 on our Factory at
-     * Vesta: 3 refuels in 6 years). Memoised per plan.
+     * kit flies on to its Site ({@link #priceSites}). Memoised per plan.
      */
     GameState strandedView(GameState g, int me) {
         StateOps.CrewLoc loc = RocketKit.crew(g, me);
@@ -560,7 +546,7 @@ public final class FactoryNetworkGoal implements Goal {
         if (m != null && m.containsKey(mk)) { Object v = m.get(mk); return v instanceof GameState s ? s : null; }
         RocketKit.Ship ship = RocketKit.shipOf(g, me, "rocket", ctx);
         GameState out = null;
-        if (ship == null || RocketKit.returnHome(g, me, ctx, ship) == null && !homeAfterRefuels(g, me, ship)) {
+        if (ship == null || RocketKit.returnHome(g, me, ctx, ship) == null) {
             out = com.hf4all.game.bot.Sim.asCurrent(g, me);
             Player cp = out.players.get(me);
             Stack r = cp.stacks.rocket;
@@ -574,12 +560,6 @@ public final class FactoryNetworkGoal implements Goal {
         }
         if (m != null) m.put(mk, out == null ? "none" : out);
         return out;
-    }
-
-    /** The Crew's Rocket gets home after the refuels where it stands, or the Crew alone does with the cargo dropped ({@link #strandedView}). */
-    private boolean homeAfterRefuels(GameState g, int me, RocketKit.Ship ship) {
-        GameState c = g.current == me ? g : com.hf4all.game.bot.Sim.asCurrent(g, me);
-        return RocketKit.afterRefuels(c, me, ctx, ship, List.of(StateOps.bankNode(c.players.get(me)))) != null || CrewHomeGoal.dropped(c, me, ctx, params) != null;
     }
 
     /**
@@ -653,10 +633,6 @@ public final class FactoryNetworkGoal implements Goal {
             else {
                 RocketKit.Refuelled rf = RocketKit.afterRefuels(g, me, ctx, ship, List.of(StateOps.bankNode(p)));
                 if (rf != null) out = cur.turns(rf.refuels() + price.turns(rf.route()));
-                else { // change 167: the Crew alone, its cargo to the Hand, then the refuels there and the way home (CrewHomeGoal.dropped)
-                    CrewHomeGoal.Dropped d = CrewHomeGoal.dropped(g, me, ctx, params);
-                    if (d != null) out = cur.turns(d.steps());
-                }
             }
         }
         // Change 133: no fuel lifts it home (StuckShipGoal.marooned): its write-off frees the Rocket slot, and that is what the kit waits for. Seed 131
@@ -2125,8 +2101,7 @@ public final class FactoryNetworkGoal implements Goal {
         boolean out = false;
         if (ship != null) {
             GameState c = g.current == me ? g : com.hf4all.game.bot.Sim.asCurrent(g, me);
-            out = RocketKit.returnHome(c, me, ctx, ship) != null || RocketKit.afterRefuels(c, me, ctx, ship, List.of(StateOps.bankNode(p))) != null
-                    || CrewHomeGoal.dropped(c, me, ctx, params) != null; // change 167: the Crew alone, its cargo dropped, comes home too
+            out = RocketKit.returnHome(c, me, ctx, ship) != null || RocketKit.afterRefuels(c, me, ctx, ship, List.of(StateOps.bankNode(p))) != null;
         }
         if (m != null) m.put(mk, out);
         return out;
