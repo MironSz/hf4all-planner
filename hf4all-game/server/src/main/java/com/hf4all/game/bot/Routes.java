@@ -22,6 +22,8 @@ public final class Routes {
     private final int maxFuel;
     /** The answer holds this one target only ({@link RoutePlanner#routesTo}); null when it holds every endpoint. */
     private final String target;
+    /** {@link #shutAt} by departure position, kept with the searched answer (shared by its views). */
+    private final Map<Integer, Boolean> shut;
     private Set<String> reachable;
 
     Routes(RoutePlanner.Query query, TraverseResponse response) { this(query, response, null); }
@@ -33,7 +35,26 @@ public final class Routes {
         this.parent = new HashMap<>();
         this.maxFuel = Integer.MAX_VALUE;
         this.target = target;
+        this.shut = new HashMap<>();
         if (response.tree() != null) index(response.tree(), null);
+    }
+
+    /** The nodes of the answer's route tree (at least 1): the weight of the answer in the route cache ({@code GoalContext}, about 300 bytes a node). */
+    public int size() { return Math.max(1, byId.size()); }
+
+    /**
+     * Would a craft leaving at Sunspot position {@code cyclePos} meet a season gate shut where this answer's search ({@code query.cyclePos},
+     * the first year of the season) went through: a Space of the tree reached in Turn t is a Venus flyby (H8c, blue only) or a Synodic Comet
+     * (B7h) open in the search's year of Turn t and shut in the real one. Then the answer is no answer for that departure (sim-vs-real 03).
+     */
+    public boolean shutAt(int cyclePos) {
+        int pos = ((cyclePos % 12) + 12) % 12;
+        if (pos == query.cyclePos()) return false;
+        return shut.computeIfAbsent(pos, p -> {
+            for (PathNode n : byId.values())
+                if (GoalContext.gateShut(n.nodeId(), p + n.turns() - 1) && !GoalContext.gateShut(n.nodeId(), query.cyclePos() + n.turns() - 1)) return true;
+            return false;
+        });
     }
 
     /** The answer of a search for {@code target} alone, as the tree of a plain search: each route a branch of its own under the start. */
@@ -61,6 +82,7 @@ public final class Routes {
         this.parent = base.parent;
         this.maxFuel = maxFuel;
         this.target = base.target;
+        this.shut = base.shut;
     }
 
     /**

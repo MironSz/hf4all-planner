@@ -58,7 +58,7 @@ public final class BotParams {
     public Colonies colonies = new Colonies();
     public StuckShip stuckShip = new StuckShip();
     /** Dotted keys ({@code "planner.horizon"}) a tuning harness must leave alone: configuration, not strategy. */
-    public List<String> notTunable = List.of("goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "planner.pruneRevisits", "planner.skipUndo", "planner.pruneFromStart", "planner.routeFuelBands", "planner.routeTargets", "factoryNetwork.candidates",
+    public List<String> notTunable = List.of("goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "planner.pruneRevisits", "planner.skipUndo", "planner.pruneFromStart", "planner.routeFuelBands", "planner.routeTargets", "planner.routeCacheNodes", "factoryNetwork.candidates",
             "stuckShip.confirmTurns", "stuckShip.maxRescueFts", "stuckShip.maxReliefTanks");
 
     /** A stage table (name -> value) in the given order. */
@@ -421,6 +421,8 @@ public final class BotParams {
         public boolean routeFuelBands = true;
         /** A caller that reads one target asks for that target alone ({@code GoalContext.routesTo}): the search steered by it instead of a plain one. */
         public boolean routeTargets = true;
+        /** The route caches of one bot (each seat has its own GoalContext) hold at most this many route-tree nodes together (about 300 bytes each; 0 = only the entry count bounds them). */
+        public long routeCacheNodes = 1_500_000;
         /** "A player never waits while they can buy cards": when "nothing" wins with the Operation free, take the best research instead. */
         public boolean neverWait = true;
         /** The never-wait rule takes no research scored below this share of the decision's largest importance (x VP). */

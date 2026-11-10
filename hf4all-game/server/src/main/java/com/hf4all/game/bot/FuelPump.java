@@ -46,11 +46,15 @@ public final class FuelPump {
         return true;
     }
 
-    /** The whole FTs the tank of {@code s} holds (G2b: the Dry Mass chit moves right one step per FT while the Wet Mass chit allows). */
+    /**
+     * The whole FTs the tank of {@code s} holds (G2b: the Dry Mass chit moves right one step per FT while the Wet Mass chit allows). The Dry Mass
+     * stops at the end of the Strip: {@code massToStep} saturates there, and a tank filled to the last step looped for ever (sim-vs-real 03, seed
+     * 87247 g18 replay from Y60: the plan's assessment of a full tank hung in {@code RocketKit.shipOfNow}).
+     */
     static int wholeFts(Stack s) {
         if (s.fuel == null) return 0;
         int n = 0;
-        while (s.fuel.wet >= FuelTrack.massToStep(s.fuel.dry + n + 1)) n++;
+        while (s.fuel.dry + n + 1 <= FuelTrack.MAX_MASS && s.fuel.wet >= FuelTrack.massToStep(s.fuel.dry + n + 1)) n++;
         return n;
     }
 

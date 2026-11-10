@@ -20,15 +20,16 @@ public final class GoalContext {
     private final ContractEvaluator evaluator;
     private final DecisionLog log;
     private final Map<Object, Object> memo = new HashMap<>();
-    /** Route searches by query, kept across plans (a route depends only on the query): the least recently used go first. */
-    private final Map<RoutePlanner.Query, Routes> routeCache = new java.util.LinkedHashMap<>(256, 0.75f, true) {
-        @Override protected boolean removeEldestEntry(Map.Entry<RoutePlanner.Query, Routes> e) { return size() > ROUTE_CACHE_SIZE; }
-    };
+    /**
+     * Route searches by query, kept across plans (a route depends only on the query): the least recently used go first, beyond
+     * {@link #ROUTE_CACHE_SIZE} entries or {@code planner.routeCacheNodes} nodes of the two caches together ({@link #cache}).
+     */
+    private final Map<RoutePlanner.Query, Routes> routeCache = new java.util.LinkedHashMap<>(256, 0.75f, true);
     private record TargetKey(RoutePlanner.Query query, String target) {}
     /** Searches for one target ({@link #routesTo}), kept the same way. */
-    private final Map<TargetKey, Routes> targetCache = new java.util.LinkedHashMap<>(256, 0.75f, true) {
-        @Override protected boolean removeEldestEntry(Map.Entry<TargetKey, Routes> e) { return size() > ROUTE_CACHE_SIZE; }
-    };
+    private final Map<TargetKey, Routes> targetCache = new java.util.LinkedHashMap<>(256, 0.75f, true);
+    /** The route-tree nodes held by {@link #routeCache} and {@link #targetCache} ({@link Routes#size}). */
+    private long cachedNodes;
 
     /**
      * Route memory, kept across plans and real Turns: a multi-Turn flight continues on the route it was chosen on (the rest after
@@ -93,19 +94,31 @@ public final class GoalContext {
      */
     static boolean firstLegOpen(RoutePlan rest, int cyclePos) {
         List<RoutePlan.Leg> legs = rest.movingLegs();
-        if (legs.isEmpty()) return true;
-        var data = com.hf4all.game.data.GameData.get();
-        com.hf4all.planner.model.Season sea = com.hf4all.planner.model.Season.valueOf(data.rules.seasonAt(((cyclePos % 12) + 12) % 12).toUpperCase(java.util.Locale.ROOT));
-        RoutePlan.Leg first = legs.get(0);
-        com.hf4all.game.data.GameMap.Node from = data.map.node(first.from());
-        if (from != null && !com.hf4all.planner.rules.MoveRules.seasonGateOpen(data.map.solar(), from.planner, sea)) return false;
-        for (String id : first.steps()) {
-            com.hf4all.game.data.GameMap.Node n = data.map.node(id);
-            if (n == null) continue;
-            if (!com.hf4all.planner.rules.MoveRules.venusOpen(n.planner, sea)) return false;
-            if (!com.hf4all.planner.rules.MoveRules.seasonGateOpen(data.map.solar(), n.planner, sea)) return false;
-        }
+        return legs.isEmpty() || legOpen(legs.get(0), cyclePos);
+    }
+
+    /** Leg {@code leg} flown at Sunspot position {@code cyclePos}: no season gate shut on its way ({@link #gateShut}). */
+    private static boolean legOpen(RoutePlan.Leg leg, int cyclePos) {
+        if (gateShut(leg.from(), cyclePos, false)) return false;
+        for (String id : leg.steps()) if (gateShut(id, cyclePos, true)) return false;
         return true;
+    }
+
+    /**
+     * Space {@code id} is shut at Sunspot position {@code cyclePos}: the Venus flyby out of season blue (H8c), a Synodic Comet out of its
+     * season (B7h: entered or left only then).
+     */
+    static boolean gateShut(String id, int cyclePos) { return gateShut(id, cyclePos, true); }
+
+    /** {@link #gateShut(String, int)}; {@code entered} false: a Space left, where only the Synodic Comet's gate holds (the Venus flyby gates entering). */
+    private static boolean gateShut(String id, int cyclePos, boolean entered) {
+        var data = com.hf4all.game.data.GameData.get();
+        com.hf4all.game.data.GameMap.Node n = data.map.node(id);
+        if (n == null) return false;
+        boolean venus = entered && "venus".equals(n.t);
+        if (!venus && data.map.solar().synodicGate(n.planner) == null) return false;
+        com.hf4all.planner.model.Season sea = com.hf4all.planner.model.Season.valueOf(data.rules.seasonAt(((cyclePos % 12) + 12) % 12).toUpperCase(java.util.Locale.ROOT));
+        return venus && !com.hf4all.planner.rules.MoveRules.venusOpen(n.planner, sea) || !com.hf4all.planner.rules.MoveRules.seasonGateOpen(data.map.solar(), n.planner, sea);
     }
 
     /** Legs flown by each stack since it last left a Bank (the real game only): the length of the trip a route change would abandon. */
@@ -173,25 +186,32 @@ public final class GoalContext {
     public DecisionLog log() { return log; }
 
     /**
-     * The routes of a query, from the cache kept across plans, else searched (null without a route planner). The search runs
-     * for the first year of the query's season (the cache is keyed by season, BOT-KONCEPCJA-2 section 3): a leg flown later is
-     * checked Space by Space by {@link Flight} anyway.
+     * The routes of a query, from the cache kept across plans, else searched (null without a route planner). The search runs for the first
+     * year of the query's season (the cache is keyed by season, BOT-KONCEPCJA-2 section 3), unless that answer went through a season gate
+     * shut in the query's own years ({@link Routes#shutAt}): then for the query's own Sunspot space (sim-vs-real 03).
      */
     public Routes routes(RoutePlanner.Query q) {
         if (routes == null) return null;
         int season = seasonStart(q.cyclePos());
+        int depart = ((q.cyclePos() % 12) + 12) % 12;
+        Routes r = routesAt(q, season);
+        return depart != season && r.shutAt(depart) ? routesAt(q, depart) : r;
+    }
+
+    /** {@link #routes(RoutePlanner.Query)} searched for Sunspot space {@code pos}. */
+    private Routes routesAt(RoutePlanner.Query q, int pos) {
         if (!params.planner.routeFuelBands) {
-            RoutePlanner.Query k = new RoutePlanner.Query(q.startNode(), q.engines(), q.dryMass(), q.fuelSteps(), season);
+            RoutePlanner.Query k = new RoutePlanner.Query(q.startNode(), q.engines(), q.dryMass(), q.fuelSteps(), pos);
             Routes r = routeCache.get(k);
             if (r != null) { Profile.add(Profile.ROUTE_HITS, 1); return r; }
             return search(k, k);
         }
         // One entry per weight class: the search made with the most fuel asked so far in the class answers every lower fuel of the class
         // (Routes.withFuel); more fuel than the entry's searches anew and takes its place.
-        RoutePlanner.Query band = new RoutePlanner.Query(q.startNode(), q.engines(), q.dryMass(), fuelBand(q.dryMass(), q.fuelSteps()), season);
+        RoutePlanner.Query band = new RoutePlanner.Query(q.startNode(), q.engines(), q.dryMass(), fuelBand(q.dryMass(), q.fuelSteps()), pos);
         Routes r = routeCache.get(band);
         if (r != null && r.query.fuelSteps() >= q.fuelSteps()) { Profile.add(Profile.ROUTE_HITS, 1); return r.withFuel(q.fuelSteps()); }
-        return search(new RoutePlanner.Query(q.startNode(), q.engines(), q.dryMass(), q.fuelSteps(), season), band);
+        return search(new RoutePlanner.Query(q.startNode(), q.engines(), q.dryMass(), q.fuelSteps(), pos), band);
     }
 
     /**
@@ -202,8 +222,14 @@ public final class GoalContext {
         if (routes == null) return null;
         if (!params.planner.routeTargets) return routes(q);
         int season = seasonStart(q.cyclePos());
-        RoutePlanner.Query asked = new RoutePlanner.Query(q.startNode(), q.engines(), q.dryMass(), q.fuelSteps(), season);
-        RoutePlanner.Query key = params.planner.routeFuelBands ? new RoutePlanner.Query(q.startNode(), q.engines(), q.dryMass(), fuelBand(q.dryMass(), q.fuelSteps()), season) : asked;
+        int depart = ((q.cyclePos() % 12) + 12) % 12;
+        Routes r = routesToAt(q, target, season);
+        return depart != season && r.shutAt(depart) ? routesToAt(q, target, depart) : r;
+    }
+
+    private Routes routesToAt(RoutePlanner.Query q, String target, int pos) {
+        RoutePlanner.Query asked = new RoutePlanner.Query(q.startNode(), q.engines(), q.dryMass(), q.fuelSteps(), pos);
+        RoutePlanner.Query key = params.planner.routeFuelBands ? new RoutePlanner.Query(q.startNode(), q.engines(), q.dryMass(), fuelBand(q.dryMass(), q.fuelSteps()), pos) : asked;
         Routes plain = routeCache.get(key);
         if (plain != null && plain.query.fuelSteps() >= q.fuelSteps()) { Profile.add(Profile.ROUTE_HITS, 1); return plain.withFuel(q.fuelSteps()); }
         TargetKey k = new TargetKey(key, target);
@@ -211,7 +237,7 @@ public final class GoalContext {
         if (r != null && r.query.fuelSteps() >= q.fuelSteps()) { Profile.add(Profile.ROUTE_HITS, 1); return r.withFuel(q.fuelSteps()); }
         long t0 = System.nanoTime();
         r = routes.routesTo(asked, target);
-        targetCache.put(k, r);
+        cache(targetCache, k, r);
         Profile.add(Profile.ROUTES, System.nanoTime() - t0);
         Profile.add(Profile.ROUTE_MISSES, 1);
         return r;
@@ -220,11 +246,37 @@ public final class GoalContext {
     private Routes search(RoutePlanner.Query q, RoutePlanner.Query cacheKey) {
         long t0 = System.nanoTime();
         Routes r = routes.routes(q);
-        routeCache.put(cacheKey, r);
+        cache(routeCache, cacheKey, r);
         Profile.add(Profile.ROUTES, System.nanoTime() - t0);
         Profile.add(Profile.ROUTE_MISSES, 1);
         return r;
     }
+
+    /**
+     * Keep {@code r} in {@code into}, then drop the least recently used entries: of {@code into} beyond {@link #ROUTE_CACHE_SIZE}, and of
+     * {@code into}, then of the other cache, while the two hold more than {@code planner.routeCacheNodes} nodes (0 = no bound). sim-vs-real 03:
+     * a node holds about 300 bytes, a search of a heavy ship from the outer zones up to 14k nodes; with every Sunspot space searched for itself
+     * (sim-vs-real 02, reverted) the 3000 entries filled up and seeds 87247 (g18) and 92919 (g16) died at Y63 of OutOfMemoryError with -Xmx3g.
+     */
+    private <K> void cache(Map<K, Routes> into, K key, Routes r) {
+        Routes old = into.put(key, r);
+        if (old != null) cachedNodes -= old.size();
+        cachedNodes += r.size();
+        trim(into, true);
+        if (into == routeCache) trim(targetCache, false); else trim(routeCache, false);
+    }
+
+    private <K> void trim(Map<K, Routes> m, boolean keepNewest) {
+        long budget = params.planner.routeCacheNodes;
+        var it = m.values().iterator();
+        while (it.hasNext() && (m.size() > ROUTE_CACHE_SIZE || (budget > 0 && cachedNodes > budget)) && (!keepNewest || m.size() > 1)) {
+            cachedNodes -= it.next().size();
+            it.remove();
+        }
+    }
+
+    /** The route-tree nodes the route caches hold now. */
+    long cachedNodes() { return cachedNodes; }
 
     /**
      * The fuel band of the route cache: the fuel steps a craft of {@code dry} Mass holds at the top of the weight class its {@code steps} put it
@@ -238,6 +290,7 @@ public final class GoalContext {
         int top = Math.min(com.hf4all.game.engine.FuelTrack.MAX_STEP, com.hf4all.game.engine.FuelTrack.weightClass(wet).top());
         return Math.max(steps, top - bottom);
     }
+
 
     /** The first Sunspot space of the season {@code cyclePos} lies in. */
     static int seasonStart(int cyclePos) {
