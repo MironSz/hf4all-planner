@@ -548,7 +548,7 @@ public final class BotParams {
         /** The ships whose engines are read on the real rules (the rest by their cards only). */
         public int exact = 40;
         /** The ranked ships each rocket goal takes as targets. */
-        public int keep = 6;
+        public int keep = 16;
         /** The best ships whose next card a goal asks for. */
         public int askShips = 3;
         /** Turns per card above the wanted one (researched to be sold: the deck cycled). */
@@ -561,6 +561,15 @@ public final class BotParams {
         public double softness = 0.3;
         /** A card whose ships lower a goal's distance by less than this is worth nothing to the catalog. */
         public double minDrop = 0.02;
+        /**
+         * The chance of getting a card on top of its deck (change 206, the user's rule of 2026-11-10: a card not held is never planned as certain; a
+         * rival may outbid the research or take it first). A ship counts its gain times the chance of every card it lacks.
+         */
+        public double pTop = 0.6;
+        /** The chance more per card above a deck card (each researched to be sold first, and a rival may take it on the way). */
+        public double pDeep = 0.8;
+        /** The chance of a support a target ship names only by its deck (no card of it is known yet). */
+        public double pGeneric = 0.4;
     }
 
     /** What a Rocket's route costs, in Turns ({@code goals.RoutePrice}). */

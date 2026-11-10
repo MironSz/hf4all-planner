@@ -147,11 +147,13 @@ class GoodRocketGoalTest {
 
     @Test
     void theTargetIsKeptForAMarginallyBetterCandidate() {
-        GoodRocketGoal.Target a = new GoodRocketGoal.Target("A", true, false, List.of(), 1.0, 0.0, 1.0, "A");
-        GoodRocketGoal.Target b = new GoodRocketGoal.Target("B", true, false, List.of(), 0.8, 0.0, 0.8, "B");
-        GoodRocketGoal.Target c = new GoodRocketGoal.Target("C", true, false, List.of(), 0.6, 0.0, 0.6, "C");
-        double margin = 0.3;
-        assertEquals("A", GoodRocketGoal.keep(a, b, margin).thrusterId(), "0.2 better: kept");
-        assertEquals("C", GoodRocketGoal.keep(a, c, margin).thrusterId(), "0.4 better: switched");
+        GoodRocketGoal.Target a = new GoodRocketGoal.Target("A", true, false, List.of(), 1.0, 0.0, 1.0, "A", 1);
+        GoodRocketGoal.Target b = new GoodRocketGoal.Target("B", true, false, List.of(), 0.8, 0.0, 0.8, "B", 1);
+        GoodRocketGoal.Target c = new GoodRocketGoal.Target("C", true, false, List.of(), 0.6, 0.0, 0.6, "C", 1);
+        GoodRocketGoal.Target d = new GoodRocketGoal.Target("D", false, false, List.of(), 0.2, 0.0, 0.2, "D", 0.36);
+        double margin = 0.3, now = 2;
+        assertEquals("A", GoodRocketGoal.keep(a, b, margin, now).thrusterId(), "0.2 better: kept");
+        assertEquals("C", GoodRocketGoal.keep(a, c, margin, now).thrusterId(), "0.4 better: switched");
+        assertEquals("A", GoodRocketGoal.keep(a, d, margin, now).thrusterId(), "change 206: a far better ship of two cards not held gains less than the held one");
     }
 }

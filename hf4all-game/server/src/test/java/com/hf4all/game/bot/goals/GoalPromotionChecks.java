@@ -225,8 +225,9 @@ class GoalPromotionChecks {
         Trial t = plan(g, g.current);
         // The factory kit names the deck top it researches ("research <card> for the factory kit"); "research a reactor for <robonaut>" is the
         // robonaut's support chain, which owns a robonaut's supports (README "One owner per cost"), not the factory kit.
-        GoalPlanner.Scored research = t.decision().candidates().stream().filter(c -> c.action().label().endsWith("for the factory kit")
-                && decks.stream().anyMatch(d -> c.action().label().contains("research " + GameData.get().cards.def(g.decks.get(d).get(0)).front().name + " "))).findFirst().orElse(null);
+        // Change 206: the rocket's catalog may ask the same deck top first ("research <card> for the rocket"), and the candidate keeps the first
+        // asker's label: the research of the kit's deck top is found by its card, the factory kit's promotion by the contributions.
+        GoalPlanner.Scored research = t.decision().candidates().stream().filter(c -> decks.stream().anyMatch(d -> c.action().label().contains("research " + GameData.get().cards.def(g.decks.get(d).get(0)).front().name + " "))).findFirst().orElse(null);
         assertNotNull(research, "the research of a card of " + decks + " among:\n" + t);
         assertPromotedBy(t, research, FactoryKitGoal.NAME);
     }
@@ -347,7 +348,9 @@ class GoalPromotionChecks {
     }
 
     @Test
-    void aReactorThatDoesNothingForTheThrusterIsNotPromotedByTheRocket() {
+    void aReactorThatDoesNothingForTheThrusterIsPromotedLessThanOneThatDoes() {
+        // Change 206 (the user's rule of 2026-11-10: a card is worth what it does in every good ship it is in): a reactor useless to the
+        // thruster we hold may still be worth something to the ships of other thrusters, but less than the one that betters ours.
         GameState g = FactoryNetworkGoalTest.home();
         int me = g.current;
         ReactorCase c = reactorCase(g, me);
@@ -355,7 +358,12 @@ class GoalPromotionChecks {
         thrusterInHand(g, c, c.useless());
         Trial t = plan(g, me);
         GoalPlanner.Scored research = t.find("research " + GameData.get().cards.def(c.useless()).front().name);
-        if (research != null) assertTrue(contribution(research, GoodRocketGoal.NAME) <= 0, line(research) + "\namong:\n" + t);
+        if (research == null) return;
+        GameState h = FactoryNetworkGoalTest.home();
+        thrusterInHand(h, c, c.reactor());
+        Trial u = plan(h, me);
+        GoalPlanner.Scored useful = u.candidate("research " + GameData.get().cards.def(c.reactor()).front().name);
+        assertTrue(contribution(research, GoodRocketGoal.NAME) < contribution(useful, GoodRocketGoal.NAME), line(research) + "\nagainst the useful reactor:\n" + line(useful));
     }
 
     /** The Factory kit already at the Home Bernal: else the reactor in the Hand is the Factory kit's and the rocket may not boost it (one kit per card). */

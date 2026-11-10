@@ -283,6 +283,14 @@ public class GoodRocketGoal implements Goal {
 
     /** The distance without the Glitch penalty: the better of the current ship and the target ship with its steps ahead. */
     double raw(GameState g, int me) {
+        // Change 206 (the user's rule of 2026-11-10): the ship we can fly, less the expected gain of the target ships - each counted times the
+        // chance of the cards it lacks, never one deck card as certain (before: the best target in full, so a research of its card only saved
+        // that card's cost, whatever the ship was worth).
+        return RocketCatalog.expected(nowView(g, me), targets(g, me), params.rocketCatalog.softness);
+    }
+
+    /** This goal's view of the ship we hold: the best kit, or the best one on the map when that kit waits in the Hand. */
+    double nowView(GameState g, int me) {
         Kit k = bestKit(g, me, List.of());
         double now = k == null ? noShip(g) : view(k);
         // The miscount hunt (2026-11-08, seed 109 Y1-Y12, dozens a game): the best kit is chosen by the whole ship, so a Hand card that betters the
@@ -290,9 +298,7 @@ public class GoodRocketGoal implements Goal {
         // The ship that flies without a boost is still there: no goal reads the position as worse than it.
         Kit onMap = k == null || !k.inHand() ? null : bestKitOnMap(g, me);
         if (onMap != null) now = Math.min(now, view(onMap));
-        Target t = target(g, me);
-        double d = t == null ? now : Math.min(now, t.distance());
-        return RocketCatalog.soft(now, d, targets(g, me), t, params.rocketCatalog.softness);
+        return now;
     }
 
     @Override public String status(GameState g, int me) {
@@ -300,9 +306,9 @@ public class GoodRocketGoal implements Goal {
         if (k == null) return null;
         String name = k.thrusterId() == null ? "the Crew's engine" : GameData.get().cards.def(k.thrusterId()).front().name;
         Target t = target(g, me);
-        return String.format(java.util.Locale.ROOT, "best ship %s net %d fuel/burn %.2f dry %d%s (%.2f); target %s (quality %.2f + steps %.2f) (distance %.2f)", name, k.engine().net(), k.thrifty().fuelPerBurn(),
+        return String.format(java.util.Locale.ROOT, "best ship %s net %d fuel/burn %.2f dry %d%s (%.2f); target %s (quality %.2f + steps %.2f, chance %.2f) (distance %.2f)", name, k.engine().net(), k.thrifty().fuelPerBurn(),
                 k.engine().dry(), k.inHand() ? ", kit in the Hand (boost " + k.boostCost() + ")" : "", view(k),
-                t == null ? "none" : t.text(), t == null ? 0 : t.quality(), t == null ? 0 : t.cost(), raw(g, me));
+                t == null ? "none" : t.text(), t == null ? 0 : t.quality(), t == null ? 0 : t.cost(), t == null ? 0 : t.p(), raw(g, me));
     }
 
     /* ---------------------------------------------------------------- the best kit */
@@ -651,12 +657,15 @@ public class GoodRocketGoal implements Goal {
     private double ownCardValue(GameState g, int me, String cardId) {
         String deck = GameData.get().cards.deckOf(cardId);
         if (!THRUSTERS.contains(deck) && !SUPPORTS.contains(deck)) return 0;
-        Target t = target(g, me);
-        if (t != null && !t.et() && (t.thrusterId().equals(cardId) || t.chain().contains(cardId))) {
-            Kit k = bestKit(g, me, List.of());
-            double now = k == null ? noShip(g) : view(k);
-            double drop = now - t.distance();
-            if (drop > 0) return 10 * drop; // the target's thruster and its chain: what reaching the target gains
+        // Change 206: no value from the target ship as if it were reached (its other cards may never come); the catalog's value counts the card
+        // in every ship it is in, by their chances (catalogValue). A card we hold, in a target whose cards are all held (chance 1: a kit boosted
+        // to LEO, away from where the Rocket is assembled), is worth that ship's gain - it is ours, so we may plan for it.
+        boolean held = owned(g, me).stream().anyMatch(o -> o.card().id.equals(cardId));
+        double fromTarget = 0;
+        if (held) {
+            double now = nowView(g, me);
+            for (Target t : targets(g, me))
+                if (!t.et() && t.p() >= 1 && (cardId.equals(t.thrusterId()) || t.chain().contains(cardId))) fromTarget = Math.max(fromTarget, now - t.distance());
         }
         Kit with, without;
         if (owned(g, me).stream().anyMatch(o -> o.card().id.equals(cardId))) { // in the Hand or on the map: what losing it costs
@@ -666,7 +675,7 @@ public class GoodRocketGoal implements Goal {
             with = bestKit(g, me, List.of(cardId));
             without = bestKit(g, me, List.of());
         }
-        if (with == null || without == null) return 0;
+        if (with == null || without == null) return 10 * Math.max(0, fromTarget);
         double drop = view(without) - view(with);
         boolean ownedCard = owned(g, me).stream().anyMatch(o -> o.card().id.equals(cardId));
         Double bw = bestBlackView(g, me, ownedCard ? List.of() : List.of(cardId), null);
@@ -675,7 +684,7 @@ public class GoodRocketGoal implements Goal {
             double base = Math.min(view(without), bwo == null ? Double.MAX_VALUE : bwo);
             drop = Math.max(drop, base - Math.min(view(with), bw));
         }
-        return 10 * Math.max(0, drop);
+        return 10 * Math.max(0, Math.max(drop, fromTarget));
     }
 
     /* ---------------------------------------------------------------- the asks to the leaves */
@@ -937,10 +946,13 @@ public class GoodRocketGoal implements Goal {
      * generic supports), its quality, the cost of the steps still ahead and their sum; {@code et}: the thruster's Black-Side
      * ET-produced at a Factory of its type.
      */
-    public record Target(String thrusterId, boolean owned, boolean et, List<String> chain, double quality, double cost, double distance, String text, RocketCatalog.Priced plan) {
-        public Target(String thrusterId, boolean owned, boolean et, List<String> chain, double quality, double cost, double distance, String text) {
-            this(thrusterId, owned, et, chain, quality, cost, distance, text, null);
+    public record Target(String thrusterId, boolean owned, boolean et, List<String> chain, double quality, double cost, double distance, String text, RocketCatalog.Priced plan, double p) {
+        public Target(String thrusterId, boolean owned, boolean et, List<String> chain, double quality, double cost, double distance, String text, double p) {
+            this(thrusterId, owned, et, chain, quality, cost, distance, text, null, p);
         }
+
+        /** The expected gain over a current ship at {@code now} (change 206): its gain times the chance of the cards it lacks. */
+        public double gain(double now) { return p * Math.max(0, now - distance); }
     }
 
     /** The thrust a good ship needs: {@link #wantedNet}, or the factory goal's landing (Size + 1 of its best Site) when higher. */
@@ -1030,7 +1042,8 @@ public class GoodRocketGoal implements Goal {
         }
         List<Target> out = computeTargets(g, me);
         out.addAll(RocketCatalog.targets(this, g, me, params)); // the ships of every reachable card, the whole decks in order
-        out.sort(Comparator.comparingDouble(Target::distance));
+        double now = nowView(g, me);
+        out.sort(Comparator.comparingDouble((Target t) -> -t.gain(now)).thenComparingDouble(Target::distance)); // change 206: by the expected gain
         if (m != null) m.put(mk, out);
         return out;
     }
@@ -1061,7 +1074,7 @@ public class GoodRocketGoal implements Goal {
             // home past them (seed 131 P0 Y30: the refuel scored 0.108, the ET 0.079, and the Rocket never came back).
             Stack rk = g.players.get(me).stacks.rocket;
             double cost = cur.turns(1) + (rk != null && b.node().equals(rk.node) ? 0 : cur.turns(params.goodRocket.etTripTurns));
-            out.add(new Target(b.card(), true, true, List.of(), q, cost, q + cost, "ET-produce " + b.name() + " at " + GameData.get().map.name(b.node())));
+            out.add(new Target(b.card(), true, true, List.of(), q, cost, q + cost, "ET-produce " + b.name() + " at " + GameData.get().map.name(b.node()), 1)); // our own cards: certain
         }
         return out;
     }
@@ -1092,6 +1105,8 @@ public class GoodRocketGoal implements Goal {
         int generic = 0;
         String zone = GameData.get().map.zoneOf(StateOps.bankNode(p));
         String lastMissing = null;
+        BotParams.Catalog rc = params.rocketCatalog;
+        double chance = owned ? 1 : rc.pTop; // change 206: a card not held may not come
         for (int k = 0; k < 4; k++) {
             List<CardInst> cards = new ArrayList<>(List.of(crew, thruster.card()));
             for (Owned s : supports) cards.add(s.card());
@@ -1105,12 +1120,14 @@ public class GoodRocketGoal implements Goal {
             lastMissing = d;
             if (!usable) { // a generic support; the analysis cannot see it, so the chain ends here (the estimate takes over)
                 generic++;
+                chance *= rc.pGeneric;
                 chain.add(GENERIC + d);
                 cost += cur.turns(1) + cur.aquas(params.research.assumedCost) + (dt != null ? cur.turns(1) : 0);
                 break;
             }
             supports.add(new Owned(CardInst.patent(dt, "w", 821000 + k), 1001 + k, d));
             chain.add(dt);
+            chance *= rc.pTop;
             if (!isTop) cost += cur.turns(1) + cur.aquas(params.research.assumedCost); // a top thruster brings its supports as bonus (I2g)
         }
         // The ship: the engine on a copy when the chain is real, else an estimate from the card.
@@ -1135,7 +1152,7 @@ public class GoodRocketGoal implements Goal {
         String name = db.def(thrusterId).front().name;
         List<String> names = new ArrayList<>();
         for (String c : chain) names.add(c.startsWith(GENERIC) ? "a " + c.substring(GENERIC.length()) : db.def(c).front().name);
-        return new Target(thrusterId, owned, false, chain, q, cost, q + cost, name + (names.isEmpty() ? "" : " + " + names) + (isTop ? " (deck top)" : ""));
+        return new Target(thrusterId, owned, false, chain, q, cost, q + cost, name + (names.isEmpty() ? "" : " + " + names) + (isTop ? " (deck top)" : ""), chance);
     }
 
     /** The committed target (real game only; the planner's simulations read it). */
@@ -1149,10 +1166,10 @@ public class GoodRocketGoal implements Goal {
     }
 
     /** Keep {@code current} unless {@code best} is better by more than {@code margin}. */
-    static Target keep(Target current, Target best, double margin) {
+    static Target keep(Target current, Target best, double margin, double now) {
         if (current == null) return best;
         if (best == null) return current;
-        return best.distance() < current.distance() - margin ? best : current;
+        return best.gain(now) > current.gain(now) + margin ? best : current;
     }
 
     /** The target the goal pursues: the committed one while it stays within {@code goodRocket.switchMargin} of the best. */
@@ -1162,7 +1179,7 @@ public class GoodRocketGoal implements Goal {
         Target best = all.get(0);
         Target cur0 = null;
         for (Target t : all) if (t.thrusterId().equals(committed) && !t.et()) { cur0 = t; break; }
-        Target pick = keep(cur0, best, params.goodRocket.switchMargin);
+        Target pick = keep(cur0, best, params.goodRocket.switchMargin, nowView(g, me)); // by the expected gain (change 206)
         if (g.sim == null) committed = pick.thrusterId(); // the commitment moves only on the real game
         return pick;
     }

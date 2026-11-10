@@ -313,9 +313,11 @@ class RocketCatalogTest {
         int me = g.current;
         List<GoodRocketGoal.Target> all = s.ship().targets(g, me);
         assertTrue(all.stream().anyMatch(t -> t.plan() != null));
-        double best = all.stream().mapToDouble(GoodRocketGoal.Target::distance).min().orElseThrow();
-        assertTrue(s.ship().raw(g, me) <= best + 1e-9, "the soft minimum is at most the best ship");
-        assertTrue(s.ship().raw(g, me) > best - PARAMS.rocketCatalog.softness * Math.log(all.size() + 1) - 1e-9);
+        double now = s.ship().nowView(g, me);
+        double best = all.stream().mapToDouble(t -> t.gain(now)).max().orElseThrow();
+        assertTrue(best > 0, "a ship gains");
+        assertTrue(s.ship().raw(g, me) <= now - best + 1e-9, "at least the best expected gain");
+        assertTrue(s.ship().raw(g, me) >= now - 2 * best - 1e-9, "at most twice it");
     }
 
     @Test
@@ -332,8 +334,37 @@ class RocketCatalogTest {
     private static GoodRocketGoal.Target ship(double distance, String... ids) {
         List<RocketCatalog.Reach> cards = new ArrayList<>();
         for (String id : ids) cards.add(new RocketCatalog.Reach(id, "w", "thruster", RocketCatalog.Where.TOP, "thruster", 0, 0, null));
-        RocketCatalog.Priced p = new RocketCatalog.Priced(new RocketCatalog.Ship(cards, List.of(), 0), cards, 0);
-        return new GoodRocketGoal.Target(ids[0], false, false, List.of(), distance, 0, distance, "ship", p);
+        double chance = Math.pow(PARAMS.rocketCatalog.pTop, ids.length);
+        RocketCatalog.Priced p = new RocketCatalog.Priced(new RocketCatalog.Ship(cards, List.of(), 0), cards, 0, chance);
+        return new GoodRocketGoal.Target(ids[0], false, false, List.of(), distance, 0, distance, "ship", p, chance);
+    }
+
+    /**
+     * Change 206 (the user's rule of 2026-11-10): a deck card is never planned as certain. A ship of two deck tops counts its gain times both their
+     * chances; held, the same ship counts in full - the research of one of its cards gains a share of the ship, not only the research it saves.
+     */
+    @Test
+    void aShipOfDeckCardsCountsOnlyAsLikelyAsItsCards() {
+        double now = 4, tau = PARAMS.rocketCatalog.softness, pt = PARAMS.rocketCatalog.pTop;
+        GoodRocketGoal.Target two = ship(1.0, "A", "B");
+        assertEquals(pt * pt, two.p(), 1e-12);
+        assertEquals(now - pt * pt * 3, RocketCatalog.expected(now, List.of(two), tau), 1e-12, "the gain of 3 times the chance of both cards");
+        assertTrue(RocketCatalog.expected(now, List.of(two), tau) > 1.0 + 1, "far from the ship it needs two cards for");
+        double a = RocketCatalog.cardValue(List.of(two), "A", now, PARAMS);
+        assertEquals(10 * (pt * pt * 3 - pt * 3), -a, 1e-9, "holding A: the ship as likely as B");
+        GoodRocketGoal.Target deep = new GoodRocketGoal.Target("D", false, false, List.of(), 1.0, 0, 1.0, "deep", new RocketCatalog.Priced(two.plan().ship(),
+                List.of(new RocketCatalog.Reach("D", "w", "thruster", RocketCatalog.Where.DECK, "thruster", 3, 0, null)), 0, pt * Math.pow(PARAMS.rocketCatalog.pDeep, 3)), pt * Math.pow(PARAMS.rocketCatalog.pDeep, 3));
+        assertTrue(deep.gain(now) < ship(1.0, "D").gain(now), "a card three deep is less likely than a deck top");
+    }
+
+    /** Change 206: a support in many good ships (a strong modifier for every thruster that takes it) is worth more than a thruster in one. */
+    @Test
+    void aSupportManyShipsTakeOutweighsAThrusterOfOneShip() {
+        double now = 4;
+        List<GoodRocketGoal.Target> all = List.of(ship(1.5, "T1", "R"), ship(1.6, "T2", "R"), ship(1.7, "T3", "R"), ship(1.0, "T4", "G"));
+        double r = RocketCatalog.cardValue(all, "R", now, PARAMS), t4 = RocketCatalog.cardValue(all, "T4", now, PARAMS);
+        assertTrue(r > 0 && t4 > 0, r + " " + t4);
+        assertTrue(r > RocketCatalog.cardValue(all, "T1", now, PARAMS), "the shared reactor above a thruster of one of its ships");
     }
 
     @Test

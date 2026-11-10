@@ -307,18 +307,21 @@
   },
 
   "rocketCatalog": {
-    "_doc": "The rocket catalog (goals.RocketCatalog, the user's rule of 2026-11-06): the bot sees the composition and the order of every patent deck. Each card it can reach is priced: on the map at hand (Hand, Rocket, LEO, an anchored Bernal) 0; on top of its deck a research; at depth k, cycleTurns Turns more per card above it (researched to be sold); its Black-Side at a Factory of ours of its type etTurns Turns more, at a Claim of ours industrializeTurns more (a GW card only so, 1A2a). Each reachable thruster (the top maxDepth cards of each deck: 16 covers the whole decks, the search runs again only when the Hand or our stacks gain a thruster or support card or lose one a ship uses) gets the cheapest supports its requirements name, a beam of beam chains trying the options cheapest providers of a missing support; the engines of the exact most promising ships are read on the real rules. Each rocket goal ranks the ships by its quality + the cost of their cards + their boost, takes the best keep as targets, asks for the next card of the best askShips (a research of a top, a deck cycled for a deeper card) and reads its distance as a soft minimum of temperature softness over the ships: many good ships sharing a card make it worth more. A card's value is 10 x how much the soft distance rises without the ships that use it, 0 below minDrop.",
+    "_doc": "The rocket catalog (goals.RocketCatalog, the user's rule of 2026-11-06): the bot sees the composition and the order of every patent deck. Each card it can reach is priced: on the map at hand (Hand, Rocket, LEO, an anchored Bernal) 0; on top of its deck a research; at depth k, cycleTurns Turns more per card above it (researched to be sold); its Black-Side at a Factory of ours of its type etTurns Turns more, at a Claim of ours industrializeTurns more (a GW card only so, 1A2a). Each reachable thruster (the top maxDepth cards of each deck: 16 covers the whole decks, the search runs again only when the Hand or our stacks gain a thruster or support card or lose one a ship uses) gets the cheapest supports its requirements name, a beam of beam chains trying the options cheapest providers of a missing support; the engines of the exact most promising ships are read on the real rules. Each rocket goal ranks the ships by its quality + the cost of their cards + their boost, takes the best keep as targets, asks for the next card of the best askShips (a research of a top, a deck cycled for a deeper card) and reads its distance as a soft minimum of temperature softness over the ships: many good ships sharing a card make it worth more. A card's value is 10 x how much the soft distance rises without the ships that use it, 0 below minDrop. Change 206 (the user's rule of 2026-11-10: a card not held is never planned as certain): a ship gains its gain over the current ship times the chance of every card it lacks - pTop on top of its deck, x pDeep more per card above it, pGeneric for a support named only by its deck - and a rocket goal's distance is the current ship less the soft maximum of these expected gains over the keep best ships; a card's value is 10 x how much holding it (its chance 1, its research cost gone) lowers that distance, so a card many good ships need, a strong modifier above all, is worth more than one that completes a single ship.",
     "maxDepth": 16,
     "options": 4,
     "beam": 3,
     "exact": 40,
-    "keep": 6,
+    "keep": 16,
     "askShips": 3,
     "cycleTurns": 1,
     "etTurns": 3,
     "industrializeTurns": 4,
     "softness": 0.3,
-    "minDrop": 0.02
+    "minDrop": 0.02,
+    "pTop": 0.6,
+    "pDeep": 0.8,
+    "pGeneric": 0.4
   },
 
   "routePrice": {
@@ -628,11 +631,14 @@
     "rocketCatalog.options": {"min": 1, "max": 8, "scale": "int"},
     "rocketCatalog.beam": {"min": 1, "max": 6, "scale": "int"},
     "rocketCatalog.exact": {"min": 10, "max": 80, "scale": "int"},
-    "rocketCatalog.keep": {"min": 1, "max": 12, "scale": "int"},
+    "rocketCatalog.keep": {"min": 1, "max": 24, "scale": "int"},
     "rocketCatalog.askShips": {"min": 1, "max": 6, "scale": "int"},
     "rocketCatalog.cycleTurns": {"min": 1, "max": 3, "scale": "int"},
     "rocketCatalog.etTurns": {"min": 1, "max": 6, "scale": "int"},
     "rocketCatalog.industrializeTurns": {"min": 2, "max": 8, "scale": "int"},
+    "rocketCatalog.pTop": {"min": 0.3, "max": 0.9, "scale": "lin"},
+    "rocketCatalog.pDeep": {"min": 0.5, "max": 0.95, "scale": "lin"},
+    "rocketCatalog.pGeneric": {"min": 0.1, "max": 0.7, "scale": "lin"},
     "rocketCatalog.softness": {"min": 0.05, "max": 1.0, "scale": "log"},
     "rocketCatalog.minDrop": {"min": 0.005, "max": 0.2, "scale": "log"},
     "freighter.priority": {"min": 0.1288, "max": 2.061, "scale": "log"},

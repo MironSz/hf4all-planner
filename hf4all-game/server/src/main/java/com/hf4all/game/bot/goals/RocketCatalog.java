@@ -14,6 +14,7 @@ import com.hf4all.game.model.CardInst;
 import com.hf4all.game.model.GameState;
 import com.hf4all.game.model.Player;
 import com.hf4all.game.model.Site;
+import com.hf4all.game.model.SimHooks;
 import com.hf4all.game.model.Stack;
 
 import java.util.ArrayList;
@@ -72,6 +73,20 @@ public final class RocketCatalog {
 
         String key() { return cardId + "/" + side; }
 
+        /**
+         * The chance of having it in the ship (change 206, the user's rule of 2026-11-10: a card not held is never planned as certain): 1 held (in
+         * the Hand or a stack at hand - its Black-Side made at our Factory too: the card is ours), {@code pTop} on top of its deck, {@code pDeep}
+         * less per card above it, 0 away.
+         */
+        public double chance(BotParams.Catalog rc) {
+            return switch (where) {
+                case STACK, HAND -> 1;
+                case TOP -> rc.pTop;
+                case DECK -> rc.pTop * Math.pow(rc.pDeep, depth);
+                case AWAY -> 0;
+            };
+        }
+
         CardInst inst(int uid) {
             if (card != null && side.equals(card.side)) return card;
             return CardInst.patent(cardId, side, uid);
@@ -97,10 +112,13 @@ public final class RocketCatalog {
     }
 
     /** A ship priced on a position: its cards where they are now, the cost of getting them and of the boost. */
-    public record Priced(Ship ship, List<Reach> cards, double cost) {
-        boolean uses(String cardId) {
-            for (Reach r : cards) if (r.cardId().equals(cardId)) return true;
-            return false;
+    public record Priced(Ship ship, List<Reach> cards, double cost, double p) {
+        boolean uses(String cardId) { return reach(cardId) != null; }
+
+        /** The ship's card {@code cardId}, or null. */
+        Reach reach(String cardId) {
+            for (Reach r : cards) if (r.cardId().equals(cardId)) return r;
+            return null;
         }
 
         public String text() {
@@ -582,7 +600,9 @@ public final class RocketCatalog {
             boost |= r.toBoost();
         }
         if (boost) cost += cur.turns(1) + cur.aquas(ship.quote()) + params.goodRocket.handStep; // change 86: a Hand card does not fly yet
-        return new Priced(ship, cards, cost);
+        double p = 1;
+        for (Reach r : cards) p *= r.chance(params.rocketCatalog); // change 206: every card it lacks may not come
+        return new Priced(ship, cards, cost, p);
     }
 
     /** The goal's targets of the catalog on this position: the best {@code keep} ships by its quality + their cost. */
@@ -592,7 +612,7 @@ public final class RocketCatalog {
         if (ships.isEmpty()) return List.of();
         Currency cur = new Currency(params);
         Map<String, Reach> now = index(cardsAt(goal, g, me, params));
-        double net = goal.targetNet(g, me);
+        double net = goal.targetNet(g, me), here = goal.nowView(g, me);
         Map<String, GoodRocketGoal.Target> best = new LinkedHashMap<>(); // one per card set
         for (Ship s : ships) {
             Priced pr = price(s, now, params, cur);
@@ -601,42 +621,55 @@ public final class RocketCatalog {
             List<String> chain = new ArrayList<>();
             for (int i = 1; i < pr.cards().size(); i++) chain.add(pr.cards().get(i).cardId());
             Reach t = pr.cards().get(0);
-            GoodRocketGoal.Target tg = new GoodRocketGoal.Target(t.cardId(), t.owned(), false, chain, q, pr.cost(), q + pr.cost(), "catalog: " + pr.text(), pr);
-            best.merge(signature(pr.cards()), tg, (a, b) -> b.distance() < a.distance() ? b : a);
+            GoodRocketGoal.Target tg = new GoodRocketGoal.Target(t.cardId(), t.owned(), false, chain, q, pr.cost(), q + pr.cost(), "catalog: " + pr.text(), pr, pr.p());
+            best.merge(signature(pr.cards()), tg, (a, b) -> b.gain(here) > a.gain(here) ? b : a);
         }
-        return best.values().stream().sorted(Comparator.comparingDouble(GoodRocketGoal.Target::distance)).limit(params.rocketCatalog.keep).toList();
+        // The best by their expected gain (change 206): a ship of held cards ahead of a slightly better one of cards that may never come.
+        return best.values().stream().sorted(Comparator.comparingDouble((GoodRocketGoal.Target x) -> -x.gain(here)).thenComparingDouble(GoodRocketGoal.Target::distance)).limit(params.rocketCatalog.keep).toList();
     }
 
     /* ---------------------------------------------------------------- the soft distance and the card values */
 
     /**
-     * The distance of a goal whose current ship is at {@code now} and whose candidate ships are at {@code ships}: {@code now - best - bonus}, never
-     * below 0. {@code best} is the largest gain {@code now - ship}; {@code bonus = min(best, tau x ln sum exp((gain - best) / tau))} over the
-     * ships that gain, 0 at {@code tau} 0. Ships no better than {@code now} add nothing: a soft minimum over them all made a crowd of ships
-     * that were barely better (or worse) worth up to {@code tau x ln n} (game of 2026-11-06, seed 31: P1 cycled the thruster deck in Y23 for a
-     * ship 0.09 better and its factory kit waited 16 years).
+     * The distance of a goal whose current ship is at {@code now} and whose candidate ships are at {@code ships} (each held for certain): {@link
+     * #softExpected} with every chance 1.
      */
     static double softDistance(double now, List<Double> ships, double tau) {
+        List<double[]> v = new ArrayList<>();
+        for (double d : ships) v.add(new double[] {d, 1});
+        return softExpected(now, v, tau);
+    }
+
+    /**
+     * The distance of a goal whose current ship is at {@code now} and whose candidate ships are {@code {distance, chance}} (change 206, the user's
+     * rule of 2026-11-10): each ship's expected gain {@code w = chance x max(0, now - distance)}; {@code now - best - bonus}, never below 0, with
+     * {@code best} the largest {@code w} and {@code bonus = min(best, tau x ln sum exp((w - best) / tau))} over the ships that gain, 0 at {@code tau}
+     * 0. A ship of held cards (chance 1) counts in full; one that waits for cards counts only as likely as they are, so no deck card is planned
+     * as certain, and many good ships sharing a card make it worth more. Ships no better than {@code now} add nothing: a soft minimum over them
+     * all made a crowd of ships that were barely better (or worse) worth up to {@code tau x ln n} (game of 2026-11-06, seed 31: P1 cycled the
+     * thruster deck in Y23 for a ship 0.09 better and its factory kit waited 16 years).
+     */
+    static double softExpected(double now, List<double[]> ships, double tau) {
         double best = 0;
-        for (double v : ships) best = Math.max(best, now - v);
+        for (double[] v : ships) best = Math.max(best, v[1] * (now - v[0]));
         if (best <= 0) return now;
         double bonus = 0;
         if (tau > 0) {
             double sum = 0;
-            for (double v : ships) if (now - v > 0) sum += Math.exp((now - v - best) / tau);
+            for (double[] v : ships) {
+                double w = v[1] * (now - v[0]);
+                if (w > 0) sum += Math.exp((w - best) / tau);
+            }
             bonus = Math.min(best, tau * Math.log(sum));
         }
         return Math.max(0, now - best - bonus);
     }
 
-    /**
-     * A rocket goal's distance: the current ship at {@code now}, the picked target at {@code base} ({@code <= now}) and the catalog's other ships
-     * ({@link #softDistance}).
-     */
-    static double soft(double now, double base, List<GoodRocketGoal.Target> targets, GoodRocketGoal.Target picked, double tau) {
-        List<Double> v = new ArrayList<>(List.of(base));
-        for (GoodRocketGoal.Target t : targets) if (t.plan() != null && t != picked) v.add(t.distance());
-        return Math.min(base, softDistance(now, v, tau));
+    /** A rocket goal's distance (change 206): the current ship at {@code now}, every target with its chance ({@link #softExpected}). */
+    static double expected(double now, List<GoodRocketGoal.Target> targets, double tau) {
+        List<double[]> v = new ArrayList<>();
+        for (GoodRocketGoal.Target t : targets) v.add(new double[] {t.distance(), t.p()});
+        return Math.min(now, softExpected(now, v, tau));
     }
 
     /**
@@ -646,9 +679,10 @@ public final class RocketCatalog {
     static boolean buys(GameState g, int me) { return com.hf4all.game.engine.BernalStack.hasHome(g.players.get(me)); }
 
     /**
-     * What the catalog's ships make of a card: {@code 10 x} how much the goal's distance ({@link #softDistance}) rises without the ships that use
-     * it, 0 below {@code minDrop} - a card in many good ships is worth more than one in a single ship, and a card no ship is strong without yet is
-     * worth buying when the cards that would complete it can be had.
+     * What the catalog's ships make of a card (change 206): {@code 10 x} how much holding it lowers the goal's distance ({@link #expected}) - for a
+     * card not held, each ship that uses it with the card's chance 1 and its research cost gone; for one held, the rise without the ships that use
+     * it - 0 below {@code minDrop}. A card many good ships need is worth more than one that completes a single ship, and a strong modifier, in
+     * many ships, most.
      */
     static double cardValue(GoodRocketGoal goal, GameState g, int me, String cardId, double now, BotParams params) {
         if (!buys(g, me)) return 0;
@@ -657,36 +691,51 @@ public final class RocketCatalog {
 
     /** {@link #cardValue(GoodRocketGoal, GameState, int, String, double, BotParams)} over these targets (the catalog's are those with a plan). */
     static double cardValue(List<GoodRocketGoal.Target> all, String cardId, double now, BotParams params) {
-        List<Double> with = new ArrayList<>(), without = new ArrayList<>();
-        boolean any = false;
+        double tau = params.rocketCatalog.softness;
+        List<double[]> base = new ArrayList<>(), other = new ArrayList<>();
+        boolean any = false, held = false;
         for (GoodRocketGoal.Target t : all) {
-            if (t.plan() == null) continue;
-            with.add(t.distance());
-            if (t.plan().uses(cardId)) any = true;
-            else without.add(t.distance());
+            base.add(new double[] {t.distance(), t.p()});
+            Reach r = t.plan() == null ? null : t.plan().reach(cardId);
+            if (r == null) { other.add(new double[] {t.distance(), t.p()}); continue; }
+            any = true;
+            double c = r.chance(params.rocketCatalog);
+            if (c >= 1) { held = true; continue; } // held: the ship goes with the card
+            other.add(new double[] {t.distance() - r.cost(), c <= 0 ? 0 : t.p() / c});
         }
         if (!any) return 0;
-        double tau = params.rocketCatalog.softness;
-        double drop = softDistance(now, without, tau) - softDistance(now, with, tau);
+        double drop = held ? softExpected(now, other, tau) - softExpected(now, base, tau) : softExpected(now, base, tau) - softExpected(now, other, tau);
         return drop >= params.rocketCatalog.minDrop ? 10 * drop : 0;
     }
 
     /* ---------------------------------------------------------------- the asks */
 
     /**
-     * The next cards of the best {@code askShips} ships better than the current one ({@code now}): the research of a card on top of its deck
-     * (worth discarding useless Hand cards for when the ship betters the current one by {@code goodRocket.significantDrop}), the cycling of a
-     * deck for a card under its top; one ask per deck, none for a deck {@code taken} already asks for. A GW card's research only when a
-     * Factory of ours makes it ({@link GoodRocketGoal#gwUsable}).
+     * The asks (change 206: the cards, not one ship): the research of each deck top whose card value ({@link #cardValue}) is above 0 - worth
+     * discarding useless Hand cards for when holding it lowers the distance by {@code goodRocket.significantDrop} -, then the next cards of the
+     * {@code askShips} ships of the most expected gain: the research of a card on top of its deck, the cycling of a deck for a card under its top;
+     * one ask per deck, none for a deck {@code taken} already asks for. A GW card's research only when a Factory of ours makes it ({@link
+     * GoodRocketGoal#gwUsable}).
      */
     static List<Boost> asks(GoodRocketGoal goal, GameState g, int me, double now, Set<String> taken, BotParams params) {
         List<Boost> out = new ArrayList<>();
         if (!buys(g, me)) return out;
         Set<String> asked = new HashSet<>(taken);
+        List<GoodRocketGoal.Target> all = goal.targets(g, me);
+        for (String deck : decks()) {
+            List<String> d = g.decks.get(deck);
+            if (d == null || d.isEmpty() || asked.contains(deck) || !AcquireCardLeaf.available(g, me, deck) || !SimHooks.visible(g, d.get(0))) continue;
+            if ("gw".equals(deck) && !GoodRocketGoal.gwUsable(g, me)) continue;
+            double v = cardValue(all, d.get(0), now, params);
+            if (v <= 0) continue;
+            asked.add(deck);
+            String why = "research " + Cards.sideStats(d.get(0), "w").name + " for the rocket (worth " + String.format(java.util.Locale.ROOT, "%.2f", v / 10) + " over the ships)";
+            out.add(v / 10 >= params.goodRocket.significantDrop ? Asks.researchClearing(goal, params, deck, why) : Asks.research(goal, params, deck, false, why));
+        }
         int ships = 0;
-        for (GoodRocketGoal.Target t : goal.targets(g, me)) {
+        for (GoodRocketGoal.Target t : all.stream().sorted(Comparator.comparingDouble((GoodRocketGoal.Target x) -> -x.gain(now))).toList()) {
             if (t.plan() == null || ships >= params.rocketCatalog.askShips) continue;
-            double gain = now - t.distance();
+            double gain = t.gain(now);
             if (gain <= 1e-9) continue;
             ships++;
             List<Reach> next = new ArrayList<>(t.plan().cards());
