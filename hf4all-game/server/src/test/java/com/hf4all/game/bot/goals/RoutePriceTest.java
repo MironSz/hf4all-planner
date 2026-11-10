@@ -120,6 +120,41 @@ class RoutePriceTest {
         assertEquals(0, RoutePrice.of(g, me, null, site, PARAMS).turns(), 1e-9, "flown onto a Site: sheltered");
     }
 
+    /**
+     * Change 220 (SVR-01): a glitched ship rolls a Glitch Roll at every flyby; a value that takes its last thruster strands it (seed 98113 g30
+     * P0 Y36: the crewless Rocket lost In-core Thermionic and De Laval Nozzle at the flyby #252 and was written off).
+     */
+    @Test
+    void aGlitchedShipPaysTheStrandingChanceOfEveryFlyby() {
+        GameState g = FactoryNetworkGoalTest.home();
+        int me = g.current;
+        Player p = g.players.get(me);
+        p.stacks.rocket = null;
+        String node = "316";
+        CardInst thruster = null;
+        for (String id : g.decks.get("thruster")) {
+            CardInst c = CardInst.patent(id, "w", 9100);
+            Integer rad = com.hf4all.game.engine.Cards.stats(c).rad;
+            if (rad != null && rad >= 1 && rad <= 6 && !RocketKit.enginesOfExactly(g, me, List.of(c), node).isEmpty()) { thruster = c; break; }
+        }
+        org.junit.jupiter.api.Assumptions.assumeTrue(thruster != null, "a thruster that flies alone");
+        Stack r = Stack.at(node);
+        r.cards.add(thruster);
+        p.stacks.rocket = r;
+        StateOps.syncRocketDry(p);
+        int rad = com.hf4all.game.engine.Cards.stats(thruster).rad;
+        assertEquals(java.util.Set.of(rad), RocketKit.strandingRads(g, me, r, node), "its only thruster's rad strands it");
+        RocketKit.Ship ship = new RocketKit.Ship("rocket", node, RocketKit.bestEngineOf(g, me, List.of()).engine(), 5, 3, FuelTrack.massToStep(5) + 3, false);
+        RoutePlan viaFlyby = TestRoutes.oneLeg(node, List.of("252", "147"), 0);
+        RoutePlan noFlyby = TestRoutes.oneLeg(node, List.of("318", "360"), 0);
+        assertEquals(0, RoutePrice.of(g, me, null, ship, PARAMS).glitchStrandLoss(viaFlyby), 1e-9, "not glitched: no Glitch Roll");
+        r.glitch = true;
+        RoutePrice glitched = RoutePrice.of(g, me, null, ship, PARAMS);
+        assertEquals(1.0 / 6, glitched.glitchStrandLoss(viaFlyby), 1e-9, "one flyby, one stranding value");
+        assertEquals(0, glitched.glitchStrandLoss(noFlyby), 1e-9, "no flyby, no Glitch Roll");
+        assertTrue(glitched.turns(viaFlyby) > glitched.turns(noFlyby), "the flyby is dearer for the glitched ship");
+    }
+
     @Test
     void waterIsWhatTheStepsHoldFromTheBottomOfTheStrip() {
         assertEquals(2, RoutePrice.water(5, FuelTrack.massToStep(7) - FuelTrack.massToStep(5)), 1e-9);

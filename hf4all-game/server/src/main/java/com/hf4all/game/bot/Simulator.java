@@ -352,7 +352,16 @@ public final class Simulator implements GameOps {
         }
         int v = 6;
         while (v > 1 && hit.contains(v)) v--;
-        g.sim.risks.add(new SimHooks.RiskEntry(label, hit.size() / 6.0, atRisk.isEmpty() ? "nothing" : String.join(", ", atRisk)));
+        // Change 220 (SVR-01): a value that takes the glitched stack's last engine strands it - its whole path is at stake, not one card
+        // to the Hand (change 134 prices a "Glitch Roll" on the action's gain only); the planner prices any other label on the stake.
+        Set<Integer> strand = new TreeSet<>();
+        for (String k : StateOps.STACKS) {
+            Stack s = p.stacks.get(k);
+            if (s != null && s.glitch && !k.equals("leo")) strand.addAll(com.hf4all.game.bot.goals.RocketKit.strandingRads(g, p.idx, s, StateOps.stackNode(p, k)));
+        }
+        strand.retainAll(hit);
+        g.sim.risks.add(new SimHooks.RiskEntry(label, (hit.size() - strand.size()) / 6.0, atRisk.isEmpty() ? "nothing" : String.join(", ", atRisk)));
+        if (!strand.isEmpty()) g.sim.risks.add(new SimHooks.RiskEntry("Stranding " + label, strand.size() / 6.0, "the stack's last engine (rad " + strand + ")"));
         return v;
     }
 }

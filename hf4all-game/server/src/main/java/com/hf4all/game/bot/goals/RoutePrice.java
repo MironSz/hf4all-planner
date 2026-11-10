@@ -35,7 +35,7 @@ import java.util.Map;
  *   price = routePrice.flightTurn x Turns flown
  *         + water burnt / water per Turn (bought at a Bank: times the purse's share, {@link Currency#frozenShare})
  *         + Aquas for FINAO (1 Aqua = 1 Turn, times the purse's share)
- *         + (P(belt loss) + P(flare loss)) x (the whole ship's mass x routePrice.riskMass + its black and purple cards x routePrice.riskRareCard)
+ *         + (P(belt loss) + P(flare loss) + P(stranded by a flyby Glitch Roll, a glitched ship)) x (the whole ship's mass x routePrice.riskMass + its black and purple cards x routePrice.riskRareCard)
  * </pre>
  * P(flare loss) (change 130): every Turn of the route followed by a red-season Event Roll - a Solar Flare on 5 or 6 of its d6 ({@link #FLARE_CHANCE}), its CME Roll sets
  * what it takes (K2d, {@code Events.solarFlare}) - that ends with the ship in open space ({@link FlareShelter#sheltered}) adds the
@@ -63,6 +63,8 @@ public final class RoutePrice {
     private final int finao;
     private final List<CardInst> cards;
     private final Flares flares;
+    /** The chance one flyby's Glitch Roll strands the ship: its stack is glitched and that share of the d6 takes its last engine (change 220). */
+    private final double glitchStrand;
 
     /**
      * What the flare risk needs: the Sunspot space now, the owner (an Anchored Bernal shelters), the CME shield; null when flares do not touch
@@ -79,7 +81,7 @@ public final class RoutePrice {
         }
     }
 
-    private RoutePrice(BotParams params, int dry, int fuel, double waterPerTurn, int finao, List<CardInst> cards, Flares flares) {
+    private RoutePrice(BotParams params, int dry, int fuel, double waterPerTurn, int finao, List<CardInst> cards, Flares flares, double glitchStrand) {
         this.params = params;
         this.dry = dry;
         this.fuel = fuel;
@@ -87,18 +89,35 @@ public final class RoutePrice {
         this.finao = finao;
         this.cards = cards;
         this.flares = flares;
+        this.glitchStrand = glitchStrand;
     }
 
     /** The prices of {@code ship}'s routes from where it stands now; the cards at risk are its stack's. */
     public static RoutePrice of(GameState g, int me, GoalContext ctx, RocketKit.Ship ship, BotParams params) {
-        return new RoutePrice(params, ship.dry(), ship.fuelSteps(), waterPerTurn(g, me, ctx, ship), Actions.finaoCost(g, g.players.get(me)), cardsOf(g, me, ctx, ship), Flares.of(g, me, ship));
+        return new RoutePrice(params, ship.dry(), ship.fuelSteps(), waterPerTurn(g, me, ctx, ship), Actions.finaoCost(g, g.players.get(me)), cardsOf(g, me, ctx, ship), Flares.of(g, me, ship), glitchStrand(g, me, ctx, ship));
+    }
+
+    /**
+     * Change 220 (sim-vs-real-05, SVR-01): a glitched stack rolls a Glitch Roll at every flyby it enters (H8g, {@code Movement}); the values
+     * that take its last engine strand it ({@link RocketKit#strandingRads}). 0 for a stack that is not glitched.
+     */
+    private static double glitchStrand(GameState g, int me, GoalContext ctx, RocketKit.Ship ship) {
+        if (ship.key() == null) return 0;
+        Stack s = g.players.get(me).stacks.get(ship.key());
+        if (s == null || !s.glitch) return 0;
+        Map<Object, Object> memo = ctx == null ? null : ctx.memo();
+        Object mk = List.of("glitchStrand", ship.key(), ship.node(), RocketKit.stateKey(g, me));
+        if (memo != null && memo.containsKey(mk)) return (Double) memo.get(mk);
+        double p = RocketKit.strandingRads(g, me, s, ship.node()).size() / 6.0;
+        if (memo != null) memo.put(mk, p);
+        return p;
     }
 
     /** These prices with {@code more} cards aboard too (a kit not on the map yet, a relief ship's cards). */
     public RoutePrice with(Collection<CardInst> more) {
         List<CardInst> all = new ArrayList<>(cards);
         for (CardInst c : more) if (all.stream().noneMatch(x -> x == c || (x.uid != null && x.uid.equals(c.uid)))) all.add(c);
-        return new RoutePrice(params, dry, fuel, waterPerTurn, finao, all, flares);
+        return new RoutePrice(params, dry, fuel, waterPerTurn, finao, all, flares, glitchStrand);
     }
 
     /** A stack's cards; a Rocket not assembled yet: what the Crew would take along from the Bank ({@link RocketKit#crewKit}). */
@@ -160,12 +179,24 @@ public final class RoutePrice {
             if (r == null) continue;
             flown += r.turns;
             money += r.hazards * finao;
-            risk += (BeltRisk.pFailOfWorst(cards, r.worstBelt) + flareLoss(r, offset)) * atRisk;
+            risk += (BeltRisk.pFailOfWorst(cards, r.worstBelt) + flareLoss(r, offset) + glitchStrandLoss(r)) * atRisk;
             offset += r.turns;
         }
         double burnt = water(dry, (int) Math.max(0, spent - fuel));
         double bought = waterPerTurn <= 1 ? Currency.frozenShare(burnt) : 1; // a rate of 1 is a Bank's: the water is money, a full purse hardly feels it
         return flown * params.routePrice.flightTurn + burnt / waterPerTurn * bought + money * Currency.frozenShare(money) + risk;
+    }
+
+    /** The chance a glitched ship is stranded by the Glitch Rolls of the flybys on route {@code r} (change 220). */
+    double glitchStrandLoss(RoutePlan r) {
+        if (glitchStrand <= 0 || r.legs == null) return 0;
+        var map = GameData.get().map;
+        int flybys = 0;
+        for (RoutePlan.Leg leg : r.legs) for (String id : leg.steps()) {
+            GameMap.Node n = map.node(id);
+            if (n != null && ("flyby".equals(n.t) || "venus".equals(n.t))) flybys++;
+        }
+        return 1 - Math.pow(1 - glitchStrand, flybys);
     }
 
     /**

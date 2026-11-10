@@ -255,6 +255,29 @@ public final class RocketKit {
     }
 
     /**
+     * The Glitch Roll values that would leave stack {@code s} on {@code node} with no engine (change 220, sim-vs-real-05, SVR-01): a Glitch Roll
+     * decommissions every Colocated card whose rad-hardness equals the roll ({@code Actions.glitchRoll}); a value that takes the last thruster
+     * or a support it cannot fly without strands the ship. Empty when the stack has no engine now (nothing to lose) or none of its values
+     * strands it. Seed 98113 g30 P0 Y36: the crewless Rocket, glitched by the Y35 Glitch event, flew through the flyby #252; the roll took
+     * In-core Thermionic and De Laval Nozzle, the Rocket drifted to #371 and was written off - the leg was priced as one card to the Hand.
+     */
+    public static java.util.Set<Integer> strandingRads(GameState g, int me, Stack s, String node) {
+        java.util.Set<Integer> out = new java.util.TreeSet<>();
+        if (s == null || s.cards.isEmpty() || enginesOfExactly(g, me, s.cards, node).isEmpty()) return out;
+        java.util.Set<Integer> rads = new java.util.TreeSet<>();
+        for (CardInst c : s.cards) {
+            Integer r = com.hf4all.game.engine.Cards.stats(c).rad;
+            if (r != null && r >= 1 && r <= 6) rads.add(r);
+        }
+        for (int v : rads) {
+            List<CardInst> left = new ArrayList<>();
+            for (CardInst c : s.cards) if (!Integer.valueOf(v).equals(com.hf4all.game.engine.Cards.stats(c).rad)) left.add(c);
+            if (left.isEmpty() || enginesOfExactly(g, me, left, node).isEmpty()) out.add(v);
+        }
+        return out;
+    }
+
+    /**
      * Every thrust option of a hypothetical Rocket on {@code node} of exactly {@code cards} (copies; no Crew unless among them: a
      * relief ship flies without it), on a copy of the game with one tank aboard. Empty when nothing flies.
      */
