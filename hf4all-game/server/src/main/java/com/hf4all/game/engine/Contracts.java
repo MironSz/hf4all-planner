@@ -40,6 +40,13 @@ public final class Contracts {
     public static final List<String> PAIRS = List.of("authority-equality", "honor-unity", "individuality-freedom");
     /** The id of the Exodus deck (locked until the isobank is founded, Part 5). */
     public static final String EXODUS = "exodus";
+
+    /**
+     * The contract cards taken out of a game without the isobank ({@code config.noIsobank}, the user's ruling: contracts that have to do with the isobank leave the game;
+     * a card goes with both its sides): Cyborg Transhumans, Spaceborn Political Rally and Refugees (destination "Isobank", Refugees also hits the isobanker) and the
+     * Exodus contract Rival Isobank.
+     */
+    public static final java.util.Set<String> NO_ISOBANK_OUT = java.util.Set.of("M4N247", "M4N249", "M4N250", "M4N254");
     /** The starting bid of a contract auction in years (4B3e). */
     public static final int START_BID = 10;
 
@@ -105,11 +112,11 @@ public final class Contracts {
         ContractsState cs = new ContractsState();
         for (String pair : PAIRS) {
             List<String> ids = new ArrayList<>();
-            for (CardDb.CardDef c : db().deck("contract")) if (pair.equals(c.pair)) ids.add(c.id);
+            for (CardDb.CardDef c : db().deck("contract")) if (pair.equals(c.pair) && !(Isobank.noIsobank(g) && NO_ISOBANK_OUT.contains(c.id))) ids.add(c.id);
             cs.decks.put(pair, Dice.shuffle(g, ids));
         }
         List<String> ex = new ArrayList<>();
-        for (CardDb.CardDef c : db().deck("exodus")) ex.add(c.id);
+        for (CardDb.CardDef c : db().deck("exodus")) if (!(Isobank.noIsobank(g) && NO_ISOBANK_OUT.contains(c.id))) ex.add(c.id);
         cs.decks.put(EXODUS, Dice.shuffle(g, ex));
         cs.exodusSides = new LinkedHashMap<>();
         for (String id : cs.decks.get(EXODUS)) cs.exodusSides.put(id, Dice.nextInt(g, 2) == 0 ? "f" : "r");

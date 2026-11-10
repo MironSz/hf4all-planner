@@ -116,21 +116,23 @@
     /** The Isobank section: where it is, who is the isobanker, the isototal, the placard and what the current player can do. */
     panel(G) {
       const v = V();
+      const noIso = !!(G.config && G.config.noIsobank);
+      if (!v && noIso) return '<p class="hint">This game is played without the isobank. Isotope monetization still happens when a Monetization Home Bernal (Lofstrom Loop, or the GEO Elevator Bernal at GEO) is Anchored, or when the first Isotope is produced for a GW/TW thruster at its isostandard Factory (4D1a): then Isotopes at the Bank are worth 10 Aquas and the Exodus contracts unlock. FINAO stays in Aquas.</p>';
       if (!v) return '<p class="hint">No isotope monetization yet: it happens when a Monetization Home Bernal (Lofstrom Loop, or the GEO Elevator Bernal at GEO) is Anchored, or when the first Isotope is produced for a GW/TW thruster at its isostandard Factory (4D1a). It founds the isobank, makes FINAO cost an Isotope and unlocks the Exodus contracts.</p>';
       const banker = v.banker != null ? G.players[v.banker] : null;
       const where = v.node ? '<a data-act="goto" data-node="' + v.node + '">' + esc(v.name) + '</a>' : '<i>none</i>';
-      let h = '<div class="ib-head"><b>' + (v.kind === 'bernal' ? 'Bernal isobank' : v.kind === 'factory' ? 'Factory isobank' : 'No isobank') + '</b> at ' + where +
+      let h = '<div class="ib-head"><b>' + (noIso ? 'Isotope monetization' : v.kind === 'bernal' ? 'Bernal isobank' : v.kind === 'factory' ? 'Factory isobank' : 'No isobank') + '</b>' + (noIso ? ' <span class="small muted">(no isobank in this game: FINAO stays in Aquas)</span>' : ' at ' + where) +
         (v.kind === 'factory' && v.cube != null ? ' (' + UI.pname(G.players[v.cube]) + '’s Factory cube)' : '') +
         (banker ? ' · isobanker ' + UI.pname(banker) + ' ' + med(22) + (v.kind === 'bernal' ? ' <span class="small muted">4 VP</span>' : '') : '') +
-        ' · isototal <b>' + v.isototal + '</b> · exchange rate <b>' + v.rate + '</b> Aquas</div>' + Ib.board(G) + Ib.starship(G);
+        ' · isototal <b>' + v.isototal + '</b> · exchange rate <b>' + v.rate + '</b> Aquas</div>' + (noIso ? '' : Ib.board(G)) + Ib.starship(G);
       const cur = G.players[G.current];
       const idle = !G.move && !G.pending && !G.gameOver;
       if (idle) {
         const stacksAt = S.STACKS.filter(k => cur.stacks[k] && v.node && S.stackNode(cur, k) === v.node && (cur.stacks[k].isoFts || 0) > 0 && !(k === 'leo' && S.homeKey(cur) && S.stackNode(cur, 'leo') !== v.node));
         const gwStacks = S.STACKS.filter(k => k !== 'leo' && cur.stacks[k] && v.node && cur.stacks[k].node === v.node && cur.stacks[k].cards.some(c => !c.crew && HF.cards.deckOf(c.id) === 'gw'));
-        h += '<div class="ib-acts"><div class="sec-h">' + UI.pname(cur) + ': ' + (cur.stacks.leo.isoFts || 0) + ' at the Bank · ' + v.vaults[cur.idx] + ' in the isovault</div>';
+        h += '<div class="ib-acts"><div class="sec-h">' + UI.pname(cur) + ': ' + (cur.stacks.leo.isoFts || 0) + ' at the Bank' + (noIso ? '' : ' · ' + v.vaults[cur.idx] + ' in the isovault') + '</div>';
         h += '<div class="ib-row"><button class="btn sm" data-ib="sell"' + (v.exchanged || !(cur.stacks.leo.isoFts) ? ' disabled' : '') + ' data-tip="Blue/Gold Exchange (4D1d), once a Turn, free: sell 1 Isotope at your Bank to the Pool">Sell 1 Isotope for ' + v.rate + ' Aquas</button> ' +
-          '<button class="btn sm" data-ib="buy"' + (v.exchanged || cur.aquas < v.rate || !v.speculator ? ' disabled' : '') + ' data-tip="Pay Aquas at your Bank to move a speculator\'s Isotope into your isovault">Buy a speculator\'s Isotope for ' + v.rate + ' Aquas</button>' + (v.exchanged ? ' <span class="muted small">used this Turn</span>' : '') + '</div>';
+          '<button class="btn sm" data-ib="buy"' + (v.exchanged || cur.aquas < v.rate || !v.speculator ? ' disabled' : '') + ' data-tip="Pay Aquas at your Bank to move a speculator\'s Isotope into your ' + (noIso ? 'Bank' : 'isovault') + '">Buy a speculator\'s Isotope for ' + v.rate + ' Aquas</button>' + (v.exchanged ? ' <span class="muted small">used this Turn</span>' : '') + '</div>';
         stacksAt.forEach(k => { h += '<div class="ib-row">' + esc(S.STACK_NAME[k]) + ' carries ' + cur.stacks[k].isoFts + ' ' + UI.goldBead() + ' <input type="number" class="ib-n" data-k="' + k + '" min="1" max="' + cur.stacks[k].isoFts + '" value="' + cur.stacks[k].isoFts + '"> <button class="btn sm primary" data-ib="deposit" data-k="' + k + '" data-tip="Deliver Isotopes to the isobank into your isovault: they are dedicated to the starship and can leave only to fuel your GW/TW thruster (4D2e)">Deposit in my isovault</button></div>'; });
         if (v.vaults[cur.idx] > 0) gwStacks.forEach(k => { h += '<div class="ib-row">' + esc(S.STACK_NAME[k]) + ' has a GW/TW thruster: <input type="number" class="ib-w" data-k="' + k + '" min="1" max="' + v.vaults[cur.idx] + '" value="1"> <button class="btn sm" data-ib="withdraw" data-k="' + k + '" data-tip="Withdraw Isotopes only to fuel a GW/TW thruster of your isostandard (4D2e)">Withdraw to fuel it</button></div>'; });
         const rival = (cur.enterprises || []).some(e => e.id === 'M4N254' && e.side === 'r');

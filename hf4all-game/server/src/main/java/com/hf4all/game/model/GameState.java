@@ -113,6 +113,11 @@ public final class GameState {
         public Boolean futures;
         /** House rule for test games: an Event Roll of 4 (Pad Explosion / Space Debris, K2c) takes nothing. Null otherwise. */
         public Boolean noPadExplosion;
+        /**
+         * Module 4 played without the isobank (a variant of this engine): isotope monetization still happens, but no isobank is ever founded - no starship chit,
+         * no isobanker, no isovaults, no starship - and FINAO stays in Aquas. The contracts change as in full Module 4 (Exodus deck unlocked, gold flip), without the cards that refer to the isobank. Null otherwise.
+         */
+        public Boolean noIsobank;
     }
 
     public static final class GameOver {

@@ -169,7 +169,8 @@ public final class GameService {
         boolean futures = cfg.has("futures") && !cfg.get("futures").isJsonNull() && cfg.get("futures").getAsBoolean();
         Boolean heroism = cfg.has("heroism") && !cfg.get("heroism").isJsonNull() ? cfg.get("heroism").getAsBoolean() : null;
         boolean noPad = cfg.has("noPadExplosion") && !cfg.get("noPadExplosion").isJsonNull() && cfg.get("noPadExplosion").getAsBoolean();
-        GameState g = StateOps.newGame(seed, cycles, players, modules, quickStart, futures, heroism, noPad);
+        boolean noIsobank = cfg.has("noIsobank") && !cfg.get("noIsobank").isJsonNull() && cfg.get("noIsobank").getAsBoolean();
+        GameState g = StateOps.newGame(seed, cycles, players, modules, quickStart, futures, heroism, noPad, noIsobank);
         // The origin of the trace: the config as resolved (the seed drawn here included), in the shape TraceReplayTest reads.
         JsonObject rec = new JsonObject();
         rec.addProperty("seed", seed);
@@ -180,6 +181,7 @@ public final class GameService {
         rec.addProperty("futures", futures);
         rec.addProperty("heroism", heroism);
         if (noPad) rec.addProperty("noPadExplosion", true);
+        if (noIsobank) rec.addProperty("noIsobank", true);
         return open(g, bots, s -> GameTrace.newGameRecord(rec, seatRoles(s)));
     }
 
@@ -396,7 +398,8 @@ public final class GameService {
         rec.add("modules", cfg.modules() == null ? null : Json.GSON.toJsonTree(cfg.modules()));
         rec.addProperty("futures", cfg.futures());
         if (cfg.noPadExplosion()) rec.addProperty("noPadExplosion", true);
-        GameState g = StateOps.newGame(cfg.seed(), cfg.cycles(), players, cfg.modules(), false, cfg.futures(), null, cfg.noPadExplosion());
+        if (cfg.noIsobank()) rec.addProperty("noIsobank", true);
+        GameState g = StateOps.newGame(cfg.seed(), cfg.cycles(), players, cfg.modules(), false, cfg.futures(), null, cfg.noPadExplosion(), cfg.noIsobank());
         Session s = openSession(g, true, Map.of(), x -> GameTrace.newGameRecord(rec, seatRoles(x)));
         synchronized (s) {
             startBots(s, delayMs);

@@ -87,7 +87,13 @@ public final class StateOps {
 
     /** {@code noPadExplosion}: the house rule of the bots' test games - a Pad Explosion Event Roll takes nothing ({@code config.noPadExplosion}). */
     public static GameState newGame(long seed, int cycles, List<PlayerConfig> players, List<String> modules, boolean quickStart, boolean futures, Boolean heroism, boolean noPadExplosion) {
+        return newGame(seed, cycles, players, modules, quickStart, futures, heroism, noPadExplosion, false);
+    }
+
+    /** {@code noIsobank}: Module 4 without the isobank ({@code config.noIsobank}, see {@link Isobank#noIsobank}); needs Module 4. */
+    public static GameState newGame(long seed, int cycles, List<PlayerConfig> players, List<String> modules, boolean quickStart, boolean futures, Boolean heroism, boolean noPadExplosion, boolean noIsobank) {
         boolean m4 = modules != null && modules.contains("m4");
+        if (noIsobank) RuleError.check(m4, "The variant without the isobank needs Module 4 (Exodus).");
         if (m4) RuleError.check(modules.contains("m0"), "Module 4 (Exodus) needs Module 0 (Politics) (4A1).");
         if (futures) {
             RuleError.check(modules != null && modules.containsAll(List.of("m0", "m1", "m2")), "Futures need Modules 0, 1 and 2 together (1Da).");
@@ -106,6 +112,7 @@ public final class StateOps {
         }
         if (futures) g.config.futures = true;
         if (noPadExplosion) g.config.noPadExplosion = true;
+        if (noIsobank) g.config.noIsobank = true;
         g.year = 1;
         g.cyclePos = 0;
         g.seniority = g.config.cycles;

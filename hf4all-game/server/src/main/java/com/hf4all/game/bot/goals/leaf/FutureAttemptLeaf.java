@@ -49,7 +49,7 @@ public final class FutureAttemptLeaf extends Leaf {
         if (v == null || v.done || !v.ok || v.units == null || v.units.isEmpty()) return out;
         Player p = g.players.get(me);
         boolean uplift = "uplift".equals(v.name);
-        int need = Actions.epicFinaoCost(g, p) + (uplift && !Isobank.on(g) ? 20 : 0);
+        int need = Actions.epicFinaoCost(g, p) + (uplift && !Isobank.finaoInIsotopes(g) ? 20 : 0);
         if (Actions.finaoPurse(g, p, true) < need || (uplift && p.aquas < 20)) return out;
         Futures.Unit u = v.units.get(0);
         out.add(MacroAction.of(label("attempt the " + v.title + " (Epic Hazard, FINAO)"), this, Cmd.of("ops.epicFuture", v.key, v.idx, u.key(), u.idx(), true)));
