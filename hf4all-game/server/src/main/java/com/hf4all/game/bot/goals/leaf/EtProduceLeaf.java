@@ -59,6 +59,7 @@ public final class EtProduceLeaf extends Leaf {
         Player p = g.players.get(me);
         com.hf4all.game.model.Site s = g.sites.get(site());
         return s != null && s.factory && s.claim != null && s.claim == me && site().equals(p.stacks.rocket.node)
+                && !com.hf4all.game.engine.Promotion.isPromoted(p.stacks.rocket.cards.get(i)) // change 193: never a promoted card (its Purple-Side)
                 && Operations.etMatches(g, p, site(), p.stacks.rocket.cards.get(i).id);
     }
 

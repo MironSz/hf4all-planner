@@ -242,6 +242,24 @@ class GwRocketGoalTest {
         assertEquals(atFactory, away.distance(g, 0), 1e-9, "the iso Factory pulls only once the GW is Operational");
     }
 
+    /**
+     * Change 193 (seed 92919 loop g24 P0 Y63): a promoted card (its Purple-Side TW) is never remade - "remake Mini-Mag Orion Z-pinch Fission in
+     * the Rocket" decommissioned the Operational Solem Medusa Tugged Orion two years after its promotion; the TW came back only in Y71.
+     */
+    @Test
+    void aPromotedTwIsNeverRemade() {
+        GameState g = atSFactory();
+        Player p = g.players.get(0);
+        CardInst gw = CardInst.patent(GW, "w", Operations.newUid(g));
+        p.stacks.rocket.cards.add(gw);
+        StateOps.syncRocketDry(p);
+        EtProduceLeaf leaf = new EtProduceLeaf(Map.of("site", p.stacks.rocket.node, "uid", String.valueOf(gw.uid)), PARAMS);
+        assertEquals(0, leaf.distance(g, 0), 1e-9, "a White-Side GW aboard on its Factory is remade on its Black-Side");
+        gw.side = "p";
+        assertTrue(leaf.distance(g, 0) > 0, "its TW is not");
+        assertTrue(leaf.propose(g, 0, null).isEmpty(), "and nothing decommissions it");
+    }
+
     @Test
     void isotopesNeverMixDownIntoAWaterTank() {
         GameState g = atSFactory();

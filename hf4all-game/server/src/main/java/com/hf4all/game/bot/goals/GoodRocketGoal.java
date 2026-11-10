@@ -798,12 +798,16 @@ public class GoodRocketGoal implements Goal {
         return own;
     }
 
-    /** A card that can be remade on its Black-Side: in the Hand, or aboard the Rocket on its White-Side. */
+    /**
+     * A card that can be remade on its Black-Side: in the Hand, or aboard the Rocket on its White-Side. Change 193 (gw-tw-06, seed 92919 loop
+     * g24 P0 Y63): never a promoted card (its Purple-Side, a TW): "remake Mini-Mag Orion Z-pinch Fission in the Rocket" decommissioned the
+     * Operational Solem Medusa Tugged Orion promoted two years before, and the TW was lost until Y71.
+     */
     private static boolean remakeable(GameState g, int me, Owned o) {
         if (GameData.get().cards.def(o.card().id).b == null || "b".equals(o.card().side)) return false;
         if (o.handIdx() >= 0) return true;
         Stack r = g.players.get(me).stacks.rocket;
-        return r != null && o.card().uid != null && r.cards.contains(o.card());
+        return r != null && o.card().uid != null && !com.hf4all.game.engine.Promotion.isPromoted(o.card()) && r.cards.contains(o.card());
     }
 
     /** Every set of up to {@link #MAX_FLIPS} of the {@code makeable} cards remade at {@code site}, with the best ship that uses them all. */
