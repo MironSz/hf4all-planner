@@ -392,7 +392,7 @@
       "factory-network->claim": "mid",
       "factory-network->industrialize": "high",
       "factory-network->aquas": "mid",
-      "factory-network->glitch-repair": "high",
+      "factory-network->glitch-repair": "high", "factory-network->crew-home": "high",
       "colonies->colony": "high",
       "colonies->transport": "high",
       "colonies->glitch-repair": "high",

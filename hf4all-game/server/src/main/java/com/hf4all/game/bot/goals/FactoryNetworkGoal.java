@@ -1704,7 +1704,7 @@ public final class FactoryNetworkGoal implements Goal {
 
     @Override public Set<String> boostsTo() {
         return Set.of(RefuelLeaf.NAME, FactoryKitGoal.NAME, TransportGoal.NAME, WriteOffLeaf.NAME, ClaimLeaf.NAME, IndustrializeLeaf.NAME, EtProduceLeaf.NAME, FlightLeaf.NAME,
-                RobonautGoal.NAME, GoodRocketGoal.NAME, AquasLeaf.NAME, GlitchRepairGoal.ID, BoostLeaf.NAME, TransferLeaf.NAME);
+                RobonautGoal.NAME, GoodRocketGoal.NAME, AquasLeaf.NAME, GlitchRepairGoal.ID, BoostLeaf.NAME, TransferLeaf.NAME, CrewHomeGoal.ID);
     }
 
     /**
@@ -1805,11 +1805,19 @@ public final class FactoryNetworkGoal implements Goal {
         return out;
     }
 
-    /** A Rocket left away without the Crew and without a kit (it brought a kit to a Factory): home, or written off when it no longer flies. A relief ship is the stuck-ship goal's. */
+    /**
+     * A Rocket left away without the Crew and without a kit (it brought a kit to a Factory): home, or written off when it no longer flies; with
+     * the Crew aboard and no kit, {@code crew-home} (change 169). A relief ship is the stuck-ship goal's.
+     */
     private List<Boost> rocketHome(GameState g, int me, StateOps.CrewLoc crew) {
         Player p = g.players.get(me);
         Stack rocket = p.stacks.rocket;
-        if (rocket == null || StateOps.bankNode(p).equals(rocket.node) || RocketKit.inOutpost(crew) || (crew != null && "rocket".equals(crew.key()))) return List.of();
+        if (rocket == null || StateOps.bankNode(p).equals(rocket.node) || RocketKit.inOutpost(crew)) return List.of();
+        // Change 162: the Crew aboard, no kit with it - the Crew home for the next kit. crew-home is created only by the boosts, and with the kit
+        // short of cards (stage 1) no transport asked for it (seed 87247 g23 P1 Y43-Y56: the Crew's Rocket on our Factory at Karin A with a 1-Turn
+        // way home and 23 fuel steps, "the kit waits in the Hand" for a ship for 14 years, 1 Factory all game).
+        if (crew != null && "rocket".equals(crew.key()))
+            return kitWithCrew(g, me) ? List.of() : List.of(Asks.to(this, params, CrewHomeGoal.ID, Map.of(), "the Crew home from " + GameData.get().map.name(rocket.node) + " for the next kit"));
         if (RocketKit.shipOf(g, me, "rocket", ctx) == null) return List.of(Asks.writeOff(this, params, "rocket", false, "the Rocket no longer flies"));
         return List.of(Asks.transport(this, params, TransportGoal.args("ship", "rocket", StateOps.bankNode(p), null), null, "the Rocket home from " + GameData.get().map.name(rocket.node)));
     }

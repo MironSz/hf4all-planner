@@ -327,6 +327,23 @@ class Fragment9Test {
         return leaf.propose(g, g.current, s.ctx());
     }
 
+    /**
+     * Change 162 (seed 87247 g23 P1 Y43-Y56): the Crew's Rocket away without a kit while the next kit lacks cards (stage 1) - the network asks
+     * crew-home, the one goal that flies the Crew home (it is created only by the boosts).
+     */
+    @Test
+    void theCrewAwayWithoutAKitIsAskedHome() {
+        Fragment7Test.Setup s = Fragment7Test.setup();
+        GameState g = at(s, "3", 0);
+        int me = g.current;
+        Player p = g.players.get(me);
+        p.stacks.rocket.cards.removeIf(c -> c.crew == null);
+        StateOps.syncRocketDry(p);
+        assertTrue(s.goal().assess(g, me).stage() <= 1, "the next kit lacks cards: " + s.goal().status(g, me));
+        List<Boost> asks = s.goal().boosts(g, me, s.ctx());
+        assertTrue(asks.stream().anyMatch(b -> CrewHomeGoal.ID.equals(b.to())), "crew-home asked: " + asks);
+    }
+
     @Test
     void aCheapRocketIsStillWrittenOff() {
         Fragment7Test.Setup s = Fragment7Test.setup();
