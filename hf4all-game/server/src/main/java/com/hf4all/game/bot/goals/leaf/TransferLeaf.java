@@ -39,6 +39,21 @@ public final class TransferLeaf extends Leaf {
         return Map.of("from", from, "to", to, "cards", String.join(",", s));
     }
 
+    /** Change 170: {@link #args} plus every FT of the stack {@code from}, water and isotope (the lean carrier's parking, DirtsideBernalGoal). */
+    public static Map<String, String> argsWithAllFts(String from, String to, List<Integer> uids) {
+        Map<String, String> m = new java.util.HashMap<>(args(from, to, uids));
+        m.put("fts", "all");
+        return Map.copyOf(m);
+    }
+
+    private boolean allFts() { return "all".equals(arg("fts", "")); }
+
+    /** The FTs still to move (water, isotope): all of the stack's with {@code fts=all}, else none. */
+    private int[] fts(GameState g, int me) {
+        Stack s = g.players.get(me).stacks.get(arg("from", null));
+        return !allFts() || s == null ? new int[] {0, 0} : new int[] {s.ftsOr0(), s.isoFtsOr0()};
+    }
+
     private List<Integer> uids() {
         List<Integer> out = new ArrayList<>();
         for (String s : Arrays.asList(arg("cards", "").split(","))) if (!s.isEmpty()) out.add(Integer.parseInt(s));
@@ -58,7 +73,12 @@ public final class TransferLeaf extends Leaf {
         return out;
     }
 
-    @Override public boolean satisfies(GameState g, int me, Map<String, String> p) { return !p.isEmpty() && new TransferLeaf(p, params).idxs(g, me).isEmpty(); }
+    @Override public boolean satisfies(GameState g, int me, Map<String, String> p) {
+        if (p.isEmpty()) return false;
+        TransferLeaf t = new TransferLeaf(p, params);
+        int[] f = t.fts(g, me);
+        return t.idxs(g, me).isEmpty() && f[0] + f[1] == 0;
+    }
 
     @Override public double distance(GameState g, int me) { return 0; }
 
@@ -72,10 +92,12 @@ public final class TransferLeaf extends Leaf {
         Stack src = p.stacks.get(from);
         // 2B1: a Bernal card moved into a free Bernal Figure's slot creates its Bernal Stack there (the second Bernal unloaded from the Rocket)
         boolean creates = p.stacks.get(to) == null && BernalStack.isKey(to) && src != null && idxs.stream().anyMatch(i -> BernalStack.isBernalCard(src.cards.get(i)));
-        if (!ourTurn(g, me) || idxs.isEmpty() || (p.stacks.get(to) == null && !creates)) return out;
+        int[] f = fts(g, me);
+        if (!ourTurn(g, me) || idxs.isEmpty() && f[0] + f[1] == 0 || (p.stacks.get(to) == null && !creates)) return out;
         String a = StateOps.stackNode(p, from), b = creates ? a : StateOps.stackNode(p, to);
         if (a == null || !a.equals(b)) return out;
-        out.add(MacroAction.of(label("transfer " + idxs.size() + " card(s) from the " + from + " to the " + to), this, Cmd.of("actions.transfer", from, to, idxs, 0, 0)));
+        String fl = f[0] + f[1] == 0 ? "" : " and " + (f[0] + f[1]) + " FT(s)";
+        out.add(MacroAction.of(label("transfer " + idxs.size() + " card(s)" + fl + " from the " + from + " to the " + to), this, Cmd.of("actions.transfer", from, to, idxs, f[0], f[1])));
         return tagAll(out);
     }
 }

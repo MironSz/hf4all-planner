@@ -127,13 +127,13 @@
   },
 
   "dirtside": {
-    "_doc": "A second Bernal anchored next to our Factories (WNIOSKI 9): distance (layer 1, coarse) = vp(stageValue) summed over the stages not done - card (a Bernal card in the Hand), built (constructed: its figure 1 VP), supported (change 82: the supports that make it Operational on an anchorage aboard its stack - before, moving them in scored nothing and the second Bernal waited at home for 23 years), aboard (the Bernal card and the supports that make it Operational loaded into the Rocket: change 76, the user's rule of 2026-11-08 - the second Bernal is only the Cargo of a Rocket flying on an engine of at most 2 fuel per Burn, else the goal asks good-rocket[fuel=2] and waits), atAnchorage (unloaded into a free Bernal Figure on the anchorage, ready to anchor), anchored (the dome 2, the Dirtsides' hydration, the Representation delegate 1); the values sum to 5, about what the second Bernal scores (1 + 2 + 1 + a hydration of 1), split by what each step secures (the card 0.5 is a research, the construction 1.1 its figure and the Aquas turned into it, the supports 0.4, the loading 0.3 and the flight 0.7, the anchoring 2: the dome, the delegate and the hydration); the research, supports, construction cost and flight are the leaves' and the transport's to price; importance = priority x (hydration of the future Dirtsides + 2 for the dome + 1 for the exomigration Colonist + 6 where the Bernal promotes) / value (changes 148, 152), falling to 0 over fadeYears down to minYearsLeft. priority 6 (was 3): at 3 the construction scored 0.000 against research and sales (7 P2 Y64, analysis v2 change 8); minYearsLeft 4 / fadeYears 4 (were 20/20): the second Bernal is one of the endgame's conversions of Aquas into VP (build + flight + anchoring fit in 4 years).",
+    "_doc": "A second Bernal anchored next to our Factories (WNIOSKI 9): distance (layer 1, coarse) = vp(stageValue) summed over the stages not done - card (a Bernal card in the Hand), built (constructed: its figure 1 VP), supported (change 82: the supports that make it Operational on an anchorage aboard its stack - before, moving them in scored nothing and the second Bernal waited at home for 23 years), aboard (the Bernal card and the supports that make it Operational loaded into the Rocket: change 76, the user's rule of 2026-11-08 - the second Bernal is only the Cargo of a Rocket flying on an engine of at most 2 fuel per Burn, else the goal asks good-rocket[fuel=2] and waits), atAnchorage (unloaded into a free Bernal Figure on the anchorage, ready to anchor), anchored (the dome 2, the Dirtsides' hydration, the Representation delegate 1); the values sum to 5, about what the second Bernal scores (1 + 2 + 1 + a hydration of 1), split by what each step secures (the card 0.5 is a research, the construction 1.1 its figure and the Aquas turned into it, the supports 0.4, the loading 0.3 and the flight 0.7, the anchoring 2: the dome, the delegate and the hydration); promoted (change 170: the anchored second Bernal flipped into a Lab, 2A5e / 2A3b, at a Colony on an Adjacent Factory of ours of its dome - its second Colonist and the Lab; 1.5, so value is 6.5: anchorages are only where it promotes, change 149); the research, supports, construction cost and flight are the leaves' and the transport's to price; importance = priority x (hydration of the future Dirtsides + 2 for the dome + 1 for the exomigration Colonist + 6 where the Bernal promotes) / (value - stageValue.promoted) (changes 148, 152, 170: 5 by default, the importance as before the promoted stage), falling to 0 over fadeYears down to minYearsLeft. priority 6 (was 3): at 3 the construction scored 0.000 against research and sales (7 P2 Y64, analysis v2 change 8); minYearsLeft 4 / fadeYears 4 (were 20/20): the second Bernal is one of the endgame's conversions of Aquas into VP (build + flight + anchoring fit in 4 years).",
     "_group": {"priority": "priority", "stageValue": "stage"},
     "minYearsLeft": 4,
     "fadeYears": 4,
     "priority": 0.9757816826947284,
-    "value": 5.0,
-    "stageValue": {"card": 0.5, "built": 1.1, "supported": 0.4, "aboard": 0.3, "atAnchorage": 0.7, "anchored": 2.0}
+    "value": 6.5,
+    "stageValue": {"card": 0.5, "built": 1.1, "supported": 0.4, "aboard": 0.3, "atAnchorage": 0.7, "anchored": 2.0, "promoted": 1.5}
   },
 
   "futures": {
@@ -440,6 +440,7 @@
       "dirtside-bernal->build-bernal": "high",
       "dirtside-bernal->glitch-repair": "high",
       "dirtside-bernal->good-rocket": "high",
+      "dirtside-bernal->promote": "high", "dirtside-bernal->colony": "high", "dirtside-bernal->support-chain": "high", "dirtside-bernal->boost": "high",
       "endgame->cubes": "high",
       "endgame->discard": "mid",
       "endgame->colonies": "low",
@@ -547,6 +548,7 @@
     "dirtside.stageValue.aboard": {"min": 0.075, "max": 1.2, "scale": "log"},
     "dirtside.stageValue.atAnchorage": {"min": 0.25, "max": 4, "scale": "log"},
     "dirtside.stageValue.anchored": {"min": 0.5, "max": 8, "scale": "log"},
+    "dirtside.stageValue.promoted": {"min": 0.375, "max": 6, "scale": "log"},
     "futures.priority": {"min": 0.1288, "max": 2.061, "scale": "log"},
     "futures.startYear": {"min": 5, "max": 72, "scale": "int"},
     "writeOff.felony": {"min": 0.05, "max": 0.8, "scale": "log"},

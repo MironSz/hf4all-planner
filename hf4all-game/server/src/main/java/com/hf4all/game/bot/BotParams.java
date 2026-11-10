@@ -397,12 +397,15 @@ public final class BotParams {
         /** Years over which the importance falls to 0 as {@code yearsLeft} approaches {@code minYearsLeft}. */
         public int fadeYears = 20;
         public double priority = 3.0;
-        /** VP-equivalent of each stage of the coarse distance (card, built, aboard, atAnchorage, anchored): what the second Bernal scores. */
-        public java.util.Map<String, Double> stageValue = stages("card", 0.5, "built", 1.1, "supported", 0.4, "aboard", 0.3, "atAnchorage", 0.7, "anchored", 2.0);
-        /** VP-equivalent of the second Bernal, the sum of {@code stageValue}. */
-        public double value = 5.0;
+        /** VP-equivalent of each stage of the coarse distance (card, built, supported, aboard, atAnchorage, anchored, promoted): what the second Bernal scores. */
+        public java.util.Map<String, Double> stageValue = stages("card", 0.5, "built", 1.1, "supported", 0.4, "aboard", 0.3, "atAnchorage", 0.7, "anchored", 2.0, "promoted", 1.5);
+        /** VP-equivalent of the second Bernal, the sum of {@code stageValue} (the normalizer keeps it so; 6.5 with the Lab promotion, change 170). */
+        public double value = 6.5;
 
         public double stage(String stage) { return BotParams.stage(stageValue, stage, "dirtside"); }
+
+        /** Change 170: the importance's divisor, {@code value} without the Lab promotion's stage (5 by default, as before the promoted stage). */
+        public double anchoringValue() { return Math.max(1e-9, value - stage("promoted")); }
     }
 
     /** Futures (1D): Epic Hazard Operations for the printed VP, nothing early, everything late. */

@@ -175,4 +175,9 @@ final class Asks {
     static Boost transfer(Goal from, BotParams params, String stackFrom, String stackTo, List<Integer> uids, String label) {
         return ask(from, params, TransferLeaf.NAME, TransferLeaf.args(stackFrom, stackTo, uids), label);
     }
+
+    /** {@link #transfer} with every FT of {@code stackFrom} too (change 170, the lean carrier's parking). */
+    static Boost transferWithAllFts(Goal from, BotParams params, String stackFrom, String stackTo, List<Integer> uids, String label) {
+        return ask(from, params, TransferLeaf.NAME, TransferLeaf.argsWithAllFts(stackFrom, stackTo, uids), label);
+    }
 }

@@ -190,7 +190,7 @@ own units) and asks the capability goals and the leaves (`goals.Asks`) for every
 | `EndgameGoal` | endgame | VP now in the last years | vp(delegates from free cubes in the delegates' window, the Rocket figure in the last year) | `endgame.priority` rising | `cubes`, `rocket-figure` HIGH, `discard` (the sale) MID, `colonies`, `dirtside-bernal` LOW |
 | `ColoniesGoal` | colonies | a Colony on each bare Factory | per bare Factory vp(Colony VP × the shares of `atSite, founded` left) (`colonies.stageShare`); before the Crew's window only the bare Factories a Human Colonist of ours stands on, or all of them while Homesteading is possible (change 188) | `colonies.priority` rising over `colonies.years`; at least × `colonies.idleShare` earlier while nothing else is left for the Crew or while Homesteading is possible (a Black-Side card in the Bank, a Colonist, a bare Factory: no founder flies, change 172); the full `colonies.priority` before that window while a Human Colonist of ours stands on a bare Factory (change 188) | `colony[site, homestead=yes]` (change 172), the Crew's `transport` HIGH; in the window, with no Black-Side card in the Bank, `transport[ship]` home for the Rocket left away without the Crew with Black-Side cards aboard (change 174); before the window `colony[site, founder=colonist]` only (+ `homestead=yes` while possible: never the Crew, change 188) |
 | `PoliticsGoal` | politics | our ideology among the leaders (Module 0) | turns(delegates our ideology trails by) | `politics.priority` (0: off) | `cubes[n]` |
-| `DirtsideBernalGoal` | dirtside-bernal | a second Bernal next to our Factories | coarse stages `card, built, atAnchorage, anchored` (`dirtside.stageValue`) | `dirtside.priority` × hydration / 10 × fade | `acquire-card[bernal]` MID, `build-bernal`, `transport`, `anchor` HIGH, transfers (supports, the Industrialist) MID |
+| `DirtsideBernalGoal` | dirtside-bernal | a second Bernal next to our Factories | coarse stages `card, built, supported, aboard, atAnchorage, anchored, promoted` (`dirtside.stageValue`; `supported` = Operational on an anchorage and lean - no spare support aboard while it stands with the Home Bernal; `promoted` the Lab, change 170, not under Module 4) | `dirtside.priority` × (hydration + dome + Colonist + promotion bonus) / value × fade; once anchored × (promotion bonus + Colonist) / value | `acquire-card[bernal]` MID, `build-bernal`, `transport`, `anchor`, `support-chain[bernal]` HIGH (change 170: a Hand support boosted only where it lowers what it lacks on the anchorage, else its chain), transfers (the fewest Home Bernal supports that make it Operational, the spares back, the Industrialist) MID; anchored: `promote` (the Lab, 2A5e) or `colony` on the Adjacent Factory of its dome + the Crew's `transport` HIGH (change 170) |
 | `FuturesGoal` | futures | Futures' printed VP | `turns(1)` while a Future is ready (FINAO attempt) | `futures.priority` × VP × rising factor | `future-attempt[future]` HIGH |
 | `FreighterGoal` | freighter | a Freighter working for our Factories (M1) | stages `card, boosted, working` (`freighter.stageValue`) | `freighter.priority` | `acquire-card[freighter]`, `et-produce[freighter]` MID (a freighter enters by ET production only) |
 | `ElevatorGoal` | elevator-goal | a Space Elevator at our Factory (M1 1B9) | vp(stock price) per Factory at an unbuilt elevator end | `elevator.priority` × such Factories | `elevator[site]` HIGH, `cubes[1]` LOW |
@@ -216,7 +216,7 @@ Claim or the Bank is in reach; those Turns (`Assessment.refuelTurns`) count in i
 | `HomeBernalGoal` | card 2 (the Bernal card owned) · kit 1 (a bundle that flies home owned) · money 1 (its boost and fuel money in hand) · atOrbit 4 (ready to anchor in a free Home Orbit) · anchored 2 - sum 10 = `homeValue` |
 | `FactoryNetworkGoal` | kit 1.5 · money 0.5 · atSite 2 · claimed 1 · built 1 - sum 6 |
 | `ColoniesGoal` | each bare Factory's Colony VP × atSite 0.4 (a founder there) · founded 0.6 |
-| `DirtsideBernalGoal` | card 0.5 · built 1.5 · atAnchorage 1 · anchored 2 - sum 5 |
+| `DirtsideBernalGoal` | card 0.5 · built 1.1 · supported 0.4 · aboard 0.3 · atAnchorage 0.7 · anchored 2 · promoted 1.5 (change 170) - sum 6.5 = `value`; the importance divides by `value - promoted` (5) |
 
 **One owner per cost.** Every cost is priced by one goal; the planner counts a distance gain once. A leaf of no own importance
 boosted by a capability goal is that capability's *executor* (`Importances.executor`, "(executor: …)" in the importances log):
@@ -317,6 +317,19 @@ The gains over the decks: robonauts 0.5-3.5 (Quantum Cascade Laser, ISRU 0 at Ma
 refineries 0.2-1.8 (alone with an ET ability ~1.7), thrusters 0.2-1.2, generators and reactors 0-1.3, radiators 0-0.45.
 
 ### Behaviours across the goals
+
+**The second Bernal anchored (change 170).** An anchored second Bernal is the goal's own (`DirtsideBernalGoal.anchoredSecond`): its distance is
+the Lab promotion left, not all the stages again (loop g26-s87247 P1 Y76: the anchoring read as a loss, 2 -> 5, and was never chosen). A second
+Bernal standing on one of its anchorages is never stuck (`StuckShipGoal`: g26 P1 Y77 wrote it off the Turn after its unloading).
+The lean carrier (B030, the user's choice of 2026-11-10): when the whole Rocket cannot carry the Operational second Bernal (g24-s92919
+P0 Y75: Dry Mass 23 + 9 = the 32 limit, no engine at all, while `good-rocket[fuel=2]` read satisfied), `leanKeep` finds the fewest of
+the Rocket's cards (a thruster among them) that fly it to an anchorage on at most 2 fuel per Burn, and the goal asks the other cards
+and all the Rocket's FTs parked at the Home Bernal (`TransferLeaf` `fts=all`); the carrier counts the FTs aboard as Cargo
+(`RocketKit.enginesOfExactly` with FTs: 7 water FTs had made the lean Plug Nozzle net 0). Half the `aboard` stage counts once the
+Rocket standing with it can carry it (`carrierReady`), so the parking scores. The flight goes on the Rocket as it stands
+(`asItStands`: nothing assembled at the Bank, the Crew left unless aboard) - else `FlightLeaf` priced the Rocket at the Bank as the
+Crew's best ship, the parked TW kit, and the real flight scored 0. The goal status shows the engines and the lean set while no carrier
+flies it. Replay of g24-s92919 state-y76 to Y84: parked, loaded, flown and anchored at Lagrange #424 in Y77, P0 51 VP (45 without).
 
 `Goals.standard` lists only the layer-1 goals and the standing `aquas` and `hand-hygiene` leaves; the capability goals are created by
 the boosts (the standing good rocket is also a planner helper for card values and the site map's reach, `GoalPlanner.setHelpers`).

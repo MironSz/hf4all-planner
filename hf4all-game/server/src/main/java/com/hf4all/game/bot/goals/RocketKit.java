@@ -294,11 +294,16 @@ public final class RocketKit {
      * Every thrust option of a hypothetical Rocket on {@code node} of exactly {@code cards} (copies; no Crew unless among them: a
      * relief ship flies without it), on a copy of the game with one tank aboard. Empty when nothing flies.
      */
-    public static List<EngineInfo> enginesOfExactly(GameState g, int me, List<CardInst> cards, String node) {
+    public static List<EngineInfo> enginesOfExactly(GameState g, int me, List<CardInst> cards, String node) { return enginesOfExactly(g, me, cards, node, 0, 0); }
+
+    /** {@link #enginesOfExactly(GameState, int, List, String)} with {@code fts} water and {@code isoFts} isotope FTs aboard as Cargo (their mass, 1B6; change 170). */
+    public static List<EngineInfo> enginesOfExactly(GameState g, int me, List<CardInst> cards, String node, int fts, int isoFts) {
         GameState c = Sim.asCurrent(g, me);
         Player p = c.players.get(me);
         Stack r = Stack.at(node);
         for (CardInst x : cards) r.cards.add(FactoryKitGoal.afterFirstUse(Json.copy(x, CardInst.class)));
+        if (fts > 0) r.fts = fts;
+        if (isoFts > 0) r.isoFts = isoFts;
         p.stacks.rocket = r;
         List<EngineInfo> out = new ArrayList<>();
         if (r.cards.isEmpty() || StateOps.cargoMass(p, "rocket") >= FuelTrack.MAX_MASS) return out;
