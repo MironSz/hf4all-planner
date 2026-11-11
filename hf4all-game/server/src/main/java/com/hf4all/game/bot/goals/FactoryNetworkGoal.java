@@ -681,7 +681,7 @@ public final class FactoryNetworkGoal implements Goal {
                     return new Assessment(5, industrializeShare(g, me, rocket.node) + cubeExtra(g, me, 1), "industrialize " + map.name(rocket.node), aboard, null);
                 ProspectOdds.Reading odds = hereNow(g, me, rocket, aboard);
                 if (hubNow(g, me, rocket, aboard, odds)) // the laser: every Site in reach in one Operation
-                    return new Assessment(4, prospectShare(g, me, rocket.node, odds.tries()) + cur.turns(map.isSite(rocket.node) ? 0 : 1) + industrializeRides(g, me) + cubeExtra(g, me, 2),
+                    return new Assessment(4, prospectShare(g, me, rocket.node, odds.tries()) + (map.isSite(rocket.node) ? 0 : hubLanding(g, me, odds)) + industrializeRides(g, me) + cubeExtra(g, me, 2),
                             "prospect " + odds.targets().size() + " Sites from " + map.name(rocket.node) + " with the laser", aboard, null);
                 if (map.isSite(rocket.node) && odds.targets().contains(rocket.node))
                     return new Assessment(4, prospectShare(g, me, rocket.node, odds.tries()) + industrializeRides(g, me) + cubeExtra(g, me, 2), "prospect " + map.name(rocket.node), aboard, null);
@@ -1205,6 +1205,32 @@ public final class FactoryNetworkGoal implements Goal {
             for (RoutePlan c : rt.all(t.id)) if (ship.landing(c).net() > t.size && c.fuelLeft >= landingReserve(ship, c, t, reserve)) return true;
             return false;
         };
+    }
+
+    /**
+     * Change 234 (expansion-07, HUB-02): the landing after a laser's prospect from a Space that is no Site - the leg to its best target
+     * as our Claim, priced as stage 3 prices it once the Claim is there (a Turn at least; one way, the {@code noWayHome} of a landing that
+     * strands the Crew), as {@link #priceShip} priced it for the trip to the hub. Seed 50103 g51 P0 Y51-Y80: the kit at Lagrange #1061 with 0
+     * fuel steps read its prospect of the Jupiter Sites at 0.62 with the landing a bare Turn; with a Claim the one-way landing priced 2.30, the
+     * distance rose 2.03 -> 3.10, the plan scored the prospect -0.22 every Turn and the kit stood there 30 years. Memoised per position.
+     */
+    private double hubLanding(GameState g, int me, ProspectOdds.Reading odds) {
+        double turn = cur.turns(1);
+        if (odds.best() == null) return turn;
+        Map<Object, Object> m = memo();
+        Object mk = List.of("hubLanding", RocketKit.stateKey(g, me), claimsSignature(g), odds.best());
+        if (m != null && m.containsKey(mk)) return (Double) m.get(mk);
+        GameState c = com.hf4all.game.bot.Sim.copy(g);
+        c.sim = g.sim; // a search position stays one (Sim.copy drops the transient hooks; change 226 reads them); only priced, never played
+        Site s = c.sites.get(odds.best());
+        if (s == null) { s = new Site(); c.sites.put(odds.best(), s); }
+        s.claim = me;
+        s.busted = false;
+        double out = turn;
+        Assessment a = assessNow(c, me);
+        if (a.stage() == 3 && a.site() != null && odds.best().equals(a.site().node())) out = Math.max(turn, a.site().score());
+        if (m != null) m.put(mk, out);
+        return out;
     }
 
     /** The Sites an engine of the ship beats the Size of. */
