@@ -536,6 +536,11 @@ public final class FactoryNetworkGoal implements Goal {
     public Assessment assess(GameState g, int me) {
         Assessment a = assessNow(anchoredView(g, me), me);
         if (a.stage() >= 4 || a.detail().startsWith(MADE)) return a; // the kit at its Site: the prospect and the industrialization are the way on; the kit made where the Rocket stands is aboard, not stranded
+        GameState free = deadView(g, me);
+        if (free != null) { // change 237: the dead Rocket holds the slot: no better than its write-off and the kit's real trip after it
+            double after = assessNow(free, me).price() + WriteOff.cost(g, me, "rocket", cur, params);
+            if (after > a.price()) a = new Assessment(a.stage(), after, a.detail() + " (the dead Rocket: priced as after its write-off)", a.kit(), a.site());
+        }
         GameState home = strandedView(g, me);
         if (home == null) return a;
         // The Crew stranded with the kit: no better than the Crew at the Bank with the kit written off (its write-off is no loss here).
@@ -569,6 +574,34 @@ public final class FactoryNetworkGoal implements Goal {
                 if (c.crew != null) { cp.stacks.leo.cards.add(c); r.cards.remove(i); }
                 else if (!Contracts.isContractCard(c)) { cp.hand.add(c.id); r.cards.remove(i); }
             }
+            cp.stacks.rocket = null;
+            out.current = g.current;
+        }
+        if (m != null) m.put(mk, out == null ? "none" : out);
+        return out;
+    }
+
+    /**
+     * Change 237: the Rocket without the Crew away from the Bank, stuck ({@link StuckShipGoal#stuck}) with no engine left or no fuel that lifts it
+     * home ({@link StuckShipGoal#marooned}), the kit not aboard: a copy where its cards are in the Hand and the Rocket slot is free (its write-off),
+     * else null. While it holds the slot the kit "waits for a ship" priced on the estimate of a trip ({@link #FLIGHT_TURNS}) plus the write-off
+     * ({@link #rocketHome}), and the write-off then read the kit's real trip, dearer than the estimate, so it scored as a loss. Seed 28137 g62 P0
+     * Y28-Y40: the industrialization took the reactor and generator of the Rocket's Pulsed Inductive on our Factory at Eichsfeldia, the kit
+     * waited at the Home Bernal 13 years (waits 6.11, after the write-off or the park 7.23) until the Rocket was parked in Y40. Memoised per plan.
+     */
+    GameState deadView(GameState g, int me) {
+        Player p = g.players.get(me);
+        Stack r = p.stacks.rocket;
+        if (r == null || ctx == null || r.cards.isEmpty() || StateOps.atBank(p, r.node) || kitAboard(g, me)) return null;
+        if (r.cards.stream().anyMatch(c -> c.crew != null)) return null; // the Crew aboard: strandedView
+        Map<Object, Object> m = memo();
+        Object mk = List.of("deadView", RocketKit.stateKey(g, me), List.copyOf(p.hand), g.cyclePos);
+        if (m != null && m.containsKey(mk)) { Object v = m.get(mk); return v instanceof GameState s ? s : null; }
+        GameState out = null;
+        if ((RocketKit.shipOf(g, me, "rocket", ctx) == null || StuckShipGoal.marooned(g, me, ctx, r)) && StuckShipGoal.stuck(g, me, ctx, "rocket", params)) {
+            out = com.hf4all.game.bot.Sim.asCurrent(g, me);
+            Player cp = out.players.get(me);
+            for (CardInst c : cp.stacks.rocket.cards) if (!Contracts.isContractCard(c)) cp.hand.add(c.id);
             cp.stacks.rocket = null;
             out.current = g.current;
         }
@@ -640,7 +673,11 @@ public final class FactoryNetworkGoal implements Goal {
     double rocketHome(GameState g, int me) {
         Player p = g.players.get(me);
         Stack r = p.stacks.rocket;
-        if (r == null || ctx == null || g.current != me || r.node.equals(StateOps.bankNode(p)) || kitAboard(g, me)) return 0;
+        if (r == null || ctx == null || r.node.equals(StateOps.bankNode(p)) || kitAboard(g, me)) return 0;
+        // Change 237: the dead Rocket's write-off whoever is current - the planner reads its distances after the Turn, the rival current, and
+        // the kit's real trip in the price (assess) passes the cap, so only this part, beside the cap, moves the distance when it is written off.
+        if (deadView(g, me) != null) return WriteOff.cost(g, me, "rocket", cur, params);
+        if (g.current != me) return 0;
         Map<Object, Object> m = memo();
         Object mk = List.of("rocketHome", RocketKit.stateKey(g, me), g.cyclePos);
         if (m != null && m.get(mk) instanceof Double v) return v;
@@ -2080,6 +2117,9 @@ public final class FactoryNetworkGoal implements Goal {
             default -> { }
         }
         if (a.stage() <= 1) out.addAll(rocketHome(g, me, cl));
+        // Change 237: the dead Rocket holds the slot the boosted kit waits for: the network asks its write-off (the stuck-ship goal's same
+        // write-off[stack=rocket]), or the planner counts only the write-off's losses to the rocket goals, never the network's gain.
+        else if (deadView(g, me) != null) out.add(Asks.writeOff(this, params, "rocket", true, "the dead Rocket holds the Rocket slot the kit waits for"));
         out.addAll(engineerAsks(g, me));
         // The standing good rocket: for the trips (stages 1-3); with the kit on its Site the network needs the Claim and the Factory, not a better ship
         // (2026-11-04: with the cruise part's water term a thruster research outscored a 50% prospect of the kit standing on a Size-3 Site).

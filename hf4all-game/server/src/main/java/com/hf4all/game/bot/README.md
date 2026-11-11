@@ -374,6 +374,14 @@ Bank load) only caps the chit. `afterRefuels` and the factory network's refuels 
 and a 7-FT Factory refuel. "1 refuel, then home" was read while the engine refused every refuel, and the Crew alone, 2.5 Turns from home,
 was never asked to drop its cargo; the kit waited 18 years).
 
+**Change 237: the dead Rocket holds the Rocket slot.** A Rocket without the Crew, stuck away from the Bank with no engine or no fuel
+that lifts it home, keeps the boosted kit "waiting for a ship". `FactoryNetworkGoal.deadView` is the position after its write-off (its
+cards in the Hand, the slot free). While it holds, the network prices the kit no better than that position plus the write-off
+(`WriteOff.cost`), counts the write-off in `rocketHome` whoever is current (the planner reads its distances after the Turn), and asks the
+write-off (`write-off[stack=rocket]`, the stuck-ship goal's) so the planner counts the network's gain beside the rocket goals' losses
+(seed 28137 g62 P0 Y28-Y40: the industrialization took the Pulsed Inductive's generator and reactor at Eichsfeldia; the wait read 6.11,
+the write-off 7.23, and the kit waited 13 years; with the change the Rocket is written off Y34 and the Factory on Vesta comes Y41, not Y43).
+
 **Route memory.** A multi-Turn flight (crew-home, the factory kit, the Colony trip, the second Bernal) continues on
 the route it was chosen on: `RocketKit.flyTo(ops, ctx, …)` stores the rest of the route after each flown leg in
 `GoalContext.remember` (by stack, Space and fuel, valid that Turn and the next), and the goals read it before a new search; a leg
