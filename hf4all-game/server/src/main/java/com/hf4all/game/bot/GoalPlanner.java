@@ -159,6 +159,14 @@ public final class GoalPlanner {
         stuck.addAll(bonus);
     }
 
+    /** Change 253 (HUB-05): the seat's stall ({@link ProgressWatch}), or null; read on the first planned Turn only. */
+    private ProgressWatch.Stall stall;
+
+    /** The contribution of the stall push in a candidate's score. */
+    public static final String STALL = ProgressWatch.STALL_KEY;
+
+    public void setStall(ProgressWatch.Stall stall) { this.stall = stall; }
+
     /** Is goal {@code id} stuck (its distance unchanged with proposals that all scored no more than "nothing")? */
     public boolean isStuck(String id) { return stuckGoals.contains(id); }
 
@@ -290,6 +298,12 @@ public final class GoalPlanner {
         scored.add(new Scored(MacroAction.NOTHING, -idle, Map.of()));
         String snap = sim.snapshot();
         GameState frozen = Sim.copy(before); // a trial changes the live copy: the goals' hand scores compare with this one
+        // Change 253 (HUB-05): a stalled seat's first planned Turn pushes progress until one of its actions made some.
+        ProgressWatch.Marks stallFrom = null;
+        if (stall != null && turn == 0) {
+            ProgressWatch.Marks now = ProgressWatch.Marks.of(before, me);
+            if (!now.progressedFrom(stall.start())) stallFrom = now;
+        }
         for (MacroAction a : proposals) {
             String undo = pruning.undoes(a, before);
             if (undo != null) { // mechanism 2: not even tried
@@ -308,6 +322,7 @@ public final class GoalPlanner {
                 scored.add(new Scored(a, Double.NEGATIVE_INFINITY, Map.of("invariant (" + (v.length() > 160 ? v.substring(0, 160) : v) + ")", 0.0)));
             } else {
                 Scored s = score(a, frozen, sim.state(), me, active, imps, distBefore, pBefore, sim.pSuccess(), pBefore * restSuccess(sim.risks(), rolls));
+                if (stallFrom != null) s = stallPush(s, stallFrom, ProgressWatch.Marks.of(sim.state(), me), stall, maxImportance(imps));
                 String why = pruning.pruned(sim.state(), lastDistAfter, turn); // mechanisms 1 and 3
                 if (why != null) { Profile.add(Profile.PRUNED, 1); s = new Scored(a, Double.NEGATIVE_INFINITY, Map.of(why, 0.0)); }
                 scored.add(s);
@@ -505,6 +520,21 @@ public final class GoalPlanner {
             total += bonus;
         }
         return new Scored(a, total - risk, contrib);
+    }
+
+    /**
+     * Change 253 (HUB-05): the stall push on a scored candidate that would make progress ({@link ProgressWatch#progress}) -
+     * {@code stall.shipShare() x maxImp} when it moves or changes a stack the stalled run watered, {@code stall.otherShare() x maxImp} otherwise.
+     */
+    static Scored stallPush(Scored s, ProgressWatch.Marks from, ProgressWatch.Marks after, ProgressWatch.Stall stall, double maxImp) {
+        if (!Double.isFinite(s.score()) || !ProgressWatch.progress(s, from, after)) return s;
+        Set<String> changed = after.changedStacks(from);
+        changed.retainAll(stall.watered());
+        double push = (changed.isEmpty() ? stall.otherShare() : stall.shipShare()) * maxImp;
+        if (push <= 0) return s;
+        Map<String, Double> c = new LinkedHashMap<>(s.contributions());
+        c.put(STALL, push);
+        return new Scored(s.action(), s.score() + push, c);
     }
 
     /** The largest importance of a decision (the never-wait floor is a share of it). */

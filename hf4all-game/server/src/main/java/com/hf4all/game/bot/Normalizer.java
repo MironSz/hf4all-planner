@@ -43,7 +43,8 @@ public final class Normalizer {
             "crewHome.priority", "glitchRepair.priority", "aquas.priority", "handHygiene.priority", "stuckShip.priority");
 
     /** The planner's relative constants (shares of an importance of the decision). */
-    public static final List<String> DECISION = List.of("dag.boostCap", "planner.continuationBonus", "writeOff.stuckBonus", "planner.neverWaitFloor");
+    public static final List<String> DECISION = List.of("dag.boostCap", "planner.continuationBonus", "writeOff.stuckBonus", "planner.neverWaitFloor",
+            "progress.bonus", "progress.bonusCap", "progress.otherShare");
 
     /** The stage tables (dotted key) with the dotted key of the VP-equivalent they sum to (null: a share table, sum 1). */
     public static final Map<String, String> STAGES = stageTables();
@@ -128,6 +129,9 @@ public final class Normalizer {
         p.planner.continuationBonus = Math.max(0, Math.min(1, p.planner.continuationBonus)); // shares of an importance: at most all of it
         p.writeOff.stuckBonus = Math.max(0, Math.min(1, p.writeOff.stuckBonus));
         p.planner.neverWaitFloor = Math.min(0, Math.max(-1, p.planner.neverWaitFloor));
+        p.progress.bonus = Math.max(0, p.progress.bonus); // change 253 (HUB-05): the watchdog's push, a share of the largest importance
+        p.progress.bonusCap = Math.max(0, p.progress.bonusCap);
+        p.progress.otherShare = Math.max(0, Math.min(1, p.progress.otherShare));
     }
 
     /** A stage table scaled to sum to its goal's VP-equivalent ({@code valueKey}, null: 1), ratios kept. */

@@ -84,6 +84,11 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
     final GoalPlanner planner;
     final List<Goal> goals;
     private final RealOps ops = new RealOps();
+    /** Change 253 (HUB-05): the seat's ledger of real Turns with and without progress, and the scored actions this Turn executed. */
+    private final ProgressWatch watch;
+    private final List<GoalPlanner.Scored> executed = new ArrayList<>();
+    /** The scored plan entries of the Turn's planned actions (a replanned Turn, change 221, adds its own). */
+    private final java.util.Map<MacroAction, GoalPlanner.Scored> scoredOf = new java.util.IdentityHashMap<>();
     private GameChannel channel;
     private TurnMemo memo = new TurnMemo("");
     private GoalPlanner.Plan plan;
@@ -148,6 +153,20 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
     }
 
     /**
+     * Change 253 (HUB-05): the progress watchdog at the start of a real Turn - a stalled seat ({@link ProgressWatch}) plans anew every Turn
+     * and its planner pushes progress on the first planned Turn ({@link GoalPlanner#setStall}).
+     */
+    private void progressCheck(GameState g) {
+        watch.turnStart(g, pi);
+        StringBuilder why = new StringBuilder();
+        ProgressWatch.Stall st = watch.check(g, pi, planDemand > g.players.get(pi).aquas, why);
+        planner.setStall(st);
+        if (st == null) return;
+        log.note(g, pi, "progress: " + why);
+        if (replanWhy == null) replanWhy = "the seat is stalled (progress watch)";
+    }
+
+    /**
      * Why a stored plan made with {@code planAquas} in the Bank and {@code demand} asked for is stale now that {@code now} are held, or null:
      * the money the plan could not pay for has arrived (seed 19 P0 Y16-Y25, 2026-11-04: a plan of ten Fundraises made with 1 Aqua replayed to
      * its end while the Bernal's six tanks were affordable from year 22).
@@ -186,6 +205,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         com.hf4all.game.bot.goals.Goals.registerFactories(planner, params);
         planner.setDecider((g, pv) -> outOfTurn.decide(g, pi, pv, this, new ArrayList<>())); // our decisions in the simulation as in the game
         this.goals = List.copyOf(goals);
+        this.watch = new ProgressWatch(params.progress);
     }
 
     @Override public int seat() { return pi; }
@@ -237,6 +257,8 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         String key = g.year + ":" + g.turnNo + ":" + g.current;
         if (!memo.key.equals(key)) {
             memo = new TurnMemo(key);
+            executed.clear();
+            scoredOf.clear();
             evaluator.reset();
             log.turn(g, pi, Features.of(g, pi).summary());
             planner.startRealTurn(g);
@@ -248,6 +270,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 if (st != null) log.note(g, pi, goal.id() + ": " + st);
             }
             stuckCheck(g); // at full prices: it compares distances across Turns, a moving purse would make every goal look alive
+            progressCheck(g);
             memo.purse = planner.purse(g, pi);
         }
         Currency.freeze(memo.purse);
@@ -292,6 +315,8 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                     log.turnChosen(pi, frozen(memo.actions));
                     continue;
                 }
+                GoalPlanner.Scored done = scoredOf.get(a);
+                if (done != null) executed.add(done);
                 if (channel.state().pending != null) return true; // a decision opened: resume with the next action
             }
             memo.stage = 2;
@@ -304,6 +329,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 log.note(now, pi, "cannot end the Turn: " + Events.endTurnProblems(now));
                 return false;
             }
+            watch.turnEnd(now, pi, executed);
             boolean ok = ops.exec(Cmd.of("events.endTurn"));
             memo.stage = 3;
             return ok;
@@ -409,6 +435,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         GoalPlanner.Scored best = null;
         for (GoalPlanner.Scored s : tp.actions()) if (best == null || s.score() > best.score()) best = s;
         lastGoal = best == null ? null : best.action().source();
+        for (GoalPlanner.Scored s : tp.actions()) scoredOf.put(s.action(), s);
         List<MacroAction> out = tp.macroActions();
         for (MacroAction a : out) actedLastTurn.addAll(a.servedIds());
         if (!tp.decisions().isEmpty()) for (GoalPlanner.Scored s : tp.decisions().get(0).candidates()) proposedLastTurn.addAll(s.action().servedIds());

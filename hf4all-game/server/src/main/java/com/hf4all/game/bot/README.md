@@ -53,6 +53,17 @@ a strategic or capability goal woke up or went away, when a strategic goal compl
 a goal got stuck - the simulation past such a point is the least reliable part of a plan). The
 commands run against `GameOps` (the channel or the simulator) and pass the `Invariants`.
 
+**Change 253: the progress watchdog** (`ProgressWatch`, HUB-05; the user, 2026-11-11: a bot that only buys water should do anything
+that moves toward a better Rocket or more Factories). Each seat keeps a ledger of its real Turns: progress is an executed action that
+serves mainly the goals outside aquas, hand-hygiene, cubes, politics and endgame and moves or changes a stack of ours (or our Sites), or
+researches; water, Fundraise, sales, a research to sell and spares boosted for room in the Hand are maintenance. With the Home Bernal
+ours, no Aquas short of what the last plan asked for and more than `progress.minYearsLeft` years left, a seat is stalled after
+`progress.waterTurns` water Turns followed by a Turn without water (the tank filled, the ship idle) or after `progress.stallTurns` Turns
+without progress. A stalled seat plans anew every Turn and its first planned Turn adds `min(bonusCap, bonus × k) ×` the decision's largest
+importance (`k` = the stalled Turns) to each progress candidate - in full for the watered stack's move or change, `otherShare` of it for
+the rest - until one is taken (replay g59 state-y66: stalled Y72, the Crew parked as out1 at Telesto Y73, a new Rocket with the kit flown
+Y74; the base sold cards to Y77). A fill followed by its flight (g58 P0 Y46-Y48) never stalls.
+
 ## The goal DAG
 
 Concept: `playtests/BOT-KONCEPCJA-3.md` (diagram `playtests/BOT-DAG-v3c.png`). Big goals no longer propose actions: they boost

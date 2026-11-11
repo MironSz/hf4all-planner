@@ -57,6 +57,7 @@ public final class BotParams {
     public SiteMap siteMap = new SiteMap();
     public Colonies colonies = new Colonies();
     public StuckShip stuckShip = new StuckShip();
+    public Progress progress = new Progress();
     /** Dotted keys ({@code "planner.horizon"}) a tuning harness must leave alone: configuration, not strategy. */
     public List<String> notTunable = List.of("goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "planner.pruneRevisits", "planner.skipUndo", "planner.pruneFromStart", "planner.routeFuelBands", "planner.routeTargets", "planner.routeCacheNodes", "planner.lazyDepartures", "factoryNetwork.candidates",
             "stuckShip.confirmTurns", "stuckShip.maxRescueFts", "stuckShip.maxReliefTanks");
@@ -462,6 +463,22 @@ public final class BotParams {
         public double neverWaitFloor = -0.0685;
         /** Candidate lines per decision of a planned Turn in the decision log (the best first, with every goal's contribution). */
         public int logCandidates = 3;
+    }
+
+    /** The progress watchdog ({@link ProgressWatch}, HUB-05): a seat that only buys water, Fundraises and sells gets a push toward progress. */
+    public static final class Progress {
+        /** Water Turns in a run without progress that arm the watch once a Turn buys no more water (the tank filled, the ship idle). */
+        public int waterTurns = 3;
+        /** A run of this many Turns without progress, two or more of them buying water, is a stall too (and this many water Turns alone). */
+        public int stallTurns = 6;
+        /** No watch in the last years: turning the position into VP is fine then. */
+        public int minYearsLeft = 6;
+        /** The push on the first stalled Turn, a share of the decision's largest importance; k stalled Turns get k times it. */
+        public double bonus = 0.5;
+        /** The push at most (the same unit). */
+        public double bonusCap = 2.0;
+        /** The share of the push for progress that leaves the watered stacks as they are. */
+        public double otherShare = 0.5;
     }
 
     /** The "better rocket" goal (WNIOSKI 7): one reusable ship, net thrust 9 or more, low fuel per Burn. */

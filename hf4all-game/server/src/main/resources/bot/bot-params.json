@@ -184,6 +184,17 @@
     "stageShare": {"plan": 0.2, "park": 0.1, "relief": 0.2, "free": 0.5}
   },
 
+  "progress": {
+    "_doc": "The progress watchdog (bot.ProgressWatch, HUB-05; the user 2026-11-11: the bot that only buys water should do anything that moves toward a better Rocket or more Factories). A real Turn makes progress when a stack of ours moved, got, lost or turned a card, or a Factory, Claim or Colony of ours came or went; else it is maintenance (water, Fundraise, sales, research), a water Turn when it also filled a tank or FTs. Stalled (years left > minYearsLeft): waterTurns water Turns in the run without progress and the last Turn bought no water (the tank filled, the ship idle), or a run of stallTurns Turns with 2 water Turns, or stallTurns water Turns. A stalled seat replans every Turn and its first planned Turn adds min(bonusCap, bonus x k) x the decision's largest importance (k = the stalled Turns, a decision constant like writeOff.stuckBonus) to each candidate that makes progress while a goal other than aquas, hand-hygiene, cubes, politics and endgame gains from it - in full for one that moves or changes a watered stack, otherShare of it for the rest - until an action of that Turn made progress.",
+    "_group": {"bonus": "decision", "bonusCap": "decision", "otherShare": "decision"},
+    "waterTurns": 3,
+    "stallTurns": 6,
+    "minYearsLeft": 6,
+    "bonus": 0.5,
+    "bonusCap": 2.0,
+    "otherShare": 0.5
+  },
+
   "colonies": {
     "_doc": "A Colony on each of our Factories (layer 1): importance = priority x (years - yearsLeft + 1) / years in the last years (a Crew founding one is decommissioned), and before them at least priority x idleShare while the Crew has nothing else to do (no Home Bernal, Factory or target in reach, read at the Bank; the Rocket stays on the Site); distance (coarse) = sum over the bare Factories of vp(Colony VP x the shares of its stages left), stageShare: atSite (a founder - the Crew or a Human Colonist - stands there) 0.4, founded 0.6 (the shares of the Colony's own VP: the trip is most of the work but the founding scores; the trip's Turns are the transport's to price). Change 189 (colonists-01): a Human Colonist founds a Colony only when vp(the Colony) >= its keep value turns(now + (rate - mean rate) x years left); the rates are the Operations its profession saves a year: engineerPerFactoryYear (x our Factories), minerPerYear, industrialistPerYear, prospectorPerYear.",
     "_group": {"priority": "priority", "stageShare": "stage"},
@@ -593,6 +604,12 @@
     "planner.riskWeight": {"min": 0.25, "max": 4, "scale": "log"},
     "planner.idleTurns": {"min": 0, "max": 4, "scale": "lin"},
     "planner.stuckTurns": {"min": 1, "max": 8, "scale": "int"},
+    "progress.waterTurns": {"min": 2, "max": 6, "scale": "int"},
+    "progress.stallTurns": {"min": 3, "max": 10, "scale": "int"},
+    "progress.minYearsLeft": {"min": 0, "max": 12, "scale": "int"},
+    "progress.bonus": {"min": 0, "max": 2, "scale": "lin"},
+    "progress.bonusCap": {"min": 0, "max": 5, "scale": "lin"},
+    "progress.otherShare": {"min": 0, "max": 1, "scale": "lin"},
     "planner.routeSwitchTurns": {"min": 0, "max": 6, "scale": "int"},
     "planner.neverWaitFloor": {"min": -0.5, "max": 0, "scale": "lin"},
     "routePrice.flightTurn": {"min": 0.1, "max": 1.5, "scale": "log"},
