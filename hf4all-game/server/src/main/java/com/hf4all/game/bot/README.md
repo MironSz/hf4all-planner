@@ -129,7 +129,11 @@ replacement exomigrated at the founding). Both `ColoniesGoal` (`founderSites`) a
 ship without the Colonist is priced too when its mass moves the Dry Mass to another Fuel Strip step (any ship the mass grounds too), and the Site choice counts the
 Colonist's credit on the trip (`riderCredit`: an Industrialist or a Prospector turns(1), a Miner turns(0.5)); the price's prospect
 and industrialization follow the choice's cargo (`siteShare(.., choice)`). Change 191: a write-off never decommissions a Human
-Colonist (a Felony the engine refuses, 2C2b); with no Crew aboard and a Felony possible its Murder/Suicide returns it to the Bank.
+Colonist (a Felony the engine refuses, 2C2b); with no Crew aboard and a Felony possible its Murder/Suicide returns it to the Bank. Change 232
+(colonists-02, HUB-03): a Colonist with the noAerobrake icon aboard (2C4: Calypso 2 Seed Sail and two Module 4 Colonists) keeps the craft
+out of aerobrake hazards - `RocketKit.Ship.noAero` (read from the stack's cards, the assembled cards and the kit ship's cargo) and
+`Routes.withoutAerobrake` (the planner does not tell an aerobrake from a crash hazard); the flight leaf drops a booster's or remembered
+route through one. Seed 3327 loop g40 P0: the kit with Calypso aboard stood at #1184 from Y43 to Y84, its leg ending at the aerobrake.
 
 ### The capability goals (layer 2)
 

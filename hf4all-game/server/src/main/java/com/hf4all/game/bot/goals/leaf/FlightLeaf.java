@@ -157,7 +157,7 @@ public final class FlightLeaf extends Leaf {
         String node = node(g, me);
         if (node == null) return null;
         Plan given = payload(Plan.class);
-        if (given != null && given.route() != null && node.equals(given.route().start)) return given;
+        if (given != null && given.route() != null && node.equals(given.route().start) && !aeroClosed(g, me, given.route())) return given;
         Predicate<CardInst> assemble = willAssemble(g, me);
         Plan steps = given != null ? given : (crewToAssemble(g, me) ? Plan.after(assemble != null ? assemble : c -> false, 0) : Plan.of(null));
         Plan own = own(g, me);
@@ -175,12 +175,20 @@ public final class FlightLeaf extends Leaf {
         return r == null || r.node.equals(loc.node());
     }
 
+    /** Change 232 (colonists-02, HUB-03): route {@code r} enters an aerobrake hazard and the craft carries a Colonist that may not (2C4). */
+    private boolean aeroClosed(GameState g, int me, RoutePlan r) {
+        if (!RocketKit.entersAero(r)) return false;
+        RocketKit.Ship ship = ship(g, me);
+        return ship != null && ship.noAero();
+    }
+
     /** The remembered route of the craft, else the leaf's own search (memoised by the position); null without a route. */
     private Plan own(GameState g, int me) {
         RocketKit.Ship ship = ship(g, me);
         if (ship == null) return null;
         String dest = BANK.equals(to()) ? null : to();
         RoutePlan m = ctx == null || ship.key() == null ? null : ctx.remembered(ship.key(), ship.node(), ship.fuelSteps(), GoalContext.cardsOf(g.players.get(me).stacks.get(ship.key())), g.cyclePos, dest, false);
+        if (m != null && ship.noAero() && RocketKit.entersAero(m)) m = null; // change 232: remembered before a Colonist that may not aerobrake boarded
         if (m != null && (dest != null || StateOps.atBank(g.players.get(me), m.end))) return Plan.of(m);
         return searched(g, me, ship);
     }

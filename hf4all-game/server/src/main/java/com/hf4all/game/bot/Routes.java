@@ -39,6 +39,8 @@ public final class Routes {
     private final String target;
     /** {@link #shutAt} by departure position, kept with the searched answer (shared by its views). */
     private final Map<Integer, Boolean> shut;
+    /** Change 232: only the routes that enter no aerobrake hazard ({@link #withoutAerobrake}). */
+    private final boolean noAero;
     private Set<String> reachable;
 
     Routes(RoutePlanner.Query query, TraverseResponse response) { this(query, response, null); }
@@ -49,6 +51,7 @@ public final class Routes {
         this.maxFuel = Integer.MAX_VALUE;
         this.target = target;
         this.shut = new HashMap<>();
+        this.noAero = false;
         List<PathNode> order = new ArrayList<>();
         List<Integer> parents = new ArrayList<>();
         if (response.tree() != null) {
@@ -149,7 +152,10 @@ public final class Routes {
         return new Routes(query, new TraverseResponse(query.startNode(), root, ends.isEmpty() ? Map.of() : Map.of(target, ends), res.status()), target);
     }
 
-    private Routes(Routes base, int maxFuel) {
+    private Routes(Routes base, int maxFuel) { this(base, maxFuel, base.noAero); }
+
+    private Routes(Routes base, int maxFuel, boolean noAero) {
+        this.noAero = noAero;
         this.query = base.query;
         this.nodeIds = base.nodeIds;
         this.parent = base.parent;
@@ -168,11 +174,29 @@ public final class Routes {
      */
     public Routes withFuel(int fuel) { return fuel >= query.fuelSteps() ? this : new Routes(this, fuel); }
 
+    /**
+     * Change 232 (colonists-02): these routes for a craft that may not enter an aerobrake hazard - a Colonist aboard with the noAerobrake
+     * icon (2C4; {@code RocketKit.noAerobrake}). The planner tells no aerobrake from a crash hazard, so the routes that enter a Space whose
+     * hazard is an aerobrake ({@code GameMap.Node.haz} "aero") are dropped; a Space reached only through one is out of reach.
+     */
+    public Routes withoutAerobrake() { return noAero ? this : new Routes(this, maxFuel, true); }
+
+    /** Does the route from the root to node {@code id} enter an aerobrake hazard (the start not counted)? */
+    private boolean entersAero(int id) {
+        var map = com.hf4all.game.data.GameData.get().map;
+        for (int x = id; x >= 0 && parent[x] >= 0; x = parent[x]) {
+            if (nodeIds[x].equals(nodeIds[parent[x]])) continue;
+            var n = map.node(nodeIds[x]);
+            if (n != null && "aero".equals(n.haz)) return true;
+        }
+        return false;
+    }
+
     /** The Spaces a move can end at (endpoint keys of the planner), within the fuel bound. */
     public Set<String> reachable() {
         if (RouteStats.ON && target == null) RouteStats.scanned(query);
         if (endpoints == null) return Set.of();
-        if (maxFuel == Integer.MAX_VALUE) return java.util.Collections.unmodifiableSet(endpoints.keySet());
+        if (maxFuel == Integer.MAX_VALUE && !noAero) return java.util.Collections.unmodifiableSet(endpoints.keySet());
         if (reachable == null) {
             Set<String> out = new java.util.TreeSet<>();
             for (String node : endpoints.keySet()) if (!all(node).isEmpty()) out.add(node);
@@ -181,7 +205,7 @@ public final class Routes {
         return reachable;
     }
 
-    public boolean reaches(String node) { if (RouteStats.ON && target == null) RouteStats.read(query, node, endpoints == null || !endpoints.containsKey(node)); return maxFuel == Integer.MAX_VALUE ? endpoints != null && endpoints.containsKey(node) : reachable().contains(node); }
+    public boolean reaches(String node) { if (RouteStats.ON && target == null) RouteStats.read(query, node, endpoints == null || !endpoints.containsKey(node)); return maxFuel == Integer.MAX_VALUE && !noAero ? endpoints != null && endpoints.containsKey(node) : reachable().contains(node); }
 
     /** Every Pareto route to {@code node}. */
     public List<RoutePlan> all(String node) {
@@ -191,6 +215,7 @@ public final class Routes {
         if (ids == null) return out;
         for (int id : ids) {
             if (id < 0 || parent[id] < 0) continue; // not in the tree, or the start alone
+            if (noAero && entersAero(id)) continue; // change 232
             List<PathNode> path = new ArrayList<>();
             for (int x = id; x >= 0; x = parent[x]) path.add(node(x));
             java.util.Collections.reverse(path);

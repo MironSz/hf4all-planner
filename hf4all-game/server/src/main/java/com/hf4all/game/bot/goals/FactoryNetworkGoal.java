@@ -1788,10 +1788,10 @@ public final class FactoryNetworkGoal implements Goal {
         List<KitShip> out = new ArrayList<>();
         if (loc != null && bank.equals(loc.node())) {
             RocketKit.Ship with = RocketKit.shipAt(bank, enginesOf(g, me, list, true, ctx), fuel, r == null ? 0 : r.isoFtsOr0());
-            if (with != null) out.add(new KitShip(with, true, cargo, recall));
+            if (with != null) out.add(new KitShip(with.carrying(list), true, cargo, recall)); // change 232: no aerobrake with a Colonist that may not (2C4)
         }
         RocketKit.Ship without = RocketKit.shipAt(bank, enginesOf(g, me, list, false, ctx), fuel, r == null ? 0 : r.isoFtsOr0());
-        if (without != null) out.add(new KitShip(without, false, cargo, recall));
+        if (without != null) out.add(new KitShip(without.carrying(list), false, cargo, recall));
         return out;
     }
 

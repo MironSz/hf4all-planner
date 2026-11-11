@@ -246,4 +246,35 @@ class ColonistRidesTest {
         @SuppressWarnings("unchecked") List<String> ids = (List<String>) a.evidence().get(com.hf4all.game.bot.GoalPlanner.EV_DISCARDS);
         assertEquals(List.of(other.id), ids, "only the radiator goes back to the Hand, never the Human Colonist (a Felony, 2C2b)");
     }
+
+    /**
+     * Change 232 (colonists-02, HUB-03): a Colonist with the noAerobrake icon (Calypso 2 Seed Sail, 2C4) rides with the kit only on routes
+     * that enter no aerobrake hazard; the engine ends the leg there. Seed 3327 loop g40 P0: the kit stood at #1184 from Y43 to Y84.
+     */
+    @Test
+    void aColonistThatMayNotAerobrakeKeepsTheKitOffAerobrakeRoutes() {
+        Setup s = setup(params(true));
+        GameState g = FactoryNetworkGoalTest.home();
+        int me = g.current;
+        kitAtHome(s, g, me);
+        CardInst calypso = onlyColonistAtHome(g, me, "M2C180");
+        assertTrue(RocketKit.noAerobrake(List.of(calypso)), "Calypso 2 Seed Sail may not aerobrake");
+        FactoryKitGoal.Kit kit = s.goal().kit(g, me);
+        var ctx = s.planner().context();
+        boolean filtered = false;
+        for (FactoryNetworkGoal.KitShip k : FactoryNetworkGoal.kitShips(g, me, kit, ctx)) {
+            boolean aboard = k.cargo().contains(calypso.uid);
+            assertEquals(aboard, k.ship().noAero(), "the flag follows the cargo");
+            if (!aboard) continue;
+            RocketKit.Ship ship = k.ship();
+            int fuel = RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), 24);
+            com.hf4all.game.bot.Routes rt = RocketKit.routes(ctx, ship, ship.node(), fuel, g.cyclePos);
+            com.hf4all.game.bot.Routes free = RocketKit.routes(ctx, new RocketKit.Ship(ship.key(), ship.node(), ship.engine(), ship.dry(), ship.fuelSteps(), ship.wetStep(), ship.atBank(), ship.engines()), ship.node(), fuel, g.cyclePos);
+            for (String node : rt.reachable()) for (com.hf4all.game.bot.RoutePlan r : rt.all(node)) assertFalse(RocketKit.entersAero(r), "an aerobrake route to " + node);
+            for (String node : free.reachable()) for (com.hf4all.game.bot.RoutePlan r : free.all(node)) filtered |= RocketKit.entersAero(r);
+        }
+        assertTrue(filtered, "the fixture's unfiltered routes do aerobrake somewhere");
+        for (FactoryNetworkGoal.SiteChoice c : s.goal().sites(g, me, kit, null))
+            if (c.cargo().contains(calypso.uid)) assertFalse(RocketKit.entersAero(c.out()), "the kit flies Calypso through an aerobrake to " + c.node());
+    }
 }

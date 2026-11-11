@@ -36,10 +36,21 @@ public final class RocketKit {
      * A craft as the route search sees it: where, the strongest engine, Dry Mass, fuel steps aboard, the Wet Mass chit's step, and
      * every engine a route may use, leg by leg ({@link #chosen}; the Crew's triangle is one of them when the Crew is aboard).
      */
-    public record Ship(String key, String node, Engines.Handle engine, int dry, int fuelSteps, int wetStep, boolean atBank, List<Engines.Handle> engines) {
+    public record Ship(String key, String node, Engines.Handle engine, int dry, int fuelSteps, int wetStep, boolean atBank, List<Engines.Handle> engines, boolean noAero) {
         /** A craft that flies on one engine. */
         public Ship(String key, String node, Engines.Handle engine, int dry, int fuelSteps, int wetStep, boolean atBank) {
             this(key, node, engine, dry, fuelSteps, wetStep, atBank, List.of(engine));
+        }
+
+        /** A craft that may enter aerobrake hazards. */
+        public Ship(String key, String node, Engines.Handle engine, int dry, int fuelSteps, int wetStep, boolean atBank, List<Engines.Handle> engines) {
+            this(key, node, engine, dry, fuelSteps, wetStep, atBank, engines, false);
+        }
+
+        /** This craft with {@code cards} aboard: no aerobrake hazard when one of them forbids it ({@link #noAerobrake}). */
+        public Ship carrying(java.util.Collection<CardInst> cards) {
+            boolean no = noAero || noAerobrake(cards);
+            return no == noAero ? this : new Ship(key, node, engine, dry, fuelSteps, wetStep, atBank, engines, no);
         }
 
         public int wetMass() { return FuelTrack.stepToPos(wetStep).mass(); }
@@ -66,6 +77,27 @@ public final class RocketKit {
             List<RoutePlan.Leg> legs = r.movingLegs();
             return legs.isEmpty() ? engine : engineOf(r, legs.get(legs.size() - 1));
         }
+    }
+
+    /**
+     * Change 232 (colonists-02, HUB-03): a card aboard that keeps the craft out of aerobrake hazards - a Colonist with the noAerobrake icon (2C4:
+     * Calypso 2 Seed Sail M2C180, M4B264, M4B256), as the engine reads it (Movement.noAerobrake: the stack's non-Crew cards). The planner does
+     * not tell aerobrake hazards from crash hazards, so such a craft's routes are filtered ({@link Routes#withoutAerobrake}). Seed 3327 loop
+     * g40 P0 (ffae0db): the factory kit with Calypso 2 Seed Sail aboard stood at #1184 Y43-Y84, its leg ended at the aerobrake into #1185
+     * every Turn (493 times), 1 Factory, 34 VP.
+     */
+    public static boolean noAerobrake(java.util.Collection<CardInst> cards) {
+        if (cards == null) return false;
+        for (CardInst c : cards) if (c != null && c.crew == null && com.hf4all.game.engine.Cards.stats(c).ab("noAerobrake")) return true;
+        return false;
+    }
+
+    /** Does route {@code r} enter an aerobrake hazard (change 232: closed to a {@link Ship#noAero} craft)? */
+    public static boolean entersAero(RoutePlan r) {
+        if (r == null) return false;
+        var map = GameData.get().map;
+        for (RoutePlan.Leg l : r.legs) for (String step : l.steps()) { var n = map.node(step); if (n != null && "aero".equals(n.haz)) return true; }
+        return false;
     }
 
     /** The best thrust option of a Rocket: its engine, net thrust, fuel per Burn and Dry Mass. */
@@ -378,7 +410,8 @@ public final class RocketKit {
             options = enginesOf(g, me, cards, !leaveCrew);
             if (m != null) m.put(mk, options);
         }
-        return shipAt(bank, options, r == null ? null : r.fuel, r == null ? 0 : r.isoFtsOr0());
+        Ship ship = shipAt(bank, options, r == null ? null : r.fuel, r == null ? 0 : r.isoFtsOr0());
+        return ship == null ? null : ship.carrying(cards); // change 232
     }
 
     /** The cards other than Crews the Rocket would hold at the Bank node: its own and those {@code want} accepts from the stacks there (see {@link #assemble(GameOps, Predicate, boolean)}). */
@@ -479,14 +512,16 @@ public final class RocketKit {
     public static Routes routes(GoalContext ctx, Ship ship, String node, int fuelSteps, int cyclePos) {
         RoutePlanner planner = ctx == null ? null : ctx.routes();
         if (planner == null || fuelSteps < 0) return null; // 0 steps still fly the free routes (a laser hub's hop to its Claim, seed 7 P0 Y46)
-        return ctx.routes(new RoutePlanner.Query(node, ship.engines().stream().map(Engines.Handle::spec).toList(), ship.dry(), fuelSteps, cyclePos % 12));
+        Routes rt = ctx.routes(new RoutePlanner.Query(node, ship.engines().stream().map(Engines.Handle::spec).toList(), ship.dry(), fuelSteps, cyclePos % 12));
+        return rt != null && ship.noAero() ? rt.withoutAerobrake() : rt; // change 232: a Colonist aboard that may not aerobrake (2C4)
     }
 
     /** {@link #routes(GoalContext, Ship, String, int, int)} for a caller that reads only the routes to {@code target}: a search for that target alone. */
     public static Routes routesTo(GoalContext ctx, Ship ship, String node, int fuelSteps, int cyclePos, String target) {
         RoutePlanner planner = ctx == null ? null : ctx.routes();
         if (planner == null || fuelSteps < 0) return null;
-        return ctx.routesTo(new RoutePlanner.Query(node, ship.engines().stream().map(Engines.Handle::spec).toList(), ship.dry(), fuelSteps, cyclePos % 12), target);
+        Routes rt = ctx.routesTo(new RoutePlanner.Query(node, ship.engines().stream().map(Engines.Handle::spec).toList(), ship.dry(), fuelSteps, cyclePos % 12), target);
+        return rt != null && ship.noAero() ? rt.withoutAerobrake() : rt; // change 232
     }
 
     /** The routes of the stack {@code key} from where it stands, with {@code fuelStepsAssumed} aboard (memoised). */
@@ -564,7 +599,7 @@ public final class RocketKit {
                 e = best;
             }
         }
-        return new Ship(key, s.node, e, dry, FuelTrack.fuelSteps(s.fuel), s.fuel != null ? s.fuel.wet : FuelTrack.massToStep(dry), bankNode(p, s.node) && !isotopeTank(s), engines);
+        return new Ship(key, s.node, e, dry, FuelTrack.fuelSteps(s.fuel), s.fuel != null ? s.fuel.wet : FuelTrack.massToStep(dry), bankNode(p, s.node) && !isotopeTank(s), engines, noAerobrake(s.cards));
     }
 
     /** Is this engine of stack {@code s} a GW/TW thruster (it burns only isotopes)? */
