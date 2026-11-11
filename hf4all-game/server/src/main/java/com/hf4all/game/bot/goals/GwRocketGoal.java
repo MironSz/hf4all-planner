@@ -313,8 +313,15 @@ public final class GwRocketGoal implements Goal {
         Player cp = c.players.get(me);
         cp.hand.remove(hand);
         cp.stacks.rocket.cards.add(CardInst.patent(hand, "b", 728503));
-        StateOps.syncRocketDry(cp); // its mass aboard
-        boolean out = CrewHomeGoal.onlyCrewGetsHome(c, me, ctx, params);
+        boolean out;
+        try {
+            StateOps.syncRocketDry(cp); // its mass aboard
+            out = CrewHomeGoal.onlyCrewGetsHome(c, me, ctx, params);
+        } catch (com.hf4all.game.engine.RuleError e) {
+            // Change 266: the card's mass would push the Wet Mass past 32 (F3a) - the engine refuses the ET production into this Rocket as fuelled,
+            // so it is not made there now. Seed 1451 (loop g69 replay r69a) P1 Y56: the copy threw out of the planner and ended the game.
+            out = true;
+        }
         if (m != null) m.put(mk, out);
         return out;
     }
@@ -830,6 +837,82 @@ public final class GwRocketGoal implements Goal {
                 List<CardInst> less = new ArrayList<>(all);
                 less.remove(h);
                 if (lack(less, zone) > full) out.add(h.id);
+            }
+        }
+        if (m != null) m.put(mk, out);
+        return out;
+    }
+
+    /**
+     * Change 265 (gw-tw-10; the user's rule of 2026-11-11, an advanced goal hard-blocks what it needs): the stack supports (uids) at the place of
+     * our GW - where it stands, or, still in the Hand, at each Factory of ours that makes it - without which those cards bring it less far
+     * ({@link #lack}), on its own side and, still to be promoted, as its Purple-Side TW. A Bernal's own support chain stays the Bernal's. No
+     * write-off takes them ({@code WriteOffLeaf}). Seed 1451 (loop g69) P1 Y56: the Factory built at Phoebe was to make the Dense Plasma H-B
+     * Focus Fusion; the dead Rocket written off there the same Turn sent its Penning Trap and Cermet NERVA Fission to the Hand, and the TW
+     * Crossfire H-B Focus Fusion promoted Y58 stood without a reactor to the end (only a Hand pulsed generator, made there on its Black-Side,
+     * with one of those reactors, works it).
+     */
+    @Override public Set<Integer> reservedUids(GameState g, int me) {
+        if (!StateOps.hasModule(g, "m1")) return Set.of();
+        Player p = g.players.get(me);
+        String key = gwStack(g, me);
+        String hand = key == null ? gwInHand(g, me) : null;
+        if (key == null && hand == null) return Set.of();
+        Map<Object, Object> m = ctx == null ? null : ctx.memo();
+        Object mk = List.of("gwHeldUids", RocketKit.stateKey(g, me), List.copyOf(p.hand));
+        if (m != null && m.get(mk) instanceof Set<?> v) { @SuppressWarnings("unchecked") Set<Integer> sv = (Set<Integer>) v; return sv; }
+        Set<Integer> out = new java.util.HashSet<>();
+        List<String> nodes = key != null ? List.of(p.stacks.get(key).node) : makers(g, me, hand);
+        for (String node : nodes) {
+            String zone = GameData.get().map.zoneOf(node);
+            List<CardInst> base = new ArrayList<>(key != null ? p.stacks.get(key).cards : List.of(CardInst.patent(hand, "b", 728520)));
+            List<CardInst> pool = new ArrayList<>();
+            for (String k : StateOps.STACKS) {
+                Stack o = p.stacks.get(k);
+                if (o == null || k.equals(key) || !node.equals(o.node)) continue;
+                Set<Integer> kept = bernalChain(o);
+                for (CardInst c : o.cards) if (transferable(c) && !kept.contains(c.uid)) pool.add(c);
+            }
+            List<List<CardInst>> sides = new ArrayList<>();
+            sides.add(base);
+            for (int i = 0; i < base.size(); i++) {
+                CardInst c = base.get(i);
+                if (Isotope.isGw(c) && c.uid != null && "b".equals(c.side) && com.hf4all.game.engine.Promotion.domeOf(c) != null) {
+                    List<CardInst> tw = new ArrayList<>(base);
+                    tw.set(i, CardInst.patent(c.id, "p", c.uid));
+                    sides.add(tw);
+                }
+            }
+            Set<String> bernal = BernalKit.reserved(g, me);
+            List<CardInst> handSup = new ArrayList<>();
+            for (int i = 0; i < p.hand.size(); i++) {
+                String id = p.hand.get(i);
+                if (!Contracts.isContract(id) && SupportChainGoal.SUPPORTS.contains(GameData.get().cards.deckOf(id)) && !bernal.contains(id))
+                    handSup.add(CardInst.patent(id, "w", 720000 + i)); // the Hand uids SupportChainGoal.fielded reads
+            }
+            for (List<CardInst> side : sides) {
+                CardInst gw = null;
+                for (CardInst c : side) if (Isotope.isGw(c)) gw = c;
+                // the Hand's supports as the Factory there makes them (Black-Side) - they come aboard later, the stack's must stay
+                List<CardInst> own = new ArrayList<>(pool);
+                for (CardInst c : side) if (transferable(c)) own.add(c);
+                own.addAll(handSup);
+                own = SupportChainGoal.fielded(g, me, gw, own, zone); // with the stack's cards: a Black-Side generator may need a reactor aboard
+                List<CardInst> all = new ArrayList<>();
+                for (CardInst c : side) if (!transferable(c)) all.add(c);
+                all.addAll(own);
+                int full = lack(all, zone);
+                List<CardInst> bare = new ArrayList<>();
+                for (CardInst c : all) if (!transferable(c) || c.uid != null && c.uid >= 720000 && c.uid < 730000) bare.add(c);
+                if (full >= lack(bare, zone)) continue; // the stack supports here bring it no closer
+                // a minimal set: each stack support dropped while the rest bring it as far (alternatives: one of them stays)
+                for (CardInst c : new ArrayList<>(all)) {
+                    if (!transferable(c) || c.uid == null || c.uid >= 720000 && c.uid < 730000) continue;
+                    List<CardInst> less = new ArrayList<>(all);
+                    less.remove(c);
+                    if (lack(less, zone) <= full) all = less;
+                }
+                for (CardInst c : all) if (transferable(c) && c.uid != null && !(c.uid >= 720000 && c.uid < 730000)) out.add(c.uid);
             }
         }
         if (m != null) m.put(mk, out);

@@ -72,13 +72,22 @@ public final class WriteOff {
 
     /** As {@link #action(GameState, int, String, Goal, String, boolean)}, only the cards with these uids when {@code uids} is not null. */
     public static MacroAction action(GameState g, int me, String key, Goal source, String why, boolean withCrew, java.util.Set<Integer> uids) {
+        return action(g, me, key, source, why, withCrew, uids, java.util.Set.of());
+    }
+
+    /**
+     * As above, never the cards with the uids in {@code keep}: the cards a goal holds ({@code GoalContext.reservedUids}, change 265) stay in the
+     * stack. Seed 1451 (loop g69) P1 Y56: the dead Rocket written off at Phoebe sent the Penning Trap and the Cermet NERVA Fission to the Hand -
+     * the Factory built there made the Dense Plasma H-B Focus Fusion next Turn, and its TW (Y58) stood without a reactor to the end.
+     */
+    public static MacroAction action(GameState g, int me, String key, Goal source, String why, boolean withCrew, java.util.Set<Integer> uids, java.util.Set<Integer> keep) {
         Player p = g.players.get(me);
         Stack s = p.stacks.get(key);
         if (s == null) return null;
         // Change 191 (colonists-01): never a Human Colonist - its voluntary decommission is a Felony the engine refuses (2A3e, 2C2b): it stays
         // aboard with the Crew (the drop), or, with no Crew aboard, its Murder/Suicide returns it to the Bank when a Felony is possible.
         java.util.function.Predicate<CardInst> human = c -> c.crew == null && com.hf4all.game.engine.Colonists.isColonist(c) && com.hf4all.game.engine.Colonists.isHuman(g, c);
-        java.util.function.Predicate<CardInst> mine = c -> c.crew == null && !human.test(c) && (uids == null || (c.uid != null && uids.contains(c.uid)));
+        java.util.function.Predicate<CardInst> mine = c -> c.crew == null && !human.test(c) && (uids == null || (c.uid != null && uids.contains(c.uid))) && (c.uid == null || !keep.contains(c.uid));
         boolean cards = s.cards.stream().anyMatch(mine);
         List<String> ids = s.cards.stream().filter(mine).map(c -> c.id).toList(); // what goes back to the Hand (PlanPruning)
         boolean crewAboard = s.cards.stream().anyMatch(c -> c.crew != null && c.crew.equals(p.crew));
