@@ -795,6 +795,47 @@ public final class GwRocketGoal implements Goal {
      * Hand GW on its own Black-Side (in the Bank's zone) - on its White-Side or Black-Side. Seed 131 (loop g01) P1 sold the Mini-Mag RF Paul Trap,
      * the exotic reactor its Amat-catalyzed Fission-fusion needs, in Y48 and Y62 as a spare card; the GW then stood Non-operational Y64-Y74.
      */
+    /**
+     * Change 260 (gw-tw-09; the user's rule of 2026-11-11, an advanced goal hard-blocks the sale of what it needs): once our GW is made (in
+     * space, a TW too), the Hand supports without which the Hand's whole set brings it less far ({@link #lack}, each on its White-Side or on its
+     * Black-Side where a Factory of ours makes it) are held - one card alone may lower nothing (a radiator before the generator it cools).
+     * Seed 3327 (loop g37 replay r37d) P1 Y66-Y71: the TW Amat-initiated H-B Magnetic-inertial non-Operational on Friederike, the radiators
+     * Bubble Membrane and Microtube Array sold from the Hand as spare.
+     */
+    @Override public Set<String> reservedCards(GameState g, int me) {
+        String key = gwStack(g, me);
+        if (key == null || !StateOps.hasModule(g, "m1")) return Set.of();
+        Map<Object, Object> m = ctx == null ? null : ctx.memo();
+        Object mk = List.of("gwHeld", RocketKit.stateKey(g, me), List.copyOf(g.players.get(me).hand));
+        if (m != null && m.get(mk) instanceof Set<?> v) { @SuppressWarnings("unchecked") Set<String> sv = (Set<String>) v; return sv; }
+        Player p = g.players.get(me);
+        Stack s = p.stacks.get(key);
+        String zone = GameData.get().map.zoneOf(s.node);
+        Set<String> out = new java.util.HashSet<>();
+        if (lack(s.cards, zone) > 0) {
+            Set<String> bernal = BernalKit.reserved(g, me);
+            List<CardInst> hand = new ArrayList<>();
+            for (int i = 0; i < p.hand.size(); i++) {
+                String id = p.hand.get(i);
+                if (Contracts.isContract(id) || !SupportChainGoal.SUPPORTS.contains(GameData.get().cards.deckOf(id)) || bernal.contains(id)) continue;
+                hand.add(CardInst.patent(id, "w", 720000 + i)); // the Hand uids SupportChainGoal.fielded reads
+            }
+            CardInst gw = null;
+            for (CardInst c : s.cards) if (Isotope.isGw(c)) gw = c;
+            hand = SupportChainGoal.fielded(g, me, gw, hand, zone);
+            List<CardInst> all = new ArrayList<>(s.cards);
+            all.addAll(hand);
+            int full = lack(all, zone);
+            for (CardInst h : hand) {
+                List<CardInst> less = new ArrayList<>(all);
+                less.remove(h);
+                if (lack(less, zone) > full) out.add(h.id);
+            }
+        }
+        if (m != null) m.put(mk, out);
+        return out;
+    }
+
     private static boolean supportHelps(GameState g, int me, String cardId) {
         List<CardInst> cards;
         String zone;

@@ -356,6 +356,13 @@ public final class GoalContext {
 
     public void setGoals(List<Goal> goals) { this.goals = List.copyOf(goals); }
 
+    /** The Hand cards some goal of the bot holds ({@link Goal#reservedCards}, change 260): never spare. */
+    public java.util.Set<String> reservedCards(GameState g, int me) {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        for (Goal goal : goals) out.addAll(goal.reservedCards(g, me));
+        return out;
+    }
+
     /** How much any goal of the bot values keeping this card (0 = spare). */
     public double cardValue(GameState g, int me, String cardId) {
         double v = 0;

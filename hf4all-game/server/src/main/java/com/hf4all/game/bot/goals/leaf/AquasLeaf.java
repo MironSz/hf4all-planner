@@ -134,9 +134,10 @@ public final class AquasLeaf extends Leaf {
         List<Integer> out = new ArrayList<>();
         COUNTING.set(true);
         try {
+            java.util.Set<String> held = ctx == null ? java.util.Set.of() : ctx.reservedCards(g, me); // change 260: a hard block
             for (int i = 0; i < p.hand.size(); i++) {
                 String id = p.hand.get(i);
-                if (neverSpare(id) || Operations.freeMarketBlock(GameData.get().cards.def(id)) != null) continue;
+                if (neverSpare(id) || held.contains(id) || Operations.freeMarketBlock(GameData.get().cards.def(id)) != null) continue;
                 if (ctx == null || ctx.cardValue(g, me, id) <= 0) out.add(i);
             }
         } finally {
