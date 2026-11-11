@@ -401,7 +401,8 @@ public final class GwRocketGoal implements Goal {
                 Trip t = trip(g, me, makers(g, me, gwInHand(g, me)));
                 d += t == null || strandsAtMaker(g, me, t) ? v : Math.min(v, t.turns() + cur.turns(1));
             } else if ("operational".equals(s) && !left.contains("made")) {
-                d += Math.min(v, fixTurns(g, me));
+                // Change 257: a promoted TW's supports are PromotionsGoal's (promotions.twValue, at least 10 VP, the user's rule of 2026-11-11)
+                d += promotedTw(g, me) ? 0 : Math.min(v, fixTurns(g, me));
             } else if ("isotopes".equals(s) && !left.contains("made") && !left.contains("operational")) {
                 // Change 168 (expansion-01, seed 95254 loop g22 P0 Y51-Y80): a GW not yet Operational has no use for isotopes, so the iso
                 // Factory pulls only after the supports - before, the trip back to it outweighed every flight away: the Dense Plasma GW,
@@ -524,6 +525,14 @@ public final class GwRocketGoal implements Goal {
     }
 
     /** Is the GW Operational in its stack (its supports and Therms, in the stack's zone)? */
+    /** Our GW in space is promoted: its Purple-Side TW (change 257). */
+    static boolean promotedTw(GameState g, int me) {
+        String k = gwStack(g, me);
+        if (k == null) return false;
+        for (CardInst c : g.players.get(me).stacks.get(k).cards) if (Isotope.isGw(c) && "p".equals(c.side)) return true;
+        return false;
+    }
+
     public static boolean operational(GameState g, int me) {
         String k = gwStack(g, me);
         if (k == null) return false;

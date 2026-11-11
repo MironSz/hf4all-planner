@@ -132,7 +132,46 @@ public final class PromotionsGoal implements Goal {
         return com.hf4all.game.engine.Isotope.isGw(card) ? params.promotions.twValue : params.promotions.value;
     }
 
-    @Override public boolean active(GameState g, int me) { return (StateOps.hasModule(g, "m1") || StateOps.hasModule(g, "m2")) && !promotable(g, me).isEmpty(); }
+    /**
+     * Change 257 (gw-tw-09, B025; the user's rule of 2026-11-11: a working TW weighs very much, at least 10 VP): {@code promotions.twValue} is
+     * the value of the TW at work, half its promotion ({@link #shareLeft}), half its Purple-Side supports ({@link #supportShare}) - one owner for
+     * both (GwRocketGoal's "operational" stage stops at the promotion). Seed 3327 (loop g37) P1 Y60-Y73: the TW's pulsed generator, boosted from
+     * the Hand into the Rocket at the Bank (change 228), scored -0.014 on its Aquas with the TW at 4 VP and no share for its supports.
+     */
+    static final double TW_SUPPORT_SHARE = 0.5;
+
+    /** The share of the TW's Purple-Side supports still missing where {@code card} stands: what it lacks there over what it lacks alone (0 at work). */
+    static double supportShare(GameState g, int me, CardInst card) {
+        Player p = g.players.get(me);
+        String key = null;
+        if (card.uid != null) for (String k : StateOps.STACKS) {
+            Stack st = p.stacks.get(k);
+            if (st != null) for (CardInst c : st.cards) if (card.uid.equals(c.uid)) key = k;
+        }
+        CardInst tw = CardInst.patent(card.id, "p", card.uid != null ? card.uid : 728504);
+        if (key == null) return 1;
+        Stack st = p.stacks.get(key);
+        String zone = com.hf4all.game.data.GameData.get().map.zoneOf(st.node);
+        List<CardInst> asTw = new ArrayList<>();
+        for (CardInst c : st.cards) asTw.add(card.uid.equals(c.uid) ? tw : c);
+        int now = GwRocketGoal.lack(asTw, zone), alone = GwRocketGoal.lack(List.of(tw), zone);
+        if (now == 0) return 0;
+        if (now == Integer.MAX_VALUE || alone <= 0 || alone == Integer.MAX_VALUE) return 1;
+        return Math.min(1, (double) now / alone);
+    }
+
+    /** Our promoted TW cards not at work yet (change 257): their supports are still this goal's. */
+    static List<CardInst> idleTws(GameState g, int me) {
+        Player p = g.players.get(me);
+        List<CardInst> out = new ArrayList<>();
+        for (String k : StateOps.STACKS) {
+            Stack st = p.stacks.get(k);
+            if (st != null) for (CardInst c : st.cards) if (c.uid != null && "p".equals(c.side) && com.hf4all.game.engine.Isotope.isGw(c) && supportShare(g, me, c) > 0) out.add(c);
+        }
+        return out;
+    }
+
+    @Override public boolean active(GameState g, int me) { return (StateOps.hasModule(g, "m1") || StateOps.hasModule(g, "m2")) && (!promotable(g, me).isEmpty() || !idleTws(g, me).isEmpty()); }
 
     /**
      * {@code promotions.priority} per promotable card; a GW card (its TW promotion, the last stage of the GW path) at {@code gwRocket.priority}
@@ -143,12 +182,17 @@ public final class PromotionsGoal implements Goal {
     @Override public double importance(GameState g, int me) {
         double imp = 0;
         for (CardInst c : promotable(g, me)) imp += com.hf4all.game.engine.Isotope.isGw(c) ? params.gwRocket.priority : params.promotions.priority;
+        imp += idleTws(g, me).size() * params.gwRocket.priority; // change 257
         return imp;
     }
 
     @Override public double distance(GameState g, int me) {
         double d = 0;
-        for (CardInst c : promotable(g, me)) d += cur.vp(valueOf(c) * shareLeft(g, me, c));
+        for (CardInst c : promotable(g, me)) {
+            boolean gw = com.hf4all.game.engine.Isotope.isGw(c); // change 257: a GW's TW counts its supports too
+            d += cur.vp(valueOf(c) * (gw ? (1 - TW_SUPPORT_SHARE) * shareLeft(g, me, c) + TW_SUPPORT_SHARE * supportShare(g, me, c) : shareLeft(g, me, c)));
+        }
+        for (CardInst c : idleTws(g, me)) d += cur.vp(params.promotions.twValue * TW_SUPPORT_SHARE * supportShare(g, me, c));
         return d;
     }
 

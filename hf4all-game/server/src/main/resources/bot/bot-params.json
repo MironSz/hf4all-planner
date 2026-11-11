@@ -375,11 +375,11 @@
   },
 
   "promotions": {
-    "_doc": "Promotions (Module 1/2): per card of ours that can be promoted (the engine's ops.promote options; change 112: also a GW in the Hand a Factory of ours makes) importance = priority (a GW: gwRocket.priority, change 163 - its TW is the GW path's last stage); distance = vp(value) per such card (vp(twValue) for a GW), times the share of the steps left (our Factory of the dome, a Colony on it, the card there - or on our bare Factory of the dome with the Crew to found it, change 163: 0.25 each); a GW asks for its Purple-Side supports, the Colony on our Factory of its dome and the Crew's flight there; boosts promote[card, at] HIGH and factory-network[type=the card's type] MID for a promotable card not at a Colony of its type yet.",
+    "_doc": "Promotions (Module 1/2): per card of ours that can be promoted (the engine's ops.promote options; change 112: also a GW in the Hand a Factory of ours makes) importance = priority (a GW: gwRocket.priority, change 163 - its TW is the GW path's last stage); distance = vp(value) per such card (vp(twValue) for a GW), times the share of the steps left (our Factory of the dome, a Colony on it, the card there - or on our bare Factory of the dome with the Crew to found it, change 163: 0.25 each); change 257 (the user's rule of 2026-11-11: a working TW at least 10 VP): a GW's twValue is half those steps, half its Purple-Side supports missing where it stands (what it lacks there over what it lacks alone), and a promoted TW not at work yet keeps that half; a GW asks for its Purple-Side supports, the Colony on our Factory of its dome and the Crew's flight there; boosts promote[card, at] HIGH and factory-network[type=the card's type] MID for a promotable card not at a Colony of its type yet.",
     "_group": {"priority": "priority"},
     "priority": 0.32526056089824285,
     "value": 1.0,
-    "twValue": 4.0
+    "twValue": 10.0
   },
 
   "transport": {
@@ -668,7 +668,7 @@
     "gwRocket.stageValue.operational": {"min": 0.25, "max": 4, "scale": "log"},
     "promotions.priority": {"min": 0.1288, "max": 2.061, "scale": "log"},
     "promotions.value": {"min": 0.25, "max": 4, "scale": "log"},
-    "promotions.twValue": {"min": 0.5, "max": 8, "scale": "log"},
+    "promotions.twValue": {"min": 10, "max": 20, "scale": "log"},
     "transport.maxWaitTurns": {"min": 1, "max": 8, "scale": "int"},
     "dag.boostCap": {"min": 0.3, "max": 5, "scale": "log"},
     "dag.strength.low": {"min": 0.075, "max": 1, "scale": "log"},

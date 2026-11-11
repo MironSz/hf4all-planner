@@ -650,7 +650,7 @@ public final class BotParams {
         /** VP-equivalent of one promotion still open. */
         public double value = 1.0;
         /** VP-equivalent of a GW thruster's promotion to its TW Purple-Side still open (change 112: a strong thruster, and the Futures it opens). */
-        public double twValue = 4.0;
+        public double twValue = 10.0; // change 257: a working TW, at least 10 VP (the user's rule of 2026-11-11)
     }
 
     /** The transport capability (BOT-KONCEPCJA-3, section 3): the factory kit's rendezvous with the Crew. */
