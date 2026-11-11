@@ -295,6 +295,30 @@ public final class GwRocketGoal implements Goal {
     /** The flight ask's plan of a trip: its route, with the water tanks it loads at the Bank first (change 161). */
     private static FlightLeaf.Plan planOf(Trip t) { return t.tanks() > 0 ? FlightLeaf.Plan.of(t.route(), t.tanks(), null) : FlightLeaf.Plan.of(t.route(), 0, null); }
 
+    /**
+     * Change 256 (gw-tw-09, PRG-01): the Rocket stands on the maker {@code t} with our Crew away from the Bank, and the GW made into it there
+     * would leave only the Crew a way home ({@link CrewHomeGoal#onlyCrewGetsHome}, as EtProduceLeaf.strandsTheCrew reads it, change 167): that production is never proposed, so the
+     * "made" stage is not one Turn away here. Seed 28137 (loop g56/g59) P0 Y64-Y84: the Crew-only Rocket on our Factory Telesto, the
+     * Amat-catalyzed Fission-fusion in the Hand; the stage read 1 Turn, every flight away scored gw-rocket -0.09 (GoalPlanner.leavesFactory),
+     * and the Crew stood there 20 years. Priced from the Bank instead, the way home gains. Memoised per position.
+     */
+    private boolean strandsAtMaker(GameState g, int me, Trip t) {
+        String hand = gwInHand(g, me);
+        if (t == null || t.route() != null || hand == null || ctx == null) return false;
+        Map<Object, Object> m = ctx.memo();
+        Object mk = List.of("gwStrands", RocketKit.stateKey(g, me), t.site(), hand);
+        if (m != null && m.get(mk) instanceof Boolean b) return b;
+        // The card put aboard on its Black-Side by hand, not by the Operation: a position whose Operation is spent reads the same.
+        GameState c = com.hf4all.game.bot.Sim.copy(g);
+        Player cp = c.players.get(me);
+        cp.hand.remove(hand);
+        cp.stacks.rocket.cards.add(CardInst.patent(hand, "b", 728503));
+        StateOps.syncRocketDry(cp); // its mass aboard
+        boolean out = CrewHomeGoal.onlyCrewGetsHome(c, me, ctx, params);
+        if (m != null) m.put(mk, out);
+        return out;
+    }
+
     private Trip trip(GameState g, int me, List<String> sites) {
         Stack r = g.players.get(me).stacks.rocket;
         if (r == null || sites.isEmpty()) return null;
@@ -375,7 +399,7 @@ public final class GwRocketGoal implements Goal {
             double v = cur.vp(params.gwRocket.stage(s));
             if ("made".equals(s) && gwInHand(g, me) != null) {
                 Trip t = trip(g, me, makers(g, me, gwInHand(g, me)));
-                d += t == null ? v : Math.min(v, t.turns() + cur.turns(1));
+                d += t == null || strandsAtMaker(g, me, t) ? v : Math.min(v, t.turns() + cur.turns(1));
             } else if ("operational".equals(s) && !left.contains("made")) {
                 d += Math.min(v, fixTurns(g, me));
             } else if ("isotopes".equals(s) && !left.contains("made") && !left.contains("operational")) {
@@ -783,9 +807,9 @@ public final class GwRocketGoal implements Goal {
             String type = factoryType(g, me); // change 160: the Factory that makes it
             if (type != null) out.add(factoryAsk(type, "a Factory of type " + type + " to make " + name));
             Trip t = trip(g, me, makers(g, me, hand));
-            if (t != null && t.route() == null)
+            if (t != null && t.route() == null && !strandsAtMaker(g, me, t))
                 out.add(Asks.to(this, params, EtProduceLeaf.NAME, Map.of("site", t.site(), "card", hand, "into", "rocket"), "ET-produce " + name + " into the Rocket"));
-            else if (t != null && !StateOps.hasMoved(g, "rocket"))
+            else if (t != null && t.route() != null && !StateOps.hasMoved(g, "rocket")) // change 256: standing there with the Crew stranded by it asks no flight
                 out.add(Asks.flight(this, params, "rocket", t.site(), null, planOf(t), "the Rocket to " + GameData.get().map.name(t.site()) + " to make " + name));
             return out;
         }
