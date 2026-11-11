@@ -103,7 +103,10 @@ public final class FactoryKitGoal extends Capability {
         String made = et == null ? "" : "; made at " + GameData.get().map.name(et.node()) + ": " + names(et.kit());
         EtUpgrade up = kit.onMap() ? null : etUpgrade(g, me);
         String better = up == null ? "" : String.format("; bettered here by ET production: %s, ISRU %d (gap %.2f)", names(up.kit()), up.kit().isru(), up.gap());
-        return (kit.onMap() ? "on the map" : kit.complete() ? "in the Hand: " + names(kit) : "missing " + kit.missing()) + made + better;
+        Set<Integer> engine = engineSupports(g, me);
+        String apart = !engine.isEmpty() && !takes(kit, engine) && takes(planKitFrom(g, me, owned(g, me, bernalSupports(g, me, ctx))), engine)
+                ? " (supports of its own: the Rocket keeps its engine, change 261)" : "";
+        return (kit.onMap() ? "on the map" : kit.complete() ? "in the Hand: " + names(kit) : "missing " + kit.missing()) + apart + made + better;
     }
 
     @Override public List<Boost> boosts(GameState g, int me, GoalContext c) {
@@ -455,7 +458,9 @@ public final class FactoryKitGoal extends Capability {
     }
 
     /** The kit's quality in VP-equivalents, lower is better ({@link #etUpgrade}): its ISRU, its Mass and its Black-only abilities. */
-    private double quality(Kit kit) {
+    private double quality(Kit kit) { return quality(kit, cur, params); }
+
+    private static double quality(Kit kit, com.hf4all.game.bot.Currency cur, BotParams params) {
         int abilities = 0;
         for (GoodRocketGoal.Owned o : kit.cards()) if ("b".equals(o.card().side)) abilities += blackOnlyAbilities(o.card().id);
         return cur.vp(params.factoryNetwork.kitIsruValue * kit.isru() + params.factoryNetwork.kitMassValue * mass(kit) - params.factoryNetwork.etAbilityBonus * abilities);
@@ -613,15 +618,109 @@ public final class FactoryKitGoal extends Capability {
             List<String> deck = g.decks.get(d);
             tops.add(deck == null || deck.isEmpty() || !SimHooks.visible(g, deck.get(0)) ? "-" : deck.get(0));
         }
-        Object mk = List.of("factoryKit", me, sig, tops);
+        Set<Integer> engine = engineSupports(g, me);
+        Object mk = List.of("factoryKit", me, sig, tops, new java.util.TreeSet<>(engine));
         Map<Object, Object> m = ctx == null ? null : ctx.memo();
         if (m != null && m.containsKey(mk)) return (Kit) m.get(mk);
-        Kit k = planKit(g, me, own);
+        Kit k = planKit(g, me, own, engine, ctx);
         if (m != null) m.put(mk, k);
         return k;
     }
 
-    private static Kit planKit(GameState g, int me, List<GoodRocketGoal.Owned> own) {
+    /**
+     * The Rocket's engine (uids of generators and reactors): what the support chains of the supported thrusters take (J1c, the automatic
+     * providers, in the Bank's zone) - in the Rocket's stack where it flies, and among the rocket cards on the map at the Bank (the ship to be
+     * assembled, still in a Bernal's stack: seed 28137 g62 P0 Y19-Y27, the Pulsed Inductive's In-core Thermionic and Pebble Bed Fission lay in
+     * the Home Bernal's stack, the kit boosted at Y23 took the Pebble Bed, the Factory on Eichsfeldia at Y27 both, the Rocket stood stuck
+     * Y29-Y42). A radiator is not one - industrialization keeps it (I7). Read on the cards, not on the rocket goals: those count the kit out of
+     * their ships ({@link GoodRocketGoal#withoutFactoryKit}), a cycle.
+     */
+    static Set<Integer> engineSupports(GameState g, int me) {
+        Player p = g.players.get(me);
+        Set<Integer> out = new HashSet<>();
+        String bank = StateOps.bankNode(p);
+        String zone = GameData.get().map.zoneOf(bank);
+        CardDb db = GameData.get().cards;
+        List<CardInst> atBank = new ArrayList<>();
+        for (String k : StateOps.STACKS) {
+            Stack s = p.stacks.get(k);
+            if (s == null || s.cards.isEmpty()) continue;
+            boolean here = bank.equals(StateOps.stackNode(p, k));
+            if ("rocket".equals(k) && !here) { chains(s.cards, zone, out); continue; }
+            if (!here) continue;
+            for (CardInst c : s.cards)
+                if (c.crew == null && !BernalStack.isBernalCard(c) && !Contracts.isContractCard(c) && ROCKET_DECKS.contains(db.deckOf(c.id))) atBank.add(c);
+        }
+        chains(atBank, zone, out);
+        return out;
+    }
+
+    private static final Set<String> ROCKET_DECKS = Set.of("thruster", "gw", "generator", "reactor", "radiator");
+
+    /** Adds the generators and reactors (uids) the supported thrusters of {@code cards} take. */
+    private static void chains(List<CardInst> cards, String zone, Set<Integer> out) {
+        if (cards.isEmpty()) return;
+        Cards.Analysis an = Cards.analyze(afterFirstUse(cards), zone);
+        for (int i = 0; i < an.st.size(); i++) {
+            String d = an.st.get(i).deck;
+            if (!an.supported[i] || cards.get(i).crew != null || !("thruster".equals(d) || "gw".equals(d))) continue;
+            for (int j : Cards.chain(an, i, null)) {
+                String dj = an.st.get(j).deck;
+                if (j != i && ("generator".equals(dj) || "reactor".equals(dj)) && cards.get(j).uid != null) out.add(cards.get(j).uid);
+            }
+        }
+    }
+
+    /** Does the kit take one of these cards (uids)? */
+    private static boolean takes(Kit kit, Set<Integer> uids) {
+        for (GoodRocketGoal.Owned o : kit.cards()) if (o.handIdx() < 0 && o.card().uid != null && uids.contains(o.card().uid)) return true;
+        return false;
+    }
+
+    private static BotParams defaultParams;
+
+    private static BotParams params(GoalContext ctx) {
+        if (ctx != null) return ctx.params();
+        if (defaultParams == null) defaultParams = BotParams.defaults();
+        return defaultParams;
+    }
+
+    /**
+     * Change 261 (HUB-06, the user's rule of 2026-11-11: a Rocket that flies off to found a Factory carries a kit with supports of its own):
+     * the kit the owned cards make ({@link #planKitFrom}), but when its pair takes a generator or reactor of the Rocket's engine
+     * ({@link #engineSupports}) - industrializing decommissions it (I7) and the Rocket stands at the Site with a dead thruster - the kit from the
+     * other cards, its missing support researched from a visible deck top, is planned instead when it costs less: each kit priced as its research
+     * (a card per missing deck, a Turn for a cycle), its boost (the quote, {@link #CARD_COST} per card not in the Hand yet) and its quality
+     * ({@link #quality}); the shared kit plus the engine it takes - per support a card to research and {@link #CARD_COST} to boost again, and
+     * a Turn to refit the Rocket. Expansion's g-Himalia report (Y54): the kit flew without the Crew, the industrialization took the Rocket's
+     * Rubbia Thin Film Fission Hohlraum, the Rocket stood there with no engine. A kit already on the map (aboard, in LEO) changes only to one on the
+     * map: the support boosted with it, not one of the Rocket's (the trim of a pair may keep either); else its supports are IndustrializeLeaf's (change 262). No separate kit in sight, or its deck not researchable: the shared kit, as before.
+     */
+    private static Kit planKit(GameState g, int me, List<GoodRocketGoal.Owned> own, Set<Integer> engine, GoalContext ctx) {
+        Kit shared = planKitFrom(g, me, own);
+        if (engine.isEmpty() || !takes(shared, engine)) return shared;
+        List<GoodRocketGoal.Owned> rest = new ArrayList<>();
+        for (GoodRocketGoal.Owned o : own) if (o.handIdx() >= 0 || o.card().uid == null || !engine.contains(o.card().uid)) rest.add(o);
+        Kit apart = planKitFrom(g, me, rest);
+        if (apart.cards().isEmpty() || (shared.onMap() && !apart.onMap())) return shared; // a kit on the map changes only to one on the map (its own support boosted with it)
+        for (String d : apart.missing()) if (!AcquireCardLeaf.available(g, me, d)) return shared;
+        BotParams params = params(ctx);
+        com.hf4all.game.bot.Currency cur = ctx != null && ctx.currency() != null ? ctx.currency() : new com.hf4all.game.bot.Currency(params);
+        int taken = 0;
+        for (GoodRocketGoal.Owned o : shared.cards()) if (o.handIdx() < 0 && o.card().uid != null && engine.contains(o.card().uid)) taken++;
+        double engineLoss = taken * cur.card(1, params.research.assumedCost + CARD_COST) + cur.turns(1);
+        return kitCost(g, me, apart, cur, params, ctx) < kitCost(g, me, shared, cur, params, ctx) + engineLoss ? apart : shared;
+    }
+
+    /** {@link #planKit}'s price of a kit: its research, its boost and its quality, in VP-equivalents. */
+    private static double kitCost(GameState g, int me, Kit kit, com.hf4all.game.bot.Currency cur, BotParams params, GoalContext ctx) {
+        int hand = g.players.get(me).hand.size(), later = 0;
+        for (GoodRocketGoal.Owned o : kit.cards()) if (o.handIdx() >= hand) later++;
+        return kit.missing().size() * cur.card(1, params.research.assumedCost) + (kit.cycle() ? cur.turns(1) : 0)
+                + cur.aquas(quote(g, me, kit, CARD_COST * later, ctx)) + quality(kit, cur, params);
+    }
+
+    private static Kit planKitFrom(GameState g, int me, List<GoodRocketGoal.Owned> own) {
         String zone = GameData.get().map.zoneOf(StateOps.bankNode(g.players.get(me)));
         Kit best = pair(g, me, own, zone);
         if (best != null) return best;
