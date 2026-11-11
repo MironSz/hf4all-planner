@@ -1117,6 +1117,12 @@ public final class FactoryNetworkGoal implements Goal {
         ProspectOdds.Reading odds = ownClaim ? ProspectOdds.ownClaim(n) : planned.read(rest.end, landingsFrom(g, ship, rest.end, rest, planned));
         boolean site = !ownClaim && n.isSite() && odds.targets().contains(rest.end);
         boolean hub = raygun(kit) && !ownClaim && isHub(g, me, rest.end, odds.targets(), site);
+        double after = 0; // change 268: the step after a hub reached with no landing on the fuel left
+        if (raygun(kit) && !ownClaim && !site && (!hub || odds.q() <= 0)) {
+            ProspectOdds.Reading wide = planned.read(rest.end, byThrust(ship));
+            Double step = isHub(g, me, rest.end, wide.targets(), false) && wide.q() > 0 ? stepAfterHub(g, me, rest, wide) : null;
+            if (step != null) { hub = true; odds = wide; after = step; }
+        }
         if (!ownClaim && !site && !hub) return null;
         if ((ownClaim || site) && ship.landing(rest).net() <= n.size) return null;
         if (!RocketKit.stopsSafely(g, me, ship, rest, params)) return null; // change 120: a landing on the way the invariant refuses, the fresh search decides
@@ -1125,9 +1131,41 @@ public final class FactoryNetworkGoal implements Goal {
         StateOps.CrewLoc loc = RocketKit.crew(g, me);
         boolean crewAboard = loc != null && "rocket".equals(loc.key());
         double base = crewAboard ? 0 : cur.vp(params.factoryNetwork.crewBonus);
-        double price = cur.turns(RoutePrice.of(g, me, ctx, ship, params).turns(rest));
+        double price = cur.turns(RoutePrice.of(g, me, ctx, ship, params).turns(rest)) + after;
         price += duplicatePenalty(g, me, hub && odds.best() != null ? odds.best() : rest.end);
         return new SiteChoice(rest.end, base + price, rest, null, 0, ownClaim ? 0 : odds.tries(), odds.price(cur, params.factoryNetwork.prospectStake), crewAboard, Set.of());
+    }
+
+    /**
+     * Change 268 (expansion-10): the remembered flight ends on a laser hub with no landing on the fuel it leaves - the landing after the prospect needs a
+     * refuel first (an ISRU Site in reach, or our Claim's own water). On a copy with the Rocket at the hub, the fuel the route leaves and the best target
+     * claimed, stage 3 reads that step: its price when it flies on to the Claim or refuels for it, null when it would wait, fly home or write the kit
+     * off. Seed 1451 g69 P0 Y45-Y50: the route to Lagrange #646 (Helene, Dione) read Q 0 on its 0 fuel steps there, the fresh search chose
+     * #642 / #623 / Mimas / #646 / #637 year by year, the flight off the remembered route paid its switch (-0.164) and the kit crawled to Saturn
+     * in 6 years; at #646 it prospected, refuelled on Helene and built Dione (Y54). Memoised per position.
+     */
+    Double stepAfterHub(GameState g, int me, RoutePlan rest, ProspectOdds.Reading odds) {
+        if (odds.best() == null) return null;
+        Map<Object, Object> m = memo();
+        Object mk = List.of("stepAfterHub", RocketKit.stateKey(g, me), claimsSignature(g), rest.end, rest.fuelLeft, odds.best());
+        if (m != null && m.containsKey(mk)) { Object v = m.get(mk); return v instanceof Double d ? d : null; }
+        GameState c = com.hf4all.game.bot.Sim.copy(g);
+        c.sim = g.sim; // only priced, never played
+        Stack cr = c.players.get(me).stacks.rocket;
+        cr.node = rest.end;
+        int empty = cr.fuel.wet - com.hf4all.game.engine.FuelTrack.fuelSteps(cr.fuel);
+        cr.fuel.wet = Math.min(com.hf4all.game.engine.FuelTrack.MAX_STEP, empty + Math.max(0, rest.fuelLeft));
+        Site st = c.sites.get(odds.best());
+        if (st == null) { st = new Site(); c.sites.put(odds.best(), st); }
+        st.claim = me;
+        st.busted = false;
+        Double out = null;
+        Assessment a = assessNow(c, me);
+        String d = a.detail();
+        boolean onward = a.stage() == 3 && !d.startsWith(WAITS) && !d.startsWith(COMES_HOME) && !d.startsWith("no Site for the kit") && !(d.startsWith(REFUELS) && d.contains("the way home"));
+        if (onward) out = Math.max(cur.turns(1), a.price());
+        if (m != null) m.put(mk, out == null ? Boolean.FALSE : out);
+        return out;
     }
 
     /** The kit aboard the Rocket, away from the Bank, with a way home for the whole stack. */
