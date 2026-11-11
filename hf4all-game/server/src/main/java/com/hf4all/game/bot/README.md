@@ -357,6 +357,11 @@ refuels there, not for the Crew alone (`StuckShipGoal.crewMarooned`, change 199:
 Factory at Prospero with an empty tank and no way home after the refuels held the Rocket slot for 21 years); its **outpost** variant parks
 it there as an Outpost (`writeOff.strandedCrew + turns(1)`: the Crew left behind is a small minus next to the next Factory), so the next kit
 flies on a Rocket assembled at the Bank without the Crew.
+**Change 235: a refuel where the ship stands.** It puts all its FTs aboard as cargo first, and the engine refuses it when the Wet Mass chit
+would pass 32 on the red line (F3a). `RocketKit.stepsAfterRefuels` stops at the first refuel that does not fit, where `stepsAfter` (the
+Bank load) only caps the chit. `afterRefuels` and the factory network's refuels to a Site read it (seed 91215 g42 P1 Y58-Y76: Wet Mass 26
+and a 7-FT Factory refuel. "1 refuel, then home" was read while the engine refused every refuel, and the Crew alone, 2.5 Turns from home,
+was never asked to drop its cargo; the kit waited 18 years).
 
 **Route memory.** A multi-Turn flight (crew-home, the factory kit, the Colony trip, the second Bernal) continues on
 the route it was chosen on: `RocketKit.flyTo(ops, ctx, …)` stores the rest of the route after each flown leg in

@@ -1124,7 +1124,7 @@ public final class FactoryNetworkGoal implements Goal {
         if (fts <= 0) return null;
         int last = ship.fuelSteps();
         for (int n = 1; n <= RocketKit.MAX_REFUELS; n++) {
-            int steps = RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), fts * n);
+            int steps = RocketKit.stepsAfterRefuels(ship.fuelSteps(), ship.wetStep(), fts, n); // change 235: a refuel past Wet Mass 32 is refused
             if (steps <= last) return null; // the Strip is full
             last = steps;
             GameState c = Sim.asCurrent(g, me);

@@ -639,6 +639,20 @@ public final class RocketKit {
         return fuelSteps + (FuelTrack.massToStep(Math.min(FuelTrack.MAX_MASS, mass + tanks)) - wetStep);
     }
 
+    /**
+     * Change 235: fuel steps after {@code n} refuels of {@code fts} FTs each where the craft stands. A refuel puts all its FTs aboard as cargo
+     * first, and the Wet Mass chit moves along the red line (F2b); the engine refuses it when that passes Wet Mass 32 (F3a). There is no part
+     * refuel, so the refuels stop at the first one that does not fit. {@link #stepsAfter} only caps the chit, which holds for the tanks
+     * loaded at the Bank but not here. Seed 91215 g42 P1 Y58-Y76: the Crew and a refinery on our Factory at 1148, 35 fuel steps, Wet Mass 26 (+7 = 33);
+     * the way home needs 36. afterRefuels read "1 refuel, then 5 Turns home", but each Factory refuel (7 FTs) was refused. So no cards-only
+     * drop was asked for the Crew alone (2.5 Turns home), and the kit waited in the Hand for 18 years.
+     */
+    public static int stepsAfterRefuels(int fuelSteps, int wetStep, int fts, int n) {
+        int mass = FuelTrack.stepToPos(wetStep).mass(), k = 0;
+        while (k < n && mass + fts * (k + 1) <= FuelTrack.MAX_MASS) k++;
+        return k == 0 ? fuelSteps : stepsAfter(fuelSteps, wetStep, fts * k);
+    }
+
     /** Load {@code tanks} of water from the Bank into the Rocket standing at the Bank; true when done or nothing to load. */
     public static boolean loadFuel(GameOps ops, String key, int tanks) {
         if (tanks <= 0) return true;
@@ -695,7 +709,7 @@ public final class RocketKit {
         RoutePrice price = RoutePrice.of(g, me, ctx, ship, ctx.params());
         int last = ship.fuelSteps();
         for (int n = 1; n <= MAX_REFUELS; n++) {
-            int steps = stepsAfter(ship.fuelSteps(), ship.wetStep(), fts * n);
+            int steps = stepsAfterRefuels(ship.fuelSteps(), ship.wetStep(), fts, n); // change 235: a refuel past Wet Mass 32 is refused
             if (steps <= last) return null; // the Strip is full
             last = steps;
             Routes rt = routes(ctx, ship, ship.node(), steps, g.cyclePos);
