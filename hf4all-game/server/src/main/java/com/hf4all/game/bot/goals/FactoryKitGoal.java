@@ -104,9 +104,20 @@ public final class FactoryKitGoal extends Capability {
         EtUpgrade up = kit.onMap() ? null : etUpgrade(g, me);
         String better = up == null ? "" : String.format("; bettered here by ET production: %s, ISRU %d (gap %.2f)", names(up.kit()), up.kit().isru(), up.gap());
         Set<Integer> engine = engineSupports(g, me);
-        String apart = !engine.isEmpty() && !takes(kit, engine) && takes(planKitFrom(g, me, owned(g, me, bernalSupports(g, me, ctx))), engine)
-                ? " (supports of its own: the Rocket keeps its engine, change 261)" : "";
+        String apart = engine.isEmpty() ? ""
+                : takes(kit, engine) ? sharing(engineLoss(g, me, kit, ctx != null && ctx.currency() != null ? ctx.currency() : new com.hf4all.game.bot.Currency(params), params, ctx))
+                : takes(planKitFrom(g, me, owned(g, me, bernalSupports(g, me, ctx))), engine) ? " (supports of its own: the Rocket keeps its engine, change 261)" : "";
         return (kit.onMap() ? "on the map" : kit.complete() ? "in the Hand: " + names(kit) : "missing " + kit.missing()) + apart + made + better;
+    }
+
+    /** The status's word on a kit that shares the Rocket's engine (change 263): what follows the industrialization. */
+    private static String sharing(EngineLoss l) {
+        return switch (l.option()) {
+            case "refit" -> String.format(" (shares the Rocket's engine: the Factory on %s makes %s into it, %.2f, change 263)", GameData.get().map.name(l.refitAt()), Cards.sideStats(l.refitCard(), "b").name, l.price());
+            case "rebuild" -> String.format(" (shares the Rocket's engine: written off and a new ship built, %.2f, change 263)", l.price());
+            case "flat" -> String.format(" (shares the Rocket's engine: no refit or rebuild in sight, %.2f)", l.price());
+            default -> "";
+        };
     }
 
     @Override public List<Boost> boosts(GameState g, int me, GoalContext c) {
@@ -636,38 +647,58 @@ public final class FactoryKitGoal extends Capability {
      * their ships ({@link GoodRocketGoal#withoutFactoryKit}), a cycle.
      */
     static Set<Integer> engineSupports(GameState g, int me) {
-        Player p = g.players.get(me);
         Set<Integer> out = new HashSet<>();
+        for (EngineChain c : engineChains(g, me)) out.addAll(c.supports());
+        return out;
+    }
+
+    /**
+     * A supported thruster of the Rocket's engine ({@link #engineSupports}): the cards it is analysed with (the Rocket's stack, or the rocket
+     * cards at the Bank), the thruster's uid, the uids of its whole chain, the generators and reactors of it, and whether it flies in the Rocket.
+     */
+    record EngineChain(List<CardInst> cards, int thruster, Set<Integer> chain, Set<Integer> supports, boolean rocket) {}
+
+    /** {@link #engineSupports}'s thrusters, each with its chain. */
+    static List<EngineChain> engineChains(GameState g, int me) {
+        Player p = g.players.get(me);
+        List<EngineChain> out = new ArrayList<>();
         String bank = StateOps.bankNode(p);
         String zone = GameData.get().map.zoneOf(bank);
         CardDb db = GameData.get().cards;
         List<CardInst> atBank = new ArrayList<>();
+        boolean rocketHere = false;
         for (String k : StateOps.STACKS) {
             Stack s = p.stacks.get(k);
             if (s == null || s.cards.isEmpty()) continue;
             boolean here = bank.equals(StateOps.stackNode(p, k));
-            if ("rocket".equals(k) && !here) { chains(s.cards, zone, out); continue; }
+            if ("rocket".equals(k) && !here) { chains(s.cards, zone, true, out); continue; }
             if (!here) continue;
+            rocketHere |= "rocket".equals(k);
             for (CardInst c : s.cards)
                 if (c.crew == null && !BernalStack.isBernalCard(c) && !Contracts.isContractCard(c) && ROCKET_DECKS.contains(db.deckOf(c.id))) atBank.add(c);
         }
-        chains(atBank, zone, out);
+        chains(atBank, zone, rocketHere, out);
         return out;
     }
 
     private static final Set<String> ROCKET_DECKS = Set.of("thruster", "gw", "generator", "reactor", "radiator");
 
-    /** Adds the generators and reactors (uids) the supported thrusters of {@code cards} take. */
-    private static void chains(List<CardInst> cards, String zone, Set<Integer> out) {
+    /** Adds the supported thrusters of {@code cards} with the generators and reactors (uids) their chains take. */
+    private static void chains(List<CardInst> cards, String zone, boolean rocket, List<EngineChain> out) {
         if (cards.isEmpty()) return;
         Cards.Analysis an = Cards.analyze(afterFirstUse(cards), zone);
         for (int i = 0; i < an.st.size(); i++) {
             String d = an.st.get(i).deck;
-            if (!an.supported[i] || cards.get(i).crew != null || !("thruster".equals(d) || "gw".equals(d))) continue;
+            if (!an.supported[i] || cards.get(i).crew != null || cards.get(i).uid == null || !("thruster".equals(d) || "gw".equals(d))) continue;
+            Set<Integer> chain = new HashSet<>(), sups = new HashSet<>();
+            chain.add(cards.get(i).uid);
             for (int j : Cards.chain(an, i, null)) {
+                if (j == i || cards.get(j).uid == null) continue;
+                chain.add(cards.get(j).uid);
                 String dj = an.st.get(j).deck;
-                if (j != i && ("generator".equals(dj) || "reactor".equals(dj)) && cards.get(j).uid != null) out.add(cards.get(j).uid);
+                if ("generator".equals(dj) || "reactor".equals(dj)) sups.add(cards.get(j).uid);
             }
+            if (!sups.isEmpty()) out.add(new EngineChain(List.copyOf(cards), cards.get(i).uid, chain, sups, rocket));
         }
     }
 
@@ -691,8 +722,8 @@ public final class FactoryKitGoal extends Capability {
      * ({@link #engineSupports}) - industrializing decommissions it (I7) and the Rocket stands at the Site with a dead thruster - the kit from the
      * other cards, its missing support researched from a visible deck top, is planned instead when it costs less: each kit priced as its research
      * (a card per missing deck, a Turn for a cycle), its boost (the quote, {@link #CARD_COST} per card not in the Hand yet) and its quality
-     * ({@link #quality}); the shared kit plus the engine it takes - per support a card to research and {@link #CARD_COST} to boost again, and
-     * a Turn to refit the Rocket. Expansion's g-Himalia report (Y54): the kit flew without the Crew, the industrialization took the Rocket's
+     * ({@link #quality}); the shared kit plus the engine it takes ({@link #engineLoss}, change 263: a refit made at the new Factory, or the
+     * Rocket written off and a new ship built, whichever is cheaper). Expansion's g-Himalia report (Y54): the kit flew without the Crew, the industrialization took the Rocket's
      * Rubbia Thin Film Fission Hohlraum, the Rocket stood there with no engine. A kit already on the map (aboard, in LEO) changes only to one on the
      * map: the support boosted with it, not one of the Rocket's (the trim of a pair may keep either); else its supports are IndustrializeLeaf's (change 262). No separate kit in sight, or its deck not researchable: the shared kit, as before.
      */
@@ -706,10 +737,130 @@ public final class FactoryKitGoal extends Capability {
         for (String d : apart.missing()) if (!AcquireCardLeaf.available(g, me, d)) return shared;
         BotParams params = params(ctx);
         com.hf4all.game.bot.Currency cur = ctx != null && ctx.currency() != null ? ctx.currency() : new com.hf4all.game.bot.Currency(params);
-        int taken = 0;
-        for (GoodRocketGoal.Owned o : shared.cards()) if (o.handIdx() < 0 && o.card().uid != null && engine.contains(o.card().uid)) taken++;
-        double engineLoss = taken * cur.card(1, params.research.assumedCost + CARD_COST) + cur.turns(1);
+        double engineLoss = engineLoss(g, me, shared, cur, params, ctx).price();
         return kitCost(g, me, apart, cur, params, ctx) < kitCost(g, me, shared, cur, params, ctx) + engineLoss ? apart : shared;
+    }
+
+    /** What the shared kit's taking the Rocket's engine costs ({@link #engineLoss}): the option, its price, the Hand card a refit makes. */
+    record EngineLoss(String option, double price, String refitCard, String refitAt) {}
+
+    /**
+     * Change 263 (HUB-07, the user's rule of 2026-11-11: the kit gets supports of its own, or there is a plan to give the Rocket new ones after
+     * the Factory, or the Rocket is cheap to write off and rebuild at LEO - the bot weighs the three and picks): the price of a shared kit that
+     * takes the Rocket's engine, for {@link #planKit} to weigh against the kit of its own (option 1) - the cheaper of
+     * <ul>
+     * <li>option 2, the refit ({@link #refit}): a Hand generator or reactor whose Black-Side the new Factory makes into the Rocket and that works
+     * a thruster again - priced as the Turn the ET production holds the Rocket at the Site and the card spent; only at a Claim of ours (the
+     * network flies to our Claims first), the one concrete target before the flight. GoodRocketGoal's Black-Side asks make it when the
+     * Factory stands; the kit holds the card till then (change 264);</li>
+     * <li>option 3, the rebuild ({@link RocketCatalog#rebuildPrice}): the Rocket's engine chains written off (the whole Rocket when the chain is
+     * in it), the cheapest ship of the cards the kit does not take, at its real research, Black-Side making and boost, over its chance.</li>
+     * </ul>
+     * Neither in sight: change 261's flat price, per support taken a card to research and {@link #CARD_COST} to boost, and a Turn to refit.
+     */
+    static EngineLoss engineLoss(GameState g, int me, Kit shared, com.hf4all.game.bot.Currency cur, BotParams params, GoalContext ctx) {
+        Map<Object, Object> m = ctx == null ? null : ctx.memo();
+        Object mk = List.of("engineLoss", me, shared);
+        if (m != null && m.containsKey(mk)) return (EngineLoss) m.get(mk);
+        EngineLoss out = engineLoss(g, me, shared, cur, params);
+        if (m != null) m.put(mk, out);
+        return out;
+    }
+
+    static EngineLoss engineLoss(GameState g, int me, Kit shared, com.hf4all.game.bot.Currency cur, BotParams params) {
+        List<EngineChain> hit = new ArrayList<>();
+        Set<Integer> taken = new HashSet<>();
+        for (GoodRocketGoal.Owned o : shared.cards()) if (o.handIdx() < 0 && o.card().uid != null) taken.add(o.card().uid);
+        int n = 0;
+        for (EngineChain c : engineChains(g, me)) {
+            Set<Integer> t = new HashSet<>(c.supports());
+            t.retainAll(taken);
+            if (!t.isEmpty()) { hit.add(c); n = Math.max(n, t.size()); }
+        }
+        EngineLoss flat = new EngineLoss("flat", n * cur.card(1, params.research.assumedCost + CARD_COST) + cur.turns(1), null, null);
+        if (hit.isEmpty()) return new EngineLoss("none", 0, null, null);
+        EngineLoss best = null;
+        String[] r = refit(g, me, shared, hit, taken);
+        if (r != null) best = new EngineLoss("refit", cur.turns(1) + cur.card(1, params.research.assumedCost), r[0], r[1]);
+        double rebuild = rebuild(g, me, shared, hit, params, cur);
+        if (rebuild < Double.POSITIVE_INFINITY && (best == null || rebuild < best.price())) best = new EngineLoss("rebuild", rebuild, null, null);
+        return best == null ? flat : best;
+    }
+
+    /**
+     * Option 2 of {@link #engineLoss}: {Hand card, Site} - a generator or reactor in the Hand (not the kit's) that a Factory on a Claim of ours
+     * would make (I8a) and whose Black-Side, put into the cards left after the kit's are decommissioned, makes a hit thruster supported in the
+     * Site's zone and the ship fly from the Site ({@link #refitCard}); null when none.
+     */
+    static String[] refit(GameState g, int me, Kit shared, List<EngineChain> hit, Set<Integer> taken) {
+        Set<Integer> kitHand = new HashSet<>();
+        for (GoodRocketGoal.Owned o : shared.cards()) if (o.handIdx() >= 0) kitHand.add(o.handIdx());
+        for (var n : GameData.get().map.sites()) {
+            Site st = g.sites.get(n.id);
+            if (st == null || st.claim == null || st.claim != me || st.factory) continue;
+            for (EngineChain c : hit) {
+                List<CardInst> left = new ArrayList<>();
+                for (CardInst x : c.cards()) if (x.uid == null || !taken.contains(x.uid)) left.add(x);
+                String id = refitCard(g, me, left, c.thruster(), n.id, kitHand);
+                if (id != null) return new String[] {id, n.id};
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The Hand generator or reactor (not at {@code skip}) a Factory on {@code site} makes (I8a) whose Black-Side, put into {@code cards} (the
+     * Crew left out), makes the thruster {@code thruster} (uid) supported in the Site's zone and the ship fly from there ({@link #flies}); null when none.
+     */
+    private static String refitCard(GameState g, int me, List<CardInst> cards, int thruster, String site, Set<Integer> skip) {
+        Player p = g.players.get(me);
+        CardDb db = GameData.get().cards;
+        String zone = GameData.get().map.zoneOf(site);
+        for (int i = 0; i < p.hand.size(); i++) {
+            String id = p.hand.get(i);
+            String deck = db.deckOf(id);
+            if (skip.contains(i) || !("generator".equals(deck) || "reactor".equals(deck)) || !Operations.etMatches(g, p, site, id)) continue;
+            List<CardInst> with = new ArrayList<>();
+            for (CardInst x : cards) if (x.crew == null) with.add(x);
+            with.add(CardInst.patent(id, "b", 720000 + i));
+            Cards.Analysis an = Cards.analyze(afterFirstUse(with), zone);
+            boolean supported = false;
+            for (int k = 0; k < with.size(); k++) if (with.get(k).uid != null && with.get(k).uid == thruster && an.supported[k]) supported = true;
+            if (supported && flies(g, me, with, site)) return id;
+        }
+        return null;
+    }
+
+    /**
+     * Do these cards (no Crew) fly from {@code node}: an engine of net thrust 1 or more there - a supported thruster on a solar generator may
+     * have none in the belt (seed 28137 g62 P0 Y34, SS-02: the Dual-Stage 4-Grid remade on Eichsfeldia with a Rankine Solar Dynamic, net 0).
+     */
+    private static boolean flies(GameState g, int me, List<CardInst> cards, String node) {
+        for (RocketKit.EngineInfo e : RocketKit.enginesOfExactly(g, me, cards, node)) if (e.net() >= 1) return true;
+        return false;
+    }
+
+    /**
+     * Option 3 of {@link #engineLoss}: a new ship at the Bank ({@link RocketCatalog#rebuildPrice}) of the owned rocket cards less the kit's and
+     * the hit chains' (all of the Rocket's when a chain is in it: the Rocket is written off at the Site).
+     */
+    private static double rebuild(GameState g, int me, Kit shared, List<EngineChain> hit, BotParams params, com.hf4all.game.bot.Currency cur) {
+        Set<Integer> gone = new HashSet<>(), hand = new HashSet<>();
+        for (GoodRocketGoal.Owned o : shared.cards()) {
+            if (o.handIdx() >= 0) hand.add(o.handIdx());
+            else if (o.card().uid != null) gone.add(o.card().uid);
+        }
+        Stack rocket = g.players.get(me).stacks.rocket;
+        for (EngineChain c : hit) {
+            gone.addAll(c.chain());
+            if (c.rocket() && rocket != null) for (CardInst x : rocket.cards) if (x.uid != null) gone.add(x.uid);
+        }
+        List<GoodRocketGoal.Owned> left = new ArrayList<>();
+        for (GoodRocketGoal.Owned o : GoodRocketGoal.owned(g, me)) {
+            if (o.handIdx() >= 0 ? hand.contains(o.handIdx()) : o.card().uid != null && gone.contains(o.card().uid)) continue;
+            left.add(o);
+        }
+        return RocketCatalog.rebuildPrice(left, g, me, params, cur);
     }
 
     /** {@link #planKit}'s price of a kit: its research, its boost and its quality, in VP-equivalents. */
