@@ -841,6 +841,55 @@ public final class FactoryKitGoal extends Capability {
     }
 
     /**
+     * Change 264 (HUB-07, option 2 held to its end): the Hand card a refit makes into the Rocket - held (never sold, {@link com.hf4all.game.bot.Goal#reservedCards})
+     * while the planned kit shares the Rocket's engine and a Claim of ours makes the refit ({@link #refit}), and after the industrialization
+     * while the Rocket stands on our Factory with no thruster working and the card would work one again there: GoodRocketGoal's Black-Side asks
+     * make it into the Rocket where it stands. Held even when a rebuild prices lower: one card kept is the cheaper error.
+     */
+    public static Set<String> refitHeld(GameState g, int me, GoalContext ctx) {
+        Map<Object, Object> m = ctx == null ? null : ctx.memo();
+        if (m == null) return refitHeldNow(g, me, ctx);
+        List<String> ours = new ArrayList<>(); // our Claims and Factories: what the refit is made at
+        for (Map.Entry<String, Site> e : g.sites.entrySet()) if (e.getValue().claim != null && e.getValue().claim == me) ours.add(e.getKey() + (e.getValue().factory ? "f" : "c"));
+        Object mk = List.of("refitHeld", RocketKit.stateKey(g, me), List.copyOf(g.players.get(me).hand), ours);
+        if (m.get(mk) instanceof Set<?> v) { @SuppressWarnings("unchecked") Set<String> sv = (Set<String>) v; return sv; }
+        Set<String> out = refitHeldNow(g, me, ctx);
+        m.put(mk, out);
+        return out;
+    }
+
+    private static Set<String> refitHeldNow(GameState g, int me, GoalContext ctx) {
+        Player p = g.players.get(me);
+        Stack r = p.stacks.rocket;
+        if (r != null && !r.cards.isEmpty() && !r.node.equals(StateOps.bankNode(p))) { // the Rocket dead on our Factory
+            Site st = g.sites.get(r.node);
+            if (st != null && st.factory && st.claim != null && st.claim == me) {
+                List<CardInst> ship = new ArrayList<>();
+                for (CardInst x : r.cards) if (x.crew == null) ship.add(x);
+                Cards.Analysis an = Cards.analyze(afterFirstUse(ship), GameData.get().map.zoneOf(r.node));
+                Integer thruster = null;
+                for (int i = 0; i < an.st.size() && thruster == null; i++) {
+                    String d = an.st.get(i).deck;
+                    if (("thruster".equals(d) || "gw".equals(d)) && ship.get(i).uid != null) thruster = ship.get(i).uid;
+                }
+                if (thruster != null && !flies(g, me, ship, r.node)) {
+                    String id = refitCard(g, me, ship, thruster, r.node, Set.of());
+                    if (id != null) return Set.of(id);
+                }
+            }
+        }
+        Kit kit = kit(g, me, ctx);
+        if (kit == null || kit.cards().isEmpty()) return Set.of();
+        Set<Integer> taken = new HashSet<>();
+        for (GoodRocketGoal.Owned o : kit.cards()) if (o.handIdx() < 0 && o.card().uid != null) taken.add(o.card().uid);
+        List<EngineChain> hit = new ArrayList<>();
+        for (EngineChain c : engineChains(g, me)) if (c.supports().stream().anyMatch(taken::contains)) hit.add(c);
+        if (hit.isEmpty()) return Set.of();
+        String[] refit = refit(g, me, kit, hit, taken);
+        return refit == null ? Set.of() : Set.of(refit[0]);
+    }
+
+    /**
      * Option 3 of {@link #engineLoss}: a new ship at the Bank ({@link RocketCatalog#rebuildPrice}) of the owned rocket cards less the kit's and
      * the hit chains' (all of the Rocket's when a chain is in it: the Rocket is written off at the Site).
      */

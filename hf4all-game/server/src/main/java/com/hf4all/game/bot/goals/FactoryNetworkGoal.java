@@ -2160,6 +2160,9 @@ public final class FactoryNetworkGoal implements Goal {
 
     /* ---------------------------------------------------------------- the asks to the leaves */
 
+    /** Change 264 (HUB-07): the Hand card a refit of the Rocket's engine makes at a Factory of ours ({@link FactoryKitGoal#refitHeld}). */
+    @Override public Set<String> reservedCards(GameState g, int me) { return FactoryKitGoal.refitHeld(g, me, ctx); }
+
     @Override public Set<String> boostsTo() {
         return Set.of(RefuelLeaf.NAME, FactoryKitGoal.NAME, TransportGoal.NAME, WriteOffLeaf.NAME, ClaimLeaf.NAME, IndustrializeLeaf.NAME, EtProduceLeaf.NAME, FlightLeaf.NAME,
                 RobonautGoal.NAME, GoodRocketGoal.NAME, AquasLeaf.NAME, GlitchRepairGoal.ID, BoostLeaf.NAME, TransferLeaf.NAME, CrewHomeGoal.ID, RescueLeaf.NAME);
