@@ -892,7 +892,7 @@ public class GoodRocketGoal implements Goal {
         if (r == null || r.cards.isEmpty()) return out;
         BlackSide best = null;
         for (BlackSide b : blackSides(g, me))
-            if (b.node().equals(r.node) && view(now) - b.view() >= params.goodRocket.significantDrop && (best == null || b.view() < best.view())) best = b;
+            if (b.node().equals(r.node) && view(now) - b.view() >= params.goodRocket.significantDrop && (best == null || b.view() < best.view()) && fliesFrom(g, me, r, b)) best = b;
         if (best == null) return out;
         for (Owned o : best.flips()) {
             String name = Cards.sideStats(o.card().id, "b").name;
@@ -901,6 +901,28 @@ public class GoodRocketGoal implements Goal {
                     : Asks.to(this, params, EtProduceLeaf.NAME, Map.of("site", best.node(), "uid", String.valueOf(o.card().uid)), "remake " + name + " in the Rocket"));
         }
         return out;
+    }
+
+    /**
+     * Change 267 (SS-02): does the Rocket {@code r} fly from where it stands once {@code b} is made into it - its cards (no Crew) with the
+     * flips' White-Sides aboard replaced by their Black-Sides and the Hand's added, an engine of net 1 there. The set is rated as a ship at the
+     * Bank ({@link #bestOne}) of only the cards it uses, where a solar generator works; on a Factory in the belt, with all it carries, it may have
+     * no thrust at all. Seed 28137 g62 P0 Y34: the Rocket dead on Eichsfeldia (its Pulsed Inductive's generator and reactor went with the Y27
+     * industrialization) was remade as the Dual-Stage 4-Grid on its Rankine Solar Dynamic - net 0 there - while the Hand's AMTEC made a JTEC
+     * H2 Thermoelectric that flew it.
+     */
+    private static boolean fliesFrom(GameState g, int me, Stack r, BlackSide b) {
+        List<CardInst> cards = new ArrayList<>();
+        for (CardInst c : r.cards) if (c.crew == null) cards.add(c);
+        int uid = 990000;
+        for (Owned o : b.flips()) {
+            if (o.handIdx() >= 0) { cards.add(CardInst.patent(o.card().id, "b", uid++)); continue; }
+            int at = cards.indexOf(o.card());
+            if (at >= 0) cards.set(at, CardInst.patent(o.card().id, "b", o.card().uid == null ? uid++ : o.card().uid));
+        }
+        if (cards.isEmpty()) return false;
+        for (RocketKit.EngineInfo e : RocketKit.enginesOfExactly(g, me, cards, r.node)) if (e.net() >= 1) return true;
+        return false;
     }
 
     /** The asks of a rich purse ({@link StrongEngineGoal} makes them): {@code topsUseless}: no deck top betters the ship. */

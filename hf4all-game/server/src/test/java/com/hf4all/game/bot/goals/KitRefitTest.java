@@ -116,4 +116,37 @@ class KitRefitTest {
         assertTrue(com.hf4all.game.bot.goals.RocketKit.enginesOfExactly(g, me, remade, p.stacks.rocket.node).stream().noneMatch(e -> e.net() >= 1),
                 "the Dual-Stage 4-Grid remade with the solar Rankine has no thrust on Eichsfeldia (SS-02)");
     }
+
+    /**
+     * Change 267 (SS-02): on the g62 Y30 fixture the rocket goal asked to remake the Dual-Stage 4-Grid alone on the solar Rankine - net 0 on
+     * Eichsfeldia (the game's Y34 ask). Now the set it asks flies from there with all the Rocket carries.
+     */
+    @Test
+    void theG62RocketGoalMakesASetThatFliesFromEichsfeldia() {
+        BotParams params = BotParams.defaults();
+        int me = 0;
+        GameState g = Sim.asCurrent(Json.read(TestSupport.fixture("g62-s28137-y30.json").toString(), GameState.class), me);
+        GoodRocketGoal rocket = new GoodRocketGoal(params);
+        GoalPlanner planner = new GoalPlanner(params, new InProcessRoutePlanner(params), null, null);
+        Goals.registerFactories(planner, params);
+        planner.begin(List.of(new HomeBernalGoal(params), new FactoryNetworkGoal(params), rocket, new StuckShipGoal("rocket", params)));
+        List<Boost> et = rocket.boosts(g, me, planner.context()).stream().filter(b -> EtProduceLeaf.NAME.equals(b.to())).toList();
+        List<String> notes = et.stream().map(Boost::note).toList();
+        assertTrue(!et.isEmpty(), "a refit is asked");
+        Player p = g.players.get(me);
+        List<CardInst> ship = new java.util.ArrayList<>();
+        for (CardInst c : p.stacks.rocket.cards) {
+            if (c.crew != null) continue;
+            boolean remade = et.stream().anyMatch(b -> String.valueOf(c.uid).equals(b.params().get("uid")));
+            ship.add(remade ? CardInst.patent(c.id, "b", c.uid) : c);
+        }
+        int uid = 990950;
+        for (Boost b : et) if (b.params().get("card") != null) ship.add(CardInst.patent(b.params().get("card"), "b", uid++));
+        assertTrue(com.hf4all.game.bot.goals.RocketKit.enginesOfExactly(g, me, ship, p.stacks.rocket.node).stream().anyMatch(e -> e.net() >= 1),
+                "the set asked flies from Eichsfeldia: " + notes);
+        List<CardInst> dualAlone = new java.util.ArrayList<>();
+        for (CardInst c : p.stacks.rocket.cards) if (c.crew == null) dualAlone.add("CT055".equals(c.id) ? CardInst.patent(c.id, "b", c.uid) : c);
+        assertTrue(com.hf4all.game.bot.goals.RocketKit.enginesOfExactly(g, me, dualAlone, p.stacks.rocket.node).stream().noneMatch(e -> e.net() >= 1),
+                "the game's ask, the Dual-Stage alone, does not");
+    }
 }
