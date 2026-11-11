@@ -402,7 +402,8 @@ public final class GwRocketGoal implements Goal {
                 d += t == null || strandsAtMaker(g, me, t) ? v : Math.min(v, t.turns() + cur.turns(1));
             } else if ("operational".equals(s) && !left.contains("made")) {
                 // Change 257: a promoted TW's supports are PromotionsGoal's (promotions.twValue, at least 10 VP, the user's rule of 2026-11-11)
-                d += promotedTw(g, me) ? 0 : Math.min(v, fixTurns(g, me));
+                double share = opShare(g, me); // change 259
+                d += promotedTw(g, me) ? 0 : Math.min(v * share, fixTurns(g, me) + v * share * OP_NEXT_SHARE);
             } else if ("isotopes".equals(s) && !left.contains("made") && !left.contains("operational")) {
                 // Change 168 (expansion-01, seed 95254 loop g22 P0 Y51-Y80): a GW not yet Operational has no use for isotopes, so the iso
                 // Factory pulls only after the supports - before, the trip back to it outweighed every flight away: the Dense Plasma GW,
@@ -525,6 +526,30 @@ public final class GwRocketGoal implements Goal {
     }
 
     /** Is the GW Operational in its stack (its supports and Therms, in the stack's zone)? */
+    /**
+     * Change 259 (gw-tw-09, B043): the "operational" stage is priced by what the GW still lacks ({@link #opShare}), the next support aboard
+     * ({@link #fixTurns}) taking at most half of it off. Before, only the next support counted: seed 3327 (loop g37) P1 Y42-Y64, the
+     * Amat-catalyzed Fission-fusion needs an exotic reactor and a radiator; the Lyman Alpha Trap (exotic) stood on the Home Bernal beside it,
+     * but with it aboard no next support was left to bring (the radiator still to research), the stage read 3.5 instead of 1.7, every
+     * transfer scored gw-rocket -0.10..-0.12, and the GW stood Non-operational 32 years.
+     */
+    static final double OP_NEXT_SHARE = 0.5;
+
+    /** What our GW lacks where its stack stands over what it lacks alone ({@link #lack}): 1 with nothing aboard, 0 Operational. */
+    double opShare(GameState g, int me) {
+        String k = gwStack(g, me);
+        if (k == null) return 1;
+        Stack s = g.players.get(me).stacks.get(k);
+        String zone = GameData.get().map.zoneOf(s.node);
+        int now = lack(s.cards, zone);
+        if (now == 0) return 0;
+        CardInst gw = null;
+        for (CardInst c : s.cards) if (Isotope.isGw(c)) gw = c;
+        int alone = gw == null ? Integer.MAX_VALUE : lack(List.of(gw), zone);
+        if (now == Integer.MAX_VALUE || alone <= 0 || alone == Integer.MAX_VALUE) return 1;
+        return Math.min(1, (double) now / alone);
+    }
+
     /** Our GW in space is promoted: its Purple-Side TW (change 257). */
     static boolean promotedTw(GameState g, int me) {
         String k = gwStack(g, me);
