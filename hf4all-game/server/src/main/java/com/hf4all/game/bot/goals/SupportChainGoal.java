@@ -85,6 +85,52 @@ public final class SupportChainGoal extends Capability {
         return "generator";
     }
 
+    /**
+     * Change 258 (gw-tw-09, B043; the user's rule of 2026-11-11: once the bot owns a GW to build it plans working supports, and buys the cards that
+     * work on their White-Side, or on their Black-Side when it can make them): a support counts on its Black-Side too when a Factory of ours makes it
+     * (ET production, 1A2a; GwRocketGoal.makers). Seed 3327 (loop g37) P1 Y32-Y64: the Amat-catalyzed Fission-fusion stood in the Rocket 32 years
+     * without being Operational.
+     */
+    static boolean makeable(GameState g, int me, String id) { return !GwRocketGoal.makers(g, me, id).isEmpty(); }
+
+    /** How far {@code cards} (the subject first) is from supported: 10 + the reasons while unsupported, else the Therms short. */
+    private static int gap(List<CardInst> cards, String zone) {
+        Cards.Analysis an = Cards.analyze(FactoryKitGoal.afterFirstUse(cards), zone);
+        if (!an.supported[0]) return 10 + an.reasons.get(0).size();
+        return Math.max(0, Cards.chainTherms(an, Cards.chain(an, 0, null)) - an.therms);
+    }
+
+    private static List<CardInst> with(CardInst subject, List<CardInst> supports) {
+        List<CardInst> cards = new ArrayList<>();
+        cards.add(subject);
+        cards.addAll(supports);
+        return cards;
+    }
+
+    /** The owned supports with each Hand card a Factory of ours makes on its Black-Side where that side brings the subject closer (change 258). */
+    static List<CardInst> fielded(GameState g, int me, CardInst subject, List<CardInst> own, String zone) {
+        List<CardInst> out = new ArrayList<>(own);
+        Player p = g.players.get(me);
+        for (int i = 0; i < out.size(); i++) {
+            CardInst c = out.get(i);
+            if (!"w".equals(c.side) || c.uid == null || c.uid < 720000 || c.uid >= 720000 + p.hand.size() || GameData.get().cards.def(c.id).b == null || !makeable(g, me, c.id)) continue;
+            List<CardInst> flip = new ArrayList<>(out);
+            flip.set(i, CardInst.patent(c.id, "b", c.uid));
+            if (gap(with(subject, flip), zone) < gap(with(subject, out), zone)) out = flip;
+        }
+        return out;
+    }
+
+    /** {@code own} plus the card {@code id} on the side that helps the subject most: White, or Black when a Factory of ours makes it (change 258). */
+    static List<CardInst> plus(GameState g, int me, CardInst subject, List<CardInst> own, String id, int uid, String zone) {
+        List<CardInst> w = new ArrayList<>(own);
+        w.add(CardInst.patent(id, "w", uid));
+        if (GameData.get().cards.def(id).b == null || !makeable(g, me, id)) return w;
+        List<CardInst> b = new ArrayList<>(own);
+        b.add(CardInst.patent(id, "b", uid));
+        return GameData.get().cards.def(id).w == null || gap(with(subject, b), zone) < gap(with(subject, w), zone) ? b : w;
+    }
+
     /** The card as a stack card: ours in a stack, else a White-Side copy (in the Hand or not). */
     private CardInst subject(GameState g, int me) {
         Player p = g.players.get(me);
@@ -102,13 +148,14 @@ public final class SupportChainGoal extends Capability {
 
     @Override public boolean satisfies(GameState g, int me, Map<String, String> p) {
         SupportChainGoal other = p.get("card") == null || p.get("card").equals(card()) ? this : new SupportChainGoal(p, params);
-        return missing(other.subject(g, me), ownedSupports(g, me, other.card()), zone(g, me)) == null;
+        CardInst subj = other.subject(g, me);
+        return missing(subj, fielded(g, me, subj, ownedSupports(g, me, other.card()), zone(g, me)), zone(g, me)) == null;
     }
 
     @Override public double distance(GameState g, int me) {
         CardInst c = subject(g, me);
-        List<CardInst> h = new ArrayList<>(ownedSupports(g, me, card()));
         String zone = zone(g, me);
+        List<CardInst> h = new ArrayList<>(fielded(g, me, c, ownedSupports(g, me, card()), zone));
         int n = 0;
         for (int k = 0; k < 3; k++) {
             String d = missing(c, h, zone);
@@ -116,30 +163,29 @@ public final class SupportChainGoal extends Capability {
             n++;
             List<String> deck = g.decks.get(d);
             if (deck == null || deck.isEmpty() || !SimHooks.visible(g, deck.get(0))) break;
-            h.add(CardInst.patent(deck.get(0), "w", 728000 + k));
+            h = plus(g, me, c, h, deck.get(0), 728000 + k, zone);
         }
         return n * cur.card(1, params.research.assumedCost);
     }
 
     @Override public String status(GameState g, int me) {
-        String d = missing(subject(g, me), ownedSupports(g, me, card()), zone(g, me));
+        CardInst subj = subject(g, me);
+        String d = missing(subj, fielded(g, me, subj, ownedSupports(g, me, card()), zone(g, me)), zone(g, me));
         return d == null ? "supported" : "missing a " + d;
     }
 
     @Override public List<Boost> boosts(GameState g, int me, GoalContext c) {
         List<Boost> out = new ArrayList<>();
         CardInst subject = subject(g, me);
-        List<CardInst> own = ownedSupports(g, me, card());
         String zone = zone(g, me);
+        List<CardInst> own = fielded(g, me, subject, ownedSupports(g, me, card()), zone);
         String d = missing(subject, own, zone);
         if (d == null) return out;
         List<String> deck = g.decks.get(d);
         String top = deck == null || deck.isEmpty() ? null : deck.get(0);
         boolean helps = false;
         if (top != null && SimHooks.visible(g, top)) {
-            List<CardInst> with = new ArrayList<>(own);
-            with.add(CardInst.patent(top, "w", 727000));
-            helps = !d.equals(missing(subject, with, zone));
+            helps = !d.equals(missing(subject, plus(g, me, subject, own, top, 727000, zone), zone));
         }
         String name = GameData.get().cards.def(card()).front().name;
         if (helps) out.add(ask(AcquireCardLeaf.NAME, Map.of("deck", d, "card", top), Boost.Strength.HIGH, "research a " + d + " for " + name));
