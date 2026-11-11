@@ -83,9 +83,12 @@ class RaygunClusterTest {
         FactoryNetworkGoal fn = null;
         for (Goal goal : goals) if (goal instanceof FactoryNetworkGoal f) fn = f;
         assertNotNull(fn);
-        GoalPlanner.Plan plan = planner.plan(g, me, goals, null);
+        // The status of the real position before the plan, as GoalBot reads it at the start of the Turn (HUB-04: read after the plan it
+        // took what the plan's positions left in the goal - out 1 Turn instead of 2 even with every kit ship priced in the search).
+        planner.begin(goals);
         fn.begin(planner.context());
         String status = fn.status(g, me);
+        GoalPlanner.Plan plan = planner.plan(g, me, goals, null);
         System.out.println("FN status: " + status);
         String text = log.text();
         int i = text.indexOf("importances:");
