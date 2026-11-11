@@ -2,17 +2,17 @@ package com.hf4all.game.bot.goals.leaf;
 
 import com.hf4all.game.bot.BotParams;
 import com.hf4all.game.bot.Cmd;
-import com.hf4all.game.bot.Engines;
 import com.hf4all.game.bot.GoalContext;
 import com.hf4all.game.bot.GoalFactory;
 import com.hf4all.game.bot.MacroAction;
-import com.hf4all.game.bot.goals.RocketKit;
 import com.hf4all.game.data.GameData;
 import com.hf4all.game.engine.Cards;
 import com.hf4all.game.engine.Nanofacture;
 import com.hf4all.game.engine.Operations;
+import com.hf4all.game.model.CardInst;
 import com.hf4all.game.model.GameState;
 import com.hf4all.game.model.Site;
+import com.hf4all.game.model.Stack;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -22,8 +22,8 @@ import java.util.Set;
 
 /**
  * A Factory, the leaf {@code industrialize[site=NODE]} (BOT-KONCEPCJA-3, section 3; I7): the industrialization at the Site with
- * the first robonaut / refinery pair whose support chains do not take the generator or reactor the stack's engine needs when
- * the Crew's own engine could not fly it home (v2's choice); the nanofacture of a Mobile Factory where the engine offers it
+ * the first robonaut / refinery pair (and providers) whose support chains leave a thruster of the stack supported (change 262; before,
+ * only when the Crew's own engine could not fly it home, v2's choice); the nanofacture of a Mobile Factory where the engine offers it
  * at the Site (1A7). A Colocated Industrialist (or the jellybots) makes either a free action (2C1c): the engine's option says
  * so, and it is proposed with the Operation used too.
  * <pre>
@@ -65,33 +65,70 @@ public final class IndustrializeLeaf extends Leaf {
     }
 
     /**
-     * The industrialization at {@code node}: the option there and a robonaut / refinery pair (card indices in the stack) whose
-     * support chains do not take the generator or reactor the stack's engine needs when no Crew aboard can fly it home; with no such
-     * pair, the first one (the ship then waits for its way home at the Factory).
+     * The industrialization at {@code node}: the option there and a robonaut / refinery pair (card indices in the stack) whose support chains
+     * leave a thruster of the stack supported (change 262, HUB-06): the automatic providers first, then the pair's slots moved off the
+     * thrusters' chains onto another provider aboard (J1c, the {@code choice} of {@code ops.industrialize}), read on the stack with the
+     * decommissioned cards gone (a radiator stays, I7). Before, the engine's chain was spared only when no Crew aboard could fly home, and
+     * only by the pair, never by its providers: expansion's Y54 kit at Himalia took the Rocket's Rubbia Thin Film Fission Hohlraum while
+     * another reactor could have served. With no such pair, the first one (the Factory is worth more than the ship that brought it).
      */
     public static Cmd industrializeCmd(GameState g, int me, String node, GoalContext ctx) {
         if (g.move != null || node == null) return null;
         List<Operations.IndustrializeOpt> opts = Operations.industrializeOptions(g);
         for (int i = 0; i < opts.size(); i++) {
             Operations.IndustrializeOpt o = opts.get(i);
-            if (!o.node.equals(node)) continue;
-            Set<Integer> engineChain = new HashSet<>();
-            com.hf4all.game.engine.StateOps.CrewLoc crew = RocketKit.crew(g, me);
-            boolean crewFlies = crew != null && o.key.equals(crew.key()) && RocketKit.crewOnly(g, me, ctx) != null;
-            if (!crewFlies) {
-                Engines.Handle e = RocketKit.bestEngine(g, me, o.key, ctx);
-                if (e != null) engineChain.addAll(Cards.chain(o.an, e.idx(), null));
-            }
+            if (!o.node.equals(node) || o.robos.isEmpty() || o.refs.isEmpty()) continue;
+            Stack s = g.players.get(me).stacks.get(o.key);
+            List<Integer> thrusters = thrusters(o.an, s);
+            if (thrusters.isEmpty()) return Cmd.of("ops.industrialize", i, o.robos.get(0), o.refs.get(0));
+            Set<Integer> engine = new HashSet<>();
+            for (int t : thrusters) for (int j : Cards.chain(o.an, t, null)) if (j != t) engine.add(j);
             for (int r : o.robos) for (int f : o.refs) {
-                Set<Integer> used = new HashSet<>(Cards.chain(o.an, r, null));
-                used.addAll(Cards.chain(o.an, f, null));
-                boolean clash = false;
-                for (int u : used) if (engineChain.contains(u) && !"radiator".equals(o.an.st.get(u).deck)) clash = true;
-                if (!clash) return Cmd.of("ops.industrialize", i, r, f);
+                Map<String, Integer> choice = new java.util.LinkedHashMap<>();
+                for (int round = 0; round < 4; round++) {
+                    if (keepsThrust(o, s, used(o.an, r, f, choice))) return choice.isEmpty() ? Cmd.of("ops.industrialize", i, r, f) : Cmd.of("ops.industrialize", i, r, f, choice);
+                    if (!apart(o.an, r, f, engine, choice)) break;
+                }
             }
-            if (!crewFlies && !o.robos.isEmpty() && !o.refs.isEmpty()) return Cmd.of("ops.industrialize", i, o.robos.get(0), o.refs.get(0)); // the Factory is worth more than the ship that brought it
+            return Cmd.of("ops.industrialize", i, o.robos.get(0), o.refs.get(0)); // the Factory is worth more than the ship that brought it
         }
         return null;
+    }
+
+    /** The stack's thrusters (no Crew) supported now. */
+    private static List<Integer> thrusters(Cards.Analysis an, Stack s) {
+        List<Integer> out = new ArrayList<>();
+        if (s == null) return out;
+        for (int i = 0; i < an.st.size() && i < s.cards.size(); i++)
+            if (an.supported[i] && s.cards.get(i).crew == null && "thruster".equals(an.st.get(i).deck)) out.add(i);
+        return out;
+    }
+
+    /** The cards the industrialization decommissions with {@code choice}: the robonaut's and the refinery's chains, no radiator (I7). */
+    private static Set<Integer> used(Cards.Analysis an, int r, int f, Map<String, Integer> choice) {
+        Set<Integer> out = new HashSet<>(Cards.chainSlots(an, r, null, choice).chain);
+        out.addAll(Cards.chainSlots(an, f, null, choice).chain);
+        out.removeIf(j -> "radiator".equals(an.st.get(j).deck));
+        return out;
+    }
+
+    /** Is a thruster of the stack still supported with the {@code used} cards gone (the stack's zone)? */
+    private static boolean keepsThrust(Operations.IndustrializeOpt o, Stack s, Set<Integer> used) {
+        List<CardInst> rest = new ArrayList<>();
+        for (int j = 0; j < s.cards.size(); j++) if (!used.contains(j) || s.cards.get(j).crew != null) rest.add(s.cards.get(j));
+        Stack after = new Stack();
+        after.cards = rest;
+        return !thrusters(Cards.analyze(rest, GameData.get().map.zoneOf(o.node)), after).isEmpty();
+    }
+
+    /** Moves the first slot of the pair's chains that takes an engine card onto another provider aboard; false when none can move. */
+    private static boolean apart(Cards.Analysis an, int r, int f, Set<Integer> engine, Map<String, Integer> choice) {
+        for (int k : List.of(r, f))
+            for (Cards.Slot sl : Cards.chainSlots(an, k, null, choice).slots) {
+                if (sl.pick < 0 || !engine.contains(sl.pick) || choice.containsKey(sl.key)) continue;
+                for (int alt : sl.options) if (!engine.contains(alt)) { choice.put(sl.key, alt); return true; }
+            }
+        return false;
     }
 
     @Override public double distance(GameState g, int me) {
