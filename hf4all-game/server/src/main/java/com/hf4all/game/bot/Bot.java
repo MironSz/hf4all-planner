@@ -258,12 +258,16 @@ public final class Bot implements BotPlayer, OutOfTurn.Advisor {
         if (params.economy.sellSpareCards && (trim || money)) {
             int best = -1;
             double bestValue = 0.5;
+            List<Integer> spare = new java.util.ArrayList<>();
             for (int i = 0; i < p.hand.size(); i++) {
                 String id = p.hand.get(i);
                 if (Contracts.isContract(id) || Operations.freeMarketBlock(GameData.get().cards.def(id)) != null) continue;
                 double v = cardValue(g, id);
+                if (v <= 0) spare.add(i);
                 if (v < bestValue) { bestValue = v; best = i; }
             }
+            // Change 233 (opening-04): no sale right before a yellow Event Roll that leaves Budget Cuts a kept card to take.
+            if (best >= 0 && com.hf4all.game.bot.goals.leaf.AquasLeaf.budgetCutsShield(g, pi, spare, best)) best = -1;
             if (best >= 0 && ctx.exec(Cmd.of("ops.sellHand", best).labeled("sell a spare card (" + (trim ? "Hand limit before Budget Cuts" : "money") + ")"))) return;
         }
         if (ctx.opFree()) new SafeTurnProject().step(ctx);

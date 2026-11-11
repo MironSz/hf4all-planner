@@ -95,7 +95,8 @@ public final class HandHygieneLeaf extends Leaf {
         // Fundraise paid 1 Aqua a Turn; the Home Bernal anchored in Y48). The planner weighs the card's loss against the room and the money.
         if (out.isEmpty() && !incoming.isEmpty() && AquasLeaf.spareCards(g, me, ctx).isEmpty()) {
             int least = AquasLeaf.leastValued(g, me, ctx);
-            if (least >= 0) out.add(MacroAction.of("sell hand " + least + " (" + GameData.get().cards.def(p.hand.get(least)).front().name + ", least valued: research barred)", this,
+            if (least >= 0 && !AquasLeaf.budgetCutsShield(g, me, List.of(), least)) // change 233: Budget Cuts take it instead of a kept card
+                out.add(MacroAction.of("sell hand " + least + " (" + GameData.get().cards.def(p.hand.get(least)).front().name + ", least valued: research barred)", this,
                     Cmd.of("ops.sellHand", least).withEvidence(com.hf4all.game.bot.GoalPlanner.EV_DISCARDS, List.of(p.hand.get(least)))));
         }
         return out;

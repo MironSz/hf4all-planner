@@ -148,6 +148,25 @@ public final class AquasLeaf extends Leaf {
 
     public static int spareCount(GameState g, int me, GoalContext ctx) { return spareCards(g, me, ctx).size(); }
 
+    /**
+     * Change 233 (opening-04, OPN-03): on our Turn right before a yellow-season Event Roll, Budget Cuts (K2f) take one Hand card of our choice:
+     * the least valued. A sale of Hand card {@code idx} that leaves patent cards in the Hand but no spare one ({@code spare}: the Hand indices
+     * of the cards no goal values) waits a Turn: Budget Cuts would take a card we keep instead of the one sold. Seed 91215 P0 Y27-Y30 (g39):
+     * the factory kit waited in the Hand for its 14 boost Aquas, three sales raised them, the last of them (Solar Stirling, least valued)
+     * in Y29, and Y30's Budget Cuts took the kit's radiator from a Hand of kit cards; the kit was rebuilt Y30-Y34, the first Factory came
+     * in Y41. A sale that empties the Hand of patents, or leaves a spare card, is free; so is any while the Hand is immune (the Cancer
+     * Hospital, a Bailout contract).
+     */
+    public static boolean budgetCutsShield(GameState g, int me, List<Integer> spare, int idx) {
+        if (AcquireCardLeaf.turnsBeforeBudgetCuts(g) != 0) return false;
+        Player p = g.players.get(me);
+        if (com.hf4all.game.engine.BernalAbilities.has(g, p, "budgetImmune") || Contracts.budgetImmune(g, p)) return false;
+        int left = Contracts.patentHand(p) - (Contracts.isContract(p.hand.get(idx)) ? 0 : 1);
+        if (left <= 0) return false;
+        for (int s : spare) if (s != idx) return false;
+        return true;
+    }
+
     /** A contract, or a Bernal card (a second Bernal is always worth more than its sale): never spare. */
     public static boolean neverSpare(String cardId) {
         return Contracts.isContract(cardId) || "bernal".equals(GameData.get().cards.deckOf(cardId));
@@ -168,6 +187,7 @@ public final class AquasLeaf extends Leaf {
         List<Integer> spare = spareCards(g, me, ctx);
         for (int i : spare) {
             if (out.size() >= ctx.maxProposals()) break;
+            if (budgetCutsShield(g, me, spare, i)) continue; // change 233: the last spare stays through the yellow Event Roll as the Budget Cuts discard
             out.add(MacroAction.of("sell hand " + i + " (" + GameData.get().cards.def(hand.get(i)).front().name + ", spare)", this, Cmd.of("ops.sellHand", i).withEvidence(com.hf4all.game.bot.GoalPlanner.EV_DISCARDS, List.of(hand.get(i))))); // never a card another goal needs
         }
         // Change 178 (economy-01, gap 7 of bot-blind-spots-01): the Black-Side sale at the stock price (I3b, 4-10 Aquas) was never generated
@@ -180,7 +200,7 @@ public final class AquasLeaf extends Leaf {
         // No research to sell either: the engine's bid limit, or our own Hand budget before the budget cuts (change 83, seed 67 P1 Y22-Y50:
         // Paleoconservative, no glory, 0 Aquas, a research allowed by the engine but over the Hand budget - 28 years of "nothing").
         int least = poorIncome(g, me) && spare.isEmpty() && (!Operations.canBid(g, me) || AcquireCardLeaf.saleResearches(g, me, params).isEmpty()) && waits(g, me) ? leastValued(g, me, ctx) : -1;
-        if (least >= 0) out.add(MacroAction.of("sell hand " + least + " (" + GameData.get().cards.def(hand.get(least)).front().name + ", least valued: no income)", this,
+        if (least >= 0 && !budgetCutsShield(g, me, spare, least)) out.add(MacroAction.of("sell hand " + least + " (" + GameData.get().cards.def(hand.get(least)).front().name + ", least valued: no income)", this,
                 Cmd.of("ops.sellHand", least).withEvidence(com.hf4all.game.bot.GoalPlanner.EV_DISCARDS, List.of(hand.get(least)))));
         return out; // its own proposals: the money serves every goal, none is credited with them
     }
