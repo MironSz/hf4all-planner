@@ -1297,7 +1297,7 @@ public final class FactoryNetworkGoal implements Goal {
         StringBuilder others = new StringBuilder();
         for (Player q : g.players) if (q.idx != me) for (String k : StateOps.STACKS) if (q.stacks.get(k) != null) others.append(StateOps.stackNode(q, k)).append(',');
         Object mk = List.of("factorySites", me, sig, Json.write(g.players.get(me).stacks).hashCode(), g.cyclePos, String.valueOf(type),
-                g.players.get(me).aquas, pending, claimsSignature(g), others.toString());
+                g.players.get(me).aquas, pending, claimsSignature(g), others.toString(), skipsCrewless(g, me));
         Map<Object, Object> m = memo();
         if (m != null && m.containsKey(mk)) {
             @SuppressWarnings("unchecked") List<SiteChoice> hit = (List<SiteChoice>) m.get(mk);
@@ -1314,6 +1314,23 @@ public final class FactoryNetworkGoal implements Goal {
         return b.toString();
     }
 
+    /**
+     * Change 226 (expansion-05; the user's approval of 2026-11-11 to speed up priceSites): seats whose last real pricing ({@code g.sim} null)
+     * with a crewed and a crewless kit ship both priced chose a crewless one ({@link #skipsCrewless}).
+     */
+    private final Map<Integer, Boolean> crewlessChosen = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * Change 226: in the planner's search ({@code g.sim} set) the crewless kit ships are not priced once a crewed one priced a Site, unless
+     * the seat's last real pricing chose a crewless one ({@code factoryNetwork.crewlessInSearch} prices them always). The real position
+     * prices every ship. Seed 3327 g37 replay Y24-Y36: priceSites took 95% of the route searches' CPU, 97% of it in the search; the crewless
+     * ships (the Crew's triangle and the Colonist's left out: a lighter, weaker ship) took 63% and were the cheapest for the top Site in 14
+     * of 412 pricings, all in the search, by 0.05 VP (median; 0.88 at most) - at the real positions they ranked about vp(crewBonus) behind.
+     */
+    private boolean skipsCrewless(GameState g, int me) {
+        return g.sim != null && !params.factoryNetwork.crewlessInSearch && !crewlessChosen.getOrDefault(me, false);
+    }
+
     /** Every Site priced on every ship ({@link #kitShips}), the cheapest ship for each Site, best first. */
     private List<SiteChoice> priceSites(GameState g, int me, FactoryKitGoal.Kit kit, String type, int pending) {
         Map<String, Double> want = siteMap(g, me, type);
@@ -1322,16 +1339,23 @@ public final class FactoryNetworkGoal implements Goal {
         List<KitShip> ships = new ArrayList<>(kitShips(g, me, kit, ctx));
         ships.addAll(fetchShips(g, me, kit));
         java.util.function.BinaryOperator<SiteChoice> cheaper = (a, b) -> b.score() + b.prospect() + misses(b) - riderCredit(g, me, b) < a.score() + a.prospect() + misses(a) - riderCredit(g, me, a) ? b : a; // a ship that lands on more of a hub's Sites may be worth its price
-        for (KitShip ship : ships)
-            for (SiteChoice c : priceShip(g, me, kit, ship, want, pending)) {
+        boolean skip = skipsCrewless(g, me), crewed = false, crewless = false, crewedPriced = false;
+        for (KitShip ship : ships) {
+            if (ship.crewAboard()) crewed = true; else crewless = true;
+            if (skip && !ship.crewAboard() && crewedPriced) continue; // change 226: a crewed ship priced a Site
+            List<SiteChoice> priced = priceShip(g, me, kit, ship, want, pending);
+            if (ship.crewAboard() && !priced.isEmpty()) crewedPriced = true;
+            for (SiteChoice c : priced) {
                 cheapest.merge(c.node(), c, cheaper);
                 if (c.leo() != null) (c.leo().recall() ? recalled : fetched).merge(c.node(), c, cheaper);
             }
+        }
         // Luna is prospected by the 1st Player only (I6.1) and the baton moves every year (Module 0): no trip is planned for it (game 2 of 2026-11-04: P1 flew
         // its kit to Luna on a plan made while it held the baton, passed the baton the same year, and wrote the whole kit off there). A kit standing on Luna
         // while we hold the baton still prospects it ({@link #assessNow}, stage 4).
         cheapest.keySet().removeIf(Operations::isLuna);
         List<SiteChoice> out = new ArrayList<>(cheapest.values());
+        boolean bothKinds = crewed && crewless;
         double top = 1e-9;
         for (SiteChoice c : out) top = Math.max(top, wantOf(want, c.node()) * claimChance(c.tries()));
         // The choice: the price, the prospect ({@link ProspectOdds}) and the want - a less wanted Site ranks as if it cost up to vp(wantedTypeBonus) more (the price stays its own).
@@ -1339,6 +1363,7 @@ public final class FactoryNetworkGoal implements Goal {
         // A Claim of ours the ship can land on comes first, as the laser's next cluster waits for it (isHub): game L of 2026-11-04 had three a leg away, its two
         // Hazards priced as 8 Turns of FINAO (the route price), and flew for Mars; that made the prospect itself a loss, the kit never fired.
         out.sort(Comparator.comparingInt((SiteChoice c) -> claimFirst(g, me, c.node(), ownOpenClaim(g, me, c.node())) ? 0 : 1).thenComparingDouble(c -> c.score() + c.prospect() + misses(c) - riderCredit(g, me, c) + wantPenalty(g, me, want, topWant, bonus, c.node(), claimChance(c.tries()))));
+        if (g.sim == null && bothKinds) crewlessChosen.put(me, !out.isEmpty() && !out.get(0).crewAboard()); // change 226: the real position's choice
         if (!out.isEmpty() && out.get(0).leo() != null && ctx != null && ctx.log() != null && g.sim == null) {
             SiteChoice first = out.get(0), r = recalled.get(first.node()), f = fetched.get(first.node());
             ctx.log().note(g, me, ID + ": the kit's cards in LEO, to " + GameData.get().map.name(first.node()) + ": recall " + (r == null ? "no" : String.format(java.util.Locale.ROOT, "%.2f (%d Aquas)", r.score(), r.leo().aquas()))
