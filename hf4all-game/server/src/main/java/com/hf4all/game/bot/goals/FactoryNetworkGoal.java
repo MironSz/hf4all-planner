@@ -214,7 +214,8 @@ public final class FactoryNetworkGoal implements Goal {
 
     /**
      * Change 179 (economy-01): in the last {@code factoryNetwork.minYearsLeft} years the next Factory is still pursued while its Turns ahead
-     * ({@link #turnsAhead}: the kit's boost, the flight, the prospect and the industrialization) and one Turn more fit in the years left, never
+     * ({@link #turnsAhead}: the kit's boost, the flight, the prospect and the industrialization) fit in the Turns left (change 241: this year's
+     * through the last year's, the planned Site's route counted), never
      * with fewer than {@code factoryNetwork.minYearsFit} left. 16 seats of the loop games g19-g26 (bot-loop 9149f21-8ac4803): at Y71 nearly every one
      * held a ready kit - its boost money in hand (15-50 Aquas) or a flight of 1-2 Turns to its Site - and the goal went away at Y72, the Aquas
      * piling up to the end (41 per seat at Y84).
@@ -229,11 +230,16 @@ public final class FactoryNetworkGoal implements Goal {
         Object mk = List.of("fits", RocketKit.stateKey(g, me), List.copyOf(g.players.get(me).hand), g.players.get(me).aquas, g.year, g.cyclePos);
         if (m != null && m.get(mk) instanceof Boolean b) return b;
         IN_FITS.set(true);
+        SiteChoice[] planned = new SiteChoice[1];
+        PLANNED.set(planned);
         boolean out;
         try {
-            out = turnsAhead(assess(g, me)) + 1 <= left;
+            Assessment a = assess(g, me);
+            double home = a.stage() <= 2 ? rocketHome(g, me) / cur.turns(1) : 0;
+            out = turnsAhead(a, a.detail().startsWith(MADE) ? null : planned[0], home) <= left + 1; // change 241: this year's Turn through the last year's
         } finally {
             IN_FITS.set(false);
+            PLANNED.remove();
         }
         if (m != null) m.put(mk, out);
         return out;
@@ -245,11 +251,20 @@ public final class FactoryNetworkGoal implements Goal {
      * price read in Turns: the price carries the tanks, the Aquas, the hazards and the Site's score too (a boosted kit 2 Turns from its Site read
      * as 14 Turns).
      */
-    static double turnsAhead(Assessment a) {
+    static double turnsAhead(Assessment a) { return turnsAhead(a, null, 0); }
+
+    /**
+     * Change 241 (economy-02, B008): before the kit is on the map its stage-2 reading names no Site, so the flight counted {@link #FLIGHT_TURNS}
+     * and the prospect {@link #EST_TRIES} whatever the Site the boost was priced for - 8 Turns for every kit, so in every seat of rounds 14-17 the
+     * network went away at Y76 with a ready kit (g46 P0: an 8-Aquas kit and the Rocket home from Y77; g55 P1, g56 P0, g48 P1 likewise) and the
+     * Aquas piled up to the end. {@code planned}: the Site the boost was priced for ({@link #assessNow}), its route and tries counted;
+     * {@code homeTurns}: the Rocket's way home first ({@link #rocketHome} read in Turns).
+     */
+    static double turnsAhead(Assessment a, SiteChoice planned, double homeTurns) {
         double t = 0;
         if (a.stage() <= 1 && a.kit() != null) t += a.kit().missing().size() + (a.kit().cycle() ? 1 : 0);
-        if (a.stage() <= 2) t += 1;
-        SiteChoice s = a.site();
+        if (a.stage() <= 2) t += 1 + homeTurns;
+        SiteChoice s = a.site() != null ? a.site() : a.stage() <= 2 ? planned : null;
         t += s != null && s.out() != null ? s.out().turns : FLIGHT_TURNS;
         t += a.refuelTurns();
         t += s != null ? s.tries() : EST_TRIES; // 0 on our Claim: no prospect
@@ -258,6 +273,8 @@ public final class FactoryNetworkGoal implements Goal {
 
     /** Re-entry guard of {@link #fits} (per thread: the tests run bots in parallel). */
     private static final ThreadLocal<Boolean> IN_FITS = ThreadLocal.withInitial(() -> false);
+    /** The Site the stage-2 boost was priced for, caught for {@link #fits} (change 241); null outside it. */
+    private static final ThreadLocal<SiteChoice[]> PLANNED = new ThreadLocal<>();
 
     /** WNIOSKI 1: the Home Bernal first - while it is pursued its money and Operations come before a factory kit (the research goes on at a low importance). */
     public static boolean homeFirst(GameState g, int me, GoalContext ctx) {
@@ -741,6 +758,8 @@ public final class FactoryNetworkGoal implements Goal {
         SiteChoice planned = null;
         if (!kit.cards().isEmpty()) {
             planned = bestSite(g, me, kit, type, quote);
+            SiteChoice[] caught = PLANNED.get();
+            if (caught != null && caught[0] == null) caught[0] = planned;
             if (planned != null) ahead = planned.score() + siteShare(g, me, planned.tries(), planned);
         }
         ahead += rocketHome(g, me);

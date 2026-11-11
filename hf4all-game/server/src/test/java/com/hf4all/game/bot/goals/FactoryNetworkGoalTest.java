@@ -284,11 +284,15 @@ class FactoryNetworkGoalTest {
         int me = g.current;
         int end = g.config.cycles * 12;
         FactoryNetworkGoal probe = goal();
-        g.year = end - PARAMS.factoryNetwork.minYearsLeft + 2;
-        double noKitTurns = FactoryNetworkGoal.turnsAhead(probe.assess(g, me));
-        assertEquals(noKitTurns + 1 <= end - g.year, probe.active(g, me), "no kit: active only if its price fits (" + noKitTurns + " Turns)");
-
         kitInHand(probe, g, me);
+        // Change 241 (economy-02): a complete kit still in the Hand at Y76 (8 years left) - its stage-2 reading names no Site, but the Site the
+        // boost was priced for is near: rounds 14-17 dropped every such kit at Y76 (the flight read as FLIGHT_TURNS, the prospect as EST_TRIES).
+        g.year = end - 8;
+        FactoryNetworkGoal inHand = goal();
+        FactoryNetworkGoal.Assessment h = inHand.assess(g, me);
+        assertEquals(2, h.stage(), h.detail());
+        assertTrue(inHand.active(g, me), "a ready kit in the Hand is flown with 8 years left: " + h.detail());
+
         Player p = g.players.get(me);
         List<Map<String, Integer>> items = new ArrayList<>();
         for (int i = 0; i < p.hand.size(); i++) items.add(Map.of("handIdx", i));
@@ -302,7 +306,7 @@ class FactoryNetworkGoalTest {
         FactoryNetworkGoal late = goal();
         FactoryNetworkGoal.Assessment a = late.assess(g, me);
         double turns = FactoryNetworkGoal.turnsAhead(a);
-        assertTrue(turns + 1 <= end - g.year, "the boosted kit's trip fits: " + turns + " Turns, " + a.detail());
+        assertTrue(turns <= end - g.year + 1, "the boosted kit's trip fits: " + turns + " Turns, " + a.detail());
         assertTrue(late.active(g, me), "the boosted kit is still flown with " + (end - g.year) + " years left");
         g.year = end - PARAMS.factoryNetwork.minYearsFit + 1;
         assertFalse(goal().active(g, me), "never with fewer than minYearsFit years left");
