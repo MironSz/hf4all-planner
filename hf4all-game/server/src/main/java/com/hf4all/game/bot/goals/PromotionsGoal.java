@@ -51,7 +51,7 @@ public final class PromotionsGoal implements Goal {
 
     @Override public String id() { return ID; }
     @Override public int layer() { return STRATEGIC; }
-    @Override public Set<String> boostsTo() { return Set.of(PromoteLeaf.NAME, FactoryNetworkGoal.ID, TransportGoal.NAME, SupportChainGoal.NAME, com.hf4all.game.bot.goals.leaf.ColonyLeaf.NAME); }
+    @Override public Set<String> boostsTo() { return Set.of(PromoteLeaf.NAME, FactoryNetworkGoal.ID, TransportGoal.NAME, SupportChainGoal.NAME, com.hf4all.game.bot.goals.leaf.ColonyLeaf.NAME, com.hf4all.game.bot.goals.leaf.BoostLeaf.NAME); }
 
     /** Our cards on the map with a dome to promote with. */
     static List<CardInst> promotable(GameState g, int me) {
@@ -196,6 +196,15 @@ public final class PromotionsGoal implements Goal {
         String place = ownPlace(g, me, dome);
         if (place == null) place = promotionPlace(g, me, dome);
         boolean inRocket = card.uid != null && inRocket(p, card.uid);
+        if (inRocket) { // change 228: the TW's Purple-Side supports from the Hand go along while the Rocket is at the Bank
+            List<String> bare0 = place == null ? domeFactories(g, me, dome) : List.of();
+            String to = place != null ? place : bare0.isEmpty() ? null : bare0.get(0);
+            String zone = com.hf4all.game.data.GameData.get().map.zoneOf(to != null ? to : p.stacks.rocket.node);
+            for (String id : GwRocketGoal.twAlong(g, me, card, zone))
+                out.add(Asks.to(this, params, com.hf4all.game.bot.goals.leaf.BoostLeaf.NAME, com.hf4all.game.bot.goals.leaf.BoostLeaf.args(List.of(id),
+                        com.hf4all.game.engine.BernalStack.hasHome(p) ? "home" : "leo", "rocket"),
+                        "boost " + com.hf4all.game.data.GameData.get().cards.def(id).front().name + " into the rocket for the TW " + name));
+        }
         if (place != null) {
             if (inRocket && !place.equals(p.stacks.rocket.node))
                 out.add(Asks.transport(this, params, TransportGoal.args("promote", "rocket", place, null), null, "fly the Rocket with the GW to " + com.hf4all.game.data.GameData.get().map.name(place) + " to promote it to " + name));

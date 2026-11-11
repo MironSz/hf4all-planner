@@ -303,6 +303,33 @@ class GwRocketGoalTest {
         assertEquals(printed, h.spec().afterburnThrustGain(), "the planner's afterburn is the printed +" + printed);
     }
 
+    /**
+     * Change 228 (seed 3327 loop g37 P1 Y60-Y84, B025): the GW in the Rocket at the Bank takes its TW's Purple-Side supports from the Hand
+     * along - Amat-catalyzed Fission-fusion's TW needs a pulsed generator; the Flywheel Compulsator stayed in the Hand and the promoted TW
+     * stood non-Operational on Friederike to the end. Away from the Bank nothing is asked (a boost reaches the Rocket only there).
+     */
+    @Test
+    void theTwSupportsGoAlongFromTheBank() {
+        GameState g = atSFactory();
+        Player p = g.players.get(0);
+        p.stacks.rocket.node = StateOps.bankNode(p);
+        CardInst gw = CardInst.patent("M1W157", "b", Operations.newUid(g));
+        p.stacks.rocket.cards.add(gw);
+        StateOps.syncRocketDry(p);
+        for (List<String> d : g.decks.values()) d.remove("CG111");
+        p.hand.add("CG111"); // Flywheel Compulsator: a pulsed generator (White-Side)
+        String zone = GameData.get().map.zoneOf(p.stacks.rocket.node);
+        assertEquals(List.of("CG111"), GwRocketGoal.twAlong(g, 0, gw, zone), "the pulsed generator goes along for the TW");
+        PromotionsGoal promotions = new PromotionsGoal(PARAMS);
+        GoalPlanner planner = new GoalPlanner(PARAMS, new InProcessRoutePlanner(PARAMS), null, null);
+        Goals.registerFactories(planner, PARAMS);
+        planner.begin(List.of(new HomeBernalGoal(PARAMS), promotions));
+        assertTrue(promotions.boosts(g, 0, planner.context()).stream().anyMatch(b -> com.hf4all.game.bot.goals.leaf.BoostLeaf.NAME.equals(b.to())
+                && b.note() != null && b.note().contains("for the TW")), "asked by the promotions");
+        p.stacks.rocket.node = "96";
+        assertTrue(GwRocketGoal.twAlong(g, 0, gw, zone).isEmpty(), "away from the Bank: nothing");
+    }
+
     @Test
     void isotopesNeverMixDownIntoAWaterTank() {
         GameState g = atSFactory();

@@ -616,6 +616,30 @@ public final class GwRocketGoal implements Goal {
         return out;
     }
 
+    /**
+     * The Hand's supports to boost into the Rocket at the Bank for {@code gw}'s TW Purple-Side (the chain it needs once promoted), each one that
+     * shortens what the TW would lack in the Rocket in {@code zone}; empty when the Rocket is away from the Bank or the TW would lack nothing.
+     * Change 228 (gw-tw-08, seed 3327 loop g37 P1 Y60-Y84, B025): the Rocket left the Bank with the Amat-catalyzed GW (exotic reactor, never
+     * found) for its promotion at Friederike, the Flywheel Compulsator - the pulsed generator its TW Amat-initiated needs - stayed in the Hand;
+     * promoted in Y64 the TW (thrust 8 at 0 per Burn) stood there non-Operational to the end, nothing could bring the generator out.
+     */
+    public static List<String> twAlong(GameState g, int me, CardInst gw, String zone) {
+        List<String> out = new ArrayList<>();
+        Player p = g.players.get(me);
+        Stack r = p.stacks.rocket;
+        if (r == null || gw == null || gw.uid == null || !StateOps.bankNode(p).equals(r.node)) return out;
+        List<CardInst> asTw = new ArrayList<>();
+        for (CardInst c : r.cards) asTw.add(gw.uid.equals(c.uid) ? CardInst.patent(c.id, "p", c.uid) : c);
+        int now = lack(asTw, zone);
+        if (now == 0 || now == Integer.MAX_VALUE) return out;
+        Set<String> bernal = BernalKit.reserved(g, me);
+        for (String id : p.hand) {
+            if (Contracts.isContract(id) || !SupportChainGoal.SUPPORTS.contains(GameData.get().cards.deckOf(id)) || bernal.contains(id)) continue;
+            if (helps(asTw, CardInst.patent(id, "w", 728502), zone, now)) out.add(id);
+        }
+        return out;
+    }
+
     private static int therms(CardInst c) { Integer t = Cards.stats(c).therms; return t == null ? 0 : t; }
 
     private static boolean helps(List<CardInst> cards, CardInst add, String zone, int now) {
