@@ -52,7 +52,10 @@ class Seed29StallsTest {
         assertTrue(hb.stagesLeft(g, me).contains("kit"), "nothing paid opens it: " + hb.stagesLeft(g, me));
     }
 
-    /** P1 Y73: the kit landed on our Claim on Vesta with 11 years left; the goal stays until the Factory is built. */
+    /**
+     * P1 Y73: the kit landed on our Claim on Vesta with 11 years left; the goal stays until the Factory is built. A rival's Claim in reach
+     * is no such exception (change 72); the goal then stands on the next kit's time fit (change 243).
+     */
     @Test
     void aKitOnOurClaimIsFinishedWhateverTheYearsLeft() {
         GameState g = RaygunClusterTest.scenario(List.of(new String[]{"CT047", "w"}, new String[]{"CB061", "w"}), 0);
@@ -72,6 +75,12 @@ class Seed29StallsTest {
         p.stacks.rocket.node = "369"; // seed 43 P1 Y73 (change 72): the laser's hub, Vesta in reach
         assertTrue(fn.active(g, me), "a landing away from our Claim");
         vesta.claim = 1 - me;
-        assertFalse(fn.active(g, me), "a rival's Claim in reach");
+        assertFalse(FactoryNetworkGoal.finishing(g, me), "a rival's Claim in reach finishes nothing");
+        // Change 243 (economy-02): what is left is the next kit's time fit (change 179/241) - here 3 cards to research, the boost, the flight,
+        // the prospect and the industrialization: 11 Turns of the 12 left (this year's through the last), so it is still pursued; 2 years
+        // later it no longer fits.
+        assertTrue(fn.fits(g, me) && fn.active(g, me), "the next kit's 11 Turns fit in the 12 left: " + fn.assess(g, me).detail());
+        g.year += 2;
+        assertFalse(fn.active(g, me), "with 9 years left the next kit no longer fits: " + fn.assess(g, me).detail());
     }
 }
