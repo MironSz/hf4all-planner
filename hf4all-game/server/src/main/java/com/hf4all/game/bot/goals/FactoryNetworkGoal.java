@@ -669,6 +669,46 @@ public final class FactoryNetworkGoal implements Goal {
     }
 
     /**
+     * Change 246 (expansion-09, HUB-02 round 17): the Rocket away from the Bank without the kit - a copy with it at the Bank, its fuel what its
+     * way home leaves ({@link RocketKit#returnHome}, else after the refuels where it stands), so the kit in the Hand is priced on the ship it
+     * will fly on; null when there is no such way (the stranded and the marooned are priced as before). While the Rocket was away no kit
+     * ship was priced ({@link #kitShips}: never while it is away), the kit's trip read as the flat estimate, and the real price at the Bank
+     * (the tanks after the way home) came out higher: seed 71417 g57 P0 Y52-Y60, the Rocket and the Crew on our Factory on Elara with 13 fuel
+     * steps, the kit boostable from Y54; "fly the Crew home" scored -0.09..-0.17 for the network every Turn (3.36 away, 3.9-4.4 at home) and
+     * the Rocket stood there 8 years. Memoised per position; a search position stays one.
+     */
+    GameState homeView(GameState g, int me) {
+        Player p = g.players.get(me);
+        Stack r = p.stacks.rocket;
+        if (r == null || ctx == null || g.current != me || StateOps.atBank(p, r.node) || kitAboard(g, me)) return null;
+        Map<Object, Object> m = memo();
+        Object mk = List.of("homeView", RocketKit.stateKey(g, me), g.cyclePos);
+        if (m != null && m.containsKey(mk)) { Object v = m.get(mk); return v instanceof GameState s ? s : null; }
+        GameState out = null;
+        RocketKit.Ship ship = RocketKit.shipOf(g, me, "rocket", ctx);
+        if (ship != null) {
+            RoutePlan home = RocketKit.returnHome(g, me, ctx, ship);
+            Integer left = home != null ? Integer.valueOf(home.fuelLeft) : null;
+            if (left == null) {
+                RocketKit.Refuelled rf = RocketKit.afterRefuels(g, me, ctx, ship, List.of(StateOps.bankNode(p)));
+                if (rf != null) left = rf.route().fuelLeft;
+            }
+            if (left != null) {
+                GameState c = com.hf4all.game.bot.Sim.copy(g);
+                c.sim = g.sim; // only priced, never played
+                Stack cr = c.players.get(me).stacks.rocket;
+                cr.node = StateOps.bankNode(c.players.get(me));
+                // The chit set in fuel steps (addFuel counts masses, and past Wet Mass 32 it throws out of the plan)
+                int empty = cr.fuel.wet - com.hf4all.game.engine.FuelTrack.fuelSteps(cr.fuel);
+                cr.fuel.wet = Math.min(com.hf4all.game.engine.FuelTrack.MAX_STEP, empty + Math.max(0, left));
+                out = c;
+            }
+        }
+        if (m != null) m.put(mk, out == null ? Boolean.FALSE : out);
+        return out;
+    }
+
+    /**
      * The kit aboard the Rocket away from the Bank, null when it holds none: that kit is the one on its way, whatever better one the cards at home would
      * make. Seed 23 P0 Y32-Y72, 2026-11-05: a Rock Splitter kit in flight, a Neutral Beam boosted to the Home Bernal "for the kit"; the Sites were then
      * read with the laser and its ISRU 2 aboard, the Rocket flew to a laser hub it could not shoot from and stood there for 34 years, a landing the plan
@@ -760,7 +800,8 @@ public final class FactoryNetworkGoal implements Goal {
         double ahead = estFlight + tail + cur.fullAquas(Math.max(0, quote + params.factoryNetwork.maxFuelTanks + params.economy.reserveAquas - p.aquas));
         SiteChoice planned = null;
         if (!kit.cards().isEmpty()) {
-            planned = bestSite(g, me, kit, type, quote);
+            GameState home = homeView(g, me); // change 246: the Rocket away, the kit's trip priced from the Bank it comes home to
+            planned = bestSite(home != null ? home : g, me, kit, type, quote);
             SiteChoice[] caught = PLANNED.get();
             if (caught != null && caught[0] == null) caught[0] = planned;
             if (planned != null) ahead = planned.score() + siteShare(g, me, planned.tries(), planned);
