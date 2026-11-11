@@ -312,6 +312,46 @@ class FactoryNetworkGoalTest {
         assertFalse(goal().active(g, me), "never with fewer than minYearsFit years left");
     }
 
+    /**
+     * Change 242 (economy-02): the kit aboard at its Site (here a laser hub) has only the prospect and the industrialization ahead - the network stays active in the
+     * last years (no minYearsFit floor, no flight counted). Replay g46-s62110 Y72 (economy-02): the kit reached Himalia at Y80, the network went
+     * away at Y81 (the stage-4 reading counted FLIGHT_TURNS) and the last three Turns were Fundraises.
+     */
+    @Test
+    void theKitAtItsSiteIsProspectedInTheLastYears() {
+        GameState g = home();
+        int me = g.current;
+        int end = g.config.cycles * 12;
+        Player p = g.players.get(me);
+        FactoryNetworkGoal goal = goal();
+        kitInHand(goal, g, me);
+        List<Map<String, Integer>> items = new ArrayList<>();
+        for (int i = 0; i < p.hand.size(); i++) items.add(Map.of("handIdx", i));
+        p.aquas = 40;
+        Rpc.call(g, "ops.boost", Cmd.of("ops.boost", items, null, true).args());
+        g.turn = com.hf4all.game.model.Turn.fresh();
+        FactoryNetworkGoal.Assessment boosted = goal().assess(g, me);
+        assertNotNull(boosted.site(), boosted.detail()); // a laser hub here (Lagrange #434): its prospect reads as stage 4 too
+        String node = boosted.site().node();
+        Stack home = p.stacks.get(StateOps.crewLocation(g, p).key());
+        Stack r = Stack.at(node);
+        for (int i = home.cards.size() - 1; i >= 0; i--) {
+            CardInst c = home.cards.get(i);
+            if (c.crew != null || !com.hf4all.game.engine.BernalStack.isBernalCard(c)) r.cards.add(0, home.cards.remove(i));
+        }
+        p.stacks.rocket = r;
+        StateOps.syncRocketDry(p);
+        g.year = end - 3;
+        FactoryNetworkGoal atSite = goal();
+        FactoryNetworkGoal.Assessment a = atSite.assess(g, me);
+        assertEquals(4, a.stage(), a.detail());
+        assertTrue(atSite.active(g, me), "the kit at its Site with 3 years left: the prospect and the Factory fit (" + a.detail() + ")");
+        g.year = end - 2;
+        assertTrue(goal().active(g, me), "2 years left: a prospect and the industrialization still fit");
+        g.year = end;
+        assertFalse(goal().active(g, me), "the last Turn: no time for both");
+    }
+
     @Test
     void theNextFactorysDropFadesOverTheLastFourCycles() {
         // The user's rule of 2026-11-06: share^factories until the 4th cycle starts, then the drop shrinks by 1/48 a year, to none at the end.

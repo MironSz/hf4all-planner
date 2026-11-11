@@ -222,7 +222,10 @@ public final class FactoryNetworkGoal implements Goal {
      */
     boolean fits(GameState g, int me) {
         int left = yearsLeft(g);
-        if (left < params.factoryNetwork.minYearsFit) return false;
+        // Change 242: the kit aboard away from the Bank (on its Site or a laser hub: the prospect and the industrialization ahead) has no year
+        // floor - its Turns ahead decide (g46 economy-02 replay: the kit reached Himalia at Y80, the network went away at Y81 and the last three
+        // Turns were Fundraises).
+        if (left < params.factoryNetwork.minYearsFit && !kitOut(g, me)) return false;
         // The assessment asks other goals that ask whether this goal is active (the good rocket keeps the factory kit's cards): inside it the
         // network counts as active, as it assumes (a StackOverflowError otherwise, replay g25 Y63).
         if (IN_FITS.get()) return true;
@@ -265,7 +268,7 @@ public final class FactoryNetworkGoal implements Goal {
         if (a.stage() <= 1 && a.kit() != null) t += a.kit().missing().size() + (a.kit().cycle() ? 1 : 0);
         if (a.stage() <= 2) t += 1 + homeTurns;
         SiteChoice s = a.site() != null ? a.site() : a.stage() <= 2 ? planned : null;
-        t += s != null && s.out() != null ? s.out().turns : FLIGHT_TURNS;
+        if (a.stage() <= 3) t += s != null && s.out() != null ? s.out().turns : FLIGHT_TURNS; // change 242: at its Site (stages 4-5) no flight is ahead
         t += a.refuelTurns();
         t += s != null ? s.tries() : EST_TRIES; // 0 on our Claim: no prospect
         return t + 1;
@@ -2195,6 +2198,13 @@ public final class FactoryNetworkGoal implements Goal {
     public static boolean rocketFree(GameState g, int me) {
         Player p = g.players.get(me);
         return p.stacks.rocket == null || StateOps.bankNode(p).equals(p.stacks.rocket.node);
+    }
+
+    /** The kit aboard the Rocket away from the Bank (change 242: {@link #fits}). */
+    static boolean kitOut(GameState g, int me) {
+        Player p = g.players.get(me);
+        Stack r = p.stacks.rocket;
+        return r != null && !StateOps.atBank(p, r.node) && kitAboard(g, me);
     }
 
     /** Does the Rocket carry the factory kit (its pair Operational there), with the Crew or without it? */
