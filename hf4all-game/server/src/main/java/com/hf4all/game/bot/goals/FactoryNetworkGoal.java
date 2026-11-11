@@ -1177,10 +1177,34 @@ public final class FactoryNetworkGoal implements Goal {
         return best;
     }
 
-    /** The prospect of the Rocket from where it stands, with the kit it holds; an engine of the ship beating the Size is a landing here. */
+    /**
+     * The prospect of the Rocket from where it stands, with the kit it holds: the Site it stands on, or (change 227) one a leg on the fuel
+     * aboard lands it on, keeping its liftoff reserve ({@link #landsFromHere}); without a route planner an engine beating the Size.
+     */
     private ProspectOdds.Reading hereNow(GameState g, int me, Stack rocket, FactoryKitGoal.Kit aboard) {
         RocketKit.Ship ship = RocketKit.shipOf(g, me, "rocket", ctx);
-        return ProspectOdds.now(g, me, rocket, aboard).read(rocket.node, ship == null ? t -> true : byThrust(ship));
+        java.util.function.Predicate<GameMap.Node> lands = ship == null ? t -> true : ctx == null ? byThrust(ship) : landsFromHere(g, me, ship, rocket, aboard);
+        return ProspectOdds.now(g, me, rocket, aboard).read(rocket.node, lands);
+    }
+
+    /**
+     * Change 227 (expansion-06, HUB-02): the Sites the Rocket can land on from where it stands on the fuel aboard - the one it stands on, or
+     * one a route lands it on with the thrust and the liftoff reserve (WNIOSKI 5), as {@link #landingsFrom} reads a hub the trip reaches. Seed
+     * 50103 g45 P0 Y65-Y72: the laser kit, on its way to Lagrange #354, ended a Turn on Radiation Belt #95 with 5 fuel steps; Luna (Shackleton,
+     * Size 9) in its reach read as a sure Size 6 by thrust alone, so the network asked for that prospect only, and the plan scored it -0.37 to
+     * -0.58 every Turn (with the Claim no landing on Luna on that fuel, the kit's next Site a flight away); the kit stood there 8 years.
+     */
+    private java.util.function.Predicate<GameMap.Node> landsFromHere(GameState g, int me, RocketKit.Ship ship, Stack rocket, FactoryKitGoal.Kit aboard) {
+        ProspectOdds reserve = ProspectOdds.now(g, me, rocket, aboard); // its own copy: needsNoReserve moves the probe's stack
+        java.util.function.Predicate<GameMap.Node> thrust = byThrust(ship);
+        return t -> {
+            if (t.id.equals(rocket.node)) return true;
+            if (!thrust.test(t)) return false;
+            Routes rt = RocketKit.routesTo(ctx, ship, rocket.node, ship.fuelSteps(), g.cyclePos, t.id);
+            if (rt == null) return false;
+            for (RoutePlan c : rt.all(t.id)) if (ship.landing(c).net() > t.size && c.fuelLeft >= landingReserve(ship, c, t, reserve)) return true;
+            return false;
+        };
     }
 
     /** The Sites an engine of the ship beats the Size of. */
@@ -1199,6 +1223,7 @@ public final class FactoryNetworkGoal implements Goal {
         GameMap map = GameData.get().map;
         boolean site = map.isSite(rocket.node) && odds.targets().contains(rocket.node);
         if (!raygun(aboard) || !isHub(g, me, rocket.node, odds.targets(), site)) return false;
+        if (odds.q() <= 0) return false; // change 227: a hub the Rocket cannot leave for its Claim is no hub (priceShip's reading)
         if (odds.q() >= 1 - 1e-9 || ctx == null) return true;
         RoutePlan rest = ctx.remembered("rocket", rocket.node, com.hf4all.game.engine.FuelTrack.fuelSteps(rocket.fuel), GoalContext.cardsOf(rocket), g.cyclePos, null, false);
         return rest == null || rest.movingLegs().isEmpty();
