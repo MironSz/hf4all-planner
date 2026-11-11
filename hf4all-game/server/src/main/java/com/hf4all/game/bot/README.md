@@ -382,6 +382,15 @@ write-off (`write-off[stack=rocket]`, the stuck-ship goal's) so the planner coun
 (seed 28137 g62 P0 Y28-Y40: the industrialization took the Pulsed Inductive's generator and reactor at Eichsfeldia; the wait read 6.11,
 the write-off 7.23, and the kit waited 13 years; with the change the Rocket is written off Y34 and the Factory on Vesta comes Y41, not Y43).
 
+**Change 238: the dead GW Rocket is parked on its Factory** (B027). Change 136 kept a Rocket holding our GW on our Factory from ever
+being stuck (a write-off only sent the GW to the Hand to be made again), so a GW Rocket without the Crew and with no engine held the
+Rocket slot for good. `StuckShipGoal.gwParkSlot` lifts that exemption for such a Rocket while an Outpost slot is free and no Hand support
+of the GW is ET-produced at that Factory. Its cheapest variant is then the park (`rescue[step=park, drop=gw]`, a Turn): the kit's cards
+(robonauts, refineries: `gwParkDrop`) go to the Hand, and the GW with its supports and Colonists stays on the Factory as an Outpost.
+The factory network's `deadView` reads that position and asks the same park. `GoalPlanner.leavesFactory` no longer counts a swap in place
+as leaving the Factory, so the rocket goals' losses do not sink the park (seed 1451 g69 P1 Y58-Y76: the non-Operational Crossfire,
+a robonaut and a Colonist in the Rocket on our Factory at Titan, the kit at the Home Bernal waiting 18 years; network 6.02 -> 4.21).
+
 **Route memory.** A multi-Turn flight (crew-home, the factory kit, the Colony trip, the second Bernal) continues on
 the route it was chosen on: `RocketKit.flyTo(ops, ctx, …)` stores the rest of the route after each flown leg in
 `GoalContext.remember` (by stack, Space and fuel, valid that Turn and the next), and the goals read it before a new search; a leg

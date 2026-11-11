@@ -425,7 +425,27 @@ public final class GoalPlanner {
             com.hf4all.game.model.Site site = before.sites.get(s.node);
             if (site == null || !site.factory || site.claim == null || site.claim != me) continue;
             com.hf4all.game.model.Stack t = a.stacks.get(k);
-            if (t == null || !s.node.equals(t.node)) return true;
+            if ((t == null || !s.node.equals(t.node)) && !staysAt(s, a)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Change 238: stack {@code s}'s cards stand on its Space in another stack of ours after the action (some of them: the rest may go to the
+     * Hand) - the Rocket swapped in place into an Outpost (G1e, {@code actions.swapRocket}) leaves no Factory. Seed 1451 g69 P1 Y60: the park of the dead GW Rocket on our Factory at
+     * Titan read as leaving it, so every rocket goal's loss counted against the park and the kit waited for the Rocket slot.
+     */
+    private static boolean staysAt(com.hf4all.game.model.Stack s, com.hf4all.game.model.Player a) {
+        java.util.Set<Integer> uids = new java.util.HashSet<>();
+        for (CardInst c : s.cards) if (c.uid != null) uids.add(c.uid);
+        if (uids.isEmpty()) return false;
+        for (String k : StateOps.STACKS) {
+            com.hf4all.game.model.Stack t = a.stacks.get(k);
+            if (t == null || !s.node.equals(t.node)) continue;
+            java.util.Set<Integer> there = new java.util.HashSet<>();
+            for (CardInst c : t.cards) if (c.uid != null) there.add(c.uid);
+            there.retainAll(uids);
+            if (!there.isEmpty()) return true;
         }
         return false;
     }

@@ -6,6 +6,7 @@ import com.hf4all.game.bot.GameOps;
 import com.hf4all.game.bot.GoalContext;
 import com.hf4all.game.bot.GoalFactory;
 import com.hf4all.game.bot.MacroAction;
+import com.hf4all.game.bot.goals.StuckShipGoal;
 import com.hf4all.game.engine.FuelTrack;
 import com.hf4all.game.model.GameState;
 import com.hf4all.game.model.Player;
@@ -49,11 +50,20 @@ public final class RescueLeaf extends Leaf {
         Player p = g.players.get(me);
         Stack rocket = p.stacks.rocket, parked = p.stacks.get(out());
         if (parked == null && rocket != null && "park".equals(arg("step", null)))
-            out.add(new MacroAction(label("park the stuck Rocket as " + out()), this, ops -> fuelToFts(ops, "rocket")
+            out.add(new MacroAction(label("park the stuck Rocket as " + out()), this, ops -> dropKit(ops) & fuelToFts(ops, "rocket")
                     & ops.exec(Cmd.of("actions.swapRocket", out()).labeled("the stuck Rocket becomes " + out() + " (G1e)")), null, null));
         if (parked != null && rocket != null && rocket.node.equals(parked.node) && "rendezvous".equals(arg("step", null)))
             out.add(new MacroAction(label("the relief ship meets " + out()), this, ops -> rendezvous(ops, out()), null, null));
         return tagAll(out);
+    }
+
+    /** Change 238: with {@code drop=gw} the kit's cards of the GW Rocket ({@link StuckShipGoal#gwParkDrop}) to the Hand before the park. */
+    private boolean dropKit(GameOps ops) {
+        if (!"gw".equals(arg("drop", null))) return true;
+        Stack r = ops.state().players.get(ops.me()).stacks.rocket;
+        for (int i = r == null ? -1 : r.cards.size() - 1; i >= 0; i--)
+            if (StuckShipGoal.gwParkDrop(r.cards.get(i))) ops.exec(Cmd.of("actions.voluntaryDecommission", "rocket", i).labeled("the kit's card to the Hand before the park"));
+        return true;
     }
 
     /** All the Fuel of stack {@code key} into FTs carried as cargo (G2b); true when some was changed, or there was none. */
