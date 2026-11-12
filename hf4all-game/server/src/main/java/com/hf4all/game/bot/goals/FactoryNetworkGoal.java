@@ -1233,7 +1233,18 @@ public final class FactoryNetworkGoal implements Goal {
         // duplicate in Minerva's zone, change 155): the refuel never won, the kit was written off in Y74
         double turns = cur.turns(r.refuels() + RoutePrice.of(g, me, ctx, ship, params).turns(r.route()))
                 + (crewAboard(g, me) ? 0 : cur.vp(params.factoryNetwork.crewBonus)) + duplicatePenalty(g, me, r.route().end);
-        return new Assessment(3, turns + industrializeRides(g, me) + cubeExtra(g, me, 3), REFUELS + " on " + map.name(ship.node()) + ", " + r.refuels() + " refuels from our Claim on " + map.name(r.route().end) + " (" + typeText + ")",
+        double price = turns + industrializeRides(g, me) + cubeExtra(g, me, 3);
+        // Change 240 (HUB-09): no cheaper than the refuels' Turns plus the position after them, played on a copy - that is what the refuel
+        // leads to, so each refuel saves its Turn. Seed 14375 g74 P0 Y33-Y84: "1 refuel, then our Claim on Ceres" read 0.50 on Minerva, after
+        // the ISRU refuel "fly the kit to Ceres (out 1 Turns)" read 0.50 too, the refuel scored 0.000 every Turn and the kit never flew.
+        GameState c = Sim.asCurrent(g, me);
+        boolean done = true;
+        for (int n = 0; n < r.refuels() && done; n++) done = refuelOnce(c, me);
+        if (done) {
+            Assessment next = assessNow(c, me);
+            if (next.stage() == 3 && !next.detail().startsWith(REFUELS)) price = Math.max(price, cur.turns(r.refuels()) + next.price());
+        }
+        return new Assessment(3, price, REFUELS + " on " + map.name(ship.node()) + ", " + r.refuels() + " refuels from our Claim on " + map.name(r.route().end) + " (" + typeText + ")",
                 kit, new SiteChoice(r.route().end, turns, null, null, 0, 0, 0, crewAboard(g, me), Set.of()), r.refuels());
     }
 
@@ -1273,6 +1284,35 @@ public final class FactoryNetworkGoal implements Goal {
      * fewest that find one; null when none within {@link RocketKit#MAX_REFUELS}. Seed 109 P0 Y55 (fix106): the laser kit made at our Vesta
      * Factory read only "2 refuels from the way home" and the flight out again, the made kit priced dearer than a fresh boost.
      */
+    /**
+     * Change 240: {@code c} (a copy, our Turn) after one refuel where the Rocket stands, played as RefuelLeaf plays it - the option with the most
+     * FTs that adds Fuel, its FTs into Fuel of the grade they leave ({@link RocketKit#gradeAfterRefuel}), a fresh Turn first. False when there is
+     * none or the engine refuses it (change 235: past Wet Mass 32).
+     */
+    private static boolean refuelOnce(GameState c, int me) {
+        c.turn = com.hf4all.game.model.Turn.fresh();
+        c.move = null;
+        Stack t = c.players.get(me).stacks.rocket;
+        if (t == null) return false;
+        List<Operations.RefuelOpt> opts = Operations.refuelOptions(c);
+        int idx = -1;
+        for (int i = 0; i < opts.size(); i++) {
+            Operations.RefuelOpt o = opts.get(i);
+            if ("rocket".equals(o.key) && o.fts > 0 && RocketKit.gradeAfterRefuel(t, o) != null && (idx < 0 || o.fts > opts.get(idx).fts)) idx = i;
+        }
+        if (idx < 0) return false;
+        String grade = RocketKit.gradeAfterRefuel(t, opts.get(idx));
+        try {
+            Operations.refuel(c, idx, "rocket", false, null);
+            t = c.players.get(me).stacks.rocket;
+            int fts = "isotope".equals(grade) ? t.isoFtsOr0() : t.ftsOr0();
+            if (fts > 0) Actions.ftToFuel(c, fts, grade, "rocket");
+            return true;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
     private Assessment refuelToSite(GameState g, int me, FactoryKitGoal.Kit kit, String type, RocketKit.Ship ship, String typeText) {
         // Change 239 (SS-03): the refuels played on a copy as RefuelLeaf plays them (the option with the most FTs that adds Fuel, its FTs into
         // Fuel of the grade they leave, RocketKit.gradeAfterRefuel), so the Site read here is the one the position after them reads. The Fuel
@@ -1280,26 +1320,8 @@ public final class FactoryNetworkGoal implements Goal {
         GameState c = Sim.asCurrent(g, me);
         int last = ship.fuelSteps();
         for (int n = 1; n <= RocketKit.MAX_REFUELS; n++) {
-            c.turn = com.hf4all.game.model.Turn.fresh();
-            c.move = null;
+            if (!refuelOnce(c, me)) return null;
             Stack t = c.players.get(me).stacks.rocket;
-            List<Operations.RefuelOpt> opts = Operations.refuelOptions(c);
-            int idx = -1;
-            for (int i = 0; i < opts.size(); i++) {
-                Operations.RefuelOpt o = opts.get(i);
-                if ("rocket".equals(o.key) && o.fts > 0 && RocketKit.gradeAfterRefuel(t, o) != null && (idx < 0 || o.fts > opts.get(idx).fts)) idx = i;
-            }
-            if (idx < 0) return null;
-            String grade = RocketKit.gradeAfterRefuel(t, opts.get(idx));
-            try {
-                Operations.refuel(c, idx, "rocket", false, null);
-                t = c.players.get(me).stacks.rocket;
-                int fts = "isotope".equals(grade) ? t.isoFtsOr0() : t.ftsOr0();
-                if (fts > 0) Actions.ftToFuel(c, fts, grade, "rocket");
-            } catch (RuntimeException e) {
-                return null; // refused (change 235: past Wet Mass 32)
-            }
-            t = c.players.get(me).stacks.rocket;
             int steps = t == null || t.fuel == null ? 0 : com.hf4all.game.engine.FuelTrack.fuelSteps(t.fuel);
             if (steps <= last) return null; // the Strip is full
             last = steps;

@@ -405,6 +405,12 @@ Seed 73125 g67 P1 Y61-Y76: the Crew's Rocket with the Operational Amat-catalyzed
 empty. "1 refuel, then the kit to Oberon" (1.36) was read on the GW, but the Factory's water left only Hyperion (2.28), so the refuel
 scored a loss every year (61 Aquas hoarded). With the change P1 refuels Y66, prospects Hyperion and #1148, and has its 4th Factory in Y71.
 
+**Change 240: each refuel toward our Claim saves its Turn** (HUB-09). `refuelForClaim` priced "n refuels, then our Claim" from its own
+terms, and the flight stage after the refuels could cost the same: then the last refuel gained nothing. Its price is now no lower than the
+refuels' Turns plus the network's reading of the position after them, played on a copy (`refuelOnce`, shared with `refuelToSite`). Seed
+14375 g74 P0 Y33-Y84: the Crew and the laser kit on Busted Minerva, our Claim on Ceres one ISRU refuel away; "1 refuel, then Ceres" and,
+after the refuel, "fly the kit to Ceres (out 1 Turns)" both read 0.50, so the refuel scored 0.000 for 51 years (0 Factories, 90 Aquas).
+
 **Route memory.** A multi-Turn flight (crew-home, the factory kit, the Colony trip, the second Bernal) continues on
 the route it was chosen on: `RocketKit.flyTo(ops, ctx, …)` stores the rest of the route after each flown leg in
 `GoalContext.remember` (by stack, Space and fuel, valid that Turn and the next), and the goals read it before a new search; a leg
