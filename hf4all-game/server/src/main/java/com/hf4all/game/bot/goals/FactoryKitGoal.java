@@ -527,8 +527,11 @@ public final class FactoryKitGoal extends Capability {
     }
 
     /** Does the card's Black-Side work alone: a robonaut Operational, a refinery supported, with no other card in the stack? */
-    static boolean aloneOnBlack(String cardId, String deck, String zone) {
-        Cards.Analysis an = Cards.analyze(List.of(afterFirstUse(CardInst.patent(cardId, "b", 850000))), zone);
+    static boolean aloneOnBlack(String cardId, String deck, String zone) { return alone(cardId, "b", deck, zone); }
+
+    /** Does the card's {@code side} work alone (as {@link #aloneOnBlack}, on either side; change 314, {@link CardSideValue})? */
+    static boolean alone(String cardId, String side, String deck, String zone) {
+        Cards.Analysis an = Cards.analyze(List.of(afterFirstUse(CardInst.patent(cardId, side, 850000))), zone);
         return "robonaut".equals(deck) ? Cards.operational(an, 0) : an.supported[0];
     }
 

@@ -281,6 +281,29 @@ The misses (change 218, opening-02): a missed Size Roll Busts the Site and the k
 A Size 1 Site at an even chance gives Q = 1, as a sure Size 6 does. The `factoryNetwork.candidates` cut is made on this rank, so a far cluster
 and a well-typed Site get priced. A Claim of ours has Q = S. Below an even chance of a Claim to land on, a trip needs the way home.
 
+**A card's sides** (`goals.CardSideValue`, the user's rule of 2026-11-12, changes 313-314): what making a card of ours on its Black-Side
+gains, for the type plan's choice of the next Factory type - `upgradeGain = max(0, value(b) - value(w))`, 0 for a card with no White-Side.
+`value` rates a side in VP-equivalents by its deck's role (only differences are read; the roles share one support price):
+
+```
+supports  = 0.5 per support card needed (a generator, each reactor) + 0.15 per therm needed
+mass      = (aquas(1) + factoryNetwork.kitMassValue) x Mass
+thruster  = the good rocket's rating of a ship on it (GoodRocketGoal.estimated: fuel per Burn, net against the wanted net, Dry Mass, the water)
+            against no engine + afterburn, pivots, push - supports
+robonaut  = 5 x open(ISRU) - kitIsruValue x ISRU + 0.3 per raygun / buggy + etAbilityBonus x ET abilities - mass - supports
+            + 1.0 when it works alone (FactoryKitGoal.alone) + 0.5 x what its thrust beats a reference thruster (t4, 3 fuel) by
+            open(r) = the share of the map's Sites of Hydration r or more (all at ISRU 0, 0.85 at 1, 0.74 at 2, 0.60 at 3, 0.45 at 4)
+refinery  = etAbilityBonus x ET abilities + 1.0 alone - mass - supports
+generator,
+reactor   = 0.25 per support subtype provided + its movement modifier (the reference thruster's rating with and without it)
+            - 0.2 solar-powered - mass - supports
+radiator  = the better orientation of 0.15 x therms - mass
+gw        = thruster (no White-Side: no gain; the type plan weighs the GW maker type itself); freighters, colonists, the rest: 0
+```
+
+The gains over the decks: robonauts 0.5-3.5 (Quantum Cascade Laser, ISRU 0 at Mass 1: 1.75; Electrophoretic Sandworm, alone at ISRU 1: 3.3),
+refineries 0.2-1.8 (alone with an ET ability ~1.7), thrusters 0.2-1.2, generators and reactors 0-1.3, radiators 0-0.45.
+
 ### Behaviours across the goals
 
 `Goals.standard` lists only the layer-1 goals and the standing `aquas` and `hand-hygiene` leaves; the capability goals are created by
