@@ -447,7 +447,11 @@ public final class GwRocketGoal implements Goal {
         // the only engine that lifted the Rocket off Size 9) home; the Mini-Mag Orion, promoted there in Y59, stood on Titan to the end.
         if (ctx != null && "rocket".equals(gwStack(g, me)) && StuckShipGoal.marooned(g, me, ctx, g.players.get(me).stacks.rocket))
             return Math.max(d, cur.vp(params.gwRocket.stage("made") + params.gwRocket.stage("operational") + params.gwRocket.stage("isotopes")));
-        if (!left.contains("isotopes") && "rocket".equals(gwStack(g, me))) {
+        // Change 295 (gw-tw-13, ECO-07): only once the GW is Operational (the user's rule of change 154 says so) - before, the isotope FTs short
+        // priced every flight away from the iso Factory as a loss, the trip to the GW's supports too. Seed 36509 (loop g87) P0 Y45-Y72: the
+        // Levitated Dipole made at #345, 1 Therm short, its radiator on the Home Bernal; the leg to #952 read gw-rocket 2.1 -> 3.5 (the trip back
+        // to the iso Factory), the Rocket with the Crew stood at #345 / #209 for 28 years while the factory kit waited for it.
+        if (!left.contains("isotopes") && !left.contains("operational") && "rocket".equals(gwStack(g, me))) {
             Stack rk = g.players.get(me).stacks.rocket;
             double shortFts = Math.max(0, isotopeTarget(g, rk) - com.hf4all.game.bot.FuelPump.isotopes(rk));
             // Change 161 (gw-tw-02): plus the trip to our iso Factory where they are refuelled - without it a flight there only burnt isotopes and

@@ -372,12 +372,13 @@ class GwRocketGoalTest {
         GoalContext c = ctx(goal);
         assertFalse(goal.stagesLeft(sim.state(), 0).contains("isotopes"), "the stage holds with the tank empty");
         assertTrue(goal.boosts(sim.state(), 0, c).stream().anyMatch(b -> RefuelLeaf.NAME.equals(b.to())), "the refuel is still asked");
-        // Change 151: the empty tank costs the goal what restores it (one Turn), so the refuel gains something; less than the whole stage.
+        // Change 151 priced the empty tank (one Turn to restore it); change 295 (ECO-07): only once the GW is Operational - this one has no
+        // supports, so the isotopes it lacks cost nothing and no flight away from the iso Factory reads as a loss.
+        assertFalse(GwRocketGoal.operational(sim.state(), 0), "the GW has no supports");
         double empty = goal.distance(sim.state(), 0);
         FuelTrack.addFuel(r.fuel, 1, "isotope");
         assertTrue(GwRocketGoal.hasIsotopes(sim.state(), 0));
         double full = goal.distance(sim.state(), 0);
-        assertTrue(empty > full + 1e-9, "the refuel lowers the distance: " + empty + " vs " + full);
-        assertTrue(empty - full < new com.hf4all.game.bot.Currency(PARAMS).vp(PARAMS.gwRocket.stage("isotopes")) + 1e-9, "at most the stage: " + (empty - full));
+        assertEquals(empty, full, 1e-9, "a non-Operational GW gains nothing from the refuel: " + empty + " vs " + full);
     }
 }
