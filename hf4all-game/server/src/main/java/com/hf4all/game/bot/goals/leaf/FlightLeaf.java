@@ -419,10 +419,11 @@ public final class FlightLeaf extends Leaf {
         if (!FlareShelter.flareComing(g, me)) return null;
         Player p = g.players.get(me);
         Stack s = p.stacks.get(key());
-        if (s == null) return null;
+        List<CardInst> aboard = flown(g, me);
+        if (aboard.isEmpty()) return null;
         String end = pl.route().movingLegs().get(0).to();
-        if (FlareShelter.sheltered(p, end) || FlareShelter.exposed(p, s.cards, end, params.flare.safeRad) == 0) return null;
-        RocketKit.Ship ship = RocketKit.shipOf(g, me, key(), ctx);
+        if (FlareShelter.sheltered(p, end) || FlareShelter.exposed(p, aboard, end, params.flare.safeRad) == 0) return null;
+        RocketKit.Ship ship = s != null ? RocketKit.shipOf(g, me, key(), ctx) : ship(g, me);
         if (ship == null) return null;
         Routes rt = RocketKit.routes(ctx, ship, ship.node(), ship.fuelSteps(), g.cyclePos);
         if (rt == null) return null;
@@ -431,7 +432,7 @@ public final class FlightLeaf extends Leaf {
         for (String node : rt.reachable()) {
             if (node.equals(ship.node()) || !FlareShelter.sheltered(p, node)) continue;
             for (RoutePlan r : rt.all(node)) {
-                if (r.turns != 1 || BeltRisk.pFailOfWorst(s.cards, r.worstBelt) > 0 || !RocketKit.landsSafely(g, me, ship, r, params)) continue;
+                if (r.turns != 1 || BeltRisk.pFailOfWorst(aboard, r.worstBelt) > 0 || !RocketKit.landsSafely(g, me, ship, r, params)) continue;
                 if (best == null || order.compare(r, best) < 0) best = r;
             }
         }
@@ -469,14 +470,27 @@ public final class FlightLeaf extends Leaf {
 
     /**
      * The flare shelter (v2's flare goal as a veto, {@link FlareShelter}): before a red Event Roll no leg leaves a sheltered stack
-     * in open space with cards a flare could take.
+     * in open space with cards a flare could take. Change 277 (sim-vs-real-12, OPN-05): the stack as it flies ({@link #flown}) - a Rocket
+     * the leg assembles first is vetoed as one aboard is. Seed 82438 g79 P1 Y33 (red, a flare Event Roll next): the kit in our Anchored
+     * Bernal at L1 #80, immune there (2B3f), was assembled into a new Rocket and flown to Hohmann #86; with no Rocket on the map the veto
+     * read nothing aboard, the Y34 Solar Flare (severity 6) took the whole kit and the first Factory came Y42.
      */
     private boolean flareVeto(GameState g, int me, Plan pl) {
-        Stack s = g.players.get(me).stacks.get(key());
-        if (s == null || !FlareShelter.flareComing(g, me)) return false;
+        if (!FlareShelter.flareComing(g, me)) return false;
         Player p = g.players.get(me);
+        String from = node(g, me);
+        List<CardInst> aboard = flown(g, me);
+        if (from == null || aboard.isEmpty()) return false;
         String end = pl.route().movingLegs().get(0).to();
-        return FlareShelter.sheltered(p, s.node) && FlareShelter.exposed(p, s.cards, end, params.flare.safeRad) > 0;
+        return FlareShelter.sheltered(p, from) && FlareShelter.exposed(p, aboard, end, params.flare.safeRad) > 0;
+    }
+
+    /** The cards the leg flies: the stack's and those {@link #willAssemble} puts into the Rocket first (change 277). */
+    private List<CardInst> flown(GameState g, int me) {
+        Stack s = g.players.get(me).stacks.get(key());
+        List<CardInst> cards = new ArrayList<>(s == null ? List.of() : s.cards);
+        for (CardInst c : toAssemble(g, me)) if (!cards.contains(c)) cards.add(c);
+        return cards;
     }
 
     /** The uids of the stack's cards other than Crews (the stack the route was planned for), empty without the stack. */
