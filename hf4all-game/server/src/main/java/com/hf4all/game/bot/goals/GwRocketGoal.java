@@ -288,8 +288,19 @@ public final class GwRocketGoal implements Goal {
     /* ---------------------------------------------------------------- the trip */
 
     /** The Rocket's way to one of {@code sites}: the Turn to set out and the safest route there (the route null when it stands on one); null when none. */
-    record Trip(String site, double turns, RoutePlan route, int tanks) {
-        Trip(String site, double turns, RoutePlan route) { this(site, turns, route, 0); }
+    record Trip(String site, double turns, RoutePlan route, int tanks, int refuels) {
+        Trip(String site, double turns, RoutePlan route) { this(site, turns, route, 0, 0); }
+        Trip(String site, double turns, RoutePlan route, int tanks) { this(site, turns, route, tanks, 0); }
+    }
+
+    /**
+     * The ask of a trip's first step: the refuels where the Rocket stands while they are due (change 272), else the flight. Null when the Rocket
+     * has flown this Turn.
+     */
+    private Boost tripAsk(GameState g, Trip t, String label) {
+        if (t.refuels() > 0) return Asks.refuel(this, params, "rocket", Map.of(), "fuel here (" + t.refuels() + " refuel" + (t.refuels() > 1 ? "s" : "") + ") for " + label);
+        if (StateOps.hasMoved(g, "rocket")) return null;
+        return Asks.flight(this, params, "rocket", t.site(), null, planOf(t), label);
     }
 
     /** The flight ask's plan of a trip: its route, with the water tanks it loads at the Bank first (change 161). */
@@ -364,6 +375,14 @@ public final class GwRocketGoal implements Goal {
                     }
                     if (n >= purse) break;
                 }
+            }
+            // Change 272 (gw-tw-11): on a Site that refuels it (a Factory of ours), the refuels there that open the way (RocketKit.afterRefuels, the
+            // factory network's reading). Seed 13156 (loop g75) P0 Y44-Y73: the Salt-water Zubrin made on our Factory at #1214, 2 Therms short, a
+            // radiator our Factory at #429 makes; the Rocket (net 7, 5 fuel steps) saw no trip there on its fuel, no refuel was asked, it stood 30 years.
+            Player pl = g.players.get(me);
+            if (best == null && ctx != null && GameData.get().map.isSite(r.node) && Operations.refuelsOn(g, pl, r, r.node)) {
+                RocketKit.Refuelled rf = RocketKit.afterRefuels(g.current == me ? g : com.hf4all.game.bot.Sim.asCurrent(g, me), me, ctx, ship, sites);
+                if (rf != null) best = new Trip(rf.route().end, cur.turns(rf.refuels() + 1 + price.turns(rf.route())), rf.route(), 0, rf.refuels());
             }
         }
         if (m != null) m.put(mk, best == null ? "none" : best);
@@ -765,8 +784,8 @@ public final class GwRocketGoal implements Goal {
         }
         if (any || !"rocket".equals(key) || fx.isEmpty() || StateOps.hasMoved(g, "rocket")) return out;
         Trip t = trip(g, me, fixPlaces(g, me, fx));
-        if (t != null && t.route() != null)
-            out.add(Asks.flight(this, params, "rocket", t.site(), null, planOf(t), "the Rocket to " + GameData.get().map.name(t.site()) + " for the supports of " + name));
+        Boost a = t == null || t.route() == null ? null : tripAsk(g, t, "the Rocket to " + GameData.get().map.name(t.site()) + " for the supports of " + name);
+        if (a != null) out.add(a);
         return out;
     }
 
@@ -967,8 +986,10 @@ public final class GwRocketGoal implements Goal {
             Trip t = trip(g, me, makers(g, me, hand));
             if (t != null && t.route() == null && !strandsAtMaker(g, me, t))
                 out.add(Asks.to(this, params, EtProduceLeaf.NAME, Map.of("site", t.site(), "card", hand, "into", "rocket"), "ET-produce " + name + " into the Rocket"));
-            else if (t != null && t.route() != null && !StateOps.hasMoved(g, "rocket")) // change 256: standing there with the Crew stranded by it asks no flight
-                out.add(Asks.flight(this, params, "rocket", t.site(), null, planOf(t), "the Rocket to " + GameData.get().map.name(t.site()) + " to make " + name));
+            else if (t != null && t.route() != null) { // change 256: standing there with the Crew stranded by it asks no flight
+                Boost a = tripAsk(g, t, "the Rocket to " + GameData.get().map.name(t.site()) + " to make " + name);
+                if (a != null) out.add(a);
+            }
             return out;
         }
         CardInst gw = null;
@@ -980,7 +1001,7 @@ public final class GwRocketGoal implements Goal {
         if (full || !"rocket".equals(key)) return out;
         Trip t = trip(g, me, isoFactories(g, me));
         if (t != null && t.route() == null) out.add(Asks.refuel(this, params, "rocket", Map.of(), "isotopes for the GW at " + GameData.get().map.name(t.site())));
-        else if (t != null && !StateOps.hasMoved(g, "rocket")) out.add(Asks.flight(this, params, "rocket", t.site(), null, planOf(t), "the Rocket to " + GameData.get().map.name(t.site()) + " for isotopes"));
+        else if (t != null) { Boost a = tripAsk(g, t, "the Rocket to " + GameData.get().map.name(t.site()) + " for isotopes"); if (a != null) out.add(a); }
         return out;
     }
 }
