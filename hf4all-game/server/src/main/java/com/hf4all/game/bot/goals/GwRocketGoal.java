@@ -908,10 +908,16 @@ public final class GwRocketGoal implements Goal {
             }
             Set<String> bernal = BernalKit.reserved(g, me);
             List<CardInst> handSup = new ArrayList<>();
+            // Change 298 (B053): only the Hand supports a Factory of ours at this node makes there (its Black-Side, ET production) - a White-Side
+            // Hand card comes aboard only by a boost at the Bank. Before, the Hand's Lyman Alpha Trap and Solar Stirling read as able to replace the
+            // stack's reactor and generator, nothing was held, and stuck-ship's write-off took the Operational Levitated Dipole's whole Rocket
+            // (seed 36509 g87 replay z87-E1 Y64, at #94).
             for (int i = 0; i < p.hand.size(); i++) {
                 String id = p.hand.get(i);
-                if (!Contracts.isContract(id) && SupportChainGoal.SUPPORTS.contains(GameData.get().cards.deckOf(id)) && !bernal.contains(id))
-                    handSup.add(CardInst.patent(id, "w", 720000 + i)); // the Hand uids SupportChainGoal.fielded reads
+                if (!Contracts.isContract(id) && SupportChainGoal.SUPPORTS.contains(GameData.get().cards.deckOf(id)) && !bernal.contains(id)
+                        && GameData.get().cards.def(id).b != null && g.sites.get(node) != null && g.sites.get(node).factory
+                        && g.sites.get(node).claim != null && g.sites.get(node).claim == me && Operations.etMatches(g, p, node, id))
+                    handSup.add(CardInst.patent(id, "b", 720000 + i));
             }
             for (List<CardInst> side : sides) {
                 CardInst gw = null;
@@ -919,8 +925,7 @@ public final class GwRocketGoal implements Goal {
                 // the Hand's supports as the Factory there makes them (Black-Side) - they come aboard later, the stack's must stay
                 List<CardInst> own = new ArrayList<>(pool);
                 for (CardInst c : side) if (transferable(c)) own.add(c);
-                own.addAll(handSup);
-                own = SupportChainGoal.fielded(g, me, gw, own, zone); // with the stack's cards: a Black-Side generator may need a reactor aboard
+                own.addAll(handSup); // on the Black-Side the Factory here makes (change 298)
                 List<CardInst> all = new ArrayList<>();
                 for (CardInst c : side) if (!transferable(c)) all.add(c);
                 all.addAll(own);
@@ -938,6 +943,8 @@ public final class GwRocketGoal implements Goal {
                 for (CardInst c : all) if (transferable(c) && c.uid != null && !(c.uid >= 720000 && c.uid < 730000)) out.add(c.uid);
             }
         }
+        // Change 298 (B053): the made GW (or TW) card itself - a write-off of its stack sent it back to the Hand
+        if (key != null) for (CardInst c : p.stacks.get(key).cards) if (Isotope.isGw(c) && c.uid != null) out.add(c.uid);
         if (m != null) m.put(mk, out);
         return out;
     }
