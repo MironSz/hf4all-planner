@@ -159,7 +159,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
     private void progressCheck(GameState g) {
         watch.turnStart(g, pi);
         StringBuilder why = new StringBuilder();
-        ProgressWatch.Stall st = watch.check(g, pi, planDemand > g.players.get(pi).aquas, why);
+        ProgressWatch.Stall st = watch.check(g, pi, planDemand > g.players.get(pi).aquas, ProgressWatch.plannedLater(plan, planTurn), why); // change 254: the steps the last plan put off
         planner.setStall(st);
         if (st == null) return;
         log.note(g, pi, "progress: " + why);

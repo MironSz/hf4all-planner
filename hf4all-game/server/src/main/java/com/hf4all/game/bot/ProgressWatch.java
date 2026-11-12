@@ -18,8 +18,8 @@ import java.util.TreeSet;
  * The progress watchdog of one seat (HUB-05, the progress class; the user, 2026-11-11: "the bot only buys water - it should do
  * anything that moves toward a better Rocket or more Factories"). It keeps a ledger of the seat's real Turns. A Turn made progress
  * when one of its actions served mainly goals outside {@link #NOT_PROGRESS} ({@link #servesProgress}) and either changed a
- * marker ({@link Marks}: a stack of ours moved, got, lost or turned a card, a Factory, Claim or Colony of ours came or went) or was a
- * research; else it is maintenance: water (a refuel, FTs turned into Fuel), a Fundraise, a sale, a research to sell, a boost of spare
+ * marker ({@link Marks}: a stack of ours moved, got, lost or turned a card, a Factory, Claim or Colony of ours came or went); a Turn of a
+ * research (and no water) is neither progress nor maintenance (change 254); else it is maintenance: water (a refuel, FTs turned into Fuel), a Fundraise, a sale, a research to sell, a boost of spare
  * cards for room in the Hand. A maintenance Turn that also filled a stack's tank or FTs is a water Turn.
  * <pre>
  *   stalled = years left &gt; progress.minYearsLeft, the Home Bernal ours, no Aquas short of what the last plan asked for (no saving),
@@ -82,8 +82,13 @@ public final class ProgressWatch {
         }
     }
 
-    /** What the planner of a stalled seat gets: the real Turn's start, the stacks the run watered, the bonus share for them and for the rest. */
-    public record Stall(Marks start, Set<String> watered, double shipShare, double otherShare) {}
+    /**
+     * What the planner of a stalled seat gets: the real Turn's start, the stacks the run watered, the bonus share for them and for the rest,
+     * and the labels of the progress steps its last plan put off to later Turns ({@link #plannedLater}).
+     */
+    public record Stall(Marks start, Set<String> watered, double shipShare, double otherShare, Set<String> planned) {
+        public Stall(Marks start, Set<String> watered, double shipShare, double otherShare) { this(start, watered, shipShare, otherShare, Set.of()); }
+    }
 
     /** The goals whose gain does not make a candidate progress: the money, the Hand, the politics and the endgame (and the planner's own terms). */
     static final Set<String> NOT_PROGRESS = Set.of("aquas", "hand-hygiene", "cubes", "politics", "endgame", "risk", "route-switch", "stuck");
@@ -116,17 +121,40 @@ public final class ProgressWatch {
     /** The planner's contribution key of the push itself (never counted as progress). */
     static final String STALL_KEY = "progress";
 
-    /** Would the candidate, which changed the markers from {@code from} to {@code after}, make progress? */
+    /**
+     * Would the candidate, which changed the markers from {@code from} to {@code after}, make progress? A research does not (change 254,
+     * g67 P0 Y48: a research for a better rocket took the push and reset the ledger while the Rocket sat at its Factory with no Fuel for
+     * eight more years): a card in the Hand moves nothing; it counts once it is boosted.
+     */
     public static boolean progress(GoalPlanner.Scored s, Marks from, Marks after) {
-        return servesProgress(s) && (GoalPlanner.isResearch(s.action()) || after.progressedFrom(from));
+        return servesProgress(s) && after.progressedFrom(from);
+    }
+
+    /**
+     * Change 254 (HUB-05, g67-s73125 P0 Y42-Y56): the labels of the steps that serve progress ({@link #servesProgress}, no research) which
+     * the seat's last plan put off to its later Turns - a stalled seat pulls them forward. g67: the Rocket at its isotope Factory, 1 Fuel,
+     * refuelled 1 FT a Turn; every plan put the four refuels the trip home needed behind a sale, a Fundraise or a boost for room in the
+     * Hand (each refuel alone +0.006, only the last one +0.14), so the trip receded Turn after Turn.
+     */
+    public static Set<String> plannedLater(GoalPlanner.Plan plan, int from) {
+        Set<String> out = new TreeSet<>();
+        if (plan == null) return out;
+        for (int t = Math.max(0, from); t < plan.turns().size(); t++)
+            for (GoalPlanner.Scored s : plan.turns().get(t).actions())
+                if (Double.isFinite(s.score()) && !GoalPlanner.isResearch(s.action()) && servesProgress(s)) out.add(s.action().label());
+        return out;
     }
 
     /** The real Turn ends in {@code g} (before the end of the Turn's Event Roll) after the actions {@code taken}: the ledger takes it in. */
     public void turnEnd(GameState g, int me, List<GoalPlanner.Scored> taken) {
         if (start == null) return;
         Marks end = Marks.of(g, me);
-        boolean progress = false;
-        for (GoalPlanner.Scored s : taken) if (servesProgress(s) && (GoalPlanner.isResearch(s.action()) || end.progressedFrom(start))) progress = true;
+        boolean progress = false, research = false;
+        for (GoalPlanner.Scored s : taken) {
+            if (servesProgress(s) && end.progressedFrom(start)) progress = true;
+            if (GoalPlanner.isResearch(s.action())) research = true;
+        }
+        if (!progress && research && end.wateredFrom(start).isEmpty()) { start = null; return; } // change 254: a research Turn is neither progress nor a stall Turn
         if (progress) {
             run = water = stalledTurns = 0;
             lastWater = false;
@@ -151,14 +179,21 @@ public final class ProgressWatch {
      * At the start of a real Turn: the stall for the planner when the seat is stalled (the stalled Turns counted on), else null; {@code why}
      * receives the decision-log note.
      */
-    public Stall check(GameState g, int me, boolean saving, StringBuilder why) {
+    public Stall check(GameState g, int me, boolean saving, StringBuilder why) { return check(g, me, saving, Set.of(), why); }
+
+    /** {@link #check} with the progress steps the last plan put off ({@link #plannedLater}), pulled forward by the push. */
+    public Stall check(GameState g, int me, boolean saving, Set<String> planned, StringBuilder why) {
         if (!stalled(g, me, saving)) { stalledTurns = 0; return null; }
         stalledTurns++;
         double share = Math.min(params.bonusCap, params.bonus * stalledTurns);
         why.append(String.format(java.util.Locale.ROOT, "stalled since Y%d (%d Turns without progress, %d of them buying water%s; stalled Turn %d): progress gets +%.2f x the largest importance%s",
                 firstYear, run, water, watered.isEmpty() ? "" : " for " + watered, stalledTurns, share,
                 watered.isEmpty() ? "" : String.format(java.util.Locale.ROOT, " (%.2f for the rest)", share * params.otherShare)));
-        return new Stall(start != null ? start : Marks.of(g, me), Set.copyOf(watered), share, watered.isEmpty() ? share : share * params.otherShare);
+        if (!planned.isEmpty()) {
+            List<String> some = new ArrayList<>(planned);
+            why.append("; pulled forward from the last plan: ").append(some.size() <= 3 ? some : some.subList(0, 3) + " and " + (some.size() - 3) + " more");
+        }
+        return new Stall(start != null ? start : Marks.of(g, me), Set.copyOf(watered), share, watered.isEmpty() ? share : share * params.otherShare, Set.copyOf(planned));
     }
 
     /** The maintenance Turns since the last progress (for tests). */

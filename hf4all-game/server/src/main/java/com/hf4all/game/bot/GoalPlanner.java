@@ -579,10 +579,15 @@ public final class GoalPlanner {
     /**
      * Change 253 (HUB-05): the stall push on a scored candidate that would make progress ({@link ProgressWatch#progress}) -
      * {@code stall.shipShare() x maxImp} when it moves or changes a stack the stalled run watered, {@code stall.otherShare() x maxImp} otherwise.
+     * Change 254: a step serving progress that the last plan put off ({@link ProgressWatch.Stall#planned}, g67: a refuel the trip home
+     * needs) gets the same push - in full when it waters a stack the run watered; a research never does.
      */
     static Scored stallPush(Scored s, ProgressWatch.Marks from, ProgressWatch.Marks after, ProgressWatch.Stall stall, double maxImp) {
-        if (!Double.isFinite(s.score()) || !ProgressWatch.progress(s, from, after)) return s;
-        Set<String> changed = after.changedStacks(from);
+        if (!Double.isFinite(s.score()) || isResearch(s.action())) return s;
+        Set<String> changed;
+        if (ProgressWatch.progress(s, from, after)) changed = after.changedStacks(from);
+        else if (stall.planned().contains(s.action().label()) && ProgressWatch.servesProgress(s)) changed = after.wateredFrom(from); // change 254: a step the last plan put off, pulled forward
+        else return s;
         changed.retainAll(stall.watered());
         double push = (changed.isEmpty() ? stall.otherShare() : stall.shipShare()) * maxImp;
         if (push <= 0) return s;
