@@ -202,7 +202,13 @@ public final class RocketKit {
         // 52 times ("an Isotope thruster needs gold Fuel to afterburn"), the Levitated Dipole's Rocket stood at the Bank with 47 Aquas.
         // Only a GW/TW that burns nothing per Burn (FuelPump.freeGw: it flies on water, its afterburn needs gold Fuel) - one that burns isotopes per
         // Burn is still previewed with them (its ship is planned to the iso Factory's refuel, GwFuelTest).
-        boolean waterOnly = bankNode(p, s.node) && s.isoFtsOr0() <= 0 && com.hf4all.game.bot.FuelPump.freeGw(s);
+        // Change 304 (expansion-16, B056): on a Site the next fuel is that Site's refuel - water unless a Factory refuel there makes our isotopes.
+        // Seed 96391 (g66 replay y66y30-A2, a03e253 + WIP 280 + 302) P1 Y68-Y72: the Crew's Rocket with the Operational Levitated Dipole on our
+        // Factory at Ceres, its tank empty; previewed with isotopes the GW kept its afterburn, "2 refuels, then fly to our Factory Vesta" (the
+        // made kit, 2.27) was read on it, but Ceres refuels water: after one refuel the GW had no afterburn and no way on, the network fell back to
+        // the kit boosted at the Bank (2.40), so every refuel scored a loss (factory-network, gw-rocket, crew-home) and the Rocket stood there 17 years.
+        boolean waterOnly = s.isoFtsOr0() <= 0 && com.hf4all.game.bot.FuelPump.freeGw(s)
+                && (bankNode(p, s.node) || GameData.get().map.isSite(s.node) && !com.hf4all.game.engine.Operations.isotopeRefuelOn(g, p, s.node));
         String grade = BernalStack.isKey(key) ? "dirt" : isotopeFor(g, p.idx, s.cards) && !waterOnly ? "isotope" : "water";
         if (FuelTrack.stepToPos(s.fuel.wet).mass() < FuelTrack.MAX_MASS) FuelTrack.addFuel(s.fuel, 1, grade);
     }

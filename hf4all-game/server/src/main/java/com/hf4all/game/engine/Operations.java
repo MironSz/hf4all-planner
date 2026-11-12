@@ -955,6 +955,13 @@ public final class Operations {
     }
 
     /** 1C1: a factory refuel gives isotope only at a Site whose spectral type is the player's iso-standard (1C-b). */
+    /** A Factory refuel on {@code node} makes isotope FTs for {@code p} (a Factory there, of p's iso-standard or with the Iso-Exchange; change 304). */
+    public static boolean isotopeRefuelOn(GameState g, Player p, String node) {
+        GameMap.Node n = map().node(node);
+        Site site = g.sites.get(node);
+        return n != null && site != null && site.factory && site.claim != null && isotopeSite(g, p, n);
+    }
+
     private static boolean isotopeSite(GameState g, Player p, GameMap.Node site) {
         return p.isoStd != null && (p.isoStd.equals(site.spec) || Contracts.has(g, p, "isotopeAnyFactory") > 0); // Iso-Exchange: your isostandard at any Factory
     }
