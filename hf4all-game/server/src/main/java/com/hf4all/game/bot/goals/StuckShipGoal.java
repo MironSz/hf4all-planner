@@ -307,6 +307,20 @@ public final class StuckShipGoal implements Goal {
     /** The park's ask: {@code drop=gw} sends the kit's cards ({@link #gwParkDrop}) to the Hand first. */
     static Map<String, String> gwParkArgs(String slot) { return Map.of("out", slot, "step", "park", "drop", "gw"); }
 
+    /**
+     * Change 299 (HUB-12): a card of the Crew's Rocket that goes to the Hand before it becomes the Outpost on our Factory (change 199): every card
+     * but the Crew, a Colonist (its decommission a Felony), a contract card and a GW - the Crew waiting there needs none, the next kit may.
+     * Seed 60211 g88 P1 Y29: the kit's robonaut (made Nanobot), generator and radiator went into out1 with the Crew, and the kit at the Home
+     * Bernal read "missing [robonaut]" for 50 years with no Rocket built.
+     */
+    public static boolean crewParkDrop(CardInst c) {
+        if (c.crew != null || Contracts.isContractCard(c) || com.hf4all.game.engine.Isotope.isGw(c)) return false;
+        return !"colonist".equals(GameData.get().cards.deckOf(c.id));
+    }
+
+    /** The Crew's Outpost ask: {@code drop=crew} sends its cards ({@link #crewParkDrop}) to the Hand first. */
+    static Map<String, String> crewParkArgs(String slot) { return Map.of("out", slot, "step", "park", "drop", "crew"); }
+
     static String gwParkSlot(GameState g, int me, GoalContext ctx) {
         Player p = g.players.get(me);
         Stack s = p.stacks.rocket;
@@ -827,7 +841,8 @@ public final class StuckShipGoal implements Goal {
                 }
                 case "write-off" -> out.add(Boost.of(GoalId.of(this), WriteOffLeaf.NAME, Map.of("stack", v.out() != null ? v.out() : troubled(g, me)), st, "stuck: no way to a Bank or a Factory" + (parked(g, me) != null ? " and no relief ship worth its price" : "")));
                 case "rescue" -> out.addAll(rescueAsks(g, me, v, st));
-                case "outpost" -> out.add(Boost.of(GoalId.of(this), RescueLeaf.NAME, gwParkSlot(g, me, ctx) != null ? gwParkArgs(v.out()) : Map.of("out", v.out(), "step", "park"), st,
+                // Change 299 (HUB-12): the Crew's Outpost sends its cards to the Hand first (drop=crew, crewParkDrop).
+                case "outpost" -> out.add(Boost.of(GoalId.of(this), RescueLeaf.NAME, gwParkSlot(g, me, ctx) != null ? gwParkArgs(v.out()) : crewParkArgs(v.out()), st,
                         (gwParkSlot(g, me, ctx) != null ? "leave the GW" : "leave the Crew") + " on our Factory " + GameData.get().map.name(v.site()) + " as " + v.out() + ": the Rocket slot for the next kit"));
                 default -> { }
             }

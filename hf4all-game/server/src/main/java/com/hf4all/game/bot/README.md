@@ -428,6 +428,12 @@ off; the kit's trip was lost. Fragment9Test's valuable Crew is priced 5 (the wri
 the shield reads a Rocket beside a parked Outpost as its relief ship, so an engineless Rocket on our Factory never held the slot while the
 Crew waited in an Outpost elsewhere (seed 83235 g78 replay from Y54: the kit industrialized on #350 Y59, the next kit "waited in the Hand" to Y71).
 
+**Change 299: the Crew's Outpost keeps only the Crew** (HUB-12). When the Crew's Rocket marooned on our Factory becomes an Outpost there
+(change 199), `rescue[step=park, drop=crew]` swaps it and then decommissions from the Outpost to the Hand every card but the Crew, Colonists, contract cards and a GW (the swap first: a decommission may open a decision that holds the rest of the macro)
+(`StuckShipGoal.crewParkDrop`): the Crew waiting there needs none, the next kit may. Seed 60211 g88 P1 Y29: the factory kit had made its
+robonaut and generator into that Rocket (SS-06, et-rocket), out1 took them with the radiator, and the kit read "missing [robonaut]" for 50
+years with no Rocket built (1 Factory, 79 Aquas). With the change the kit is boosted Y37, flies Y39, and the 2nd Factory comes Y41.
+
 **Route memory.** A multi-Turn flight (crew-home, the factory kit, the Colony trip, the second Bernal) continues on
 the route it was chosen on: `RocketKit.flyTo(ops, ctx, …)` stores the rest of the route after each flown leg in
 `GoalContext.remember` (by stack, Space and fuel, valid that Turn and the next), and the goals read it before a new search; a leg
