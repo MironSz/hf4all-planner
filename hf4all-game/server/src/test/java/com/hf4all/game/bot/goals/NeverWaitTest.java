@@ -70,10 +70,22 @@ class NeverWaitTest {
         assertTrue(sold < twice, "research + sale " + sold + " < two Fundraises " + twice);
     }
 
+    /**
+     * HUB-10: since 66b5633 (2026-11-03) a Fundraise ends the search ("never worse than an empty Turn"), so the rule takes the research only
+     * when no Fundraise pays - here the Paleoconservative Directive without glory chits (O5b, the case of change 83 / seed 67); with a
+     * paying Fundraise the Fundraise is taken (below).
+     */
     @Test
     void whenNothingWinsTheNeverWaitRuleTakesTheResearch() {
         GameState g = twoAquas();
         int me = g.current;
+        assertTrue(com.hf4all.game.engine.Politics.fundraiseIncome(g, me) > 0);
+        GoalPlanner.Plan paid = new GoalPlanner(PARAMS, null, null, null).plan(g, me, List.of(new AquasLeaf(0, PARAMS)), null);
+        assertEquals(AquasLeaf.FUNDRAISE, paid.turns().get(0).actions().get(0).action().label(), "a paying Fundraise is never worse than an empty Turn");
+        assertNotNull(g.assembly);
+        g.assembly.law = "honor";
+        g.players.get(me).glories.clear();
+        assertEquals(0, com.hf4all.game.engine.Politics.fundraiseIncome(g, me), "the Paleoconservative Directive without glory chits: the Fundraise pays nothing");
         AquasLeaf satisfied = new AquasLeaf(0, PARAMS); // distance 0 whatever happens: every candidate scores 0
         GoalPlanner planner = new GoalPlanner(PARAMS, null, null, null);
         Goals.registerFactories(planner, PARAMS);
