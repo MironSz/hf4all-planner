@@ -104,10 +104,15 @@ public final class EtProduceLeaf extends Leaf {
     /**
      * Change 167: after these commands (on a copy) the Crew's Rocket away from the Bank gets home only with its cargo dropped to the Hand
      * ({@code CrewHomeGoal.onlyCrewGetsHome}): the card made into it would be decommissioned again, so it is not made.
+     * Change 270 (expansion-11, ECO-02): only when the production is what leaves the Crew alone a way home - where that is so already, the card
+     * made changes nothing for the way home and may be the kit's next Site or the engine that brings the Rocket home. Seed 80012 g71 P0 Y60-Y71:
+     * the Crew's Rocket on our Factory at Dione (26 fuel steps), "make the kit at our Factory Dione, then fly the kit to Iapetus (out 1 Turns)",
+     * every production refused, the Rocket idle with 88 Aquas until its write-off in Y72; seed 1451 g69 P0 Y55-Y61 the same at Dione (EXP-12).
      */
     private boolean strandsTheCrew(GameState g, int me, GoalContext ctx, Cmd... cmds) {
         Stack r = g.players.get(me).stacks.rocket;
         if (ctx == null || r == null || r.cards.stream().noneMatch(c -> c.crew != null) || com.hf4all.game.engine.StateOps.bankNode(g.players.get(me)).equals(r.node)) return false;
+        if (com.hf4all.game.bot.goals.CrewHomeGoal.onlyCrewGetsHome(g, me, ctx, params)) return false; // change 270: no worse after it
         GameState c = com.hf4all.game.bot.Sim.copy(g);
         try {
             for (Cmd cmd : cmds) com.hf4all.game.api.Rpc.call(c, cmd.cmd(), cmd.args());
