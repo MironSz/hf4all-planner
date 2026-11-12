@@ -393,6 +393,9 @@ being stuck (a write-off only sent the GW to the Hand to be made again), so a GW
 Rocket slot for good. `StuckShipGoal.gwParkSlot` lifts that exemption for such a Rocket while an Outpost slot is free and no Hand support
 of the GW is ET-produced at that Factory. Its cheapest variant is then the park (`rescue[step=park, drop=gw]`, a Turn): the kit's cards
 (robonauts, refineries: `gwParkDrop`) go to the Hand, and the GW with its supports and Colonists stays on the Factory as an Outpost.
+Change 306 (B057) lifts it too for a Rocket no fuel takes home (`crewMarooned`, change 199) while no support of its GW is ET-produced
+there (`gwFixHere`): it waits for nothing and holds the Rocket slot. Seed 54290 g94 P0 Y68-Y84, the Operational TW Dusty Plasma on our
+Factory at Enceladus with no route home was never stuck, and the kit in the Hand waited 16 years for a ship.
 The factory network's `deadView` reads that position and asks the same park. `GoalPlanner.leavesFactory` no longer counts a swap in place
 as leaving the Factory, so the rocket goals' losses do not sink the park (seed 1451 g69 P1 Y58-Y76: the non-Operational Crossfire,
 a robonaut and a Colonist in the Rocket on our Factory at Titan, the kit at the Home Bernal waiting 18 years; network 6.02 -> 4.21).

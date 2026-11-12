@@ -178,8 +178,12 @@ public final class StuckShipGoal implements Goal {
         // chain, ET-produced at this Factory or boosted): a write-off only sends the GW to the Hand and the GW goal makes it again the next Turn
         // (seed 131 fix130 P0 Y80-Y84: the GW made three times, written off twice, never Operational).
         // Not for the GW Rocket without the Crew and with no engine left that an Outpost there frees (change 238, gwParkSlot).
+        // Change 306 (expansion-17, B057): the wait is for the GW's supports made here; a Rocket no fuel takes home (crewMarooned, change 199)
+        // whose GW has nothing made here waits for nothing and holds the Rocket slot the next kit needs. Seed 54290 (loop g94, 4e692a9) P0
+        // Y68-Y84: the Operational TW Dusty Plasma (gw-rocket left []), a non-Operational VASIMR and two radiators on our Factory at Enceladus,
+        // no route home on any fuel; read never stuck, the Rocket slot stayed held, the kit in the Hand "waited for a ship" 16 years, 25 -> 85 Aquas.
         if ("rocket".equals(key) && s.cards.stream().anyMatch(com.hf4all.game.engine.Isotope::isGw) && FreighterGoal.factories(g, me).contains(s.node)
-                && gwParkSlot(g, me, ctx) == null) return false;
+                && gwParkSlot(g, me, ctx) == null && !(crewMarooned(g, me, ctx, s, params) && !gwFixHere(g, me, ctx, s.node))) return false;
         // A Rocket with no engine left, away from the Bank, is stuck even on our Factory: no refuel flies it, and the Rocket slot is
         // lost to the kits at the Bank (seed 61 P1 Y46: the kit's supports industrialized, the Crew home with the Colony, 36 idle years).
         boolean dead = "rocket".equals(key) && !StateOps.bankNode(p).equals(s.node) && RocketKit.shipOf(g, me, key, ctx) == null;
@@ -328,10 +332,16 @@ public final class StuckShipGoal implements Goal {
         if (s.cards.stream().anyMatch(c -> c.crew != null) || RocketKit.shipOf(g, me, "rocket", ctx) != null) return null;
         String slot = p.stacks.out1 == null ? "out1" : p.stacks.out2 == null ? "out2" : null;
         if (slot == null || ctx == null) return slot;
+        return gwFixHere(g, me, ctx, s.node) ? null : slot;
+    }
+
+    /** A support of the Rocket's GW the GW goal ET-produces at our Factory on {@code node} (the wait of change 136). */
+    static boolean gwFixHere(GameState g, int me, GoalContext ctx, String node) {
+        if (ctx == null) return false;
         for (Goal goal : ctx.goals())
             if (goal instanceof GwRocketGoal gw)
-                for (GwRocketGoal.Fix f : gw.fixes(g, me, "rocket")) if ("et".equals(f.kind()) && s.node.equals(f.site())) return null;
-        return slot;
+                for (GwRocketGoal.Fix f : gw.fixes(g, me, "rocket")) if ("et".equals(f.kind()) && node.equals(f.site())) return true;
+        return false;
     }
 
     /** The Home Bernal goal repairs stack {@code key}: a support is on its way (stage -1) for less than the rebuild. */
