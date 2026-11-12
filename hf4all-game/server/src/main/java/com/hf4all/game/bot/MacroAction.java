@@ -72,6 +72,11 @@ public final class MacroAction {
         return new MacroAction(label, goal, ops -> ops.exec(c), (g, me) -> dryRefusal(g, me, c), c.evidence());
     }
 
+    /** One command sent by {@code run} (which may set up the simulation around it); valid while a dry run accepts the command. */
+    public static MacroAction of(String label, Goal goal, Cmd c, Executor run) {
+        return new MacroAction(label, goal, run, (g, me) -> dryRefusal(g, me, c), c.evidence());
+    }
+
     /**
      * Commands run one after another, each built from the position its predecessors left (an index that shifts). Valid while a dry run
      * of the whole sequence passes on a simulation copy.

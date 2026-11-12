@@ -459,6 +459,8 @@ public final class BotParams {
         public boolean lazyDepartures = true;
         /** Change 223 (sim-vs-real-07, EXP-05): an action that moves a stack standing in open space before a red Event Roll is credited with the flare it avoids ({@code GoalPlanner.FLARE_STANDING}). */
         public boolean flareStanding = true;
+        /** Change 274 (sim-vs-real-09, EXP-01): a laser Operation is simulated with its expected Claims won and one risk, P(no Claim) ({@code Simulator.laserProspect}). */
+        public boolean laserClaims = true;
         /** "A player never waits while they can buy cards": when "nothing" wins with the Operation free, take the best research instead. */
         public boolean neverWait = true;
         /** The never-wait rule takes no research scored below this share of the decision's largest importance (x VP). */

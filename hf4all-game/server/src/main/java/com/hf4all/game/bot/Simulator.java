@@ -42,6 +42,8 @@ public final class Simulator implements GameOps {
     static final int MAX_COMMANDS_PER_END_TURN = 200;
 
     private static final Pattern NEED = Pattern.compile("\\(need <= (\\d+)\\)");
+    /** A Size Roll's or a reroll's Site name: "Size Roll NAME (need <= s) (mod)", "Buggy re-roll NAME (mod)", "Nanites re-roll NAME". */
+    private static final Pattern SIZE_SITE = Pattern.compile("^(?:Size Roll|Buggy re-roll|Nanites re-roll) (.+?)(?: \\(need <= \\d+\\))?(?: \\([+-]\\d+\\))?$");
 
     private GameState g;
     private final int me;
@@ -303,6 +305,13 @@ public final class Simulator implements GameOps {
         if (l.equals("Belt Roll")) { beltRisk(g, l, player); return 1; } // H10: 1 is the mildest severity
         if (l.startsWith("Size Roll") || l.startsWith("Buggy re-roll") || l.startsWith("Nanites re-roll")
                 || l.startsWith("Blink Telescope re-roll") || l.startsWith("Beehive")) { // a low roll succeeds: need <= size
+            if (g.sim.sizeLosses != null) { // change 274: a laser Operation's Site beyond its expected Claims is lost, rerolls and all
+                Matcher s = SIZE_SITE.matcher(l);
+                if (l.startsWith("Blink Telescope re-roll") ? g.sim.sizeLosses.contains(SimHooks.FIRST_SITE) : s.find() && g.sim.sizeLosses.contains(s.group(1))) {
+                    if (l.startsWith("Size Roll")) risks.add(new SimHooks.RiskEntry(l, 0, "prospect"));
+                    return 6;
+                }
+            }
             Matcher m = NEED.matcher(l);
             double pFail = m.find() ? Math.max(0, (6 - Integer.parseInt(m.group(1))) / 6.0) : 0.5;
             risks.add(new SimHooks.RiskEntry(l, pFail, "prospect"));
@@ -312,6 +321,32 @@ public final class Simulator implements GameOps {
         if (l.startsWith("CME Roll") || l.startsWith("Purge Roll") || l.startsWith("Event Roll")) return 1; // never with the Event Rolls skipped
         risks.add(new SimHooks.RiskEntry(l, 0, "unclassified roll"));
         return 6;
+    }
+
+    /**
+     * Change 274 (sim-vs-real-09, EXP-01): a laser Operation (one Size Roll per target) in the simulation. Winning every roll credited a
+     * Claim on every target while the risk took P(all rolls succeed) - about 0.0004 for four Size 1 and one Size 3 Site, so riskWeight x
+     * nearly the whole gain; the truth is P(at least one Claim) 0.80 and about one Claim. Here the Sites in {@code losses} (by name) are lost,
+     * so the Claims won are the expected ones, and the Operation's Size Rolls are one roll that fails only when no Site is claimed
+     * ({@code pNone}). Seed 87247 g26 replay (d7a7691) Y53 P0: "prospect 5 Sites from Lagrange #623 with the laser 0.049 factory-network
+     * +0.164 risk -0.115". The real game rolls its own dice: there it is the plain command.
+     */
+    public static boolean laserProspect(GameOps ops, Cmd c, Set<String> losses, double pNone) {
+        SimHooks h = ops.state().sim;
+        if (h == null) return ops.exec(c);
+        int from = h.risks.size();
+        h.sizeLosses = losses;
+        boolean ok;
+        try {
+            ok = ops.exec(c);
+        } finally {
+            h.sizeLosses = null;
+        }
+        if (ok) {
+            for (int i = h.risks.size() - 1; i >= from; i--) if ("prospect".equals(h.risks.get(i).what())) h.risks.remove(i);
+            if (pNone > 0) h.risks.add(Math.min(from, h.risks.size()), new SimHooks.RiskEntry("Size Rolls of the laser Operation: no Claim", pNone, "prospect"));
+        }
+        return ok;
     }
 
     /** H10: the chance that at least one card of the moving stack fails the Belt Roll (severity above its rad-hardness). */
