@@ -98,8 +98,9 @@ public final class GwProject {
             List<String> makers = GwRocketGoal.makers(g, me, hand);
             if (!makers.isEmpty()) {
                 GwRocketGoal.Trip trip = gw.tripTo(g, me, makers);
-                // No route now (a season, the fuel, the Crew stranded there) is not the project lost: the leg is estimated, not the gate closed.
-                boolean est = trip == null || gw.strandsAt(g, me, trip);
+                // No route now (a season, the fuel) is not the project lost: the leg is estimated, not the gate closed. Where the Crew would be
+                // left without its way home is no concern of the ETA (LOOP-RULES rule 10: the Crew is a card like any other).
+                boolean est = trip == null;
                 double leg = est ? FactoryNetworkGoal.FLIGHT_TURNS : trip.route() == null ? 0 : trip.route().turns;
                 if (est) { trip = new GwRocketGoal.Trip(makers.get(0), 0, null); full = false; }
                 at = trip.site();
@@ -190,6 +191,9 @@ public final class GwProject {
         // isotopes
         Stack gs = key == null ? null : p.stacks.get(key);
         boolean free = gs != null && com.hf4all.game.bot.FuelPump.freeGw(gs);
+        // Once fuelled (GwRocketGoal's isotopes stage done) the project is done: what a flight burns is the flight's cost, not the project
+        // reopened (g82 Y62 probe: the GW Rocket's flight with the kit read eta:gw -0.56, the refuel back at Hertha in its ETA).
+        if (gs != null && !left.contains("isotopes")) free = true;
         if (!free) {
             // Before the GW is made there is no iso-standard yet: it becomes the GW's own Spectral Type (M1 1C2b), so its maker is the iso
             // Factory, where the Rocket stands after the ET production.
@@ -297,6 +301,32 @@ public final class GwProject {
         double end = q.endValue > 0 ? q.endValue : e.tw() ? params.promotions.twValue : params.gwRocket.value; // a working TW: at least 10 VP (the user's rule)
         double slack = Math.max(q.minSlack, e.turnsLeft() - e.turns() - q.useTurns);
         return q.weight * importance * cur.vp(q.flowVpPerTurn + end / slack);
+    }
+
+    /**
+     * FW-05: the position with the GW project done - the GW's Outpost merged into the Rocket where it stands (the swap or the transfer), its
+     * stack holding the isotope FTs it is refuelled to. The next Factory behind the GW is read from here: from the old ship it read the swap
+     * as a loss (g82 Y61 probe: the kit's ship the GW ship with no isotopes yet, eta:next-factory -0.49 every Turn, the Rocket idle at Hertha).
+     */
+    public static GameState completed(GameState g, int me) {
+        GameState c = com.hf4all.game.bot.Sim.copy(g);
+        Player p = c.players.get(me);
+        String key = GwRocketGoal.gwStack(c, me);
+        Stack r = p.stacks.rocket;
+        if (r == null || key == null) return c;
+        if (GwRocketGoal.isOutpost(key)) {
+            Stack o = p.stacks.get(key);
+            r.cards.addAll(o.cards);
+            r.isoFts = r.isoFtsOr0() + o.isoFtsOr0();
+            r.node = o.node;
+            p.stacks.set(key, null);
+            StateOps.syncRocketDry(p);
+            key = "rocket";
+        }
+        Stack s = p.stacks.get(key);
+        int target = (int) Math.ceil(GwRocketGoal.isotopeTarget(c, s));
+        if (s.isoFtsOr0() < target && !com.hf4all.game.bot.FuelPump.freeGw(s)) s.isoFts = target;
+        return c;
     }
 
     /**

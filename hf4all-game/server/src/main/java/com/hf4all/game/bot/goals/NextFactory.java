@@ -150,6 +150,23 @@ public final class NextFactory {
         return a.site() == null ? null : a.site().node();
     }
 
+    /** FW-05: the uids the next Factory's kit ship flies with (its cargo and the kit's cards), empty without a Site chosen - not to be left behind. */
+    public static java.util.Set<Integer> kitCargo(GoalContext ctx, GameState g, int me) {
+        if (ctx == null || ctx.goals() == null) return java.util.Set.of();
+        for (var x : ctx.goals()) if (x instanceof FactoryNetworkGoal net && net.active(g, me)) {
+            FactoryNetworkGoal.Assessment a = net.assess(g, me);
+            java.util.Set<Integer> out = new java.util.HashSet<>();
+            if (a.site() != null && a.site().cargo() != null) out.addAll(a.site().cargo());
+            // the kit's own cards (robonauts, refineries, their supports): g82 Y61 probe, the cargo set alone left 2 of them behind
+            if (a.kit() != null) for (GoodRocketGoal.Owned o : a.kit().cards()) if (o.card() != null && o.card().uid != null) out.add(o.card().uid);
+            return out;
+        }
+        return java.util.Set.of();
+    }
+
+    /** Our Factories (for the planner). */
+    public static int factories(GameState g, int me) { return FactoryNetworkGoal.factories(g, me); }
+
     /** The potential the planner compares: the ETA less {@code turnsPerFactory} a Factory of ours. */
     public static double potential(Eta e, GameState g, int me, BotParams params) {
         return e.turns() - params.projects.turnsPerFactory * FactoryNetworkGoal.factories(g, me);

@@ -510,6 +510,8 @@ public final class GoalPlanner {
         // FW-01 (framework A): the next Factory's cost of delay - the Turns its ETA gains or loses, whatever goal the action serves.
         // FW-02: the GW project's, once its gate is open.
         for (Map.Entry<String, Double> e : projectTerms(before, after, me, active, imp).entrySet()) { contrib.put(e.getKey(), e.getValue()); total += e.getValue(); }
+        String dbg = System.getProperty("fw.debug");
+        if (dbg != null && a.label().contains(dbg)) debugProjects(before, after, me, active, a.label());
         // A route change throws the trip so far away: a flight off the remembered route pays its Turns (the out-and-back trips, 2026-11-04).
         Object sw = a.evidence() == null ? null : a.evidence().get(EV_ROUTE_SWITCH);
         if (sw instanceof Number n && n.doubleValue() > 0) {
@@ -555,7 +557,9 @@ public final class GoalPlanner {
         // the next Factory. g82 P1 Y54-Y58 (FW-02 v3): each project's ETA read from the Rocket's place now, the kit's flight to Fortuna cost
         // the GW 0.2-0.6 and the flight to Hertha cost the kit 0.14-0.36: the Rocket stood at the Bank five years.
         boolean both = net != null && eb != null;
-        boolean gwHolds = both && eb.full();
+        // The hold is capped (projects.gw.maxHoldTurns): a GW further off does not stop the Factories (the user: 4-5 Factories a seat is fine;
+        // g82 FW-04 the next Factory of P1 came in Y83 instead of Y56).
+        boolean gwHolds = both && eb.full() && eb.turns() > 0 && eb.turns() <= params.projects.gw.maxHoldTurns; // a GW done holds nothing
         if (net != null) {
             double i = imp.get(net.id());
             double pb = netPotential(net, gw, before, me, gwHolds), pa = netPotential(net, gw, after, me, gwHolds);
@@ -568,11 +572,28 @@ public final class GoalPlanner {
             double cod = com.hf4all.game.bot.goals.GwProject.costOfDelay(eb, i, params, currency, before, me);
             // The user's rule of 2026-11-12: the whole way to an Operational GW/TW seen, it has priority - it holds the Rocket (above) and a
             // Turn of it is worth at least projects.gw.priorityFactor x a Turn of the next Factory.
-            if (eb.full() && net != null) cod = Math.max(cod, params.projects.gw.priorityFactor * com.hf4all.game.bot.goals.NextFactory.costOfDelay(imp.get(net.id()), params, currency));
+            // Not against a Factory built by this step: the priority settles the Rocket's conflicts, it never outweighs a Factory made now
+            // (g82 Y62 probe: industrializing Hygiea took the kit card the GW stood on, its ETA 0 -> 6, eta:gw -0.76 against +0.58).
+            boolean builds = com.hf4all.game.bot.goals.NextFactory.factories(after, me) > com.hf4all.game.bot.goals.NextFactory.factories(before, me);
+            if (eb.full() && net != null && !builds) cod = Math.max(cod, params.projects.gw.priorityFactor * com.hf4all.game.bot.goals.NextFactory.costOfDelay(imp.get(net.id()), params, currency));
             double c = cod * (pb - pa);
             if (Math.abs(c) >= 1e-9) out.put(PROJECT_GW, c);
         }
         return out;
+    }
+
+    private void debugProjects(GameState before, GameState after, int me, List<Goal> active, String label) {
+        com.hf4all.game.bot.goals.FactoryNetworkGoal net = null; com.hf4all.game.bot.goals.GwRocketGoal gw = null;
+        for (Goal g : active) { if (g instanceof com.hf4all.game.bot.goals.FactoryNetworkGoal n) net = n; if (g instanceof com.hf4all.game.bot.goals.GwRocketGoal w) gw = w; }
+        if (net == null || gw == null) return;
+        for (GameState s : List.of(before, after)) {
+            com.hf4all.game.bot.goals.GwProject.Eta e = gw.eta(s, me);
+            System.err.println("FWDBG " + label + (s == before ? " BEFORE " : " AFTER ") + e.line() + " | net " + net.eta(s, me).line());
+            if (e.open() && e.release() != null) {
+                GameState rel = com.hf4all.game.bot.goals.GwProject.releasedAt(com.hf4all.game.bot.goals.GwProject.completed(s, me), me, e.release());
+                System.err.println("FWDBG    rel@" + e.release() + " net " + net.eta(rel, me).line() + " pot " + com.hf4all.game.bot.goals.NextFactory.potential(net.eta(rel, me), rel, me, params));
+            }
+        }
     }
 
     /** The next Factory's potential; behind the GW holding the Rocket: the GW's Turns + the next Factory's ETA from where the GW releases it. */
@@ -580,7 +601,7 @@ public final class GoalPlanner {
         if (behindGw) {
             com.hf4all.game.bot.goals.GwProject.Eta e = gw.eta(s, me);
             if (e.open() && e.release() != null) {
-                GameState rel = com.hf4all.game.bot.goals.GwProject.releasedAt(s, me, e.release());
+                GameState rel = com.hf4all.game.bot.goals.GwProject.releasedAt(com.hf4all.game.bot.goals.GwProject.completed(s, me), me, e.release());
                 return Math.min(e.turns(), params.projects.gw.capTurns) + com.hf4all.game.bot.goals.NextFactory.potential(net.eta(rel, me), rel, me, params);
             }
         }

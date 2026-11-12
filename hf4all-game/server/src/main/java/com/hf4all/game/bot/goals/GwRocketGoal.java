@@ -74,7 +74,7 @@ public final class GwRocketGoal implements Goal {
     @Override public String id() { return ID; }
     @Override public int layer() { return STRATEGIC; }
     @Override public void begin(GoalContext ctx) { this.ctx = ctx; }
-    @Override public Set<String> boostsTo() { return Set.of(FactoryNetworkGoal.ID, GoodRocketGoal.NAME, SupportChainGoal.NAME, EtProduceLeaf.NAME, FlightLeaf.NAME, RefuelLeaf.NAME, BoostLeaf.NAME, TransferLeaf.NAME, com.hf4all.game.bot.goals.leaf.AcquireCardLeaf.NAME); }
+    @Override public Set<String> boostsTo() { return Set.of(FactoryNetworkGoal.ID, GoodRocketGoal.NAME, SupportChainGoal.NAME, EtProduceLeaf.NAME, FlightLeaf.NAME, RefuelLeaf.NAME, BoostLeaf.NAME, TransferLeaf.NAME, com.hf4all.game.bot.goals.leaf.AcquireCardLeaf.NAME, com.hf4all.game.bot.goals.leaf.ShipSwapLeaf.NAME); }
 
     /* ---------------------------------------------------------------- the card */
 
@@ -421,6 +421,10 @@ public final class GwRocketGoal implements Goal {
         // the only engine that lifted the Rocket off Size 9) home; the Mini-Mag Orion, promoted there in Y59, stood on Titan to the end.
         if (ctx != null && "rocket".equals(gwStack(g, me)) && StuckShipGoal.marooned(g, me, ctx, g.players.get(me).stacks.rocket))
             return Math.max(d, cur.vp(params.gwRocket.stage("made") + params.gwRocket.stage("operational") + params.gwRocket.stage("isotopes")));
+        // FW-05: a GW in an Outpost flies nothing until the Rocket takes it (or the Outpost takes over the Rocket): its fetch, capped at
+        // the made stage's worth, once it is Operational there (before, fixTurns prices the fetch).
+        if (params.projects.gw.enabled && isOutpost(gwStack(g, me)) && !left.contains("operational"))
+            d += Math.min(cur.vp(params.gwRocket.stage("made")), fetchTurns(g, me, gwStack(g, me)));
         if (!left.contains("isotopes") && "rocket".equals(gwStack(g, me))) {
             Stack rk = g.players.get(me).stacks.rocket;
             double shortFts = Math.max(0, isotopeTarget(g, rk) - com.hf4all.game.bot.FuelPump.isotopes(rk));
@@ -784,6 +788,9 @@ public final class GwRocketGoal implements Goal {
         if (o == null || r == null) return out;
         String name = Cards.stats(gw).name;
         if (r.node.equals(o.node)) {
+            // FW-05: the Outpost with the GW takes over the Rocket (the Crew, FTs and cargo handed over, the old engine left behind), or
+            // the GW and its supports transferred into the Rocket - the planner chooses.
+            out.add(Asks.to(this, params, com.hf4all.game.bot.goals.leaf.ShipSwapLeaf.NAME, Map.of("out", key), "the GW in the " + key + " takes over the Rocket"));
             List<Integer> uids = new ArrayList<>();
             for (CardInst c : o.cards) if (c.uid != null && transferable(c)) uids.add(c.uid);
             if (!uids.isEmpty()) out.add(Asks.transfer(this, params, key, "rocket", uids, name + " aboard the Rocket from the " + key));
@@ -942,7 +949,7 @@ public final class GwRocketGoal implements Goal {
             // FW-03 (the user's order of 2026-11-12): an ET production needs no ship at the Factory - the GW made into a new Outpost on its
             // maker while the Rocket is elsewhere (the kit's trip), the Rocket fetching it later. g82 P1 Y48-Y62: the GW sat in the Hand 14
             // years, the only Rocket busy with the kit; the Freighter was made at Hertha in Y51 that way.
-            String maker = outpostMaker(g, me, hand, t);
+            String maker = params.projects.gw.enabled ? outpostMaker(g, me, hand, t) : null; // FW-03 only with the GW project on
             if (maker != null)
                 out.add(Asks.to(this, params, EtProduceLeaf.NAME, Map.of("site", maker, "card", hand), "ET-produce " + name + " into an Outpost at " + GameData.get().map.name(maker)));
             return out;
@@ -951,7 +958,7 @@ public final class GwRocketGoal implements Goal {
         for (CardInst x : p.stacks.get(key).cards) if (Isotope.isGw(x)) gw = x;
         if (gw != null) out.add(Asks.supportChain(this, params, gw.id, "the supports of " + com.hf4all.game.engine.Cards.stats(gw).name));
         if (gw != null && !operational(g, me)) out.addAll(supportAsks(g, me, key, Cards.stats(gw).name));
-        if (gw != null && isOutpost(key)) out.addAll(fetchAsks(g, me, key, gw));
+        if (gw != null && isOutpost(key) && params.projects.gw.enabled) out.addAll(fetchAsks(g, me, key, gw));
         // change 147: an empty isotope tank still asks for its refuel; change 154: so does one below MIN_ISOTOPE_FTS with the GW Operational
         boolean full = hasIsotopes(g, me) && (!operational(g, me) || !"rocket".equals(key) || com.hf4all.game.bot.FuelPump.isotopes(p.stacks.get(key)) >= isotopeTarget(g, p.stacks.get(key)) - 1e-9);
         if (full || !"rocket".equals(key)) return out;

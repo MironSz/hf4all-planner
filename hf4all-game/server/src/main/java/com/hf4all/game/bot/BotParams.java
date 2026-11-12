@@ -518,6 +518,8 @@ public final class BotParams {
             public double minSlack = 3;
             /** The user's rule of 2026-11-12: with the whole way to Operational seen, a Turn of the GW is worth at least this many Turns of the next Factory. */
             public double priorityFactor = 1.5;
+            /** FW-05: the GW holds the Rocket ahead of the next Factory only while its ETA is at most this many Turns. */
+            public double maxHoldTurns = 10;
         }
     }
 
