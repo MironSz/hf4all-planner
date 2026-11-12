@@ -621,7 +621,10 @@ public final class FactoryNetworkGoal implements Goal {
         Object mk = List.of("deadView", RocketKit.stateKey(g, me), List.copyOf(p.hand), g.cyclePos);
         if (m != null && m.containsKey(mk)) { Object v = m.get(mk); return v instanceof GameState s ? s : null; }
         GameState out = null;
-        if ((RocketKit.shipOf(g, me, "rocket", ctx) == null || StuckShipGoal.marooned(g, me, ctx, r)) && StuckShipGoal.stuck(g, me, ctx, "rocket", params)) {
+        // Change 285: the Rocket on its own, a parked Outpost or not (stuck's shield reads the Rocket beside a parked Outpost as its relief
+        // ship): seed 83235 g78fix3 P0 Y59-Y71, the kit industrialized on #350 left the Rocket engineless there while the Crew waited in out1
+        // at #354; the next kit "waited in the Hand" for 12 years.
+        if ((RocketKit.shipOf(g, me, "rocket", ctx) == null || StuckShipGoal.marooned(g, me, ctx, r)) && StuckShipGoal.stuck(g, me, ctx, "rocket", params, false)) {
             out = com.hf4all.game.bot.Sim.asCurrent(g, me);
             Player cp = out.players.get(me);
             String park = StuckShipGoal.gwParkSlot(g, me, ctx);

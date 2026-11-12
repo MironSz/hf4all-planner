@@ -423,6 +423,10 @@ Rocket has left on arrival (change 283's check, read at the route's end). Seed 8
 Aegis moonlet (8 tanks), was turned to the Crew's Outpost at Lagrange #354 as the relief ship, arrived with 1 fuel step and was written
 off; the kit's trip was lost. Fragment9Test's valuable Crew is priced 5 (the write-off at 2.5 now beats the rescue, 4.02 to 5.31).
 
+**Change 285: a parked Outpost does not hide the dead Rocket.** `FactoryNetworkGoal.deadView` reads the Rocket with `stuck` unshielded:
+the shield reads a Rocket beside a parked Outpost as its relief ship, so an engineless Rocket on our Factory never held the slot while the
+Crew waited in an Outpost elsewhere (seed 83235 g78 replay from Y54: the kit industrialized on #350 Y59, the next kit "waited in the Hand" to Y71).
+
 **Route memory.** A multi-Turn flight (crew-home, the factory kit, the Colony trip, the second Bernal) continues on
 the route it was chosen on: `RocketKit.flyTo(ops, ctx, …)` stores the rest of the route after each flown leg in
 `GoalContext.remember` (by stack, Space and fuel, valid that Turn and the next), and the goals read it before a new search; a leg
