@@ -76,7 +76,7 @@ class KitRefitTest {
         assertTrue(planner.context().reservedCards(g, me).contains(MINI_MAG), "the network holds it: never sold");
     }
 
-    /** After the industrialization: the Factory on the Claim, the kit's cards (the D-D reactor too) in it, the Rocket there on De Laval alone. */
+    /** After the industrialization: the Factory on the Claim, the kit's cards (the D-D reactor too) in it, the crewless Rocket there on De Laval alone. */
     @Test
     void onTheFactoryTheDeadRocketsRefitIsHeldAndMadeIntoIt() {
         GameState g = game();
@@ -86,6 +86,18 @@ class KitRefitTest {
         StateOps.site(g, site).factory = true;
         p.hand.removeAll(List.of(KUCK, BASALT));
         p.stacks.rocket.cards.removeIf(c -> DD_FUSION.equals(c.id));
+        // The kit flew without the Crew (expansion's Himalia report): the Crew waits at the Bank. With the Crew aboard, its engine brings the
+        // whole ship home before the refit and only itself after it (the Mini-Mag's Mass): EtProduceLeaf refuses that (change 167, 271).
+        String bank = StateOps.bankNode(p);
+        com.hf4all.game.model.Stack home = null;
+        for (String k : StateOps.STACKS) {
+            com.hf4all.game.model.Stack s = p.stacks.get(k);
+            if (!"rocket".equals(k) && s != null && bank.equals(StateOps.stackNode(p, k))) { home = s; break; }
+        }
+        org.junit.jupiter.api.Assertions.assertNotNull(home);
+        List<CardInst> crew = p.stacks.rocket.cards.stream().filter(c -> c.crew != null).toList();
+        p.stacks.rocket.cards.removeAll(crew);
+        home.cards.addAll(crew);
         p.stacks.rocket.node = site;
         StateOps.syncRocketDry(p);
         assertEquals(Set.of(MINI_MAG), FactoryKitGoal.refitHeld(g, me, null), "the Rocket dead on our Factory: the Mini-Mag that works De Laval again is held");
