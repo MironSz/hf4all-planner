@@ -196,7 +196,14 @@ public final class RocketKit {
     private static void withFuel(GameState g, Player p, String key, Stack s) {
         if (FuelTrack.fuelSteps(s.fuel) > 0) return; // an empty tank hides the engine: one tank shows it
         if (s.fuel == null) s.fuel = FuelTrack.preview(Math.max(1, StateOps.cargoMass(p, key)));
-        String grade = BernalStack.isKey(key) ? "dirt" : isotopeFor(g, p.idx, s.cards) ? "isotope" : "water";
+        // Change 302 (gw-tw-14, B055): at the Bank with no isotope FTs aboard the tanks bought are water - previewed with isotopes, a GW/TW that
+        // burns nothing per Burn kept its afterburn (F4c: an Isotope thruster afterburns only on gold Fuel), the route planner drew legs on it and
+        // the engine refused them. Seed 96391 (loop g66 replay y66y30-A1, a03e253 + WIP 280) P1 Y73-Y84: "fly the factory kit to Mimas" refused
+        // 52 times ("an Isotope thruster needs gold Fuel to afterburn"), the Levitated Dipole's Rocket stood at the Bank with 47 Aquas.
+        // Only a GW/TW that burns nothing per Burn (FuelPump.freeGw: it flies on water, its afterburn needs gold Fuel) - one that burns isotopes per
+        // Burn is still previewed with them (its ship is planned to the iso Factory's refuel, GwFuelTest).
+        boolean waterOnly = bankNode(p, s.node) && s.isoFtsOr0() <= 0 && com.hf4all.game.bot.FuelPump.freeGw(s);
+        String grade = BernalStack.isKey(key) ? "dirt" : isotopeFor(g, p.idx, s.cards) && !waterOnly ? "isotope" : "water";
         if (FuelTrack.stepToPos(s.fuel.wet).mass() < FuelTrack.MAX_MASS) FuelTrack.addFuel(s.fuel, 1, grade);
     }
 
