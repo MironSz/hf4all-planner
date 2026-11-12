@@ -67,7 +67,8 @@ Change 254 (g67-s73125 P0 Y42-Y56: the Rocket at its isotope Factory with 1 Fuel
 trip home needed behind a sale, a Fundraise or a boost for room in the Hand, and the Y48 research took the push and reset the ledger):
 a research is neither progress nor a stall Turn and gets no push (a card in the Hand moves nothing until it is boosted), and a stalled
 seat pulls forward the steps serving progress that its last plan put off to later Turns (`ProgressWatch.plannedLater`): they get the push
-too, in full when they water the watered stack.
+too, in full when they water the watered stack. Change 287 (g81-s24236 P1 Y20): only a put-off step that waters some stack is pulled
+forward - a sale or a Fundraise crediting factory-network with the kit's money is not progress and gets no push.
 
 ## The goal DAG
 

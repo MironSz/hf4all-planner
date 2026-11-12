@@ -169,6 +169,10 @@ class ProgressWatchTest {
         ProgressWatch.Marks after = ProgressWatch.Marks.of(fuelled, 0);
         assertEquals(0.106, GoalPlanner.stallPush(refuelLater, from, after, st, 0.1).score(), 1e-9, "the put-off refuel of the watered Rocket gets the full push");
         assertEquals(0.023, GoalPlanner.stallPush(sellNow, from, from, st, 0.1).score(), 1e-9, "the sale gets none");
+        GoalPlanner.Scored saleForTheKit = new GoalPlanner.Scored(sell, 0.059, Map.of("factory-network", 0.034, "aquas", 0.011, "hand-hygiene", 0.015));
+        ProgressWatch.Stall dry = new ProgressWatch.Stall(from, java.util.Set.of(), 1.0, 1.0, java.util.Set.of(sell.label()));
+        assertTrue(ProgressWatch.servesProgress(saleForTheKit), "the sale credits the kit's money to factory-network");
+        assertEquals(0.059, GoalPlanner.stallPush(saleForTheKit, from, from, dry, 0.14).score(), 1e-9, "change 287 (g81 P1 Y20): a put-off sale waters nothing - no push");
         ProgressWatch.Stall none = new ProgressWatch.Stall(from, java.util.Set.of("rocket"), 1.0, 0.5);
         assertEquals(0.006, GoalPlanner.stallPush(refuelLater, from, after, none, 0.1).score(), 1e-9, "water the plan did not put off gets no push");
     }
