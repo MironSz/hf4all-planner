@@ -27,6 +27,7 @@ import com.hf4all.game.model.GameState;
 import com.hf4all.game.model.Player;
 import com.hf4all.game.model.Site;
 import com.hf4all.game.model.Stack;
+import com.hf4all.game.util.Json;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -598,7 +599,15 @@ public final class StuckShipGoal implements Goal {
             r = rt == null ? null : rt.best(node, BeltRisk.riskAware(g.players.get(me).stacks.rocket.cards, params));
         }
         if (r == null) return null;
-        double price = cur.turns(r.turns + 1) + cur.aquas(r.hazards * Actions.finaoCost(g, g.players.get(me)));
+        // Change 284 (HUB-11): a rescue only when the merged ship reaches a help point on the Fuel the Rocket has left there (change 283 read at
+        // arrival): seed 83235 g78 P0 Y59 - the Rocket out on the kit's trip to Aegis moonlet (8 tanks) was read as the relief ship in flight
+        // (reliefDue holds every other flight), turned to the Crew's Outpost at Lagrange #354, arrived with 1 fuel step, and was written off.
+        Player p = g.players.get(me);
+        Stack there = Json.copy(p.stacks.rocket, Stack.class);
+        there.node = node;
+        if (there.fuel != null) there.fuel.wet = FuelTrack.massToStep(there.fuel.dry) + Math.max(0, r.fuelLeft);
+        if (!mergedReachesHelp(g, me, p.stacks.get(out), there, node)) return null;
+        double price = cur.turns(r.turns + 1) + cur.aquas(r.hazards * Actions.finaoCost(g, p));
         return new Variant("rescue", price, node, r, out, 0, 0, List.of(), 0);
     }
 

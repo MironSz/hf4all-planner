@@ -417,6 +417,12 @@ there is no rescue variant, and the stranded relief Rocket's write-off (change 9
 merged ship's engines at the stuck Space, not at the Bank. Seed 83235 g78 P0 Y61-Y69: the relief ship (Dumbo) reached the Crew at
 Lagrange #354 with 1 fuel step on a plan of "0 FTs"; the rescue read 0, the rendezvous -0.06, and the kit waited for the Rocket slot 10 years.
 
+**Change 284: no relief ship in flight that cannot take the merged ship on** (HUB-11). The Rocket on its way to the parked Outpost is the
+"relief ship in flight" (and `reliefDue` holds every other flight of it) only while the merged ship reaches a help point on the Fuel the
+Rocket has left on arrival (change 283's check, read at the route's end). Seed 83235 g78 P0 Y58-Y61: the Rocket left with the kit for
+Aegis moonlet (8 tanks), was turned to the Crew's Outpost at Lagrange #354 as the relief ship, arrived with 1 fuel step and was written
+off; the kit's trip was lost. Fragment9Test's valuable Crew is priced 5 (the write-off at 2.5 now beats the rescue, 4.02 to 5.31).
+
 **Route memory.** A multi-Turn flight (crew-home, the factory kit, the Colony trip, the second Bernal) continues on
 the route it was chosen on: `RocketKit.flyTo(ops, ctx, …)` stores the rest of the route after each flown leg in
 `GoalContext.remember` (by stack, Space and fuel, valid that Turn and the next), and the goals read it before a new search; a leg

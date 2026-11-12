@@ -39,4 +39,23 @@ class FailedRescueTest {
         assertTrue(vs.stream().noneMatch(v -> "rescue".equals(v.kind())), "no rendezvous: the merged ship has no way on: " + vs);
         assertTrue(!vs.isEmpty() && "write-off".equals(vs.get(0).kind()) && "rocket".equals(vs.get(0).out()), "the stranded relief Rocket's write-off frees the slot: " + vs);
     }
+
+    /**
+     * Change 284: the Rocket on its way is a relief ship only when the merged ship gets on from the Outpost on the Fuel it arrives with.
+     * g78 P0 Y60 (state-y60.json): the Rocket left Y58 on the kit's trip to Aegis moonlet, was turned to the Outpost at #354 as "the relief
+     * ship in flight" (reliefDue holds every other flight) and arrived Y61 with 1 fuel step.
+     */
+    @Test
+    void aRocketThatArrivesWithTooLittleFuelIsNoReliefShip() {
+        BotParams params = BotParams.defaults();
+        StuckShipGoal stuck = new StuckShipGoal("rocket", params);
+        GoalPlanner planner = new GoalPlanner(params, new InProcessRoutePlanner(params), null, null);
+        Goals.registerFactories(planner, params);
+        planner.begin(List.of(new HomeBernalGoal(params), new FactoryNetworkGoal(params), stuck));
+        GameState g = Sim.asCurrent(Json.read(TestSupport.fixture("g78-s83235-y60.json").toString(), GameState.class), 0);
+        assertTrue(!g.players.get(0).stacks.rocket.node.equals(g.players.get(0).stacks.out1.node), "the Rocket is on its way");
+        List<StuckShipGoal.Variant> vs = stuck.variants(g, 0);
+        assertTrue(vs.stream().noneMatch(v -> "rescue".equals(v.kind())), "no relief in flight: the merged ship would be stuck at #354: " + vs);
+        assertEquals(null, StuckShipGoal.reliefDue(g, 0, planner.context()), "no flight of the Rocket is held for it");
+    }
 }

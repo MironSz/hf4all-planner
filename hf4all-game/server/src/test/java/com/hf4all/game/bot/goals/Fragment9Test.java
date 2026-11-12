@@ -225,7 +225,7 @@ class Fragment9Test {
         int me = g.current;
         List<String> relief = reliefHand(g, me);
         BotParams valuable = BotParams.defaults();
-        valuable.writeOff.strandedCrew = 2.5; // at the Crew's small default price the write-off wins by 2.18 to 2.60
+        valuable.writeOff.strandedCrew = 5.0; // a valuable Crew: at 2.5 the write-off (4.02) now beats the rescue (5.31); at the small default it wins by more
         StuckShipGoal goal = new StuckShipGoal("rocket", valuable);
         goal.begin(s.ctx());
         for (int i = 0; i < 2; i++) goal.realTurn(g, me);
