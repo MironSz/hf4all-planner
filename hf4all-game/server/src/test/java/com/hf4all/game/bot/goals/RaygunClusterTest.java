@@ -344,7 +344,26 @@ class RaygunClusterTest {
             com.hf4all.game.model.Site s = sim.state().sites.get(id);
             if (s != null && s.claim != null && s.claim == me) claims++;
         }
-        assertTrue(claims >= 5, "the best-outcome dice claim the cluster: " + claims);
+        // Change 274 (sim-vs-real-09, EXP-01): the simulation wins the expected Claims of the Operation (round(sum of the chances), at least one),
+        // not every target; with the change off the best-outcome dice still claim the cluster.
+        java.util.LinkedHashMap<String, Double> chance = ProspectOdds.chances(g, me, "384", odds.targets(), true);
+        com.hf4all.game.bot.goals.leaf.ClaimLeaf.Laser laser = com.hf4all.game.bot.goals.leaf.ClaimLeaf.laser(chance);
+        int expected = odds.targets().size() - laser.losses().size() + (laser.losses().contains(com.hf4all.game.model.SimHooks.FIRST_SITE) ? 1 : 0);
+        double sum = chance.values().stream().mapToDouble(Double::doubleValue).sum();
+        assertEquals(expected, claims, "the expected Claims of the Operation (chances " + chance + ")");
+        assertTrue(claims >= 1 && Math.abs(claims - sum) <= 1, "about the sum of the chances " + sum + ": " + claims);
+        BotParams off = com.hf4all.game.util.Json.copy(PARAMS, BotParams.class);
+        off.planner.laserClaims = false;
+        com.hf4all.game.bot.goals.leaf.ClaimLeaf best = new com.hf4all.game.bot.goals.leaf.ClaimLeaf(com.hf4all.game.bot.goals.leaf.ClaimLeaf.args("rocket", "381"), off);
+        best.begin(planner.context());
+        com.hf4all.game.bot.Simulator allWon = new com.hf4all.game.bot.Simulator(g, me, off);
+        assertTrue(best.propose(g, me, planner.context()).get(0).run(allWon), allWon.lastRefusal());
+        int bestClaims = 0;
+        for (String id : List.of("397", "390", "389", "392", "391", "383", "382", "381", "380", "379")) {
+            com.hf4all.game.model.Site s = allWon.state().sites.get(id);
+            if (s != null && s.claim != null && s.claim == me) bestClaims++;
+        }
+        assertTrue(bestClaims >= 5, "laserClaims off: the best-outcome dice claim the cluster: " + bestClaims);
         StringBuilder sb = new StringBuilder();
         for (String id : List.of("397", "390", "389", "392", "391", "383", "382", "381", "380", "379")) { com.hf4all.game.model.Site s = sim.state().sites.get(id); sb.append(id).append('=').append(s == null ? "-" : s.claim).append(' '); }
         List<FactoryNetworkGoal.SiteChoice> choices = fn.sites(sim.state(), me, aboard, null);
