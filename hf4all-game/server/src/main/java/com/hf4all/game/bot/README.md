@@ -281,6 +281,17 @@ The misses (change 218, opening-02): a missed Size Roll Busts the Site and the k
 A Size 1 Site at an even chance gives Q = 1, as a sure Size 6 does. The `factoryNetwork.candidates` cut is made on this rank, so a far cluster
 and a well-typed Site get priced. A Claim of ours has Q = S. Below an even chance of a Claim to land on, a trip needs the way home.
 
+**The type plan** (`goals.TypePlan`, change 313, the user's rule of 2026-11-12): one shared score per Factory type, so the Factory we go for and the
+cards we buy follow the same type. A Factory is never built to have one: a type is worth what it makes on Black-Sides and for the GW, less how hard
+its easiest Site is. `TypePlan.scores` per type with an open Site: for a type we lack, the ship's gain by our cards made there
+(`GoodRocketGoal.blackUpgradeGains`) + the kit's robonaut/refinery pull (`FactoryKitGoal.blackTypePull`) + `planCardWeight` per card of ours and its
+`CardSideValue.upgradeGain` + `planDeckWeight` per deck card + `planGwMaker` / `planGwDome` for our GW's maker and dome type (`planGwDeck` per GW deck
+card with none of ours; a Hand GW only while its maker has an easy Site, so a GW drawn to sell does not hold the plan); a type we have scores only
+`- planSiteCost x (1 - ease)`. `TypePlan.target` (the readers' entry: the factory network, the GW choice, card buying) is
+`FactoryNetworkGoal.planType`: the best type, the one kept from the last real Turn unless another beats it by `planMargin`. With
+`factoryNetwork.typePlan` the network's wanted type is the plan's (after the GW's own ask, change 160), and it pulls the site map as a Black-Side
+upgrade (`blackSideTypeBonus`). Seed 54290 g94 from Y12, A/B on ef5f990: 42/44 VP and 3/3 Factories without it, 52/49 and 5/3 with it.
+
 **A card's sides** (`goals.CardSideValue`, the user's rule of 2026-11-12, changes 313-314): what making a card of ours on its Black-Side
 gains, for the type plan's choice of the next Factory type. The first step (change 315, the user's word): `upgradeGain` is `FLAT_GAIN` = 5 for
 every card with a White- and a Black-Side, 0 for one with no White-Side (GW, Freighter, robot Colonist) - the plan counts the Black-Sides a type

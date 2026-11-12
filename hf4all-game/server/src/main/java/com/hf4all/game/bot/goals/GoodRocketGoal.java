@@ -860,26 +860,39 @@ public class GoodRocketGoal implements Goal {
      * user's rule of 2026-11-06: the site map then pulls hard to that type, {@code factoryNetwork.blackSideTypeBonus}); null when none.
      */
     public String blackUpgradeType(GameState g, int me) {
-        Map<Object, Object> memo = memo();
-        Object mk = List.of("blackUpgradeType", me, RocketKit.stateKey(g, me), g.players.get(me).hand);
-        if (memo != null && memo.containsKey(mk)) return (String) memo.get(mk);
         String best = null;
+        double top = params.goodRocket.significantDrop;
+        for (Map.Entry<String, Double> e : blackUpgradeGains(g, me).entrySet())
+            if (e.getValue() >= top) { top = e.getValue(); best = e.getKey(); }
+        return best;
+    }
+
+    /**
+     * Per Factory type we lack, the most the ship gains (VP-equivalents, the view's drop) by a set of our cards made there on their Black-Sides
+     * ({@link #flipSets}); a type with no such gain is absent. Change 313 (expansion-19, the type plan): {@link TypePlan} reads it. Memoised per position.
+     */
+    public Map<String, Double> blackUpgradeGains(GameState g, int me) {
+        Map<Object, Object> memo = memo();
+        Object mk = List.of("blackUpgradeGains", me, RocketKit.stateKey(g, me), g.players.get(me).hand);
+        if (memo != null && memo.containsKey(mk)) {
+            @SuppressWarnings("unchecked") Map<String, Double> hit = (Map<String, Double>) memo.get(mk);
+            return hit;
+        }
+        Map<String, Double> out = new java.util.LinkedHashMap<>();
         Kit now = bestKit(g, me, List.of());
         if (now != null) {
-            double top = params.goodRocket.significantDrop;
             List<Owned> own = flipBase(g, me, List.of(), null);
             for (String type : List.of("C", "S", "M", "V", "D", "H")) {
                 if (FactoryNetworkGoal.ownsFactory(g, me, type) != null) continue;
                 List<Owned> makeable = new ArrayList<>();
                 for (Owned o : own) if (remakeable(g, me, o) && type.equals(Cards.sideStats(o.card().id, "b").spec)) makeable.add(o);
-                for (BlackSide b : flipSets(g, me, own, null, makeable)) {
-                    double gain = view(now) - b.view();
-                    if (gain >= top) { top = gain; best = type; }
-                }
+                double top = 0;
+                for (BlackSide b : flipSets(g, me, own, null, makeable)) top = Math.max(top, view(now) - b.view());
+                if (top > 0) out.put(type, top);
             }
         }
-        if (memo != null) memo.put(mk, best);
-        return best;
+        if (memo != null) memo.put(mk, out);
+        return out;
     }
 
     /**

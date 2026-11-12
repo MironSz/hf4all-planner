@@ -267,6 +267,22 @@ public final class BotParams {
         public double noWayHome = 0.5;
         /** Change 114: the share of the assessment's price (the cost to go to the Factory, capped at vp(value)) counted in the distance, in place of the refuel Turns; 0 = off. */
         public double priceShare = 1.0;
+        /** Change 313 (expansion-19): the wanted type is the shared type plan's ({@code goals.TypePlan}); off = the rocket goal's own wish (change 296). */
+        public boolean typePlan = true;
+        /** Change 313 (the type plan, {@code goals.TypePlan}): per deck card whose Black-Side a type makes (they can still be bought). */
+        public double planDeckWeight = 0.1;
+        /** Change 313: per card of ours (Hand or map, not on its Black-Side) whose Black-Side a type makes. */
+        public double planCardWeight = 0.25;
+        /** Change 313: the type that makes our GW card (its Black-Side), while we lack that Factory. */
+        public double planGwMaker = 3.0;
+        /** Change 313: the type of our GW card's promotion dome, while we lack that Factory. */
+        public double planGwDome = 1.5;
+        /** Change 313: with no GW card of ours, per GW deck card a type makes. */
+        public double planGwDeck = 0.3;
+        /** Change 313: VP a type's plan loses with no easy Site of it ({@code x (1 - ease)}, the ease of its best Site). */
+        public double planSiteCost = 2.0;
+        /** Change 313: the plan's type changes only for a type that scores this much more (hysteresis). */
+        public double planMargin = 1.0;
         /** The goal is active while at least this many years are left. */
         public int minYearsLeft = 12;
         /** Change 179: in the last {@code minYearsLeft} years the next Factory is pursued while its Turns ahead (FactoryNetworkGoal.turnsAhead) fit in the years left, never with fewer than this. */
