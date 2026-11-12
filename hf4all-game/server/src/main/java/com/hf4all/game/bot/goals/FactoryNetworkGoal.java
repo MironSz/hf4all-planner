@@ -468,8 +468,12 @@ public final class FactoryNetworkGoal implements Goal {
 
     @Override public String status(GameState g, int me) {
         Assessment a = assess(g, me);
-        return "stage " + a.stage() + ": " + a.detail() + String.format(java.util.Locale.ROOT, " (price %.2f; distance %.2f, left %s)", a.price(), distance(g, me), stagesLeft(g, me));
+        return "stage " + a.stage() + ": " + a.detail() + String.format(java.util.Locale.ROOT, " (price %.2f; distance %.2f, left %s)", a.price(), distance(g, me), stagesLeft(g, me))
+                + (params.projects.enabled ? "; next Factory " + eta(g, me).line() : "");
     }
+
+    /** FW-01 (framework A): the next Factory as a project with an ETA in Turns ({@link NextFactory}). */
+    public NextFactory.Eta eta(GameState g, int me) { return NextFactory.eta(this, g, me, params, cur, ctx); }
 
     /**
      * The goal knows its next step and only the purse is short of it (the kit's boost at stage 2; the trip's tanks and FINAO at stage 3),

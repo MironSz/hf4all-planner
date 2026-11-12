@@ -58,6 +58,7 @@ public final class BotParams {
     public Colonies colonies = new Colonies();
     public StuckShip stuckShip = new StuckShip();
     public Progress progress = new Progress();
+    public Projects projects = new Projects();
     /** Dotted keys ({@code "planner.horizon"}) a tuning harness must leave alone: configuration, not strategy. */
     public List<String> notTunable = List.of("goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "planner.pruneRevisits", "planner.skipUndo", "planner.pruneFromStart", "planner.routeFuelBands", "planner.routeTargets", "planner.routeCacheNodes", "planner.lazyDepartures", "factoryNetwork.candidates",
             "stuckShip.confirmTurns", "stuckShip.maxRescueFts", "stuckShip.maxReliefTanks");
@@ -479,6 +480,45 @@ public final class BotParams {
         public double bonusCap = 2.0;
         /** The share of the push for progress that leaves the watered stacks as they are. */
         public double otherShare = 0.5;
+    }
+
+    /**
+     * Framework A (FW-01): projects with a cost of delay. The next Factory's ETA in Turns ({@code goals.NextFactory}) is priced in every
+     * trial: {@code weight x imp(factory-network) x vp(factoryNetwork.value) / turnsPerFactory} per Turn its potential
+     * ({@code ETA - turnsPerFactory x Factories}) drops.
+     */
+    public static final class Projects {
+        /** Off: the planner as before. */
+        public boolean enabled = false;
+        /** The share of the cost of delay priced (1: a Turn of the next Factory is worth the network's value over turnsPerFactory). */
+        public double weight = 1.0;
+        /** The Turns a Factory takes: the scale of the cost of delay and the potential's step per Factory built. */
+        public double turnsPerFactory = 12;
+        /** The Aquas one Operation raises (a Fundraise 1, a spare card's sale about 3, a research to sell about 2 over two Operations). */
+        public double aquasPerOp = 1.5;
+        /** With the projects on, the share of hand-hygiene's boostBonus kept: room in the Hand for a kit research is priced by the next Factory's ETA. */
+        public double hygieneShare = 1.0;
+        /** FW-02: the GW thruster as a project ({@code goals.GwProject}), priced once its gate is open. */
+        public Gw gw = new Gw();
+
+        public static final class Gw {
+            /** Off: the GW project is not priced (needs {@code projects.enabled} as well). */
+            public boolean enabled = false;
+            /** The share of its cost of delay priced. */
+            public double weight = 1.0;
+            /** The ETA's ceiling, and what a step that closes the open gate reads as. */
+            public double capTurns = 30;
+            /** The Turns of use a working GW should still have before the end: the gate's time test and the slack's margin. */
+            public int useTurns = 4;
+            /** The VP a working GW brings per Turn it flies (faster flights, the goals after it). */
+            public double flowVpPerTurn = 0.1;
+            /** The VP at stake at the end; 0: {@code promotions.twValue}. */
+            public double endValue = 0;
+            /** The least slack (Turns to the end - ETA - useTurns) the end prize is spread over. */
+            public double minSlack = 3;
+            /** The user's rule of 2026-11-12: with the whole way to Operational seen, a Turn of the GW is worth at least this many Turns of the next Factory. */
+            public double priorityFactor = 1.5;
+        }
     }
 
     /** The "better rocket" goal (WNIOSKI 7): one reusable ship, net thrust 9 or more, low fuel per Burn. */

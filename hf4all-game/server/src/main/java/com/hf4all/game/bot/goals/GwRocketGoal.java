@@ -722,15 +722,16 @@ public final class GwRocketGoal implements Goal {
         String key = gwStack(g, me);
         if (key == null) return Double.POSITIVE_INFINITY;
         List<Fix> fx = fixes(g, me, key);
-        if (fx.isEmpty()) return Double.POSITIVE_INFINITY;
+        if (fx.isEmpty()) return isOutpost(key) ? fetchTurns(g, me, key) + cur.turns(1) : Double.POSITIVE_INFINITY;
         for (Fix f : fx) if (here(g, me, key, f)) return cur.turns(1);
+        if (isOutpost(key)) return fetchTurns(g, me, key) + cur.turns(1); // FW-03: the Rocket fetches it first, then its supports
         if (!"rocket".equals(key)) return Double.POSITIVE_INFINITY;
         Trip t = trip(g, me, fixPlaces(g, me, fx));
         return t == null ? Double.POSITIVE_INFINITY : t.turns() + cur.turns(1);
     }
 
     /** Where the Rocket takes a support aboard: the Factories that make one, and the Bank for one boosted. */
-    private static List<String> fixPlaces(GameState g, int me, List<Fix> fx) {
+    static List<String> fixPlaces(GameState g, int me, List<Fix> fx) {
         List<String> out = new ArrayList<>();
         for (Fix f : fx) {
             Stack from = f.from() == null ? null : g.players.get(me).stacks.get(f.from());
@@ -763,9 +764,61 @@ public final class GwRocketGoal implements Goal {
         return out;
     }
 
+    /* ---------------------------------------------------------------- FW-03: the GW made into an Outpost, fetched by the Rocket */
+
+    static boolean isOutpost(String key) { return key != null && key.startsWith("out"); }
+
+    /** The maker to produce the Hand GW at into a new Outpost: a free Outpost chit, the Rocket not standing on a maker (it takes it aboard there). */
+    String outpostMaker(GameState g, int me, String hand, Trip t) {
+        if (hand == null || (t != null && t.route() == null)) return null;
+        if (com.hf4all.game.engine.FreighterStack.freeOutpostKey(g.players.get(me)) == null) return null;
+        List<String> m = makers(g, me, hand);
+        return m.isEmpty() ? null : m.get(0);
+    }
+
+    /** The Rocket to the Outpost with the GW, then the GW (with the Outpost's cards) transferred aboard. */
+    private List<Boost> fetchAsks(GameState g, int me, String key, CardInst gw) {
+        List<Boost> out = new ArrayList<>();
+        Player p = g.players.get(me);
+        Stack o = p.stacks.get(key), r = p.stacks.rocket;
+        if (o == null || r == null) return out;
+        String name = Cards.stats(gw).name;
+        if (r.node.equals(o.node)) {
+            List<Integer> uids = new ArrayList<>();
+            for (CardInst c : o.cards) if (c.uid != null && transferable(c)) uids.add(c.uid);
+            if (!uids.isEmpty()) out.add(Asks.transfer(this, params, key, "rocket", uids, name + " aboard the Rocket from the " + key));
+            return out;
+        }
+        if (StateOps.hasMoved(g, "rocket")) return out;
+        Trip t = trip(g, me, List.of(o.node));
+        if (t != null && t.route() != null) out.add(Asks.flight(this, params, "rocket", t.site(), null, planOf(t), "the Rocket to " + GameData.get().map.name(t.site()) + " to fetch " + name));
+        return out;
+    }
+
+    /** The Turns until the Rocket has the GW of the Outpost aboard (its trip there + the transfer), infinite with no trip. */
+    private double fetchTurns(GameState g, int me, String key) {
+        Stack o = g.players.get(me).stacks.get(key);
+        if (o == null) return Double.POSITIVE_INFINITY;
+        Trip t = trip(g, me, List.of(o.node));
+        return t == null ? Double.POSITIVE_INFINITY : t.turns() + cur.turns(1);
+    }
+
+    /* ---------------------------------------------------------------- FW-02: the GW project (GwProject) */
+
+    Trip tripTo(GameState g, int me, List<String> sites) { return trip(g, me, sites); }
+    boolean strandsAt(GameState g, int me, Trip t) { return strandsAtMaker(g, me, t); }
+    boolean isHere(GameState g, int me, String key, Fix f) { return here(g, me, key, f); }
+    /** A Hand support that brings the GW nearer to Operational. */
+    boolean supportInHand(GameState g, int me) {
+        for (String id : g.players.get(me).hand) if (supportHelps(g, me, id)) return true;
+        return false;
+    }
+    /** The GW project's ETA (FW-02). */
+    public GwProject.Eta eta(GameState g, int me) { return GwProject.eta(this, g, me, params, ctx); }
+
     @Override public String status(GameState g, int me) {
         String h = gwInHand(g, me), k = gwStack(g, me);
-        return "left " + stagesLeft(g, me) + (h != null ? ", " + GameData.get().cards.def(h).front().name + " in the Hand, made at " + makers(g, me, h) : "")
+        return (params.projects.enabled && params.projects.gw.enabled ? eta(g, me).line() + "; " : "") + "left " + stagesLeft(g, me) + (h != null ? ", " + GameData.get().cards.def(h).front().name + " in the Hand, made at " + makers(g, me, h) : "")
                 + (k != null ? ", GW in the " + k + ", iso-standard " + g.players.get(me).isoStd : "");
     }
 
@@ -886,12 +939,19 @@ public final class GwRocketGoal implements Goal {
                 out.add(Asks.to(this, params, EtProduceLeaf.NAME, Map.of("site", t.site(), "card", hand, "into", "rocket"), "ET-produce " + name + " into the Rocket"));
             else if (t != null && t.route() != null && !StateOps.hasMoved(g, "rocket")) // change 256: standing there with the Crew stranded by it asks no flight
                 out.add(Asks.flight(this, params, "rocket", t.site(), null, planOf(t), "the Rocket to " + GameData.get().map.name(t.site()) + " to make " + name));
+            // FW-03 (the user's order of 2026-11-12): an ET production needs no ship at the Factory - the GW made into a new Outpost on its
+            // maker while the Rocket is elsewhere (the kit's trip), the Rocket fetching it later. g82 P1 Y48-Y62: the GW sat in the Hand 14
+            // years, the only Rocket busy with the kit; the Freighter was made at Hertha in Y51 that way.
+            String maker = outpostMaker(g, me, hand, t);
+            if (maker != null)
+                out.add(Asks.to(this, params, EtProduceLeaf.NAME, Map.of("site", maker, "card", hand), "ET-produce " + name + " into an Outpost at " + GameData.get().map.name(maker)));
             return out;
         }
         CardInst gw = null;
         for (CardInst x : p.stacks.get(key).cards) if (Isotope.isGw(x)) gw = x;
         if (gw != null) out.add(Asks.supportChain(this, params, gw.id, "the supports of " + com.hf4all.game.engine.Cards.stats(gw).name));
         if (gw != null && !operational(g, me)) out.addAll(supportAsks(g, me, key, Cards.stats(gw).name));
+        if (gw != null && isOutpost(key)) out.addAll(fetchAsks(g, me, key, gw));
         // change 147: an empty isotope tank still asks for its refuel; change 154: so does one below MIN_ISOTOPE_FTS with the GW Operational
         boolean full = hasIsotopes(g, me) && (!operational(g, me) || !"rocket".equals(key) || com.hf4all.game.bot.FuelPump.isotopes(p.stacks.get(key)) >= isotopeTarget(g, p.stacks.get(key)) - 1e-9);
         if (full || !"rocket".equals(key)) return out;

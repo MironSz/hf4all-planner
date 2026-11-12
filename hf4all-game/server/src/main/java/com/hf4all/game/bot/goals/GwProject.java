@@ -1,0 +1,319 @@
+package com.hf4all.game.bot.goals;
+
+import com.hf4all.game.bot.BotParams;
+import com.hf4all.game.bot.Currency;
+import com.hf4all.game.bot.GoalContext;
+import com.hf4all.game.data.GameData;
+import com.hf4all.game.engine.StateOps;
+import com.hf4all.game.model.CardInst;
+import com.hf4all.game.model.GameState;
+import com.hf4all.game.model.Player;
+import com.hf4all.game.model.Stack;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * Framework A, FW-02 (the user's order of 2026-11-12): our GW thruster as a project with an ETA in Turns, priced like the next Factory
+ * ({@link NextFactory}) but only once it can be done.
+ *
+ * <p><b>The gate.</b> The term counts once a GW card is ours (in the Hand or in space; the deck's GW is GwRocketGoal's alone, the user's rule
+ * "a GW is bought when the plan supports it" stays there), with Module 1, the Rocket not marooned, a finite way through every stage left and
+ * {@code projects.gw.useTurns} Turns of use still before the end. A step that closes an open gate (the card sold, the Rocket lost, the way
+ * gone) reads the ETA as {@code capTurns}: a loss, the ledger of framework B. A step that only opens it is not rewarded.
+ *
+ * <p><b>The ETA.</b> The Rocket's itinerary, a stop per stage left, each stop its leg and its Operations there (the first one in the Turn
+ * the Rocket arrives in): made (the maker Factory, one ET production; with no maker of ours yet the network's next Factory of its type +1),
+ * operational (the place of the nearest support, an Operation per support short), isotopes (our iso Factory, a refuel per isotope FT short).
+ * An Operation or a move already used in this Turn shifts the first stop by a Turn.
+ *
+ * <p><b>The cost of delay.</b> A working GW pays a flow while it flies ({@code flowVpPerTurn}) and an end prize ({@code promotions.twValue}
+ * when the TW path is open, else {@code gwRocket.value}) whose loss grows as the slack to the end shrinks:
+ * {@code weight x imp(gw-rocket) x [flowVpPerTurn + endValue / max(minSlack, turnsLeft - ETA - useTurns)]}.
+ */
+public final class GwProject {
+    private GwProject() {}
+
+    /** The ETA, or a closed gate ({@code open} false) with the reason. {@code turnsLeft}: the Turns of ours to the game's end. */
+    public record Eta(boolean open, double turns, int turnsLeft, boolean full, boolean tw, String release, String why) {
+        public String line() {
+            return open ? String.format(Locale.ROOT, "GW project ETA %.1f Turns to an Operational %s (of %d left%s) %s", turns, tw ? "TW" : "GW", turnsLeft, full ? ", full path: priority" : "", why) : "GW project closed: " + why;
+        }
+    }
+
+    static Eta eta(GwRocketGoal gw, GameState g, int me, BotParams params, GoalContext ctx) {
+        Map<Object, Object> m = ctx == null ? null : ctx.memo();
+        Object mk = m == null ? null : List.of("gwProjectEta", RocketKit.stateKey(g, me), List.copyOf(g.players.get(me).hand), g.players.get(me).aquas,
+                g.year, g.cyclePos, String.valueOf(g.turn.op), g.turn.moved, g.current);
+        if (m != null && m.get(mk) instanceof Eta e) return e;
+        Eta out = compute(gw, g, me, params, ctx);
+        if (m != null) m.put(mk, out);
+        return out;
+    }
+
+    private static Eta closed(String why) { return new Eta(false, Double.POSITIVE_INFINITY, 0, false, false, null, why); }
+
+    /** The Turns of a stop: its leg, then its Operations, the first in the Turn of arrival. */
+    private static double stop(double leg, int ops) { return leg + Math.max(0, ops - (leg > 0 ? 1 : 0)); }
+
+    private static Eta compute(GwRocketGoal gw, GameState g, int me, BotParams params, GoalContext ctx) {
+        if (!StateOps.hasModule(g, "m1")) return closed("no Module 1");
+        Player p = g.players.get(me);
+        Stack r = p.stacks.rocket;
+        String hand = GwRocketGoal.gwInHand(g, me), key = GwRocketGoal.gwStack(g, me);
+        if (hand == null && key == null) return closed("no GW card of ours");
+        if (r == null || ctx == null) return closed("no Rocket");
+        if (ctx != null && ("rocket".equals(key) || hand != null) && StuckShipGoal.marooned(g, me, ctx, r)) return closed("the Rocket is marooned");
+        int turnsLeft = Currency.yearsLeft(g); // a Turn of ours a year
+        if (GwRocketGoal.isOutpost(key)) {
+            // FW-03: the GW made into an Outpost - the Rocket's trip there, then the rest as with the GW aboard there (its move of this Turn spent).
+            Stack o = p.stacks.get(key);
+            GwRocketGoal.Trip trip = o.node.equals(r.node) ? new GwRocketGoal.Trip(o.node, 0, null) : gw.tripTo(g, me, List.of(o.node));
+            double fetch = trip == null ? FactoryNetworkGoal.FLIGHT_TURNS : trip.route() == null ? 0 : trip.route().turns;
+            GameState c = com.hf4all.game.bot.Sim.copy(g);
+            Player cp = c.players.get(me);
+            cp.stacks.rocket.cards.addAll(cp.stacks.get(key).cards);
+            cp.stacks.rocket.node = o.node;
+            cp.stacks.set(key, null);
+            StateOps.syncRocketDry(cp);
+            // The fetch's leg ends in Turn {@code fetch}; the rest's first leg starts the Turn after, as a stop's next leg does (no extra shift).
+            Eta rest = compute(gw, c, me, params, ctx);
+            if (!rest.open()) return rest;
+            double shift = fetch > 0 && g.current == me && g.turn.moved ? 1 : 0;
+            return new Eta(true, fetch + shift + rest.turns(), turnsLeft, rest.full() && trip != null, rest.tw(), rest.release(),
+                    String.format(Locale.ROOT, "[fetch from the %s %.0f%s] ", key, fetch, trip == null ? " (estimate)" : "") + rest.why());
+        }
+        boolean mine = g.current == me;
+        int opShift = mine && g.turn.op == null ? 0 : 1;
+        int moveShift = mine && !g.turn.moved ? 0 : 1;
+        List<String> left = gw.stagesLeft(g, me);
+        double t = 0;
+        boolean first = true;
+        String at = r.node; // where the Rocket is released (the last stop of the itinerary)
+        boolean full = true; // the whole way to Operational seen: no estimate in it (the user's rule of 2026-11-12: then the GW has priority)
+        StringBuilder why = new StringBuilder("[");
+        // made
+        if (left.contains("made")) {
+            List<String> makers = GwRocketGoal.makers(g, me, hand);
+            if (!makers.isEmpty()) {
+                GwRocketGoal.Trip trip = gw.tripTo(g, me, makers);
+                // No route now (a season, the fuel, the Crew stranded there) is not the project lost: the leg is estimated, not the gate closed.
+                boolean est = trip == null || gw.strandsAt(g, me, trip);
+                double leg = est ? FactoryNetworkGoal.FLIGHT_TURNS : trip.route() == null ? 0 : trip.route().turns;
+                if (est) { trip = new GwRocketGoal.Trip(makers.get(0), 0, null); full = false; }
+                at = trip.site();
+                t += stop(leg, 1) + (leg > 0 ? moveShift : opShift);
+                why.append(String.format(Locale.ROOT, "made: to %s %.0f%s + ET 1", GameData.get().map.name(trip.site()), leg, est ? " (estimate)" : ""));
+            } else {
+                // No maker of ours: the GW is not doable yet (the user's rule of 2026-11-12: priced once it can be done) - unless the kit
+                // is on its way to a Site of the GW's Black-Side type, whose Factory makes it: then the network's ETA + the ET production
+                // there (the kit's Rocket stands on it), so building that Factory is no jump. g82 Y50 P0: with "the Factory after next" the
+                // industrialization of a Factory of another type read the GW 26 Turns further (eta:gw -1.29).
+                FactoryNetworkGoal net = network(ctx);
+                if (net == null || !net.active(g, me)) return closed("no maker Factory of ours");
+                FactoryNetworkGoal.Assessment as = net.assess(g, me);
+                com.hf4all.game.data.CardDb.CardDef def = GameData.get().cards.def(hand);
+                String type = def == null || def.b == null ? null : def.b.spec;
+                String siteType = as.site() == null || as.site().node() == null ? null : GameData.get().map.node(as.site().node()).spec;
+                if (as.stage() < 3 || type == null || !type.equals(siteType)) return closed("no maker Factory of ours (the kit not on its way to a " + type + " Site)");
+                NextFactory.Eta nf = net.eta(g, me);
+                if (!Double.isFinite(nf.turns())) return closed("no maker Factory, the next Factory has no ETA");
+                t += nf.turns() + 1;
+                full = false;
+                at = as.site().node();
+                why.append(String.format(Locale.ROOT, "made: the %s Factory in %.1f + ET 1", type, nf.turns()));
+            }
+            first = false;
+        }
+        // The TW (the user's rule of 2026-11-12: the whole way to an Operational TW seen has priority as well): an unpromoted GW with a place
+        // to promote at is aimed at the TW - the Rocket's leg there from the maker, the promotion, the Purple-Side's supports - instead of the
+        // GW's own supports (GwRocketGoal's operational stage stops at the promotion).
+        boolean twTarget = false;
+        if (!(key != null && GwRocketGoal.promotedTw(g, me))) {
+            Tw tw = twPlan(gw, g, me, hand, key, ctx);
+            if (tw != null) {
+                twTarget = true;
+                t += tw.turns() + (first ? (tw.leg() > 0 ? moveShift : opShift) : 0);
+                if (!tw.full()) full = false;
+                at = tw.place();
+                why.append(first ? "" : "; ").append(tw.why());
+                first = false;
+            }
+        }
+        // operational (the GW's own supports; a promoted TW's too - its stack read on the Purple-Side)
+        if (!twTarget && left.contains("operational")) {
+            int short_;
+            double leg;
+            if (key == null) {
+                // Not made yet: the GW put into the Rocket by hand (as GwRocketGoal.strandsAtMaker does) - what it lacks there and the supports
+                // of ours that bring it nearer (the Hand, our stacks, a Bernal's chain: GwRocketGoal.fixes). A support at the maker needs no leg.
+                List<String> makers = GwRocketGoal.makers(g, me, hand);
+                GameState c = com.hf4all.game.bot.Sim.copy(g);
+                Player cp = c.players.get(me);
+                cp.hand.remove(hand);
+                cp.stacks.rocket.cards.add(CardInst.patent(hand, "b", 728510));
+                StateOps.syncRocketDry(cp);
+                String mk = makers.isEmpty() ? StateOps.bankNode(p) : makers.get(0);
+                short_ = supports(GwRocketGoal.lack(cp.stacks.rocket.cards, GameData.get().map.zoneOf(mk)));
+                leg = 0;
+                if (short_ > 0) {
+                    List<GwRocketGoal.Fix> fx = gw.fixes(c, me, "rocket");
+                    List<String> places = GwRocketGoal.fixPlaces(c, me, fx);
+                    if (fx.isEmpty()) { leg = FactoryNetworkGoal.FLIGHT_TURNS; full = false; }
+                    else if (!places.contains(mk)) {
+                        GwRocketGoal.Trip trip = gw.tripTo(c, me, places);
+                        leg = trip == null ? FactoryNetworkGoal.FLIGHT_TURNS : trip.route() == null ? 0 : trip.route().turns;
+                    }
+                }
+            } else {
+                Stack s = p.stacks.get(key);
+                short_ = supports(GwRocketGoal.lack(s.cards, GameData.get().map.zoneOf(s.node)));
+                List<GwRocketGoal.Fix> fx = gw.fixes(g, me, key);
+                // No support of ours yet is an estimate, as for the GW in the Hand - closing the gate here read the GW's production as the
+                // project lost (g82 Y54 probe: "ET-produce into an Outpost at Hertha" eta:gw -0.5..-1.2).
+                if (short_ > 0 && fx.isEmpty()) { leg = FactoryNetworkGoal.FLIGHT_TURNS; full = false; }
+                else if (short_ > 0 && fx.stream().noneMatch(f -> gw.isHere(g, me, key, f))) {
+                    if (!"rocket".equals(key)) { leg = FactoryNetworkGoal.FLIGHT_TURNS; full = false; } else {
+                    GwRocketGoal.Trip trip = gw.tripTo(g, me, GwRocketGoal.fixPlaces(g, me, fx));
+                    leg = trip == null ? FactoryNetworkGoal.FLIGHT_TURNS : trip.route() == null ? 0 : trip.route().turns; // no route now: an estimate
+                    if (trip == null) full = false; else at = trip.site();
+                    }
+                } else leg = 0;
+            }
+            if (short_ > 0) {
+                t += stop(leg, short_) + (first ? (leg > 0 ? moveShift : opShift) : 0);
+                why.append(String.format(Locale.ROOT, "%soperational: %d support(s), leg %.0f", first ? "" : "; ", short_, leg));
+                first = false;
+            }
+        }
+        // isotopes
+        Stack gs = key == null ? null : p.stacks.get(key);
+        boolean free = gs != null && com.hf4all.game.bot.FuelPump.freeGw(gs);
+        if (!free) {
+            // Before the GW is made there is no iso-standard yet: it becomes the GW's own Spectral Type (M1 1C2b), so its maker is the iso
+            // Factory, where the Rocket stands after the ET production.
+            boolean preMade = gs == null;
+            List<String> iso = preMade && hand != null ? GwRocketGoal.makers(g, me, hand) : GwRocketGoal.isoFactories(g, me);
+            int fts = gs == null ? params.gwRocket.isotopes : (int) Math.ceil(Math.max(0, GwRocketGoal.isotopeTarget(g, gs) - com.hf4all.game.bot.FuelPump.isotopes(gs)));
+            if (fts > 0 && !iso.isEmpty()) {
+                double leg = preMade || iso.contains(at) ? 0 : FactoryNetworkGoal.FLIGHT_TURNS; // at the iso Factory already (the maker): no leg
+                if ("rocket".equals(key) && left.size() == 1) { // only the isotopes left: the real trip
+                    GwRocketGoal.Trip trip = gw.tripTo(g, me, iso);
+                    leg = trip == null ? FactoryNetworkGoal.FLIGHT_TURNS : trip.route() == null ? 0 : trip.route().turns;
+                    if (trip != null) at = trip.site();
+                }
+                t += stop(leg, fts) + (first ? (leg > 0 ? moveShift : opShift) : 0);
+                why.append(String.format(Locale.ROOT, "%sisotopes: leg %.0f + %d refuel(s)", first ? "" : "; ", leg, fts));
+            } else if (fts > 0) { why.append(first ? "" : "; ").append("isotopes: no iso Factory (not counted)"); full = false; }
+        }
+        why.append("]");
+        if (turnsLeft - t < params.projects.gw.useTurns) return closed(String.format(Locale.ROOT, "ETA %.1f + %d use Turns past the end (%d left) %s", t, params.projects.gw.useTurns, turnsLeft, why));
+        return new Eta(true, t, turnsLeft, full, twTarget, at, why.toString());
+    }
+
+    /** The way from the made GW to an Operational TW: the leg to the promotion place, the promotion, the Purple-Side's supports. */
+    record Tw(double turns, double leg, boolean full, String place, String why) {}
+
+    /**
+     * Null when the GW has no place to promote at: our Colony of its dome ({@link PromotionsGoal#ownPlace}, {@link PromotionsGoal#promotionPlace}),
+     * else our Factory of the dome with the Crew aboard the Rocket to found the Colony on arrival (change 162). The Rocket is read standing on the
+     * maker (where the GW comes aboard) or where the GW's stack stands.
+     */
+    static Tw twPlan(GwRocketGoal gw, GameState g, int me, String hand, String key, GoalContext ctx) {
+        Player p = g.players.get(me);
+        CardInst card = null;
+        if (key != null) { for (CardInst c : p.stacks.get(key).cards) if (com.hf4all.game.engine.Isotope.isGw(c)) card = c; }
+        else card = CardInst.patent(hand, "b", 728511);
+        if (card == null || !"b".equals(card.side)) return null;
+        com.hf4all.game.data.CardDb.Dome dome = com.hf4all.game.engine.Promotion.domeOf(card);
+        if (dome == null) return null;
+        String place = PromotionsGoal.ownPlace(g, me, dome);
+        if (place == null) place = PromotionsGoal.promotionPlace(g, me, dome);
+        boolean found = false;
+        if (place == null) {
+            List<String> df = PromotionsGoal.domeFactories(g, me, dome);
+            boolean crew = p.stacks.rocket != null && p.stacks.rocket.cards.stream().anyMatch(c -> c.crew != null);
+            if (df.isEmpty() || !crew) return null;
+            place = df.get(0);
+            found = true;
+        }
+        // The Rocket with the GW aboard, where it takes it: on the maker (made later), or where the GW's stack stands.
+        GameState c = com.hf4all.game.bot.Sim.copy(g);
+        Player cp = c.players.get(me);
+        if (key == null) {
+            List<String> makers = GwRocketGoal.makers(g, me, hand);
+            if (makers.isEmpty()) return null;
+            cp.hand.remove(hand);
+            cp.stacks.rocket.cards.add(CardInst.patent(hand, "b", 728511));
+            cp.stacks.rocket.node = makers.get(0);
+        } else if (!"rocket".equals(key)) {
+            cp.stacks.rocket.node = p.stacks.get(key).node; // the Rocket fetches it there (a transfer)
+        }
+        StateOps.syncRocketDry(cp);
+        boolean full = true;
+        double leg = 0;
+        if (!place.equals(cp.stacks.rocket.node)) {
+            GwRocketGoal.Trip trip = gw.tripTo(c, me, List.of(place));
+            if (trip == null) { leg = FactoryNetworkGoal.FLIGHT_TURNS; full = false; }
+            else leg = trip.route() == null ? 0 : trip.route().turns;
+        }
+        // The promotion (an Operation), then what the Purple-Side lacks there and the supports of ours that bring it.
+        Stack rk = cp.stacks.rocket;
+        for (int i = 0; i < rk.cards.size(); i++) if (com.hf4all.game.engine.Isotope.isGw(rk.cards.get(i))) rk.cards.set(i, CardInst.patent(rk.cards.get(i).id, "p", 728512));
+        rk.node = place;
+        int short_ = supports(GwRocketGoal.lack(rk.cards, GameData.get().map.zoneOf(place)));
+        double supLeg = 0;
+        if (short_ > 0) {
+            List<GwRocketGoal.Fix> fx = gw.fixes(c, me, "rocket");
+            List<String> places = GwRocketGoal.fixPlaces(c, me, fx);
+            if (fx.isEmpty()) { supLeg = FactoryNetworkGoal.FLIGHT_TURNS; full = false; }
+            else if (!places.contains(place)) {
+                GwRocketGoal.Trip trip = gw.tripTo(c, me, places);
+                supLeg = trip == null ? FactoryNetworkGoal.FLIGHT_TURNS : trip.route() == null ? 0 : trip.route().turns;
+            }
+        }
+        double turns = stop(leg, 1) + (short_ > 0 ? stop(supLeg, short_) : 0);
+        return new Tw(turns, leg, full, place, String.format(Locale.ROOT, "TW: to %s %.0f%s%s + promote 1; %d Purple-Side support(s)%s, leg %.0f",
+                GameData.get().map.name(place), leg, found ? " (found the Colony)" : "", full ? "" : " (estimate)", short_, short_ > 0 && supLeg == FactoryNetworkGoal.FLIGHT_TURNS && !full ? " none of ours" : "", supLeg));
+    }
+
+    /** The supports a lack reads as: an unsupported GW lacks {@code lack - 10} reasons, a supported one only therms (a radiator: one). */
+    static int supports(int lack) {
+        if (lack == Integer.MAX_VALUE) return 0;
+        if (lack >= 10) return Math.max(1, lack - 10);
+        return lack > 0 ? 1 : 0;
+    }
+
+    private static FactoryNetworkGoal network(GoalContext ctx) {
+        if (ctx == null || ctx.goals() == null) return null;
+        for (var x : ctx.goals()) if (x instanceof FactoryNetworkGoal n) return n;
+        return null;
+    }
+
+    /** The price of a Turn of the GW project at ETA {@code e} (in the planner's units). */
+    public static double costOfDelay(Eta e, double importance, BotParams params, Currency cur, GameState g, int me) {
+        BotParams.Projects.Gw q = params.projects.gw;
+        double end = q.endValue > 0 ? q.endValue : e.tw() ? params.promotions.twValue : params.gwRocket.value; // a working TW: at least 10 VP (the user's rule)
+        double slack = Math.max(q.minSlack, e.turnsLeft() - e.turns() - q.useTurns);
+        return q.weight * importance * cur.vp(q.flowVpPerTurn + end / slack);
+    }
+
+    /**
+     * Framework B, first step (FW-04): the position as the Rocket's other project finds it once this one releases the Rocket - the Rocket at
+     * {@code node} with its cards, this Turn's Operation and move spent (the same shift before and after a step).
+     */
+    public static GameState releasedAt(GameState g, int me, String node) {
+        GameState c = com.hf4all.game.bot.Sim.copy(g);
+        Stack rk = c.players.get(me).stacks.rocket;
+        if (rk != null && node != null) rk.node = node;
+        if (c.turn.op == null) c.turn.op = "released";
+        c.turn.moved = true;
+        return c;
+    }
+
+    /** The potential the planner compares: the ETA capped at {@code capTurns}; a closed gate reads as the cap. */
+    public static double potential(Eta e, BotParams params) {
+        return e.open() ? Math.min(e.turns(), params.projects.gw.capTurns) : params.projects.gw.capTurns;
+    }
+}
