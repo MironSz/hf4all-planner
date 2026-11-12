@@ -487,6 +487,24 @@ public final class FlightLeaf extends Leaf {
         return out;
     }
 
+    /**
+     * Change 290 (expansion-13, ECO-05): the water FTs stack {@code key} carries as cargo go back to the purse at the Bank (G1; the Bank's FTs
+     * are its Aquas) when with them it cannot fly - its Dry Mass over {@link FuelTrack#MAX_DRY_TO_MOVE} (F2a) or no room on the Fuel Strip for
+     * the leg's {@code tanks} (F3a). The ship readings (RocketKit, the network's kit ship) see the cards alone. Seed 83235 g78 P1 Y60-Y84: the
+     * FuelPump's 6 water FTs (Y51, for the isotope engine) stayed aboard, Dry Mass 28; "fly the kit to Vesta" was refused every Turn ("The
+     * Wet Mass chit cannot pass 32", "no ship of the rocket"), the Rocket never left the Bank. Nothing is unloaded away from the Bank or from
+     * a stack that flies with its FTs (a ferry of FTs keeps its cargo).
+     */
+    public static boolean ftsToPurse(GameOps ops, String key, int tanks) {
+        Player p = ops.state().players.get(ops.me());
+        Stack st = p.stacks.get(key);
+        if (st == null || st.fuel == null || st.ftsOr0() <= 0 || !st.node.equals(StateOps.bankNode(p))) return false;
+        int over = Math.max(st.fuel.dry - FuelTrack.MAX_DRY_TO_MOVE, FuelTrack.stepToPos(st.fuel.wet).mass() + tanks - FuelTrack.MAX_MASS);
+        if (over <= 0) return false;
+        int n = st.ftsOr0(); // all of them: the ship readings fly without them
+        return ops.exec(Cmd.of("actions.transfer", key, "leo", List.of(), n, 0).labeled(n + " FTs of cargo back to the purse at the Bank: with them the " + key + " cannot fly"));
+    }
+
     /** The steps before the flight, the first leg of the route, the rest remembered, a Glitch repair on arrival. */
     private boolean fly(GameOps ops, Plan pl) {
         int me = ops.me();
@@ -511,6 +529,7 @@ public final class FlightLeaf extends Leaf {
             if (!ops.exec(Cmd.of("actions.transfer", "leo", key, List.of(), pl.fts(), 0).labeled(pl.fts() + " FTs as cargo"))) return did;
             did = true;
         }
+        did |= ftsToPurse(ops, key, pl.tanks()); // before the leaf's own route: the ship reading flies without them
         Plan go = pl;
         String node = craftNode(ops.state(), me, key, payload(Plan.class));
         if (go.route() == null || !go.route().start.equals(node)) { // the leaf's own route for the craft as it is now
@@ -518,6 +537,7 @@ public final class FlightLeaf extends Leaf {
             if (own == null || own.route().movingLegs().isEmpty()) { if (!did) ops.refuse("no route of its own from " + node + (go.route() == null ? "" : " (the plan's starts at " + go.route().start + ")")); return did; }
             go = own;
         }
+        did |= ftsToPurse(ops, key, go.tanks());
         if (go.tanks() > 0) {
             Player p = ops.state().players.get(me);
             Stack st = p.stacks.get(key);
