@@ -2182,8 +2182,22 @@ public final class FactoryNetworkGoal implements Goal {
 
     /* ---------------------------------------------------------------- the asks to the leaves */
 
-    /** Change 264 (HUB-07): the Hand card a refit of the Rocket's engine makes at a Factory of ours ({@link FactoryKitGoal#refitHeld}). */
-    @Override public Set<String> reservedCards(GameState g, int me) { return FactoryKitGoal.refitHeld(g, me, ctx); }
+    /**
+     * Change 264 (HUB-07): the Hand card a refit of the Rocket's engine makes at a Factory of ours ({@link FactoryKitGoal#refitHeld}).
+     * Change 282 (exp-06, EXP-06): and the Hand cards a complete kit (stage 2: only its boost is left) cannot do without
+     * ({@link FactoryKitGoal#kitHeld}). Seed 71417 g57 P0 Y28: the type-S kit 1 Aqua short of its boost for 20; the research-barred sale took
+     * its radiator (SS / NaK Pumped Loop) for a rocket research (cruise-engine +0.186 against the kit's -0.097), the kit went back to stage 1
+     * and stood complete again only in Y33-Y34, 14 Aquas short; the first Factory came in Y44.
+     */
+    @Override public Set<String> reservedCards(GameState g, int me) {
+        Set<String> refit = FactoryKitGoal.refitHeld(g, me, ctx);
+        if (!active(g, me)) return refit;
+        Set<String> kit = FactoryKitGoal.kitHeld(g, me, ctx);
+        if (kit.isEmpty()) return refit;
+        Set<String> out = new java.util.HashSet<>(refit);
+        out.addAll(kit);
+        return out;
+    }
 
     @Override public Set<String> boostsTo() {
         return Set.of(RefuelLeaf.NAME, FactoryKitGoal.NAME, TransportGoal.NAME, WriteOffLeaf.NAME, ClaimLeaf.NAME, IndustrializeLeaf.NAME, EtProduceLeaf.NAME, FlightLeaf.NAME,

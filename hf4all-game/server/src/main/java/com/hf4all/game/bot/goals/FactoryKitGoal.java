@@ -618,6 +618,30 @@ public final class FactoryKitGoal extends Capability {
         return out;
     }
 
+    /**
+     * Change 282 (exp-06, EXP-06): the Hand cards of a complete kit not on the map (stage 2: only its boost is left) without which the
+     * owned cards make no complete kit - a sale of one breaks the kit the purse is saving for. A card the rest replaces at once is free
+     * (seed 5969 g68 P1 Y38: the Penning Trap sold, the kit took the Rubbia Thin Film Fission Hohlraum and the AMTEC already owned and
+     * went up the next year for 4). Memoised per Hand and stacks.
+     */
+    public static Set<String> kitHeld(GameState g, int me, GoalContext ctx) {
+        Map<Object, Object> m = ctx == null ? null : ctx.memo();
+        List<String> hand = g.players.get(me).hand;
+        Object mk = List.of("kitHeld", me, List.copyOf(hand), RocketKit.stateKey(g, me));
+        if (m != null && m.get(mk) instanceof Set<?> v) { @SuppressWarnings("unchecked") Set<String> sv = (Set<String>) v; return sv; }
+        Set<String> out = new HashSet<>();
+        Kit kit = kit(g, me, ctx);
+        if (kit != null && kit.complete() && !kit.onMap())
+            for (GoodRocketGoal.Owned o : kit.cards()) {
+                if (o.handIdx() < 0 || o.handIdx() >= hand.size()) continue;
+                GameState c = Sim.copy(g);
+                c.players.get(me).hand.remove(o.handIdx());
+                if (!kit(c, me, ctx).complete()) out.add(hand.get(o.handIdx()));
+            }
+        if (m != null) m.put(mk, out);
+        return out;
+    }
+
     public static Kit kit(GameState g, int me, GoalContext ctx) {
         boolean bernal = bernalSupports(g, me, ctx);
         List<GoodRocketGoal.Owned> own = owned(g, me, bernal);
