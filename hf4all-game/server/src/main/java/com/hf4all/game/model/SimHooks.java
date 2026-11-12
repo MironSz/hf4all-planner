@@ -23,6 +23,13 @@ public final class SimHooks {
     public DiceOverride dice;
     /** The cards the player could see when the simulation started (the top card of every deck): a goal may judge only these by their face. */
     public java.util.Set<String> visible = new java.util.HashSet<>();
+    /**
+     * Change 274 (sim-vs-real-09, EXP-01): the Sites (by name) whose Size Roll the simulation loses in the laser Operation it is running -
+     * with their rerolls - so the Claims it wins are the ones the Operation is expected to make; null: every Size Roll is won.
+     */
+    public java.util.Set<String> sizeLosses;
+    /** In {@link #sizeLosses}: the Operation's first Site is lost, so is its Blink Telescope re-roll (the label names no Site). */
+    public static final String FIRST_SITE = "#first";
     /** The rolls of the simulation with their risk, in order. */
     public final List<RiskEntry> risks = new ArrayList<>();
 

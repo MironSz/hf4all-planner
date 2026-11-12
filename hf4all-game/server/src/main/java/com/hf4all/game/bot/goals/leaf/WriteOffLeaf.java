@@ -43,7 +43,8 @@ public final class WriteOffLeaf extends Leaf {
         List<MacroAction> out = new ArrayList<>();
         if (!ourTurn(g, me)) return out;
         String why = label("asked");
-        MacroAction a = WriteOff.action(g, me, arg("stack", "rocket"), this, why, !"only".equals(arg("cards", null)), uids());
+        MacroAction a = WriteOff.action(g, me, arg("stack", "rocket"), this, why, !"only".equals(arg("cards", null)), uids(),
+                ctx == null ? java.util.Set.of() : ctx.reservedUids(g, me)); // change 265: never the cards a goal holds
         if (a != null) out.add(a);
         return tagAll(out);
     }

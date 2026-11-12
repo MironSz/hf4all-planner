@@ -80,13 +80,16 @@ public final class IndustrializeLeaf extends Leaf {
             if (!o.node.equals(node) || o.robos.isEmpty() || o.refs.isEmpty()) continue;
             Stack s = g.players.get(me).stacks.get(o.key);
             List<Integer> thrusters = thrusters(o.an, s);
-            if (thrusters.isEmpty()) return Cmd.of("ops.industrialize", i, o.robos.get(0), o.refs.get(0));
+            int gw = supportedGw(o.an, s); // change 311 (HUB-16): a working GW/TW keeps its supports too
+            if (thrusters.isEmpty() && gw < 0) return Cmd.of("ops.industrialize", i, o.robos.get(0), o.refs.get(0));
             Set<Integer> engine = new HashSet<>();
             for (int t : thrusters) for (int j : Cards.chain(o.an, t, null)) if (j != t) engine.add(j);
+            if (gw >= 0) for (int j : Cards.chain(o.an, gw, null)) if (j != gw) engine.add(j);
             for (int r : o.robos) for (int f : o.refs) {
                 Map<String, Integer> choice = new java.util.LinkedHashMap<>();
                 for (int round = 0; round < 4; round++) {
-                    if (keepsThrust(o, s, used(o.an, r, f, choice))) return choice.isEmpty() ? Cmd.of("ops.industrialize", i, r, f) : Cmd.of("ops.industrialize", i, r, f, choice);
+                    Set<Integer> used = used(o.an, r, f, choice);
+                    if ((thrusters.isEmpty() || keepsThrust(o, s, used)) && (gw < 0 || keepsGw(o, s, used))) return choice.isEmpty() ? Cmd.of("ops.industrialize", i, r, f) : Cmd.of("ops.industrialize", i, r, f, choice);
                     if (!apart(o.an, r, f, engine, choice)) break;
                 }
             }
@@ -119,6 +122,27 @@ public final class IndustrializeLeaf extends Leaf {
         Stack after = new Stack();
         after.cards = rest;
         return !thrusters(Cards.analyze(rest, GameData.get().map.zoneOf(o.node)), after).isEmpty();
+    }
+
+    /** The stack's GW/TW (no Crew) supported now, or -1. */
+    private static int supportedGw(Cards.Analysis an, Stack s) {
+        if (s == null) return -1;
+        for (int i = 0; i < an.st.size() && i < s.cards.size(); i++)
+            if (an.supported[i] && s.cards.get(i).crew == null && "gw".equals(an.st.get(i).deck)) return i;
+        return -1;
+    }
+
+    /**
+     * Change 311 (gw-tw-15, HUB-16; the user's rule: a working TW is worth at least 10 VP): is the stack's GW/TW still supported with the {@code used}
+     * cards gone? Change 262 kept "a thruster" supported - the thruster deck only. Seed 75837 (loop g98) P0 Y73 at Enceladus #660: the industrialization
+     * took the Black-Side Superconducting Adductor, the TW Solem Medusa Tugged Orion's generator, for the robonaut; the TW stood non-Operational to Y84.
+     */
+    private static boolean keepsGw(Operations.IndustrializeOpt o, Stack s, Set<Integer> used) {
+        List<CardInst> rest = new ArrayList<>();
+        for (int j = 0; j < s.cards.size(); j++) if (!used.contains(j) || s.cards.get(j).crew != null) rest.add(s.cards.get(j));
+        Stack after = new Stack();
+        after.cards = rest;
+        return supportedGw(Cards.analyze(rest, GameData.get().map.zoneOf(o.node)), after) >= 0;
     }
 
     /** Moves the first slot of the pair's chains that takes an engine card onto another provider aboard; false when none can move. */

@@ -419,10 +419,11 @@ public final class FlightLeaf extends Leaf {
         if (!FlareShelter.flareComing(g, me)) return null;
         Player p = g.players.get(me);
         Stack s = p.stacks.get(key());
-        if (s == null) return null;
+        List<CardInst> aboard = flown(g, me);
+        if (aboard.isEmpty()) return null;
         String end = pl.route().movingLegs().get(0).to();
-        if (FlareShelter.sheltered(p, end) || FlareShelter.exposed(p, s.cards, end, params.flare.safeRad) == 0) return null;
-        RocketKit.Ship ship = RocketKit.shipOf(g, me, key(), ctx);
+        if (FlareShelter.sheltered(p, end) || FlareShelter.exposed(p, aboard, end, params.flare.safeRad) == 0) return null;
+        RocketKit.Ship ship = s != null ? RocketKit.shipOf(g, me, key(), ctx) : ship(g, me);
         if (ship == null) return null;
         Routes rt = RocketKit.routes(ctx, ship, ship.node(), ship.fuelSteps(), g.cyclePos);
         if (rt == null) return null;
@@ -431,7 +432,7 @@ public final class FlightLeaf extends Leaf {
         for (String node : rt.reachable()) {
             if (node.equals(ship.node()) || !FlareShelter.sheltered(p, node)) continue;
             for (RoutePlan r : rt.all(node)) {
-                if (r.turns != 1 || BeltRisk.pFailOfWorst(s.cards, r.worstBelt) > 0 || !RocketKit.landsSafely(g, me, ship, r, params)) continue;
+                if (r.turns != 1 || BeltRisk.pFailOfWorst(aboard, r.worstBelt) > 0 || !RocketKit.landsSafely(g, me, ship, r, params)) continue;
                 if (best == null || order.compare(r, best) < 0) best = r;
             }
         }
@@ -469,14 +470,27 @@ public final class FlightLeaf extends Leaf {
 
     /**
      * The flare shelter (v2's flare goal as a veto, {@link FlareShelter}): before a red Event Roll no leg leaves a sheltered stack
-     * in open space with cards a flare could take.
+     * in open space with cards a flare could take. Change 277 (sim-vs-real-12, OPN-05): the stack as it flies ({@link #flown}) - a Rocket
+     * the leg assembles first is vetoed as one aboard is. Seed 82438 g79 P1 Y33 (red, a flare Event Roll next): the kit in our Anchored
+     * Bernal at L1 #80, immune there (2B3f), was assembled into a new Rocket and flown to Hohmann #86; with no Rocket on the map the veto
+     * read nothing aboard, the Y34 Solar Flare (severity 6) took the whole kit and the first Factory came Y42.
      */
     private boolean flareVeto(GameState g, int me, Plan pl) {
-        Stack s = g.players.get(me).stacks.get(key());
-        if (s == null || !FlareShelter.flareComing(g, me)) return false;
+        if (!FlareShelter.flareComing(g, me)) return false;
         Player p = g.players.get(me);
+        String from = node(g, me);
+        List<CardInst> aboard = flown(g, me);
+        if (from == null || aboard.isEmpty()) return false;
         String end = pl.route().movingLegs().get(0).to();
-        return FlareShelter.sheltered(p, s.node) && FlareShelter.exposed(p, s.cards, end, params.flare.safeRad) > 0;
+        return FlareShelter.sheltered(p, from) && FlareShelter.exposed(p, aboard, end, params.flare.safeRad) > 0;
+    }
+
+    /** The cards the leg flies: the stack's and those {@link #willAssemble} puts into the Rocket first (change 277). */
+    private List<CardInst> flown(GameState g, int me) {
+        Stack s = g.players.get(me).stacks.get(key());
+        List<CardInst> cards = new ArrayList<>(s == null ? List.of() : s.cards);
+        for (CardInst c : toAssemble(g, me)) if (!cards.contains(c)) cards.add(c);
+        return cards;
     }
 
     /** The uids of the stack's cards other than Crews (the stack the route was planned for), empty without the stack. */
@@ -485,6 +499,24 @@ public final class FlightLeaf extends Leaf {
         List<Integer> out = new ArrayList<>();
         if (s != null) for (CardInst c : s.cards) if (c.crew == null) out.add(c.uid);
         return out;
+    }
+
+    /**
+     * Change 290 (expansion-13, ECO-05): the water FTs stack {@code key} carries as cargo go back to the purse at the Bank (G1; the Bank's FTs
+     * are its Aquas) when with them it cannot fly - its Dry Mass over {@link FuelTrack#MAX_DRY_TO_MOVE} (F2a) or no room on the Fuel Strip for
+     * the leg's {@code tanks} (F3a). The ship readings (RocketKit, the network's kit ship) see the cards alone. Seed 83235 g78 P1 Y60-Y84: the
+     * FuelPump's 6 water FTs (Y51, for the isotope engine) stayed aboard, Dry Mass 28; "fly the kit to Vesta" was refused every Turn ("The
+     * Wet Mass chit cannot pass 32", "no ship of the rocket"), the Rocket never left the Bank. Nothing is unloaded away from the Bank or from
+     * a stack that flies with its FTs (a ferry of FTs keeps its cargo).
+     */
+    public static boolean ftsToPurse(GameOps ops, String key, int tanks) {
+        Player p = ops.state().players.get(ops.me());
+        Stack st = p.stacks.get(key);
+        if (st == null || st.fuel == null || st.ftsOr0() <= 0 || !st.node.equals(StateOps.bankNode(p))) return false;
+        int over = Math.max(st.fuel.dry - FuelTrack.MAX_DRY_TO_MOVE, FuelTrack.stepToPos(st.fuel.wet).mass() + tanks - FuelTrack.MAX_MASS);
+        if (over <= 0) return false;
+        int n = st.ftsOr0(); // all of them: the ship readings fly without them
+        return ops.exec(Cmd.of("actions.transfer", key, "leo", List.of(), n, 0).labeled(n + " FTs of cargo back to the purse at the Bank: with them the " + key + " cannot fly"));
     }
 
     /** The steps before the flight, the first leg of the route, the rest remembered, a Glitch repair on arrival. */
@@ -511,6 +543,7 @@ public final class FlightLeaf extends Leaf {
             if (!ops.exec(Cmd.of("actions.transfer", "leo", key, List.of(), pl.fts(), 0).labeled(pl.fts() + " FTs as cargo"))) return did;
             did = true;
         }
+        did |= ftsToPurse(ops, key, pl.tanks()); // before the leaf's own route: the ship reading flies without them
         Plan go = pl;
         String node = craftNode(ops.state(), me, key, payload(Plan.class));
         if (go.route() == null || !go.route().start.equals(node)) { // the leaf's own route for the craft as it is now
@@ -518,6 +551,7 @@ public final class FlightLeaf extends Leaf {
             if (own == null || own.route().movingLegs().isEmpty()) { if (!did) ops.refuse("no route of its own from " + node + (go.route() == null ? "" : " (the plan's starts at " + go.route().start + ")")); return did; }
             go = own;
         }
+        did |= ftsToPurse(ops, key, go.tanks());
         if (go.tanks() > 0) {
             Player p = ops.state().players.get(me);
             Stack st = p.stacks.get(key);

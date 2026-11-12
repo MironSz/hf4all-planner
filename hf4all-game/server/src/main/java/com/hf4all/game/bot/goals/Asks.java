@@ -136,6 +136,14 @@ final class Asks {
         return ask(from, params, AquasLeaf.NAME, Map.of("amount", String.valueOf(amount), "by", String.valueOf(by)), why);
     }
 
+    /**
+     * Change 288: a soft ask ({@code hold=soft}) - the Aquas the booster expects to need, counted in the money leaf's demand (its price of a spend)
+     * but not in {@link AquasLeaf#free}, so no boost is blocked by it ({@link AquasLeaf#SOFT}).
+     */
+    static Boost aquasSoft(Goal from, BotParams params, int amount, int by, String why) {
+        return ask(from, params, AquasLeaf.NAME, Map.of("amount", String.valueOf(amount), "by", String.valueOf(by), "hold", AquasLeaf.SOFT), why);
+    }
+
     /* ---------------------------------------------------------------- the capability goals (layer 2, fragment 4) */
 
     /** The support chain of card {@code card}. */

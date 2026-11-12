@@ -16,16 +16,20 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * TEMPORARY (change 113, the user's request of 2026-11-08): two Factories of ours near Saturn, on the Sites of the Saturn zone below the Kreutz
+ * TEMPORARY (change 113, the user's request of 2026-11-08; change 291, the user's decision of 2026-11-12, EXP-13: only once a GW/TW thruster
+ * of ours is Operational): two Factories of ours near Saturn, on the Sites of the Saturn zone below the Kreutz
  * Sungrazer on the map (the moons, Titan and the Aerostat; the Kreutz itself and the two Sites above it are not counted), so the bot has a clear
  * reason to build a very efficient GW/TW thruster: Saturn is a far zone (solar -4), its Sites are of the D, S, M and H types where the GW cards are
  * made and promoted.
  * <pre>
- *   active     = Module 1, a Rocket, fewer than {@link #TARGET} such Factories of ours
+ *   active     = Module 1, a Rocket, a GW/TW thruster of ours Operational, fewer than {@link #TARGET} such Factories of ours
  *   importance = {@link #PRIORITY}
- *   distance   = vp({@link #FACTORY_VALUE}) per Factory still missing + vp({@link #ENGINE_VALUE}) while no GW/TW thruster of ours is Operational
+ *   distance   = vp({@link #FACTORY_VALUE}) per Factory still missing
  * </pre>
- * Boosts: {@code gw-rocket} (the engine) while none is Operational, {@code promotions} (its TW Purple-Side), {@code factory-network[saturn=yes]}
+ * Before the GW is Operational the goal asks nothing: the network takes the near Factories first, as in the ideal game, and the GW is gw-tw's
+ * own goals' (seeds 24236 g81 P0 Y44 and 67768 g80 P0 Y31: the Saturn want and rank bonus took the kit 4-5 Turns past a Hohmann Site, 10-16
+ * years per Factory, with no GW in sight).
+ * Boosts: {@code promotions} (its TW Purple-Side), {@code factory-network[saturn=yes]}
  * (the network's site map raises these Sites' want, {@link #siteBonus}, and its rank bonus, {@link #RANK_BONUS}). The constants live here, not in
  * {@code bot-params.json}: the goal is a temporary one.
  */
@@ -40,7 +44,6 @@ public final class SaturnFactoriesGoal implements Goal {
     static final int TARGET = 2;
     static final double PRIORITY = 0.7;
     static final double FACTORY_VALUE = 4.0;
-    static final double ENGINE_VALUE = 2.0;
     /** The want factor of these Sites in the network's site map: {@code 1 + SITE_BONUS}, {@code 1 + 2 x SITE_BONUS} for the type of our GW's Black-Side or dome. */
     static final double SITE_BONUS = 1.0;
     /** The rank bonus (VP) of these Sites among the network's candidates: a less wanted Site ranks as if it cost up to this much more. */
@@ -56,7 +59,7 @@ public final class SaturnFactoriesGoal implements Goal {
 
     @Override public String id() { return ID; }
     @Override public int layer() { return STRATEGIC; }
-    @Override public Set<String> boostsTo() { return Set.of(GwRocketGoal.ID, PromotionsGoal.ID, FactoryNetworkGoal.ID); }
+    @Override public Set<String> boostsTo() { return Set.of(PromotionsGoal.ID, FactoryNetworkGoal.ID); }
 
     /** Our Factories on {@link #SITES}. */
     static int factories(GameState g, int me) {
@@ -72,13 +75,13 @@ public final class SaturnFactoriesGoal implements Goal {
     static boolean engine(GameState g, int me) { return GwRocketGoal.operational(g, me); }
 
     @Override public boolean active(GameState g, int me) {
-        return StateOps.hasModule(g, "m1") && g.players.get(me).stacks.rocket != null && factories(g, me) < TARGET;
+        return StateOps.hasModule(g, "m1") && g.players.get(me).stacks.rocket != null && factories(g, me) < TARGET && engine(g, me); // change 291
     }
 
     @Override public double importance(GameState g, int me) { return PRIORITY; }
 
     @Override public double distance(GameState g, int me) {
-        return cur.vp(FACTORY_VALUE * Math.max(0, TARGET - factories(g, me)) + (engine(g, me) ? 0 : ENGINE_VALUE));
+        return cur.vp(FACTORY_VALUE * Math.max(0, TARGET - factories(g, me)));
     }
 
     @Override public String status(GameState g, int me) {
@@ -88,7 +91,6 @@ public final class SaturnFactoriesGoal implements Goal {
     @Override public List<Boost> boosts(GameState g, int me, GoalContext c) {
         List<Boost> out = new ArrayList<>();
         if (g.current != me || g.move != null || g.pending != null) return out;
-        if (!engine(g, me)) out.add(Asks.to(this, params, GwRocketGoal.ID, Map.of(), "a GW thruster for the Factories near Saturn"));
         out.add(Asks.to(this, params, PromotionsGoal.ID, Map.of(), "the TW thruster for the Factories near Saturn"));
         out.add(Asks.to(this, params, FactoryNetworkGoal.ID, Map.of("saturn", "yes"), "a Factory near Saturn"));
         return out;

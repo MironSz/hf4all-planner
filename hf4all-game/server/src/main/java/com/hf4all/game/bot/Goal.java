@@ -128,4 +128,7 @@ public interface Goal {
      * user's rule of 2026-11-11: an important goal already far along hard-blocks the sale of the cards it needs - a reservation, not a price).
      */
     default java.util.Set<String> reservedCards(GameState g, int me) { return java.util.Set.of(); }
+
+    /** The stack cards (uids) this goal holds: no write-off decommissions them ({@code WriteOffLeaf}). Change 265, as {@link #reservedCards}. */
+    default java.util.Set<Integer> reservedUids(GameState g, int me) { return java.util.Set.of(); }
 }

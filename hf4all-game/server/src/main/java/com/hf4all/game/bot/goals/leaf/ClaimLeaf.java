@@ -78,6 +78,45 @@ public final class ClaimLeaf extends Leaf {
         return there(g, me) && (FreeActions.prospectOption(g, me, site()) != null || jumpable(g, me)) ? 0 : cur.turns(1);
     }
 
+    /** The Sites (by name) a simulated laser Operation loses and its chance of no Claim at all ({@link #laser}). */
+    public record Laser(java.util.Set<String> losses, double pNone) {}
+
+    /**
+     * Change 274 (sim-vs-real-09, EXP-01): of a laser Operation's targets (in the Operation's order, {@code chance} by Site, 1 for one that
+     * cannot fail) the simulation wins the expected Claims - round(sum of the chances that can fail), at least one, a sure Site's beside
+     * them (change 278) - the first Site (where a reroll goes and a Claim is worth most) first, then the likeliest; the rest are lost. P(no Claim) = product of
+     * (1 - chance).
+     * <p>
+     * Change 278 (sim-vs-real-13, ECO-06): a sure Site (no Size Roll) is a Claim besides the others, not one of the expected Claims - the
+     * Sites that can fail still win at least one, and the risk is P(none of them is claimed). With the sure Site counted as the expected
+     * Claim, a sure Site and a Size 1 won round(1/6) = 0 of the Size 1 at no risk: seed 67768 g80 P0 Y43-Y60 (2acdff7) at Lagrange #642,
+     * Dione (sure, no landing on the 0 fuel aboard) and Polydeuses (Size 1, the landing): the simulation always Busted Polydeuses, read
+     * the Operation as Dione's Claim alone, scored it -0.14 to -0.19 every Turn, and the kit stood there; before 274 it claimed both
+     * (+0.160, risk -0.093) and industrialized Polydeuses. Seed 70584 g86 had both seats' kits at Lagrange #642 and #646 from Y66 to Y84.
+     */
+    public static Laser laser(java.util.LinkedHashMap<String, Double> chance) {
+        List<String> ids = new ArrayList<>(chance.keySet());
+        double sum = 0, none = 1;
+        List<String> open = new ArrayList<>();
+        for (String id : ids) {
+            double s = chance.get(id);
+            if (s >= 1) continue; // a sure Site: claimed, never lost
+            sum += s;
+            none *= 1 - s;
+            open.add(id);
+        }
+        int k = Math.min(open.size(), Math.max(1, (int) Math.round(sum))); // change 278: a sure Site takes none of the others' Claims
+        List<String> wins = new ArrayList<>();
+        if (k > 0 && open.get(0).equals(ids.get(0))) wins.add(ids.get(0));
+        List<String> byChance = new ArrayList<>(open);
+        byChance.sort(java.util.Comparator.comparingDouble((String id) -> -chance.get(id))); // stable: of equal chance the Operation's order
+        for (String id : byChance) if (wins.size() < k && !wins.contains(id)) wins.add(id);
+        java.util.Set<String> losses = new java.util.HashSet<>();
+        for (String id : open) if (!wins.contains(id)) losses.add(GameData.get().map.name(id));
+        if (!ids.isEmpty() && open.contains(ids.get(0)) && !wins.contains(ids.get(0))) losses.add(com.hf4all.game.model.SimHooks.FIRST_SITE);
+        return new Laser(java.util.Set.copyOf(losses), open.isEmpty() ? 0 : none); // change 278: the Sites that can fail, a sure one beside them or not
+    }
+
     @Override public String status(GameState g, int me) { return "claim " + site() + (there(g, me) ? ": there" : ": not there yet"); }
 
     @Override public List<MacroAction> propose(GameState g, int me, GoalContext ctx) {
@@ -101,9 +140,15 @@ public final class ClaimLeaf extends Leaf {
             ctx.log().note(g, me, id() + ": on " + name + " with no prospect option for it (Hydration " + com.hf4all.game.engine.Operations.siteWater(g, g.players.get(me), site())
                     + ", options: " + (sb.length() == 0 ? "none" : sb) + ")");
         }
-        if (opt != null && (free || g.turn.op == null))
-            out.add(MacroAction.of(label(what) + (free ? " (the Prospector's free action)" : ""), this,
-                    Cmd.of("ops.prospect", opt, ids, false, null, ids, free).withEvidence(GoalPlanner.EV_GAIN_AT_STAKE, true)));
+        if (opt != null && (free || g.turn.op == null)) {
+            Cmd c = Cmd.of("ops.prospect", opt, ids, false, null, ids, free).withEvidence(GoalPlanner.EV_GAIN_AT_STAKE, true);
+            String l = label(what) + (free ? " (the Prospector's free action)" : "");
+            if (ids.size() > 1 && params.planner.laserClaims) {
+                com.hf4all.game.engine.Operations.ProspectOpt o = com.hf4all.game.engine.Operations.prospectOptions(g).get(opt);
+                Laser laser = laser(com.hf4all.game.bot.goals.ProspectOdds.chances(g, me, o.node, ids, o.raygun));
+                out.add(MacroAction.of(l, this, c, ops -> com.hf4all.game.bot.Simulator.laserProspect(ops, c, laser.losses(), laser.pNone())));
+            } else out.add(MacroAction.of(l, this, c));
+        }
         if (jumpable(g, me)) out.add(MacroAction.of("jump the Claim on " + name + " (a Felony)", this, Cmd.of("actions.claimJump")));
         return tagAll(out);
     }

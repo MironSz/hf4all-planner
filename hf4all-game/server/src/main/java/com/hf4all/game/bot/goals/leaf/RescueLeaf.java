@@ -6,6 +6,7 @@ import com.hf4all.game.bot.GameOps;
 import com.hf4all.game.bot.GoalContext;
 import com.hf4all.game.bot.GoalFactory;
 import com.hf4all.game.bot.MacroAction;
+import com.hf4all.game.bot.goals.StuckShipGoal;
 import com.hf4all.game.engine.FuelTrack;
 import com.hf4all.game.model.GameState;
 import com.hf4all.game.model.Player;
@@ -49,11 +50,37 @@ public final class RescueLeaf extends Leaf {
         Player p = g.players.get(me);
         Stack rocket = p.stacks.rocket, parked = p.stacks.get(out());
         if (parked == null && rocket != null && "park".equals(arg("step", null)))
-            out.add(new MacroAction(label("park the stuck Rocket as " + out()), this, ops -> fuelToFts(ops, "rocket")
-                    & ops.exec(Cmd.of("actions.swapRocket", out()).labeled("the stuck Rocket becomes " + out() + " (G1e)")), null, null));
+            // Change 299: the swap first, then the drop from the Outpost - a decommission may open a decision (a Representation) that holds
+            // every later command of the macro, and the free Rocket slot is the part that must not fail.
+            out.add(new MacroAction(label("park the stuck Rocket as " + out()), this, ops -> {
+                boolean fuel = fuelToFts(ops, "rocket");
+                boolean swap = ops.exec(Cmd.of("actions.swapRocket", out()).labeled("the stuck Rocket becomes " + out() + " (G1e)"));
+                return fuel & swap && dropKit(ops, out());
+            }, null, null));
         if (parked != null && rocket != null && rocket.node.equals(parked.node) && "rendezvous".equals(arg("step", null)))
             out.add(new MacroAction(label("the relief ship meets " + out()), this, ops -> rendezvous(ops, out()), null, null));
         return tagAll(out);
+    }
+
+    /**
+     * Change 238: with {@code drop=gw} the kit's cards of the GW Rocket ({@link StuckShipGoal#gwParkDrop}) to the Hand before the park; change
+     * 299: with {@code drop=crew} every card the Crew's Outpost does not need ({@link StuckShipGoal#crewParkDrop}).
+     */
+    private boolean dropKit(GameOps ops, String key) {
+        String drop = arg("drop", null);
+        if (!"gw".equals(drop) && !"crew".equals(drop)) return true;
+        for (int i = cards(ops, key) - 1; i >= 0; i--) {
+            Stack r = ops.state().players.get(ops.me()).stacks.get(key);
+            if (r == null || i >= r.cards.size()) continue;
+            if ("gw".equals(drop) ? StuckShipGoal.gwParkDrop(r.cards.get(i)) : StuckShipGoal.crewParkDrop(r.cards.get(i)))
+                ops.exec(Cmd.of("actions.voluntaryDecommission", key, i).labeled("the kit's card to the Hand from the Outpost"));
+        }
+        return true;
+    }
+
+    private static int cards(GameOps ops, String key) {
+        Stack r = ops.state().players.get(ops.me()).stacks.get(key);
+        return r == null ? 0 : r.cards.size();
     }
 
     /** All the Fuel of stack {@code key} into FTs carried as cargo (G2b); true when some was changed, or there was none. */

@@ -101,4 +101,60 @@ class KitOwnSupportsTest {
         assertFalse(has(kit, DD_FUSION), "the kit leaves it: " + FactoryKitGoal.names(kit));
         assertEquals(List.of("reactor"), kit.missing());
     }
+
+    /* ---------------------------------------------------------------- change 263 (HUB-07): the three options */
+
+    private static final String MINI_MAG = "CX083"; // C-type; its Black-Side Ultracold Neutrons gives a burst reactor and needs nothing
+
+    private static FactoryKitGoal.EngineLoss loss(GameState g, int me) {
+        com.hf4all.game.bot.BotParams params = com.hf4all.game.bot.BotParams.defaults();
+        FactoryKitGoal.Kit kit = FactoryKitGoal.kit(g, me, null);
+        assertTrue(has(kit, DD_FUSION), "the shared kit takes the Rocket's reactor: " + FactoryKitGoal.names(kit));
+        return FactoryKitGoal.engineLoss(g, me, kit, new com.hf4all.game.bot.Currency(params), params);
+    }
+
+    private static String claimOfType(GameState g, int me, String spec) {
+        for (var n : com.hf4all.game.data.GameData.get().map.sites())
+            if (spec.equals(n.spec) && !com.hf4all.game.engine.Operations.isLuna(n.id) && StateOps.site(g, n.id).claim == null) {
+                StateOps.site(g, n.id).claim = me;
+                return n.id;
+            }
+        throw new AssertionError("no free " + spec + " Site");
+    }
+
+    /** Option 2: a Claim of ours where the new Factory makes the Hand's reactor into the Rocket - the refit, a Turn and the card. */
+    @Test
+    void aHandReactorTheClaimsFactoryMakesIsTheRefitPlan() {
+        GameState g = game(PEBBLE);
+        int me = g.current;
+        g.players.get(me).hand.add(MINI_MAG);
+        for (List<String> d : g.decks.values()) d.remove(MINI_MAG);
+        String site = claimOfType(g, me, "C");
+        FactoryKitGoal.EngineLoss l = loss(g, me);
+        assertEquals("refit", l.option(), "the refit at our C-type Claim: " + l);
+        assertEquals(MINI_MAG, l.refitCard());
+        assertEquals(site, l.refitAt());
+    }
+
+    /** Option 2 needs a concrete target: no Claim of the card's type, no refit plan. */
+    @Test
+    void withNoClaimOfItsTypeTheHandReactorIsNoRefit() {
+        GameState g = game(PEBBLE);
+        int me = g.current;
+        g.players.get(me).hand.add(MINI_MAG);
+        for (List<String> d : g.decks.values()) d.remove(MINI_MAG);
+        claimOfType(g, me, "S");
+        FactoryKitGoal.EngineLoss l = loss(g, me);
+        assertFalse("refit".equals(l.option()), "an S-type Claim does not make a C-type card: " + l);
+    }
+
+    /** Option 3: the Rocket written off, a new ship priced on the real cards (the catalog's research, making and boost), not a flat card + Turn. */
+    @Test
+    void withNoRefitTheRebuildIsPricedOnTheCatalogsCheapestShip() {
+        GameState g = game(PEBBLE);
+        int me = g.current;
+        FactoryKitGoal.EngineLoss l = loss(g, me);
+        assertEquals("rebuild", l.option(), "a new ship of the decks' cards: " + l);
+        assertTrue(l.price() > 0 && l.price() < Double.POSITIVE_INFINITY, "a real price: " + l);
+    }
 }

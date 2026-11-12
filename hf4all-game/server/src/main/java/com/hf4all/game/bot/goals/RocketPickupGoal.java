@@ -77,7 +77,7 @@ public final class RocketPickupGoal implements Goal {
         double from = atBank ? Math.min(aboard.distance(), best.distance()) : aboard.distance();
         Map<String, Stop> factories = new java.util.LinkedHashMap<>(); // the best set per Factory: one route each
         for (GoodRocketGoal.BlackSide b : ship.blackSides(g, me)) {
-            if (b.kit().inHand()) continue; // a White-Side Hand card of that ship is boosted at the Bank first
+            if (b.kit().inHand() || !ship.makeable(g, me, b)) continue; // a White-Side Hand card of that ship is boosted at the Bank first; change 271: a set the leaf refuses where the Rocket stands
             double gain = from - b.kit().distance(); // the upgrade is the goal: its trip and ET Turns are the investment, weighed by the planner against the other goals
             // The Factory where the Rocket stands is a stop too (change 160): one Turn away, its ET production. Left out, the Bank's farther
             // upgrade pulled the Rocket away past it (seed 131 P0 Y31: the flight home scored rocket-pickup +0.047 over Buckyball C60 at Mars).

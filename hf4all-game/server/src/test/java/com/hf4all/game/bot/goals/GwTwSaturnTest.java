@@ -168,18 +168,20 @@ class GwTwSaturnTest {
     /* ---------------------------------------------------------------- change 113: two Factories near Saturn */
 
     @Test
-    void theSaturnGoalAsksForTheGwAndRaisesTheSaturnSites() {
-        GameState g = game();
+    void theSaturnGoalWaitsForAnOperationalGwThenRaisesTheSaturnSites() {
+        GameState g0 = game();
         String s = siteOf("S");
-        factory(g, s);
-        rocketAt(g, s);
+        factory(g0, s);
+        rocketAt(g0, s);
         SaturnFactoriesGoal goal = new SaturnFactoriesGoal(PARAMS);
+        assertFalse(goal.active(g0, 0), "change 291 (EXP-13): no GW/TW thruster of ours Operational, the near Factories first");
+        GameState g = operationalAtS();
         GoalContext c = ctx(goal);
-        assertTrue(goal.active(g, 0));
+        assertTrue(goal.active(g, 0), "the GW Operational");
         assertFalse(SaturnFactoriesGoal.SITES.contains("619"), "not the Kreutz itself");
         assertTrue(SaturnFactoriesGoal.SITES.stream().allMatch(id -> "saturn".equals(GameData.get().map.node(id).z)));
         List<Boost> bs = goal.boosts(g, 0, c);
-        assertTrue(bs.stream().anyMatch(b -> GwRocketGoal.ID.equals(b.to())), "the GW: " + bs);
+        assertFalse(bs.stream().anyMatch(b -> GwRocketGoal.ID.equals(b.to())), "the GW is Operational already: " + bs);
         assertTrue(bs.stream().anyMatch(b -> FactoryNetworkGoal.ID.equals(b.to()) && "yes".equals(b.params().get("saturn"))), "the network: " + bs);
         double before = goal.distance(g, 0);
         factory(g, "1214"); // Mimas

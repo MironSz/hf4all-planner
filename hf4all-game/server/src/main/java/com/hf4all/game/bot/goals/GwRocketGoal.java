@@ -288,8 +288,19 @@ public final class GwRocketGoal implements Goal {
     /* ---------------------------------------------------------------- the trip */
 
     /** The Rocket's way to one of {@code sites}: the Turn to set out and the safest route there (the route null when it stands on one); null when none. */
-    record Trip(String site, double turns, RoutePlan route, int tanks) {
-        Trip(String site, double turns, RoutePlan route) { this(site, turns, route, 0); }
+    record Trip(String site, double turns, RoutePlan route, int tanks, int refuels) {
+        Trip(String site, double turns, RoutePlan route) { this(site, turns, route, 0, 0); }
+        Trip(String site, double turns, RoutePlan route, int tanks) { this(site, turns, route, tanks, 0); }
+    }
+
+    /**
+     * The ask of a trip's first step: the refuels where the Rocket stands while they are due (change 272), else the flight. Null when the Rocket
+     * has flown this Turn.
+     */
+    private Boost tripAsk(GameState g, Trip t, String label) {
+        if (t.refuels() > 0) return Asks.refuel(this, params, "rocket", Map.of(), "fuel here (" + t.refuels() + " refuel" + (t.refuels() > 1 ? "s" : "") + ") for " + label);
+        if (StateOps.hasMoved(g, "rocket")) return null;
+        return Asks.flight(this, params, "rocket", t.site(), null, planOf(t), label);
     }
 
     /** The flight ask's plan of a trip: its route, with the water tanks it loads at the Bank first (change 161). */
@@ -313,8 +324,15 @@ public final class GwRocketGoal implements Goal {
         Player cp = c.players.get(me);
         cp.hand.remove(hand);
         cp.stacks.rocket.cards.add(CardInst.patent(hand, "b", 728503));
-        StateOps.syncRocketDry(cp); // its mass aboard
-        boolean out = CrewHomeGoal.onlyCrewGetsHome(c, me, ctx, params);
+        boolean out;
+        try {
+            StateOps.syncRocketDry(cp); // its mass aboard
+            out = CrewHomeGoal.onlyCrewGetsHome(c, me, ctx, params);
+        } catch (com.hf4all.game.engine.RuleError e) {
+            // Change 266: the card's mass would push the Wet Mass past 32 (F3a) - the engine refuses the ET production into this Rocket as fuelled,
+            // so it is not made there now. Seed 1451 (loop g69 replay r69a) P1 Y56: the copy threw out of the planner and ended the game.
+            out = true;
+        }
         if (m != null) m.put(mk, out);
         return out;
     }
@@ -357,6 +375,14 @@ public final class GwRocketGoal implements Goal {
                     }
                     if (n >= purse) break;
                 }
+            }
+            // Change 272 (gw-tw-11): on a Site that refuels it (a Factory of ours), the refuels there that open the way (RocketKit.afterRefuels, the
+            // factory network's reading). Seed 13156 (loop g75) P0 Y44-Y73: the Salt-water Zubrin made on our Factory at #1214, 2 Therms short, a
+            // radiator our Factory at #429 makes; the Rocket (net 7, 5 fuel steps) saw no trip there on its fuel, no refuel was asked, it stood 30 years.
+            Player pl = g.players.get(me);
+            if (best == null && ctx != null && GameData.get().map.isSite(r.node) && Operations.refuelsOn(g, pl, r, r.node)) {
+                RocketKit.Refuelled rf = RocketKit.afterRefuels(g.current == me ? g : com.hf4all.game.bot.Sim.asCurrent(g, me), me, ctx, ship, sites);
+                if (rf != null) best = new Trip(rf.route().end, cur.turns(rf.refuels() + 1 + price.turns(rf.route())), rf.route(), 0, rf.refuels());
             }
         }
         if (m != null) m.put(mk, best == null ? "none" : best);
@@ -425,7 +451,11 @@ public final class GwRocketGoal implements Goal {
         // the made stage's worth, once it is Operational there (before, fixTurns prices the fetch).
         if (params.projects.gw.enabled && isOutpost(gwStack(g, me)) && !left.contains("operational"))
             d += Math.min(cur.vp(params.gwRocket.stage("made")), fetchTurns(g, me, gwStack(g, me)));
-        if (!left.contains("isotopes") && "rocket".equals(gwStack(g, me))) {
+        // Change 295 (gw-tw-13, ECO-07): only once the GW is Operational (the user's rule of change 154 says so) - before, the isotope FTs short
+        // priced every flight away from the iso Factory as a loss, the trip to the GW's supports too. Seed 36509 (loop g87) P0 Y45-Y72: the
+        // Levitated Dipole made at #345, 1 Therm short, its radiator on the Home Bernal; the leg to #952 read gw-rocket 2.1 -> 3.5 (the trip back
+        // to the iso Factory), the Rocket with the Crew stood at #345 / #209 for 28 years while the factory kit waited for it.
+        if (!left.contains("isotopes") && !left.contains("operational") && "rocket".equals(gwStack(g, me))) {
             Stack rk = g.players.get(me).stacks.rocket;
             double shortFts = Math.max(0, isotopeTarget(g, rk) - com.hf4all.game.bot.FuelPump.isotopes(rk));
             // Change 161 (gw-tw-02): plus the trip to our iso Factory where they are refuelled - without it a flight there only burnt isotopes and
@@ -450,7 +480,7 @@ public final class GwRocketGoal implements Goal {
     }
 
     /** What the GW lacks in these cards: 0 when Operational; an unsupported GW 10 + its reasons; else the Therms its chain is short. */
-    static int lack(List<CardInst> cards, String zone) {
+    public static int lack(List<CardInst> cards, String zone) {
         int i = -1;
         for (int j = 0; j < cards.size(); j++) if (Isotope.isGw(cards.get(j))) i = j;
         if (i < 0) return Integer.MAX_VALUE;
@@ -763,8 +793,8 @@ public final class GwRocketGoal implements Goal {
         }
         if (any || !"rocket".equals(key) || fx.isEmpty() || StateOps.hasMoved(g, "rocket")) return out;
         Trip t = trip(g, me, fixPlaces(g, me, fx));
-        if (t != null && t.route() != null)
-            out.add(Asks.flight(this, params, "rocket", t.site(), null, planOf(t), "the Rocket to " + GameData.get().map.name(t.site()) + " for the supports of " + name));
+        Boost a = t == null || t.route() == null ? null : tripAsk(g, t, "the Rocket to " + GameData.get().map.name(t.site()) + " for the supports of " + name);
+        if (a != null) out.add(a);
         return out;
     }
 
@@ -896,6 +926,89 @@ public final class GwRocketGoal implements Goal {
         return out;
     }
 
+    /**
+     * Change 265 (gw-tw-10; the user's rule of 2026-11-11, an advanced goal hard-blocks what it needs): the stack supports (uids) at the place of
+     * our GW - where it stands, or, still in the Hand, at each Factory of ours that makes it - without which those cards bring it less far
+     * ({@link #lack}), on its own side and, still to be promoted, as its Purple-Side TW. A Bernal's own support chain stays the Bernal's. No
+     * write-off takes them ({@code WriteOffLeaf}). Seed 1451 (loop g69) P1 Y56: the Factory built at Phoebe was to make the Dense Plasma H-B
+     * Focus Fusion; the dead Rocket written off there the same Turn sent its Penning Trap and Cermet NERVA Fission to the Hand, and the TW
+     * Crossfire H-B Focus Fusion promoted Y58 stood without a reactor to the end (only a Hand pulsed generator, made there on its Black-Side,
+     * with one of those reactors, works it).
+     */
+    @Override public Set<Integer> reservedUids(GameState g, int me) {
+        if (!StateOps.hasModule(g, "m1")) return Set.of();
+        Player p = g.players.get(me);
+        String key = gwStack(g, me);
+        String hand = key == null ? gwInHand(g, me) : null;
+        if (key == null && hand == null) return Set.of();
+        Map<Object, Object> m = ctx == null ? null : ctx.memo();
+        Object mk = List.of("gwHeldUids", RocketKit.stateKey(g, me), List.copyOf(p.hand));
+        if (m != null && m.get(mk) instanceof Set<?> v) { @SuppressWarnings("unchecked") Set<Integer> sv = (Set<Integer>) v; return sv; }
+        Set<Integer> out = new java.util.HashSet<>();
+        List<String> nodes = key != null ? List.of(p.stacks.get(key).node) : makers(g, me, hand);
+        for (String node : nodes) {
+            String zone = GameData.get().map.zoneOf(node);
+            List<CardInst> base = new ArrayList<>(key != null ? p.stacks.get(key).cards : List.of(CardInst.patent(hand, "b", 728520)));
+            List<CardInst> pool = new ArrayList<>();
+            for (String k : StateOps.STACKS) {
+                Stack o = p.stacks.get(k);
+                if (o == null || k.equals(key) || !node.equals(o.node)) continue;
+                Set<Integer> kept = bernalChain(o);
+                for (CardInst c : o.cards) if (transferable(c) && !kept.contains(c.uid)) pool.add(c);
+            }
+            List<List<CardInst>> sides = new ArrayList<>();
+            sides.add(base);
+            for (int i = 0; i < base.size(); i++) {
+                CardInst c = base.get(i);
+                if (Isotope.isGw(c) && c.uid != null && "b".equals(c.side) && com.hf4all.game.engine.Promotion.domeOf(c) != null) {
+                    List<CardInst> tw = new ArrayList<>(base);
+                    tw.set(i, CardInst.patent(c.id, "p", c.uid));
+                    sides.add(tw);
+                }
+            }
+            Set<String> bernal = BernalKit.reserved(g, me);
+            List<CardInst> handSup = new ArrayList<>();
+            // Change 298 (B053): only the Hand supports a Factory of ours at this node makes there (its Black-Side, ET production) - a White-Side
+            // Hand card comes aboard only by a boost at the Bank. Before, the Hand's Lyman Alpha Trap and Solar Stirling read as able to replace the
+            // stack's reactor and generator, nothing was held, and stuck-ship's write-off took the Operational Levitated Dipole's whole Rocket
+            // (seed 36509 g87 replay z87-E1 Y64, at #94).
+            for (int i = 0; i < p.hand.size(); i++) {
+                String id = p.hand.get(i);
+                if (!Contracts.isContract(id) && SupportChainGoal.SUPPORTS.contains(GameData.get().cards.deckOf(id)) && !bernal.contains(id)
+                        && GameData.get().cards.def(id).b != null && g.sites.get(node) != null && g.sites.get(node).factory
+                        && g.sites.get(node).claim != null && g.sites.get(node).claim == me && Operations.etMatches(g, p, node, id))
+                    handSup.add(CardInst.patent(id, "b", 720000 + i));
+            }
+            for (List<CardInst> side : sides) {
+                CardInst gw = null;
+                for (CardInst c : side) if (Isotope.isGw(c)) gw = c;
+                // the Hand's supports as the Factory there makes them (Black-Side) - they come aboard later, the stack's must stay
+                List<CardInst> own = new ArrayList<>(pool);
+                for (CardInst c : side) if (transferable(c)) own.add(c);
+                own.addAll(handSup); // on the Black-Side the Factory here makes (change 298)
+                List<CardInst> all = new ArrayList<>();
+                for (CardInst c : side) if (!transferable(c)) all.add(c);
+                all.addAll(own);
+                int full = lack(all, zone);
+                List<CardInst> bare = new ArrayList<>();
+                for (CardInst c : all) if (!transferable(c) || c.uid != null && c.uid >= 720000 && c.uid < 730000) bare.add(c);
+                if (full >= lack(bare, zone)) continue; // the stack supports here bring it no closer
+                // a minimal set: each stack support dropped while the rest bring it as far (alternatives: one of them stays)
+                for (CardInst c : new ArrayList<>(all)) {
+                    if (!transferable(c) || c.uid == null || c.uid >= 720000 && c.uid < 730000) continue;
+                    List<CardInst> less = new ArrayList<>(all);
+                    less.remove(c);
+                    if (lack(less, zone) <= full) all = less;
+                }
+                for (CardInst c : all) if (transferable(c) && c.uid != null && !(c.uid >= 720000 && c.uid < 730000)) out.add(c.uid);
+            }
+        }
+        // Change 298 (B053): the made GW (or TW) card itself - a write-off of its stack sent it back to the Hand
+        if (key != null) for (CardInst c : p.stacks.get(key).cards) if (Isotope.isGw(c) && c.uid != null) out.add(c.uid);
+        if (m != null) m.put(mk, out);
+        return out;
+    }
+
     private static boolean supportHelps(GameState g, int me, String cardId) {
         List<CardInst> cards;
         String zone;
@@ -944,8 +1057,10 @@ public final class GwRocketGoal implements Goal {
             Trip t = trip(g, me, makers(g, me, hand));
             if (t != null && t.route() == null && !strandsAtMaker(g, me, t))
                 out.add(Asks.to(this, params, EtProduceLeaf.NAME, Map.of("site", t.site(), "card", hand, "into", "rocket"), "ET-produce " + name + " into the Rocket"));
-            else if (t != null && t.route() != null && !StateOps.hasMoved(g, "rocket")) // change 256: standing there with the Crew stranded by it asks no flight
-                out.add(Asks.flight(this, params, "rocket", t.site(), null, planOf(t), "the Rocket to " + GameData.get().map.name(t.site()) + " to make " + name));
+            else if (t != null && t.route() != null) { // change 256: standing there with the Crew stranded by it asks no flight
+                Boost a = tripAsk(g, t, "the Rocket to " + GameData.get().map.name(t.site()) + " to make " + name);
+                if (a != null) out.add(a);
+            }
             // FW-03 (the user's order of 2026-11-12): an ET production needs no ship at the Factory - the GW made into a new Outpost on its
             // maker while the Rocket is elsewhere (the kit's trip), the Rocket fetching it later. g82 P1 Y48-Y62: the GW sat in the Hand 14
             // years, the only Rocket busy with the kit; the Freighter was made at Hertha in Y51 that way.
@@ -964,7 +1079,7 @@ public final class GwRocketGoal implements Goal {
         if (full || !"rocket".equals(key)) return out;
         Trip t = trip(g, me, isoFactories(g, me));
         if (t != null && t.route() == null) out.add(Asks.refuel(this, params, "rocket", Map.of(), "isotopes for the GW at " + GameData.get().map.name(t.site())));
-        else if (t != null && !StateOps.hasMoved(g, "rocket")) out.add(Asks.flight(this, params, "rocket", t.site(), null, planOf(t), "the Rocket to " + GameData.get().map.name(t.site()) + " for isotopes"));
+        else if (t != null) { Boost a = tripAsk(g, t, "the Rocket to " + GameData.get().map.name(t.site()) + " for isotopes"); if (a != null) out.add(a); }
         return out;
     }
 }

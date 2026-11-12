@@ -91,6 +91,15 @@ public final class GoalPlanner {
     /** The contribution that marks a research the never-wait rule took although it scored no more than "nothing". */
     public static final String NEVER_WAIT = "no better move: research instead of waiting";
 
+    /**
+     * Change 223 (sim-vs-real-07, EXP-05): the contribution of an action that moves a stack of ours which would otherwise stand in open space
+     * through this year's red Event Roll - "nothing" ends the Turn and the Simulator skips the Event Roll, so the Solar Flare that finds a
+     * stack where it stands had no price while a leg ending exposed pays it ({@code RoutePrice.flareNow}, sim-vs-real-04); a leg to a flare
+     * shelter read as its detour alone. Seed 98113 g30 replay (22a430e) P0 Y31: the crewless kit Rocket at Hohmann #229 (red year), "nothing"
+     * 0 vs the leg to the shelter Didymos -0.021; the flare took Bubble Membrane and Metallic Hydrogen, the first Factory came Y45.
+     */
+    public static final String FLARE_STANDING = "flare where it stands";
+
     /** Actions one planned Turn may take before the Turn is ended anyway (a guard against an action that keeps scoring). */
     static final int MAX_ACTIONS_PER_TURN = 8;
 
@@ -263,7 +272,7 @@ public final class GoalPlanner {
             if (stopped == null) pruning.turnStart(sim.state(), t + 1, distances(sim.state(), me, goals));
         }
         if (log != null && !turns.isEmpty() && !turns.get(0).decisions().isEmpty()) log.importances(real, me, turns.get(0).decisions().get(0).importances());
-        Plan plan = new Plan(turns, initial, distances(sim.state(), me, goals), new ArrayList<>(sim.risks()), System.currentTimeMillis() - t0, stopped, Simulator.visibleTops(real), used, Profile.line());
+        Plan plan = new Plan(turns, initial, distances(finalView(sim.state()), me, goals), new ArrayList<>(sim.risks()), System.currentTimeMillis() - t0, stopped, Simulator.visibleTops(real), used, Profile.line());
         if (log != null) log.plan(real, me, plan, params.planner.logCandidates);
         return plan;
     }
@@ -285,6 +294,7 @@ public final class GoalPlanner {
         Map<String, Double> imp = imps.values();
         Map<String, Double> distBefore = distances(before, me, active);
         double pBefore = sim.pSuccess();
+        Map<String, Double> standing = standingFlares(before, me, active, imps);
         List<MacroAction> proposals = new ArrayList<>();
         for (Goal g : active) {
             List<MacroAction> mine = proposalsOf(g, before, me);
@@ -324,7 +334,7 @@ public final class GoalPlanner {
                 String v = sim.hardViolations().get(sim.hardViolations().size() - 1); // which one, in the log (2026-11-08)
                 scored.add(new Scored(a, Double.NEGATIVE_INFINITY, Map.of("invariant (" + (v.length() > 160 ? v.substring(0, 160) : v) + ")", 0.0)));
             } else {
-                Scored s = score(a, frozen, sim.state(), me, active, imps, distBefore, pBefore, sim.pSuccess(), pBefore * restSuccess(sim.risks(), rolls));
+                Scored s = score(a, frozen, sim.state(), me, active, imps, distBefore, pBefore, sim.pSuccess(), pBefore * restSuccess(sim.risks(), rolls), standing);
                 if (stallFrom != null) s = stallPush(s, stallFrom, ProgressWatch.Marks.of(sim.state(), me), stall, maxImportance(imps));
                 String why = pruning.pruned(sim.state(), lastDistAfter, turn); // mechanisms 1 and 3
                 if (why != null) { Profile.add(Profile.PRUNED, 1); s = new Scored(a, Double.NEGATIVE_INFINITY, Map.of(why, 0.0)); }
@@ -428,9 +438,43 @@ public final class GoalPlanner {
             com.hf4all.game.model.Site site = before.sites.get(s.node);
             if (site == null || !site.factory || site.claim == null || site.claim != me) continue;
             com.hf4all.game.model.Stack t = a.stacks.get(k);
-            if (t == null || !s.node.equals(t.node)) return true;
+            if ((t == null || !s.node.equals(t.node)) && !staysAt(s, a)) return true;
         }
         return false;
+    }
+
+    /**
+     * Change 238: stack {@code s}'s cards stand on its Space in another stack of ours after the action (some of them: the rest may go to the
+     * Hand) - the Rocket swapped in place into an Outpost (G1e, {@code actions.swapRocket}) leaves no Factory. Seed 1451 g69 P1 Y60: the park of the dead GW Rocket on our Factory at
+     * Titan read as leaving it, so every rocket goal's loss counted against the park and the kit waited for the Rocket slot.
+     */
+    private static boolean staysAt(com.hf4all.game.model.Stack s, com.hf4all.game.model.Player a) {
+        java.util.Set<Integer> uids = new java.util.HashSet<>();
+        for (CardInst c : s.cards) if (c.uid != null) uids.add(c.uid);
+        if (uids.isEmpty()) return false;
+        for (String k : StateOps.STACKS) {
+            com.hf4all.game.model.Stack t = a.stacks.get(k);
+            if (t == null || !s.node.equals(t.node)) continue;
+            java.util.Set<Integer> there = new java.util.HashSet<>();
+            for (CardInst c : t.cards) if (c.uid != null) there.add(c.uid);
+            there.retainAll(uids);
+            if (!there.isEmpty()) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Change 224 (sim-vs-real-08, HUB-08): the position the plan's final distances are read on. When the simulated Turns ran into the end of
+     * the game the goals' distances still measure the position, but a goal that asks the engine on a copy of it (FactoryNetworkGoal's dead
+     * Rocket view swaps the GW Rocket into an Outpost, {@code Actions.requireFree}) met "The game is over." and the RuleError ended the real
+     * game. Seed 13156 g75 (bot-loop 6adcc01) P1 Y76 t151: the 10-Turn plan ran past Y84, the distances of the state after the last
+     * seniority threshold threw, and the loop stopped at Y76 of 84 with no score. The ended game is read as if it went on.
+     */
+    static GameState finalView(GameState g) {
+        if (g.gameOver == null) return g;
+        GameState c = Sim.copy(g);
+        c.gameOver = null;
+        return c;
     }
 
     /** Run the action on the simulation and answer the decisions it opened; false when it did nothing or failed. */
@@ -468,7 +512,7 @@ public final class GoalPlanner {
     static boolean isGlitch(SimHooks.RiskEntry r) { return r.label() != null && r.label().startsWith("Glitch Roll"); }
 
     private Scored score(MacroAction a, GameState before, GameState after, int me, List<Goal> active, Importances imps,
-                         Map<String, Double> distBefore, double pBefore, double pAfter, double pRest) {
+                         Map<String, Double> distBefore, double pBefore, double pAfter, double pRest, Map<String, Double> standing) {
         Map<String, Double> imp = imps.values();
         Map<String, Double> contrib = new LinkedHashMap<>();
         double total = 0, stake = 0, gainStake = 0;
@@ -526,6 +570,16 @@ public final class GoalPlanner {
             double bonus = params.writeOff.stuckBonus * served;
             contrib.put("stuck", bonus);
             total += bonus;
+        }
+        // Change 223: a stack this action moves no longer stands where the red Event Roll would find it; where it ends is in its route price.
+        double sheltered = 0;
+        for (Map.Entry<String, Double> e : standing.entrySet()) {
+            Stack s = after.players.get(me).stacks.get(e.getKey());
+            if (s != null && StateOps.hasMoved(after, e.getKey())) sheltered += e.getValue();
+        }
+        if (sheltered > 0) {
+            contrib.put(FLARE_STANDING, sheltered);
+            total += sheltered;
         }
         return new Scored(a, total - risk, contrib);
     }
@@ -641,16 +695,53 @@ public final class GoalPlanner {
     /**
      * Change 253 (HUB-05): the stall push on a scored candidate that would make progress ({@link ProgressWatch#progress}) -
      * {@code stall.shipShare() x maxImp} when it moves or changes a stack the stalled run watered, {@code stall.otherShare() x maxImp} otherwise.
+     * Change 254: a step serving progress that the last plan put off ({@link ProgressWatch.Stall#planned}, g67: a refuel the trip home
+     * needs) gets the same push - in full when it waters a stack the run watered; a research never does. Change 287: a put-off step that
+     * waters no stack gets none (g81-s24236 P1 Y20: a sale and a Fundraise the plan put off, both crediting factory-network with money
+     * for the kit, took the full push of a stall with no water and the sale won).
      */
     static Scored stallPush(Scored s, ProgressWatch.Marks from, ProgressWatch.Marks after, ProgressWatch.Stall stall, double maxImp) {
-        if (!Double.isFinite(s.score()) || !ProgressWatch.progress(s, from, after)) return s;
-        Set<String> changed = after.changedStacks(from);
+        if (!Double.isFinite(s.score()) || isResearch(s.action())) return s;
+        Set<String> changed;
+        if (ProgressWatch.progress(s, from, after)) changed = after.changedStacks(from);
+        else if (stall.planned().contains(s.action().label()) && ProgressWatch.servesProgress(s)) { // change 254: a step the last plan put off, pulled forward
+            changed = after.wateredFrom(from);
+            if (changed.isEmpty()) return s; // change 287 (g81 P1 Y20): only when it waters a stack - a sale or a Fundraise for the kit is money, not progress
+        }
+        else return s;
         changed.retainAll(stall.watered());
         double push = (changed.isEmpty() ? stall.otherShare() : stall.shipShare()) * maxImp;
         if (push <= 0) return s;
         Map<String, Double> c = new LinkedHashMap<>(s.contributions());
         c.put(STALL, push);
         return new Scored(s.action(), s.score() + push, c);
+    }
+
+    /**
+     * Change 223 ({@link #FLARE_STANDING}): per stack of ours that has not moved this Turn, the price of leaving it where it stands through
+     * this year's Event Roll - {@code RoutePrice.standing} in Turns, weighted as a moved stack's flare is: by the importance of the goals that
+     * fly it (the largest of the goals with that {@code stack} parameter, the continuation bonus aside). Empty unless a red Event Roll comes.
+     */
+    private Map<String, Double> standingFlares(GameState g, int me, List<Goal> active, Importances imps) {
+        if (!params.planner.flareStanding || g.current != me || !com.hf4all.game.bot.goals.FlareShelter.flareComing(g, me)) return Map.of();
+        Map<String, Double> out = new HashMap<>();
+        Player p = g.players.get(me);
+        for (String k : StateOps.STACKS) {
+            Stack s = p.stacks.get(k);
+            if (s == null || s.node == null || StateOps.hasMoved(g, k)) continue;
+            double imp = 0;
+            for (Goal goal : active) {
+                if (!k.equals(goal.params().get("stack"))) continue;
+                Importances.Entry e = imps.entry(goal.id());
+                if (e != null) imp = Math.max(imp, e.total() - e.continuation());
+            }
+            if (imp <= 0) continue;
+            com.hf4all.game.bot.goals.RocketKit.Ship ship = com.hf4all.game.bot.goals.RocketKit.shipOf(g, me, k, ctx);
+            if (ship == null) continue;
+            double turns = com.hf4all.game.bot.goals.RoutePrice.of(g, me, ctx, ship, params).standing(s.node);
+            if (turns > 0) out.put(k, imp * currency.turns(turns));
+        }
+        return out;
     }
 
     /** The largest importance of a decision (the never-wait floor is a share of it). */

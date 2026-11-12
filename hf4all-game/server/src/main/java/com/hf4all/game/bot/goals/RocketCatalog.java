@@ -132,6 +132,14 @@ public final class RocketCatalog {
 
     /** Every reachable card of the thruster and support decks: owned ones, the whole of each deck in order, their Black-Sides where a Factory or Claim of ours makes them. */
     public static List<Reach> cards(GoodRocketGoal goal, GameState g, int me, BotParams params) {
+        return cards(goal.withoutFactoryKit(g, me, GoodRocketGoal.owned(g, me)), g, me, params);
+    }
+
+    /**
+     * {@link #cards(GoodRocketGoal, GameState, int, BotParams)} of these owned cards ({@code own}: the Hand's and the stacks' a ship may take); the
+     * rest of our cards are {@code AWAY}. FactoryKitGoal prices the rebuild of a ship with it (change 263): no goal is read, no cycle through the kit.
+     */
+    static List<Reach> cards(List<GoodRocketGoal.Owned> own, GameState g, int me, BotParams params) {
         BotParams.Catalog rc = params.rocketCatalog;
         Currency cur = new Currency(params);
         CardDb db = GameData.get().cards;
@@ -142,7 +150,7 @@ public final class RocketCatalog {
         List<Reach> out = new ArrayList<>();
         Set<CardInst> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         String bank = StateOps.bankNode(p);
-        for (GoodRocketGoal.Owned o : goal.withoutFactoryKit(g, me, GoodRocketGoal.owned(g, me))) {
+        for (GoodRocketGoal.Owned o : own) {
             String id = o.card().id;
             if (o.handIdx() >= 0) {
                 if (!"gw".equals(o.deck())) out.add(new Reach(id, "w", o.deck(), Where.HAND, "Hand", 0, 0, o.card()));
@@ -603,6 +611,22 @@ public final class RocketCatalog {
         double p = 1;
         for (Reach r : cards) p *= r.chance(params.rocketCatalog); // change 206: every card it lacks may not come
         return new Priced(ship, cards, cost, p);
+    }
+
+    /**
+     * Change 263 (HUB-07, option 3 of FactoryKitGoal.engineLoss): the price of a new ship at the Bank of these owned cards (without the factory
+     * kit's and the written-off Rocket's): the cheapest catalog ship's research, Black-Side making and boost ({@link #price}) over its chance (a
+     * deck card that may not come costs more tries); +infinity when no ship flies.
+     */
+    static double rebuildPrice(List<GoodRocketGoal.Owned> own, GameState g, int me, BotParams params, Currency cur) {
+        List<Reach> cards = cards(own, g, me, params);
+        Map<String, Reach> now = index(cards);
+        double best = Double.POSITIVE_INFINITY;
+        for (Ship s : build(g, me, cards, List.of(), params)) {
+            Priced pr = price(s, now, params, cur);
+            if (pr != null && pr.p() > 0) best = Math.min(best, pr.cost() / pr.p());
+        }
+        return best;
     }
 
     /** The goal's targets of the catalog on this position: the best {@code keep} ships by its quality + their cost. */

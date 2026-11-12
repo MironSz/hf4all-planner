@@ -27,6 +27,7 @@ import com.hf4all.game.model.GameState;
 import com.hf4all.game.model.Player;
 import com.hf4all.game.model.Site;
 import com.hf4all.game.model.Stack;
+import com.hf4all.game.util.Json;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -176,7 +177,13 @@ public final class StuckShipGoal implements Goal {
         // Change 136: a Rocket holding our GW thruster on a Factory of ours waits there for its supports (GwRocketGoal: researched by its support
         // chain, ET-produced at this Factory or boosted): a write-off only sends the GW to the Hand and the GW goal makes it again the next Turn
         // (seed 131 fix130 P0 Y80-Y84: the GW made three times, written off twice, never Operational).
-        if ("rocket".equals(key) && s.cards.stream().anyMatch(com.hf4all.game.engine.Isotope::isGw) && FreighterGoal.factories(g, me).contains(s.node)) return false;
+        // Not for the GW Rocket without the Crew and with no engine left that an Outpost there frees (change 238, gwParkSlot).
+        // Change 306 (expansion-17, B057): the wait is for the GW's supports made here; a Rocket no fuel takes home (crewMarooned, change 199)
+        // whose GW has nothing made here waits for nothing and holds the Rocket slot the next kit needs. Seed 54290 (loop g94, 4e692a9) P0
+        // Y68-Y84: the Operational TW Dusty Plasma (gw-rocket left []), a non-Operational VASIMR and two radiators on our Factory at Enceladus,
+        // no route home on any fuel; read never stuck, the Rocket slot stayed held, the kit in the Hand "waited for a ship" 16 years, 25 -> 85 Aquas.
+        if ("rocket".equals(key) && s.cards.stream().anyMatch(com.hf4all.game.engine.Isotope::isGw) && FreighterGoal.factories(g, me).contains(s.node)
+                && gwParkSlot(g, me, ctx) == null && !(crewMarooned(g, me, ctx, s, params) && !gwFixHere(g, me, ctx, s.node))) return false;
         // A Rocket with no engine left, away from the Bank, is stuck even on our Factory: no refuel flies it, and the Rocket slot is
         // lost to the kits at the Bank (seed 61 P1 Y46: the kit's supports industrialized, the Crew home with the Colony, 36 idle years).
         boolean dead = "rocket".equals(key) && !StateOps.bankNode(p).equals(s.node) && RocketKit.shipOf(g, me, key, ctx) == null;
@@ -269,13 +276,72 @@ public final class StuckShipGoal implements Goal {
         return out;
     }
 
-    /** Change 199: the free Outpost slot ({@code out1}, else {@code out2}) for the Crew's Rocket marooned on our Factory, or null. */
+    /**
+     * Change 199: the free Outpost slot ({@code out1}, else {@code out2}) for the Crew's Rocket marooned on our Factory, or null. Change 238:
+     * also for the GW Rocket without the Crew and with no engine left on our Factory ({@link #gwParkSlot}).
+     */
     private String outpostSlot(GameState g, int me) {
         if (!"rocket".equals(key)) return null;
         Player p = g.players.get(me);
         Stack s = p.stacks.rocket;
-        if (s == null || !crewMarooned(g, me, ctx, s, params)) return null;
+        if (s == null) return null;
+        if (!crewMarooned(g, me, ctx, s, params)) return gwParkSlot(g, me, ctx);
         return p.stacks.out1 == null ? "out1" : p.stacks.out2 == null ? "out2" : null;
+    }
+
+    /**
+     * Change 238 (B027): the free Outpost slot for our Rocket holding a GW on a Factory of ours, without the Crew and with no engine left
+     * ({@link RocketKit#shipOf} null), while no Hand support of the GW is ET-produced at this Factory (the wait change 136 was for), else null.
+     * Change 136 kept such a Rocket from ever being stuck - its write-off only sent the GW to the Hand to be made again - so it held the Rocket
+     * slot for good. Seed 1451 g69 P1 Y58-Y76: the Black-Side Dense Plasma H-B Focus Fusion and a robonaut made at our Factory on #1149 into the
+     * Rocket the industrialization had emptied, a Colonist aboard (its decommission a Felony), the support never found; the kit at the Home
+     * Bernal "waited for a ship" 18 years. As an Outpost there (G1e) the GW keeps its Factory and its cards, and the Rocket slot is free.
+     */
+    /**
+     * Change 238: a card of the GW Rocket that goes to the Hand before the park ({@link #gwParkSlot}): a robonaut or a refinery, the next kit's
+     * cards (seed 1451 g69 P1 Y60: the kit at the Home Bernal counts on the Rocket's H-B Cat Inertial; parked with the GW it is out of reach).
+     * The GW, its supports and the Colonists stay.
+     */
+    public static boolean gwParkDrop(CardInst c) {
+        if (c.crew != null || Contracts.isContractCard(c)) return false;
+        String deck = GameData.get().cards.deckOf(c.id);
+        return "robonaut".equals(deck) || "refinery".equals(deck);
+    }
+
+    /** The park's ask: {@code drop=gw} sends the kit's cards ({@link #gwParkDrop}) to the Hand first. */
+    static Map<String, String> gwParkArgs(String slot) { return Map.of("out", slot, "step", "park", "drop", "gw"); }
+
+    /**
+     * Change 299 (HUB-12): a card of the Crew's Rocket that goes to the Hand before it becomes the Outpost on our Factory (change 199): every card
+     * but the Crew, a Colonist (its decommission a Felony), a contract card and a GW - the Crew waiting there needs none, the next kit may.
+     * Seed 60211 g88 P1 Y29: the kit's robonaut (made Nanobot), generator and radiator went into out1 with the Crew, and the kit at the Home
+     * Bernal read "missing [robonaut]" for 50 years with no Rocket built.
+     */
+    public static boolean crewParkDrop(CardInst c) {
+        if (c.crew != null || Contracts.isContractCard(c) || com.hf4all.game.engine.Isotope.isGw(c)) return false;
+        return !"colonist".equals(GameData.get().cards.deckOf(c.id));
+    }
+
+    /** The Crew's Outpost ask: {@code drop=crew} sends its cards ({@link #crewParkDrop}) to the Hand first. */
+    static Map<String, String> crewParkArgs(String slot) { return Map.of("out", slot, "step", "park", "drop", "crew"); }
+
+    static String gwParkSlot(GameState g, int me, GoalContext ctx) {
+        Player p = g.players.get(me);
+        Stack s = p.stacks.rocket;
+        if (s == null || s.cards.isEmpty() || s.cards.stream().noneMatch(com.hf4all.game.engine.Isotope::isGw) || !FreighterGoal.factories(g, me).contains(s.node)) return null;
+        if (s.cards.stream().anyMatch(c -> c.crew != null) || RocketKit.shipOf(g, me, "rocket", ctx) != null) return null;
+        String slot = p.stacks.out1 == null ? "out1" : p.stacks.out2 == null ? "out2" : null;
+        if (slot == null || ctx == null) return slot;
+        return gwFixHere(g, me, ctx, s.node) ? null : slot;
+    }
+
+    /** A support of the Rocket's GW the GW goal ET-produces at our Factory on {@code node} (the wait of change 136). */
+    static boolean gwFixHere(GameState g, int me, GoalContext ctx, String node) {
+        if (ctx == null) return false;
+        for (Goal goal : ctx.goals())
+            if (goal instanceof GwRocketGoal gw)
+                for (GwRocketGoal.Fix f : gw.fixes(g, me, "rocket")) if ("et".equals(f.kind()) && node.equals(f.site())) return true;
+        return false;
     }
 
     /** The Home Bernal goal repairs stack {@code key}: a support is on its way (stage -1) for less than the rebuild. */
@@ -382,8 +448,10 @@ public final class StuckShipGoal implements Goal {
             if (water != null) out.add(water);
             // Change 199: the Crew's Rocket marooned on our Factory becomes an Outpost there (G1e, its cards and the FTs of its Fuel kept):
             // the Rocket slot is free, the next kit flies on a Rocket assembled at the Bank without the Crew. Priced: the Crew left there.
+            // Change 238: the GW Rocket without the Crew (gwParkSlot) leaves no Crew there.
             String slot = outpostSlot(g, me);
-            if (slot != null) out.add(new Variant("outpost", params.writeOff.strandedCrew + cur.turns(1), g.players.get(me).stacks.rocket.node, null, slot, 0, 0, List.of(), 0));
+            boolean crew = slot != null && g.players.get(me).stacks.rocket.cards.stream().anyMatch(c -> c.crew != null);
+            if (slot != null) out.add(new Variant("outpost", (crew ? params.writeOff.strandedCrew : 0) + cur.turns(1), g.players.get(me).stacks.rocket.node, null, slot, 0, 0, List.of(), 0));
             if (WriteOff.action(g, me, key, this, "stuck") != null) out.add(Variant.writeOff(WriteOff.cost(g, me, key, cur, params)));
         } else if ((rescue == null || stuckTurns > PARKED_PATIENCE) && WriteOff.action(g, me, park, this, "stuck") != null) {
             // The parked Outpost's write-off is priced too once no relief ship exists, or the rescue has dragged on: a relief that never comes
@@ -460,7 +528,7 @@ public final class StuckShipGoal implements Goal {
         boolean parkedNow = out != null;
         if (!parkedNow) {
             if (!stuck(g, me, ctx, key, params)) return null;
-            if (crewMarooned(g, me, ctx, p.stacks.rocket, params)) return null; // on our Factory: the outpost variant (an Outpost there is no rescue's)
+            if (crewMarooned(g, me, ctx, p.stacks.rocket, params) || gwParkSlot(g, me, ctx) != null) return null; // on our Factory: the outpost variant (an Outpost there is no rescue's)
             out = p.stacks.out1 == null ? "out1" : p.stacks.out2 == null ? "out2" : null;
             if (out == null) return null;
         }
@@ -468,13 +536,34 @@ public final class StuckShipGoal implements Goal {
         String node = s.node;
         Stack rocketNow = p.stacks.rocket;
         if (parkedNow && rocketNow != null && rocketNow.node.equals(node)) // the relief ship is there: the rendezvous is due
-            return new Variant("rescue", 0, node, null, out, 0, 0, List.of(), 0);
+            // Change 283 (HUB-11): only while the merged ship has a way to a help point; else the rescue has failed and the stranded relief
+            // Rocket's write-off (change 95) and the Outpost's are the variants again.
+            return mergedReachesHelp(g, me, s, rocketNow, node) ? new Variant("rescue", 0, node, null, out, 0, 0, List.of(), 0) : null;
         if (parkedNow && rocketNow != null && !StateOps.bankNode(p).equals(rocketNow.node)) return inFlight(g, me, out, node);
         for (ReliefShip ship : reliefShips(g, me, parkedNow ? rocketNow : null)) {
             Variant v = rescueBy(ship, g, me, s, node, out);
             if (v != null) return v;
         }
         return null;
+    }
+
+    /**
+     * Change 283 (HUB-11): the merged ship of the parked Outpost {@code out} and the relief Rocket {@code relief} standing with it on {@code node}
+     * reaches a help point: its best engine there, with the FTs and the Fuel of both stacks as its Fuel, the way {@link #rescueBy} planned it.
+     * Seed 83235 g78 P0 Y61-Y69: the relief ship (Dumbo) reached the Crew's Outpost at Lagrange #354 with 1 fuel step and "0 FTs"; the
+     * rendezvous read 0 here, the merged ship after it stuck again (-0.06), so neither the rendezvous nor the stranded Rocket's write-off
+     * came, and the kit at the Home Bernal "waited for a ship" for 10 years.
+     */
+    private boolean mergedReachesHelp(GameState g, int me, Stack out, Stack relief, String node) {
+        List<CardInst> merged = new ArrayList<>(out.cards);
+        for (CardInst c : relief.cards) if (c.crew == null) merged.add(c);
+        RocketKit.EngineInfo best = null;
+        for (RocketKit.EngineInfo x : RocketKit.enginesOfExactly(g, me, merged, node)) if (best == null || x.net() > best.net()) best = x;
+        if (best == null) return false;
+        int fts = out.ftsOr0() + fuelAsFts(out) + relief.ftsOr0() + fuelAsFts(relief);
+        int wet = FuelTrack.massToStep(Math.min(FuelTrack.MAX_MASS, best.dry() + fts));
+        int steps = wet - FuelTrack.massToStep(best.dry());
+        return steps > 0 && reachesHelp(g, me, ctx, new RocketKit.Ship("rocket", node, best.engine(), best.dry(), steps, wet, false));
     }
 
     /** The relief ship {@code ship} to the stuck stack {@code s} on {@code node}, the merged ship on to a help point; null when either fails. */
@@ -485,7 +574,9 @@ public final class StuckShipGoal implements Goal {
         List<CardInst> merged = new ArrayList<>(s.cards);
         merged.addAll(ship.cards());
         RocketKit.EngineInfo me2 = null;
-        for (RocketKit.EngineInfo x : RocketKit.enginesOfExactly(g, me, merged, bank)) if (me2 == null || x.net() > me2.net()) me2 = x;
+        // Change 283: the merged ship's engine where it flies from - the stuck Space, not the Bank (a solar or zone-bound engine reads
+        // stronger at the Bank: g78 planned "0 FTs" for a merged ship that had no way on from Lagrange #354).
+        for (RocketKit.EngineInfo x : RocketKit.enginesOfExactly(g, me, merged, node)) if (me2 == null || x.net() > me2.net()) me2 = x;
         if (me2 == null) return null;
         int own = s.ftsOr0() + fuelAsFts(s);
         int fts = -1;
@@ -532,7 +623,15 @@ public final class StuckShipGoal implements Goal {
             r = rt == null ? null : rt.best(node, BeltRisk.riskAware(g.players.get(me).stacks.rocket.cards, params));
         }
         if (r == null) return null;
-        double price = cur.turns(r.turns + 1) + cur.aquas(r.hazards * Actions.finaoCost(g, g.players.get(me)));
+        // Change 284 (HUB-11): a rescue only when the merged ship reaches a help point on the Fuel the Rocket has left there (change 283 read at
+        // arrival): seed 83235 g78 P0 Y59 - the Rocket out on the kit's trip to Aegis moonlet (8 tanks) was read as the relief ship in flight
+        // (reliefDue holds every other flight), turned to the Crew's Outpost at Lagrange #354, arrived with 1 fuel step, and was written off.
+        Player p = g.players.get(me);
+        Stack there = Json.copy(p.stacks.rocket, Stack.class);
+        there.node = node;
+        if (there.fuel != null) there.fuel.wet = FuelTrack.massToStep(there.fuel.dry) + Math.max(0, r.fuelLeft);
+        if (!mergedReachesHelp(g, me, p.stacks.get(out), there, node)) return null;
+        double price = cur.turns(r.turns + 1) + cur.aquas(r.hazards * Actions.finaoCost(g, p));
         return new Variant("rescue", price, node, r, out, 0, 0, List.of(), 0);
     }
 
@@ -752,8 +851,9 @@ public final class StuckShipGoal implements Goal {
                 }
                 case "write-off" -> out.add(Boost.of(GoalId.of(this), WriteOffLeaf.NAME, Map.of("stack", v.out() != null ? v.out() : troubled(g, me)), st, "stuck: no way to a Bank or a Factory" + (parked(g, me) != null ? " and no relief ship worth its price" : "")));
                 case "rescue" -> out.addAll(rescueAsks(g, me, v, st));
-                case "outpost" -> out.add(Boost.of(GoalId.of(this), RescueLeaf.NAME, Map.of("out", v.out(), "step", "park"), st,
-                        "leave the Crew on our Factory " + GameData.get().map.name(v.site()) + " as " + v.out() + ": the Rocket slot for the next kit"));
+                // Change 299 (HUB-12): the Crew's Outpost sends its cards to the Hand first (drop=crew, crewParkDrop).
+                case "outpost" -> out.add(Boost.of(GoalId.of(this), RescueLeaf.NAME, gwParkSlot(g, me, ctx) != null ? gwParkArgs(v.out()) : crewParkArgs(v.out()), st,
+                        (gwParkSlot(g, me, ctx) != null ? "leave the GW" : "leave the Crew") + " on our Factory " + GameData.get().map.name(v.site()) + " as " + v.out() + ": the Rocket slot for the next kit"));
                 default -> { }
             }
         }

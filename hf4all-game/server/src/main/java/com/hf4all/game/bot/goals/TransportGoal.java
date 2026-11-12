@@ -206,7 +206,10 @@ public final class TransportGoal extends Capability {
             out.add(ask(FlightLeaf.NAME, flightArgs(), Boost.Strength.HIGH, note).with(plan == null ? null : plan.flight()));
             FlightLeaf f = flight(plan);
             int need = f.aquasNeeded(g, me);
-            if (need > 0 && p.aquas - params.economy.reserveAquas < need) // the tanks and FINAO are not in the purse: the money first
+            // The tanks and FINAO are the flight's, in the purse or not (change 244, B008: seed 26883 g70 P0 Y61, 12 Aquas and the kit's 7 tanks to
+            // Lagrange #646 in it, asked for only once short: a boost for room in the Hand took 8 of them and the kit flew at Y68 - the purse held
+            // for it is what AquasLeaf.free keeps from such boosts).
+            if (need > 0)
                 out.add(ask(AquasLeaf.NAME, Map.of("amount", String.valueOf(need + params.economy.reserveAquas), "by", String.valueOf(g.year)), Boost.Strength.MID,
                         need + " Aquas of tanks and FINAO for the " + arg("cargo", "?") + "'s flight"));
             if (!f.routed(g, me) && s != null) { // no route: a ship that carries the mass, and the fuel where the stack stands

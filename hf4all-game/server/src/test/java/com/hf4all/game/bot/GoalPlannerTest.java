@@ -226,4 +226,19 @@ class GoalPlannerTest {
         assertEquals(0.7 * ((1.0 / 6) * stake + (5.0 / 6) * (1.0 / 3) * gain), both, 1e-12, "the glitch after a passed Hazard");
         assertEquals(0.7 * 1.0 / 3 * gain, GoalPlanner.risk(0.7, 1, 0, 1, stake, gain) / 3, 1e-12, "every rad value hit: P(glitch) 1, still the gain");
     }
+    /** Change 224 (HUB-08): a goal that asks the engine on the ended game's copy met "The game is over."; the final distances read it as if it went on. */
+    @Test
+    void theFinalDistancesReadAnEndedGameAsIfItWentOn() {
+        GameState g = FeaturesTest.game();
+        assertTrue(GoalPlanner.finalView(g) == g, "a game under way is read as it is");
+        g.gameOver = new GameState.GameOver();
+        GameState v = GoalPlanner.finalView(g);
+        assertNull(v.gameOver, "the view goes on");
+        assertTrue(g.gameOver != null, "the simulation's own state keeps its end");
+        com.hf4all.game.engine.RuleError e = org.junit.jupiter.api.Assertions.assertThrows(com.hf4all.game.engine.RuleError.class,
+                () -> com.hf4all.game.engine.Actions.voluntaryDecommission(Sim.asCurrent(g, g.current), "leo", 0));
+        assertEquals("The game is over.", e.getMessage());
+        assertEquals("No such card.", org.junit.jupiter.api.Assertions.assertThrows(com.hf4all.game.engine.RuleError.class,
+                () -> com.hf4all.game.engine.Actions.voluntaryDecommission(Sim.asCurrent(v, v.current), "leo", 99)).getMessage(), "on the view the engine reads the command itself");
+    }
 }

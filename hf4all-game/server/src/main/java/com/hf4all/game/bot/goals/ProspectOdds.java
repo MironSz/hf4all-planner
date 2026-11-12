@@ -189,6 +189,17 @@ public final class ProspectOdds {
         return out;
     }
 
+    /** The chance of each target's own Size Roll from {@code node} (1 for a Site that cannot fail), without rerolls, in the order of {@code ids}. */
+    public static java.util.LinkedHashMap<String, Double> chances(GameState g, int me, String node, List<String> ids, boolean raygun) {
+        java.util.LinkedHashMap<String, Double> out = new java.util.LinkedHashMap<>();
+        Player p = g.players.get(me);
+        for (String id : ids) {
+            GameMap.Node t = GameData.get().map.node(id);
+            out.put(id, Operations.sureProspect(t) ? 1.0 : chance(t.size, Operations.sizeRollMod(g, p, node, id, raygun)));
+        }
+        return out;
+    }
+
     /** A Claim of ours: nothing left to roll, its Size still spares the landing engine; its type is no longer a reason to fly elsewhere. */
     public static Reading ownClaim(GameMap.Node n) {
         return new Reading(List.of(n.id), sizeWorth(n.size), 0, 1, 1, n.id);

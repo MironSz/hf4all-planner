@@ -68,6 +68,21 @@ class DeadRocketSlotTest {
         assertTrue(gain > 0.5 * cost, "the write-off's gain with the rival current: " + gain + " vs " + cost);
     }
 
+    /**
+     * Change 285: a parked Outpost does not hide the dead Rocket. Seed 83235 g78fix3 Y60 P0 (a replay of loop-games/g78-s83235 from state-y54
+     * with change 284): the kit industrialized on #350 left the Rocket engineless there, the Crew waits in out1 at Lagrange #354; stuck's
+     * shield read the Rocket as the Outpost's relief ship, so the next kit "waited in the Hand" Y60-Y71.
+     */
+    @Test
+    void theDeadRocketBesideAParkedOutpostHoldsTheSlot() {
+        BotParams params = BotParams.defaults();
+        FactoryNetworkGoal goal = network(params);
+        GameState g = Sim.asCurrent(Json.read(TestSupport.fixture("g78fix3-s83235-y60.json").toString(), GameState.class), 0);
+        assertNotNull(g.players.get(0).stacks.out1, "the Crew's Outpost is parked");
+        assertNotNull(goal.deadView(g, 0), "the engineless Rocket on #350 holds the Rocket slot");
+        assertTrue(goal.boosts(g, 0, null).stream().anyMatch(b -> "write-off".equals(b.to()) && "rocket".equals(b.params().get("stack"))), "the network asks its write-off");
+    }
+
     @Test
     void aRocketAtTheBankIsNoDeadRocket() {
         BotParams params = BotParams.defaults();

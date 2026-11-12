@@ -20,6 +20,21 @@ public final class Flight {
 
     public enum Outcome { FLOWN, STOPPED_EARLY, NOT_STARTED, LOST }
 
+    /**
+     * Change 275 (sim-vs-real-10, SVR-04): the Rocket's engine {@code idx} burns no fuel on this leg (the engine's reading: no fuel per Burn,
+     * no afterburn fuel), so the grade in the tank does not matter (the grade check is only for a Burn that costs fuel) and the fuel pump is
+     * not run: pumping the water into FTs for a GW (change 153) put its mass into the Dry Mass, left nothing for the route's jettison
+     * to shed, and the stack stayed in its weight class. Seed 59807 g76 (bot-loop 78db495) P0 Y68-Y84: the Crew's Rocket at Hohmann #360 with
+     * the Levitated Dipole 6Li-H Fusion (base 2, no fuel) planned home with one water step jettisoned (Tug to Transport, net 1); the
+     * pump made the 6 water steps 6 FTs, net 0, "coasting: no Burns or Pivots allowed (H2b)", and the Rocket drifted between #360 and
+     * #371 for 16 years.
+     */
+    static boolean burnsNothing(GameState g, int idx, boolean afterburn) {
+        for (Movement.Plan pl : Movement.thrustOptions(g, null))
+            if (pl.idx == idx) return pl.fuelCons <= 0 && (!afterburn || pl.abSteps <= 0);
+        return false;
+    }
+
     /** The stage-1 entry: the project context as a {@link GameOps}. */
     static Outcome fly(Bot.Ctx ctx, String key, RoutePlan.Leg leg, Integer engineUid) {
         GameOps ops = new GameOps() {
@@ -44,7 +59,7 @@ public final class Flight {
         if (idx < 0) { ctx.refuse("the leg's engine " + engineUid + " is not in the " + key); return Outcome.NOT_STARTED; }
         // Change 153: the fuel pumped to the grade this leg's engine burns - a GW leg flies on the isotopes with the water as FTs, a water
         // engine beside a GW keeps the isotopes as FTs (FuelPump). Free actions, the card indices do not move.
-        if ("rocket".equals(key) && FuelPump.hasGw(s)) {
+        if ("rocket".equals(key) && FuelPump.hasGw(s) && !burnsNothing(g, idx, leg.afterburn())) {
             CardInst eng = s.cards.get(idx);
             String grade = eng.crew == null && com.hf4all.game.engine.Isotope.isGw(eng) ? "isotope" : FuelPump.hasWater(s) ? "water" : null;
             if (grade != null && !FuelPump.ready(s, grade) && !FuelPump.to(ctx, key, grade)) { ctx.refuse("the fuel pump to " + grade + " was refused: " + ctx.lastRefusal()); return Outcome.NOT_STARTED; }

@@ -138,7 +138,12 @@ class DeadRocketTest {
         r.cards.add(CardInst.patent("M1W158", "b", 990800)); // Levitated Dipole 6Li-H Fusion, its supports not aboard
         StateOps.syncRocketDry(p);
         assertNull(RocketKit.shipOf(g, me, "rocket", s.ctx()), "the GW flies nothing without its supports");
-        assertFalse(StuckShipGoal.stuck(g, me, s.ctx(), "rocket", PARAMS), "the GW waits on our Factory for its supports");
+        // Change 238 (B027): without the Crew it is stuck again, but parked there as an Outpost - no write-off sends the GW to the Hand
+        // to be made again; it waits on our Factory for its supports, and the Rocket slot is free.
+        assertNotNull(StuckShipGoal.gwParkSlot(g, me, s.ctx()), "an Outpost slot for the GW Rocket");
+        assertTrue(StuckShipGoal.stuck(g, me, s.ctx(), "rocket", PARAMS), "the dead GW Rocket holds the Rocket slot");
+        GameState view = s.goal().deadView(g, me);
+        if (view != null) assertTrue(view.players.get(me).hand.stream().noneMatch("M1W158"::equals), "the network reads the park, not the write-off: the GW stays on the Factory");
         Site site = StateOps.site(g, SITE);
         site.factory = false;
         site.claim = null;

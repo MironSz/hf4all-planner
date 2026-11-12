@@ -363,6 +363,13 @@ public final class GoalContext {
         return out;
     }
 
+    /** The stack cards (uids) some goal of the bot holds ({@link Goal#reservedUids}, change 265): no write-off takes them. */
+    public java.util.Set<Integer> reservedUids(GameState g, int me) {
+        java.util.Set<Integer> out = new java.util.HashSet<>();
+        for (Goal goal : goals) out.addAll(goal.reservedUids(g, me));
+        return out;
+    }
+
     /** How much any goal of the bot values keeping this card (0 = spare). */
     public double cardValue(GameState g, int me, String cardId) {
         double v = 0;

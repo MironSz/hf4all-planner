@@ -131,4 +131,49 @@ class ProgressWatchTest {
         GoalPlanner.Scored boost = new GoalPlanner.Scored(MacroAction.NOTHING, 0.02, Map.of("good-rocket", 0.02));
         assertEquals(0.07, GoalPlanner.stallPush(boost, from, ProgressWatch.Marks.of(boosted, 0), st, 0.1).score(), 1e-9, "other progress gets the other share");
     }
+
+    /** A research for a better rocket (the g67 P0 Y48 pick). */
+    private static final List<GoalPlanner.Scored> RESEARCH = List.of(new GoalPlanner.Scored(
+            new MacroAction("research Brayton Turbine for a better rocket", null, ops -> false, null, Map.of(GoalPlanner.EV_RESEARCH, true)), 0.085, Map.of("good-rocket", 0.043, "cruise-engine", 0.011)));
+
+    @Test
+    void aResearchIsNeitherProgressNorAStallTurn() {
+        GameState g = rocketAt("365", 1, 42); // g67 P0 Y42-Y48: the Rocket at its Factory, 1 Fuel, sales and Fundraises, then a research
+        ProgressWatch w = new ProgressWatch(new BotParams.Progress());
+        for (int i = 0; i < 6; i++) turn(w, g, s -> s.players.get(0).aquas += 1, HAND);
+        assertNotNull(turn(w, g, s -> {}, RESEARCH), "six Turns without progress: stalled");
+        assertEquals(6, w.run(), "the research neither resets the ledger nor counts in it");
+        ProgressWatch.Stall st = turn(w, g, s -> {}, HAND);
+        assertNotNull(st);
+        assertEquals(1.0, st.shipShare(), 1e-9, "still stalled after the research, the push grown");
+        GoalPlanner.Scored pushed = GoalPlanner.stallPush(RESEARCH.get(0), st.start(), st.start(), st, 0.1);
+        assertEquals(0.085, pushed.score(), 1e-9, "a research gets no push");
+    }
+
+    @Test
+    void theStepsTheLastPlanPutOffArePulledForward() {
+        GameState g = rocketAt("365", 1, 50);
+        MacroAction refuel = new MacroAction("refuel the rocket at 365 (factory)", null, ops -> false, null, null);
+        MacroAction sell = new MacroAction("sell hand 4 (Ti / K Heat Pipe, spare)", null, ops -> false, null, null);
+        GoalPlanner.Scored refuelLater = new GoalPlanner.Scored(refuel, 0.006, Map.of("factory-network", 0.002, "rocket-pickup", 0.001, "crew-home", 0.003));
+        GoalPlanner.Scored sellNow = new GoalPlanner.Scored(sell, 0.023, Map.of("aquas", 0.001, "hand-hygiene", 0.022));
+        GoalPlanner.Plan plan = new GoalPlanner.Plan(List.of(
+                new GoalPlanner.TurnPlan(50, List.of(sellNow), List.of()),
+                new GoalPlanner.TurnPlan(51, List.of(refuelLater), List.of()),
+                new GoalPlanner.TurnPlan(52, List.of(RESEARCH.get(0)), List.of())), Map.of(), Map.of(), List.of(), 0, null, java.util.Set.of(), java.util.Set.of(), null);
+        assertEquals(java.util.Set.of(refuel.label()), ProgressWatch.plannedLater(plan, 0), "the refuel serves the trip home; the sale and the research do not count");
+        ProgressWatch.Marks from = ProgressWatch.Marks.of(g, 0);
+        ProgressWatch.Stall st = new ProgressWatch.Stall(from, java.util.Set.of("rocket"), 1.0, 0.5, ProgressWatch.plannedLater(plan, 0));
+        GameState fuelled = Sim.copy(g);
+        FuelTrack.addFuel(fuelled.players.get(0).stacks.rocket.fuel, 1, "isotope");
+        ProgressWatch.Marks after = ProgressWatch.Marks.of(fuelled, 0);
+        assertEquals(0.106, GoalPlanner.stallPush(refuelLater, from, after, st, 0.1).score(), 1e-9, "the put-off refuel of the watered Rocket gets the full push");
+        assertEquals(0.023, GoalPlanner.stallPush(sellNow, from, from, st, 0.1).score(), 1e-9, "the sale gets none");
+        GoalPlanner.Scored saleForTheKit = new GoalPlanner.Scored(sell, 0.059, Map.of("factory-network", 0.034, "aquas", 0.011, "hand-hygiene", 0.015));
+        ProgressWatch.Stall dry = new ProgressWatch.Stall(from, java.util.Set.of(), 1.0, 1.0, java.util.Set.of(sell.label()));
+        assertTrue(ProgressWatch.servesProgress(saleForTheKit), "the sale credits the kit's money to factory-network");
+        assertEquals(0.059, GoalPlanner.stallPush(saleForTheKit, from, from, dry, 0.14).score(), 1e-9, "change 287 (g81 P1 Y20): a put-off sale waters nothing - no push");
+        ProgressWatch.Stall none = new ProgressWatch.Stall(from, java.util.Set.of("rocket"), 1.0, 0.5);
+        assertEquals(0.006, GoalPlanner.stallPush(refuelLater, from, after, none, 0.1).score(), 1e-9, "water the plan did not put off gets no push");
+    }
 }

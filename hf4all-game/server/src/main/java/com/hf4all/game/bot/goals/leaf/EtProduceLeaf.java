@@ -104,10 +104,15 @@ public final class EtProduceLeaf extends Leaf {
     /**
      * Change 167: after these commands (on a copy) the Crew's Rocket away from the Bank gets home only with its cargo dropped to the Hand
      * ({@code CrewHomeGoal.onlyCrewGetsHome}): the card made into it would be decommissioned again, so it is not made.
+     * Change 270 (expansion-11, ECO-02): only when the production is what leaves the Crew alone a way home - where that is so already, the card
+     * made changes nothing for the way home and may be the kit's next Site or the engine that brings the Rocket home. Seed 80012 g71 P0 Y60-Y71:
+     * the Crew's Rocket on our Factory at Dione (26 fuel steps), "make the kit at our Factory Dione, then fly the kit to Iapetus (out 1 Turns)",
+     * every production refused, the Rocket idle with 88 Aquas until its write-off in Y72; seed 1451 g69 P0 Y55-Y61 the same at Dione (EXP-12).
      */
     private boolean strandsTheCrew(GameState g, int me, GoalContext ctx, Cmd... cmds) {
         Stack r = g.players.get(me).stacks.rocket;
         if (ctx == null || r == null || r.cards.stream().noneMatch(c -> c.crew != null) || com.hf4all.game.engine.StateOps.bankNode(g.players.get(me)).equals(r.node)) return false;
+        if (com.hf4all.game.bot.goals.CrewHomeGoal.onlyCrewGetsHome(g, me, ctx, params)) return false; // change 270: no worse after it
         GameState c = com.hf4all.game.bot.Sim.copy(g);
         try {
             for (Cmd cmd : cmds) com.hf4all.game.api.Rpc.call(c, cmd.cmd(), cmd.args());
@@ -115,6 +120,18 @@ public final class EtProduceLeaf extends Leaf {
             return false; // the engine refuses it: the planner's trial says so
         }
         return com.hf4all.game.bot.goals.CrewHomeGoal.onlyCrewGetsHome(c, me, ctx, params);
+    }
+
+    /**
+     * Change 245 (economy-02, ECO-02): a card of the factory kit ({@link com.hf4all.game.bot.goals.FactoryKitGoal#kit}) is no cargo for the way home -
+     * the kit stays at its Site - so its weight in the Rocket is not what {@link #strandsTheCrew} reads. Seed 80012 g71 P0 Y60 (bot-loop 673cdcc):
+     * the Crew's Rocket on our Factory at Dione gets home whole, with the kit's CF069 made into it only the Crew would: refused every Turn,
+     * "make the kit at our Factory Dione (1 ET productions), then fly the kit to Iapetus (out 1 Turns)" to Y69, the Rocket idle and 64 Aquas left.
+     */
+    private static boolean kitCard(GameState g, int me, GoalContext ctx, String cardId) {
+        if (ctx == null) return false;
+        com.hf4all.game.bot.goals.FactoryKitGoal.Kit kit = com.hf4all.game.bot.goals.FactoryKitGoal.kit(g, me, ctx);
+        return kit != null && !kit.cards().isEmpty() && com.hf4all.game.bot.goals.FactoryKitGoal.countsOn(kit, g, me, cardId); // a chosen kit: its cards only
     }
 
     @Override public List<MacroAction> propose(GameState g, int me, GoalContext ctx) {
@@ -143,7 +160,7 @@ public final class EtProduceLeaf extends Leaf {
             // card lost (stages card+boosted+working again: a loss), never as the Freighter at work (2026-11-08, the miscount hunt).
             String into = arg("into", null);
             if (into == null) into = "freighter".equals(GameData.get().cards.deckOf(p.hand.get(hi))) && p.stacks.freighter == null ? com.hf4all.game.engine.FreighterStack.KEY : "new";
-            if ("rocket".equals(into) && strandsTheCrew(g, me, ctx, Cmd.of("ops.etProduce", site(), hi, into, null, null, extra))) return tagAll(out);
+            if ("rocket".equals(into) && !kitCard(g, me, ctx, p.hand.get(hi)) && strandsTheCrew(g, me, ctx, Cmd.of("ops.etProduce", site(), hi, into, null, null, extra))) return tagAll(out);
             out.add(MacroAction.of(label("ET-produce " + name + " at " + GameData.get().map.name(site())) + (extra.isEmpty() ? "" : " (+" + extra.size() + " by the Engineers)"), this,
                     Cmd.of("ops.etProduce", site(), hi, into, null, null, extra)));
         }

@@ -892,7 +892,7 @@ public class GoodRocketGoal implements Goal {
         if (r == null || r.cards.isEmpty()) return out;
         BlackSide best = null;
         for (BlackSide b : blackSides(g, me))
-            if (b.node().equals(r.node) && view(now) - b.view() >= params.goodRocket.significantDrop && (best == null || b.view() < best.view())) best = b;
+            if (b.node().equals(r.node) && view(now) - b.view() >= params.goodRocket.significantDrop && (best == null || b.view() < best.view()) && fliesFrom(g, me, r, b) && makeable(g, me, b)) best = b;
         if (best == null) return out;
         for (Owned o : best.flips()) {
             String name = Cards.sideStats(o.card().id, "b").name;
@@ -901,6 +901,78 @@ public class GoodRocketGoal implements Goal {
                     : Asks.to(this, params, EtProduceLeaf.NAME, Map.of("site", best.node(), "uid", String.valueOf(o.card().uid)), "remake " + name + " in the Rocket"));
         }
         return out;
+    }
+
+    /**
+     * Change 267 (SS-02): does the Rocket {@code r} fly from where it stands once {@code b} is made into it - its cards (no Crew) with the
+     * flips' White-Sides aboard replaced by their Black-Sides and the Hand's added, an engine of net 1 there. The set is rated as a ship at the
+     * Bank ({@link #bestOne}) of only the cards it uses, where a solar generator works; on a Factory in the belt, with all it carries, it may have
+     * no thrust at all. Seed 28137 g62 P0 Y34: the Rocket dead on Eichsfeldia (its Pulsed Inductive's generator and reactor went with the Y27
+     * industrialization) was remade as the Dual-Stage 4-Grid on its Rankine Solar Dynamic - net 0 there - while the Hand's AMTEC made a JTEC
+     * H2 Thermoelectric that flew it.
+     */
+    private static boolean fliesFrom(GameState g, int me, Stack r, BlackSide b) {
+        List<CardInst> cards = new ArrayList<>();
+        for (CardInst c : r.cards) if (c.crew == null) cards.add(c);
+        int uid = 990000;
+        for (Owned o : b.flips()) {
+            if (o.handIdx() >= 0) { cards.add(CardInst.patent(o.card().id, "b", uid++)); continue; }
+            int at = cards.indexOf(o.card());
+            if (at >= 0) cards.set(at, CardInst.patent(o.card().id, "b", o.card().uid == null ? uid++ : o.card().uid));
+        }
+        if (cards.isEmpty()) return false;
+        for (RocketKit.EngineInfo e : RocketKit.enginesOfExactly(g, me, cards, r.node)) if (e.net() >= 1) return true;
+        return false;
+    }
+
+    /**
+     * Change 271 (EXP-12): can the set {@code b} be made into the Rocket where it stands - false only when the Rocket stands on {@code b}'s
+     * Factory away from the Bank with the Crew aboard and, the set made (on a copy, as {@link EtProduceLeaf} plays it: a remade card
+     * decommissioned to the Hand, each card ET-produced into the Rocket, an Operation each), only the Crew gets home
+     * ({@link CrewHomeGoal#onlyCrewGetsHome}) while the whole ship got home before it: the leaf refuses that production (change 167; change
+     * 270 makes it where only the Crew got home already), so the set is no target, no ask and no stop there. Seed 1451 g69 P0 Y55-Y61: the Crew's Rocket on the new Factory at Dione kept "ET-produce Pulsed Plasmoid at Dione" as its
+     * cruise target, leaving it read as a loss, the leaf never proposed the remake - 7 years there, the next kit waiting. A set at another
+     * Factory is read when the Rocket stands there.
+     */
+    boolean makeable(GameState g, int me, BlackSide b) {
+        Player p = g.players.get(me);
+        Stack r = p.stacks.rocket;
+        if (ctx == null || g.current != me || r == null || !b.node().equals(r.node) || StateOps.bankNode(p).equals(r.node) || r.cards.stream().noneMatch(c -> c.crew != null)) return true;
+        List<String> flips = new ArrayList<>();
+        for (Owned o : b.flips()) flips.add(o.handIdx() >= 0 ? o.card().id : "u" + o.card().uid);
+        Map<Object, Object> m = memo();
+        Object mk = List.of("blackMakeable", me, RocketKit.stateKey(g, me), List.copyOf(p.hand), b.node(), flips);
+        if (m != null && m.get(mk) instanceof Boolean v) return v;
+        boolean out = makeableNow(g, me, b);
+        if (m != null) m.put(mk, out);
+        return out;
+    }
+
+    private boolean makeableNow(GameState g, int me, BlackSide b) {
+        if (CrewHomeGoal.onlyCrewGetsHome(g, me, ctx, params)) return true; // change 270 (expansion-11): the leaf makes it where that is so already
+        GameState c = Sim.copy(g);
+        try {
+            for (Owned o : b.flips()) {
+                c.turn = com.hf4all.game.model.Turn.fresh(); // one ET production per Operation: the set takes a Turn per card
+                Player cp = c.players.get(me);
+                int hi = -1;
+                if (o.handIdx() >= 0) hi = cp.hand.indexOf(o.card().id);
+                else {
+                    int at = -1;
+                    for (int i = 0; i < cp.stacks.rocket.cards.size(); i++) if (o.card().uid != null && o.card().uid.equals(cp.stacks.rocket.cards.get(i).uid)) at = i;
+                    if (at < 0) return true;
+                    com.hf4all.game.bot.Cmd d = com.hf4all.game.bot.Cmd.of("actions.voluntaryDecommission", "rocket", at);
+                    com.hf4all.game.api.Rpc.call(c, d.cmd(), d.args());
+                    hi = cp.hand.size() - 1;
+                }
+                if (hi < 0) return true;
+                com.hf4all.game.bot.Cmd et = com.hf4all.game.bot.Cmd.of("ops.etProduce", b.node(), hi, "rocket", null, null, List.of());
+                com.hf4all.game.api.Rpc.call(c, et.cmd(), et.args());
+            }
+        } catch (RuntimeException e) {
+            return true; // the engine refuses a step: the planner's trial reads it
+        }
+        return !CrewHomeGoal.onlyCrewGetsHome(c, me, ctx, params);
     }
 
     /** The asks of a rich purse ({@link StrongEngineGoal} makes them): {@code topsUseless}: no deck top betters the ship. */
@@ -1067,7 +1139,7 @@ public class GoodRocketGoal implements Goal {
         // Electric Sail with no C Factory, 2.24 against 6.44 for the Crew's engine; P1 Y52-Y69: Mag Sail read 0.80 from its card alone, the real ship with it stayed at 1.80, never made.
         Kit now = bestKit(g, me, List.of());
         if (now != null) for (BlackSide b : blackSides(g, me)) {
-            if (view(now) - b.view() < params.goodRocket.significantDrop) continue;
+            if (view(now) - b.view() < params.goodRocket.significantDrop || !makeable(g, me, b)) continue;
             double q = b.view();
             // Change 160: the ET production there, and the way there from elsewhere - a Rocket that leaves the Factory with the Black-Sides
             // unmade loses the trip back (counted on every goal, GoalPlanner.leavesFactory), so the greedy planner no longer refuels and flies
