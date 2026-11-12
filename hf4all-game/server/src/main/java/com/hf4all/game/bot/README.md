@@ -282,8 +282,9 @@ A Size 1 Site at an even chance gives Q = 1, as a sure Size 6 does. The `factory
 and a well-typed Site get priced. A Claim of ours has Q = S. Below an even chance of a Claim to land on, a trip needs the way home.
 
 **A card's sides** (`goals.CardSideValue`, the user's rule of 2026-11-12, changes 313-314): what making a card of ours on its Black-Side
-gains, for the type plan's choice of the next Factory type - `upgradeGain = max(0, value(b) - value(w))`, 0 for a card with no White-Side.
-`value` rates a side in VP-equivalents by its deck's role (only differences are read; the roles share one support price):
+gains, for the type plan's choice of the next Factory type. The first step (change 315, the user's word): `upgradeGain` is `FLAT_GAIN` = 5 for
+every card with a White- and a Black-Side, 0 for one with no White-Side (GW, Freighter, robot Colonist) - the plan counts the Black-Sides a type
+makes. The next step reads the rated gain, `ratedGain = max(0, value(b) - value(w))`. `value` rates a side in VP-equivalents by its deck's role (only differences are read; the roles share one support price):
 
 ```
 supports  = 0.5 per support card needed (a generator, each reactor) + 0.15 per therm needed

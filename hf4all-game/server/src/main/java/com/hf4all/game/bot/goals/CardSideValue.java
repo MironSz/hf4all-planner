@@ -19,8 +19,11 @@ import java.util.concurrent.ConcurrentHashMap;
  * much making our cards on their Black-Sides betters them - a little for some cards, a lot for others (a light robonaut with ISRU 0 on its
  * Black-Side is worth very much). {@link TypePlan} sums {@link #upgradeGain} over our cards a Factory type makes.
  * <p>
+ * Change 315, the first step (the user's word): {@link #upgradeGain} is {@link #FLAT_GAIN} (5) for every card with both sides, so the plan counts
+ * the Black-Sides a type makes; the rating below ({@link #ratedGain}) waits for the next step.
+ * <p>
  * Change 314 (card-side-value): {@link #value} rates a side in VP-equivalents ({@link Currency#vp}, 1 Turn = {@code weights.turn}) by its deck's
- * role. Only the difference of the two sides is read ({@link #upgradeGain}), so each role's value is "what the side gives" over a side that gives
+ * role. Only the difference of the two sides is read ({@link #ratedGain}), so each role's value is "what the side gives" over a side that gives
  * nothing; the roles share one support price.
  * <pre>
  *   supports(req)   = supportVp x (gen? + reactors) + thermVp x therms        what a side needs: a card each to research, boost and fly
@@ -104,8 +107,22 @@ public final class CardSideValue {
         };
     }
 
-    /** What making the card on its Black-Side gains over its White-Side: {@code value(b) - value(w)}, never below 0; 0 for a card with no Black-Side. */
+    /**
+     * Change 315 (the user's word, 2026-11-12: "all values equal, 5, in the first step"): what the type plan reads of making the card on its
+     * Black-Side - {@link #FLAT_GAIN} for every card with a White- and a Black-Side, 0 for one with no White-Side (GW, Freighter, robot Colonist)
+     * or no Black-Side. The role-based gain ({@link #ratedGain}) is the next step; it is kept and tested, not read.
+     */
     public static double upgradeGain(GameState g, int me, String cardId) {
+        CardDb.CardDef def = GameData.get().cards.def(cardId);
+        if (def == null || def.b == null || def.w == null) return 0;
+        return FLAT_GAIN;
+    }
+
+    /** The first step's gain of every upgradable card ({@link #upgradeGain}), VP-equivalents. */
+    public static final double FLAT_GAIN = 5.0;
+
+    /** The role-based gain (change 314, the next step): {@code value(b) - value(w)}, never below 0; 0 for a card without both sides. */
+    public static double ratedGain(GameState g, int me, String cardId) {
         CardDb.CardDef def = GameData.get().cards.def(cardId);
         if (def == null || def.b == null || def.w == null) return 0;
         return Math.max(0, value(g, me, cardId, "b") - value(g, me, cardId, "w"));
