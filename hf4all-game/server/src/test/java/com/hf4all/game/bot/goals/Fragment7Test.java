@@ -164,9 +164,13 @@ class Fragment7Test {
         assertEquals(Boost.Strength.MID, money.strength());
         assertTrue(asks.stream().anyMatch(b -> FlightLeaf.NAME.equals(b.to())), "the flight is still asked: " + asks);
 
-        p.aquas = 99; // paid for: no Aquas ask
+        // Change 244 (economy-02, B008): in the purse the tanks are still the flight's - asked for, so a boost for room in the Hand
+        // (AquasLeaf.free) cannot take them (seed 26883 g70 P0 Y61: 12 Aquas, 7 tanks in them, 8 boosted away, the kit flew years later).
+        p.aquas = 99;
         s.ctx().memo().clear();
-        assertTrue(t.boosts(g, me, s.ctx()).stream().noneMatch(b -> AquasLeaf.NAME.equals(b.to())));
+        Boost held = t.boosts(g, me, s.ctx()).stream().filter(b -> AquasLeaf.NAME.equals(b.to())).findFirst()
+                .orElseThrow(() -> new AssertionError("the tanks in the purse are still asked for"));
+        assertEquals(money.params().get("amount"), held.params().get("amount"), "the same tanks and FINAO, paid for or not");
     }
 
     @Test
