@@ -2322,6 +2322,11 @@ public final class FactoryNetworkGoal implements Goal {
             case 3 -> {
                 if (a.detail().startsWith(COMES_HOME)) out.add(Asks.transport(this, params, TransportGoal.args("kit", "rocket", StateOps.bankNode(p), null), null, "the factory kit home: no Site from here"));
                 else if (a.site() == null && !a.detail().startsWith(REFUELS) && rocket != null && FactoryKitGoal.kitIn(g, me, rocket, GameData.get().map.zoneOf(rocket.node)) != null) out.add(Asks.writeOff(this, params, "rocket", false, "no Site for the kit"));
+                // Change 288 (economy-03, EXP-09): the boosted kit waiting for a ship keeps its next leg's tanks in the purse - a soft ask (priced, never a
+                // block), the same maxFuelTanks the waiting price reads. Seed 83235 g78 P1 Y49-Y51: the Rocket off to Hygiea, the kit's 11 Aquas to Dione
+                // asked for no more; a boost for room in the Hand took 5 and the second Bernal 10, and the kit waited years for the money.
+                if (a.detail().startsWith(WAITS))
+                    out.add(Asks.aquasSoft(this, params, params.factoryNetwork.maxFuelTanks + params.economy.reserveAquas, g.year, "the waiting kit's next leg (" + params.factoryNetwork.maxFuelTanks + " tanks)"));
                 if (!rocketFree(g, me) && a.detail().startsWith(WAITS)) { // the rendezvous: the boosted kit waits at the Bank for the Rocket
                     out.add(Asks.transport(this, params, TransportGoal.args("kit", "rocket", StateOps.bankNode(p), null), null, "the factory kit waits for the Rocket at the Bank"));
                     if (kitWaited(g) > params.transport.maxWaitTurns && !rocketWayHome(g, me)) out.addAll(kitWriteOffs(g, me, a.kit()));

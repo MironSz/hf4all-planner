@@ -44,6 +44,12 @@ public final class AquasLeaf extends Leaf {
     public static final String NAME = "aquas";
     /** The label of the plain Fundraise proposal (a Turn of nothing else counts as frozen, {@code DecisionLog.frozenTurns}). */
     public static final String FUNDRAISE = "fundraise";
+    /**
+     * Change 288 (economy-03, EXP-09): {@code hold=soft} on an ask - the Aquas are counted in the {@link #demand} (a spend is priced against them)
+     * but not in {@link #free}: no boost is blocked by an amount the booster only expects to need (the boosted kit waiting for the Rocket, its leg
+     * to a Site not chosen yet - the ship's own engine boost must still pass).
+     */
+    public static final String SOFT = "soft";
 
     private final int target;
 
@@ -80,7 +86,7 @@ public final class AquasLeaf extends Leaf {
         if (ctx != null) for (com.hf4all.game.bot.Goal goal : ctx.goals())
             if (goal instanceof AquasLeaf a) {
                 int d = 0;
-                for (Boost b : a.incoming) if (b.params().containsKey("amount") && (except == null || !b.from().toString().equals(except.id()))) d += Integer.parseInt(b.params().get("amount"));
+                for (Boost b : a.incoming) if (b.params().containsKey("amount") && !SOFT.equals(b.params().get("hold")) && (except == null || !b.from().toString().equals(except.id()))) d += Integer.parseInt(b.params().get("amount"));
                 asked = Math.max(asked, d);
             }
         return Math.max(0, g.players.get(me).aquas - asked);
