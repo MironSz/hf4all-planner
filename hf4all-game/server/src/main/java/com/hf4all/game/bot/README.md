@@ -411,6 +411,12 @@ refuels' Turns plus the network's reading of the position after them, played on 
 14375 g74 P0 Y33-Y84: the Crew and the laser kit on Busted Minerva, our Claim on Ceres one ISRU refuel away; "1 refuel, then Ceres" and,
 after the refuel, "fly the kit to Ceres (out 1 Turns)" both read 0.50, so the refuel scored 0.000 for 51 years (0 Factories, 90 Aquas).
 
+**Change 283: a failed rescue is no rescue** (HUB-11). The relief ship standing beside the parked Outpost is the "rendezvous due" variant
+only while the merged ship reaches a help point: its best engine there on the FTs and Fuel of both stacks (`mergedReachesHelp`). Otherwise
+there is no rescue variant, and the stranded relief Rocket's write-off (change 95) and the Outpost's come back. `rescueBy` now reads the
+merged ship's engines at the stuck Space, not at the Bank. Seed 83235 g78 P0 Y61-Y69: the relief ship (Dumbo) reached the Crew at
+Lagrange #354 with 1 fuel step on a plan of "0 FTs"; the rescue read 0, the rendezvous -0.06, and the kit waited for the Rocket slot 10 years.
+
 **Route memory.** A multi-Turn flight (crew-home, the factory kit, the Colony trip, the second Bernal) continues on
 the route it was chosen on: `RocketKit.flyTo(ops, ctx, …)` stores the rest of the route after each flown leg in
 `GoalContext.remember` (by stack, Space and fuel, valid that Turn and the next), and the goals read it before a new search; a leg

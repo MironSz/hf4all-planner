@@ -511,13 +511,34 @@ public final class StuckShipGoal implements Goal {
         String node = s.node;
         Stack rocketNow = p.stacks.rocket;
         if (parkedNow && rocketNow != null && rocketNow.node.equals(node)) // the relief ship is there: the rendezvous is due
-            return new Variant("rescue", 0, node, null, out, 0, 0, List.of(), 0);
+            // Change 283 (HUB-11): only while the merged ship has a way to a help point; else the rescue has failed and the stranded relief
+            // Rocket's write-off (change 95) and the Outpost's are the variants again.
+            return mergedReachesHelp(g, me, s, rocketNow, node) ? new Variant("rescue", 0, node, null, out, 0, 0, List.of(), 0) : null;
         if (parkedNow && rocketNow != null && !StateOps.bankNode(p).equals(rocketNow.node)) return inFlight(g, me, out, node);
         for (ReliefShip ship : reliefShips(g, me, parkedNow ? rocketNow : null)) {
             Variant v = rescueBy(ship, g, me, s, node, out);
             if (v != null) return v;
         }
         return null;
+    }
+
+    /**
+     * Change 283 (HUB-11): the merged ship of the parked Outpost {@code out} and the relief Rocket {@code relief} standing with it on {@code node}
+     * reaches a help point: its best engine there, with the FTs and the Fuel of both stacks as its Fuel, the way {@link #rescueBy} planned it.
+     * Seed 83235 g78 P0 Y61-Y69: the relief ship (Dumbo) reached the Crew's Outpost at Lagrange #354 with 1 fuel step and "0 FTs"; the
+     * rendezvous read 0 here, the merged ship after it stuck again (-0.06), so neither the rendezvous nor the stranded Rocket's write-off
+     * came, and the kit at the Home Bernal "waited for a ship" for 10 years.
+     */
+    private boolean mergedReachesHelp(GameState g, int me, Stack out, Stack relief, String node) {
+        List<CardInst> merged = new ArrayList<>(out.cards);
+        for (CardInst c : relief.cards) if (c.crew == null) merged.add(c);
+        RocketKit.EngineInfo best = null;
+        for (RocketKit.EngineInfo x : RocketKit.enginesOfExactly(g, me, merged, node)) if (best == null || x.net() > best.net()) best = x;
+        if (best == null) return false;
+        int fts = out.ftsOr0() + fuelAsFts(out) + relief.ftsOr0() + fuelAsFts(relief);
+        int wet = FuelTrack.massToStep(Math.min(FuelTrack.MAX_MASS, best.dry() + fts));
+        int steps = wet - FuelTrack.massToStep(best.dry());
+        return steps > 0 && reachesHelp(g, me, ctx, new RocketKit.Ship("rocket", node, best.engine(), best.dry(), steps, wet, false));
     }
 
     /** The relief ship {@code ship} to the stuck stack {@code s} on {@code node}, the merged ship on to a help point; null when either fails. */
@@ -528,7 +549,9 @@ public final class StuckShipGoal implements Goal {
         List<CardInst> merged = new ArrayList<>(s.cards);
         merged.addAll(ship.cards());
         RocketKit.EngineInfo me2 = null;
-        for (RocketKit.EngineInfo x : RocketKit.enginesOfExactly(g, me, merged, bank)) if (me2 == null || x.net() > me2.net()) me2 = x;
+        // Change 283: the merged ship's engine where it flies from - the stuck Space, not the Bank (a solar or zone-bound engine reads
+        // stronger at the Bank: g78 planned "0 FTs" for a merged ship that had no way on from Lagrange #354).
+        for (RocketKit.EngineInfo x : RocketKit.enginesOfExactly(g, me, merged, node)) if (me2 == null || x.net() > me2.net()) me2 = x;
         if (me2 == null) return null;
         int own = s.ftsOr0() + fuelAsFts(s);
         int fts = -1;
