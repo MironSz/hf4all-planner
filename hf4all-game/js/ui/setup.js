@@ -67,8 +67,8 @@
     setup(root, mode) {
       if (!SU.st || (mode === 'bot') !== !!SU.st.botMode) {
         SU.st = mode === 'bot'
-          ? { n: 2, cycles: 7, m0: true, m1: true, m2: true, m4: false, noIso: false, fut: true, qs: false, noPad: false, seed: Math.floor(Math.random() * 1e9), handover: false, rows: [], botMode: true }
-          : { n: 3, cycles: 4, m0: false, m1: false, m2: false, m4: false, noIso: false, fut: false, qs: false, noPad: false, seed: Math.floor(Math.random() * 1e9), handover: true, rows: [] };
+          ? { n: 2, cycles: 7, m0: true, m1: true, m2: true, m4: false, noIso: false, noImpl: false, fut: true, qs: false, noPad: false, seed: Math.floor(Math.random() * 1e9), handover: false, rows: [], botMode: true }
+          : { n: 3, cycles: 4, m0: false, m1: false, m2: false, m4: false, noIso: false, noImpl: false, fut: false, qs: false, noPad: false, seed: Math.floor(Math.random() * 1e9), handover: true, rows: [] };
         SU.deal();
         if (mode === 'bot') SU.st.rows[1].bot = SU.BOTS[0][0];
       }
@@ -119,7 +119,8 @@
         '<label class="chk"><input type="checkbox" class="m1" ' + (st.m1 ? 'checked' : '') + '> Module 1 – Terawatt</label>' +
         '<label class="chk"><input type="checkbox" class="m2" ' + (st.m2 ? 'checked' : '') + '> Module 2 – Colonization</label>' +
         '<label class="chk" data-tip="Module 4 (Exodus): contract auctions after a Fundraise, bids in years, timepieces on the Sunspot Cycle, late fees and the default chit. Needs Module 0; 4-5 Solar Cycles (6-7 with Futures)."><input type="checkbox" class="m4" ' + (st.m4 ? 'checked' : '') + '> Module 4 – Exodus</label>' +
-        (st.m4 ? '<label class="chk" data-tip="Module 4 without the isobank: isotope monetization still happens (Isotopes at the Bank are worth 10 Aquas), but the isobank is never founded - no starship chit, isobanker, isovaults or starship - and FINAO stays in Aquas. The contracts change as in full Module 4 (the Exodus deck unlocks, the decks flip to gold); the contracts that have to do with the isobank are out of the game."><input type="checkbox" class="noiso" ' + (st.noIso ? 'checked' : '') + '> without the isobank</label>' : '') + '</div>' +
+        (st.m4 ? '<label class="chk" data-tip="Module 4 without the isobank: isotope monetization still happens (Isotopes at the Bank are worth 10 Aquas), but the isobank is never founded - no starship chit, isobanker, isovaults or starship - and FINAO stays in Aquas. The contracts change as in full Module 4 (the Exodus deck unlocks, the decks flip to gold); the contracts that have to do with the isobank are out of the game."><input type="checkbox" class="noiso" ' + (st.noIso ? 'checked' : '') + '> without the isobank</label>' +
+          '<label class="chk" data-tip="Module 4 option: a Promotion to the Purple-Side needs no augmentations (implants) - the counts of 4C7e are waived. A GW thruster still needs a completed gold-side or Exodus contract to become a TW thruster, a Bernal still needs a Dirtside promotion Colony."><input type="checkbox" class="noimpl" ' + (st.noImpl ? 'checked' : '') + '> Promotions without implants</label>' : '') + '</div>' +
         (SU.futuresOk() ? '<div><label>Futures</label><label class="chk" data-tip="Module 1 (1D): the Purple-Side quests of promoted Colonists, Freighters and GW thrusters earn orange stars worth VP through an Epic Hazard. Needs Modules 0, 1 and 2, and lengthens the game to 7 Solar Cycles (84 years)."><input type="checkbox" class="fut" ' + (st.fut ? 'checked' : '') + '> Futures – 7 cycles (84 years)</label></div>' : '') +
         '<div><label>Length</label><div class="chips">' + (SU.futuresOn() ? (st.m4 ? [[6, 'Futures: 6 cycles (72 years)'], [7, 'Futures: 7 cycles (84 years)']] : [[7, 'Futures: 7 cycles (84 years)']]) : st.m4 ? [[5, 'Exodus: 5 cycles (60 years)'], [4, 'Exodus: 4 cycles (48 years)']] : (st.m0 || st.m1 || st.m2 ? [[5, 'Modules: 5 cycles (60 years)']] : []).concat([[4, 'Full: 4 cycles (48 years)'], [2, 'Medium: 2 cycles (24y)'], [1, 'Taster: 1 cycle (12y)']])).map(([c, l]) =>
           '<button class="chip' + (st.cycles === c ? ' on' : '') + '" data-c="' + c + '">' + l + '</button>').join('') + '</div></div>' +
@@ -153,6 +154,7 @@
         if (t.classList.contains('ho')) st.handover = t.checked;
         if (t.classList.contains('nopad')) st.noPad = t.checked;
         if (t.classList.contains('noiso')) st.noIso = t.checked;
+        if (t.classList.contains('noimpl')) st.noImpl = t.checked;
         if (t.classList.contains('qs')) { st.qs = t.checked; SU.draw(root); }
         if (t.classList.contains('fut')) { st.fut = t.checked; st.cycles = t.checked ? (st.m4 ? 6 : 7) : 4; SU.draw(root); }
         if (t.classList.contains('m0') || t.classList.contains('m1') || t.classList.contains('m2') || t.classList.contains('m4')) {
@@ -186,7 +188,7 @@
       if (new Set(ids).size !== ids.length) return UI.toast('Each player needs a different Crew card.', 'bad');
       if (players.some(p => p.bot) && !players.some(p => !p.bot) && !confirm('Every seat is a bot: you would only watch. Start anyway?')) return;
       HF.app.settings.handover = st.handover;
-      HF.app.startGame({ players, cycles: st.cycles, seed: st.seed, modules: (st.m0 || st.m1 || st.m2 || st.m4) ? ['m0', 'm1', 'm2', 'm4'].filter(m => st[m]) : undefined, quickStart: st.qs && SU.qsOk() || undefined, futures: SU.futuresOn() || undefined, noPadExplosion: st.noPad || undefined, noIsobank: st.m4 && st.noIso || undefined });
+      HF.app.startGame({ players, cycles: st.cycles, seed: st.seed, modules: (st.m0 || st.m1 || st.m2 || st.m4) ? ['m0', 'm1', 'm2', 'm4'].filter(m => st[m]) : undefined, quickStart: st.qs && SU.qsOk() || undefined, futures: SU.futuresOn() || undefined, noPadExplosion: st.noPad || undefined, noIsobank: st.m4 && st.noIso || undefined, noPromotionImplants: st.m4 && st.noImpl || undefined });
       SU.st = null;
     }
   };

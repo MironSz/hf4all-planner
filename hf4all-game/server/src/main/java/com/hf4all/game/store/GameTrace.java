@@ -214,7 +214,7 @@ public final class GameTrace {
 
     /* ------------------------------------------------------------------ replay */
 
-    /** A new game from a recorded config ({@code seed, cycles?, players: [{name?, crew, face}], modules?, quickStart?, futures?, heroism?, noPadExplosion?, noIsobank?}). */
+    /** A new game from a recorded config ({@code seed, cycles?, players: [{name?, crew, face}], modules?, quickStart?, futures?, heroism?, noPadExplosion?, noIsobank?, noPromotionImplants?}). */
     public static GameState newGame(JsonObject cfg) {
         List<StateOps.PlayerConfig> pcs = new ArrayList<>();
         for (JsonElement e : cfg.getAsJsonArray("players")) {
@@ -233,7 +233,8 @@ public final class GameTrace {
         Boolean heroism = cfg.has("heroism") && !cfg.get("heroism").isJsonNull() ? cfg.get("heroism").getAsBoolean() : null;
         boolean noPad = cfg.has("noPadExplosion") && !cfg.get("noPadExplosion").isJsonNull() && cfg.get("noPadExplosion").getAsBoolean();
         boolean noIsobank = cfg.has("noIsobank") && !cfg.get("noIsobank").isJsonNull() && cfg.get("noIsobank").getAsBoolean();
-        return StateOps.newGame(cfg.get("seed").getAsLong(), cycles, pcs, modules, quickStart, futures, heroism, noPad, noIsobank);
+        boolean noImplants = cfg.has("noPromotionImplants") && !cfg.get("noPromotionImplants").isJsonNull() && cfg.get("noPromotionImplants").getAsBoolean();
+        return StateOps.newGame(cfg.get("seed").getAsLong(), cycles, pcs, modules, quickStart, futures, heroism, noPad, noIsobank, noImplants);
     }
 
     /** The origin's state: the recorded config's new game, or the imported state. */

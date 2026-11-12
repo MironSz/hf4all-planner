@@ -92,7 +92,13 @@ public final class StateOps {
 
     /** {@code noIsobank}: Module 4 without the isobank ({@code config.noIsobank}, see {@link Isobank#noIsobank}); needs Module 4. */
     public static GameState newGame(long seed, int cycles, List<PlayerConfig> players, List<String> modules, boolean quickStart, boolean futures, Boolean heroism, boolean noPadExplosion, boolean noIsobank) {
+        return newGame(seed, cycles, players, modules, quickStart, futures, heroism, noPadExplosion, noIsobank, false);
+    }
+
+    /** {@code noPromotionImplants}: Module 4 option - Promotions need no augmentations ({@code config.noPromotionImplants}, see {@link Augmentations#promotionReq}); needs Module 4. */
+    public static GameState newGame(long seed, int cycles, List<PlayerConfig> players, List<String> modules, boolean quickStart, boolean futures, Boolean heroism, boolean noPadExplosion, boolean noIsobank, boolean noPromotionImplants) {
         boolean m4 = modules != null && modules.contains("m4");
+        if (noPromotionImplants) RuleError.check(m4, "Promotions without implants is an option of Module 4 (Exodus).");
         if (noIsobank) RuleError.check(m4, "The variant without the isobank needs Module 4 (Exodus).");
         if (m4) RuleError.check(modules.contains("m0"), "Module 4 (Exodus) needs Module 0 (Politics) (4A1).");
         if (futures) {
@@ -113,6 +119,7 @@ public final class StateOps {
         if (futures) g.config.futures = true;
         if (noPadExplosion) g.config.noPadExplosion = true;
         if (noIsobank) g.config.noIsobank = true;
+        if (noPromotionImplants) g.config.noPromotionImplants = true;
         g.year = 1;
         g.cyclePos = 0;
         g.seniority = g.config.cycles;
