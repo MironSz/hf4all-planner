@@ -387,14 +387,23 @@ public final class FactoryNetworkGoal implements Goal {
             String t = rg.params().isEmpty() ? rg.blackUpgradeType(g, me) : null; // a Black-Side upgrade waiting for its Factory type first
             if (t == null) t = rg.wantedFactoryType(g, me);
             if (t != null) return t;
+            // Change 296 (prg-03, PRG-03): a tie of the count goes to the type whose cards the goal values more, then to the first type by
+            // name - not to the HashMap's order, which follows the cards' order (C and S share a bucket). Seed 47937 g82 P1 Y24-Y27: M, S and
+            // C tied at 2 cards each; the Hand's order chose C or S, the kit's price moved 3.93 <-> 5.15, so the sale of a spare card read
+            // as factory-network -0.142 and the seat with 2 Aquas and a full Hand did "nothing" two years.
             Map<String, Integer> count = new java.util.HashMap<>();
+            Map<String, Double> worth = new java.util.HashMap<>();
             for (GoodRocketGoal.Owned o : GoodRocketGoal.owned(g, me)) {
-                if (rg.cardValue(g, me, o.card().id) <= 0) continue;
+                double v = rg.cardValue(g, me, o.card().id);
+                if (v <= 0) continue;
                 CardDb.CardDef def = GameData.get().cards.def(o.card().id);
                 CardDb.CardSide black = def.b != null ? def.b : def.front();
-                if (black.spec != null) count.merge(black.spec, 1, Integer::sum);
+                if (black.spec == null) continue;
+                count.merge(black.spec, 1, Integer::sum);
+                worth.merge(black.spec, v, Double::sum);
             }
-            return count.entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse(null);
+            return count.keySet().stream().max(java.util.Comparator.<String>comparingInt(count::get).thenComparingDouble(worth::get)
+                    .thenComparing(java.util.Comparator.<String>reverseOrder())).orElse(null);
         }
         return null;
     }
