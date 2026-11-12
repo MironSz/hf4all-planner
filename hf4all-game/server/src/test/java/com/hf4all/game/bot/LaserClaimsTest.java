@@ -57,16 +57,34 @@ class LaserClaimsTest {
         assertEquals(1 / 16.0, h.pNone(), 1e-12);
     }
 
+    /**
+     * Change 278 (sim-vs-real-13, ECO-06): a sure Site is a Claim besides the expected ones - seed 67768 g80 P0 at Lagrange #642, Dione
+     * (sure) and Polydeuses (Size 1, the only landing on 0 fuel): Polydeuses was always lost at no risk and the laser never fired.
+     */
     @Test
-    void aSureSiteIsTheClaimAndTheOtherTargetsMayAllBeLost() {
+    void aSureSiteIsAClaimBesidesTheOthersWhoseRiskIsTheOperations() {
         List<String> s = sites(1);
         LinkedHashMap<String, Double> chance = new LinkedHashMap<>();
         chance.put(s.get(0), 1 / 6.0);
         String sure = GameData.get().map.nodes().values().stream().filter(n -> GameData.get().map.isSite(n.id) && n.size >= 6).map(n -> n.id).findFirst().orElseThrow();
         chance.put(sure, 1.0);
-        ClaimLeaf.Laser l = ClaimLeaf.laser(chance); // round(1/6) = 0 Claims beyond the sure one
-        assertEquals(Set.of(name(s.get(0)), SimHooks.FIRST_SITE), l.losses(), "the first Site lost, its Blink Telescope re-roll too");
-        assertEquals(0, l.pNone(), 1e-12, "a sure Site: never no Claim");
+        ClaimLeaf.Laser l = ClaimLeaf.laser(chance); // the Size 1 won as well, the sure Site no expected Claim of its
+        assertEquals(Set.of(), l.losses(), "ECO-06: the Size 1 beside a sure Site is claimed");
+        assertEquals(5 / 6.0, l.pNone(), 1e-12, "the risk: the Size 1 lost");
+
+        List<String> two = sites(1, 1, 2);
+        LinkedHashMap<String, Double> more = new LinkedHashMap<>();
+        more.put(sure, 1.0);
+        for (String id : two) more.put(id, GameData.get().map.node(id).size / 6.0);
+        ClaimLeaf.Laser m = ClaimLeaf.laser(more); // sum 4/6: one Claim of the three, the likeliest (the Size 2)
+        assertEquals(Set.of(name(two.get(0)), name(two.get(1))), m.losses(), "the sure Site first in the Operation: the likeliest of the others");
+        assertEquals(Math.pow(5 / 6.0, 2) * (4 / 6.0), m.pNone(), 1e-12);
+
+        LinkedHashMap<String, Double> only = new LinkedHashMap<>();
+        only.put(sure, 1.0);
+        ClaimLeaf.Laser o = ClaimLeaf.laser(only);
+        assertEquals(Set.of(), o.losses());
+        assertEquals(0, o.pNone(), 1e-12, "sure Sites alone: never no Claim");
     }
 
     @Test
