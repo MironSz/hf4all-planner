@@ -117,6 +117,18 @@ public final class EtProduceLeaf extends Leaf {
         return com.hf4all.game.bot.goals.CrewHomeGoal.onlyCrewGetsHome(c, me, ctx, params);
     }
 
+    /**
+     * Change 245 (economy-02, ECO-02): a card of the factory kit ({@link com.hf4all.game.bot.goals.FactoryKitGoal#kit}) is no cargo for the way home -
+     * the kit stays at its Site - so its weight in the Rocket is not what {@link #strandsTheCrew} reads. Seed 80012 g71 P0 Y60 (bot-loop 673cdcc):
+     * the Crew's Rocket on our Factory at Dione gets home whole, with the kit's CF069 made into it only the Crew would: refused every Turn,
+     * "make the kit at our Factory Dione (1 ET productions), then fly the kit to Iapetus (out 1 Turns)" to Y69, the Rocket idle and 64 Aquas left.
+     */
+    private static boolean kitCard(GameState g, int me, GoalContext ctx, String cardId) {
+        if (ctx == null) return false;
+        com.hf4all.game.bot.goals.FactoryKitGoal.Kit kit = com.hf4all.game.bot.goals.FactoryKitGoal.kit(g, me, ctx);
+        return kit != null && !kit.cards().isEmpty() && com.hf4all.game.bot.goals.FactoryKitGoal.countsOn(kit, g, me, cardId); // a chosen kit: its cards only
+    }
+
     @Override public List<MacroAction> propose(GameState g, int me, GoalContext ctx) {
         List<MacroAction> out = new ArrayList<>();
         if (!opFree(g, me) || satisfies(g, me, params())) return out;
@@ -143,7 +155,7 @@ public final class EtProduceLeaf extends Leaf {
             // card lost (stages card+boosted+working again: a loss), never as the Freighter at work (2026-11-08, the miscount hunt).
             String into = arg("into", null);
             if (into == null) into = "freighter".equals(GameData.get().cards.deckOf(p.hand.get(hi))) && p.stacks.freighter == null ? com.hf4all.game.engine.FreighterStack.KEY : "new";
-            if ("rocket".equals(into) && strandsTheCrew(g, me, ctx, Cmd.of("ops.etProduce", site(), hi, into, null, null, extra))) return tagAll(out);
+            if ("rocket".equals(into) && !kitCard(g, me, ctx, p.hand.get(hi)) && strandsTheCrew(g, me, ctx, Cmd.of("ops.etProduce", site(), hi, into, null, null, extra))) return tagAll(out);
             out.add(MacroAction.of(label("ET-produce " + name + " at " + GameData.get().map.name(site())) + (extra.isEmpty() ? "" : " (+" + extra.size() + " by the Engineers)"), this,
                     Cmd.of("ops.etProduce", site(), hi, into, null, null, extra)));
         }
