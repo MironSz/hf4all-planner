@@ -762,7 +762,30 @@ public final class FactoryKitGoal extends Capability {
         BotParams params = params(ctx);
         com.hf4all.game.bot.Currency cur = ctx != null && ctx.currency() != null ? ctx.currency() : new com.hf4all.game.bot.Currency(params);
         double engineLoss = engineLoss(g, me, shared, cur, params, ctx).price();
+        // Change 312 (gw-tw-15, HUB-16; the user's rule: a working TW is worth at least 10 VP): a shared kit that takes a support of a working GW/TW
+        // costs at least what PromotionsGoal prices the TW's supports (TW_SUPPORT_SHARE of promotions.twValue). Seed 75837 (loop g98) P0 Y73: the
+        // kit [Flywheel Tractor, Impact Mold Sinter, Superconducting Adductor] took the TW Solem Medusa Tugged Orion's only generator at Enceladus.
+        if (takes(shared, gwChain(g, me))) engineLoss = Math.max(engineLoss, cur.vp(params.promotions.twValue * PromotionsGoal.TW_SUPPORT_SHARE));
         return kitCost(g, me, apart, cur, params, ctx) < kitCost(g, me, shared, cur, params, ctx) + engineLoss ? apart : shared;
+    }
+
+    /** Change 312: the generators and reactors (uids) the support chain of our working GW/TW takes in its stack. */
+    static Set<Integer> gwChain(GameState g, int me) {
+        Set<Integer> out = new HashSet<>();
+        Player p = g.players.get(me);
+        for (String k : StateOps.STACKS) {
+            Stack s = p.stacks.get(k);
+            if (s == null) continue;
+            Cards.Analysis an = Cards.analyze(s.cards, GameData.get().map.zoneOf(s.node));
+            for (int i = 0; i < an.st.size() && i < s.cards.size(); i++) {
+                if (!"gw".equals(an.st.get(i).deck) || !an.supported[i] || s.cards.get(i).crew != null) continue;
+                for (int j : Cards.chain(an, i, null)) {
+                    String dj = an.st.get(j).deck;
+                    if (j != i && ("generator".equals(dj) || "reactor".equals(dj)) && s.cards.get(j).uid != null) out.add(s.cards.get(j).uid);
+                }
+            }
+        }
+        return out;
     }
 
     /** What the shared kit's taking the Rocket's engine costs ({@link #engineLoss}): the option, its price, the Hand card a refit makes. */
