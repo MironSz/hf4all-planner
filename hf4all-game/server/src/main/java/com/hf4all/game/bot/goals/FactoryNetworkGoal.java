@@ -1250,7 +1250,10 @@ public final class FactoryNetworkGoal implements Goal {
             RocketKit.Refuelled r = refuels(g, me, ship, List.of(StateOps.bankNode(g.players.get(me))));
             Assessment home = r == null ? null : new Assessment(3, cur.turns(r.refuels() + price.turns(r.route())) + ahead, REFUELS + " on " + map.name(ship.node()) + ", " + r.refuels() + " refuels from the way home (" + typeText + ")", kit, null, r.refuels());
             Assessment site = refuelToSite(g, me, kit, type, ship, typeText);
-            return site != null && (home == null || site.price() < home.price()) ? site : home;
+            // Change 239 (SS-03): a Site after the refuels is the reading - after them the kit has a Site in reach and the position reads the
+            // flight there, never the way home with the estimate of the way out from the Bank (cheaper on paper: 2.28 against 2.48 in seed
+            // 73125 g67 P1 Y66), so the refuel itself read as no gain (2.28 -> 2.275).
+            return site != null ? site : home;
         }
         RoutePlan stop = RocketKit.refuelStop(g, me, ctx, ship);
         if (stop == null) return null;
@@ -1271,18 +1274,35 @@ public final class FactoryNetworkGoal implements Goal {
      * Factory read only "2 refuels from the way home" and the flight out again, the made kit priced dearer than a fresh boost.
      */
     private Assessment refuelToSite(GameState g, int me, FactoryKitGoal.Kit kit, String type, RocketKit.Ship ship, String typeText) {
-        GameState cg = g.current == me ? g : Sim.asCurrent(g, me);
-        int fts = 0;
-        for (Operations.RefuelOpt o : Operations.refuelOptions(cg)) if ("rocket".equals(o.key)) fts = Math.max(fts, o.fts);
-        if (fts <= 0) return null;
+        // Change 239 (SS-03): the refuels played on a copy as RefuelLeaf plays them (the option with the most FTs that adds Fuel, its FTs into
+        // Fuel of the grade they leave, RocketKit.gradeAfterRefuel), so the Site read here is the one the position after them reads. The Fuel
+        // Strip set by hand kept the tank's grade: the Factory's water read as isotopes for the GW (seed 73125 g67 P1 Y64-Y76).
+        GameState c = Sim.asCurrent(g, me);
         int last = ship.fuelSteps();
         for (int n = 1; n <= RocketKit.MAX_REFUELS; n++) {
-            int steps = RocketKit.stepsAfterRefuels(ship.fuelSteps(), ship.wetStep(), fts, n); // change 235: a refuel past Wet Mass 32 is refused
+            c.turn = com.hf4all.game.model.Turn.fresh();
+            c.move = null;
+            Stack t = c.players.get(me).stacks.rocket;
+            List<Operations.RefuelOpt> opts = Operations.refuelOptions(c);
+            int idx = -1;
+            for (int i = 0; i < opts.size(); i++) {
+                Operations.RefuelOpt o = opts.get(i);
+                if ("rocket".equals(o.key) && o.fts > 0 && RocketKit.gradeAfterRefuel(t, o) != null && (idx < 0 || o.fts > opts.get(idx).fts)) idx = i;
+            }
+            if (idx < 0) return null;
+            String grade = RocketKit.gradeAfterRefuel(t, opts.get(idx));
+            try {
+                Operations.refuel(c, idx, "rocket", false, null);
+                t = c.players.get(me).stacks.rocket;
+                int fts = "isotope".equals(grade) ? t.isoFtsOr0() : t.ftsOr0();
+                if (fts > 0) Actions.ftToFuel(c, fts, grade, "rocket");
+            } catch (RuntimeException e) {
+                return null; // refused (change 235: past Wet Mass 32)
+            }
+            t = c.players.get(me).stacks.rocket;
+            int steps = t == null || t.fuel == null ? 0 : com.hf4all.game.engine.FuelTrack.fuelSteps(t.fuel);
             if (steps <= last) return null; // the Strip is full
             last = steps;
-            GameState c = Sim.asCurrent(g, me);
-            Stack t = c.players.get(me).stacks.rocket;
-            t.fuel.wet = com.hf4all.game.engine.FuelTrack.massToStep(t.fuel.dry) + steps;
             SiteChoice s = bestSite(c, me, kit, type);
             if (s == null) continue;
             return new Assessment(3, cur.turns(n) + s.score() + siteShare(g, me, s.tries(), s) + cubeExtra(g, me, 3),

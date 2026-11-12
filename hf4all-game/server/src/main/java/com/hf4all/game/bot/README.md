@@ -391,6 +391,15 @@ The factory network's `deadView` reads that position and asks the same park. `Go
 as leaving the Factory, so the rocket goals' losses do not sink the park (seed 1451 g69 P1 Y58-Y76: the non-Operational Crossfire,
 a robonaut and a Colonist in the Rocket on our Factory at Titan, the kit at the Home Bernal waiting 18 years; network 6.02 -> 4.21).
 
+**Change 239: a refuel is priced on the grade it leaves in the tank** (SS-03). `RocketKit.gradeAfterRefuel` follows `RefuelLeaf`:
+water into an isotope tank with Fuel left stays FTs (no Fuel), into an empty one it is the Fuel and the tank is water. `bestRefuel` takes the
+option with the most FTs that adds Fuel. `afterRefuels` routes the ship that burns it (`onGrade`: a GW that burns only isotopes has no
+thrust on water). The factory network's `refuelToSite` plays the refuels on a copy as the leaf does. `refuelFirst` reads the Site after
+the refuels whenever there is one: after them the position reads that flight, never the way home on the estimate of the way out.
+Seed 73125 g67 P1 Y61-Y76: the Crew's Rocket with the Operational Amat-catalyzed GW and the kit on our Factory at Dione, the isotope tank
+empty. "1 refuel, then the kit to Oberon" (1.36) was read on the GW, but the Factory's water left only Hyperion (2.28), so the refuel
+scored a loss every year (61 Aquas hoarded). With the change P1 refuels Y66, prospects Hyperion and #1148, and has its 4th Factory in Y71.
+
 **Route memory.** A multi-Turn flight (crew-home, the factory kit, the Colony trip, the second Bernal) continues on
 the route it was chosen on: `RocketKit.flyTo(ops, ctx, …)` stores the rest of the route after each flown leg in
 `GoalContext.remember` (by stack, Space and fuel, valid that Turn and the next), and the goals read it before a new search; a leg

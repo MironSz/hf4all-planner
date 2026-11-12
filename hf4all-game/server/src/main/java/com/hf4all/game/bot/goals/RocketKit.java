@@ -726,9 +726,11 @@ public final class RocketKit {
      */
     public static Refuelled afterRefuels(GameState g, int me, GoalContext ctx, Ship ship, List<String> to) {
         if (g.current != me) return null;
-        int fts = 0;
-        for (com.hf4all.game.engine.Operations.RefuelOpt o : com.hf4all.game.engine.Operations.refuelOptions(g)) if (ship.key().equals(o.key)) fts = Math.max(fts, o.fts);
-        if (fts <= 0) return null;
+        com.hf4all.game.engine.Operations.RefuelOpt opt = bestRefuel(g, me, ship.key());
+        if (opt == null) return null;
+        int fts = opt.fts;
+        ship = onGrade(g, me, ctx, ship, gradeAfterRefuel(g.players.get(me).stacks.get(ship.key()), opt)); // change 239: the engine that burns the refuel
+        if (ship == null) return null;
         RoutePrice price = RoutePrice.of(g, me, ctx, ship, ctx.params());
         int last = ship.fuelSteps();
         for (int n = 1; n <= MAX_REFUELS; n++) {
@@ -746,6 +748,45 @@ public final class RocketKit {
             if (best != null) return new Refuelled(n, best);
         }
         return null;
+    }
+
+    /**
+     * Change 239 (SS-03): the grade of stack {@code s}'s Fuel after a refuel of option {@code o} where it stands, as {@code RefuelLeaf} does it,
+     * or null when the refuel adds no Fuel: water into an isotope tank with Fuel left stays FTs (change 153), into an empty one it is the
+     * Fuel and the tank is water; isotopes into a tank of water with Fuel left stay FTs.
+     */
+    public static String gradeAfterRefuel(Stack s, com.hf4all.game.engine.Operations.RefuelOpt o) {
+        boolean iso = "isotope".equals(o.grade);
+        String tank = s == null || s.fuel == null ? null : s.fuel.grade;
+        boolean isoTank = "isotope".equals(tank), empty = tank == null || FuelTrack.fuelSteps(s.fuel) <= 0;
+        if (iso) return empty || isoTank ? "isotope" : null;
+        return empty || !isoTank ? "water" : null;
+    }
+
+    /** The refuel option of stack {@code key} where it stands with the most FTs that adds Fuel ({@link #gradeAfterRefuel}), or null. */
+    public static com.hf4all.game.engine.Operations.RefuelOpt bestRefuel(GameState g, int me, String key) {
+        Stack s = g.players.get(me).stacks.get(key);
+        com.hf4all.game.engine.Operations.RefuelOpt best = null;
+        for (com.hf4all.game.engine.Operations.RefuelOpt o : com.hf4all.game.engine.Operations.refuelOptions(g))
+            if (key.equals(o.key) && o.fts > 0 && gradeAfterRefuel(s, o) != null && (best == null || o.fts > best.fts)) best = o;
+        return best;
+    }
+
+    /**
+     * Change 239 (SS-03): {@code ship} as it flies once its tank holds Fuel of {@code grade}: itself when the tank keeps its grade, else read
+     * again on a copy with that grade (a GW that burns only isotopes gives no thrust on water), null when nothing flies. Seed 73125 g67 P1
+     * Y64-Y76: the Crew's Rocket with the Operational Amat-catalyzed GW and the kit on our Factory at Dione, its isotope tank empty; "1 refuel,
+     * then fly the kit to Oberon" (1.36) was read on the GW, the Factory's refuel is water, after it the GW had no Fuel and Oberon was out of
+     * reach (2.28 to Hyperion), so the refuel scored a loss every year and the kit never flew.
+     */
+    public static Ship onGrade(GameState g, int me, GoalContext ctx, Ship ship, String grade) {
+        Stack s = g.players.get(me).stacks.get(ship.key());
+        if (s == null || s.fuel == null || grade == null) return ship;
+        String tank = s.fuel.grade == null ? "water" : s.fuel.grade;
+        if (grade.equals(tank) || "dirt".equals(tank)) return ship;
+        GameState c = Sim.copy(g);
+        c.players.get(me).stacks.get(ship.key()).fuel.grade = grade;
+        return shipOf(c, me, ship.key(), ctx);
     }
 
     /** Can the craft take more fuel: its Wet Mass chit is not at the end of the Strip. */
