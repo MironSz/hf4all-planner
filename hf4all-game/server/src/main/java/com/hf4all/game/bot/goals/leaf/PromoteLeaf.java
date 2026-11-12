@@ -45,6 +45,31 @@ public final class PromoteLeaf extends Leaf {
         return null;
     }
 
+    /** The last years in which an Operational GW is promoted whatever its TW lacks: the promotion's VP before the end (change 301). */
+    static final int TW_ANYWAY_YEARS = 3;
+
+    /**
+     * Change 301 (gw-tw-14, B054; the user's target: the TW kept Operational): an Operational GW is not promoted into a TW that does not work
+     * where it stands and that no support of ours makes work ({@code support-chain[card, side=p]} unmet), unless {@link #TW_ANYWAY_YEARS} or
+     * fewer years are left. Seed 79244 (loop g84) P1 Y76: the Operational Salt-water Zubrin was promoted on #429 to Zubrin-GDM, which needs a
+     * pulsed generator none of P1's cards gives - the working GW engine became a dead TW, the Rocket never flew again.
+     */
+    boolean deadTw(GameState g, int me, CardInst c) {
+        if (c == null || c.uid == null || !com.hf4all.game.engine.Isotope.isGw(c) || !"b".equals(c.side)) return false;
+        if (g.config.cycles * 12 - g.year <= TW_ANYWAY_YEARS) return false;
+        Player p = g.players.get(me);
+        Stack s = null;
+        for (String k : StateOps.STACKS) { Stack x = p.stacks.get(k); if (x != null && x.cards.contains(c)) s = x; }
+        if (s == null) return false;
+        String zone = GameData.get().map.zoneOf(s.node);
+        if (com.hf4all.game.bot.goals.GwRocketGoal.lack(s.cards, zone) > 0) return false; // the GW does not work: nothing to lose
+        List<CardInst> tw = new ArrayList<>(s.cards);
+        tw.set(tw.indexOf(c), CardInst.patent(c.id, "p", c.uid));
+        if (com.hf4all.game.bot.goals.GwRocketGoal.lack(tw, zone) == 0) return false; // the TW works there
+        com.hf4all.game.bot.goals.SupportChainGoal sc = new com.hf4all.game.bot.goals.SupportChainGoal(Map.of("card", c.id, "side", "p"), params);
+        return !sc.satisfies(g, me, Map.of("card", c.id, "side", "p"));
+    }
+
     @Override public boolean satisfies(GameState g, int me, Map<String, String> p) {
         CardInst c = card(g.players.get(me), Integer.parseInt(p.getOrDefault("card", "-1")));
         return c != null && "p".equals(c.side);
@@ -74,6 +99,7 @@ public final class PromoteLeaf extends Leaf {
         boolean free = ColonistUse.freeProspector(g, me, arg("at", null));
         if (!free && g.turn.op != null) return out;
         CardInst c = card(g.players.get(me), uid());
+        if (deadTw(g, me, c)) return out; // change 301
         out.add(MacroAction.of(label("promote " + GameData.get().cards.def(c.id).front().name + " at " + GameData.get().map.name(arg("at", null)))
                 + (free ? " (the Prospector's free action)" : ""), this, Cmd.of("ops.promote", i, null, free)));
         return tagAll(out);

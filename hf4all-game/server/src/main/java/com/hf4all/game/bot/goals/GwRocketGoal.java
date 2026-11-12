@@ -476,7 +476,7 @@ public final class GwRocketGoal implements Goal {
     }
 
     /** What the GW lacks in these cards: 0 when Operational; an unsupported GW 10 + its reasons; else the Therms its chain is short. */
-    static int lack(List<CardInst> cards, String zone) {
+    public static int lack(List<CardInst> cards, String zone) {
         int i = -1;
         for (int j = 0; j < cards.size(); j++) if (Isotope.isGw(cards.get(j))) i = j;
         if (i < 0) return Integer.MAX_VALUE;
