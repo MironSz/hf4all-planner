@@ -866,8 +866,9 @@ public final class FactoryNetworkGoal implements Goal {
                     "recall the kit's cards from LEO and boost them for " + s.leo().aquas() + " (" + typeText + ")", kit, s);
         List<String> targets = hubs.get(s.node());
         String what = targets != null ? "laser: " + targets.size() + " Sites in reach" : s.tries() == 0 ? "our Claim" : map.node(s.node()).spec + ", Size " + map.node(s.node()).size;
-        return new Assessment(3, s.score() + siteShare(g, me, s.tries(), s) + cubeExtra(g, me, 3),
-                "fly the kit to " + map.name(s.node()) + " (" + what + ", " + typeText + ", out " + s.out().turns + " Turns, " + s.tanks() + " tanks)", kit, s);
+        boolean unload = s.cargo() != null && !leanExtras(g, me, kitCargo(s, kit)).isEmpty();
+        return new Assessment(3, s.score() + siteShare(g, me, s.tries(), s) + cubeExtra(g, me, 3) + (unload ? cur.turns(UNLOAD_TURNS) : 0),
+                "fly the kit to " + map.name(s.node()) + " (" + what + ", " + typeText + ", out " + s.out().turns + " Turns, " + s.tanks() + " tanks" + (unload ? ", the Rocket unloaded first" : "") + ")", kit, s);
 }
 
     /** The detail of the kit made on its Black-Sides at our Factory where the Rocket stands ({@link #madeKit}). */
@@ -2059,6 +2060,34 @@ public final class FactoryNetworkGoal implements Goal {
             if (aquas == null) return List.of();
             recall = LeoCards.recall(lying, aquas, !kit.inHand());
         }
+        List<KitShip> out = shipsAtBank(g, me, ctx, list, cargo, recall);
+        // Change 273 (expansion-11): the Rocket's whole load grounds the kit (F2a: Dry Mass over the limit, every engine refused) - the ship
+        // flies lean: the kit, the good rocket's kit and the Colonists, the Rocket's other cards unloaded at the Bank first ({@link #leanExtras}).
+        // Seed 26883 g70 P0 Y56-Y75: the Rocket home with its last trip's 8 cards, the type M kit and the good rocket's kit on the Home Bernal,
+        // Dry Mass 25 over 23 - "the kit waits for a ship" 20 years; gw-tw's g66 P1 Y62-Y84 (B050) the same with the GW aboard, 30 over 23.
+        if (out.isEmpty() && r != null && stowKey(g, me) != null) {
+            Map<Integer, CardInst> lean = new java.util.LinkedHashMap<>();
+            for (CardInst c : r.cards) if (c.crew == null && com.hf4all.game.engine.Colonists.isColonist(c)) lean.put(c.uid, c);
+            for (GoodRocketGoal.Owned o : kit.cards()) lean.putIfAbsent(o.card().uid, o.card());
+            for (CardInst c : rocketKitAtBank(g, me, ctx)) lean.putIfAbsent(c.uid, c);
+            if (rider != null) lean.putIfAbsent(rider.uid, rider);
+            if (lean.size() < list.size()) {
+                List<CardInst> few = new ArrayList<>(lean.values());
+                Set<Integer> fewCargo = new HashSet<>();
+                for (CardInst c : few) if (c.uid != null) fewCargo.add(c.uid);
+                out = shipsAtBank(g, me, ctx, few, fewCargo, recall);
+            }
+        }
+        return out;
+    }
+
+    /** The kit ships at the Bank of these {@code cards}: with the Crew when it stands there, and without it. */
+    private static List<KitShip> shipsAtBank(GameState g, int me, GoalContext ctx, List<CardInst> list, Set<Integer> cargo, LeoCards recall) {
+        Player p = g.players.get(me);
+        Stack r = p.stacks.rocket;
+        StateOps.CrewLoc loc = RocketKit.crew(g, me);
+        String bank = StateOps.bankNode(p);
+        com.hf4all.game.model.Fuel fuel = r == null ? null : r.fuel;
         List<KitShip> out = new ArrayList<>();
         if (loc != null && bank.equals(loc.node())) {
             RocketKit.Ship with = RocketKit.shipAt(bank, enginesOf(g, me, list, true, ctx), fuel, r == null ? 0 : r.isoFtsOr0());
@@ -2066,6 +2095,41 @@ public final class FactoryNetworkGoal implements Goal {
         }
         RocketKit.Ship without = RocketKit.shipAt(bank, enginesOf(g, me, list, false, ctx), fuel, r == null ? 0 : r.isoFtsOr0());
         if (without != null) out.add(new KitShip(without.carrying(list), false, cargo, recall));
+        return out;
+    }
+
+    /**
+     * Change 273: the stack at the Bank that takes the cards a lean kit ship leaves (a transfer, G1): the Home Bernal standing there, else
+     * our LEO Stack with the Bank in LEO; null when none (the Rocket keeps its whole load).
+     */
+    static String stowKey(GameState g, int me) {
+        Player p = g.players.get(me);
+        String bank = StateOps.bankNode(p), home = BernalStack.homeKey(p);
+        if (home != null && bank.equals(StateOps.stackNode(p, home))) return home;
+        return p.stacks.leo != null && bank.equals(p.stacks.leo.node) ? "leo" : null;
+    }
+
+    /**
+     * Change 273: the price of the unload still ahead of a lean kit ship, in Turns. The unload is a free action, but priced at 0 it gains the
+     * network nothing (the flight after it is priced already) and the planner never takes it: gw-tw's g66 P1 from Y72, "fly the kit to Fortuna
+     * (out 2 Turns)" Y73-Y84 with "unload 5 card(s)" at 0.000 every Turn, the Rocket never left the Bank.
+     */
+    static final double UNLOAD_TURNS = 0.5;
+
+    /** The uids the kit ship of choice {@code s} flies with: its cargo and the kit's cards (the flight's assembly, {@link #boosts}). */
+    private static Set<Integer> kitCargo(SiteChoice s, FactoryKitGoal.Kit kit) {
+        Set<Integer> uids = new HashSet<>(s.cargo());
+        for (GoodRocketGoal.Owned o : kit.cards()) if (o.card().uid != null) uids.add(o.card().uid);
+        return uids;
+    }
+
+    /** Change 273: the uids of the cards in the Rocket at the Bank that the kit ship's cargo {@code uids} leaves there (none away from the Bank). */
+    static List<Integer> leanExtras(GameState g, int me, Set<Integer> uids) {
+        Player p = g.players.get(me);
+        Stack r = p.stacks.rocket;
+        List<Integer> out = new ArrayList<>();
+        if (r == null || !r.node.equals(StateOps.bankNode(p))) return out;
+        for (CardInst c : r.cards) if (c.crew == null && c.uid != null && !uids.contains(c.uid)) out.add(c.uid);
         return out;
     }
 
@@ -2273,6 +2337,16 @@ public final class FactoryNetworkGoal implements Goal {
                 if (leo != null) { // the cheaper way to the kit's cards in LEO: the Rocket fetches them, with the tanks of the whole trip
                     FlightLeaf.Plan fetch = FlightLeaf.Plan.of(leo.toLeo(), a.site().tanks(), x -> x.uid != null && uids.contains(x.uid)).leaving(leaveCrew);
                     out.add(Asks.transport(this, params, TransportGoal.args("ship", "rocket", GameData.get().map.leo, null), TransportGoal.Plan.flight(fetch), "fetch the factory kit's cards from LEO"));
+                    break;
+                }
+                List<Integer> extras = leanExtras(g, me, uids); // change 273: the lean ship leaves the Rocket's other cards at the Bank first
+                String stow = extras.isEmpty() ? null : stowKey(g, me);
+                if (stow != null) {
+                    out.add(Asks.to(this, params, TransferLeaf.NAME, TransferLeaf.args("rocket", stow, extras), "unload " + extras.size() + " card(s) the kit ship leaves at the Bank"));
+                    // the flight's tanks and FINAO held in the purse meanwhile: no transport is asked before the unload (economy, g70 Y61: a
+                    // room-in-the-Hand boost took 8 of 12 Aquas, then "the leg needs 7 tanks, the Bank pays for 4")
+                    int need = a.site().tanks() + a.site().out().hazards * Actions.finaoCost(g, p);
+                    if (need > 0) out.add(Asks.aquas(this, params, need + params.economy.reserveAquas, g.year, need + " Aquas of tanks and FINAO for the kit's flight after the unload"));
                     break;
                 }
                 FlightLeaf.Plan plan = FlightLeaf.Plan.of(a.site().out(), a.site().tanks(), x -> x.uid != null && uids.contains(x.uid)).leaving(leaveCrew);
