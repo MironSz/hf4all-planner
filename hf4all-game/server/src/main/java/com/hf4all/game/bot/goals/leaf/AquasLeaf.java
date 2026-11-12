@@ -200,7 +200,7 @@ public final class AquasLeaf extends Leaf {
         }
         // No research to sell either: the engine's bid limit, or our own Hand budget before the budget cuts (change 83, seed 67 P1 Y22-Y50:
         // Paleoconservative, no glory, 0 Aquas, a research allowed by the engine but over the Hand budget - 28 years of "nothing").
-        int least = poorIncome(g, me) && spare.isEmpty() && (!Operations.canBid(g, me) || AcquireCardLeaf.saleResearches(g, me, params).isEmpty()) && waits(g, me) ? leastValued(g, me, ctx) : -1;
+        int least = poorIncome(g, me) && spare.isEmpty() && (!Operations.canBid(g, me) || AcquireCardLeaf.saleResearches(g, me, params).isEmpty()) && waits(g, me) ? leastValued(g, me, ctx, true) : -1;
         if (least >= 0 && !budgetCutsShield(g, me, spare, least)) out.add(MacroAction.of("sell hand " + least + " (" + GameData.get().cards.def(hand.get(least)).front().name + ", least valued: no income)", this,
                 Cmd.of("ops.sellHand", least).withEvidence(com.hf4all.game.bot.GoalPlanner.EV_DISCARDS, List.of(hand.get(least)))));
         return out; // its own proposals: the money serves every goal, none is credited with them
@@ -245,14 +245,24 @@ public final class AquasLeaf extends Leaf {
      * Aquas: the sellable card the goals value least goes, and the planner weighs its loss against the money (seed 29 P0 Y37-Y71,
      * 2026-11-06: a Bernal at LEO 6 Aquas short of a one-Turn flight home for 35 years, four valued cards in the Hand, "nothing" the only
      * proposal). The Hand index, or -1.
+     * <p>
+     * Change 281 (exp-06, EXP-06): a card some goal holds ({@link GoalContext#reservedCards}, change 260's hard block) is not the least
+     * valued one - the hold kept it only from the spare sales. With {@code heldToo} (no income at all: nothing else ever pays) a held card
+     * goes when every sellable card is held; the research-barred sale ({@code HandHygieneLeaf}) never takes one.
      */
-    static int leastValued(GameState g, int me, GoalContext ctx) {
+    static int leastValued(GameState g, int me, GoalContext ctx, boolean heldToo) {
+        java.util.Set<String> held = ctx == null ? java.util.Set.of() : ctx.reservedCards(g, me);
+        int best = leastValued(g, me, ctx, held);
+        return best < 0 && heldToo && !held.isEmpty() ? leastValued(g, me, ctx, java.util.Set.of()) : best;
+    }
+
+    private static int leastValued(GameState g, int me, GoalContext ctx, java.util.Set<String> held) {
         List<String> hand = g.players.get(me).hand;
         int best = -1;
         double bestValue = Double.MAX_VALUE;
         for (int i = 0; i < hand.size(); i++) {
             String id = hand.get(i);
-            if (neverSpare(id) || Operations.freeMarketBlock(GameData.get().cards.def(id)) != null) continue;
+            if (neverSpare(id) || held.contains(id) || Operations.freeMarketBlock(GameData.get().cards.def(id)) != null) continue;
             double v = ctx == null ? 0 : ctx.cardValue(g, me, id);
             if (v < bestValue) { best = i; bestValue = v; }
         }
