@@ -168,8 +168,7 @@ public final class RoutePrice {
     public double turns(RoutePlan... routes) {
         double flown = 0, spent = 0, money = 0, risk = 0;
         for (RoutePlan r : routes) if (r != null) spent += r.fuelSpent;
-        double atRisk = FuelTrack.stepToPos(Math.min(FuelTrack.massToStep(dry) + Math.max(fuel, (int) spent), FuelTrack.MAX_STEP)).mass() * params.routePrice.riskMass
-                + rareCards() * params.routePrice.riskRareCard;
+        double atRisk = atRisk(spent);
         int offset = 0;
         if (flares != null && flares.movedAt() != null) { // flown this Turn: this year's Event Roll finds the stack where it stands, the route is next year's
             risk += flareNow(flares.movedAt()) * atRisk;
@@ -185,6 +184,22 @@ public final class RoutePrice {
         double burnt = water(dry, (int) Math.max(0, spent - fuel));
         double bought = waterPerTurn <= 1 ? Currency.frozenShare(burnt) : 1; // a rate of 1 is a Bank's: the water is money, a full purse hardly feels it
         return flown * params.routePrice.flightTurn + burnt / waterPerTurn * bought + money * Currency.frozenShare(money) + risk;
+    }
+
+    /** What a failed roll of the stack costs, in Turns: its Wet Mass (the fuel aboard, or the fuel {@code spent} when more) and its rare cards. */
+    private double atRisk(double spent) {
+        return FuelTrack.stepToPos(Math.min(FuelTrack.massToStep(dry) + Math.max(fuel, (int) spent), FuelTrack.MAX_STEP)).mass() * params.routePrice.riskMass
+                + rareCards() * params.routePrice.riskRareCard;
+    }
+
+    /**
+     * Change 223 (sim-vs-real-07, EXP-05): the price in Turns of the stack staying on {@code node} through this year's Event Roll - the
+     * Turn ends with it there, as {@link #turns} prices a stack that has flown this Turn ({@link #flareNow}); 0 unless a red Event Roll comes
+     * and a Solar Flare can take a card there. {@code GoalPlanner} credits it to an action that moves the stack ({@code FLARE_STANDING}).
+     */
+    public double standing(String node) {
+        double p = flareNow(node);
+        return p > 0 ? p * atRisk(0) : 0;
     }
 
     /** The chance a glitched ship is stranded by the Glitch Rolls of the flybys on route {@code r} (change 220). */

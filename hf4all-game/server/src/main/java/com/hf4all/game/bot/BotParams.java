@@ -457,6 +457,8 @@ public final class BotParams {
         public long routeCacheNodes = 1_500_000;
         /** Change 222 (sim-vs-real-06): a route answer that meets a season gate shut in the query's own years is searched again only when a caller reads an endpoint the gate touches ({@code Routes.lazy}). */
         public boolean lazyDepartures = true;
+        /** Change 223 (sim-vs-real-07, EXP-05): an action that moves a stack standing in open space before a red Event Roll is credited with the flare it avoids ({@code GoalPlanner.FLARE_STANDING}). */
+        public boolean flareStanding = true;
         /** "A player never waits while they can buy cards": when "nothing" wins with the Operation free, take the best research instead. */
         public boolean neverWait = true;
         /** The never-wait rule takes no research scored below this share of the decision's largest importance (x VP). */
