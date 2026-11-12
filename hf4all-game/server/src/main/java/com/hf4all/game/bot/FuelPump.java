@@ -28,7 +28,11 @@ public final class FuelPump {
         if (!"rocket".equals(key) || !("isotope".equals(grade) || "water".equals(grade))) return true;
         Stack s = ops.state().players.get(ops.me()).stacks.get(key);
         if (s == null) return true;
-        if (s.fuel != null && FuelTrack.fuelSteps(s.fuel) > 0 && !grade.equals(s.fuel.grade) && !("water".equals(grade) && freeGw(s))) {
+        // Change 286 (gw-tw-12): no isotope FTs aboard to fill the tank - the water stays the Fuel: pumped out, the GW's afterburn the leg was
+        // planned on had nothing to burn. Seed 96391 (loop g66, expansion's replay with change 273) P1 Y73: the Levitated Dipole 6Li-H Fusion
+        // (0 per Burn on water) set out on its afterburn, the 7 water steps became FTs, "afterburn needs 1 fuel steps": the Rocket stayed at the Bank.
+        boolean noIsotopes = "isotope".equals(grade) && s.isoFtsOr0() == 0;
+        if (!noIsotopes && s.fuel != null && FuelTrack.fuelSteps(s.fuel) > 0 && !grade.equals(s.fuel.grade) && !("water".equals(grade) && freeGw(s))) {
             if ("dirt".equals(s.fuel.grade)) return true;
             int n = wholeFts(s);
             if (n > 0 && !ops.exec(Cmd.of("actions.fuelToFt", n, key).labeled("pump the " + s.fuel.grade + " Fuel into " + n + " FTs for the " + grade + " engine (G2b)"))) return false;
@@ -138,6 +142,7 @@ public final class FuelPump {
     public static boolean ready(Stack s, String grade) {
         if (s == null) return true;
         boolean tankOther = s.fuel != null && FuelTrack.fuelSteps(s.fuel) > 0 && !grade.equals(s.fuel.grade) && !"dirt".equals(s.fuel.grade) && !("water".equals(grade) && freeGw(s));
+        if ("isotope".equals(grade) && s.isoFtsOr0() == 0) tankOther = false; // change 286: nothing to pump in
         int fts = "isotope".equals(grade) ? s.isoFtsOr0() : s.ftsOr0();
         return !tankOther && fts == 0 && overweightFts(s, grade) == 0;
     }
