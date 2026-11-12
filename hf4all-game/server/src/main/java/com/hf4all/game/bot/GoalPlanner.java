@@ -263,7 +263,7 @@ public final class GoalPlanner {
             if (stopped == null) pruning.turnStart(sim.state(), t + 1, distances(sim.state(), me, goals));
         }
         if (log != null && !turns.isEmpty() && !turns.get(0).decisions().isEmpty()) log.importances(real, me, turns.get(0).decisions().get(0).importances());
-        Plan plan = new Plan(turns, initial, distances(sim.state(), me, goals), new ArrayList<>(sim.risks()), System.currentTimeMillis() - t0, stopped, Simulator.visibleTops(real), used, Profile.line());
+        Plan plan = new Plan(turns, initial, distances(finalView(sim.state()), me, goals), new ArrayList<>(sim.risks()), System.currentTimeMillis() - t0, stopped, Simulator.visibleTops(real), used, Profile.line());
         if (log != null) log.plan(real, me, plan, params.planner.logCandidates);
         return plan;
     }
@@ -448,6 +448,20 @@ public final class GoalPlanner {
             if (!there.isEmpty()) return true;
         }
         return false;
+    }
+
+    /**
+     * Change 224 (sim-vs-real-08, HUB-08): the position the plan's final distances are read on. When the simulated Turns ran into the end of
+     * the game the goals' distances still measure the position, but a goal that asks the engine on a copy of it (FactoryNetworkGoal's dead
+     * Rocket view swaps the GW Rocket into an Outpost, {@code Actions.requireFree}) met "The game is over." and the RuleError ended the real
+     * game. Seed 13156 g75 (bot-loop 6adcc01) P1 Y76 t151: the 10-Turn plan ran past Y84, the distances of the state after the last
+     * seniority threshold threw, and the loop stopped at Y76 of 84 with no score. The ended game is read as if it went on.
+     */
+    static GameState finalView(GameState g) {
+        if (g.gameOver == null) return g;
+        GameState c = Sim.copy(g);
+        c.gameOver = null;
+        return c;
     }
 
     /** Run the action on the simulation and answer the decisions it opened; false when it did nothing or failed. */
