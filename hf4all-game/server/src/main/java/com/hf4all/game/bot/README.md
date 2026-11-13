@@ -331,6 +331,18 @@ Rocket standing with it can carry it (`carrierReady`), so the parking scores. Th
 Crew's best ship, the parked TW kit, and the real flight scored 0. The goal status shows the engines and the lean set while no carrier
 flies it. Replay of g24-s92919 state-y76 to Y84: parked, loaded, flown and anchored at Lagrange #424 in Y77, P0 51 VP (45 without).
 
+The second Bernal's tank money (change 330, DB-01): the transport priced the flight's tanks the same with the money in the purse or
+not, so spending it cost the second Bernal nothing - g103-s57649 P0 Y63-Y72 and g105-s98415 P1 Y75-Y76 (replays on 9df65b6): the
+Bernal aboard at the Bank, "the leg needs 6 tanks, the Bank pays for 4" every Turn, the Aquas went into TW boosts and research, and the
+boosts into the Rocket left it net 0 with the Bernal aboard. Now the goal's distance adds `flightPrice`: while the Bernal is Operational
+and lean on a Bank's node, or aboard, `PURSE_SHARE` (0.5) of `vp(atAnchorage + anchored)` pro rata the tanks the purse cannot pay
+(`flightTanks`: the carrier as it stands where the Bernal waits, or lean), and with the Bernal aboard a Rocket that no longer carries it
+(at the Bank, or away from it with no route on its fuel) costs `DEAD_CARRIER_SHARE` (0.5) more besides the whole purse share. The price counts only from a position already priced (`distanceAfter`): reaching
+the stage is not charged the money short (g105 P1 Y73: else the lean support set scored below 0). So an
+Aqua spent, or a card boosted into the carrier, is weighed against the Bernal's flight, and a Fundraise or a sale scores for it. A
+Rocket too heavy for the Bernal aboard parks its other cards and FTs at the Home Bernal (`leanKeep` among the Rocket's cards but the
+Bernal's, `bernalAboard`); until then `PARK_SHARE` (0.25) more counts, so the parking scores. The status shows "flight N tanks, purse M" or "no carrier for the Bernal aboard".
+
 `Goals.standard` lists only the layer-1 goals and the standing `aquas` and `hand-hygiene` leaves; the capability goals are created by
 the boosts (the standing good rocket is also a planner helper for card values and the site map's reach, `GoalPlanner.setHelpers`).
 Room in the Hand: `hand-hygiene` (`HandHygieneLeaf`) is active while the academia limit (I2a, 4 patents in the Hand) bars research.
