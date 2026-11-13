@@ -134,7 +134,28 @@ public class GoodRocketGoal implements Goal {
     double view(Kit k) { return own(k.cruise(), k.lander(), k.single()) + stepShare() * k.steps(); }
 
     /** A ship with no engine as this goal counts it. */
-    private double noShip(GameState g) { return own(cruisePart(NO_ENGINE_FUEL, 0), landerPart(0, wantedNet(g)), singlePart(0, NO_ENGINE_FUEL)); }
+    private double noShip(GameState g) {
+        double w = wantedNet(g);
+        if (params.goodRocket.qModel) { double[] q = q(List.of(), 1); return own(q[0], q[1], singlePart(0, NO_ENGINE_FUEL)); }
+        return own(cruisePart(NO_ENGINE_FUEL, 0), landerPart(0, w), singlePart(0, NO_ENGINE_FUEL));
+    }
+
+    /* ---------------------------------------------------------------- the Q model (the user's formula of 2026-11-13, ShipQuality) */
+
+    /** The year and the game's length of the position last read ({@link #wantedNet}). */
+    private int qYear, qEnd = 84;
+
+    /** Q's {cruise, landing} parts for these thrust options (the Dry Mass of the first), from {@link #qYear}. */
+    private double[] q(List<RocketKit.EngineInfo> options, int dryIfNone) {
+        List<ShipQuality.Engine> es = new ArrayList<>();
+        int dry = dryIfNone;
+        for (RocketKit.EngineInfo e : options) { es.add(new ShipQuality.Engine(e.net(), e.fuelPerBurn())); dry = e.dry(); }
+        return ShipQuality.parts(es, dry, qYear, qEnd, params.goodRocket);
+    }
+
+    private double[] q(int net, double fuel, int dry) {
+        return ShipQuality.parts(List.of(new ShipQuality.Engine(net, fuel)), dry, qYear, qEnd, params.goodRocket);
+    }
 
     /** Layer 2 of the goal DAG (BOT-KONCEPCJA-3, section 3). */
     @Override public int layer() { return CAPABILITY; }
@@ -263,6 +284,8 @@ public class GoodRocketGoal implements Goal {
     /** The net thrust a good ship has by now: {@code goodRocket.targetNet} at the start of the game, {@code goodRocket.finalNet} at its end. */
     final double wantedNet(GameState g) {
         BotParams.GoodRocket r = params.goodRocket;
+        qYear = g.year; // the Q model reads the year of the position the targets are taken in
+        qEnd = g.config.cycles * 12;
         return r.targetNet + (r.finalNet - r.targetNet) * Math.min(1, g.year / (double) Math.max(1, g.config.cycles * 12));
     }
 
@@ -563,6 +586,7 @@ public class GoodRocketGoal implements Goal {
     /** Both parts of the quality of a ship with these thrust options. */
     private double quality(GameState g, List<RocketKit.EngineInfo> options) {
         RocketKit.EngineInfo s = strongest(options), t = thriftiest(options);
+        if (params.goodRocket.qModel) { wantedNet(g); double[] q = q(options, 1); return q[0] + q[1]; }
         return (t == null ? cruisePart(NO_ENGINE_FUEL, 0) : cruisePart(t.fuelPerBurn(), t.dry())) + landerPart(s == null ? 0 : s.net(), wantedNet(g));
     }
 
@@ -582,6 +606,7 @@ public class GoodRocketGoal implements Goal {
         RocketKit.EngineInfo s = strongest(options), t = thriftiest(options);
         double cruise = t == null ? cruisePart(NO_ENGINE_FUEL, 0) : cruisePart(t.fuelPerBurn(), t.dry());
         double lander = landerPart(s == null ? 0 : s.net(), wantedNet(g));
+        if (params.goodRocket.qModel) { double[] q = q(options, 1); cruise = q[0]; lander = q[1]; } // Q: time + water, landing
         if (kit.stream().anyMatch(o -> pushable(o.card())) && StateOps.hasPowersat(g, g.players.get(me))) { // the push bonus off the cruise, then off the landing
             double b = params.goodRocket.pushBonus, c = Math.min(cruise, b);
             cruise -= c;
@@ -1093,6 +1118,10 @@ public class GoodRocketGoal implements Goal {
 
     /** What this goal counts of a ship on one engine, against {@code targetNet}. */
     double quality(RocketKit.EngineInfo e, double targetNet) {
+        if (params.goodRocket.qModel) {
+            double[] q = e == null ? q(List.of(), 1) : q(e.net(), e.fuelPerBurn(), e.dry());
+            return own(q[0], q[1], e == null ? singlePart(0, NO_ENGINE_FUEL) : singlePart(e.net(), e.fuelPerBurn()));
+        }
         if (e == null) return own(cruisePart(NO_ENGINE_FUEL, 0), landerPart(0, targetNet), singlePart(0, NO_ENGINE_FUEL));
         return own(cruisePart(e.fuelPerBurn(), e.dry()), landerPart(e.net(), targetNet), singlePart(e.net(), e.fuelPerBurn()));
     }
@@ -1101,6 +1130,7 @@ public class GoodRocketGoal implements Goal {
     double shipQuality(List<RocketKit.EngineInfo> options, double targetNet) {
         RocketKit.EngineInfo s = strongest(options), t = thriftiest(options);
         if (s == null) return quality((RocketKit.EngineInfo) null, targetNet);
+        if (params.goodRocket.qModel) { double[] q = q(options, 1); return own(q[0], q[1], singlePart(options)); }
         return own(cruisePart(t.fuelPerBurn(), t.dry()), landerPart(s.net(), targetNet), singlePart(options));
     }
 
@@ -1108,6 +1138,7 @@ public class GoodRocketGoal implements Goal {
     double estimated(CardDb.CardSide side, int dry, double targetNet) {
         if (side.thrust == null) return quality(null, targetNet);
         int net = (int) side.thrust.t + Engines.classMod(com.hf4all.game.engine.FuelTrack.weightClass(com.hf4all.game.engine.FuelTrack.massToStep(dry + 1)).name());
+        if (params.goodRocket.qModel) { double[] q = q(net, side.thrust.f, dry); return own(q[0], q[1], singlePart(net, side.thrust.f)); }
         return own(cruisePart(side.thrust.f, dry), landerPart(net, targetNet), singlePart(net, side.thrust.f));
     }
 

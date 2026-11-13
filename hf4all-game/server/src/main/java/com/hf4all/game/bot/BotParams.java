@@ -506,6 +506,23 @@ public final class BotParams {
 
     /** The "better rocket" goal (WNIOSKI 7): one reusable ship, net thrust 9 or more, low fuel per Burn. */
     public static final class GoodRocket {
+        /** The Q model (goals.ShipQuality, the user's formula of 2026-11-13): the ship's quality as the cost of flying it over the next qHorizon years. */
+        public boolean qModel = false;
+        /** Q: the years ahead it counts (to be tuned). */
+        public int qHorizon = 18;
+        /** Q: divided by the flying Turns of the horizon - the cost per flying Turn, on the scale of the other goals' distances. */
+        public boolean qPerTurn = false;
+        /** Q: the share of the years the Rocket flies, from Y12 (the first cycle's end), and before it. */
+        public double qFlyShare = 0.75, qFlyEarly = 0.5;
+        /** Q: the burns a flying Turn wants at the start and at the end of the game (quadratic in between). */
+        public double qBurnsStart = 3, qBurnsEnd = 11;
+        /** Q: the share of flying Turns that end in a landing at the end of the game (1 at the start). */
+        public double qLandEnd = 0.2;
+        /** Q: the net thrust a landing needs: qLandNetStart to Y{qLandRiseYear}, then linearly to qLandNetEnd at the end. */
+        public double qLandNetStart = 6, qLandNetEnd = 12;
+        public int qLandRiseYear = 18;
+        /** Q: VP per point of landing thrust short, per landing; VP per Turn; VP per Aqua; Aquas per water tank. */
+        public double qLandWeight = 0.2, qTurn = 0.2, qAqua = 0.08, qTankAquas = 1;
         /** The goal is active while at least this many years are left. */
         public int minYearsLeft = 15;
         /** The net thrust a good ship has at the start of the game. */
