@@ -53,7 +53,7 @@ public final class Goals {
         return List.of(AcquireCardLeaf.factory(params), AquasLeaf.factory(params), BoostLeaf.factory(params), FlightLeaf.factory(params),
                 RefuelLeaf.factory(params), DiscardCardLeaf.factory(params), CubesLeaf.factory(params), WriteOffLeaf.factory(params),
                 AnchorLeaf.factory(params), ClaimLeaf.factory(params), IndustrializeLeaf.factory(params), ColonyLeaf.factory(params),
-                PromoteLeaf.factory(params), ElevatorLeaf.factory(params), EtProduceLeaf.factory(params), TransferLeaf.factory(params),
+                PromoteLeaf.factory(params), ElevatorLeaf.factory(params), EtProduceLeaf.factory(params), TransferLeaf.factory(params), com.hf4all.game.bot.goals.leaf.ShipSwapLeaf.factory(params),
                 BuildBernalLeaf.factory(params), RocketFigureLeaf.factory(params), FutureAttemptLeaf.factory(params),
                 RescueLeaf.factory(params));
     }

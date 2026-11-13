@@ -645,6 +645,14 @@ public final class FactoryKitGoal extends Capability {
         return out;
     }
 
+    /** Change 318: the uids of the planned kit's cards on the map (ShipSwapLeaf carries them along). */
+    public static Set<Integer> kitUidsOnMap(GameState g, int me, GoalContext ctx) {
+        Set<Integer> out = new HashSet<>();
+        Kit k = kit(g, me, ctx);
+        if (k != null) for (GoodRocketGoal.Owned o : k.cards()) if (o.handIdx() < 0 && o.card().uid != null) out.add(o.card().uid);
+        return out;
+    }
+
     public static Kit kit(GameState g, int me, GoalContext ctx) {
         boolean bernal = bernalSupports(g, me, ctx);
         List<GoodRocketGoal.Owned> own = owned(g, me, bernal);
