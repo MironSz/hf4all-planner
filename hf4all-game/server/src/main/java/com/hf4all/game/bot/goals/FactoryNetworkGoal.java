@@ -288,7 +288,13 @@ public final class FactoryNetworkGoal implements Goal {
 
     @Override public double importance(GameState g, int me) {
         BotParams.FactoryNetwork f = params.factoryNetwork;
-        return f.priority * nextShare(g, me) * (homeFirst(g, me, ctx) ? f.beforeHomeShare : 1); // no fade with the years left (the user's rule of 2026-11-06)
+        double up = 1;
+        // SQ-02 (the user's order of 2026-11-13): the more of our cards a Factory of the plan's type upgrades (makes on their Black-Side), the
+        // more the next Factory weighs - seed 11485 P1 (q1): four cards made at M (a pulsed generator 4 -> 1 mass, a 4/3 -> 4/2 nozzle...), yet the
+        // ship goals won every Turn and the M Factory came in Y58.
+        String pt = f.upgradePull > 0 ? planType(g, me) : null;
+        if (pt != null && ownsFactory(g, me, pt) == null) up += Math.min(f.upgradePullCap, f.upgradePull * TypePlan.upgradeable(g, me, pt));
+        return f.priority * nextShare(g, me) * (homeFirst(g, me, ctx) ? f.beforeHomeShare : 1) * up; // no fade with the years left (the user's rule of 2026-11-06)
     }
 
     /** The years over which the next Factory's drop ({@link #nextShare}) fades to none: the last 4 cycles, from the start of the 4th of 7. */

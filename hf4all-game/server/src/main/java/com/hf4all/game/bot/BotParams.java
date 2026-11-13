@@ -284,6 +284,10 @@ public final class BotParams {
         public double planSiteCost = 2.0;
         /** Change 313: the plan's type changes only for a type that scores this much more (hysteresis). */
         public double planMargin = 1.0;
+        /** SQ-02 (the user's order of 2026-11-13): the next Factory's importance x (1 + upgradePull per our card a Factory of the plan's type makes on its Black-Side), at most + upgradePullCap; 0: off. */
+        public double upgradePull = 0, upgradePullCap = 1.0;
+        /** SQ-02: the factory-up project (the Factory and its upgrades as one committed plan) applies from this many such cards. */
+        public int upgradeMinCards = 2;
         /** FW-08 (the user's rule of thumb of 2026-11-13): the type plan's parts weighed by the Factory's ordinal (off: as before). */
         public boolean planOrdinal = false;
         /** FW-08: our first this-many Factories serve the Rocket's and the kit's upgrades; the later ones the Operational GW. */
@@ -552,7 +556,7 @@ public final class BotParams {
             /** The rest of a committed Turn goes to the other goals when the plan's later Turns still validate after it. */
             public boolean filler = true;
             /** The projects tried, in this order (the first concrete one is committed). */
-            public java.util.List<String> order = java.util.List.of("tw", "gw", "gw-op", "gw-made", "dirtside-up", "dirtside", "factory");
+            public java.util.List<String> order = java.util.List.of("tw", "gw", "gw-op", "gw-made", "dirtside-up", "dirtside", "factory-up", "factory");
         }
 
         public static final class Gw {

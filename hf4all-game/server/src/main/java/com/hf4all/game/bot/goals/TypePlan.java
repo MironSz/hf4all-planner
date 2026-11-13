@@ -133,6 +133,17 @@ public final class TypePlan {
         return out;
     }
 
+    /**
+     * SQ-02 (the user's order of 2026-11-13): our cards (the Hand, our stacks off their Black-Side) that a Factory of {@code type} makes on their
+     * Black-Side - the upgrades a Factory of that type brings within reach.
+     */
+    public static int upgradeable(GameState g, int me, String type) {
+        if (type == null) return 0;
+        int n = 0;
+        for (String id : ownedIds(g, me)) if (type.equals(blackSpec(id))) n++;
+        return n;
+    }
+
     /** The spectral type of a card's Black-Side, or null (none, or no type). */
     static String blackSpec(String id) {
         CardDb.CardDef def = GameData.get().cards.def(id);

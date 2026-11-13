@@ -37,7 +37,7 @@ public final class ProjectDefs {
             case "gw", "gw-op", "gw-made" -> Set.of(GwRocketGoal.ID);
             case "dirtside-up" -> Set.of(DirtsideBernalGoal.ID, PromotionsGoal.ID);
             case "dirtside" -> Set.of(DirtsideBernalGoal.ID, PromotionsGoal.ID);
-            case "factory" -> Set.of(FactoryNetworkGoal.ID);
+            case "factory", "factory-up" -> Set.of(FactoryNetworkGoal.ID);
             default -> Set.of();
         };
     }
@@ -101,6 +101,16 @@ public final class ProjectDefs {
                 FactoryNetworkGoal net = (FactoryNetworkGoal) find(goals, FactoryNetworkGoal.ID);
                 yield net.assess(g, me).stage() >= 2;
             }
+            // SQ-02 (the user's order of 2026-11-13): the next Factory of the plan's type together with the upgrades it makes - the kit flown on
+            // whatever ship flies, the Factory, then our cards made there on their Black-Side into the Rocket - one committed plan. Seed 11485 P1
+            // (q1): the kit ready Y29 for an M Factory that made four of our cards better, the bot read "a better ship from the decks" and "the kit"
+            // apart, cycled decks for the ship and flew the kit only in Y33 on a 6/5 Dumbo; the M Factory came in Y58.
+            case "factory-up" -> {
+                FactoryNetworkGoal net = (FactoryNetworkGoal) find(goals, FactoryNetworkGoal.ID);
+                String type = net.planType(g, me);
+                yield net.assess(g, me).stage() >= 2 && type != null && FactoryNetworkGoal.ownsFactory(g, me, type) == null
+                        && TypePlan.upgradeable(g, me, type) >= params.factoryNetwork.upgradeMinCards;
+            }
             default -> false;
         };
     }
@@ -120,8 +130,27 @@ public final class ProjectDefs {
             case "dirtside-up" -> s -> { Stack b = secondBernal(s.players.get(me)); return b != null && bernalPromoted(b); };
             case "dirtside" -> s -> { Stack b = secondBernal(s.players.get(me)); return b != null && BernalStack.isAnchored(b) && bernalPromoted(b); };
             case "factory" -> s -> FactoryNetworkGoal.factories(s, me) > factories;
+            case "factory-up" -> {
+                FactoryNetworkGoal net = (FactoryNetworkGoal) find(goals, FactoryNetworkGoal.ID);
+                String type = net == null ? null : net.planType(start, me);
+                int made = blackMade(start, me, type);
+                yield s -> type != null && FactoryNetworkGoal.ownsFactory(s, me, type) != null && blackMade(s, me, type) > made; // the Factory and an upgrade made
+            }
             default -> s -> false;
         };
+    }
+
+    /** SQ-02: the cards on their Black-Side of {@code type} in our Rocket. */
+    static int blackMade(GameState g, int me, String type) {
+        Stack r = g.players.get(me).stacks.rocket;
+        if (r == null || type == null) return 0;
+        int n = 0;
+        for (CardInst c : r.cards) {
+            if (!"b".equals(c.side) || c.id == null) continue;
+            com.hf4all.game.data.CardDb.CardDef d = com.hf4all.game.data.GameData.get().cards.def(c.id);
+            if (d != null && d.b != null && type.equals(d.b.spec)) n++;
+        }
+        return n;
     }
 
     /** Our GW Operational in the Rocket with the isotope FTs it is refuelled to (or one that burns nothing). */
