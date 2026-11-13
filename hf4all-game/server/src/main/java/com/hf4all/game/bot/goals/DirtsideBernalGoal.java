@@ -280,7 +280,126 @@ public final class DirtsideBernalGoal implements Goal {
         for (String stage : left) d += cur.vp(params.dirtside.stage(stage));
         if (!left.isEmpty() && "aboard".equals(left.get(0)) && carrierReady(g, me, BernalKit.bernalStack(g.players.get(me))))
             d -= CARRIER_READY_SHARE * cur.vp(params.dirtside.stage("aboard"));
+        if (priced(g, me, left)) d += flightPrice(g, me);
         return d;
+    }
+
+    /** Change 330: is the flight's readiness priced in this position ({@link #flightPrice}: the stage before the flight, a carrier read)? */
+    private boolean priced(GameState g, int me, List<String> left) {
+        return !left.isEmpty() && ("aboard".equals(left.get(0)) || "atAnchorage".equals(left.get(0))) && flightTanks(g, me) != NA;
+    }
+
+    /**
+     * Change 330: the flight's price counts only for a position that was priced before the action - reaching the stage (the spare supports back
+     * to the Home Bernal, the Rocket at the Bernal) is not charged the money short then, only what is spent or boosted from there on. Loop g105
+     * replay P1 Y73: the lean support set scored below 0 (supported 0.4 against the 8 tanks short) and the second Bernal never got Operational.
+     */
+    @Override public double distanceAfter(GameState before, GameState after, int me, java.util.Set<String> served) {
+        double d = distance(after, me);
+        List<String> left = stagesLeft(after, me);
+        if (priced(after, me, left) && !priced(before, me, stagesLeft(before, me))) d -= flightPrice(after, me);
+        return d;
+    }
+
+    /**
+     * Change 330 (DB-01): the shares of {@code vp(atAnchorage + anchored)} the second Bernal's flight costs while it cannot leave - the tank
+     * money short of the purse (pro rata, {@link #PURSE_SHARE}) and, with the Bernal aboard, a Rocket that no longer carries it
+     * ({@link #DEAD_CARRIER_SHARE} besides the whole purse share). Loop g103-s57649 replay P0 Y63-Y72 and g105-s98415 P1 Y75-Y76 (9df65b6): the
+     * Bernal aboard at the Bank, "the leg needs 6 tanks, the Bank pays for 4" every Turn; the transport priced the tanks the same with or without
+     * the money, so the Aquas went into TW boosts (into the Rocket: net 14 -> 0 with the Bernal aboard) and research, and it never flew.
+     */
+    static final double PURSE_SHARE = 0.5, DEAD_CARRIER_SHARE = 0.5;
+
+    /** Change 330: the share of {@code vp(atAnchorage + anchored)} a Rocket with the Bernal aboard costs that carries it only lean, its other cards parked first. */
+    static final double PARK_SHARE = 0.25;
+
+    /** Change 330: what the flight's readiness costs now ({@link #flightTanks}: the money short, or no carrier with the Bernal aboard). */
+    double flightPrice(GameState g, int me) {
+        int t = flightTanks(g, me);
+        if (t == NA) return 0;
+        double v = cur.vp(params.dirtside.stage("atAnchorage")) + cur.vp(params.dirtside.stage("anchored"));
+        if (t == NO_CARRIER) return (DEAD_CARRIER_SHARE + PURSE_SHARE) * v;
+        double park = parkFirst(g, me) ? PARK_SHARE * v : 0;
+        if (t == 0) return park;
+        int purse = Math.max(0, g.players.get(me).aquas - params.economy.reserveAquas);
+        return park + PURSE_SHARE * v * Math.max(0, t - purse) / (double) t;
+    }
+
+    /** Change 330: the Bernal is aboard a Rocket that carries it only once its other cards are parked ({@link #flightTanks} read the lean one). */
+    boolean parkFirst(GameState g, int me) {
+        flightTanks(g, me);
+        return ctx != null && ctx.memo() != null && Boolean.TRUE.equals(ctx.memo().get(parkKey(g, me)));
+    }
+
+    private static Object parkKey(GameState g, int me) {
+        return List.of("dirtsideParkFirst", me, com.hf4all.game.util.Json.write(g.players.get(me).stacks.rocket), g.cyclePos);
+    }
+
+    /** {@link #flightTanks}: not priced here / no carrier for the Bernal aboard. */
+    static final int NA = -2, NO_CARRIER = -1;
+
+    /**
+     * Change 330: the tanks the second Bernal's flight loads at the Bank - aboard the Rocket (as it stands, or lean once its other cards are
+     * parked), or Operational and lean on a Bank's node, carried by the Rocket as it stands (where the Bernal stands); {@link #NO_CARRIER}
+     * for the Bernal aboard that no Rocket of its cards carries (at the Bank, or elsewhere with no route on its fuel); {@link #NA} otherwise.
+     */
+    int flightTanks(GameState g, int me) {
+        Player p = g.players.get(me);
+        Stack r = p.stacks.rocket, s = BernalKit.bernalStack(p);
+        if (r == null) return NA;
+        Map<Object, Object> memo = ctx == null ? null : ctx.memo();
+        Object mk = List.of("dirtsideFlightTanks", me, com.hf4all.game.util.Json.write(r), s == null ? "" : com.hf4all.game.util.Json.write(s), p.aquas, g.cyclePos);
+        if (memo != null && memo.get(mk) instanceof Integer i) return i;
+        int out = NA;
+        if (s == null && aboard(p)) {
+            RocketKit.Ship ship = carrier(g, me, List.of());
+            RoutePlan rp = carry(g, me, ship, r.cards);
+            if (rp != null) out = tanks(ship, rp);
+            else if (!RocketKit.sellsFuel(p, r.node)) out = NO_CARRIER;
+            else {
+                List<CardInst> bern = bernalAboard(g, me, r);
+                List<CardInst> own = new ArrayList<>(r.cards);
+                own.removeAll(bern);
+                List<CardInst> keep = bern.isEmpty() ? null : leanKeep(g, me, own, bern);
+                RocketKit.Ship lean = keep == null ? null : carrier(g, me, keep, bern, false);
+                List<CardInst> with = keep == null ? null : new ArrayList<>(keep);
+                if (with != null) with.addAll(bern);
+                RoutePlan lr = lean == null ? null : carry(g, me, lean, with);
+                out = lr == null ? NO_CARRIER : tanks(lean, lr);
+                if (lr != null && memo != null) memo.put(parkKey(g, me), true);
+            }
+        } else if (s != null && RocketKit.sellsFuel(p, s.node) && operationalOnAnAnchorage(g, me, s.cards) && lean(g, me, s)) {
+            RocketKit.Ship ship = carrier(g, me, r.cards, s.cards, true, s.node);
+            List<CardInst> all = new ArrayList<>(r.cards);
+            all.addAll(s.cards);
+            RoutePlan rp = carry(g, me, ship, all);
+            if (rp != null) out = tanks(ship, rp);
+            else if (r.node.equals(s.node)) {
+                List<CardInst> keep = leanKeep(g, me, s.cards);
+                RocketKit.Ship lean = keep == null ? null : carrier(g, me, keep, s.cards, false);
+                List<CardInst> with = keep == null ? null : new ArrayList<>(keep);
+                if (with != null) with.addAll(s.cards);
+                RoutePlan lr = lean == null ? null : carry(g, me, lean, with);
+                if (lr != null) out = tanks(lean, lr);
+            }
+        }
+        if (memo != null) memo.put(mk, out);
+        return out;
+    }
+
+    /** The tanks {@code ship} loads at the Bank for route {@code rp} (as the transport's flight plan asks them). */
+    private static int tanks(RocketKit.Ship ship, RoutePlan rp) {
+        return ship.atBank() && rp.fuelSpent > ship.fuelSteps() ? RocketKit.tanksFor(ship.dry(), ship.wetMass(), rp.fuelSpent) : 0;
+    }
+
+    /** Change 330: the second Bernal's cards aboard the Rocket - the Bernal card and the supports it is unloaded with on its first anchorage. */
+    List<CardInst> bernalAboard(GameState g, int me, Stack r) {
+        List<CardInst> out = new ArrayList<>();
+        List<Anchorage> as = anchorages(g, me);
+        List<Integer> uids = as.isEmpty() ? null : unload(g, me, r, as.get(0).node());
+        if (uids == null) { int bi = BernalStack.indexOfCard(r.cards); if (bi >= 0) out.add(r.cards.get(bi)); return out; }
+        for (CardInst c : r.cards) if (c.uid != null && uids.contains(c.uid)) out.add(c);
+        return out;
     }
 
     /** Is a Bernal card aboard the Rocket (the second Bernal as its Cargo, 2B1b)? */
@@ -308,7 +427,15 @@ public final class DirtsideBernalGoal implements Goal {
         if (anchored != null && BernalKit.bernalStack(p) == null && !aboard(p))
             return String.format(java.util.Locale.ROOT, "anchored at %s, promotion Factories %s (distance %.2f, left %s)", anchored.node, promotionSites(g, me, anchored), distance(g, me), stagesLeft(g, me));
         List<Anchorage> as = anchorages(g, me);
-        return as.isEmpty() ? null : String.format(java.util.Locale.ROOT, "anchorage %s (hydration %d%s) (distance %.2f, left %s)%s", as.get(0).node(), as.get(0).hydration(), as.get(0).promotes() ? ", promotes it" : "", distance(g, me), stagesLeft(g, me), noCarrier(g, me));
+        return as.isEmpty() ? null : String.format(java.util.Locale.ROOT, "anchorage %s (hydration %d%s) (distance %.2f, left %s)%s", as.get(0).node(), as.get(0).hydration(), as.get(0).promotes() ? ", promotes it" : "", distance(g, me), stagesLeft(g, me), noCarrier(g, me) + flightNote(g, me));
+    }
+
+    /** Change 330 (DB-01, diagnosis): the flight's tanks against the purse, or no carrier for the Bernal aboard; "" when not priced. */
+    private String flightNote(GameState g, int me) {
+        int t = flightTanks(g, me);
+        if (t == NA || t == 0) return "";
+        if (t == NO_CARRIER) return "; no carrier for the Bernal aboard";
+        return "; flight " + t + " tanks, purse " + Math.max(0, g.players.get(me).aquas - params.economy.reserveAquas);
     }
 
     /**
@@ -349,6 +476,12 @@ public final class DirtsideBernalGoal implements Goal {
      * with the FTs it holds aboard ({@code withFts}, their mass: g24 replay P0 Y77 - 7 water FTs made the lean Plug Nozzle net 0) or parked too.
      */
     RocketKit.Ship carrier(GameState g, int me, List<CardInst> own, List<CardInst> extra, boolean withFts) {
+        Stack r = g.players.get(me).stacks.rocket;
+        return r == null ? null : carrier(g, me, own, extra, withFts, r.node);
+    }
+
+    /** {@link #carrier} standing on {@code node} (change 330: the Rocket priced where the second Bernal waits for it). */
+    RocketKit.Ship carrier(GameState g, int me, List<CardInst> own, List<CardInst> extra, boolean withFts, String node) {
         Player p = g.players.get(me);
         Stack r = p.stacks.rocket;
         if (r == null) return null;
@@ -356,19 +489,19 @@ public final class DirtsideBernalGoal implements Goal {
         List<Integer> ex = new ArrayList<>(), mine = new ArrayList<>();
         for (CardInst c : extra) ex.add(c.uid);
         for (CardInst c : own) mine.add(c.uid);
-        Object mk = List.of("dirtsideCarrier", me, com.hf4all.game.util.Json.write(r), mine, ex, g.cyclePos, withFts);
+        Object mk = List.of("dirtsideCarrier", me, com.hf4all.game.util.Json.write(r), mine, ex, g.cyclePos, withFts, node);
         if (memo != null && memo.containsKey(mk)) return (RocketKit.Ship) memo.get(mk);
         List<CardInst> cards = new ArrayList<>(own);
         cards.addAll(extra);
         List<RocketKit.EngineInfo> ok = new ArrayList<>();
-        for (RocketKit.EngineInfo e : RocketKit.enginesOfExactly(g, me, cards, r.node, withFts ? r.ftsOr0() : 0, withFts ? r.isoFtsOr0() : 0)) {
+        for (RocketKit.EngineInfo e : RocketKit.enginesOfExactly(g, me, cards, node, withFts ? r.ftsOr0() : 0, withFts ? r.isoFtsOr0() : 0)) {
             int i = e.engine().idx();
             if (e.fuelPerBurn() > CARRIER_FUEL + 1e-9 || e.net() < 1 || (i >= 0 && i < cards.size() && BernalStack.isBernalCard(cards.get(i)))) continue;
             ok.add(e);
         }
-        RocketKit.Ship at = ok.isEmpty() ? null : RocketKit.shipAt(r.node, ok, r.fuel);
+        RocketKit.Ship at = ok.isEmpty() ? null : RocketKit.shipAt(node, ok, r.fuel);
         RocketKit.Ship ship = at == null ? null
-                : new RocketKit.Ship("rocket", r.node, at.engine(), at.dry(), at.fuelSteps(), at.wetStep(), RocketKit.sellsFuel(p, r.node), at.engines());
+                : new RocketKit.Ship("rocket", node, at.engine(), at.dry(), at.fuelSteps(), at.wetStep(), RocketKit.sellsFuel(p, node), at.engines());
         if (memo != null) memo.put(mk, ship);
         return ship;
     }
@@ -382,18 +515,25 @@ public final class DirtsideBernalGoal implements Goal {
      */
     List<CardInst> leanKeep(GameState g, int me, List<CardInst> bern) {
         Stack r = g.players.get(me).stacks.rocket;
-        if (r == null || r.cards.size() < 2) return null;
+        return r == null ? null : leanKeep(g, me, r.cards, bern);
+    }
+
+    /** {@link #leanKeep} among {@code own} of the Rocket's cards (change 330: the Rocket's cards but the second Bernal's, with it aboard). */
+    List<CardInst> leanKeep(GameState g, int me, List<CardInst> own, List<CardInst> bern) {
+        Stack r = g.players.get(me).stacks.rocket;
+        if (r == null || own.size() < 1 || own.size() + bern.size() < 2) return null;
         Map<Object, Object> memo = ctx == null ? null : ctx.memo();
-        List<Integer> ex = new ArrayList<>();
+        List<Integer> ex = new ArrayList<>(), mine = new ArrayList<>();
         for (CardInst c : bern) ex.add(c.uid);
-        Object mk = List.of("dirtsideLeanKeep", me, com.hf4all.game.util.Json.write(r), ex, g.cyclePos);
+        for (CardInst c : own) mine.add(c.uid);
+        Object mk = List.of("dirtsideLeanKeep", me, com.hf4all.game.util.Json.write(r), mine, ex, g.cyclePos);
         if (memo != null && memo.containsKey(mk)) return unbox(memo.get(mk));
         List<CardInst> best = null;
-        List<CardInst> all = new ArrayList<>(r.cards);
+        List<CardInst> all = new ArrayList<>(own);
         all.addAll(bern);
-        if (carry(g, me, carrier(g, me, r.cards, bern, true), all) == null) {
+        if (carry(g, me, carrier(g, me, own, bern, true), all) == null) {
             CardDb db = GameData.get().cards;
-            List<CardInst> cs = r.cards;
+            List<CardInst> cs = own;
             int n = Math.min(cs.size(), 12), tried = 0;
             List<Integer> masks = new ArrayList<>();
             for (int m = 1; m < (1 << n) - (r.allFts() > 0 ? 0 : 1); m++) masks.add(m); // the whole Rocket too when only its FTs are parked
@@ -576,7 +716,21 @@ public final class DirtsideBernalGoal implements Goal {
                     int tanks = ship.atBank() && rp.fuelSpent > ship.fuelSteps() ? RocketKit.tanksFor(ship.dry(), ship.wetMass(), rp.fuelSpent) : 0;
                     out.add(Asks.transport(this, params, TransportGoal.args("bernal", "rocket", rp.end, null), TransportGoal.Plan.flight(asItStands(g, me, rp, tanks)),
                             "fly the second Bernal in the Rocket toward " + map.name(rp.end)));
-                } else out.add(thrifty());
+                } else {
+                    // Change 330 (DB-01): the Rocket with the Bernal aboard got too heavy to carry it (loop g103 replay P0 Y65-Y70: TW supports boosted
+                    // into it, net 14 -> 0) - its other cards and FTs parked at the Home Bernal standing with it, as before the loading (change 170).
+                    Stack hs = home == null ? null : p.stacks.get(home);
+                    List<CardInst> bern = bernalAboard(g, me, r);
+                    List<CardInst> own = new ArrayList<>(r.cards);
+                    own.removeAll(bern);
+                    List<CardInst> keep = hs != null && hs.node.equals(r.node) && !bern.isEmpty() ? leanKeep(g, me, own, bern) : null;
+                    List<Integer> park = new ArrayList<>();
+                    if (keep != null) for (CardInst c : own) if (!keep.contains(c) && c.uid != null) park.add(c.uid);
+                    if (keep != null && (!park.isEmpty() || r.allFts() > 0))
+                        out.add(Asks.transferWithAllFts(this, params, "rocket", home, park,
+                                "park the Rocket's other cards and its FTs at the Home Bernal: a lean carrier for the second Bernal aboard"));
+                    else out.add(thrifty());
+                }
             }
             return out;
         }
