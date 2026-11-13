@@ -766,6 +766,10 @@ public final class GoalPlanner {
         for (String k : StateOps.STACKS) {
             Stack s = p.stacks.get(k);
             if (s == null || s.node == null || StateOps.hasMoved(g, k)) continue;
+            // FW-01 (hub, 2026-11-13): an Outpost or LEO cannot move, so no leg can shelter it and its standing flare decides nothing. Asking
+            // its engine threw "No such Spacecraft: out1." out of Movement.resolveCraft and ended the game (seed 36509 g87 from state-y48,
+            // bot-loop 961b370, Y62 t122 P0: a goal with stack=out1 after stuck-ship read the GW Rocket stuck).
+            if (!com.hf4all.game.engine.Movement.isCraft(k)) continue;
             double imp = 0;
             for (Goal goal : active) {
                 if (!k.equals(goal.params().get("stack"))) continue;

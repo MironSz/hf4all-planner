@@ -82,6 +82,9 @@ public final class Movement {
     /** The moving Spacecraft's stack (null once it is gone). */
     public static Stack craftStack(Player p, MoveState m) { return p.stacks.get(craftKey(m)); }
 
+    /** Whether stack {@code key} is a Spacecraft that can move (null = the Rocket); an Outpost or LEO is not (FW-01). */
+    public static boolean isCraft(String key) { return key == null || CRAFT.contains(key) || MobileFactory.isCubeKey(key); }
+
     /** A craft-key argument as given by a caller: null = the Rocket; anything that cannot move is a rule error. */
     public static String resolveCraft(String key) {
         if (key == null) return ROCKET;
