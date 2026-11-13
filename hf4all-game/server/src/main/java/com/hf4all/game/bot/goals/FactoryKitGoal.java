@@ -527,8 +527,11 @@ public final class FactoryKitGoal extends Capability {
     }
 
     /** Does the card's Black-Side work alone: a robonaut Operational, a refinery supported, with no other card in the stack? */
-    static boolean aloneOnBlack(String cardId, String deck, String zone) {
-        Cards.Analysis an = Cards.analyze(List.of(afterFirstUse(CardInst.patent(cardId, "b", 850000))), zone);
+    static boolean aloneOnBlack(String cardId, String deck, String zone) { return alone(cardId, "b", deck, zone); }
+
+    /** Does the card's {@code side} work alone (as {@link #aloneOnBlack}, on either side; change 314, {@link CardSideValue})? */
+    static boolean alone(String cardId, String side, String deck, String zone) {
+        Cards.Analysis an = Cards.analyze(List.of(afterFirstUse(CardInst.patent(cardId, side, 850000))), zone);
         return "robonaut".equals(deck) ? Cards.operational(an, 0) : an.supported[0];
     }
 
@@ -639,6 +642,14 @@ public final class FactoryKitGoal extends Capability {
                 if (!kit(c, me, ctx).complete()) out.add(hand.get(o.handIdx()));
             }
         if (m != null) m.put(mk, out);
+        return out;
+    }
+
+    /** Change 318: the uids of the planned kit's cards on the map (ShipSwapLeaf carries them along). */
+    public static Set<Integer> kitUidsOnMap(GameState g, int me, GoalContext ctx) {
+        Set<Integer> out = new HashSet<>();
+        Kit k = kit(g, me, ctx);
+        if (k != null) for (GoodRocketGoal.Owned o : k.cards()) if (o.handIdx() < 0 && o.card().uid != null) out.add(o.card().uid);
         return out;
     }
 

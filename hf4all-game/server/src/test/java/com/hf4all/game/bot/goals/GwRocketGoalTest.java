@@ -183,7 +183,10 @@ class GwRocketGoalTest {
         s.factory = false; // no Factory of ours
         s.claim = null;
         g.players.get(0).hand.add(GW);
-        GwRocketGoal goal = new GwRocketGoal(PARAMS);
+        // Change 319: with the type plan on, a GW its type does not make is the card to sell (change 317) - change 160's hold is read with it off
+        BotParams noPlan = BotParams.defaults();
+        noPlan.factoryNetwork.typePlan = false;
+        GwRocketGoal goal = new GwRocketGoal(noPlan);
         GoalContext c = ctx(goal);
         // Change 160: no Factory makes it - the goal is active and asks the network for a Factory of the GW's Black-Side type.
         assertTrue(goal.active(g, 0), "no Factory makes it: the goal asks for one");
@@ -193,7 +196,7 @@ class GwRocketGoalTest {
         assertTrue(c.cardValue(g, 0, GW) > 0, "kept with " + PARAMS.gwRocket.holdYears + " years left");
         assertFalse(com.hf4all.game.bot.goals.leaf.AquasLeaf.spareCards(g, 0, c).contains(g.players.get(0).hand.indexOf(GW)), "not spare");
         g.year++;
-        GoalContext c2 = ctx(new GwRocketGoal(PARAMS));
+        GoalContext c2 = ctx(new GwRocketGoal(noPlan));
         assertEquals(0, c2.cardValue(g, 0, GW), 1e-9);
     }
 

@@ -213,13 +213,15 @@ class DirtsideCargoTest {
     @Test
     void aThriftyRocketLoadsFliesAndUnloadsTheSecondBernal() {
         Setup st = setup();
+        st.g().config.modules = new ArrayList<>(st.g().config.modules);
+        st.g().config.modules.remove("m4"); // the loop games' modules: the Lab promotion without Module 4's augmentations (4C7e)
         List<String> kit = carrierKit(st);
         assertNotNull(kit, "a thruster of at most 2 fuel per Burn that carries the second Bernal");
         rocket(st, kit);
         GameState g = st.g();
         int me = st.me();
         Player p = g.players.get(me);
-        assertEquals(List.of("aboard", "atAnchorage", "anchored"), st.goal().stagesLeft(g, me));
+        assertEquals(List.of("aboard", "atAnchorage", "anchored", "promoted"), st.goal().stagesLeft(g, me));
         List<Boost> asks = asks(st);
         assertTrue(has(asks, "load the second Bernal into the Rocket"), "the load: " + asks);
         assertFalse(asks.stream().anyMatch(b -> "transport".equals(b.to()) && "bernal".equals(b.params().get("cargo")) && !"rocket".equals(b.params().get("stack"))),
@@ -232,7 +234,7 @@ class DirtsideCargoTest {
         p.stacks.set(key, null);
         StateOps.syncRocketDry(p);
         assertTrue(DirtsideBernalGoal.aboard(p));
-        assertEquals(List.of("atAnchorage", "anchored"), st.goal().stagesLeft(g, me));
+        assertEquals(List.of("atAnchorage", "anchored", "promoted"), st.goal().stagesLeft(g, me));
         asks = asks(st);
         assertTrue(asks.stream().anyMatch(b -> "transport".equals(b.to()) && "rocket".equals(b.params().get("stack"))), "the Rocket flies it: " + asks);
 
@@ -252,7 +254,88 @@ class DirtsideCargoTest {
         assertNotNull(made, "a Bernal Stack on the anchorage");
         assertEquals(st.anchorage(), made.node);
         assertTrue(BernalStack.anchorOpt(after, q, BernalKit.keyOf(q, made), false).ok, BernalStack.anchorOpt(after, q, BernalKit.keyOf(q, made), false).reason);
-        assertEquals(List.of("anchored"), st.goal().stagesLeft(after, me));
+        assertEquals(List.of("anchored", "promoted"), st.goal().stagesLeft(after, me));
+        anchoredAndPromoted(st, after, BernalKit.keyOf(q, made));
+    }
+
+    /**
+     * Change 170 (loop g26-s87247 P1 Y76-Y77): the second Bernal unloaded on its anchorage is not a stuck stack, and its anchoring lowers the
+     * distance (before, the anchored Bernal read as none at all: the distance went back to 5 and the anchoring was never chosen); once anchored
+     * the goal asks the Colony on the Adjacent Factory of its dome, then the Lab promotion.
+     */
+    private static void anchoredAndPromoted(Setup st, GameState g, String key) {
+        int me = st.me();
+        DirtsideBernalGoal goal = st.goal();
+        assertFalse(StuckShipGoal.stuck(g, me, st.planner().context(), key, PARAMS), "the second Bernal on its anchorage is not stuck");
+        double before = goal.distance(g, me);
+        com.hf4all.game.bot.goals.leaf.AnchorLeaf leaf = new com.hf4all.game.bot.goals.leaf.AnchorLeaf(com.hf4all.game.bot.goals.leaf.AnchorLeaf.args(key, st.anchorage()), PARAMS);
+        List<MacroAction> props = leaf.propose(g, me, st.planner().context());
+        assertEquals(1, props.size(), "the anchoring is proposed");
+        com.hf4all.game.bot.Simulator sim = new com.hf4all.game.bot.Simulator(g, me, PARAMS);
+        assertTrue(props.get(0).run(sim), "the anchoring runs");
+        GameState after = sim.state();
+        Player q = after.players.get(me);
+        assertTrue(BernalStack.isAnchored(q.stacks.get(key)), "anchored");
+        assertEquals(List.of("promoted"), goal.stagesLeft(after, me), "only the Lab left: the Factory next to it matches its dome");
+        assertTrue(goal.distance(after, me) < before - 1e-9, "the anchoring lowers the distance: " + before + " -> " + goal.distance(after, me));
+        assertTrue(goal.active(after, me), "the goal stays for the promotion");
+        assertTrue(goal.importance(after, me) > 0);
+        after.pending = null; // the exomigration's Colonist choice (2A6), the out-of-turn decider's
+        List<String> sites = DirtsideBernalGoal.promotionSites(after, me, q.stacks.get(key));
+        assertFalse(sites.isEmpty());
+        List<Boost> asks = goal.boosts(after, me, st.planner().context());
+        assertTrue(asks.stream().anyMatch(b -> "colony".equals(b.to()) && sites.get(0).equals(b.params().get("site"))), "a Colony on the Dirtside of its dome: " + asks);
+        after.sites.get(sites.get(0)).colony = true;
+        after.turn.op = null;
+        asks = goal.boosts(after, me, st.planner().context());
+        Boost promote = asks.stream().filter(b -> "promote".equals(b.to())).findFirst().orElse(null);
+        assertNotNull(promote, "the Lab promotion: " + asks + " options " + com.hf4all.game.engine.Promotion.options(after).stream().map(o -> o.key + "/" + o.why + "/" + o.block).toList());
+        List<MacroAction> pp = new com.hf4all.game.bot.goals.leaf.PromoteLeaf(promote.params(), PARAMS).propose(after, me, st.planner().context());
+        assertEquals(1, pp.size());
+        com.hf4all.game.bot.Simulator sim2 = new com.hf4all.game.bot.Simulator(after, me, PARAMS);
+        assertTrue(pp.get(0).run(sim2), "the promotion runs");
+        Stack lab = sim2.state().players.get(me).stacks.get(key);
+        assertEquals("p", lab.cards.get(BernalStack.indexOfCard(lab.cards)).side, "a Lab");
+        assertEquals(List.of(), goal.stagesLeft(sim2.state(), me));
+        assertEquals(0, goal.distance(sim2.state(), me), 1e-9);
+    }
+
+    /**
+     * Change 170 (loop g19-s95254 P1 Y62-Y84): the Home Bernal's ten spare supports went into the second Bernal (Dry Mass 22) and no thrifty
+     * Rocket lifted it. A support it does not need on the anchorage keeps the stage at "supported" while it stands with the Home Bernal, and the
+     * goal asks it back there; without it the stage is done.
+     */
+    @Test
+    void aSpareSupportGoesBackToTheHomeBernal() {
+        Setup st = setup();
+        GameState g = st.g();
+        int me = st.me();
+        Player p = g.players.get(me);
+        Stack bs = BernalKit.bernalStack(p);
+        assertEquals("aboard", st.goal().stagesLeft(g, me).get(0), "Operational on the anchorage, nothing spare");
+        String spare = null;
+        for (String deck : List.of("radiator", "reactor", "generator")) {
+            for (String id : g.decks.get(deck)) {
+                List<CardInst> with = new ArrayList<>(bs.cards);
+                with.add(CardInst.patent(id, "w", 0));
+                if (DirtsideBernalGoal.operationalAt(with, st.anchorage())) { spare = id; break; }
+            }
+            if (spare != null) break;
+        }
+        assertNotNull(spare, "a support it does not need");
+        CardInst extra = take(g, spare);
+        bs.cards.add(extra);
+        assertFalse(st.goal().lean(g, me, bs));
+        assertEquals("supported", st.goal().stagesLeft(g, me).get(0), "a spare aboard: not ready to load");
+        Boost back = asks(st).stream().filter(b -> b.note() != null && b.note().startsWith("the second Bernal's spare supports back")).findFirst().orElse(null);
+        assertNotNull(back, "the spare asked back: " + asks(st));
+        assertEquals(String.valueOf(extra.uid), back.params().get("cards"));
+        assertEquals(BernalStack.homeKey(p), back.params().get("to"));
+        double before = st.goal().distance(g, me);
+        bs.cards.remove(extra);
+        p.stacks.get(BernalStack.homeKey(p)).cards.add(extra);
+        assertEquals("aboard", st.goal().stagesLeft(g, me).get(0));
+        assertTrue(st.goal().distance(g, me) < before - 1e-9, "sending it back lowers the distance");
     }
 
     @Test

@@ -141,7 +141,7 @@ public final class GwRocketGoal implements Goal {
         if (!StateOps.hasModule(g, "m1") || g.players.get(me).stacks.rocket == null) return false;
         if (gwStack(g, me) != null) return true;
         String hand = gwInHand(g, me);
-        if (hand != null) return !makers(g, me, hand).isEmpty() || plannedFor(g, me, hand) || factoryType(g, me) != null;
+        if (hand != null && !toSell(g, me, hand)) return !makers(g, me, hand).isEmpty() || plannedFor(g, me, hand) || factoryType(g, me) != null;
         return (GoodRocketGoal.gwUsable(g, me) || gwReachable(g, me) || plannedTop(g, me) || reachableFor(g, plannedTypes(g, me)) || factoryType(g, me) != null)
                 && com.hf4all.game.bot.goals.leaf.AcquireCardLeaf.available(g, me, Isotope.DECK);
     }
@@ -165,7 +165,7 @@ public final class GwRocketGoal implements Goal {
         if (!StateOps.hasModule(g, "m1") || gwStack(g, me) != null) return null;
         int left = g.config.cycles * 12 - g.year;
         String hand = gwInHand(g, me);
-        if (hand != null) {
+        if (hand != null && !(makers(g, me, hand).isEmpty() && gwReachable(g, me))) { // change 317: a GW researched to sell asks no Factory of its type
             if (!makers(g, me, hand).isEmpty() || left < params.gwRocket.holdYears) return null;
             com.hf4all.game.data.CardDb.CardDef def = GameData.get().cards.def(hand);
             return def == null || def.b == null ? null : def.b.spec;
@@ -187,7 +187,34 @@ public final class GwRocketGoal implements Goal {
         return best;
     }
 
-    private String factoryType(GameState g, int me) { return factoryType(g, me, params); }
+    private String factoryType(GameState g, int me) { return toSell(g, me, gwInHand(g, me)) ? null : factoryType(g, me, params); }
+
+    /**
+     * Change 317 (gw-tw-16, B049: the late GW path): a Hand GW no Factory of ours makes, and none we are on the way to, while the GW deck still
+     * holds a card a Factory of ours makes (or one we are on the way to, {@link #gwReachable}, {@link #reachableFor}) - the card the cycle
+     * researched to sell ({@code acquire-card[deck=gw, cycle=yes]}, change 116). It is worth nothing and the goal goes on cycling the deck.
+     * Before, the card the cycle drew became "the GW" (its card stage held it, change 123; its type asked of the network, change 160) and the
+     * cycle stopped: in loop rounds 20-21, 7 of 12 seats drew their GW so (g64 P1, g65 P0, g66 P0, g68 P0, g68 P1, g69 P0, g69 P1), and those
+     * waited 17-32 years for a Factory of its type, or to the end; g67 P0, whose drawn GW its Factory made, flew it Operational in Y42.
+     */
+    boolean toSell(GameState g, int me, String id) {
+        if (id == null || !makers(g, me, id).isEmpty()) return false;
+        com.hf4all.game.data.CardDb.CardDef def = GameData.get().cards.def(id);
+        Set<String> plan = planTypes(g, me);
+        if (def != null && def.b != null && def.b.spec != null && plan.contains(def.b.spec)) return false; // the plan makes it
+        return gwReachable(g, me) || reachableFor(g, plan);
+    }
+
+    /**
+     * The Factory types the plan heads for, for the GW choice (change 317): the Factories we are on the way to ({@link #plannedTypes}) and,
+     * with {@code factoryNetwork.typePlan} on, the shared type plan's type ({@link TypePlan#target}, change 313; change 319).
+     */
+    Set<String> planTypes(GameState g, int me) {
+        Set<String> out = new java.util.HashSet<>(plannedTypes(g, me));
+        String t = params.factoryNetwork.typePlan && ctx != null ? TypePlan.target(g, me, ctx) : null; // change 319: the shared type plan (313)
+        if (t != null) out.add(t);
+        return out;
+    }
 
     /**
      * Change 146 (the user's rule, 2026-11-09: the GW is bought once the bot set out to build its Factory): the spectral types of the Factories
@@ -411,9 +438,9 @@ public final class GwRocketGoal implements Goal {
     public List<String> stagesLeft(GameState g, int me) {
         List<String> out = new ArrayList<>();
         boolean space = gwStack(g, me) != null;
-        if (!space && gwInHand(g, me) == null) out.add("card");
+        if (!space && (gwInHand(g, me) == null || toSell(g, me, gwInHand(g, me)))) out.add("card"); // change 317
         if (!space) out.add("made");
-        if (!space || !operational(g, me)) out.add("operational");
+        if (!space || !operational(g, me) || isOutpost(gwStack(g, me))) out.add("operational"); // change 318: in an Outpost it flies nothing
         if (!fuelled(g, me)) out.add("isotopes");
         return out;
     }
@@ -423,13 +450,17 @@ public final class GwRocketGoal implements Goal {
         List<String> left = stagesLeft(g, me);
         for (String s : left) {
             double v = cur.vp(params.gwRocket.stage(s));
-            if ("made".equals(s) && gwInHand(g, me) != null) {
+            if ("made".equals(s) && gwInHand(g, me) != null && !toSell(g, me, gwInHand(g, me))) {
                 Trip t = trip(g, me, makers(g, me, gwInHand(g, me)));
-                d += t == null || strandsAtMaker(g, me, t) ? v : Math.min(v, t.turns() + cur.turns(1));
+                double made = t == null || strandsAtMaker(g, me, t) ? v : Math.min(v, t.turns() + cur.turns(1));
+                // change 318: made into a new Outpost at its maker, no ship there - one Operation; its fetch is then priced like the trip it saves
+                if (outpostMaker(g, me, gwInHand(g, me), t) != null) made = Math.min(made, cur.turns(1));
+                d += made;
             } else if ("operational".equals(s) && !left.contains("made")) {
                 // Change 257: a promoted TW's supports are PromotionsGoal's (promotions.twValue, at least 10 VP, the user's rule of 2026-11-11)
                 double share = opShare(g, me); // change 259
-                d += promotedTw(g, me) ? 0 : Math.min(v * share, fixTurns(g, me) + v * share * OP_NEXT_SHARE);
+                if (isOutpost(gwStack(g, me)) && operational(g, me)) d += Math.min(v, fetchTurns(g, me, gwStack(g, me))); // change 318: its take-over
+                else d += promotedTw(g, me) ? 0 : Math.min(v * share, fixTurns(g, me) + v * share * OP_NEXT_SHARE);
             } else if ("isotopes".equals(s) && !left.contains("made") && !left.contains("operational")) {
                 // Change 168 (expansion-01, seed 95254 loop g22 P0 Y51-Y80): a GW not yet Operational has no use for isotopes, so the iso
                 // Factory pulls only after the supports - before, the trip back to it outweighed every flight away: the Dense Plasma GW,
@@ -447,16 +478,16 @@ public final class GwRocketGoal implements Goal {
         // the only engine that lifted the Rocket off Size 9) home; the Mini-Mag Orion, promoted there in Y59, stood on Titan to the end.
         if (ctx != null && "rocket".equals(gwStack(g, me)) && StuckShipGoal.marooned(g, me, ctx, g.players.get(me).stacks.rocket))
             return Math.max(d, cur.vp(params.gwRocket.stage("made") + params.gwRocket.stage("operational") + params.gwRocket.stage("isotopes")));
-        // FW-05: a GW in an Outpost flies nothing until the Rocket takes it (or the Outpost takes over the Rocket): its fetch, capped at
-        // the made stage's worth, once it is Operational there (before, fixTurns prices the fetch).
-        if (params.projects.gw.enabled && isOutpost(gwStack(g, me)) && !left.contains("operational"))
-            d += Math.min(cur.vp(params.gwRocket.stage("made")), fetchTurns(g, me, gwStack(g, me)));
         // Change 295 (gw-tw-13, ECO-07): only once the GW is Operational (the user's rule of change 154 says so) - before, the isotope FTs short
         // priced every flight away from the iso Factory as a loss, the trip to the GW's supports too. Seed 36509 (loop g87) P0 Y45-Y72: the
         // Levitated Dipole made at #345, 1 Therm short, its radiator on the Home Bernal; the leg to #952 read gw-rocket 2.1 -> 3.5 (the trip back
         // to the iso Factory), the Rocket with the Crew stood at #345 / #209 for 28 years while the factory kit waited for it.
-        if (!left.contains("isotopes") && !left.contains("operational") && "rocket".equals(gwStack(g, me))) {
-            Stack rk = g.players.get(me).stacks.rocket;
+        // Change 318: an Operational GW in an Outpost counts the isotopes it will burn in the Rocket too - read the same on both sides of the take-over
+        // (o71: without it the swap gained nothing, the term appearing only after it).
+        String gk = gwStack(g, me);
+        boolean outGw = isOutpost(gk) && operational(g, me);
+        if (!left.contains("isotopes") && (outGw || !left.contains("operational") && "rocket".equals(gk))) {
+            Stack rk = g.players.get(me).stacks.get(gk);
             double shortFts = Math.max(0, isotopeTarget(g, rk) - com.hf4all.game.bot.FuelPump.isotopes(rk));
             // Change 161 (gw-tw-02): plus the trip to our iso Factory where they are refuelled - without it a flight there only burnt isotopes and
             // scored a loss (seed 131 loop g04 P1 Y64-Y78: 2 isotope steps at the Bank, "the Rocket to Unitas for isotopes" -0.010 every Turn).
@@ -758,7 +789,7 @@ public final class GwRocketGoal implements Goal {
         List<Fix> fx = fixes(g, me, key);
         if (fx.isEmpty()) return isOutpost(key) ? fetchTurns(g, me, key) + cur.turns(1) : Double.POSITIVE_INFINITY;
         for (Fix f : fx) if (here(g, me, key, f)) return cur.turns(1);
-        if (isOutpost(key)) return fetchTurns(g, me, key) + cur.turns(1); // FW-03: the Rocket fetches it first, then its supports
+        if (isOutpost(key)) return fetchTurns(g, me, key) + cur.turns(1); // change 318: the Rocket takes it over first, then its supports
         if (!"rocket".equals(key)) return Double.POSITIVE_INFINITY;
         Trip t = trip(g, me, fixPlaces(g, me, fx));
         return t == null ? Double.POSITIVE_INFINITY : t.turns() + cur.turns(1);
@@ -798,11 +829,17 @@ public final class GwRocketGoal implements Goal {
         return out;
     }
 
-    /* ---------------------------------------------------------------- FW-03: the GW made into an Outpost, fetched by the Rocket */
+    /* ---------------------------------------------------------------- change 318: the GW made into an Outpost, taken over by the Rocket */
 
     static boolean isOutpost(String key) { return key != null && key.startsWith("out"); }
 
-    /** The maker to produce the Hand GW at into a new Outpost: a free Outpost chit, the Rocket not standing on a maker (it takes it aboard there). */
+    /**
+     * Change 318 (gw-tw-17; the Factory -> made-GW gap, median 4.5 years in rounds 20-31): the maker at which to ET-produce the Hand GW into a new
+     * Outpost - an ET production needs no ship at the Factory (1A2a) - while the Rocket does not stand on a maker (there it takes it aboard)
+     * and an Outpost chit is free; null otherwise. Seed 80012 (loop g71) P1 Y46-Y76: the maker #365 stood from Y46, the only Rocket flew the
+     * kit with 4-10 fuel steps, no trip to #365 was found, so nothing was asked and the GW came in Y76. The idea is the framework session's
+     * FW-03 (claude/framework-ab), here without its project layer.
+     */
     String outpostMaker(GameState g, int me, String hand, Trip t) {
         if (hand == null || (t != null && t.route() == null)) return null;
         if (com.hf4all.game.engine.FreighterStack.freeOutpostKey(g.players.get(me)) == null) return null;
@@ -810,7 +847,7 @@ public final class GwRocketGoal implements Goal {
         return m.isEmpty() ? null : m.get(0);
     }
 
-    /** The Rocket to the Outpost with the GW, then the GW (with the Outpost's cards) transferred aboard. */
+    /** Change 318: the Rocket to the Outpost with the GW; there the Outpost takes over the Rocket ({@code ship-swap}). */
     private List<Boost> fetchAsks(GameState g, int me, String key, CardInst gw) {
         List<Boost> out = new ArrayList<>();
         Player p = g.players.get(me);
@@ -818,22 +855,17 @@ public final class GwRocketGoal implements Goal {
         if (o == null || r == null) return out;
         String name = Cards.stats(gw).name;
         if (r.node.equals(o.node)) {
-            // FW-05: the Outpost with the GW takes over the Rocket (the Crew, FTs and cargo handed over, the old engine left behind), or
-            // the GW and its supports transferred into the Rocket - the planner chooses.
             out.add(Asks.to(this, params, com.hf4all.game.bot.goals.leaf.ShipSwapLeaf.NAME, Map.of("out", key), "the GW in the " + key + " takes over the Rocket"));
-            List<Integer> uids = new ArrayList<>();
-            for (CardInst c : o.cards) if (c.uid != null && transferable(c)) uids.add(c.uid);
-            if (!uids.isEmpty()) out.add(Asks.transfer(this, params, key, "rocket", uids, name + " aboard the Rocket from the " + key));
             return out;
         }
-        if (StateOps.hasMoved(g, "rocket")) return out;
         Trip t = trip(g, me, List.of(o.node));
-        if (t != null && t.route() != null) out.add(Asks.flight(this, params, "rocket", t.site(), null, planOf(t), "the Rocket to " + GameData.get().map.name(t.site()) + " to fetch " + name));
-        else if (t == null) out.add(Asks.refuel(this, params, "rocket", Map.of(), "fuel for the way to fetch " + name)); // FW-07: no way there on this fuel
+        Boost a = t == null || t.route() == null ? null : tripAsk(g, t, "the Rocket to " + GameData.get().map.name(t.site()) + " to take over " + name);
+        if (a != null) out.add(a);
+        else if (t == null && params.projects.gw.enabled) out.add(Asks.refuel(this, params, "rocket", Map.of(), "fuel for the way to take over " + name)); // FW-07: no way there on this fuel
         return out;
     }
 
-    /** The Turns until the Rocket has the GW of the Outpost aboard (its trip there + the transfer), infinite with no trip. */
+    /** Change 318: the Turns until the Rocket takes over the Outpost with the GW (its trip there and the swap), infinite with no trip. */
     private double fetchTurns(GameState g, int me, String key) {
         Stack o = g.players.get(me).stacks.get(key);
         if (o == null) return Double.POSITIVE_INFINITY;
@@ -908,7 +940,7 @@ public final class GwRocketGoal implements Goal {
         if (Contracts.isContract(cardId) || !Isotope.DECK.equals(GameData.get().cards.deckOf(cardId)) || !StateOps.hasModule(g, "m1")) return 0;
         if (gwStack(g, me) != null) return 0;
         if (makers(g, me, cardId).isEmpty())
-            return cardId.equals(gwInHand(g, me)) && (g.config.cycles * 12 - g.year >= params.gwRocket.holdYears || plannedFor(g, me, cardId)) ? cur.vp(params.gwRocket.stage("card")) : 0;
+            return cardId.equals(gwInHand(g, me)) && !toSell(g, me, cardId) && (g.config.cycles * 12 - g.year >= params.gwRocket.holdYears || plannedFor(g, me, cardId)) ? cur.vp(params.gwRocket.stage("card")) : 0;
         return 10 * cur.vp(params.gwRocket.stage("made") + params.gwRocket.stage("operational") + params.gwRocket.stage("isotopes"));
     }
 
@@ -1056,7 +1088,7 @@ public final class GwRocketGoal implements Goal {
             zone = GameData.get().map.zoneOf(s.node);
         } else {
             String hand = gwInHand(g, me);
-            if (hand == null) return false;
+            if (hand == null || makers(g, me, hand).isEmpty() && gwReachable(g, me)) return false; // change 317: a GW researched to sell needs no supports
             cards = List.of(CardInst.patent(hand, "b", 728510));
             zone = GameData.get().map.zoneOf(StateOps.bankNode(g.players.get(me)));
         }
@@ -1071,7 +1103,7 @@ public final class GwRocketGoal implements Goal {
         if (g.current != me || g.move != null || g.pending != null) return out;
         Player p = g.players.get(me);
         String hand = gwInHand(g, me), key = gwStack(g, me);
-        if (key == null && hand == null) {
+        if (key == null && (hand == null || toSell(g, me, hand))) { // change 317: a GW researched to sell - the cycle goes on
             if (GoodRocketGoal.gwUsable(g, me)) out.add(Asks.to(this, params, GoodRocketGoal.NAME, Map.of("gw", "yes"), "a GW thruster"));
             else if (plannedTop(g, me)) { // change 146: the top is made by the Factory we are on the way to
                 String top = g.decks.get(Isotope.DECK).get(0);
@@ -1099,11 +1131,8 @@ public final class GwRocketGoal implements Goal {
                 if (a != null) out.add(a);
             } else if (t == null && params.projects.gw.enabled) // FW-07: no way to the maker on this fuel - its refuel where it stands
                 out.add(Asks.refuel(this, params, "rocket", Map.of(), "fuel for the way to " + name + "'s maker"));
-            // FW-03 (the user's order of 2026-11-12): an ET production needs no ship at the Factory - the GW made into a new Outpost on its
-            // maker while the Rocket is elsewhere (the kit's trip), the Rocket fetching it later. g82 P1 Y48-Y62: the GW sat in the Hand 14
-            // years, the only Rocket busy with the kit; the Freighter was made at Hertha in Y51 that way.
             if (params.projects.gw.enabled) out.addAll(preSupportAsks(g, me, hand, name)); // FW-07
-            String maker = params.projects.gw.enabled ? outpostMaker(g, me, hand, t) : null; // FW-03 only with the GW project on
+            String maker = outpostMaker(g, me, hand, t); // change 318: made into a new Outpost while the Rocket is elsewhere
             if (maker != null)
                 out.add(Asks.to(this, params, EtProduceLeaf.NAME, Map.of("site", maker, "card", hand), "ET-produce " + name + " into an Outpost at " + GameData.get().map.name(maker)));
             return out;
@@ -1112,7 +1141,7 @@ public final class GwRocketGoal implements Goal {
         for (CardInst x : p.stacks.get(key).cards) if (Isotope.isGw(x)) gw = x;
         if (gw != null) out.add(Asks.supportChain(this, params, gw.id, "the supports of " + com.hf4all.game.engine.Cards.stats(gw).name));
         if (gw != null && !operational(g, me)) out.addAll(supportAsks(g, me, key, Cards.stats(gw).name));
-        if (gw != null && isOutpost(key) && params.projects.gw.enabled) out.addAll(fetchAsks(g, me, key, gw));
+        if (gw != null && isOutpost(key)) out.addAll(fetchAsks(g, me, key, gw)); // change 318
         // change 147: an empty isotope tank still asks for its refuel; change 154: so does one below MIN_ISOTOPE_FTS with the GW Operational
         boolean full = hasIsotopes(g, me) && (!operational(g, me) || !"rocket".equals(key) || com.hf4all.game.bot.FuelPump.isotopes(p.stacks.get(key)) >= isotopeTarget(g, p.stacks.get(key)) - 1e-9);
         if (full || !"rocket".equals(key)) return out;

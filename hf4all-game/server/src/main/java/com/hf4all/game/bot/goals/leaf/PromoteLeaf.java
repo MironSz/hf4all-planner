@@ -62,7 +62,14 @@ public final class PromoteLeaf extends Leaf {
         for (String k : StateOps.STACKS) { Stack x = p.stacks.get(k); if (x != null && x.cards.contains(c)) s = x; }
         if (s == null) return false;
         String zone = GameData.get().map.zoneOf(s.node);
-        if (com.hf4all.game.bot.goals.GwRocketGoal.lack(s.cards, zone) > 0) return false; // the GW does not work: nothing to lose
+        if (com.hf4all.game.bot.goals.GwRocketGoal.lack(s.cards, zone) > 0) {
+            // Change 321 (gw-tw-17, HUB-17): a GW that does not work yet still has something to lose when a support of ours makes it work
+            // (support-chain[card, side=b]); only one no support of ours works either is promoted whatever its TW needs. Seed 98276 (loop g104)
+            // P0 Y53: the Salt-water Zubrin, its supports taken by the Factory on #423, promoted by the Prospector at #429 into Zubrin-GDM,
+            // which needs a pulsed generator none of ours gives - the Rocket stood there to Y84 with 84 Aquas.
+            com.hf4all.game.bot.goals.SupportChainGoal gwSide = new com.hf4all.game.bot.goals.SupportChainGoal(Map.of("card", c.id, "side", "b"), params);
+            if (!gwSide.satisfies(g, me, Map.of("card", c.id, "side", "b"))) return false; // nothing of ours works it either: nothing to lose
+        }
         List<CardInst> tw = new ArrayList<>(s.cards);
         tw.set(tw.indexOf(c), CardInst.patent(c.id, "p", c.uid));
         if (com.hf4all.game.bot.goals.GwRocketGoal.lack(tw, zone) == 0) return false; // the TW works there

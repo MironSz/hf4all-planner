@@ -173,6 +173,8 @@ public final class StuckShipGoal implements Goal {
         if (s == null || s.cards.isEmpty() || (BernalStack.isKey(key) && BernalStack.isAnchored(s))) return false;
         // A Bernal standing on a free Home Orbit is where it wants to be, whatever it still lacks: the Home Bernal goal owns it (seed 19 P0 Y26).
         if (BernalStack.isKey(key) && BernalStack.isHomeOrbit(s.node) && !HomeRoutes.taken(g, s.node, me)) return false;
+        // Change 170: our second Bernal on one of its anchorages waits there for its anchoring (loop g26-s87247 P1 Y77: written off the Turn after its unloading).
+        if (BernalStack.isKey(key) && DirtsideBernalGoal.atAnchorage(g, me, key, params)) return false;
         if (shielded && "rocket".equals(key) && hasParked(g, me)) return false; // the relief ship: the parked Outpost is the stuck one
         // Change 136: a Rocket holding our GW thruster on a Factory of ours waits there for its supports (GwRocketGoal: researched by its support
         // chain, ET-produced at this Factory or boosted): a write-off only sends the GW to the Hand and the GW goal makes it again the next Turn

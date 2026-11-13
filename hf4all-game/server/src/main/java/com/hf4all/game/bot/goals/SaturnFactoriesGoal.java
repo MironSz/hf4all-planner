@@ -107,6 +107,7 @@ public final class SaturnFactoriesGoal implements Goal {
     static Set<String> gwTypes(GameState g, int me) {
         Set<String> out = new java.util.HashSet<>();
         String id = GwRocketGoal.gwInHand(g, me);
+        if (id != null && GwRocketGoal.makers(g, me, id).isEmpty() && GwRocketGoal.gwReachable(g, me)) id = null; // change 317: a GW researched to sell
         if (id == null && GwRocketGoal.gwCard(g, me) != null) id = GwRocketGoal.gwCard(g, me).id;
         if (id == null) return out;
         var b = com.hf4all.game.engine.Cards.sideStats(id, "b");

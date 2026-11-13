@@ -38,6 +38,7 @@ class MadeKitTest {
     static void data() { TestSupport.data(); }
 
     private static final BotParams PARAMS = BotParams.defaults();
+    static { PARAMS.factoryNetwork.typePlan = false; } // change 313: these scenarios fix the kit's type by their cards and decks, with no rocket goal for the type plan to read
     private static final String ROBONAUT = "CB059", REFINERY = "CF076", GENERATOR = "CG113", RADIATOR = "CD103";
 
     /** Our D Factory on Icarion, the Rocket on it with the Crew and the Qu Tube, the kit's cards in the Hand. */

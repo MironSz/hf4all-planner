@@ -22,7 +22,6 @@ import com.hf4all.game.bot.goals.leaf.IndustrializeLeaf;
 import com.hf4all.game.bot.goals.leaf.PromoteLeaf;
 import com.hf4all.game.bot.goals.leaf.RefuelLeaf;
 import com.hf4all.game.bot.goals.leaf.RescueLeaf;
-import com.hf4all.game.bot.goals.leaf.ShipSwapLeaf;
 import com.hf4all.game.bot.goals.leaf.RocketFigureLeaf;
 import com.hf4all.game.bot.goals.leaf.TransferLeaf;
 import com.hf4all.game.bot.goals.leaf.WriteOffLeaf;
@@ -54,9 +53,9 @@ public final class Goals {
         return List.of(AcquireCardLeaf.factory(params), AquasLeaf.factory(params), BoostLeaf.factory(params), FlightLeaf.factory(params),
                 RefuelLeaf.factory(params), DiscardCardLeaf.factory(params), CubesLeaf.factory(params), WriteOffLeaf.factory(params),
                 AnchorLeaf.factory(params), ClaimLeaf.factory(params), IndustrializeLeaf.factory(params), ColonyLeaf.factory(params),
-                PromoteLeaf.factory(params), ElevatorLeaf.factory(params), EtProduceLeaf.factory(params), TransferLeaf.factory(params),
+                PromoteLeaf.factory(params), ElevatorLeaf.factory(params), EtProduceLeaf.factory(params), TransferLeaf.factory(params), com.hf4all.game.bot.goals.leaf.ShipSwapLeaf.factory(params),
                 BuildBernalLeaf.factory(params), RocketFigureLeaf.factory(params), FutureAttemptLeaf.factory(params),
-                RescueLeaf.factory(params), ShipSwapLeaf.factory(params));
+                RescueLeaf.factory(params));
     }
 
     /** The factories of the capability goals (BOT-KONCEPCJA-3, section 3, layer 2). */

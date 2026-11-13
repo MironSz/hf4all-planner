@@ -38,6 +38,7 @@ class StrandedTwSlotTest {
         assertEquals("660", r.node, "the Rocket on our Factory at Enceladus");
         assertTrue(r.cards.stream().anyMatch(c -> c.crew != null) && r.cards.stream().anyMatch(Isotope::isGw), "the Crew and the TW aboard");
         BotParams params = BotParams.defaults();
+        params.factoryNetwork.typePlan = false; // change 313: this goal list has no rocket goal for the type plan to read (the full bot's reading at Y72 is the same: stuck)
         GwRocketGoal gw = new GwRocketGoal(params);
         GoalPlanner planner = new GoalPlanner(params, new InProcessRoutePlanner(params), null, null);
         Goals.registerFactories(planner, params);

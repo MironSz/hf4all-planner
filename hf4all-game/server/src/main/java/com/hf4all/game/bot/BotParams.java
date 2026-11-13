@@ -268,6 +268,30 @@ public final class BotParams {
         public double noWayHome = 0.5;
         /** Change 114: the share of the assessment's price (the cost to go to the Factory, capped at vp(value)) counted in the distance, in place of the refuel Turns; 0 = off. */
         public double priceShare = 1.0;
+        /** Change 313 (expansion-19): the wanted type is the shared type plan's ({@code goals.TypePlan}); off = the rocket goal's own wish (change 296). */
+        public boolean typePlan = true;
+        /** Change 313 (the type plan, {@code goals.TypePlan}): per deck card whose Black-Side a type makes (they can still be bought). */
+        public double planDeckWeight = 0.1;
+        /** Change 313: per card of ours (Hand or map, not on its Black-Side) whose Black-Side a type makes. */
+        public double planCardWeight = 0.25;
+        /** Change 313: the type that makes our GW card (its Black-Side), while we lack that Factory. */
+        public double planGwMaker = 3.0;
+        /** Change 313: the type of our GW card's promotion dome, while we lack that Factory. */
+        public double planGwDome = 1.5;
+        /** Change 313: with no GW card of ours, per GW deck card a type makes. */
+        public double planGwDeck = 0.3;
+        /** Change 313: VP a type's plan loses with no easy Site of it ({@code x (1 - ease)}, the ease of its best Site). */
+        public double planSiteCost = 2.0;
+        /** Change 313: the plan's type changes only for a type that scores this much more (hysteresis). */
+        public double planMargin = 1.0;
+        /** FW-08 (the user's rule of thumb of 2026-11-13): the type plan's parts weighed by the Factory's ordinal (off: as before). */
+        public boolean planOrdinal = false;
+        /** FW-08: our first this-many Factories serve the Rocket's and the kit's upgrades; the later ones the Operational GW. */
+        public int planUpgradeFactories = 1;
+        /** FW-08: the GW's pull on those first Factories, and on the later ones; the upgrades' weight on the later ones. */
+        public double planGwEarly = 0.3;
+        public double planGwLate = 2.0;
+        public double planUpgradeLate = 0.5;
         /** The goal is active while at least this many years are left. */
         public int minYearsLeft = 12;
         /** Change 179: in the last {@code minYearsLeft} years the next Factory is pursued while its Turns ahead (FactoryNetworkGoal.turnsAhead) fit in the years left, never with fewer than this. */
@@ -382,12 +406,15 @@ public final class BotParams {
         /** Years over which the importance falls to 0 as {@code yearsLeft} approaches {@code minYearsLeft}. */
         public int fadeYears = 20;
         public double priority = 3.0;
-        /** VP-equivalent of each stage of the coarse distance (card, built, aboard, atAnchorage, anchored): what the second Bernal scores. */
-        public java.util.Map<String, Double> stageValue = stages("card", 0.5, "built", 1.1, "supported", 0.4, "aboard", 0.3, "atAnchorage", 0.7, "anchored", 2.0);
-        /** VP-equivalent of the second Bernal, the sum of {@code stageValue}. */
-        public double value = 5.0;
+        /** VP-equivalent of each stage of the coarse distance (card, built, supported, aboard, atAnchorage, anchored, promoted): what the second Bernal scores. */
+        public java.util.Map<String, Double> stageValue = stages("card", 0.5, "built", 1.1, "supported", 0.4, "aboard", 0.3, "atAnchorage", 0.7, "anchored", 2.0, "promoted", 1.5);
+        /** VP-equivalent of the second Bernal, the sum of {@code stageValue} (the normalizer keeps it so; 6.5 with the Lab promotion, change 170). */
+        public double value = 6.5;
 
         public double stage(String stage) { return BotParams.stage(stageValue, stage, "dirtside"); }
+
+        /** Change 170: the importance's divisor, {@code value} without the Lab promotion's stage (5 by default, as before the promoted stage). */
+        public double anchoringValue() { return Math.max(1e-9, value - stage("promoted")); }
     }
 
     /** Futures (1D): Epic Hazard Operations for the printed VP, nothing early, everything late. */

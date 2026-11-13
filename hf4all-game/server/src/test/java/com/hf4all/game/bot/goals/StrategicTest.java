@@ -71,12 +71,27 @@ class StrategicTest {
 
     @Test
     void theSiteMapRanksMarsCeresVestaFirstAtTheStart() {
-        FactoryNetworkGoal goal = FactoryNetworkGoalTest.goal();
+        BotParams params = BotParams.defaults();
+        params.factoryNetwork.typePlan = false; // the map's own weights, with no type plan (change 313)
+        FactoryNetworkGoal goal = new FactoryNetworkGoal(params);
+        begin(params, goal);
         GameState g = FactoryNetworkGoalTest.home();
         Map<String, Double> map = goal.siteMap(g, g.current);
         assertFalse(map.isEmpty());
         List<String> top = new ArrayList<>(map.keySet()).subList(0, 3);
         for (String s : top) assertTrue(Set.of("mars", "ceres", "vesta").contains(body(s)), "the front of the map: " + top.stream().map(StrategicTest::body).toList());
+    }
+
+    /** Change 313: at the start the type plan already holds a type (the decks and the Sites decide), and the front of the map is of it. */
+    @Test
+    void atTheStartTheFrontOfTheMapIsThePlansType() {
+        FactoryNetworkGoal goal = FactoryNetworkGoalTest.goal();
+        GameState g = FactoryNetworkGoalTest.home();
+        String plan = goal.planType(g, g.current);
+        assertNotNull(plan, "a type before any card");
+        Map<String, Double> map = goal.siteMap(g, g.current);
+        String first = map.keySet().iterator().next();
+        assertEquals(plan, GameData.get().map.node(first).spec, "the best Site is of the plan's type: " + body(first));
     }
 
     @Test

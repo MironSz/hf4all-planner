@@ -376,8 +376,21 @@ public final class FactoryNetworkGoal implements Goal {
         // Change 160: the GW's Factory comes first (seed 131 loop g01 P1: Amat-catalyzed Fission-fusion, S, in the Hand Y43-Y64 while the rocket's
         // own wish chose the V and C Sites; the S Factory came by chance in Y64, its GW flew Operational only in Y75 and was never promoted).
         if (gwTypeAsked != null) return gwTypeAsked;
+        if (params.factoryNetwork.typePlan) { // change 313: the shared type plan (TypePlan) in place of the rocket's own wish
+            String plan = planType(g, me);
+            if (plan != null) return plan;
+        }
         String own = ownWantedType(g, me);
         return own != null ? own : typeAsked;
+    }
+
+    /** Change 313: the type plan's type remembered from the last real Turn (the hysteresis of {@link TypePlan#choose}). */
+    private String planKept;
+
+    /** Change 313 (expansion-19): the type plan's Factory type for this position ({@link TypePlan}), the type remembered from the last real Turn kept unless another beats it by planMargin. */
+    public String planType(GameState g, int me) {
+        if (ctx == null) return null;
+        return TypePlan.choose(TypePlan.scores(g, me, ctx, params), planKept, params.factoryNetwork.planMargin);
     }
 
     private String ownWantedType(GameState g, int me) {
@@ -1694,6 +1707,8 @@ public final class FactoryNetworkGoal implements Goal {
     /** The wanted type's bonus: {@code blackSideTypeBonus} for the type of a Black-Side upgrade ({@link GoodRocketGoal#blackUpgradeType}), else {@code wantedTypeBonus}. */
     private double typeBonus(GameState g, int me, String type) {
         if (type != null && type.equals(gwTypeAsked)) return params.factoryNetwork.blackSideTypeBonus; // change 160: the GW's type pulls as a Black-Side upgrade
+        // Change 313: the type plan's type pulls as a Black-Side upgrade too - it is chosen by what that Factory makes on Black-Sides (TypePlan)
+        if (type != null && params.factoryNetwork.typePlan && ctx != null && type.equals(planType(g, me))) return params.factoryNetwork.blackSideTypeBonus;
         return type != null && type.equals(blackUpgradeType(g, me)) ? params.factoryNetwork.blackSideTypeBonus : params.factoryNetwork.wantedTypeBonus;
     }
 
@@ -2496,6 +2511,12 @@ public final class FactoryNetworkGoal implements Goal {
 
     /** Count the real Turns a boosted kit waits at the Bank with no ship (the transport's {@code maxWaitTurns}). */
     @Override public void realTurn(GameState g, int me) {
+        if (params.factoryNetwork.typePlan && ctx != null) { // change 313: the plan's type moves on real Turns only
+            String was = planKept;
+            planKept = planType(g, me);
+            if (!java.util.Objects.equals(was, planKept) && ctx.log() != null && g.sim == null)
+                ctx.log().note(g, me, ID + ": type plan " + was + " -> " + planKept + " " + TypePlan.scores(g, me, ctx, params));
+        }
         boolean waits = active(g, me) && assess(g, me).detail().startsWith(WAITS);
         if (!waits) kitWaitSince = null;
         else if (kitWaitSince == null) kitWaitSince = g.year;
