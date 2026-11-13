@@ -626,10 +626,8 @@ public final class GoalPlanner {
             double cod = com.hf4all.game.bot.goals.GwProject.costOfDelay(eb, i, params, currency, before, me);
             // The user's rule of 2026-11-12: the whole way to an Operational GW/TW seen, it has priority - it holds the Rocket (above) and a
             // Turn of it is worth at least projects.gw.priorityFactor x a Turn of the next Factory.
-            // Not against a Factory built by this step: the priority settles the Rocket's conflicts, it never outweighs a Factory made now
-            // (g82 Y62 probe: industrializing Hygiea took the kit card the GW stood on, its ETA 0 -> 6, eta:gw -0.76 against +0.58).
-            boolean builds = com.hf4all.game.bot.goals.NextFactory.factories(after, me) > com.hf4all.game.bot.goals.NextFactory.factories(before, me);
-            if (eb.full() && net != null && !builds) cod = Math.max(cod, params.projects.gw.priorityFactor * com.hf4all.game.bot.goals.NextFactory.costOfDelay(imp.get(net.id()), params, currency));
+            // (No exemption at industrialize: bot-loop 311/312 keep a working GW/TW's chain whole - the g82 Y61 probe reads the same without it.)
+            if (eb.full() && net != null) cod = Math.max(cod, params.projects.gw.priorityFactor * com.hf4all.game.bot.goals.NextFactory.costOfDelay(imp.get(net.id()), params, currency));
             double c = cod * (pb - pa);
             if (Math.abs(c) >= 1e-9) out.put(PROJECT_GW, c);
         }
