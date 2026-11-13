@@ -210,7 +210,10 @@ public final class GwRocketGoal implements Goal {
      * with {@code factoryNetwork.typePlan} on, the shared type plan's type ({@link TypePlan#target}, change 313; change 319).
      */
     Set<String> planTypes(GameState g, int me) {
-        return plannedTypes(g, me);
+        Set<String> out = new java.util.HashSet<>(plannedTypes(g, me));
+        String t = params.factoryNetwork.typePlan && ctx != null ? TypePlan.target(g, me, ctx) : null; // change 319: the shared type plan (313)
+        if (t != null) out.add(t);
+        return out;
     }
 
     /**
