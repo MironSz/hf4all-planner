@@ -504,6 +504,21 @@ public final class BotParams {
         public double hygieneShare = 1.0;
         /** FW-02: the GW thruster as a project ({@code goals.GwProject}), priced once its gate is open. */
         public Gw gw = new Gw();
+        /** FW-07: committed project plans ({@code ProjectPlans}): a concrete action sequence to a project's end, followed Turn by Turn. */
+        public Commit commit = new Commit();
+
+        public static final class Commit {
+            /** Off: no committed plans (needs {@code projects.enabled} as well). */
+            public boolean enabled = false;
+            /** The Turns a project plan may take: a project not done within them is no concrete plan. */
+            public int horizon = 14;
+            /** After a failed build, a project is tried again only after this many of our Turns. */
+            public int retryTurns = 3;
+            /** The rest of a committed Turn goes to the other goals when the plan's later Turns still validate after it. */
+            public boolean filler = true;
+            /** The projects tried, in this order (the first concrete one is committed). */
+            public java.util.List<String> order = java.util.List.of("tw", "gw", "gw-op", "gw-made", "dirtside-up", "dirtside", "factory");
+        }
 
         public static final class Gw {
             /** Off: the GW project is not priced (needs {@code projects.enabled} as well). */

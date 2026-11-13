@@ -225,7 +225,37 @@ public final class GoalPlanner {
         }
     }
 
+    /**
+     * FW-07: a plan of {@code goals} alone (one project's goals) over at most {@code horizon} Turns, cut at the end of the first Turn
+     * whose position satisfies {@code done} (its {@link Plan#stopped} then reads {@link #PROJECT_DONE}). Not written to the log.
+     */
+    public Plan planProject(GameState real, int me, List<Goal> goals, java.util.Set<String> projectGoals, int horizon, java.util.function.Predicate<GameState> done) {
+        boolean thaw = Currency.frozen() == null;
+        if (thaw) Currency.freeze(purse(real, me));
+        // Only the project's goals weigh on their own (the leaves - the Hand's hygiene, the Aquas - only for what the project asks), and no
+        // research to fill an empty Turn (planner.neverWait): a step that does not serve the project is no part of its plan.
+        Importances.OWN_ONLY.set(projectGoals);
+        projectMode = true;
+        try {
+            return planFrozen(real, me, goals, null, horizon, done, Boolean.getBoolean("fw.projectLog")); // -Dfw.projectLog=true: the project plans in the log
+        } finally {
+            Importances.OWN_ONLY.remove();
+            projectMode = false;
+            if (thaw) Currency.freeze(null);
+        }
+    }
+
+    /** FW-07: a project plan is being built ({@link #planProject}). */
+    private boolean projectMode;
+
+    /** The {@link Plan#stopped} of a project plan that reached its end. */
+    public static final String PROJECT_DONE = "project done";
+
     private Plan planFrozen(GameState real, int me, List<Goal> goals, Goal lastGoal) {
+        return planFrozen(real, me, goals, lastGoal, params.planner.horizon, null, true);
+    }
+
+    private Plan planFrozen(GameState real, int me, List<Goal> goals, Goal lastGoal, int horizon, java.util.function.Predicate<GameState> done, boolean logIt) {
         long t0 = System.currentTimeMillis();
         Profile.reset();
         begin(goals);
@@ -237,7 +267,7 @@ public final class GoalPlanner {
         List<TurnPlan> turns = new ArrayList<>();
         String stopped = null;
         java.util.Set<String> used = new java.util.TreeSet<>();
-        for (int t = 0; t < params.planner.horizon && stopped == null; t++) {
+        for (int t = 0; t < horizon && stopped == null; t++) {
             GameState start = sim.state();
             if (start.gameOver != null) { stopped = "game over"; break; }
             List<Scored> chosen = new ArrayList<>();
@@ -269,11 +299,12 @@ public final class GoalPlanner {
                 stopped = "the simulation cannot end the Turn: " + e.getMessage();
             }
             if (sim.state().gameOver != null) stopped = "game over";
+            if (stopped == null && done != null && done.test(sim.state())) stopped = PROJECT_DONE;
             if (stopped == null) pruning.turnStart(sim.state(), t + 1, distances(sim.state(), me, goals));
         }
-        if (log != null && !turns.isEmpty() && !turns.get(0).decisions().isEmpty()) log.importances(real, me, turns.get(0).decisions().get(0).importances());
+        if (logIt && log != null && !turns.isEmpty() && !turns.get(0).decisions().isEmpty()) log.importances(real, me, turns.get(0).decisions().get(0).importances());
         Plan plan = new Plan(turns, initial, distances(finalView(sim.state()), me, goals), new ArrayList<>(sim.risks()), System.currentTimeMillis() - t0, stopped, Simulator.visibleTops(real), used, Profile.line());
-        if (log != null) log.plan(real, me, plan, params.planner.logCandidates);
+        if (logIt && log != null) log.plan(real, me, plan, params.planner.logCandidates);
         return plan;
     }
 
@@ -303,7 +334,7 @@ public final class GoalPlanner {
         List<Scored> scored = new ArrayList<>();
         // Read before the trials: a trial changes the live copy.
         boolean opFree = before.turn.op == null;
-        boolean mayResearch = params.planner.neverWait && opFree && before.players.get(me).aquas >= params.aquas.reserveForResearch;
+        boolean mayResearch = !projectMode && params.planner.neverWait && opFree && before.players.get(me).aquas >= params.aquas.reserveForResearch;
         double idle = opFree ? params.planner.idleTurns * currency.turns(1) * maxImportance(imps) : 0; // what "nothing" wastes: the free Operation's Turn
         String snap = sim.snapshot();
         GameState frozen = Sim.copy(before); // a trial changes the live copy: the goals' hand scores compare with this one
@@ -389,6 +420,9 @@ public final class GoalPlanner {
     static boolean isResearch(MacroAction a) { return a.evidence() != null && Boolean.TRUE.equals(a.evidence().get(EV_RESEARCH)); }
 
     /** The Fundraise of the {@link com.hf4all.game.bot.goals.leaf.AquasLeaf money leaf}: with the purse at its target it helps no goal, yet a Turn on it is not wasted. */
+    /** FW-07c: a Fundraise (public: the committed plan leaves the Turns it only fills free for the other goals). */
+    public static boolean fundraise(MacroAction a) { return isFundraise(a); }
+
     private static boolean isFundraise(MacroAction a) {
         return a.source() instanceof com.hf4all.game.bot.goals.leaf.AquasLeaf && com.hf4all.game.bot.goals.leaf.AquasLeaf.FUNDRAISE.equals(a.label());
     }
@@ -617,6 +651,11 @@ public final class GoalPlanner {
         if (net != null) {
             double i = imp.get(net.id());
             double pb = netPotential(net, gw, before, me, gwHolds), pa = netPotential(net, gw, after, me, gwHolds);
+            // FW-07b: a Factory built by this step gains the whole ETA it had left, whatever the next one's ETA - with ETA - turnsPerFactory x
+            // Factories a build read as a loss once the next Factory was more than turnsPerFactory + 1 Turns off, and the committed plan (g84
+            // P0 Y49, the kit on Unitas) fundraised 5 Turns before it industrialized (the base industrialized at once).
+            if (com.hf4all.game.bot.goals.NextFactory.factories(after, me) > com.hf4all.game.bot.goals.NextFactory.factories(before, me))
+                pa = pb - Math.max(1, net.eta(before, me).turns());
             double c = com.hf4all.game.bot.goals.NextFactory.costOfDelay(i, params, currency) * (pb - pa);
             if (Math.abs(c) >= 1e-9) out.put(PROJECT_NEXT_FACTORY, c);
         }

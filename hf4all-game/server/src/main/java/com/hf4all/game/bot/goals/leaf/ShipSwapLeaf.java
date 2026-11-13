@@ -50,8 +50,10 @@ public final class ShipSwapLeaf extends Leaf {
             RescueLeaf.fuelToFts(ops, "rocket");
             Stack r = ops.state().players.get(ops.me()).stacks.rocket;
             List<Integer> idxs = carried(ops.state(), r, kit);
-            if ((!idxs.isEmpty() || r.allFts() > 0)
-                    && !ops.exec(Cmd.of("actions.transfer", "rocket", key, idxs, r.ftsOr0(), r.isoFtsOr0()).labeled("the FTs and the cards but the old engine to the " + key))) return false;
+            // FW-06b: the water FTs stay with the old engine - the GW ship burns only isotopes and never takes water into its tank (F4d);
+            // g82 FW-06 P1 Y63 left the Bank with 2 water FTs as dead mass and 1 isotope step.
+            if ((!idxs.isEmpty() || r.isoFtsOr0() > 0)
+                    && !ops.exec(Cmd.of("actions.transfer", "rocket", key, idxs, 0, r.isoFtsOr0()).labeled("the isotope FTs and the cards but the old engine to the " + key))) return false;
             if (!ops.exec(Cmd.of("actions.swapRocket", key).labeled(key + " with the GW is the Rocket, the old engine stays as " + key + " (G1e)"))) return false;
             Stack n = ops.state().players.get(ops.me()).stacks.rocket;
             int iso = n == null ? 0 : n.isoFtsOr0();

@@ -90,6 +90,7 @@ public final class GwProject {
         List<String> left = gw.stagesLeft(g, me);
         double t = 0;
         boolean first = true;
+        double madeLeg = -1; // the made stage's leg to the maker (-1: none planned)
         String at = r.node; // where the Rocket is released (the last stop of the itinerary)
         boolean full = true; // the whole way to Operational seen: no estimate in it (the user's rule of 2026-11-12: then the GW has priority)
         StringBuilder why = new StringBuilder("[");
@@ -102,6 +103,7 @@ public final class GwProject {
                 // left without its way home is no concern of the ETA (LOOP-RULES rule 10: the Crew is a card like any other).
                 boolean est = trip == null;
                 double leg = est ? FactoryNetworkGoal.FLIGHT_TURNS : trip.route() == null ? 0 : trip.route().turns;
+                madeLeg = leg;
                 if (est) { trip = new GwRocketGoal.Trip(makers.get(0), 0, null); full = false; }
                 at = trip.site();
                 t += stop(leg, 1) + (leg > 0 ? moveShift : opShift);
@@ -163,8 +165,23 @@ public final class GwProject {
                     List<String> places = GwRocketGoal.fixPlaces(c, me, fx);
                     if (fx.isEmpty()) { leg = FactoryNetworkGoal.FLIGHT_TURNS; full = false; }
                     else if (!places.contains(mk)) {
-                        GwRocketGoal.Trip trip = gw.tripTo(c, me, places);
-                        leg = trip == null ? FactoryNetworkGoal.FLIGHT_TURNS : trip.route() == null ? 0 : trip.route().turns;
+                        // FW-07: from the maker (the GW made first) - or, when shorter, the supports first: the Rocket to them now, then to the
+                        // maker, where the GW is made into it already supported (the made stage's leg is replaced by the two).
+                        GameState atMaker = com.hf4all.game.bot.Sim.copy(c);
+                        atMaker.players.get(me).stacks.rocket.node = mk;
+                        GwRocketGoal.Trip after = gw.tripTo(atMaker, me, places);
+                        double a = after == null ? FactoryNetworkGoal.FLIGHT_TURNS : after.route() == null ? 0 : after.route().turns;
+                        GwRocketGoal.Trip sup = gw.tripTo(c, me, places);
+                        double b = Double.POSITIVE_INFINITY;
+                        if (sup != null && madeLeg >= 0) {
+                            double l1 = sup.route() == null ? 0 : sup.route().turns;
+                            GameState atPlace = com.hf4all.game.bot.Sim.copy(c);
+                            atPlace.players.get(me).stacks.rocket.node = sup.site();
+                            GwRocketGoal.Trip toMaker = gw.tripTo(atPlace, me, GwRocketGoal.makers(g, me, hand));
+                            if (toMaker != null) b = l1 + (toMaker.route() == null ? 0 : toMaker.route().turns) - madeLeg; // replaces the made leg
+                        }
+                        leg = Math.min(a, b < 0 ? 0 : b);
+                        if (after == null && sup == null) full = false;
                     }
                 }
             } else {
