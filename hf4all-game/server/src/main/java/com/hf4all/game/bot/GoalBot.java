@@ -318,7 +318,15 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 MacroAction a = memo.actions.get(memo.next++);
                 // A decision of the rivals (an auction we lost) can change what the plan assumed: check before every action.
                 String why = memo.next > 1 ? a.invalid(channel.state(), pi) : null;
-                if (why == null && !a.run(ops)) why = "failed (" + ops.lastRefusal() + ")";
+                // An engine RuleError thrown while an action builds its commands (q3 seed 11485 Y76: a planned kit flight's fuelling read "Wet Mass
+                // past 32 (F3a)" and ended the game) fails the action like a refusal: the plan is invalidated and the Turn planned anew.
+                if (why == null) {
+                    try {
+                        if (!a.run(ops)) why = "failed (" + ops.lastRefusal() + ")";
+                    } catch (com.hf4all.game.engine.RuleError e) {
+                        why = "failed (" + e.getMessage() + ")";
+                    }
+                }
                 if (why != null) {
                     log.note(channel.state(), pi, "plan invalidated: " + a.label() + ": " + why);
                     plan = null;
