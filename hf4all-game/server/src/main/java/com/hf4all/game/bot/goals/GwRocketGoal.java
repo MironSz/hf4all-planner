@@ -141,7 +141,7 @@ public final class GwRocketGoal implements Goal {
         if (!StateOps.hasModule(g, "m1") || g.players.get(me).stacks.rocket == null) return false;
         if (gwStack(g, me) != null) return true;
         String hand = gwInHand(g, me);
-        if (hand != null) return !makers(g, me, hand).isEmpty() || plannedFor(g, me, hand) || factoryType(g, me) != null;
+        if (hand != null && !toSell(g, me, hand)) return !makers(g, me, hand).isEmpty() || plannedFor(g, me, hand) || factoryType(g, me) != null;
         return (GoodRocketGoal.gwUsable(g, me) || gwReachable(g, me) || plannedTop(g, me) || reachableFor(g, plannedTypes(g, me)) || factoryType(g, me) != null)
                 && com.hf4all.game.bot.goals.leaf.AcquireCardLeaf.available(g, me, Isotope.DECK);
     }
@@ -165,7 +165,7 @@ public final class GwRocketGoal implements Goal {
         if (!StateOps.hasModule(g, "m1") || gwStack(g, me) != null) return null;
         int left = g.config.cycles * 12 - g.year;
         String hand = gwInHand(g, me);
-        if (hand != null) {
+        if (hand != null && !(makers(g, me, hand).isEmpty() && gwReachable(g, me))) { // change 317: a GW researched to sell asks no Factory of its type
             if (!makers(g, me, hand).isEmpty() || left < params.gwRocket.holdYears) return null;
             com.hf4all.game.data.CardDb.CardDef def = GameData.get().cards.def(hand);
             return def == null || def.b == null ? null : def.b.spec;
@@ -187,7 +187,31 @@ public final class GwRocketGoal implements Goal {
         return best;
     }
 
-    private String factoryType(GameState g, int me) { return factoryType(g, me, params); }
+    private String factoryType(GameState g, int me) { return toSell(g, me, gwInHand(g, me)) ? null : factoryType(g, me, params); }
+
+    /**
+     * Change 317 (gw-tw-16, B049: the late GW path): a Hand GW no Factory of ours makes, and none we are on the way to, while the GW deck still
+     * holds a card a Factory of ours makes (or one we are on the way to, {@link #gwReachable}, {@link #reachableFor}) - the card the cycle
+     * researched to sell ({@code acquire-card[deck=gw, cycle=yes]}, change 116). It is worth nothing and the goal goes on cycling the deck.
+     * Before, the card the cycle drew became "the GW" (its card stage held it, change 123; its type asked of the network, change 160) and the
+     * cycle stopped: in loop rounds 20-21, 7 of 12 seats drew their GW so (g64 P1, g65 P0, g66 P0, g68 P0, g68 P1, g69 P0, g69 P1), and those
+     * waited 17-32 years for a Factory of its type, or to the end; g67 P0, whose drawn GW its Factory made, flew it Operational in Y42.
+     */
+    boolean toSell(GameState g, int me, String id) {
+        if (id == null || !makers(g, me, id).isEmpty()) return false;
+        com.hf4all.game.data.CardDb.CardDef def = GameData.get().cards.def(id);
+        Set<String> plan = planTypes(g, me);
+        if (def != null && def.b != null && def.b.spec != null && plan.contains(def.b.spec)) return false; // the plan makes it
+        return gwReachable(g, me) || reachableFor(g, plan);
+    }
+
+    /**
+     * The Factory types the plan heads for, for the GW choice (change 317): the Factories we are on the way to ({@link #plannedTypes}). The
+     * shared type plan (expansion's TypePlan.target, change 313) joins it here in one line once it is on bot-loop.
+     */
+    Set<String> planTypes(GameState g, int me) {
+        return plannedTypes(g, me);
+    }
 
     /**
      * Change 146 (the user's rule, 2026-11-09: the GW is bought once the bot set out to build its Factory): the spectral types of the Factories
@@ -411,7 +435,7 @@ public final class GwRocketGoal implements Goal {
     public List<String> stagesLeft(GameState g, int me) {
         List<String> out = new ArrayList<>();
         boolean space = gwStack(g, me) != null;
-        if (!space && gwInHand(g, me) == null) out.add("card");
+        if (!space && (gwInHand(g, me) == null || toSell(g, me, gwInHand(g, me)))) out.add("card"); // change 317
         if (!space) out.add("made");
         if (!space || !operational(g, me)) out.add("operational");
         if (!fuelled(g, me)) out.add("isotopes");
@@ -423,7 +447,7 @@ public final class GwRocketGoal implements Goal {
         List<String> left = stagesLeft(g, me);
         for (String s : left) {
             double v = cur.vp(params.gwRocket.stage(s));
-            if ("made".equals(s) && gwInHand(g, me) != null) {
+            if ("made".equals(s) && gwInHand(g, me) != null && !toSell(g, me, gwInHand(g, me))) {
                 Trip t = trip(g, me, makers(g, me, gwInHand(g, me)));
                 d += t == null || strandsAtMaker(g, me, t) ? v : Math.min(v, t.turns() + cur.turns(1));
             } else if ("operational".equals(s) && !left.contains("made")) {
@@ -811,7 +835,7 @@ public final class GwRocketGoal implements Goal {
         if (Contracts.isContract(cardId) || !Isotope.DECK.equals(GameData.get().cards.deckOf(cardId)) || !StateOps.hasModule(g, "m1")) return 0;
         if (gwStack(g, me) != null) return 0;
         if (makers(g, me, cardId).isEmpty())
-            return cardId.equals(gwInHand(g, me)) && (g.config.cycles * 12 - g.year >= params.gwRocket.holdYears || plannedFor(g, me, cardId)) ? cur.vp(params.gwRocket.stage("card")) : 0;
+            return cardId.equals(gwInHand(g, me)) && !toSell(g, me, cardId) && (g.config.cycles * 12 - g.year >= params.gwRocket.holdYears || plannedFor(g, me, cardId)) ? cur.vp(params.gwRocket.stage("card")) : 0;
         return 10 * cur.vp(params.gwRocket.stage("made") + params.gwRocket.stage("operational") + params.gwRocket.stage("isotopes"));
     }
 
@@ -959,7 +983,7 @@ public final class GwRocketGoal implements Goal {
             zone = GameData.get().map.zoneOf(s.node);
         } else {
             String hand = gwInHand(g, me);
-            if (hand == null) return false;
+            if (hand == null || makers(g, me, hand).isEmpty() && gwReachable(g, me)) return false; // change 317: a GW researched to sell needs no supports
             cards = List.of(CardInst.patent(hand, "b", 728510));
             zone = GameData.get().map.zoneOf(StateOps.bankNode(g.players.get(me)));
         }
@@ -974,7 +998,7 @@ public final class GwRocketGoal implements Goal {
         if (g.current != me || g.move != null || g.pending != null) return out;
         Player p = g.players.get(me);
         String hand = gwInHand(g, me), key = gwStack(g, me);
-        if (key == null && hand == null) {
+        if (key == null && (hand == null || toSell(g, me, hand))) { // change 317: a GW researched to sell - the cycle goes on
             if (GoodRocketGoal.gwUsable(g, me)) out.add(Asks.to(this, params, GoodRocketGoal.NAME, Map.of("gw", "yes"), "a GW thruster"));
             else if (plannedTop(g, me)) { // change 146: the top is made by the Factory we are on the way to
                 String top = g.decks.get(Isotope.DECK).get(0);
