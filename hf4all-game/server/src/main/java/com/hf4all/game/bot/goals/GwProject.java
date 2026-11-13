@@ -193,7 +193,12 @@ public final class GwProject {
         boolean free = gs != null && com.hf4all.game.bot.FuelPump.freeGw(gs);
         // Once fuelled (GwRocketGoal's isotopes stage done) the project is done: what a flight burns is the flight's cost, not the project
         // reopened (g82 Y62 probe: the GW Rocket's flight with the kit read eta:gw -0.56, the refuel back at Hertha in its ETA).
-        if (gs != null && !left.contains("isotopes")) free = true;
+        // FW-06: at our iso Factory it is done only with the isotope FTs it is refuelled to (the user's rule of change 154: at least
+        // MIN_ISOTOPE_FTS) - g82 FW-05 P1 left Hertha on its last isotopes and stood empty on Hygiea to the end.
+        if (gs != null && !left.contains("isotopes")) {
+            boolean atIso = GwRocketGoal.isoFactories(g, me).contains(gs.node);
+            if (!atIso || com.hf4all.game.bot.FuelPump.isotopes(gs) >= GwRocketGoal.isotopeTarget(g, gs) - 1e-9) free = true;
+        }
         if (!free) {
             // Before the GW is made there is no iso-standard yet: it becomes the GW's own Spectral Type (M1 1C2b), so its maker is the iso
             // Factory, where the Rocket stands after the ET production.
