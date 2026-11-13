@@ -489,7 +489,10 @@ public final class RocketKit {
         // (1C2; never water into its tank, F4d) - so its way back counts to any such Factory, not to any Factory of ours or the Bank. Away from
         // one it keeps the fuel to fly the same way back (at least what this route spends). g82 FW-05 P1 Y59-Y84: the GW Rocket flew from the
         // Bank to our D Factory Hygiea on its last isotopes and stood there with an empty tank to the end (the iso-standard M, Hertha).
-        if (params.projects.gw.enabled && gwAboard(p, ship.key())) {
+        // Only a ship that flies on its GW (every engine of it burns isotopes): a GW aboard that is not working yet, the ship flown on a water
+        // engine, refuels water anywhere (g87 FW-07 P0 Y48-Y51: the non-Operational GW in the Rocket barred every flight, stuck-ship wrote the
+        // Rocket off with the GW in it).
+        if (params.projects.gw.enabled && gwAboard(p, ship.key()) && ship.engines().stream().allMatch(h -> h.burnsIsotopes())) {
             if (GwRocketGoal.isoFactories(g, me).contains(r.end)) return true;
             return r.fuelLeft >= r.fuelSpent;
         }
