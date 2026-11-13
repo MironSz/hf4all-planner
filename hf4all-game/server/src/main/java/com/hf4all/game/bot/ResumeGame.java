@@ -34,6 +34,7 @@ public final class ResumeGame {
         } finally {
             log.writeTo(out);
         }
+        if (args.length > 5) Files.writeString(Path.of(args[5]), Json.write(r.state())); // FW: the state where it stopped, for a probe
         System.out.println("stopped at year " + r.state().year + ": " + r.commands() + " commands in " + r.millis() + " ms; log " + out.toAbsolutePath());
         for (int i = 0; i < r.state().players.size(); i++)
             System.out.println("  P" + i + " " + r.state().players.get(i).name + ": " + Events.score(r.state(), i).total + " VP");

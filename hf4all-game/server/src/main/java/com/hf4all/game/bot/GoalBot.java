@@ -97,6 +97,8 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
     private java.util.Set<String> planActive = java.util.Set.of();
     /** The Aquas in the Bank and the Aquas the goals asked for when the stored plan was made: the money arriving plans anew. */
     private int planAquas, planDemand;
+    /** FW-06b: the Rocket's engines (thruster uids, GW aboard) the stored plan was made with. */
+    private String planEngines = "";
     private Goal lastGoal;
     /** Per goal: its distance at the start of the last Turn, the Turns it stood still, the year it got stuck. */
     private final java.util.Map<String, Double> lastDistance = new java.util.HashMap<>();
@@ -107,6 +109,22 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
     /** The goals whose actions the last Turn executed. */
     private final java.util.Set<String> actedLastTurn = new java.util.HashSet<>();
     private final java.util.Set<String> noOtherTarget = new java.util.HashSet<>();
+    /** FW-07: the committed project plan (null: none), the year each project was last tried, the project whose step failed mid-Turn. */
+    private ProjectPlan project;
+    private final java.util.Map<String, Integer> projectTried = new java.util.HashMap<>();
+    private String projectBroken;
+
+    /** FW-07: a project's plan - the planner's plan of the project's goals alone, to the project's end - and the Turn of it next. */
+    static final class ProjectPlan {
+        final String id;
+        final GoalPlanner.Plan plan;
+        final java.util.function.Predicate<GameState> done;
+        int turn;
+        /** FW-10: the plan ends at its first dice step (a prospect): its end is that step played, then it is planned anew on the real roll. */
+        boolean toDice;
+        ProjectPlan(String id, GoalPlanner.Plan plan, java.util.function.Predicate<GameState> done) { this.id = id; this.plan = plan; this.done = done; }
+    }
+
     /** Why this Turn's stuck check makes the stored plan stale (a strategic goal's stage completed or lost, a goal got stuck), or null. */
     private String replanWhy;
 
@@ -304,6 +322,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 if (why != null) {
                     log.note(channel.state(), pi, "plan invalidated: " + a.label() + ": " + why);
                     plan = null;
+                    if (project != null) { projectBroken = project.id; project = null; } // FW-07: the committed plan is built anew from here
                     // Change 221 (sim-vs-real-05, B039): the rest of the Turn is planned anew from where the real Turn stands, once - the
                     // plan's dice were its best outcome. Seed 88803 g32 P0 Y43: the laser prospect from Lagrange #384 claimed three Sites,
                     // not Neckar, the shelter the plan flew to after it ("Neckar went Bust"); the Turn ended there, exposed before a red
@@ -340,12 +359,19 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
     /** This Turn's actions: the stored plan's next Turn while it validates, else a new plan's first Turn. */
     private List<MacroAction> turnActions() {
         GameState g = channel.state();
+        if (params.projects.enabled && params.projects.commit.enabled) {
+            List<MacroAction> pa = projectTurn(g);
+            if (pa != null) return pa;
+        }
         if (plan != null && planTurn < plan.turns().size() && params.planner.planMemory) {
             java.util.Set<String> changed = changedDecks(plan.visibleTops(), Simulator.visibleTops(g));
             changed.retainAll(plan.usedDecks());
             GoalPlanner.TurnPlan next = plan.turns().get(planTurn);
             String why = !changed.isEmpty() ? "new cards are visible on the decks " + changed + " (planned without them)" : changedGoals(planActive, activeIds(g));
             if (why == null) why = replanWhy;
+            // FW-06b: a stored plan made for another ship (a ship-swap, a lost or added thruster) flies no further on its routes - g82 FW-06 P1
+            // Y59-Y63: the route to the Bank planned on the old engine was flown on the GW ship and it stood empty at #423 to the end.
+            if (why == null && params.projects.enabled && !planEngines.equals(engines(g))) why = "the Rocket's engines changed since the plan";
             if (why == null) why = aquasArrived(planAquas, planDemand, g.players.get(pi).aquas);
             if (why == null) why = stale(next, g, pi, params.aquas.fadeYears);
             if (why == null) why = invalid(next);
@@ -357,6 +383,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         }
         plan = planner.plan(g, pi, goals, lastGoal);
         planActive = activeIds(g);
+        planEngines = engines(g);
         planAquas = g.players.get(pi).aquas;
         planDemand = 0;
         // The leaves hold the asks of the plan's last simulated Turn: the real position's asks again, for the Aquas demanded now.
@@ -428,6 +455,353 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         return out;
     }
 
+    /** FW-06b: the Rocket's thrusters (uids) and whether a GW is aboard, as a key. */
+    private String engines(GameState g) {
+        com.hf4all.game.model.Stack r = g.players.get(pi).stacks.rocket;
+        if (r == null) return "-";
+        StringBuilder b = new StringBuilder();
+        for (com.hf4all.game.model.CardInst c : r.cards)
+            if (c.uid != null && ("thruster".equals(com.hf4all.game.data.GameData.get().cards.deckOf(c.id)) || com.hf4all.game.engine.Isotope.isGw(c))) b.append(c.uid).append(',');
+        return b.toString();
+    }
+
+    /* ---------------------------------------------------------------- FW-07: committed project plans */
+
+    /**
+     * FW-07 (the user's order of 2026-11-13): this Turn's actions from the committed project plan, or null when none applies. A plan is
+     * committed only when the planner, with the project's goals alone, reaches the project's end within {@code projects.commit.horizon}
+     * Turns (a concrete sequence: the exact flights, the exact cards). It is followed Turn by Turn while its next Turn validates on the real
+     * position ({@link #invalid}); a Turn that fails builds it anew. The part of a Turn it leaves free goes to the other goals only when the
+     * plan's later Turns still validate after it and it still reaches its end ({@link #filler}).
+     */
+    private List<MacroAction> projectTurn(GameState g) {
+        if (project != null) {
+            String why = project.done.test(g) ? "done" : !com.hf4all.game.bot.goals.ProjectDefs.applies(project.id, g, pi, goals, params) ? "no longer applies"
+                    : project.turn >= project.plan.turns().size() ? (project.toDice ? "its dice step played - planned anew on the roll" : "its Turns ran out short of its end") : null;
+            if (why != null) {
+                log.note(g, pi, "project " + project.id + ": " + why + (why.equals("done") ? " (Y" + g.year + ")" : ""));
+                project = null;
+            }
+        }
+        if (project != null) {
+            String why = invalid(project.plan.turns().get(project.turn));
+            // The user's list of 2026-11-13 (a Radiation Belt or a Flare that damaged the ship, a Budget Cut that took a Hand card, a rival's
+            // Claim on our Site, the Rocket's engine changed by a swap...): whatever happened since the plan was made, its rest is played again
+            // from the real position - it must still validate Turn by Turn and reach the project's end, else it is planned anew.
+            if (why == null) why = restFrom(g, project.turn);
+            if (why != null) {
+                log.note(g, pi, "project " + project.id + ": Turn " + (project.turn + 1) + " no longer valid (" + why + ") - planned anew");
+                projectBroken = project.id;
+                project = null;
+            }
+        }
+        if (project == null) {
+            List<String> order = new ArrayList<>(params.projects.commit.order);
+            if (projectBroken != null) { order.remove(projectBroken); order.add(0, projectBroken); }
+            project = buildProject(g, order, projectBroken);
+            projectBroken = null;
+        }
+        if (project == null) return null;
+        GoalPlanner.TurnPlan next = project.plan.turns().get(project.turn++);
+        plan = null; // the free planner plans anew once the project is done
+        List<MacroAction> out = new ArrayList<>(next.macroActions());
+        GoalPlanner.Scored best = null;
+        for (GoalPlanner.Scored sc : next.actions()) { scoredOf.put(sc.action(), sc); if (best == null || sc.score() > best.score()) best = sc; }
+        lastGoal = best == null ? null : best.action().source();
+        for (MacroAction a : out) actedLastTurn.addAll(a.servedIds());
+        log.note(g, pi, "project " + project.id + ": Turn " + project.turn + " of " + project.plan.turns().size() + " - " + labels(out));
+        if (params.projects.commit.filler) out.addAll(filler(g, out));
+        return out;
+    }
+
+    private static String labels(List<MacroAction> as) {
+        if (as.isEmpty()) return "(nothing: the plan waits)";
+        StringBuilder b = new StringBuilder();
+        for (MacroAction a : as) b.append(b.length() == 0 ? "" : " -> ").append(a.label());
+        return b.toString();
+    }
+
+    /** The first project of {@code order} with a concrete plan to its end; {@code now}: tried now whatever its last try. */
+    private ProjectPlan buildProject(GameState g, List<String> order, String now) {
+        for (String id : order) {
+            Integer last = projectTried.get(id);
+            if (!id.equals(now) && last != null && g.year - last < params.projects.commit.retryTurns) continue;
+            if (!com.hf4all.game.bot.goals.ProjectDefs.applies(id, g, pi, goals, params)) continue;
+            projectTried.put(id, g.year);
+            java.util.function.Predicate<GameState> done = com.hf4all.game.bot.goals.ProjectDefs.done(id, g, pi, goals);
+            GoalPlanner.Plan p = planner.planProject(g, pi, com.hf4all.game.bot.goals.ProjectDefs.goalsOf(id, goals), com.hf4all.game.bot.goals.ProjectDefs.strategic(id), horizonOf(id), done);
+            if (!GoalPlanner.PROJECT_DONE.equals(p.stopped()) || p.turns().isEmpty()) {
+                StringBuilder dist = new StringBuilder();
+                for (String sid : com.hf4all.game.bot.goals.ProjectDefs.strategic(id))
+                    dist.append(String.format(java.util.Locale.ROOT, " %s %.2f -> %.2f", sid, p.initialDistances().getOrDefault(sid, -1.0), p.finalDistances().getOrDefault(sid, -1.0)));
+                StringBuilder steps = new StringBuilder();
+                for (GoalPlanner.TurnPlan tp : p.turns()) steps.append(" | ").append(labels(tp.macroActions()));
+                log.note(g, pi, "project " + id + ": no concrete plan to its end within " + horizonOf(id) + " Turns (" + p.stopped() + ", " + p.millis() + " ms;" + dist + ")" + steps);
+                continue;
+            }
+            p = pruned(g, p, done, id);
+            if ("factory".equals(id) && params.projects.commit.riskSites > 1) {
+                GoalPlanner.Plan chosen = byExpectedEta(g, id, p, done);
+                if (chosen != p) p = pruned(g, chosen, done, id);
+            }
+            int dice = diceTurn(p);
+            boolean cut = params.projects.commit.toDice && dice >= 0 && dice < p.turns().size() - 1;
+            if (cut) {
+                p = new GoalPlanner.Plan(new ArrayList<>(p.turns().subList(0, dice + 1)), p.initialDistances(), p.finalDistances(), p.risks(), p.millis(), p.stopped(), p.visibleTops(), p.usedDecks(), p.timing());
+                log.note(g, pi, "project " + id + ": committed up to its first dice step (Turn " + (dice + 1) + "): planned anew on the roll");
+            }
+            ProjectPlan pp = new ProjectPlan(id, p, done);
+            pp.toDice = cut || (params.projects.commit.toDice && dice >= 0);
+            log.note(g, pi, "project " + id + " committed: " + p.turns().size() + " Turns to its end (" + p.millis() + " ms)");
+            for (String line : describe(g, p)) log.note(g, pi, "   " + line);
+            projectTried.remove(id);
+            return pp;
+        }
+        return null;
+    }
+
+    /**
+     * FW-07c (the user's rule of 2026-11-13): the committed plan is pruned before it is kept - every action whose removal still lets the plan
+     * play to its end is no part of it (the planner fills a Turn with a Fundraise when nothing serves the project, "never worse than an empty
+     * Turn"; g84 P0 Y49: 5 such Fundraises in a row held every Turn's Operation of the Factory plan), and every Turn whose removal (its actions
+     * moved a Turn earlier with all later Turns) still plays is cut, so the plan ends sooner. What is left are the plan's necessary actions;
+     * the Turns' freed Operations and moves go to the other goals ({@link #filler}). Latest first, so an earlier removal is tried on the leaner plan.
+     */
+    private GoalPlanner.Plan pruned(GameState g, GoalPlanner.Plan p, java.util.function.Predicate<GameState> done, String id) {
+        List<List<GoalPlanner.Scored>> turns = new ArrayList<>();
+        for (GoalPlanner.TurnPlan tp : p.turns()) turns.add(new ArrayList<>(tp.actions()));
+        int removed = 0, cut = 0;
+        for (int t = turns.size() - 1; t >= 0; t--)
+            for (int a = turns.get(t).size() - 1; a >= 0; a--) {
+                GoalPlanner.Scored sc = turns.get(t).remove(a);
+                if (plays(g, turns, done) >= 0) removed++;
+                else turns.get(t).add(a, sc);
+            }
+        for (int t = turns.size() - 2; t >= 0; t--) { // the last Turn ends the plan: never cut
+            if (!turns.get(t).isEmpty()) continue; // only a Turn left empty by the pruning is cut (its later Turns a Turn earlier)
+            List<GoalPlanner.Scored> was = turns.remove(t);
+            if (plays(g, turns, done) >= 0) { cut++; continue; }
+            turns.add(t, was);
+        }
+        int end = plays(g, turns, done); // the plan may end sooner now: the Turns after its end go
+        while (end >= 0 && turns.size() > end + 1) { turns.remove(turns.size() - 1); cut++; }
+        if (removed == 0 && cut == 0) return p;
+        List<GoalPlanner.TurnPlan> out = new ArrayList<>();
+        for (int t = 0; t < turns.size(); t++) {
+            GoalPlanner.TurnPlan src = p.turns().get(Math.min(t, p.turns().size() - 1));
+            out.add(new GoalPlanner.TurnPlan(src.year(), turns.get(t), src.decisions(), src.hand()));
+        }
+        log.note(g, pi, "project " + id + ": pruned - " + removed + " action(s) no part of the plan (free for the other goals), " + cut + " empty Turn(s) cut: "
+                + out.size() + " Turns to its end");
+        return new GoalPlanner.Plan(out, p.initialDistances(), p.finalDistances(), p.risks(), p.millis(), p.stopped(), p.visibleTops(), p.usedDecks(), p.timing());
+    }
+
+    /** The index of the Turn in which {@code turns}, played from {@code g} (each validating in the simulation), reach {@code done}; -1 when they do not. */
+    private int plays(GameState g, List<List<GoalPlanner.Scored>> turns, java.util.function.Predicate<GameState> done) {
+        Simulator s = new Simulator(g, pi, params);
+        s.setDecider(pv -> outOfTurn.decide(s.state(), pi, pv, this, new ArrayList<>()));
+        try {
+            for (int i = 0; i < turns.size(); i++) {
+                if (i > 0) turnStart(s);
+                List<MacroAction> as = new ArrayList<>();
+                for (GoalPlanner.Scored sc : turns.get(i)) as.add(sc.action());
+                if (dryRun(s, pi, as) != null) return -1;
+                if (done.test(s.state())) return i; // reached here: the later Turns are not needed
+                if (i < turns.size() - 1) s.endTurn();
+            }
+        } catch (RuntimeException e) {
+            return -1;
+        }
+        return -1;
+    }
+
+    /** FW-10: the index of the plan's first Turn with a dice step (a prospect), or -1. */
+    private static int diceTurn(GoalPlanner.Plan p) {
+        for (int t = 0; t < p.turns().size(); t++)
+            for (MacroAction a : p.turns().get(t).macroActions()) if (a.label().startsWith("prospect")) return t;
+        return -1;
+    }
+
+    /**
+     * FW-10 (the user's approval of 2026-11-13): the Factory plan chosen by its expected ETA among the network's best Sites - the planner plays
+     * the best dice, so a plan to a far Site whose prospect may go Bust read as good as a sure one (g84 P0 Y66: a 9-Turn plan to Helene, Bust in
+     * Y74; the base had its Factory in Y73). {@code E = p T + (1 - p)(T_prospect + T_fallback)}: {@code p} the claim chance of the Site
+     * (FactoryNetworkGoal.claimChanceOf), {@code T} the plan's Turns, {@code T_prospect} the Turns to its prospect, {@code T_fallback} the next
+     * Factory's ETA with that Site gone. Up to {@code projects.commit.riskSites} Sites; the first Site is banned when another wins.
+     */
+    private GoalPlanner.Plan byExpectedEta(GameState g, String id, GoalPlanner.Plan first, java.util.function.Predicate<GameState> done) {
+        com.hf4all.game.bot.goals.FactoryNetworkGoal net = null;
+        for (Goal x : goals) if (x instanceof com.hf4all.game.bot.goals.FactoryNetworkGoal n) net = n;
+        if (net == null) return first;
+        com.hf4all.game.bot.goals.FactoryNetworkGoal.SiteChoice s1 = net.assess(g, pi).site();
+        if (s1 == null || com.hf4all.game.bot.goals.FactoryNetworkGoal.claimChanceOf(g, pi, s1) >= 1 - 1e-9) return first; // a sure Claim: nothing to weigh
+        List<GoalPlanner.Plan> plans = new ArrayList<>(List.of(first));
+        List<com.hf4all.game.bot.goals.FactoryNetworkGoal.SiteChoice> sites = new ArrayList<>(List.of(s1));
+        java.util.Set<String> ex = new java.util.HashSet<>();
+        try {
+            ex.add(s1.node());
+            for (int k = 1; k < params.projects.commit.riskSites; k++) {
+                com.hf4all.game.bot.goals.FactoryNetworkGoal.EXCLUDED.set(java.util.Set.copyOf(ex));
+                planner.clearMemo();
+                com.hf4all.game.bot.goals.FactoryNetworkGoal.SiteChoice sk = net.assess(g, pi).site();
+                if (sk == null) break;
+                GoalPlanner.Plan pk = planner.planProject(g, pi, com.hf4all.game.bot.goals.ProjectDefs.goalsOf(id, goals), com.hf4all.game.bot.goals.ProjectDefs.strategic(id), horizonOf(id), done);
+                ex.add(sk.node());
+                if (!GoalPlanner.PROJECT_DONE.equals(pk.stopped()) || pk.turns().isEmpty()) continue;
+                plans.add(pk);
+                sites.add(sk);
+            }
+            double bestE = Double.POSITIVE_INFINITY;
+            int best = 0;
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < plans.size(); i++) {
+                GoalPlanner.Plan p = plans.get(i);
+                com.hf4all.game.bot.goals.FactoryNetworkGoal.SiteChoice sc = sites.get(i);
+                double pc = com.hf4all.game.bot.goals.FactoryNetworkGoal.claimChanceOf(g, pi, sc);
+                int t = p.turns().size(), dice = diceTurn(p);
+                int tp = dice < 0 ? t : dice + 1;
+                com.hf4all.game.bot.goals.FactoryNetworkGoal.EXCLUDED.set(java.util.Set.of(sc.node()));
+                planner.clearMemo();
+                double fb = net.eta(g, pi).turns();
+                if (!Double.isFinite(fb)) fb = params.projects.turnsPerFactory;
+                double e = pc * t + (1 - pc) * (tp + fb);
+                b.append(String.format(java.util.Locale.ROOT, " | %s p %.2f T %d to prospect %d fallback %.1f: E %.1f", com.hf4all.game.data.GameData.get().map.name(sc.node()), pc, t, tp, fb, e));
+                if (e < bestE) { bestE = e; best = i; }
+            }
+            log.note(g, pi, "project " + id + ": by expected ETA, " + com.hf4all.game.data.GameData.get().map.name(sites.get(best).node()) + b);
+            for (int i = 0; i < best; i++) net.ban(g, sites.get(i).node()); // the network's asks follow the committed Site
+            return plans.get(best);
+        } finally {
+            com.hf4all.game.bot.goals.FactoryNetworkGoal.EXCLUDED.remove();
+            planner.clearMemo();
+        }
+    }
+
+    /** FW-09: the Turns project {@code id} may take (the second Bernal's whole way is longer). */
+    private int horizonOf(String id) { return "dirtside".equals(id) ? params.projects.commit.horizonDirtside : params.projects.commit.horizon; }
+
+    /** The plan's Turns with each action's flight and card moves, dry-run from {@code g} (the record of where each card goes). */
+    private List<String> describe(GameState g, GoalPlanner.Plan p) {
+        List<String> out = new ArrayList<>();
+        Simulator sim = new Simulator(g, pi, params);
+        sim.setDecider(pv -> outOfTurn.decide(sim.state(), pi, pv, this, new ArrayList<>()));
+        for (int k = 0; k < p.turns().size(); k++) {
+            GoalPlanner.TurnPlan tp = p.turns().get(k);
+            if (k > 0) turnStart(sim);
+            out.add("T" + (k + 1) + " Y" + sim.state().year + ": " + labels(tp.macroActions()));
+            for (MacroAction a : tp.macroActions()) {
+                java.util.Map<Integer, String> before = places(sim.state());
+                String node = rocketNode(sim.state());
+                try {
+                    if (!a.run(sim)) { out.add("     (refused in the record: " + sim.lastRefusal() + ")"); break; }
+                    sim.resolvePending();
+                } catch (RuntimeException e) { out.add("     (refused in the record: " + e.getMessage() + ")"); break; }
+                java.util.Map<Integer, String> after = places(sim.state());
+                String now = rocketNode(sim.state());
+                if (node != null && !node.equals(now)) out.add("     Rocket " + node + " -> " + now);
+                for (java.util.Map.Entry<Integer, String> e : after.entrySet()) {
+                    String was = before.get(e.getKey());
+                    if (was != null && was.split("\\t")[1].split("@")[0].equals(e.getValue().split("\\t")[1].split("@")[0])) continue; // flown with its stack
+                    if (!e.getValue().equals(was)) out.add("     " + e.getValue().split("\t")[0] + ": " + (was == null ? "(new)" : was.split("\t")[1]) + " -> " + e.getValue().split("\t")[1]);
+                }
+                for (java.util.Map.Entry<Integer, String> e : before.entrySet())
+                    if (!after.containsKey(e.getKey())) out.add("     " + e.getValue().split("\t")[0] + ": " + e.getValue().split("\t")[1] + " -> (gone)");
+            }
+            if (k < p.turns().size() - 1) try { sim.endTurn(); } catch (RuntimeException e) { out.add("     (the record cannot end the Turn)"); break; }
+        }
+        return out;
+    }
+
+    /** Our cards on the map by uid: "name\tstack@node". */
+    private java.util.Map<Integer, String> places(GameState g) {
+        java.util.Map<Integer, String> out = new java.util.HashMap<>();
+        com.hf4all.game.model.Player p = g.players.get(pi);
+        for (String k : com.hf4all.game.engine.StateOps.STACKS) {
+            com.hf4all.game.model.Stack st = p.stacks.get(k);
+            if (st != null) for (com.hf4all.game.model.CardInst c : st.cards)
+                if (c.uid != null) out.put(c.uid, (c.crew != null ? "the Crew" : com.hf4all.game.engine.Cards.stats(c).name + " (" + c.side + ")") + "\t" + k + "@" + st.node);
+        }
+        return out;
+    }
+
+    private String rocketNode(GameState g) {
+        com.hf4all.game.model.Stack r = g.players.get(pi).stacks.rocket;
+        return r == null ? null : r.node;
+    }
+
+    /** The free actions a Turn starts with, as the planner and the real Turn take them. */
+    private static void turnStart(Simulator sim) {
+        FreeActions.glitchRepairs(sim);
+        FreeActions.freeProspects(sim);
+        FreeActions.isotopeFuel(sim);
+        FreeActions.isotopeRefuel(sim);
+        if (sim.state().pending != null) sim.resolvePending();
+    }
+
+    /**
+     * The other goals' actions for the part of the committed Turn {@code committed} leaves: the free planner's first Turn from the
+     * position after it, each action kept only when the plan's later Turns still validate after it and the plan still reaches its end.
+     */
+    private List<MacroAction> filler(GameState g, List<MacroAction> committed) {
+        Simulator sim = new Simulator(g, pi, params);
+        sim.setDecider(pv -> outOfTurn.decide(sim.state(), pi, pv, this, new ArrayList<>()));
+        if (dryRun(sim, pi, committed) != null) return List.of();
+        GoalPlanner.Plan fp = planner.plan(sim.state(), pi, goals, lastGoal);
+        if (fp.turns().isEmpty()) return List.of();
+        List<MacroAction> out = new ArrayList<>();
+        GameState at = sim.state();
+        for (GoalPlanner.Scored sc : fp.turns().get(0).actions()) {
+            MacroAction a = sc.action();
+            Simulator trial = new Simulator(at, pi, params);
+            trial.setDecider(pv -> outOfTurn.decide(trial.state(), pi, pv, this, new ArrayList<>()));
+            String why = dryRun(trial, pi, List.of(a));
+            if (why == null) why = restInvalid(trial.state());
+            if (why != null) { log.note(g, pi, "project " + project.id + ": " + a.label() + " left out (" + why + ")"); continue; }
+            out.add(a);
+            scoredOf.put(a, sc);
+            at = trial.state();
+        }
+        if (!out.isEmpty()) log.note(g, pi, "project " + project.id + ": with it this Turn - " + labels(out));
+        return out;
+    }
+
+    /** Why the committed plan's Turns from {@code k} on no longer play from the real position {@code g} (each validates, the end reached); null when they do. */
+    private String restFrom(GameState g, int k) {
+        Simulator s = new Simulator(g, pi, params);
+        s.setDecider(pv -> outOfTurn.decide(s.state(), pi, pv, this, new ArrayList<>()));
+        List<GoalPlanner.TurnPlan> turns = project.plan.turns();
+        try {
+            for (int i = k; i < turns.size(); i++) {
+                if (i > k) turnStart(s);
+                String why = dryRun(s, pi, turns.get(i).macroActions());
+                if (why != null) return "the plan's Turn " + (i + 1) + " no longer plays: " + why;
+                if (i < turns.size() - 1) s.endTurn();
+            }
+        } catch (RuntimeException e) {
+            return "the simulation cannot end the Turn (" + e.getMessage() + ")";
+        }
+        return project.toDice || project.done.test(s.state()) ? null : "the plan no longer reaches its end";
+    }
+
+    /** Why the committed plan's later Turns no longer validate from {@code at} (this Turn done), or no longer reach its end; null when they do. */
+    private String restInvalid(GameState at) {
+        Simulator s = new Simulator(at, pi, params);
+        s.setDecider(pv -> outOfTurn.decide(s.state(), pi, pv, this, new ArrayList<>()));
+        List<GoalPlanner.TurnPlan> turns = project.plan.turns();
+        try {
+            s.endTurn();
+            for (int k = project.turn; k < turns.size(); k++) {
+                turnStart(s);
+                String why = dryRun(s, pi, turns.get(k).macroActions());
+                if (why != null) return "the plan's Turn " + (k + 1) + ": " + why;
+                s.endTurn();
+            }
+        } catch (RuntimeException e) {
+            return "the simulation cannot end the Turn (" + e.getMessage() + ")";
+        }
+        return project.toDice || project.done.test(s.state()) ? null : "the plan no longer reaches its end";
+    }
+
     /** The stored plan's next Turn; remembers the goal it served most for the continuation bonus. */
     private List<MacroAction> take() {
         if (plan.turns().isEmpty()) { plan = null; return List.of(); }
@@ -468,7 +842,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 if (sim.hardViolations().size() > hit) return sim.hardViolations().get(hit) + " (" + a.label() + ")";
                 if (!ok) return a.label() + " refused in the dry run: " + sim.lastRefusal();
                 sim.resolvePending();
-            } catch (IllegalStateException e) {
+            } catch (RuntimeException e) { // a RuleError of the engine too (g82 FW-07b Y54: "Wet Mass past 32" ended the game): the dry run says no
                 return a.label() + ": " + e.getMessage();
             }
         }

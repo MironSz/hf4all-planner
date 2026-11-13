@@ -183,6 +183,9 @@ public final class GoalPlanner {
      * A fresh memo, the goal DAG checked ({@link BoostGraph}: throws on an upward edge or a cycle), the goals known to the
      * context and every goal bound to it.
      */
+    /** FW-10: the shared memo dropped (a position read under another Site exclusion must not be reused). */
+    public void clearMemo() { ctx.memo().clear(); }
+
     public void begin(List<Goal> goals) {
         graph = BoostGraph.of(goals, registry.factories());
         ctx.memo().clear();
@@ -225,7 +228,37 @@ public final class GoalPlanner {
         }
     }
 
+    /**
+     * FW-07: a plan of {@code goals} alone (one project's goals) over at most {@code horizon} Turns, cut at the end of the first Turn
+     * whose position satisfies {@code done} (its {@link Plan#stopped} then reads {@link #PROJECT_DONE}). Not written to the log.
+     */
+    public Plan planProject(GameState real, int me, List<Goal> goals, java.util.Set<String> projectGoals, int horizon, java.util.function.Predicate<GameState> done) {
+        boolean thaw = Currency.frozen() == null;
+        if (thaw) Currency.freeze(purse(real, me));
+        // Only the project's goals weigh on their own (the leaves - the Hand's hygiene, the Aquas - only for what the project asks), and no
+        // research to fill an empty Turn (planner.neverWait): a step that does not serve the project is no part of its plan.
+        Importances.OWN_ONLY.set(projectGoals);
+        projectMode = true;
+        try {
+            return planFrozen(real, me, goals, null, horizon, done, Boolean.getBoolean("fw.projectLog")); // -Dfw.projectLog=true: the project plans in the log
+        } finally {
+            Importances.OWN_ONLY.remove();
+            projectMode = false;
+            if (thaw) Currency.freeze(null);
+        }
+    }
+
+    /** FW-07: a project plan is being built ({@link #planProject}). */
+    private boolean projectMode;
+
+    /** The {@link Plan#stopped} of a project plan that reached its end. */
+    public static final String PROJECT_DONE = "project done";
+
     private Plan planFrozen(GameState real, int me, List<Goal> goals, Goal lastGoal) {
+        return planFrozen(real, me, goals, lastGoal, params.planner.horizon, null, true);
+    }
+
+    private Plan planFrozen(GameState real, int me, List<Goal> goals, Goal lastGoal, int horizon, java.util.function.Predicate<GameState> done, boolean logIt) {
         long t0 = System.currentTimeMillis();
         Profile.reset();
         begin(goals);
@@ -237,7 +270,7 @@ public final class GoalPlanner {
         List<TurnPlan> turns = new ArrayList<>();
         String stopped = null;
         java.util.Set<String> used = new java.util.TreeSet<>();
-        for (int t = 0; t < params.planner.horizon && stopped == null; t++) {
+        for (int t = 0; t < horizon && stopped == null; t++) {
             GameState start = sim.state();
             if (start.gameOver != null) { stopped = "game over"; break; }
             List<Scored> chosen = new ArrayList<>();
@@ -269,11 +302,12 @@ public final class GoalPlanner {
                 stopped = "the simulation cannot end the Turn: " + e.getMessage();
             }
             if (sim.state().gameOver != null) stopped = "game over";
+            if (stopped == null && done != null && done.test(sim.state())) stopped = PROJECT_DONE;
             if (stopped == null) pruning.turnStart(sim.state(), t + 1, distances(sim.state(), me, goals));
         }
-        if (log != null && !turns.isEmpty() && !turns.get(0).decisions().isEmpty()) log.importances(real, me, turns.get(0).decisions().get(0).importances());
+        if (logIt && log != null && !turns.isEmpty() && !turns.get(0).decisions().isEmpty()) log.importances(real, me, turns.get(0).decisions().get(0).importances());
         Plan plan = new Plan(turns, initial, distances(finalView(sim.state()), me, goals), new ArrayList<>(sim.risks()), System.currentTimeMillis() - t0, stopped, Simulator.visibleTops(real), used, Profile.line());
-        if (log != null) log.plan(real, me, plan, params.planner.logCandidates);
+        if (logIt && log != null) log.plan(real, me, plan, params.planner.logCandidates);
         return plan;
     }
 
@@ -303,11 +337,14 @@ public final class GoalPlanner {
         List<Scored> scored = new ArrayList<>();
         // Read before the trials: a trial changes the live copy.
         boolean opFree = before.turn.op == null;
-        boolean mayResearch = params.planner.neverWait && opFree && before.players.get(me).aquas >= params.aquas.reserveForResearch;
+        boolean mayResearch = !projectMode && params.planner.neverWait && opFree && before.players.get(me).aquas >= params.aquas.reserveForResearch;
         double idle = opFree ? params.planner.idleTurns * currency.turns(1) * maxImportance(imps) : 0; // what "nothing" wastes: the free Operation's Turn
-        scored.add(new Scored(MacroAction.NOTHING, -idle, Map.of()));
         String snap = sim.snapshot();
         GameState frozen = Sim.copy(before); // a trial changes the live copy: the goals' hand scores compare with this one
+        Map<String, Double> nothingProjects = projectTermsOfNothing(frozen, me, active, imp);
+        double nothingProject = 0;
+        for (double v : nothingProjects.values()) nothingProject += v;
+        scored.add(new Scored(MacroAction.NOTHING, -idle + nothingProject, nothingProjects));
         // Change 253 (HUB-05): a stalled seat's first planned Turn pushes progress until one of its actions made some.
         ProgressWatch.Marks stallFrom = null;
         if (stall != null && turn == 0) {
@@ -386,6 +423,9 @@ public final class GoalPlanner {
     static boolean isResearch(MacroAction a) { return a.evidence() != null && Boolean.TRUE.equals(a.evidence().get(EV_RESEARCH)); }
 
     /** The Fundraise of the {@link com.hf4all.game.bot.goals.leaf.AquasLeaf money leaf}: with the purse at its target it helps no goal, yet a Turn on it is not wasted. */
+    /** FW-07c: a Fundraise (public: the committed plan leaves the Turns it only fills free for the other goals). */
+    public static boolean fundraise(MacroAction a) { return isFundraise(a); }
+
     private static boolean isFundraise(MacroAction a) {
         return a.source() instanceof com.hf4all.game.bot.goals.leaf.AquasLeaf && com.hf4all.game.bot.goals.leaf.AquasLeaf.FUNDRAISE.equals(a.label());
     }
@@ -548,6 +588,11 @@ public final class GoalPlanner {
         // pRest: P(s') without the glitches of this trial.
         double risk = risk(params.planner.riskWeight, pBefore, pAfter, pRest, stake, gainStake);
         if (risk != 0) contrib.put("risk", -risk);
+        // FW-01 (framework A): the next Factory's cost of delay - the Turns its ETA gains or loses, whatever goal the action serves.
+        // FW-02: the GW project's, once its gate is open.
+        for (Map.Entry<String, Double> e : projectTerms(before, after, me, active, imp).entrySet()) { contrib.put(e.getKey(), e.getValue()); total += e.getValue(); }
+        String dbg = System.getProperty("fw.debug");
+        if (dbg != null && a.label().contains(dbg)) debugProjects(before, after, me, active, a.label());
         // A route change throws the trip so far away: a flight off the remembered route pays its Turns (the out-and-back trips, 2026-11-04).
         Object sw = a.evidence() == null ? null : a.evidence().get(EV_ROUTE_SWITCH);
         if (sw instanceof Number n && n.doubleValue() > 0) {
@@ -574,6 +619,117 @@ public final class GoalPlanner {
             total += sheltered;
         }
         return new Scored(a, total - risk, contrib);
+    }
+
+    /** The contribution key of the next Factory's cost of delay (FW-01). */
+    public static final String PROJECT_NEXT_FACTORY = "eta:next-factory";
+    /** The contribution key of the GW project's cost of delay (FW-02). */
+    public static final String PROJECT_GW = "eta:gw";
+
+    /**
+     * FW-01/FW-02 (framework A): per project, {@code costOfDelay x (potential before - potential after)} - the next Factory
+     * ({@link com.hf4all.game.bot.goals.NextFactory}) while the factory network is active, the GW ({@link com.hf4all.game.bot.goals.GwProject})
+     * while gw-rocket is active and its gate is open in {@code before}. Empty while {@code projects.enabled} is off.
+     */
+    Map<String, Double> projectTerms(GameState before, GameState after, int me, List<Goal> active, Map<String, Double> imp) {
+        if (!params.projects.enabled) return Map.of();
+        Map<String, Double> out = new LinkedHashMap<>();
+        com.hf4all.game.bot.goals.FactoryNetworkGoal net = null;
+        com.hf4all.game.bot.goals.GwRocketGoal gw = null;
+        for (Goal g : active) {
+            if (imp.getOrDefault(g.id(), 0.0) <= 0) continue;
+            if (g instanceof com.hf4all.game.bot.goals.FactoryNetworkGoal n) net = n;
+            else if (params.projects.gw.enabled && g instanceof com.hf4all.game.bot.goals.GwRocketGoal w) gw = w;
+        }
+        com.hf4all.game.bot.goals.GwProject.Eta eb = gw == null ? null : gw.eta(before, me);
+        if (eb != null && !eb.open()) eb = null; // the gate: the GW priced only once it can be done
+        // FW-04 (framework B, the Rocket as a held resource): with both projects needing the Rocket, the one holding it is priced as it stands
+        // and the other from where and when the holder releases it - the GW when its whole way is seen (the user's rule of 2026-11-12), else
+        // the next Factory. g82 P1 Y54-Y58 (FW-02 v3): each project's ETA read from the Rocket's place now, the kit's flight to Fortuna cost
+        // the GW 0.2-0.6 and the flight to Hertha cost the kit 0.14-0.36: the Rocket stood at the Bank five years.
+        boolean both = net != null && eb != null;
+        // The hold is capped (projects.gw.maxHoldTurns): a GW further off does not stop the Factories (the user: 4-5 Factories a seat is fine;
+        // g82 FW-04 the next Factory of P1 came in Y83 instead of Y56).
+        boolean gwHolds = both && eb.full() && eb.turns() > 0 && eb.turns() <= params.projects.gw.maxHoldTurns; // a GW done holds nothing
+        if (net != null) {
+            double i = imp.get(net.id());
+            double pb = netPotential(net, gw, before, me, gwHolds), pa = netPotential(net, gw, after, me, gwHolds);
+            // FW-07b: a Factory built by this step gains the whole ETA it had left, whatever the next one's ETA - with ETA - turnsPerFactory x
+            // Factories a build read as a loss once the next Factory was more than turnsPerFactory + 1 Turns off, and the committed plan (g84
+            // P0 Y49, the kit on Unitas) fundraised 5 Turns before it industrialized (the base industrialized at once).
+            if (com.hf4all.game.bot.goals.NextFactory.factories(after, me) > com.hf4all.game.bot.goals.NextFactory.factories(before, me))
+                pa = pb - Math.max(1, net.eta(before, me).turns());
+            double c = com.hf4all.game.bot.goals.NextFactory.costOfDelay(i, params, currency) * (pb - pa);
+            if (Math.abs(c) >= 1e-9) out.put(PROJECT_NEXT_FACTORY, c);
+        }
+        if (eb != null) {
+            double i = imp.get(gw.id());
+            double pb = gwPotential(net, gw, before, me, both && !gwHolds), pa = gwPotential(net, gw, after, me, both && !gwHolds);
+            double cod = com.hf4all.game.bot.goals.GwProject.costOfDelay(eb, i, params, currency, before, me);
+            // The user's rule of 2026-11-12: the whole way to an Operational GW/TW seen, it has priority - it holds the Rocket (above) and a
+            // Turn of it is worth at least projects.gw.priorityFactor x a Turn of the next Factory.
+            // (No exemption at industrialize: bot-loop 311/312 keep a working GW/TW's chain whole - the g82 Y61 probe reads the same without it.)
+            if (eb.full() && net != null) cod = Math.max(cod, params.projects.gw.priorityFactor * com.hf4all.game.bot.goals.NextFactory.costOfDelay(imp.get(net.id()), params, currency));
+            double c = cod * (pb - pa);
+            if (Math.abs(c) >= 1e-9) out.put(PROJECT_GW, c);
+        }
+        return out;
+    }
+
+    private void debugProjects(GameState before, GameState after, int me, List<Goal> active, String label) {
+        com.hf4all.game.bot.goals.FactoryNetworkGoal net = null; com.hf4all.game.bot.goals.GwRocketGoal gw = null;
+        for (Goal g : active) { if (g instanceof com.hf4all.game.bot.goals.FactoryNetworkGoal n) net = n; if (g instanceof com.hf4all.game.bot.goals.GwRocketGoal w) gw = w; }
+        if (net == null || gw == null) return;
+        for (GameState s : List.of(before, after)) {
+            com.hf4all.game.bot.goals.GwProject.Eta e = gw.eta(s, me);
+            System.err.println("FWDBG " + label + (s == before ? " BEFORE " : " AFTER ") + e.line() + " | net " + net.eta(s, me).line());
+            if (e.open() && e.release() != null) {
+                GameState rel = com.hf4all.game.bot.goals.GwProject.releasedAt(com.hf4all.game.bot.goals.GwProject.completed(s, me), me, e.release());
+                System.err.println("FWDBG    rel@" + e.release() + " net " + net.eta(rel, me).line() + " pot " + com.hf4all.game.bot.goals.NextFactory.potential(net.eta(rel, me), rel, me, params));
+            }
+        }
+    }
+
+    /** The next Factory's potential; behind the GW holding the Rocket: the GW's Turns + the next Factory's ETA from where the GW releases it. */
+    private double netPotential(com.hf4all.game.bot.goals.FactoryNetworkGoal net, com.hf4all.game.bot.goals.GwRocketGoal gw, GameState s, int me, boolean behindGw) {
+        if (behindGw) {
+            com.hf4all.game.bot.goals.GwProject.Eta e = gw.eta(s, me);
+            if (e.open() && e.release() != null) {
+                GameState rel = com.hf4all.game.bot.goals.GwProject.releasedAt(com.hf4all.game.bot.goals.GwProject.completed(s, me), me, e.release());
+                return Math.min(e.turns(), params.projects.gw.capTurns) + com.hf4all.game.bot.goals.NextFactory.potential(net.eta(rel, me), rel, me, params);
+            }
+        }
+        return com.hf4all.game.bot.goals.NextFactory.potential(net.eta(s, me), s, me, params);
+    }
+
+    /** The GW's potential; behind the next Factory holding the Rocket: the Factory's Turns + the GW's ETA from the Site it releases the Rocket on. */
+    private double gwPotential(com.hf4all.game.bot.goals.FactoryNetworkGoal net, com.hf4all.game.bot.goals.GwRocketGoal gw, GameState s, int me, boolean behindNet) {
+        com.hf4all.game.bot.goals.GwProject.Eta e = gw.eta(s, me);
+        if (behindNet && e.open()) {
+            String at = com.hf4all.game.bot.goals.NextFactory.release(net, s, me);
+            if (at != null) {
+                double f = net.eta(s, me).turns();
+                com.hf4all.game.bot.goals.GwProject.Eta later = gw.eta(com.hf4all.game.bot.goals.GwProject.releasedAt(s, me, at), me);
+                if (Double.isFinite(f) && later.open()) return Math.min(f + later.turns(), params.projects.gw.capTurns);
+            }
+        }
+        return com.hf4all.game.bot.goals.GwProject.potential(e, params);
+    }
+
+    /** The next Factory's cost of delay in this decision (0 without an active factory network). */
+    private double nextFactoryCod(List<Goal> active, Map<String, Double> imp) {
+        for (Goal g : active)
+            if (g instanceof com.hf4all.game.bot.goals.FactoryNetworkGoal) return com.hf4all.game.bot.goals.NextFactory.costOfDelay(imp.getOrDefault(g.id(), 0.0), params, currency);
+        return 0;
+    }
+
+    /** FW-01: "nothing" leaves the Operation and the Rocket's move of this Turn unused: the projects' ETAs as after a Turn spent on nothing. */
+    Map<String, Double> projectTermsOfNothing(GameState before, int me, List<Goal> active, Map<String, Double> imp) {
+        if (!params.projects.enabled || before.current != me) return Map.of();
+        GameState spent = Sim.copy(before);
+        if (spent.turn.op == null) spent.turn.op = "nothing";
+        spent.turn.moved = true;
+        return projectTerms(before, spent, me, active, imp);
     }
 
     /**
@@ -613,6 +769,10 @@ public final class GoalPlanner {
         for (String k : StateOps.STACKS) {
             Stack s = p.stacks.get(k);
             if (s == null || s.node == null || StateOps.hasMoved(g, k)) continue;
+            // FW-01 (hub, 2026-11-13): an Outpost or LEO cannot move, so no leg can shelter it and its standing flare decides nothing. Asking
+            // its engine threw "No such Spacecraft: out1." out of Movement.resolveCraft and ended the game (seed 36509 g87 from state-y48,
+            // bot-loop 961b370, Y62 t122 P0: a goal with stack=out1 after stuck-ship read the GW Rocket stuck).
+            if (!com.hf4all.game.engine.Movement.isCraft(k)) continue;
             double imp = 0;
             for (Goal goal : active) {
                 if (!k.equals(goal.params().get("stack"))) continue;

@@ -80,14 +80,16 @@ class BotParamsTest {
             "powersatGoal.value", "promotions.value", "promotions.twValue", "claimTour.claimValue", "claimTour.sailValue",
             // prices in the currency's units
             "factoryNetwork.wantedTypeBonus", "factoryNetwork.blackSideTypeBonus", "factoryNetwork.kitBlackTypeBonus", "factoryNetwork.etAbilityBonus", "factoryNetwork.kitIsruValue", "factoryNetwork.kitMassValue", "factoryNetwork.duplicateTypePenalty", "factoryNetwork.crewBonus", "factoryNetwork.noWayHome", "factoryNetwork.priceShare", "factoryNetwork.prospectStake", "factoryNetwork.cubePenalty", "factoryNetwork.cubePenaltyPerMissing",
-            "factoryNetwork.planDeckWeight", "factoryNetwork.planCardWeight", "factoryNetwork.planGwMaker", "factoryNetwork.planGwDome", "factoryNetwork.planGwDeck", "factoryNetwork.planSiteCost", "factoryNetwork.planMargin", // change 313: the type plan's VP terms
+            "factoryNetwork.planDeckWeight", "factoryNetwork.planCardWeight", "factoryNetwork.planGwMaker", "factoryNetwork.planGwDome", "factoryNetwork.planGwDeck", "factoryNetwork.planSiteCost", "factoryNetwork.planMargin", "factoryNetwork.planGwEarly", "factoryNetwork.planGwLate", "factoryNetwork.planUpgradeLate", "factoryNetwork.planDirtsideDome", // change 313: the type plan's VP terms (FW-08: its ordinal shares)
             "colonies.engineerPerFactoryYear", "colonies.minerPerYear", "colonies.industrialistPerYear", "colonies.prospectorPerYear", // Operations a year (change 189)
             "competition.weight", "glitch.penalty", "writeOff.felony", "writeOff.strandedCrew", "goodRocket.wNet", "goodRocket.wFuel", "goodRocket.handStep",
             "goodRocket.wMass", "goodRocket.qFlyShare", "goodRocket.qFlyEarly", "goodRocket.qBurnsStart", "goodRocket.qBurnsEnd", "goodRocket.qLandEnd", "goodRocket.qLandNetStart", "goodRocket.qLandNetEnd", "goodRocket.qLandWeight", "goodRocket.qTurn", "goodRocket.qAqua", "goodRocket.qTankAquas", "goodRocket.wFuelOver", "goodRocket.switchMargin", "goodRocket.pushBonus","goodRocket.strongFuel", "goodRocket.wStrongNet", "goodRocket.wStrongFuel", "goodRocket.significantDrop", "goodRocket.etTripTurns", "goodRocket.pickupFullGain", "rocketCatalog.softness", "rocketCatalog.minDrop", "rocketCatalog.pTop", "rocketCatalog.pDeep", "rocketCatalog.pGeneric", "rocketCatalog.askDrop", "routePrice.flightTurn", "routePrice.riskMass", "routePrice.riskRareCard", "aquas.spareCardValue", "handHygiene.boostBonus",
             // probabilities
             "homeBernal.maxBeltLossP", "hazard.maxPWithoutFinao",
             // shape factors inside one goal's own importance
-            "homeBernal.importanceAtAbandon", "aquas.floor", "aquas.endShare", "research.richBidShare", "colonies.idleShare", "factoryNetwork.nextFactoryShare", "factoryNetwork.missTrips", "claimTour.share", "factoryNetwork.beforeHomeShare", "planner.idleTurns", "goodRocket.richFactor");
+            "homeBernal.importanceAtAbandon", "aquas.floor", "aquas.endShare", "research.richBidShare", "colonies.idleShare", "factoryNetwork.nextFactoryShare", "factoryNetwork.missTrips", "claimTour.share", "factoryNetwork.beforeHomeShare", "planner.idleTurns", "goodRocket.richFactor",
+            // FW-01/FW-02 (framework A): the projects' model constants (Turns, Aquas an Operation) and shares of their own cost of delay
+            "projects.weight", "projects.turnsPerFactory", "projects.aquasPerOp", "projects.hygieneShare");
 
     /** Every weight of the parameters (a double, or a table of doubles) is in exactly one group of the Normalizer, or a listed non-weight. */
     @Test

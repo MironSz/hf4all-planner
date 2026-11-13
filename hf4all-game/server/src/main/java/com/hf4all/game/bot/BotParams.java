@@ -58,6 +58,7 @@ public final class BotParams {
     public Colonies colonies = new Colonies();
     public StuckShip stuckShip = new StuckShip();
     public Progress progress = new Progress();
+    public Projects projects = new Projects();
     /** Dotted keys ({@code "planner.horizon"}) a tuning harness must leave alone: configuration, not strategy. */
     public List<String> notTunable = List.of("goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "planner.pruneRevisits", "planner.skipUndo", "planner.pruneFromStart", "planner.routeFuelBands", "planner.routeTargets", "planner.routeCacheNodes", "planner.lazyDepartures", "factoryNetwork.candidates",
             "stuckShip.confirmTurns", "stuckShip.maxRescueFts", "stuckShip.maxReliefTanks");
@@ -283,6 +284,16 @@ public final class BotParams {
         public double planSiteCost = 2.0;
         /** Change 313: the plan's type changes only for a type that scores this much more (hysteresis). */
         public double planMargin = 1.0;
+        /** FW-08 (the user's rule of thumb of 2026-11-13): the type plan's parts weighed by the Factory's ordinal (off: as before). */
+        public boolean planOrdinal = false;
+        /** FW-08: our first this-many Factories serve the Rocket's and the kit's upgrades; the later ones the Operational GW. */
+        public int planUpgradeFactories = 1;
+        /** FW-08: the GW's pull on those first Factories, and on the later ones; the upgrades' weight on the later ones. */
+        public double planGwEarly = 0.3;
+        public double planGwLate = 2.0;
+        public double planUpgradeLate = 0.5;
+        /** FW-09: the type plan's pull to the dome type of our second Bernal (a card of ours, no Factory of that type yet): its anchoring Factory. 0: off. */
+        public double planDirtsideDome = 0;
         /** The goal is active while at least this many years are left. */
         public int minYearsLeft = 12;
         /** Change 179: in the last {@code minYearsLeft} years the next Factory is pursued while its Turns ahead (FactoryNetworkGoal.turnsAhead) fit in the years left, never with fewer than this. */
@@ -502,6 +513,68 @@ public final class BotParams {
         public double bonusCap = 2.0;
         /** The share of the push for progress that leaves the watered stacks as they are. */
         public double otherShare = 0.5;
+    }
+
+    /**
+     * Framework A (FW-01): projects with a cost of delay. The next Factory's ETA in Turns ({@code goals.NextFactory}) is priced in every
+     * trial: {@code weight x imp(factory-network) x vp(factoryNetwork.value) / turnsPerFactory} per Turn its potential
+     * ({@code ETA - turnsPerFactory x Factories}) drops.
+     */
+    public static final class Projects {
+        /** Off: the planner as before. */
+        public boolean enabled = false;
+        /** The share of the cost of delay priced (1: a Turn of the next Factory is worth the network's value over turnsPerFactory). */
+        public double weight = 1.0;
+        /** The Turns a Factory takes: the scale of the cost of delay and the potential's step per Factory built. */
+        public double turnsPerFactory = 12;
+        /** The Aquas one Operation raises (a Fundraise 1, a spare card's sale about 3, a research to sell about 2 over two Operations). */
+        public double aquasPerOp = 1.5;
+        /** With the projects on, the share of hand-hygiene's boostBonus kept: room in the Hand for a kit research is priced by the next Factory's ETA. */
+        public double hygieneShare = 1.0;
+        /** FW-02: the GW thruster as a project ({@code goals.GwProject}), priced once its gate is open. */
+        public Gw gw = new Gw();
+        /** FW-07: committed project plans ({@code ProjectPlans}): a concrete action sequence to a project's end, followed Turn by Turn. */
+        public Commit commit = new Commit();
+
+        public static final class Commit {
+            /** Off: no committed plans (needs {@code projects.enabled} as well). */
+            public boolean enabled = false;
+            /** The Turns a project plan may take: a project not done within them is no concrete plan. */
+            public int horizon = 14;
+            /** FW-09: the Turns the second Bernal's whole project (its construction to its promotion) may take. */
+            public int horizonDirtside = 24;
+            /** FW-10: a committed plan ends at its first dice step (a prospect) and is planned anew on the real roll. */
+            public boolean toDice = true;
+            /** FW-10: the Factory plan is chosen by its expected ETA among this many of the network's best Sites (1: the first plan as before). */
+            public int riskSites = 3;
+            /** After a failed build, a project is tried again only after this many of our Turns. */
+            public int retryTurns = 3;
+            /** The rest of a committed Turn goes to the other goals when the plan's later Turns still validate after it. */
+            public boolean filler = true;
+            /** The projects tried, in this order (the first concrete one is committed). */
+            public java.util.List<String> order = java.util.List.of("tw", "gw", "gw-op", "gw-made", "dirtside-up", "dirtside", "factory");
+        }
+
+        public static final class Gw {
+            /** Off: the GW project is not priced (needs {@code projects.enabled} as well). */
+            public boolean enabled = false;
+            /** The share of its cost of delay priced. */
+            public double weight = 1.0;
+            /** The ETA's ceiling, and what a step that closes the open gate reads as. */
+            public double capTurns = 30;
+            /** The Turns of use a working GW should still have before the end: the gate's time test and the slack's margin. */
+            public int useTurns = 4;
+            /** The VP a working GW brings per Turn it flies (faster flights, the goals after it). */
+            public double flowVpPerTurn = 0.1;
+            /** The VP at stake at the end; 0: {@code promotions.twValue}. */
+            public double endValue = 0;
+            /** The least slack (Turns to the end - ETA - useTurns) the end prize is spread over. */
+            public double minSlack = 3;
+            /** The user's rule of 2026-11-12: with the whole way to Operational seen, a Turn of the GW is worth at least this many Turns of the next Factory. */
+            public double priorityFactor = 1.5;
+            /** FW-05: the GW holds the Rocket ahead of the next Factory only while its ETA is at most this many Turns. */
+            public double maxHoldTurns = 10;
+        }
     }
 
     /** The "better rocket" goal (WNIOSKI 7): one reusable ship, net thrust 9 or more, low fuel per Burn. */

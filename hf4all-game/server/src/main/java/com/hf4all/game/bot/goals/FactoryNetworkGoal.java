@@ -491,8 +491,12 @@ public final class FactoryNetworkGoal implements Goal {
 
     @Override public String status(GameState g, int me) {
         Assessment a = assess(g, me);
-        return "stage " + a.stage() + ": " + a.detail() + String.format(java.util.Locale.ROOT, " (price %.2f; distance %.2f, left %s)", a.price(), distance(g, me), stagesLeft(g, me));
+        return "stage " + a.stage() + ": " + a.detail() + String.format(java.util.Locale.ROOT, " (price %.2f; distance %.2f, left %s)", a.price(), distance(g, me), stagesLeft(g, me))
+                + (params.projects.enabled ? "; next Factory " + eta(g, me).line() : "");
     }
+
+    /** FW-01 (framework A): the next Factory as a project with an ETA in Turns ({@link NextFactory}). */
+    public NextFactory.Eta eta(GameState g, int me) { return NextFactory.eta(this, g, me, params, cur, ctx); }
 
     /**
      * The goal knows its next step and only the purse is short of it (the kit's boost at stage 2; the trip's tanks and FINAO at stage 3),
@@ -1532,7 +1536,15 @@ public final class FactoryNetworkGoal implements Goal {
     private final Map<String, Integer> banned = new java.util.HashMap<>();
 
     /** Is the Site under a ban now ({@link #retarget})? */
+    /** FW-10: Sites left out of the choice while an alternative project plan is built (GoalBot's expected-ETA choice of a Factory plan). */
+    public static final ThreadLocal<Set<String>> EXCLUDED = new ThreadLocal<>();
+
+    /** FW-10: ban Site {@code node} from now (the committed plan goes to another Site), as a retarget does. */
+    public void ban(GameState g, String node) { banned.put(node, g.year); if (ctx != null) ctx.memo().clear(); }
+
     boolean banned(GameState g, String node) {
+        Set<String> ex = EXCLUDED.get();
+        if (ex != null && ex.contains(node)) return true;
         Integer since = banned.get(node);
         return since != null && g.year - since < params.factoryNetwork.banTurns;
     }
@@ -1668,6 +1680,24 @@ public final class FactoryNetworkGoal implements Goal {
      * on their Black-Sides with no supports, 8) ranked Icarion, Size 1, a Claim at 1 in 6, as 7 VP better than Nestor next to it; the roll was a 5,
      * the kit went to Nestor (C) and no card of ours had a C Black-Side worth making - no ET production in 84 years.
      */
+    /** FW-10: the chance that the prospect claims the Site, as the ranking reads it (1 / the expected Size Rolls). */
+    public static double claimChanceOf(SiteChoice c) { return c == null ? 1 : claimChance(c.tries()); }
+
+    /**
+     * FW-10b: the chance the prospect at {@code c} claims it, Bust included - the Site's own Size Roll from there ({@link ProspectOdds#chances}, 1
+     * for one that cannot fail, our Claim 1); a laser hub (no Site) by the ranking's 1 / tries. The tries alone read 1 for one Size Roll, so a
+     * Site that may go Bust read as sure (g84 P0 Y66: Helene, Bust in Y74, no expected-ETA choice made).
+     */
+    public static double claimChanceOf(GameState g, int me, SiteChoice c) {
+        if (c == null) return 1;
+        GameMap.Node n = GameData.get().map.node(c.node());
+        Site st = g.sites.get(c.node());
+        if (st != null && st.claim != null && st.claim == me) return 1;
+        if (n == null || !n.isSite()) return claimChance(c.tries());
+        Double ch = ProspectOdds.chances(g, me, c.node(), List.of(c.node()), false).get(c.node());
+        return ch == null ? claimChance(c.tries()) : Math.min(claimChance(c.tries()), ch);
+    }
+
     private static double claimChance(double tries) { return tries <= 1e-9 ? 1 : Math.min(1, 1 / tries); }
 
     /**

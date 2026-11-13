@@ -73,12 +73,30 @@ public final class TypePlan {
         for (String deck : DECKS) for (String id : g.decks.getOrDefault(deck, List.of())) { String t = blackSpec(id); if (t != null) deckCards.merge(t, 1, Integer::sum); }
         Map<String, Double> ease = ease(g, me, ctx, params);
         Map<String, Double> gw = gwValue(g, me, params, ease);
+        // FW-09: our second Bernal's dome type, while no Factory of ours of it (its anchoring that promotes it needs one) - the Factory that comes
+        // first for the Dirtside project (the user's model of 2026-11-13: the Factory built before, or as part of it).
+        String dirtDome = null;
+        if (fp.planDirtsideDome > 0 && ctx != null)
+            for (Goal goal : ctx.goals()) if (goal instanceof DirtsideBernalGoal d && d.active(g, me)) {
+                com.hf4all.game.data.CardDb.Dome dome = d.secondDome(g, me);
+                if (dome != null && "spectral".equals(dome.k) && dome.spec != null && FactoryNetworkGoal.ownsFactory(g, me, dome.spec) == null) dirtDome = dome.spec;
+            }
         Map<String, Double> out = new LinkedHashMap<>();
         for (String t : TYPES) {
             if (!ease.containsKey(t)) continue;
             double s = -fp.planSiteCost * (1 - ease.get(t));
-            if (FactoryNetworkGoal.ownsFactory(g, me, t) == null)
-                s += gains.getOrDefault(t, 0.0) + kitPull.getOrDefault(t, 0.0) + fp.planCardWeight * ownCards.getOrDefault(t, 0) + upgrade.getOrDefault(t, 0.0) + fp.planDeckWeight * deckCards.getOrDefault(t, 0) + gw.getOrDefault(t, 0.0);
+            if (FactoryNetworkGoal.ownsFactory(g, me, t) == null) {
+                double up = gains.getOrDefault(t, 0.0) + kitPull.getOrDefault(t, 0.0) + fp.planCardWeight * ownCards.getOrDefault(t, 0) + upgrade.getOrDefault(t, 0.0) + fp.planDeckWeight * deckCards.getOrDefault(t, 0);
+                double gwPart = gw.getOrDefault(t, 0.0);
+                // FW-08 (the user's rule of thumb, 2026-11-13): the first Factory (or the first two) serves the Rocket's and the kit's upgrades,
+                // the later ones the Operational GW (its maker, supports, dome) - each part weighed by the Factory's ordinal.
+                if (fp.planOrdinal) {
+                    boolean early = FactoryNetworkGoal.factories(g, me) < fp.planUpgradeFactories;
+                    up *= early ? 1.0 : fp.planUpgradeLate;
+                    gwPart *= early ? fp.planGwEarly : fp.planGwLate;
+                }
+                s += up + gwPart + (t.equals(dirtDome) ? fp.planDirtsideDome : 0);
+            }
             out.put(t, s);
         }
         if (m != null) m.put(mk, out);

@@ -485,6 +485,17 @@ public final class RocketKit {
         if (!stopsSafely(g, me, ship, r, params)) return false; // change 120: the landings on the way too
         com.hf4all.game.data.GameMap.Node n = com.hf4all.game.data.GameData.get().map.node(r.end);
         Player p = g.players.get(me);
+        // FW-06 (the user's rule of 2026-11-13): a stack with our GW/TW refuels only isotopes, only at a Factory of ours of the iso-standard
+        // (1C2; never water into its tank, F4d) - so its way back counts to any such Factory, not to any Factory of ours or the Bank. Away from
+        // one it keeps the fuel to fly the same way back (at least what this route spends). g82 FW-05 P1 Y59-Y84: the GW Rocket flew from the
+        // Bank to our D Factory Hygiea on its last isotopes and stood there with an empty tank to the end (the iso-standard M, Hertha).
+        // Only a ship that flies on its GW (every engine of it burns isotopes): a GW aboard that is not working yet, the ship flown on a water
+        // engine, refuels water anywhere (g87 FW-07 P0 Y48-Y51: the non-Operational GW in the Rocket barred every flight, stuck-ship wrote the
+        // Rocket off with the GW in it).
+        if (params.projects.gw.enabled && gwAboard(p, ship.key()) && ship.engines().stream().allMatch(h -> h.burnsIsotopes())) {
+            if (GwRocketGoal.isoFactories(g, me).contains(r.end)) return true;
+            return r.fuelLeft >= r.fuelSpent;
+        }
         if (n == null || !n.isSite() || n.size <= 0 || StateOps.atBank(p, r.end)) return true;
         com.hf4all.game.model.Site site = g.sites.get(r.end);
         if (site != null && site.factory && site.claim != null && site.claim == me) return true;
@@ -536,6 +547,12 @@ public final class RocketKit {
      * One landing with stack {@code s} on Site {@code node} needs no fuel kept for the liftoff: a powered liftoff burns none (H6a) and the stack
      * refuels there ({@code Operations.refuelsOn}), or the kit it holds builds its Factory on our Claim, which refuels it. Game L of 2026-11-04.
      */
+    /** FW-06: stack {@code key} holds our GW/TW thruster. */
+    static boolean gwAboard(Player p, String key) {
+        Stack s = key == null ? null : p.stacks.get(key);
+        return s != null && s.cards.stream().anyMatch(com.hf4all.game.engine.Isotope::isGw);
+    }
+
     public static boolean needsNoReserve(GameState g, Player p, Stack s, String node) {
         if (com.hf4all.game.engine.Operations.refuelsOn(g, p, s, node)) return true;
         com.hf4all.game.model.Site site = g.sites.get(node);

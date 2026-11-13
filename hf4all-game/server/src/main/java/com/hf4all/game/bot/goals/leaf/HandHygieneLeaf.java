@@ -64,7 +64,8 @@ public final class HandHygieneLeaf extends Leaf {
 
     @Override public double manualScore(GameState before, GameState after, MacroAction a, int me) {
         if (a.evidence() == null || !(a.evidence().get(EV_QUOTE) instanceof Integer quote)) return 0;
-        return params.handHygiene.boostBonus * Math.min(incoming.size(), params.handHygiene.collectorsCounted) - cur.aquas(quote);
+        double bonus = params.handHygiene.boostBonus * (params.projects.enabled ? params.projects.hygieneShare : 1); // FW-01
+        return bonus * Math.min(incoming.size(), params.handHygiene.collectorsCounted) - cur.aquas(quote);
     }
 
     @Override public String status(GameState g, int me) {

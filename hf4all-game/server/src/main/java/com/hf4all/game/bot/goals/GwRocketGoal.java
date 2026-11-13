@@ -796,7 +796,7 @@ public final class GwRocketGoal implements Goal {
     }
 
     /** Where the Rocket takes a support aboard: the Factories that make one, and the Bank for one boosted. */
-    private static List<String> fixPlaces(GameState g, int me, List<Fix> fx) {
+    static List<String> fixPlaces(GameState g, int me, List<Fix> fx) {
         List<String> out = new ArrayList<>();
         for (Fix f : fx) {
             Stack from = f.from() == null ? null : g.players.get(me).stacks.get(f.from());
@@ -861,6 +861,7 @@ public final class GwRocketGoal implements Goal {
         Trip t = trip(g, me, List.of(o.node));
         Boost a = t == null || t.route() == null ? null : tripAsk(g, t, "the Rocket to " + GameData.get().map.name(t.site()) + " to take over " + name);
         if (a != null) out.add(a);
+        else if (t == null && params.projects.gw.enabled) out.add(Asks.refuel(this, params, "rocket", Map.of(), "fuel for the way to take over " + name)); // FW-07: no way there on this fuel
         return out;
     }
 
@@ -872,9 +873,58 @@ public final class GwRocketGoal implements Goal {
         return t == null ? Double.POSITIVE_INFINITY : t.turns() + cur.turns(1);
     }
 
+    /**
+     * FW-07: the Hand GW's supports the Rocket can take aboard where it stands now (a card of a stack beside it, a Hand card boosted at the
+     * Bank), read with the GW put into the Rocket on its Black-Side - so the Rocket passing the Bank brings them along before the maker.
+     * g82 P1 Y48 (the project plan of the GW): the Rocket at the Bank in Y50, the GW's support in the Home Bernal there, fetched only
+     * after the GW, 14 Turns later.
+     */
+    private List<Boost> preSupportAsks(GameState g, int me, String hand, String name) {
+        List<Boost> out = new ArrayList<>();
+        Player p = g.players.get(me);
+        if (p.stacks.rocket == null) return out;
+        GameState c = com.hf4all.game.bot.Sim.copy(g);
+        Player cp = c.players.get(me);
+        cp.hand.remove(hand);
+        cp.stacks.rocket.cards.add(CardInst.patent(hand, "b", 728513));
+        StateOps.syncRocketDry(cp);
+        List<Fix> fx = fixes(c, me, "rocket");
+        boolean any = false;
+        for (Fix f : fx) if (here(c, me, "rocket", f) && !"et".equals(f.kind())) any = true;
+        if (!any && !fx.isEmpty() && !StateOps.hasMoved(g, "rocket")) { // none where it stands: the flight to the nearest, before the maker
+            List<String> places = new ArrayList<>(fixPlaces(c, me, fx));
+            places.removeAll(makers(g, me, hand)); // an ET production of a support at the maker comes with the GW's own
+            Trip t = places.isEmpty() ? null : trip(c, me, places);
+            if (t != null && t.route() != null)
+                out.add(Asks.flight(this, params, "rocket", t.site(), null, planOf(t), "the Rocket to " + GameData.get().map.name(t.site()) + " for the supports of " + name + " (before it is made)"));
+        }
+        for (Fix f : fx) {
+            if (!here(c, me, "rocket", f)) continue;
+            String sname = GameData.get().cards.def(f.card()).front().name;
+            if ("boost".equals(f.kind()))
+                out.add(Asks.to(this, params, BoostLeaf.NAME, BoostLeaf.args(List.of(f.card()), BernalStack.hasHome(p) ? "home" : "leo", "rocket"), "boost " + sname + " into the Rocket for " + name));
+            else if ("transfer".equals(f.kind()))
+                out.add(Asks.transfer(this, params, f.from(), "rocket", f.uids(), sname + " aboard the Rocket for " + name));
+        }
+        return out;
+    }
+
+    /* ---------------------------------------------------------------- FW-02: the GW project (GwProject) */
+
+    Trip tripTo(GameState g, int me, List<String> sites) { return trip(g, me, sites); }
+    boolean strandsAt(GameState g, int me, Trip t) { return strandsAtMaker(g, me, t); }
+    boolean isHere(GameState g, int me, String key, Fix f) { return here(g, me, key, f); }
+    /** A Hand support that brings the GW nearer to Operational. */
+    boolean supportInHand(GameState g, int me) {
+        for (String id : g.players.get(me).hand) if (supportHelps(g, me, id)) return true;
+        return false;
+    }
+    /** The GW project's ETA (FW-02). */
+    public GwProject.Eta eta(GameState g, int me) { return GwProject.eta(this, g, me, params, ctx); }
+
     @Override public String status(GameState g, int me) {
         String h = gwInHand(g, me), k = gwStack(g, me);
-        return "left " + stagesLeft(g, me) + (h != null ? ", " + GameData.get().cards.def(h).front().name + " in the Hand, made at " + makers(g, me, h) : "")
+        return (params.projects.enabled && params.projects.gw.enabled ? eta(g, me).line() + "; " : "") + "left " + stagesLeft(g, me) + (h != null ? ", " + GameData.get().cards.def(h).front().name + " in the Hand, made at " + makers(g, me, h) : "")
                 + (k != null ? ", GW in the " + k + ", iso-standard " + g.players.get(me).isoStd : "");
     }
 
@@ -1079,7 +1129,9 @@ public final class GwRocketGoal implements Goal {
             else if (t != null && t.route() != null) { // change 256: standing there with the Crew stranded by it asks no flight
                 Boost a = tripAsk(g, t, "the Rocket to " + GameData.get().map.name(t.site()) + " to make " + name);
                 if (a != null) out.add(a);
-            }
+            } else if (t == null && params.projects.gw.enabled) // FW-07: no way to the maker on this fuel - its refuel where it stands
+                out.add(Asks.refuel(this, params, "rocket", Map.of(), "fuel for the way to " + name + "'s maker"));
+            if (params.projects.gw.enabled) out.addAll(preSupportAsks(g, me, hand, name)); // FW-07
             String maker = outpostMaker(g, me, hand, t); // change 318: made into a new Outpost while the Rocket is elsewhere
             if (maker != null)
                 out.add(Asks.to(this, params, EtProduceLeaf.NAME, Map.of("site", maker, "card", hand), "ET-produce " + name + " into an Outpost at " + GameData.get().map.name(maker)));
