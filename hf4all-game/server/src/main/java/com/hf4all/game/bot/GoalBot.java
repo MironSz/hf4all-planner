@@ -596,7 +596,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 if (done.test(s.state())) return i; // reached here: the later Turns are not needed
                 if (i < turns.size() - 1) s.endTurn();
             }
-        } catch (IllegalStateException e) {
+        } catch (RuntimeException e) {
             return -1;
         }
         return -1;
@@ -614,8 +614,10 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             for (MacroAction a : tp.macroActions()) {
                 java.util.Map<Integer, String> before = places(sim.state());
                 String node = rocketNode(sim.state());
-                if (!a.run(sim)) { out.add("     (refused in the record: " + sim.lastRefusal() + ")"); break; }
-                sim.resolvePending();
+                try {
+                    if (!a.run(sim)) { out.add("     (refused in the record: " + sim.lastRefusal() + ")"); break; }
+                    sim.resolvePending();
+                } catch (RuntimeException e) { out.add("     (refused in the record: " + e.getMessage() + ")"); break; }
                 java.util.Map<Integer, String> after = places(sim.state());
                 String now = rocketNode(sim.state());
                 if (node != null && !node.equals(now)) out.add("     Rocket " + node + " -> " + now);
@@ -627,7 +629,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 for (java.util.Map.Entry<Integer, String> e : before.entrySet())
                     if (!after.containsKey(e.getKey())) out.add("     " + e.getValue().split("\t")[0] + ": " + e.getValue().split("\t")[1] + " -> (gone)");
             }
-            if (k < p.turns().size() - 1) try { sim.endTurn(); } catch (IllegalStateException e) { out.add("     (the record cannot end the Turn)"); break; }
+            if (k < p.turns().size() - 1) try { sim.endTurn(); } catch (RuntimeException e) { out.add("     (the record cannot end the Turn)"); break; }
         }
         return out;
     }
@@ -697,8 +699,8 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 if (why != null) return "the plan's Turn " + (i + 1) + " no longer plays: " + why;
                 if (i < turns.size() - 1) s.endTurn();
             }
-        } catch (IllegalStateException e) {
-            return "the simulation cannot end the Turn";
+        } catch (RuntimeException e) {
+            return "the simulation cannot end the Turn (" + e.getMessage() + ")";
         }
         return project.done.test(s.state()) ? null : "the plan no longer reaches its end";
     }
@@ -716,8 +718,8 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 if (why != null) return "the plan's Turn " + (k + 1) + ": " + why;
                 s.endTurn();
             }
-        } catch (IllegalStateException e) {
-            return "the simulation cannot end the Turn";
+        } catch (RuntimeException e) {
+            return "the simulation cannot end the Turn (" + e.getMessage() + ")";
         }
         return project.done.test(s.state()) ? null : "the plan no longer reaches its end";
     }
@@ -762,7 +764,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 if (sim.hardViolations().size() > hit) return sim.hardViolations().get(hit) + " (" + a.label() + ")";
                 if (!ok) return a.label() + " refused in the dry run: " + sim.lastRefusal();
                 sim.resolvePending();
-            } catch (IllegalStateException e) {
+            } catch (RuntimeException e) { // a RuleError of the engine too (g82 FW-07b Y54: "Wet Mass past 32" ended the game): the dry run says no
                 return a.label() + ": " + e.getMessage();
             }
         }
