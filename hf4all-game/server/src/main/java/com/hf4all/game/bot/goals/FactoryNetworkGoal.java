@@ -1683,6 +1683,21 @@ public final class FactoryNetworkGoal implements Goal {
     /** FW-10: the chance that the prospect claims the Site, as the ranking reads it (1 / the expected Size Rolls). */
     public static double claimChanceOf(SiteChoice c) { return c == null ? 1 : claimChance(c.tries()); }
 
+    /**
+     * FW-10b: the chance the prospect at {@code c} claims it, Bust included - the Site's own Size Roll from there ({@link ProspectOdds#chances}, 1
+     * for one that cannot fail, our Claim 1); a laser hub (no Site) by the ranking's 1 / tries. The tries alone read 1 for one Size Roll, so a
+     * Site that may go Bust read as sure (g84 P0 Y66: Helene, Bust in Y74, no expected-ETA choice made).
+     */
+    public static double claimChanceOf(GameState g, int me, SiteChoice c) {
+        if (c == null) return 1;
+        GameMap.Node n = GameData.get().map.node(c.node());
+        Site st = g.sites.get(c.node());
+        if (st != null && st.claim != null && st.claim == me) return 1;
+        if (n == null || !n.isSite()) return claimChance(c.tries());
+        Double ch = ProspectOdds.chances(g, me, c.node(), List.of(c.node()), false).get(c.node());
+        return ch == null ? claimChance(c.tries()) : Math.min(claimChance(c.tries()), ch);
+    }
+
     private static double claimChance(double tries) { return tries <= 1e-9 ? 1 : Math.min(1, 1 / tries); }
 
     /**

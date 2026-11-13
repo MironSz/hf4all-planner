@@ -634,7 +634,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         for (Goal x : goals) if (x instanceof com.hf4all.game.bot.goals.FactoryNetworkGoal n) net = n;
         if (net == null) return first;
         com.hf4all.game.bot.goals.FactoryNetworkGoal.SiteChoice s1 = net.assess(g, pi).site();
-        if (s1 == null || com.hf4all.game.bot.goals.FactoryNetworkGoal.claimChanceOf(s1) >= 1 - 1e-9) return first; // a sure Claim: nothing to weigh
+        if (s1 == null || com.hf4all.game.bot.goals.FactoryNetworkGoal.claimChanceOf(g, pi, s1) >= 1 - 1e-9) return first; // a sure Claim: nothing to weigh
         List<GoalPlanner.Plan> plans = new ArrayList<>(List.of(first));
         List<com.hf4all.game.bot.goals.FactoryNetworkGoal.SiteChoice> sites = new ArrayList<>(List.of(s1));
         java.util.Set<String> ex = new java.util.HashSet<>();
@@ -657,7 +657,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             for (int i = 0; i < plans.size(); i++) {
                 GoalPlanner.Plan p = plans.get(i);
                 com.hf4all.game.bot.goals.FactoryNetworkGoal.SiteChoice sc = sites.get(i);
-                double pc = com.hf4all.game.bot.goals.FactoryNetworkGoal.claimChanceOf(sc);
+                double pc = com.hf4all.game.bot.goals.FactoryNetworkGoal.claimChanceOf(g, pi, sc);
                 int t = p.turns().size(), dice = diceTurn(p);
                 int tp = dice < 0 ? t : dice + 1;
                 com.hf4all.game.bot.goals.FactoryNetworkGoal.EXCLUDED.set(java.util.Set.of(sc.node()));
