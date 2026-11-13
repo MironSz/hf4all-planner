@@ -120,6 +120,8 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         final GoalPlanner.Plan plan;
         final java.util.function.Predicate<GameState> done;
         int turn;
+        /** FW-10: the plan ends at its first dice step (a prospect): its end is that step played, then it is planned anew on the real roll. */
+        boolean toDice;
         ProjectPlan(String id, GoalPlanner.Plan plan, java.util.function.Predicate<GameState> done) { this.id = id; this.plan = plan; this.done = done; }
     }
 
@@ -475,7 +477,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
     private List<MacroAction> projectTurn(GameState g) {
         if (project != null) {
             String why = project.done.test(g) ? "done" : !com.hf4all.game.bot.goals.ProjectDefs.applies(project.id, g, pi, goals, params) ? "no longer applies"
-                    : project.turn >= project.plan.turns().size() ? "its Turns ran out short of its end" : null;
+                    : project.turn >= project.plan.turns().size() ? (project.toDice ? "its dice step played - planned anew on the roll" : "its Turns ran out short of its end") : null;
             if (why != null) {
                 log.note(g, pi, "project " + project.id + ": " + why + (why.equals("done") ? " (Y" + g.year + ")" : ""));
                 project = null;
@@ -538,7 +540,18 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 continue;
             }
             p = pruned(g, p, done, id);
+            if ("factory".equals(id) && params.projects.commit.riskSites > 1) {
+                GoalPlanner.Plan chosen = byExpectedEta(g, id, p, done);
+                if (chosen != p) p = pruned(g, chosen, done, id);
+            }
+            int dice = diceTurn(p);
+            boolean cut = params.projects.commit.toDice && dice >= 0 && dice < p.turns().size() - 1;
+            if (cut) {
+                p = new GoalPlanner.Plan(new ArrayList<>(p.turns().subList(0, dice + 1)), p.initialDistances(), p.finalDistances(), p.risks(), p.millis(), p.stopped(), p.visibleTops(), p.usedDecks(), p.timing());
+                log.note(g, pi, "project " + id + ": committed up to its first dice step (Turn " + (dice + 1) + "): planned anew on the roll");
+            }
             ProjectPlan pp = new ProjectPlan(id, p, done);
+            pp.toDice = cut || (params.projects.commit.toDice && dice >= 0);
             log.note(g, pi, "project " + id + " committed: " + p.turns().size() + " Turns to its end (" + p.millis() + " ms)");
             for (String line : describe(g, p)) log.note(g, pi, "   " + line);
             projectTried.remove(id);
@@ -600,6 +613,68 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             return -1;
         }
         return -1;
+    }
+
+    /** FW-10: the index of the plan's first Turn with a dice step (a prospect), or -1. */
+    private static int diceTurn(GoalPlanner.Plan p) {
+        for (int t = 0; t < p.turns().size(); t++)
+            for (MacroAction a : p.turns().get(t).macroActions()) if (a.label().startsWith("prospect")) return t;
+        return -1;
+    }
+
+    /**
+     * FW-10 (the user's approval of 2026-11-13): the Factory plan chosen by its expected ETA among the network's best Sites - the planner plays
+     * the best dice, so a plan to a far Site whose prospect may go Bust read as good as a sure one (g84 P0 Y66: a 9-Turn plan to Helene, Bust in
+     * Y74; the base had its Factory in Y73). {@code E = p T + (1 - p)(T_prospect + T_fallback)}: {@code p} the claim chance of the Site
+     * (FactoryNetworkGoal.claimChanceOf), {@code T} the plan's Turns, {@code T_prospect} the Turns to its prospect, {@code T_fallback} the next
+     * Factory's ETA with that Site gone. Up to {@code projects.commit.riskSites} Sites; the first Site is banned when another wins.
+     */
+    private GoalPlanner.Plan byExpectedEta(GameState g, String id, GoalPlanner.Plan first, java.util.function.Predicate<GameState> done) {
+        com.hf4all.game.bot.goals.FactoryNetworkGoal net = null;
+        for (Goal x : goals) if (x instanceof com.hf4all.game.bot.goals.FactoryNetworkGoal n) net = n;
+        if (net == null) return first;
+        com.hf4all.game.bot.goals.FactoryNetworkGoal.SiteChoice s1 = net.assess(g, pi).site();
+        if (s1 == null || com.hf4all.game.bot.goals.FactoryNetworkGoal.claimChanceOf(s1) >= 1 - 1e-9) return first; // a sure Claim: nothing to weigh
+        List<GoalPlanner.Plan> plans = new ArrayList<>(List.of(first));
+        List<com.hf4all.game.bot.goals.FactoryNetworkGoal.SiteChoice> sites = new ArrayList<>(List.of(s1));
+        java.util.Set<String> ex = new java.util.HashSet<>();
+        try {
+            ex.add(s1.node());
+            for (int k = 1; k < params.projects.commit.riskSites; k++) {
+                com.hf4all.game.bot.goals.FactoryNetworkGoal.EXCLUDED.set(java.util.Set.copyOf(ex));
+                planner.clearMemo();
+                com.hf4all.game.bot.goals.FactoryNetworkGoal.SiteChoice sk = net.assess(g, pi).site();
+                if (sk == null) break;
+                GoalPlanner.Plan pk = planner.planProject(g, pi, com.hf4all.game.bot.goals.ProjectDefs.goalsOf(id, goals), com.hf4all.game.bot.goals.ProjectDefs.strategic(id), horizonOf(id), done);
+                ex.add(sk.node());
+                if (!GoalPlanner.PROJECT_DONE.equals(pk.stopped()) || pk.turns().isEmpty()) continue;
+                plans.add(pk);
+                sites.add(sk);
+            }
+            double bestE = Double.POSITIVE_INFINITY;
+            int best = 0;
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < plans.size(); i++) {
+                GoalPlanner.Plan p = plans.get(i);
+                com.hf4all.game.bot.goals.FactoryNetworkGoal.SiteChoice sc = sites.get(i);
+                double pc = com.hf4all.game.bot.goals.FactoryNetworkGoal.claimChanceOf(sc);
+                int t = p.turns().size(), dice = diceTurn(p);
+                int tp = dice < 0 ? t : dice + 1;
+                com.hf4all.game.bot.goals.FactoryNetworkGoal.EXCLUDED.set(java.util.Set.of(sc.node()));
+                planner.clearMemo();
+                double fb = net.eta(g, pi).turns();
+                if (!Double.isFinite(fb)) fb = params.projects.turnsPerFactory;
+                double e = pc * t + (1 - pc) * (tp + fb);
+                b.append(String.format(java.util.Locale.ROOT, " | %s p %.2f T %d to prospect %d fallback %.1f: E %.1f", com.hf4all.game.data.GameData.get().map.name(sc.node()), pc, t, tp, fb, e));
+                if (e < bestE) { bestE = e; best = i; }
+            }
+            log.note(g, pi, "project " + id + ": by expected ETA, " + com.hf4all.game.data.GameData.get().map.name(sites.get(best).node()) + b);
+            for (int i = 0; i < best; i++) net.ban(g, sites.get(i).node()); // the network's asks follow the committed Site
+            return plans.get(best);
+        } finally {
+            com.hf4all.game.bot.goals.FactoryNetworkGoal.EXCLUDED.remove();
+            planner.clearMemo();
+        }
     }
 
     /** FW-09: the Turns project {@code id} may take (the second Bernal's whole way is longer). */
@@ -705,7 +780,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         } catch (RuntimeException e) {
             return "the simulation cannot end the Turn (" + e.getMessage() + ")";
         }
-        return project.done.test(s.state()) ? null : "the plan no longer reaches its end";
+        return project.toDice || project.done.test(s.state()) ? null : "the plan no longer reaches its end";
     }
 
     /** Why the committed plan's later Turns no longer validate from {@code at} (this Turn done), or no longer reach its end; null when they do. */
@@ -724,7 +799,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         } catch (RuntimeException e) {
             return "the simulation cannot end the Turn (" + e.getMessage() + ")";
         }
-        return project.done.test(s.state()) ? null : "the plan no longer reaches its end";
+        return project.toDice || project.done.test(s.state()) ? null : "the plan no longer reaches its end";
     }
 
     /** The stored plan's next Turn; remembers the goal it served most for the continuation bonus. */

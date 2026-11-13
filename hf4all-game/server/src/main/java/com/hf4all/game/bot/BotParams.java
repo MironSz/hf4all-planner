@@ -543,6 +543,10 @@ public final class BotParams {
             public int horizon = 14;
             /** FW-09: the Turns the second Bernal's whole project (its construction to its promotion) may take. */
             public int horizonDirtside = 24;
+            /** FW-10: a committed plan ends at its first dice step (a prospect) and is planned anew on the real roll. */
+            public boolean toDice = true;
+            /** FW-10: the Factory plan is chosen by its expected ETA among this many of the network's best Sites (1: the first plan as before). */
+            public int riskSites = 3;
             /** After a failed build, a project is tried again only after this many of our Turns. */
             public int retryTurns = 3;
             /** The rest of a committed Turn goes to the other goals when the plan's later Turns still validate after it. */

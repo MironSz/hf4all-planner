@@ -1536,7 +1536,15 @@ public final class FactoryNetworkGoal implements Goal {
     private final Map<String, Integer> banned = new java.util.HashMap<>();
 
     /** Is the Site under a ban now ({@link #retarget})? */
+    /** FW-10: Sites left out of the choice while an alternative project plan is built (GoalBot's expected-ETA choice of a Factory plan). */
+    public static final ThreadLocal<Set<String>> EXCLUDED = new ThreadLocal<>();
+
+    /** FW-10: ban Site {@code node} from now (the committed plan goes to another Site), as a retarget does. */
+    public void ban(GameState g, String node) { banned.put(node, g.year); if (ctx != null) ctx.memo().clear(); }
+
     boolean banned(GameState g, String node) {
+        Set<String> ex = EXCLUDED.get();
+        if (ex != null && ex.contains(node)) return true;
         Integer since = banned.get(node);
         return since != null && g.year - since < params.factoryNetwork.banTurns;
     }
@@ -1672,6 +1680,9 @@ public final class FactoryNetworkGoal implements Goal {
      * on their Black-Sides with no supports, 8) ranked Icarion, Size 1, a Claim at 1 in 6, as 7 VP better than Nestor next to it; the roll was a 5,
      * the kit went to Nestor (C) and no card of ours had a C Black-Side worth making - no ET production in 84 years.
      */
+    /** FW-10: the chance that the prospect claims the Site, as the ranking reads it (1 / the expected Size Rolls). */
+    public static double claimChanceOf(SiteChoice c) { return c == null ? 1 : claimChance(c.tries()); }
+
     private static double claimChance(double tries) { return tries <= 1e-9 ? 1 : Math.min(1, 1 / tries); }
 
     /**

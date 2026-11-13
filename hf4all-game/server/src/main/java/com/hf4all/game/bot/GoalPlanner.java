@@ -183,6 +183,9 @@ public final class GoalPlanner {
      * A fresh memo, the goal DAG checked ({@link BoostGraph}: throws on an upward edge or a cycle), the goals known to the
      * context and every goal bound to it.
      */
+    /** FW-10: the shared memo dropped (a position read under another Site exclusion must not be reused). */
+    public void clearMemo() { ctx.memo().clear(); }
+
     public void begin(List<Goal> goals) {
         graph = BoostGraph.of(goals, registry.factories());
         ctx.memo().clear();
