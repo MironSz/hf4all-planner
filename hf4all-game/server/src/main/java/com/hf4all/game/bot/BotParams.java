@@ -292,6 +292,8 @@ public final class BotParams {
         public double planGwEarly = 0.3;
         public double planGwLate = 2.0;
         public double planUpgradeLate = 0.5;
+        /** FW-09: the type plan's pull to the dome type of our second Bernal (a card of ours, no Factory of that type yet): its anchoring Factory. 0: off. */
+        public double planDirtsideDome = 0;
         /** The goal is active while at least this many years are left. */
         public int minYearsLeft = 12;
         /** Change 179: in the last {@code minYearsLeft} years the next Factory is pursued while its Turns ahead (FactoryNetworkGoal.turnsAhead) fit in the years left, never with fewer than this. */
@@ -539,6 +541,8 @@ public final class BotParams {
             public boolean enabled = false;
             /** The Turns a project plan may take: a project not done within them is no concrete plan. */
             public int horizon = 14;
+            /** FW-09: the Turns the second Bernal's whole project (its construction to its promotion) may take. */
+            public int horizonDirtside = 24;
             /** After a failed build, a project is tried again only after this many of our Turns. */
             public int retryTurns = 3;
             /** The rest of a committed Turn goes to the other goals when the plan's later Turns still validate after it. */

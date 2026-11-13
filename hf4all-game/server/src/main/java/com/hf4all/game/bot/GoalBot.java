@@ -526,15 +526,15 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             if (!id.equals(now) && last != null && g.year - last < params.projects.commit.retryTurns) continue;
             if (!com.hf4all.game.bot.goals.ProjectDefs.applies(id, g, pi, goals, params)) continue;
             projectTried.put(id, g.year);
-            java.util.function.Predicate<GameState> done = com.hf4all.game.bot.goals.ProjectDefs.done(id, g, pi);
-            GoalPlanner.Plan p = planner.planProject(g, pi, com.hf4all.game.bot.goals.ProjectDefs.goalsOf(id, goals), com.hf4all.game.bot.goals.ProjectDefs.strategic(id), params.projects.commit.horizon, done);
+            java.util.function.Predicate<GameState> done = com.hf4all.game.bot.goals.ProjectDefs.done(id, g, pi, goals);
+            GoalPlanner.Plan p = planner.planProject(g, pi, com.hf4all.game.bot.goals.ProjectDefs.goalsOf(id, goals), com.hf4all.game.bot.goals.ProjectDefs.strategic(id), horizonOf(id), done);
             if (!GoalPlanner.PROJECT_DONE.equals(p.stopped()) || p.turns().isEmpty()) {
                 StringBuilder dist = new StringBuilder();
                 for (String sid : com.hf4all.game.bot.goals.ProjectDefs.strategic(id))
                     dist.append(String.format(java.util.Locale.ROOT, " %s %.2f -> %.2f", sid, p.initialDistances().getOrDefault(sid, -1.0), p.finalDistances().getOrDefault(sid, -1.0)));
                 StringBuilder steps = new StringBuilder();
                 for (GoalPlanner.TurnPlan tp : p.turns()) steps.append(" | ").append(labels(tp.macroActions()));
-                log.note(g, pi, "project " + id + ": no concrete plan to its end within " + params.projects.commit.horizon + " Turns (" + p.stopped() + ", " + p.millis() + " ms;" + dist + ")" + steps);
+                log.note(g, pi, "project " + id + ": no concrete plan to its end within " + horizonOf(id) + " Turns (" + p.stopped() + ", " + p.millis() + " ms;" + dist + ")" + steps);
                 continue;
             }
             p = pruned(g, p, done, id);
@@ -601,6 +601,9 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         }
         return -1;
     }
+
+    /** FW-09: the Turns project {@code id} may take (the second Bernal's whole way is longer). */
+    private int horizonOf(String id) { return "dirtside".equals(id) ? params.projects.commit.horizonDirtside : params.projects.commit.horizon; }
 
     /** The plan's Turns with each action's flight and card moves, dry-run from {@code g} (the record of where each card goes). */
     private List<String> describe(GameState g, GoalPlanner.Plan p) {

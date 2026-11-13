@@ -73,6 +73,14 @@ public final class TypePlan {
         for (String deck : DECKS) for (String id : g.decks.getOrDefault(deck, List.of())) { String t = blackSpec(id); if (t != null) deckCards.merge(t, 1, Integer::sum); }
         Map<String, Double> ease = ease(g, me, ctx, params);
         Map<String, Double> gw = gwValue(g, me, params, ease);
+        // FW-09: our second Bernal's dome type, while no Factory of ours of it (its anchoring that promotes it needs one) - the Factory that comes
+        // first for the Dirtside project (the user's model of 2026-11-13: the Factory built before, or as part of it).
+        String dirtDome = null;
+        if (fp.planDirtsideDome > 0 && ctx != null)
+            for (Goal goal : ctx.goals()) if (goal instanceof DirtsideBernalGoal d && d.active(g, me)) {
+                com.hf4all.game.data.CardDb.Dome dome = d.secondDome(g, me);
+                if (dome != null && "spectral".equals(dome.k) && dome.spec != null && FactoryNetworkGoal.ownsFactory(g, me, dome.spec) == null) dirtDome = dome.spec;
+            }
         Map<String, Double> out = new LinkedHashMap<>();
         for (String t : TYPES) {
             if (!ease.containsKey(t)) continue;
@@ -87,7 +95,7 @@ public final class TypePlan {
                     up *= early ? 1.0 : fp.planUpgradeLate;
                     gwPart *= early ? fp.planGwEarly : fp.planGwLate;
                 }
-                s += up + gwPart;
+                s += up + gwPart + (t.equals(dirtDome) ? fp.planDirtsideDome : 0);
             }
             out.put(t, s);
         }

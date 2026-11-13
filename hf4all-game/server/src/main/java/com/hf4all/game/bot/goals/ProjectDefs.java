@@ -22,7 +22,8 @@ import java.util.function.Predicate;
  *   <li>{@code tw}: our GW promoted to a TW and Operational (an unpromoted GW in space with a place to promote it at, or a promoted TW not at work);</li>
  *   <li>{@code gw}: our GW Operational in the Rocket with its isotope FTs (a GW card of ours with a maker Factory of ours, or a GW in space not done);</li>
  *   <li>{@code dirtside-up}: the anchored second Bernal promoted (a place to promote it at);</li>
- *   <li>{@code dirtside}: the second Bernal anchored;</li>
+ *   <li>{@code dirtside}: the second Bernal's whole way, from its construction to its promotion (FW-09: one project, an anchorage that
+ *       promotes it next to a Factory of ours of its dome);</li>
  *   <li>{@code factory}: one more Factory of ours (the kit complete).</li>
  * </ul>
  */
@@ -35,7 +36,7 @@ public final class ProjectDefs {
             case "tw" -> Set.of(GwRocketGoal.ID, PromotionsGoal.ID);
             case "gw", "gw-op", "gw-made" -> Set.of(GwRocketGoal.ID);
             case "dirtside-up" -> Set.of(DirtsideBernalGoal.ID, PromotionsGoal.ID);
-            case "dirtside" -> Set.of(DirtsideBernalGoal.ID);
+            case "dirtside" -> Set.of(DirtsideBernalGoal.ID, PromotionsGoal.ID);
             case "factory" -> Set.of(FactoryNetworkGoal.ID);
             default -> Set.of();
         };
@@ -84,9 +85,17 @@ public final class ProjectDefs {
                 yield GwRocketGoal.gwStack(g, me) == null && hand != null && !GwRocketGoal.makers(g, me, hand).isEmpty();
             }
             case "dirtside-up" -> secondBernal(p) != null && BernalStack.isAnchored(secondBernal(p)) && !bernalPromoted(secondBernal(p));
-            case "dirtside" -> { // the Bernal card ours already: its research (an auction) is no concrete step
+            // FW-09 (the user's model of 2026-11-13): the second Bernal is one project from its boost (the construction) to its promotion - never
+            // a milestone of its own on the way (the Bernal put aboard and flown about on other errands mixes with the goal). It is committed only
+            // once it can end with the promotion: the card ours (its research is no concrete step), not yet anchored, and an anchorage next to a
+            // Factory of ours of its dome (DirtsideBernalGoal.Anchorage.promotes). Without such a Factory the type plan pulls to the dome's type
+            // (factoryNetwork.planDirtsideDome) - the Factory comes first, by the factory project.
+            case "dirtside" -> {
                 DirtsideBernalGoal d = (DirtsideBernalGoal) find(goals, DirtsideBernalGoal.ID);
-                yield (secondBernal(p) == null || !BernalStack.isAnchored(secondBernal(p))) && !d.stagesLeft(g, me).contains("card");
+                if (d.stagesLeft(g, me).contains("card")) yield false;
+                Stack b = secondBernal(p);
+                if (b != null && BernalStack.isAnchored(b)) yield false;
+                yield d.anchorages(g, me).stream().anyMatch(DirtsideBernalGoal.Anchorage::promotes);
             }
             case "factory" -> {
                 FactoryNetworkGoal net = (FactoryNetworkGoal) find(goals, FactoryNetworkGoal.ID);
@@ -97,15 +106,19 @@ public final class ProjectDefs {
     }
 
     /** When project {@code id}, planned from {@code start}, is done. */
-    public static Predicate<GameState> done(String id, GameState start, int me) {
+    public static Predicate<GameState> done(String id, GameState start, int me) { return done(id, start, me, List.of()); }
+
+    /** When project {@code id}, planned from {@code start}, is done ({@code goals}: for the stage-read milestones). */
+    public static Predicate<GameState> done(String id, GameState start, int me, List<Goal> goals) {
         int factories = FactoryNetworkGoal.factories(start, me);
+        DirtsideBernalGoal dg = (DirtsideBernalGoal) find(goals, DirtsideBernalGoal.ID);
         return switch (id) {
             case "tw" -> s -> twDone(s, me);
             case "gw" -> s -> gwDone(s, me);
             case "gw-op" -> s -> GwRocketGoal.gwStack(s, me) != null && GwRocketGoal.operational(s, me);
             case "gw-made" -> s -> GwRocketGoal.gwStack(s, me) != null;
             case "dirtside-up" -> s -> { Stack b = secondBernal(s.players.get(me)); return b != null && bernalPromoted(b); };
-            case "dirtside" -> s -> { Stack b = secondBernal(s.players.get(me)); return b != null && BernalStack.isAnchored(b); };
+            case "dirtside" -> s -> { Stack b = secondBernal(s.players.get(me)); return b != null && BernalStack.isAnchored(b) && bernalPromoted(b); };
             case "factory" -> s -> FactoryNetworkGoal.factories(s, me) > factories;
             default -> s -> false;
         };
