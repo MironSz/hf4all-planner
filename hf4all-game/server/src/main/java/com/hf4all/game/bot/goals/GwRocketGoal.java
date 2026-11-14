@@ -912,7 +912,7 @@ public final class GwRocketGoal implements Goal {
         Player cp = c.players.get(me);
         cp.hand.remove(hand);
         cp.stacks.rocket.cards.add(CardInst.patent(hand, "b", 728513));
-        StateOps.syncRocketDry(cp);
+        RocketKit.syncDryJettison(cp); // FW-17
         List<Fix> fx = fixes(c, me, "rocket");
         boolean any = false;
         for (Fix f : fx) if (here(c, me, "rocket", f) && !"et".equals(f.kind())) any = true;

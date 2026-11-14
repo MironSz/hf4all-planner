@@ -660,6 +660,24 @@ public final class RocketKit {
         return new Ship(key, s.node, e, dry, FuelTrack.fuelSteps(s.fuel), s.fuel != null ? s.fuel.wet : FuelTrack.massToStep(dry), bankNode(p, s.node) && !isotopeTank(s), engines, noAerobrake(s.cards));
     }
 
+    /**
+     * FW-17: the Rocket's Dry Mass synced on a hypothetical copy (cards put aboard by a model), Fuel jettisoned as far as the Wet Mass needs
+     * (G1f) - the engine's F3a refusal (Wet Mass past 32) escaped the GW model and ended the game (g84 FW-16 Y66: the Outpost's GW merged into
+     * a full-tanked Rocket in GwProject's fetch reading). Never throws for the Wet Mass.
+     */
+    public static void syncDryJettison(Player p) {
+        Stack r = p.stacks.rocket;
+        for (int k = 0; k < 64; k++) {
+            try {
+                StateOps.syncRocketDry(p);
+                return;
+            } catch (com.hf4all.game.engine.RuleError e) {
+                if (r == null || r.fuel == null || FuelTrack.fuelSteps(r.fuel) <= 0) throw e;
+                r.fuel.wet--; // one Fuel step jettisoned
+            }
+        }
+    }
+
     /** Is this engine of stack {@code s} a GW/TW thruster (it burns only isotopes)? */
     public static boolean isotopeEngine(Stack s, Engines.Handle h) {
         return s != null && h.idx() >= 0 && h.idx() < s.cards.size() && s.cards.get(h.idx()).crew == null && com.hf4all.game.engine.Isotope.isGw(s.cards.get(h.idx()));
