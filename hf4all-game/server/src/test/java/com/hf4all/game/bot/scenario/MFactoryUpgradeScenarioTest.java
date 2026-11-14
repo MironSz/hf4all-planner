@@ -45,13 +45,43 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class MFactoryUpgradeScenarioTest {
 
     static final int ME = 1, UNTIL = 45;
+    /** The Factory type the scenario is about (set per run); null = the type the bot chooses. */
+    static String TYPE = "M";
 
     @Test
     void theBotFliesTheKitToAnMSiteBuildsTheFactoryAndUpgradesItsRocketThere() throws Exception {
-        Assumptions.assumeTrue(Boolean.getBoolean("scenario"), "a slow scenario: -Dscenario=true");
+        Assumptions.assumeTrue(Boolean.getBoolean("scenario") && !"d".equals(System.getProperty("scenario.name")), "a slow scenario: -Dscenario=true");
+        run("scenario-m-upgrade-y30.json", "M", "m-upgrade");
+    }
+
+    /**
+     * The D variant (2026-11-13): the M scenario's Black-Sides were no decisive upgrade - In-core Thermionic (mass 0) already powers Pulsed
+     * Inductive (4/2) from the Bank, so Superconducting Adductor (mass 1) is worse and Vortex Confined Nozzle (4/2) only its equal. Fixture
+     * {@code scenario-d-upgrade-y30.json}: the same Y30 position with Pulsed Inductive, Monatomic Plug Nozzle and Dumbo taken out of the Home
+     * Bernal and Re Solar Moth (3/4, no supports) put in - its D Black-Side Colliding Beam H-B Fusion flies 3/0.1 on an electric generator (In-core
+     * Thermionic, aboard) and a Therm (the Hand's radiators); Kuck Mosquito's D Black-Side Ablative Laser 3/1, D-D Fusion's H-B Fusion Reciprocating
+     * Plasmoid. Run with {@code -Dscenario=true -Dscenario.name=d}.
+     * <p>The type is the bot's own (TYPE null): the type plan reads M above D here - Superconducting Adductor (pulsed, mass 1 for Flywheel
+     * Compulsator's 4) powers D-T Gun Fusion, Kuck Mosquito's burst reactor. Run of 2026-11-14 (SQ-04, goodRocket.qScale 3): Rocket Y30, Hertha
+     * (M) Busted Y32, the C Factory at Hygiea Y38 (FW-10: p 0.83 against the Size-1 comets' 0.17), Photon Heliogyro made Electric Sail into the
+     * Rocket Y39 (project ship-up) - aboard Y40. With qScale 1 the next Factory's plan flew the Rocket off past it. {@code -Dscenario.qScale},
+     * {@code -Dscenario.rng} (another dice stream), {@code -Dscenario.states=true} (a state a year) and {@code -Dscenario.from=PATH} (replay from one).
+     */
+    @Test
+    void theBotFliesTheKitToADSiteBuildsTheFactoryAndUpgradesItsRocketThere() throws Exception {
+        Assumptions.assumeTrue(Boolean.getBoolean("scenario") && "d".equals(System.getProperty("scenario.name")), "a slow scenario: -Dscenario=true -Dscenario.name=d");
+        run("scenario-d-upgrade-y30.json", null, "d-upgrade");
+    }
+
+    void run(String fixture, String type, String name) throws Exception {
+        TYPE = type;
+        int until = Integer.getInteger("scenario.until", UNTIL);
         boolean base = Boolean.getBoolean("scenario.base");
         GameData.load(Main.gameRoot());
-        GameState g0 = Json.read(Files.readString(Path.of("src/test/resources/fixtures/scenario-m-upgrade-y30.json")), GameState.class);
+        String from = System.getProperty("scenario.from"); // a state dumped by an earlier run (-Dscenario.states=true): replay from there
+        GameState g0 = Json.read(Files.readString(from != null ? Path.of(from) : Path.of("src/test/resources/fixtures/" + fixture)), GameState.class);
+        Long rng = Long.getLong("scenario.rng"); // another dice stream: the Busts of a Size roll are dice (the D run of 2026-11-14 Busted 4 Sites in a row)
+        if (rng != null) g0.rng = rng;
         BotParams params = BotParams.defaults();
         if (!base) {
             params.goodRocket.qModel = true;
@@ -61,8 +91,11 @@ class MFactoryUpgradeScenarioTest {
             params.projects.enabled = true;
             params.projects.gw.enabled = true;
             params.projects.commit.enabled = true;
+            params.factoryNetwork.planShipGainScale = 13.5; // SQ-03: the ship gain per flying Turn x the horizon's flying Turns
+            params.projects.commit.typeTurns = 0.5;
+            params.goodRocket.qScale = Double.parseDouble(System.getProperty("scenario.qScale", "1"));
         }
-        Path out = Path.of("target/scenario/m-upgrade" + (base ? "-base" : ""));
+        Path out = Path.of("target/scenario/" + name + (base ? "-base" : "") + (rng != null ? "-rng" + rng : "") + (from != null ? "-from" : ""));
         Files.createDirectories(out);
         InProcessChannel channel = new InProcessChannel(g0);
         DecisionLog log = new DecisionLog(false);
@@ -75,14 +108,15 @@ class MFactoryUpgradeScenarioTest {
         StringBuilder report = new StringBuilder();
         int lastYear = -1, acts = 0, idle = 0;
         try {
-            while (channel.state().gameOver == null && channel.state().year <= UNTIL && acts < 200_000) {
+            while (channel.state().gameOver == null && channel.state().year <= until && acts < 200_000) {
                 GameState s = channel.state();
                 if (s.year != lastYear && s.pending == null && s.move == null) {
                     lastYear = s.year;
+                    if (Boolean.getBoolean("scenario.states")) Files.writeString(out.resolve("state-y" + s.year + ".json"), Json.write(s));
                     Player p = s.players.get(ME);
                     Stack r = p.stacks.rocket;
-                    report.append(String.format("Y%02d aquas=%d rocket=%s factories(M)=%d upgrades(M)=%d%n", s.year, p.aquas,
-                            r == null ? "-" : r.node + " " + names(r), mFactories(s), mUpgrades(s)));
+                    report.append(String.format("Y%02d aquas=%d rocket=%s factories(%s)=%d upgrades(%s)=%d%n", s.year, p.aquas,
+                            r == null ? "-" : r.node + " " + names(r), TYPE == null ? ourTypes(s) : TYPE, mFactories(s), TYPE, mUpgrades(s)));
                 }
                 if (rocketYear == null && flies(s)) rocketYear = s.year;
                 if (atMYear == null && atMSite(s)) atMYear = s.year;
@@ -96,15 +130,15 @@ class MFactoryUpgradeScenarioTest {
             }
         } finally {
             log.writeTo(out.resolve("decision.log"));
-            String summary = String.format("rocket Y%s, at an M Site Y%s, M Factory Y%s, M upgrade aboard Y%s%n", rocketYear, atMYear, factoryYear, upgradeYear);
+            String summary = String.format("rocket Y%s, at a %s Site Y%s, %s Factory Y%s, %s ship upgrade aboard Y%s%n", rocketYear, TYPE, atMYear, TYPE, factoryYear, TYPE, upgradeYear);
             Files.writeString(out.resolve("report.txt"), report + summary);
             Files.writeString(out.resolve("state-final.json"), Json.write(channel.state()));
-            System.out.println("[scenario m-upgrade" + (base ? "-base" : "") + "] " + summary);
+            System.out.println("[scenario " + name + (base ? "-base" : "") + "] " + summary);
         }
         assertTrue(rocketYear != null, "1. a Rocket that flies: " + report);
-        assertTrue(atMYear != null, "1. the Rocket on an M Site: " + report);
-        assertTrue(factoryYear != null, "2. a Factory of type M: " + report);
-        assertTrue(upgradeYear != null, "3. a ship card (thruster, generator, reactor, radiator) made on its M Black-Side into the Rocket: " + report);
+        assertTrue(atMYear != null, "1. the Rocket on a " + TYPE + " Site: " + report);
+        assertTrue(factoryYear != null, "2. a Factory of type " + TYPE + ": " + report);
+        assertTrue(upgradeYear != null, "3. a ship card (thruster, generator, reactor, radiator) made on its " + TYPE + " Black-Side into the Rocket: " + report);
     }
 
     /** Our Rocket has an engine. */
@@ -118,13 +152,21 @@ class MFactoryUpgradeScenarioTest {
         Stack r = s.players.get(ME).stacks.rocket;
         if (r == null) return false;
         var n = GameData.get().map.node(r.node);
-        return n != null && n.isSite() && "M".equals(n.spec);
+        return n != null && n.isSite() && (TYPE == null || TYPE.equals(n.spec));
+    }
+
+    /** The types of our Factories (TYPE null: the scenario takes the type the bot chooses). */
+    static java.util.Set<String> ourTypes(GameState s) {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        for (var e : s.sites.entrySet())
+            if (e.getValue().factory && e.getValue().claim != null && e.getValue().claim == ME) out.add(GameData.get().map.node(e.getKey()).spec);
+        return out;
     }
 
     static int mFactories(GameState s) {
         int n = 0;
         for (var e : s.sites.entrySet())
-            if (e.getValue().factory && e.getValue().claim != null && e.getValue().claim == ME && "M".equals(GameData.get().map.node(e.getKey()).spec)) n++;
+            if (e.getValue().factory && e.getValue().claim != null && e.getValue().claim == ME && (TYPE == null || TYPE.equals(GameData.get().map.node(e.getKey()).spec))) n++;
         return n;
     }
 
@@ -136,10 +178,11 @@ class MFactoryUpgradeScenarioTest {
         Stack r = s.players.get(ME).stacks.rocket;
         if (r == null) return 0;
         int n = 0;
+        java.util.Set<String> types = TYPE == null ? ourTypes(s) : java.util.Set.of(TYPE);
         for (CardInst c : r.cards) {
             if (!"b".equals(c.side) || c.id == null || !SHIP.contains(GameData.get().cards.deckOf(c.id))) continue;
             var d = GameData.get().cards.def(c.id);
-            if (d != null && d.b != null && "M".equals(d.b.spec)) n++;
+            if (d != null && d.b != null && types.contains(d.b.spec)) n++;
         }
         return n;
     }

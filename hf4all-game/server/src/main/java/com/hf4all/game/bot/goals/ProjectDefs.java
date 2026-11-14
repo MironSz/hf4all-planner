@@ -24,6 +24,8 @@ import java.util.function.Predicate;
  *   <li>{@code dirtside-up}: the anchored second Bernal promoted (a place to promote it at);</li>
  *   <li>{@code dirtside}: the second Bernal's whole way, from its construction to its promotion (FW-09: one project, an anchorage that
  *       promotes it next to a Factory of ours of its dome);</li>
+ *   <li>{@code ship-up}: SQ-04, a Black-Side of the ship made into the Rocket at the Factory of ours where it stands (the upgrade there
+ *       before the next Factory: the user's rule of 2026-11-13, the first Factories serve the Rocket);</li>
  *   <li>{@code factory}: one more Factory of ours (the kit complete).</li>
  * </ul>
  */
@@ -38,6 +40,7 @@ public final class ProjectDefs {
             case "dirtside-up" -> Set.of(DirtsideBernalGoal.ID, PromotionsGoal.ID);
             case "dirtside" -> Set.of(DirtsideBernalGoal.ID, PromotionsGoal.ID);
             case "factory", "factory-up" -> Set.of(FactoryNetworkGoal.ID);
+            case "ship-up" -> Set.of(CruiseEngineGoal.ID, LanderEngineGoal.ID, StrongEngineGoal.ID); // SQ-04: the ship's goals plan it
             default -> Set.of();
         };
     }
@@ -53,11 +56,16 @@ public final class ProjectDefs {
     /** Project {@code id} applies in {@code g} (its goals active, its start there, not done yet). */
     public static boolean applies(String id, GameState g, int me, List<Goal> goals, BotParams params) {
         for (String s : strategic(id)) {
+            if ("ship-up".equals(id)) break; // the rocket goals: whichever sees the upgrade (rocketUpgradeHere)
             Goal goal = find(goals, s);
             if (goal == null || !goal.active(g, me)) return false;
         }
         Player p = g.players.get(me);
+        // SQ-04: a ship upgrade waiting at the Factory where the Rocket stands comes before the next Factory (the user's rule of 2026-11-13:
+        // the first Factories serve the Rocket's upgrades) - the free Turn makes it, the project is planned again after.
+        if (("factory".equals(id) || "factory-up".equals(id)) && rocketUpgradeHere(g, me, goals)) return false;
         return switch (id) {
+            case "ship-up" -> rocketUpgradeHere(g, me, goals);
             case "tw" -> {
                 String key = GwRocketGoal.gwStack(g, me);
                 if (key == null || twDone(g, me)) yield false;
@@ -130,14 +138,31 @@ public final class ProjectDefs {
             case "dirtside-up" -> s -> { Stack b = secondBernal(s.players.get(me)); return b != null && bernalPromoted(b); };
             case "dirtside" -> s -> { Stack b = secondBernal(s.players.get(me)); return b != null && BernalStack.isAnchored(b) && bernalPromoted(b); };
             case "factory" -> s -> FactoryNetworkGoal.factories(s, me) > factories;
+            case "ship-up" -> { int made = blackAboard(start, me); yield s -> blackAboard(s, me) > made; }
             case "factory-up" -> {
                 FactoryNetworkGoal net = (FactoryNetworkGoal) find(goals, FactoryNetworkGoal.ID);
                 String type = net == null ? null : net.planType(start, me);
-                int made = blackMade(start, me, type);
-                yield s -> type != null && FactoryNetworkGoal.ownsFactory(s, me, type) != null && blackMade(s, me, type) > made; // the Factory and an upgrade made
+                // SQ-03: done with the Factory of the type - the upgrades there are GoodRocketGoal's Black-Side asks with the Rocket on it; a plan
+                // that had to reach them too was never found within the horizon (the M and D scenarios, 20-250 s each try).
+                yield s -> type != null && FactoryNetworkGoal.ownsFactory(s, me, type) != null;
             }
             default -> s -> false;
         };
+    }
+
+    /** SQ-04: a rocket goal (cruise, lander, strong engine) sees a Black-Side upgrade of the ship at the Factory where the Rocket stands. */
+    static boolean rocketUpgradeHere(GameState g, int me, List<Goal> goals) {
+        for (Goal x : goals) if (x instanceof GoodRocketGoal rg && rg.params().isEmpty() && rg.upgradeHere(g, me)) return true;
+        return false;
+    }
+
+    /** SQ-04: the unpromoted cards on their Black-Side in our Rocket. */
+    static int blackAboard(GameState g, int me) {
+        Stack r = g.players.get(me).stacks.rocket;
+        if (r == null) return 0;
+        int n = 0;
+        for (CardInst c : r.cards) if (c.crew == null && "b".equals(c.side) && !Promotion.isPromoted(c)) n++;
+        return n;
     }
 
     /** SQ-02: the cards on their Black-Side of {@code type} in our Rocket. */

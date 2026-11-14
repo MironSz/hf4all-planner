@@ -394,6 +394,11 @@ public final class FactoryNetworkGoal implements Goal {
     private String planKept;
 
     /** Change 313 (expansion-19): the type plan's Factory type for this position ({@link TypePlan}), the type remembered from the last real Turn kept unless another beats it by planMargin. */
+    /** SQ-03: the type plan's score of {@code type} for this position (0 for a type with no open Site). */
+    public double typeScore(GameState g, int me, String type) {
+        return ctx == null || type == null ? 0 : TypePlan.scores(g, me, ctx, params).getOrDefault(type, 0.0);
+    }
+
     public String planType(GameState g, int me) {
         if (ctx == null) return null;
         return TypePlan.choose(TypePlan.scores(g, me, ctx, params), planKept, params.factoryNetwork.planMargin);
@@ -2547,7 +2552,7 @@ public final class FactoryNetworkGoal implements Goal {
             String was = planKept;
             planKept = planType(g, me);
             if (!java.util.Objects.equals(was, planKept) && ctx.log() != null && g.sim == null)
-                ctx.log().note(g, me, ID + ": type plan " + was + " -> " + planKept + " " + TypePlan.scores(g, me, ctx, params));
+                ctx.log().note(g, me, ID + ": type plan " + was + " -> " + planKept + " " + TypePlan.scores(g, me, ctx, params) + " |" + TypePlan.why(g, me, ctx, params));
         }
         boolean waits = active(g, me) && assess(g, me).detail().startsWith(WAITS);
         if (!waits) kitWaitSince = null;

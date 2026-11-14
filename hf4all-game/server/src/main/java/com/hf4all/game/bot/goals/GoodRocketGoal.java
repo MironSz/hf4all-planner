@@ -844,6 +844,23 @@ public class GoodRocketGoal implements Goal {
         return r != null && o.card().uid != null && !com.hf4all.game.engine.Promotion.isPromoted(o.card()) && r.cards.contains(o.card());
     }
 
+    /**
+     * SQ-04: a card the Rocket can carry to a Factory to be remade there: {@link #remakeable}, or a White-Side card of our LEO stack or an anchored
+     * Bernal (it goes aboard at the Bank before the flight). The D scenario, Y30: Re Solar Moth in the Home Bernal (no Rocket yet) read no D gain,
+     * and the type plan went for M on the Hand's Flywheel Compulsator.
+     */
+    private static boolean remakeableLater(GameState g, int me, Owned o) {
+        if (remakeable(g, me, o)) return true;
+        if (o.handIdx() >= 0 || GameData.get().cards.def(o.card().id).b == null || "b".equals(o.card().side) || o.card().uid == null
+                || com.hf4all.game.engine.Promotion.isPromoted(o.card())) return false;
+        Player p = g.players.get(me);
+        for (String k : List.of("leo", BernalStack.KALPANA, BernalStack.STANFORD)) {
+            Stack s = p.stacks.get(k);
+            if (s != null && s.cards.contains(o.card())) return true;
+        }
+        return false;
+    }
+
     /** Every set of up to {@link #MAX_FLIPS} of the {@code makeable} cards remade at {@code site}, with the best ship that uses them all. */
     private List<BlackSide> flipSets(GameState g, int me, List<Owned> own, String site, List<Owned> makeable) {
         List<BlackSide> out = new ArrayList<>();
@@ -910,7 +927,7 @@ public class GoodRocketGoal implements Goal {
             for (String type : List.of("C", "S", "M", "V", "D", "H")) {
                 if (FactoryNetworkGoal.ownsFactory(g, me, type) != null) continue;
                 List<Owned> makeable = new ArrayList<>();
-                for (Owned o : own) if (remakeable(g, me, o) && type.equals(Cards.sideStats(o.card().id, "b").spec)) makeable.add(o);
+                for (Owned o : own) if (remakeableLater(g, me, o) && type.equals(Cards.sideStats(o.card().id, "b").spec)) makeable.add(o);
                 double top = 0;
                 for (BlackSide b : flipSets(g, me, own, null, makeable)) top = Math.max(top, view(now) - b.view());
                 if (top > 0) out.put(type, top);
@@ -924,6 +941,20 @@ public class GoodRocketGoal implements Goal {
      * At the Factory where the Rocket stands, the best set of Black-Sides that betters the ship by {@code goodRocket.significantDrop}: one ET
      * production per card of it ({@link RocketPickupGoal} orders the flight there).
      */
+    /**
+     * SQ-04: the Rocket stands on a Factory of ours where a Black-Side set betters the ship by {@code goodRocket.significantDrop} (its
+     * {@link #blackSideAsks}). The D scenario Y39: on the new Hygiea Factory with Photon Heliogyro -> Electric Sail waiting (the cruise distance 1.37
+     * -> 0.39), the next Factory's committed plan took the Turn's Operation for a refuel and flew the Rocket off; the upgrade never came.
+     */
+    public boolean upgradeHere(GameState g, int me) {
+        Stack r = g.players.get(me).stacks.rocket;
+        if (r == null || r.cards.isEmpty()) return false;
+        com.hf4all.game.model.Site st = g.sites.get(r.node);
+        if (st == null || !st.factory || st.claim == null || st.claim != me) return false;
+        Kit now = bestKit(g, me, List.of());
+        return now != null && !blackSideAsks(g, me, now).isEmpty();
+    }
+
     private List<Boost> blackSideAsks(GameState g, int me, Kit now) {
         List<Boost> out = new ArrayList<>();
         Stack r = g.players.get(me).stacks.rocket;
@@ -960,6 +991,13 @@ public class GoodRocketGoal implements Goal {
         }
         if (cards.isEmpty()) return false;
         for (RocketKit.EngineInfo e : RocketKit.enginesOfExactly(g, me, cards, r.node)) if (e.net() >= 1) return true;
+        // SQ-04: with the Crew aboard its engine flies the remade ship home (makeable, EXP-12, keeps a remake that strands the rest). The D
+        // scenario Y39: Photon Heliogyro -> Electric Sail at Hygiea, a sail with no thrust in the belt, was the cruise target and a pickup stop
+        // but never asked - the Crew's Rocket flew home past it.
+        List<CardInst> withCrew = new ArrayList<>(cards);
+        for (CardInst c : r.cards) if (c.crew != null) withCrew.add(c);
+        if (withCrew.size() > cards.size())
+            for (RocketKit.EngineInfo e : RocketKit.enginesOfExactly(g, me, withCrew, r.node)) if (e.net() >= 1) return true;
         return false;
     }
 

@@ -53,7 +53,7 @@ public final class ShipQuality {
             for (int t = Math.max(0, year); t < Math.min(end, year + p.qHorizon); t++) flying += t >= 12 ? p.qFlyShare : p.qFlyEarly;
             if (flying > 0) { cruise /= flying; land /= flying; }
         }
-        double[] out = {cruise, land};
+        double[] out = {cruise * p.qScale, land * p.qScale}; // SQ-04: goodRocket.qScale, the rocket goals' weight against the others
         if (MEMO.size() > 200_000) MEMO.clear();
         MEMO.put(key, out);
         return out;

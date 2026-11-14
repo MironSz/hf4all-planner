@@ -672,8 +672,20 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 planner.clearMemo();
                 double fb = net.eta(g, pi).turns();
                 if (!Double.isFinite(fb)) fb = params.projects.turnsPerFactory;
-                double e = pc * t + (1 - pc) * (tp + fb);
-                b.append(String.format(java.util.Locale.ROOT, " | %s p %.2f T %d to prospect %d fallback %.1f: E %.1f", com.hf4all.game.data.GameData.get().map.name(sc.node()), pc, t, tp, fb, e));
+                com.hf4all.game.bot.goals.FactoryNetworkGoal.SiteChoice fs = params.projects.commit.typeTurns > 0 ? net.assess(g, pi).site() : null;
+                double pen = 0, fpen = 0;
+                // SQ-03: a Site of a type the type plan rates lower costs projects.commit.typeTurns a point short of the best type (the D
+                // scenario: Lutetia (M, the plan's type) lost to the sure Claim on Mars: Arsia Mons caves (C) and the M Factory never came).
+                // SQ-04: only a Claim gives this Site's type; on a Bust the fallback Site's type counts (the D scenario Y33: Comet
+                // Elst-Pizarro, D, p 0.17, beat Hygiea, C, p 0.83, by its fallback - Hygiea itself, whose type was never priced there - and Busted).
+                if (params.projects.commit.typeTurns > 0) {
+                    String pt = net.planType(g, pi);
+                    pen = typePenalty(net, g, pt, com.hf4all.game.data.GameData.get().map.node(sc.node()).spec);
+                    if (fs != null) fpen = typePenalty(net, g, pt, com.hf4all.game.data.GameData.get().map.node(fs.node()).spec);
+                }
+                double e = pc * (t + pen) + (1 - pc) * (tp + fb + fpen);
+                b.append(String.format(java.util.Locale.ROOT, " | %s p %.2f T %d to prospect %d fallback %.1f (%s) type +%.1f/+%.1f: E %.1f", com.hf4all.game.data.GameData.get().map.name(sc.node()), pc, t, tp, fb,
+                        fs == null ? "-" : com.hf4all.game.data.GameData.get().map.name(fs.node()), pen, fpen, e));
                 if (e < bestE) { bestE = e; best = i; }
             }
             log.note(g, pi, "project " + id + ": by expected ETA, " + com.hf4all.game.data.GameData.get().map.name(sites.get(best).node()) + b);
@@ -685,8 +697,15 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         }
     }
 
+    /** SQ-03: the Turns a Factory of type {@code st} costs against the type plan's {@code pt} (projects.commit.typeTurns a point short). */
+    private double typePenalty(com.hf4all.game.bot.goals.FactoryNetworkGoal net, GameState g, String pt, String st) {
+        return params.projects.commit.typeTurns * Math.max(0, net.typeScore(g, pi, pt) - net.typeScore(g, pi, st));
+    }
+
     /** FW-09: the Turns project {@code id} may take (the second Bernal's whole way is longer). */
-    private int horizonOf(String id) { return "dirtside".equals(id) ? params.projects.commit.horizonDirtside : params.projects.commit.horizon; }
+    private int horizonOf(String id) {
+        return "dirtside".equals(id) ? params.projects.commit.horizonDirtside : "ship-up".equals(id) ? params.projects.commit.horizonShipUp : params.projects.commit.horizon;
+    }
 
     /** The plan's Turns with each action's flight and card moves, dry-run from {@code g} (the record of where each card goes). */
     private List<String> describe(GameState g, GoalPlanner.Plan p) {

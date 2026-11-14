@@ -288,6 +288,8 @@ public final class BotParams {
         public double upgradePull = 0, upgradePullCap = 1.0;
         /** SQ-02: the factory-up project (the Factory and its upgrades as one committed plan) applies from this many such cards. */
         public int upgradeMinCards = 2;
+        /** SQ-03: the ship's Black-Side gain in the type plan x this (with goodRocket.qPerTurn: the horizon's flying Turns, ~13.5). */
+        public double planShipGainScale = 1;
         /** FW-08 (the user's rule of thumb of 2026-11-13): the type plan's parts weighed by the Factory's ordinal (off: as before). */
         public boolean planOrdinal = false;
         /** FW-08: our first this-many Factories serve the Rocket's and the kit's upgrades; the later ones the Operational GW. */
@@ -556,7 +558,11 @@ public final class BotParams {
             /** The rest of a committed Turn goes to the other goals when the plan's later Turns still validate after it. */
             public boolean filler = true;
             /** The projects tried, in this order (the first concrete one is committed). */
-            public java.util.List<String> order = java.util.List.of("tw", "gw", "gw-op", "gw-made", "dirtside-up", "dirtside", "factory-up", "factory");
+            /** SQ-03: Turns of expected ETA per type-plan point a Site's type is short of the plan's type (FW-10's Site choice); 0: off. */
+            public double typeTurns = 0;
+            public java.util.List<String> order = java.util.List.of("tw", "gw", "gw-op", "gw-made", "dirtside-up", "dirtside", "ship-up", "factory-up", "factory");
+            /** SQ-04: the Turns the ship-up project may take (the ET productions at the Factory where the Rocket stands). */
+            public int horizonShipUp = 3;
         }
 
         public static final class Gw {
@@ -587,6 +593,8 @@ public final class BotParams {
         public boolean qModel = false;
         /** Q: the years ahead it counts (to be tuned). */
         public int qHorizon = 18;
+        /** SQ-04: Q's scale (after qPerTurn): 1 as the first test games; more weighs the ship against the next Factory's ETA. */
+        public double qScale = 1.0;
         /** Q: divided by the flying Turns of the horizon - the cost per flying Turn, on the scale of the other goals' distances. */
         public boolean qPerTurn = false;
         /** Q: the share of the years the Rocket flies, from Y12 (the first cycle's end), and before it. */
