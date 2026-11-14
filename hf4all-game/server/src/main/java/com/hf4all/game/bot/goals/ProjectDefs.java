@@ -41,6 +41,7 @@ public final class ProjectDefs {
             case "dirtside" -> Set.of(DirtsideBernalGoal.ID, PromotionsGoal.ID);
             case "factory", "factory-up" -> Set.of(FactoryNetworkGoal.ID);
             case "ship-up" -> Set.of(CruiseEngineGoal.ID, LanderEngineGoal.ID, StrongEngineGoal.ID); // SQ-04: the ship's goals plan it
+            case "contract" -> Set.of(ContractGoal.ID); // CT-01: the Module 4 contract we hold
             default -> Set.of();
         };
     }
@@ -65,6 +66,7 @@ public final class ProjectDefs {
         // the first Factories serve the Rocket's upgrades) - the free Turn makes it, the project is planned again after.
         if (("factory".equals(id) || "factory-up".equals(id)) && rocketUpgradeHere(g, me, goals)) return false;
         return switch (id) {
+            case "contract" -> true; // CT-01: the goal is active (a contract held, not a default one)
             case "ship-up" -> rocketUpgradeHere(g, me, goals);
             case "tw" -> {
                 String key = GwRocketGoal.gwStack(g, me);
@@ -132,6 +134,7 @@ public final class ProjectDefs {
         DirtsideBernalGoal dg = (DirtsideBernalGoal) find(goals, DirtsideBernalGoal.ID);
         return switch (id) {
             case "tw" -> s -> twDone(s, me);
+            case "contract" -> ContractGoal.done(start, me);
             case "gw" -> s -> gwDone(s, me);
             case "gw-op" -> s -> GwRocketGoal.gwStack(s, me) != null && GwRocketGoal.operational(s, me);
             case "gw-made" -> s -> GwRocketGoal.gwStack(s, me) != null;
