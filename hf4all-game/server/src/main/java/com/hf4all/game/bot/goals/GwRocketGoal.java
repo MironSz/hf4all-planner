@@ -331,7 +331,7 @@ public final class GwRocketGoal implements Goal {
     }
 
     /** The flight ask's plan of a trip: its route, with the water tanks it loads at the Bank first (change 161). */
-    private static FlightLeaf.Plan planOf(Trip t) { return t.tanks() > 0 ? FlightLeaf.Plan.of(t.route(), t.tanks(), null) : FlightLeaf.Plan.of(t.route(), 0, null); }
+    static FlightLeaf.Plan planOf(Trip t) { return t.tanks() > 0 ? FlightLeaf.Plan.of(t.route(), t.tanks(), null) : FlightLeaf.Plan.of(t.route(), 0, null); }
 
     /**
      * Change 256 (gw-tw-09, PRG-01): the Rocket stands on the maker {@code t} with our Crew away from the Bank, and the GW made into it there
@@ -657,7 +657,9 @@ public final class GwRocketGoal implements Goal {
             Stack o = p.stacks.get(k);
             if (k.equals(key) || o == null) continue;
             boolean with = s.node.equals(o.node);
-            if (!with && !("rocket".equals(key) && BernalStack.isKey(k))) continue; // change 164: the Rocket flies to a Bernal of ours for its supports
+            // FW-11: an Outpost of ours elsewhere too - a support ET-produced into it at a Factory the Rocket was not on (the user's scenario 2)
+            boolean far = "rocket".equals(key) && (BernalStack.isKey(k) || (params.projects.gw.enabled && isOutpost(k)));
+            if (!with && !far) continue; // change 164: the Rocket flies to a Bernal of ours for its supports
             String at = with ? zone : GameData.get().map.zoneOf(o.node);
             int base = lack(s.cards, at);
             if (base == 0) continue;
@@ -820,6 +822,18 @@ public final class GwRocketGoal implements Goal {
                 case "et" -> out.add(Asks.to(this, params, EtProduceLeaf.NAME, Map.of("site", f.site(), "card", f.card(), "into", key), "ET-produce " + Cards.sideStats(f.card(), "b").name + " into the " + key + " for " + name));
                 case "boost" -> out.add(Asks.to(this, params, BoostLeaf.NAME, BoostLeaf.args(List.of(f.card()), BernalStack.hasHome(p) ? "home" : "leo", key), "boost " + sname + " into the " + key + " for " + name));
                 default -> out.add(Asks.transfer(this, params, f.from(), key, f.uids(), (f.uids().size() > 1 ? f.uids().size() + " supports (" + sname + ", ...)" : sname) + " aboard the " + key + " for " + name));
+            }
+        }
+        // FW-11 (the user's scenario 2, 2026-11-14): a support made only at a Factory where the GW's stack is not is ET-produced there into a new
+        // Outpost at once - no ship needed (1A2a), the card safe on the map - and fetched by the Rocket then (the Outpost above). scn2: the
+        // reactor's Black-Side only at Io: Gish Bar Mons, the Rocket at Ganymede; the flight there lost to the next Factory every Turn, 12 years.
+        if (!any && params.projects.gw.enabled && com.hf4all.game.engine.FreighterStack.freeOutpostKey(p) != null && g.turn.op == null) {
+            Stack gs = p.stacks.get(key);
+            for (Fix f : fx) {
+                if (!"et".equals(f.kind()) || gs == null || f.site().equals(gs.node)) continue;
+                out.add(Asks.to(this, params, EtProduceLeaf.NAME, Map.of("site", f.site(), "card", f.card()), "ET-produce " + Cards.sideStats(f.card(), "b").name
+                        + " into an Outpost at " + GameData.get().map.name(f.site()) + " for " + name));
+                break;
             }
         }
         if (any || !"rocket".equals(key) || fx.isEmpty() || StateOps.hasMoved(g, "rocket")) return out;

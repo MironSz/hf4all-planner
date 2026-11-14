@@ -186,6 +186,11 @@ public final class StuckShipGoal implements Goal {
         // no route home on any fuel; read never stuck, the Rocket slot stayed held, the kit in the Hand "waited for a ship" 16 years, 25 -> 85 Aquas.
         if ("rocket".equals(key) && s.cards.stream().anyMatch(com.hf4all.game.engine.Isotope::isGw) && FreighterGoal.factories(g, me).contains(s.node)
                 && gwParkSlot(g, me, ctx) == null && !(crewMarooned(g, me, ctx, s, params) && !gwFixHere(g, me, ctx, s.node))) return false;
+        // FW-13 (the framework's long plans, 2026-11-14): the GW Rocket whose GW model sees the whole way to Operational (GwProject: no estimate in it,
+        // the refuels, the flight to the support, its making) waits for nothing it lacks - the way is the plan. Scenario 2 Y52: the GW in the Rocket
+        // on our Ganymede Factory, the reactor at our Io Factory six refuels and a flight away; crewMarooned (no way home) wrote it off, Dumbo and the
+        // heat pipe to the Hand, the GW never Operational.
+        if ("rocket".equals(key) && params.projects.gw.enabled && s.cards.stream().anyMatch(com.hf4all.game.engine.Isotope::isGw) && gwWayOpen(g, me, ctx)) return false;
         // A Rocket with no engine left, away from the Bank, is stuck even on our Factory: no refuel flies it, and the Rocket slot is
         // lost to the kits at the Bank (seed 61 P1 Y46: the kit's supports industrialized, the Crew home with the Colony, 36 idle years).
         boolean dead = "rocket".equals(key) && !StateOps.bankNode(p).equals(s.node) && RocketKit.shipOf(g, me, key, ctx) == null;
@@ -248,6 +253,17 @@ public final class StuckShipGoal implements Goal {
      * (change 98). Nor while the Crew alone, the cargo dropped to the Hand, has a way home (change 167, {@link CrewHomeGoal#dropped}: played
      * on a copy, the Crew's own Fuel Strip - the whole ship's wet step under-reads it). Memoised per position.
      */
+    /** FW-13: our GW goal's model sees the whole way to an Operational GW ({@link GwProject.Eta#full}). */
+    private static boolean gwWayOpen(GameState g, int me, GoalContext ctx) {
+        if (ctx == null) return false;
+        for (com.hf4all.game.bot.Goal goal : ctx.goals())
+            if (goal instanceof GwRocketGoal gw) {
+                GwProject.Eta e = gw.eta(g, me);
+                return e != null && e.open() && e.full() && e.turns() > 0;
+            }
+        return false;
+    }
+
     static boolean crewMarooned(GameState g, int me, GoalContext ctx, Stack s, BotParams params) {
         Player p = g.players.get(me);
         if (ctx == null || !helpPoint(g, me, s.node) || StateOps.bankNode(p).equals(s.node) || s.cards.stream().noneMatch(c -> c.crew != null)) return false;

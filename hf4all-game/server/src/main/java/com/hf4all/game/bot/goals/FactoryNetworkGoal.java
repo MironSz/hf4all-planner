@@ -1349,7 +1349,7 @@ public final class FactoryNetworkGoal implements Goal {
         // Strip set by hand kept the tank's grade: the Factory's water read as isotopes for the GW (seed 73125 g67 P1 Y64-Y76).
         GameState c = Sim.asCurrent(g, me);
         int last = ship.fuelSteps();
-        for (int n = 1; n <= RocketKit.MAX_REFUELS; n++) {
+        for (int n = 1, max = RocketKit.maxRefuels(params); n <= max; n++) {
             if (!refuelOnce(c, me)) return null;
             Stack t = c.players.get(me).stacks.rocket;
             int steps = t == null || t.fuel == null ? 0 : com.hf4all.game.engine.FuelTrack.fuelSteps(t.fuel);
@@ -1696,6 +1696,17 @@ public final class FactoryNetworkGoal implements Goal {
         if (n == null || !n.isSite()) return claimChance(c.tries());
         Double ch = ProspectOdds.chances(g, me, c.node(), List.of(c.node()), false).get(c.node());
         return ch == null ? claimChance(c.tries()) : Math.min(claimChance(c.tries()), ch);
+    }
+
+    /** FW-10c: the chance a prospect at Site {@code node} claims it ({@link #claimChanceOf(GameState, int, SiteChoice)} without the ranking's tries). */
+    public static double claimChanceAt(GameState g, int me, String node) {
+        if (node == null) return 1;
+        GameMap.Node n = GameData.get().map.node(node);
+        Site st = g.sites.get(node);
+        if (st != null && st.claim != null && st.claim == me) return 1;
+        if (n == null || !n.isSite()) return 1;
+        Double ch = ProspectOdds.chances(g, me, node, List.of(node), false).get(node);
+        return ch == null ? 1 : Math.min(1, ch);
     }
 
     private static double claimChance(double tries) { return tries <= 1e-9 ? 1 : Math.min(1, 1 / tries); }

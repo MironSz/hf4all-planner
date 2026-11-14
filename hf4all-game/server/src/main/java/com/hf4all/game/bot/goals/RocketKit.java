@@ -751,6 +751,16 @@ public final class RocketKit {
     /** At most this many refuels ahead where a ship stands: a Strip holds about three Factory refuels. */
     static final int MAX_REFUELS = 4;
 
+    /**
+     * FW-13 (the framework's long plans, 2026-11-14): the refuels {@link #afterRefuels} looks ahead - with the projects' plans on, until the Strip
+     * is full (at most {@code MAX_REFUELS_PLANS}). Scenario 2 (the GW in the Rocket at our Ganymede Factory, its reactor only at our Io Factory):
+     * Io needs 22 water steps, the Rocket stood at 1 and an ISRU refuel there gives 3-4 FTs - six refuels; four read "no way", tripTo found no
+     * trip, the GW model no route, stuck-ship wrote the Rocket off (Dumbo to the Hand) and the GW never flew.
+     */
+    static final int MAX_REFUELS_PLANS = 8;
+
+    static int maxRefuels(com.hf4all.game.bot.BotParams params) { return params != null && params.projects.gw.enabled ? MAX_REFUELS_PLANS : MAX_REFUELS; }
+
     /** The fewest refuels where a ship stands that find it a way on, and that way. */
     public record Refuelled(int refuels, RoutePlan route) {}
 
@@ -768,7 +778,7 @@ public final class RocketKit {
         if (ship == null) return null;
         RoutePrice price = RoutePrice.of(g, me, ctx, ship, ctx.params());
         int last = ship.fuelSteps();
-        for (int n = 1; n <= MAX_REFUELS; n++) {
+        for (int n = 1, max = maxRefuels(ctx.params()); n <= max; n++) {
             int steps = stepsAfterRefuels(ship.fuelSteps(), ship.wetStep(), fts, n); // change 235: a refuel past Wet Mass 32 is refused
             if (steps <= last) return null; // the Strip is full
             last = steps;
