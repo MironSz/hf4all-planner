@@ -1070,7 +1070,9 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                     Math.min(cp.horizon, maxYears), com.hf4all.game.bot.goals.ContractGoal.done(h, pi));
         } catch (RuntimeException e) {
             plan = null;
-            log.note(g, pi, "contract " + cs.name + ": the plan failed (" + e + ")");
+            java.io.StringWriter sw = new java.io.StringWriter();
+            e.printStackTrace(new java.io.PrintWriter(sw));
+            log.note(g, pi, "contract " + cs.name + ": the plan failed (" + e + ") " + sw.toString().lines().limit(8).reduce("", (a, b) -> a + " | " + b));
         } finally {
             VALUING.set(false);
             planner.clearMemo();
@@ -1079,6 +1081,13 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             Currency c = new Currency(params);
             boolean home = com.hf4all.game.engine.BernalStack.hasHome(me);
             double advVp = c.worth(me.aquas + cs.adv, home) - c.worth(me.aquas, home);
+            if (plan != null && (!GoalPlanner.PROJECT_DONE.equals(plan.stopped()) || plan.turns().isEmpty())) {
+                StringBuilder steps = new StringBuilder();
+                for (GoalPlanner.TurnPlan tp : plan.turns()) steps.append(" | ").append(labels(tp.macroActions()));
+                for (Goal x : goals) if (x instanceof com.hf4all.game.bot.goals.ContractGoal cg) { cg.begin(planner.context()); log.note(g, pi, "contract " + cs.name + " as won: " + cg.status(h, pi)); }
+                log.note(g, pi, "contract " + cs.name + ": no plan (" + plan.stopped() + String.format(java.util.Locale.ROOT, ", contract distance %.2f -> %.2f)",
+                        plan.initialDistances().getOrDefault("contract", -1.0), plan.finalDistances().getOrDefault("contract", -1.0)) + steps);
+            }
             if (plan == null || !GoalPlanner.PROJECT_DONE.equals(plan.stopped()) || plan.turns().isEmpty()) {
                 // (b): no plan - the advance is a loan repaid by the late fees (twice it if never boosted), and the default is sure
                 double loan = advVp - c.fullAquas(cs.adv) - cp.defaultVp;
@@ -1089,12 +1098,16 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 return contractNo(id, side, why);
             }
             int turns = plan.turns().size();
-            int hazards = plan.risks() == null ? 0 : plan.risks().size();
+            // P(default): the plan's rolls that may fail (Hazards without FINAO, belts, flares; not the prospects - no contract needs a Claim)
+            int hazards = 0;
+            double pOk = 1;
+            if (plan.risks() != null) for (com.hf4all.game.model.SimHooks.RiskEntry re : plan.risks())
+                if (!"prospect".equals(re.what()) && re.pFail() > 0) { hazards++; pOk *= 1 - Math.min(1, re.pFail()); }
             int bid = Math.min(maxYears, turns + cp.slackYears);
-            double pDef = Math.min(1, cp.pDefaultBase + cp.pDefaultPerHazard * hazards + (bid - turns < cp.slackYears ? cp.pDefaultShortSlack : 0));
+            double pDef = Math.min(1, cp.pDefaultBase + cp.pDefaultPerHazard * (1 - pOk) + (bid - turns < cp.slackYears ? cp.pDefaultShortSlack : 0));
             double whenVp = c.worth(me.aquas + cs.adv + whenAquas(cs), home) - c.worth(me.aquas + cs.adv, home);
             double value = cs.vp + cp.implantVp * kinds + advVp + whenVp - cp.defaultVp * pDef - c.turns(turns);
-            String why = String.format(java.util.Locale.ROOT, "plan %d Turns (%d ms), hazards %d, new implant kinds %d, adv %.2f + when %.2f VP, P(default) %.2f: value %.2f VP",
+            String why = String.format(java.util.Locale.ROOT, "plan %d Turns (%d ms), risky rolls %d, new implant kinds %d, adv %.2f + when %.2f VP, P(default) %.2f: value %.2f VP",
                     turns, plan.millis(), hazards, kinds, advVp, whenVp, pDef, value);
             boolean ok = value > cp.minValueVp && turns <= maxYears;
             if (!ok) return contractNo(id, side, why + " (needs > " + cp.minValueVp + ")");

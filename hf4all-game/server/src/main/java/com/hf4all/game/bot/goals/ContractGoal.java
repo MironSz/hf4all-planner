@@ -11,6 +11,7 @@ import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.bot.RoutePlan;
 import com.hf4all.game.bot.goals.leaf.AquasLeaf;
 import com.hf4all.game.bot.goals.leaf.BoostLeaf;
+import com.hf4all.game.bot.goals.leaf.ContractStepLeaf;
 import com.hf4all.game.bot.goals.leaf.FlightLeaf;
 import com.hf4all.game.bot.goals.leaf.RefuelLeaf;
 import com.hf4all.game.bot.goals.leaf.TransferLeaf;
@@ -35,7 +36,7 @@ import java.util.Set;
  *   <li>the card boosted from the Hand to the Bank (LEO, or the anchored Home Bernal; into the Rocket when it stands there): {@link BoostLeaf};</li>
  *   <li>the card loaded into the Rocket: the Rocket flown to the Bank ({@link FlightLeaf}) and the card handed over ({@link TransferLeaf});</li>
  *   <li>one per destination step: the Rocket flown to the step's best Space ({@link ContractEvaluator}'s target), the step announced (a free action
- *       this goal proposes itself);</li>
+ *       of {@link ContractStepLeaf});</li>
  *   <li>"& Return": the Rocket flown back to the Bank, the contract fulfilled there.</li>
  * </ol>
  * {@code distance = unit x stages left + turns(the flight to the next place)}; {@code stake = VP + implantVp x new implant kinds + defaultVp} (a contract
@@ -71,7 +72,7 @@ public final class ContractGoal implements Goal {
 
     @Override public double importance(GameState g, int me) { return params.contractPlans.priority; }
 
-    @Override public Set<String> boostsTo() { return Set.of(BoostLeaf.NAME, FlightLeaf.NAME, TransferLeaf.NAME, RefuelLeaf.NAME, AquasLeaf.NAME); }
+    @Override public Set<String> boostsTo() { return Set.of(BoostLeaf.NAME, FlightLeaf.NAME, TransferLeaf.NAME, RefuelLeaf.NAME, AquasLeaf.NAME, ContractStepLeaf.NAME); }
 
     /** Where the contract card is. */
     enum Where { HAND, BANK, ROCKET, AWAY }
@@ -193,6 +194,9 @@ public final class ContractGoal implements Goal {
         ContractRec r = held(g, me, params);
         if (r == null || g.current != me || g.move != null || g.pending != null) return out;
         Player p = g.players.get(me);
+        for (Contracts.FulfillOpt f : Contracts.fulfillOptions(g, p))
+            if (f.ok()) out.add(Asks.to(this, params, ContractStepLeaf.NAME, java.util.Map.of(), "contract: announce step " + (f.step() + 1) + "/" + f.steps()
+                    + (f.reached() ? " (back at the Bank: fulfilled)" : "")));
         Where w = where(p, r);
         Stack rocket = p.stacks.rocket;
         String bank = StateOps.bankNode(p);
@@ -223,25 +227,6 @@ public final class ContractGoal implements Goal {
         } catch (RuntimeException e) {
             return 2 * (mass == null ? 1 : mass);
         }
-    }
-
-    /** The step's announcement (or the fulfilment), a free action, whenever the engine accepts it. */
-    @Override public List<MacroAction> propose(GameState g, int me, GoalContext c) {
-        List<MacroAction> out = new ArrayList<>();
-        if (held(g, me, params) == null || g.current != me || g.move != null || g.pending != null) return out;
-        for (Contracts.FulfillOpt f : Contracts.fulfillOptions(g, g.players.get(me))) {
-            if (!f.ok()) continue;
-            String label = "contract: announce step " + (f.step() + 1) + "/" + f.steps() + (f.reached() ? " (back at the Bank: fulfilled)" : "");
-            out.add(new MacroAction(label, this, ops -> {
-                for (Contracts.FulfillOpt o : Contracts.fulfillOptions(ops.state(), ops.state().players.get(ops.me())))
-                    if (o.ok()) return ops.exec(Cmd.of("contracts.fulfill", o.key(), o.idx()).labeled(label));
-                return false;
-            }, (gg, pi) -> {
-                for (Contracts.FulfillOpt o : Contracts.fulfillOptions(gg, gg.players.get(pi))) if (o.ok()) return null;
-                return "no contract step to announce here";
-            }, java.util.Map.of()));
-        }
-        return out;
     }
 
     /** The contract card is never spare. */

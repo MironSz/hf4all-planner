@@ -554,9 +554,9 @@ public final class BotParams {
         public int slackYears = 2;
         /** The most Turns a contract plan may take (the project's horizon). */
         public int horizon = 12;
-        /** P(default) of a plan: base + per Hazard on its routes + when the bid's slack is short (< slackYears). */
+        /** P(default) of a plan: base + this x the chance one of the plan's rolls fails (1 - prod(1 - pFail), its Hazards, belts, flares) + when the bid's slack is short (< slackYears). */
         public double pDefaultBase = 0.05;
-        public double pDefaultPerHazard = 0.1;
+        public double pDefaultPerHazard = 1.0;
         public double pDefaultShortSlack = 0.2;
         /** The contract goal's importance (its distance is in VP). */
         public double priority = 1.0;

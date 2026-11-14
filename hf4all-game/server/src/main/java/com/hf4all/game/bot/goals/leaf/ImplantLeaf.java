@@ -1,8 +1,7 @@
-package com.hf4all.game.bot.goals;
+package com.hf4all.game.bot.goals.leaf;
 
 import com.hf4all.game.bot.BotParams;
 import com.hf4all.game.bot.Cmd;
-import com.hf4all.game.bot.Goal;
 import com.hf4all.game.bot.GoalContext;
 import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.engine.Augmentations;
@@ -13,6 +12,7 @@ import com.hf4all.game.model.Player;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -21,19 +21,11 @@ import java.util.Set;
  * Colonist of ours at our own Anchored Bernal. {@code distance = implantVp x the kinds the portfolio allows and we do not carry}. Implants are not
  * needed for Promotions in this variant ({@code config.noPromotionImplants}): the chits are worth only the user's price and their effects.
  */
-public final class ImplantGoal implements Goal {
+public final class ImplantLeaf extends Leaf {
 
     public static final String ID = "implants";
 
-    private final BotParams params;
-
-    public ImplantGoal(BotParams params) { this.params = params; }
-
-    @Override public String id() { return ID; }
-
-    @Override public int layer() { return STRATEGIC; }
-
-    @Override public void begin(GoalContext ctx) {}
+    public ImplantLeaf(BotParams params) { super(ID, Map.of(), params); }
 
     /** The shapes the portfolio allows that no Colonist of ours carries. */
     static Set<String> missing(GameState g, int me) {
@@ -70,13 +62,14 @@ public final class ImplantGoal implements Goal {
             List<String> chits = new ArrayList<>();
             for (String shape : want) chits.add(col.uid() + ":" + shape + ":f"); // the f faces: never the parenthood side (lifesupport:b)
             String label = "implant " + want + " at " + com.hf4all.game.data.GameData.get().map.name(place.node());
-            out.add(MacroAction.of(label, this, Cmd.of("ops.implant", place.node(), null, false, null, List.of(), chits).labeled(label)));
+            out.add(tag(MacroAction.of(label, this, Cmd.of("ops.implant", place.node(), null, false, null, List.of(), chits).labeled(label))));
             break;
         }
         return out;
     }
 
     @Override public String status(GameState g, int me) {
+        if (!active(g, me)) return null;
         Set<String> m = missing(g, me);
         return m.isEmpty() ? null : "implant kinds allowed and not carried: " + m;
     }

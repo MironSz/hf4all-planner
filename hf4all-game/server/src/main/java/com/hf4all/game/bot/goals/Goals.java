@@ -43,7 +43,7 @@ public final class Goals {
     public static List<Goal> standard(BotParams params) {
         return List.of(new HomeBernalGoal(params), new FactoryNetworkGoal(params), new EndgameGoal(params),
                 new DirtsideBernalGoal(params), new FuturesGoal(params), new ColoniesGoal(params), new PoliticsGoal(params), new FreighterGoal(params),
-                new ElevatorGoal(params), new PowersatGoal(params), new ClaimTourGoal(params), new GwRocketGoal(params), new PromotionsGoal(params), new SaturnFactoriesGoal(params), new CruiseEngineGoal(params), new LanderEngineGoal(params), new StrongEngineGoal(params), new RocketPickupGoal(params), new ContractGoal(params), new ImplantGoal(params), new AquasLeaf(params), new HandHygieneLeaf(params),
+                new ElevatorGoal(params), new PowersatGoal(params), new ClaimTourGoal(params), new GwRocketGoal(params), new PromotionsGoal(params), new SaturnFactoriesGoal(params), new CruiseEngineGoal(params), new LanderEngineGoal(params), new StrongEngineGoal(params), new RocketPickupGoal(params), new ContractGoal(params), new com.hf4all.game.bot.goals.leaf.ImplantLeaf(params), new AquasLeaf(params), new HandHygieneLeaf(params),
                 new StuckShipGoal("rocket", params), new StuckShipGoal(com.hf4all.game.engine.BernalStack.KALPANA, params),
                 new StuckShipGoal(com.hf4all.game.engine.BernalStack.STANFORD, params));
     }
@@ -55,7 +55,7 @@ public final class Goals {
                 AnchorLeaf.factory(params), ClaimLeaf.factory(params), IndustrializeLeaf.factory(params), ColonyLeaf.factory(params),
                 PromoteLeaf.factory(params), ElevatorLeaf.factory(params), EtProduceLeaf.factory(params), TransferLeaf.factory(params), com.hf4all.game.bot.goals.leaf.ShipSwapLeaf.factory(params),
                 BuildBernalLeaf.factory(params), RocketFigureLeaf.factory(params), FutureAttemptLeaf.factory(params),
-                RescueLeaf.factory(params));
+                RescueLeaf.factory(params), com.hf4all.game.bot.goals.leaf.ContractStepLeaf.factory(params));
     }
 
     /** The factories of the capability goals (BOT-KONCEPCJA-3, section 3, layer 2). */
