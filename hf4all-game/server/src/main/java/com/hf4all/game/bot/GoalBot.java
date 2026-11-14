@@ -1117,6 +1117,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         } finally {
             valuingAllowed = false;
         }
+        if (best == null && cp.review) best = reviewOffer(g, p);
         leaf.offer(best);
         if (best != null) log.note(g, pi, "contract offer: " + best.name() + String.format(java.util.Locale.ROOT, " (%s deck) worth %.2f VP: a Fundraise opens its auction", best.deck(), best.value()));
     }
@@ -1242,6 +1243,47 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
     }
 
     /**
+     * CT-05: no top card worth opening - a Fundraise for the Proposal Review of a deck we may choose (its top to the bottom, the next card
+     * auctioned if its plan passes) is worth the deck's expected card: the share of its other cards (its make-up, never its hidden order) the
+     * route evaluator finds a way for now, times their value (VP + implants + the advance at our price - defaultVp x pDefaultBase - their
+     * Turns). Offered when above {@code reviewMinVp}.
+     */
+    private com.hf4all.game.bot.goals.leaf.ContractOpenLeaf.Offer reviewOffer(GameState g, Player p) {
+        BotParams.ContractPlans cp = params.contractPlans;
+        Currency c = new Currency(params);
+        boolean home = com.hf4all.game.engine.BernalStack.hasHome(p);
+        com.hf4all.game.bot.goals.leaf.ContractOpenLeaf.Offer best = null;
+        for (String deck : Contracts.PAIRS) {
+            List<String> d = g.contracts.decks.get(deck);
+            if (d == null || d.size() < 2 || Contracts.deckBlock(g, p, deck) != null) continue;
+            double sum = 0;
+            int n = 0, ok = 0;
+            for (String id : new java.util.TreeSet<>(d.subList(1, d.size()))) { // the make-up, in no particular order
+                String side = Contracts.deckSide(g, deck, id);
+                com.hf4all.game.data.CardDb.ContractSide cs = Contracts.side(id, side);
+                n++;
+                if (Boolean.TRUE.equals(cs.human) && Contracts.holdsChit(g, pi)) continue;
+                ContractEvaluator.Eval ev;
+                try {
+                    ev = evaluator.evaluate(g, pi, id, side, Contracts.startBid(g), 0, 0);
+                } catch (RuntimeException e) {
+                    continue;
+                }
+                if (!ev.ok()) continue;
+                double adv = c.worth(p.aquas + cs.adv, home) - c.worth(p.aquas, home);
+                double v = cs.vp + cp.implantVp * com.hf4all.game.bot.goals.ContractGoal.newKinds(g, pi, id, side) + adv - cp.defaultVp * cp.pDefaultBase - c.turns(ev.turnsTotal() + 1);
+                if (v > 0) { ok++; sum += v; }
+            }
+            if (n == 0) continue;
+            double value = sum / n;
+            log.note(g, pi, String.format(java.util.Locale.ROOT, "contract review of the %s deck: %d of %d cards routable now, expected %.2f VP", deck, ok, n, value));
+            if (value > cp.reviewMinVp && (best == null || value > best.value()))
+                best = new com.hf4all.game.bot.goals.leaf.ContractOpenLeaf.Offer(g.year, deck, d.get(0), Contracts.deckSide(g, deck, d.get(0)), "a review of the " + deck + " deck", value);
+        }
+        return best;
+    }
+
+    /**
      * CT-01: after our Fundraise (its last step, 4B3), open the auction of the best top card we may choose when its plan's value passes
      * ({@link #contractValue}); else, once per Fundraise, the Proposal Review of the deck whose next card may be better is not tried (strict).
      * Returns true when an auction is pending.
@@ -1270,7 +1312,10 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         if (best == null && params.contractPlans.review) {
             // CT-04: Proposal Review (4B3d) - the top card of the first deck we may choose goes to the bottom, the next one is valued
             String deck = null;
-            for (Contracts.DeckView d : st.decks()) if (d.ok() && d.count() > 1 && !Contracts.EXODUS.equals(d.deck())) { deck = d.deck(); break; }
+            com.hf4all.game.bot.goals.leaf.ContractOpenLeaf.Offer offered = null;
+            for (Goal x : goals) if (x instanceof com.hf4all.game.bot.goals.leaf.ContractOpenLeaf l) offered = l.offer();
+            if (offered != null) for (Contracts.DeckView d : st.decks()) if (d.ok() && d.count() > 1 && d.deck().equals(offered.deck())) deck = d.deck();
+            if (deck == null) for (Contracts.DeckView d : st.decks()) if (d.ok() && d.count() > 1 && !Contracts.EXODUS.equals(d.deck())) { deck = d.deck(); break; }
             if (deck == null) for (Contracts.DeckView d : st.decks()) if (d.ok() && d.count() > 1) { deck = d.deck(); break; }
             if (deck != null && ops.exec(Cmd.of("contracts.discardTop", deck).labeled("Proposal Review: no top card worth opening"))) {
                 GameState now = channel.state();

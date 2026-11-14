@@ -564,6 +564,8 @@ public final class BotParams {
         public boolean first = true;
         /** CT-04: after a Fundraise with no top card worth opening, the Proposal Review of one deck and its next card valued. */
         public boolean review = true;
+        /** CT-05: a Fundraise only for a Proposal Review is offered when the deck's expected card is worth more than this (VP). */
+        public double reviewMinVp = 0.5;
         /** A card found worth nothing is not planned again for this many years (each plan costs seconds). */
         public int revalueYears = 2;
         /** Implant Operations for the new implant kinds the portfolio allows (a Colonist of ours at our Anchored Bernal). */
