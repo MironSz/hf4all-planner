@@ -117,6 +117,7 @@ public final class HandHygieneLeaf extends Leaf {
         Set<String> planned = plannedKits(g, me, ctx);
         Set<String> made = etMade(g, me);
         if (home) made = union(made, kitBoostAsked(g, me, ctx));
+        made = union(made, shipUpgrade(g, me, ctx)); // SQ-06: the ship's Black-Side set at our Factory stays in the Hand
         for (String id : p.hand) {
             if (AquasLeaf.neverSpare(id) || made.contains(id)) continue;
             if (bernalWaits && List.of("bernal", "generator", "reactor", "radiator").contains(GameData.get().cards.deckOf(id))) continue;
@@ -127,6 +128,14 @@ public final class HandHygieneLeaf extends Leaf {
             if (planned.contains(id) || (ctx != null && ctx.cardValue(g, me, id) > 0)) out.add(id);
         }
         return out;
+    }
+
+    /** SQ-06 (ship-upgrade-review-01, p. 5): the Hand cards of the ship's best Black-Side set at a Factory of ours ({@code RocketPickupGoal#upgradeHandCards}). */
+    static Set<String> shipUpgrade(GameState g, int me, GoalContext ctx) {
+        if (ctx == null) return Set.of();
+        for (com.hf4all.game.bot.Goal x : ctx.goals())
+            if (x instanceof com.hf4all.game.bot.goals.RocketPickupGoal rp && rp.active(g, me)) return rp.upgradeHandCards(g, me);
+        return Set.of();
     }
 
     private static Set<String> union(Set<String> a, Set<String> b) {

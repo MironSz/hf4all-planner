@@ -133,6 +133,34 @@ public class GoodRocketGoal implements Goal {
     /** The ship as this goal counts it. */
     double view(Kit k) { return own(k.cruise(), k.lander(), k.single()) + stepShare() * k.steps(); }
 
+    /**
+     * SQ-06 (ship-upgrade-review-01, p. 1-2): the whole ship's Q rate - cruise and landing per flying Turn - whichever rocket goal reads it
+     * (one decision for the ship, not a threshold per part: q5 Y56 P0, n-6Li at our new V Factory, the pickup saw it, ship-up never applied).
+     */
+    static double shipRate(Kit k) { return k.cruise() + k.lander(); }
+
+    /** The flying Turns left over Q's horizon from {@code g}'s year (Q's per-Turn rate to a sum); 1 when Q is a sum already. */
+    double flyingLeft(GameState g) {
+        BotParams.GoodRocket p = params.goodRocket;
+        if (!p.qModel || !p.qPerTurn) return 1;
+        int end = g.config.cycles * 12;
+        double f = 0;
+        for (int t = Math.max(0, g.year); t < Math.min(end, g.year + p.qHorizon); t++) f += t >= 12 ? p.qFlyShare : p.qFlyEarly;
+        return f;
+    }
+
+    /**
+     * SQ-06: what Black-Side set {@code b} is worth against the ship {@code now}, in VP over the horizon: the rate it saves x the flying Turns
+     * left, less an Operation's Turn per card after the first. The rate against a one-off threshold (significantDrop 0.5 a Turn, ~6.75 VP)
+     * let only an engine swap off fuel 4 through; fuel 2 -> 1 or a lighter support never counted (review p. 1).
+     */
+    double setWorth(GameState g, Kit now, BlackSide b) {
+        return (shipRate(now) - shipRate(b.kit())) * flyingLeft(g) - cur.turns(Math.max(0, b.flips().size() - 1));
+    }
+
+    /** SQ-06: set {@code b} is worth making ({@code goodRocket.upgradeMinVp}). */
+    boolean worthMaking(GameState g, Kit now, BlackSide b) { return setWorth(g, now, b) >= params.goodRocket.upgradeMinVp; }
+
     /** A ship with no engine as this goal counts it. */
     private double noShip(GameState g) {
         double w = wantedNet(g);
@@ -782,8 +810,8 @@ public class GoodRocketGoal implements Goal {
      */
     record BlackSide(String node, String card, String name, Kit kit, List<Owned> flips, double view) {}
 
-    /** At most this many cards remade at one Factory are tried together (every subset up to {@link #MAX_FLIPS} of the first ones). */
-    private static final int MAX_MAKEABLE = 6, MAX_FLIPS = 3;
+    /** At most this many cards remade at one Factory are tried together (every subset up to {@code goodRocket.maxFlips} of the first ones). */
+    private static final int MAX_MAKEABLE = 6;
 
     final List<BlackSide> blackSides(GameState g, int me) { return blackSides(g, me, List.of(), null); }
 
@@ -861,12 +889,12 @@ public class GoodRocketGoal implements Goal {
         return false;
     }
 
-    /** Every set of up to {@link #MAX_FLIPS} of the {@code makeable} cards remade at {@code site}, with the best ship that uses them all. */
+    /** Every set of up to {@code goodRocket.maxFlips} of the {@code makeable} cards remade at {@code site}, with the best ship that uses them all. */
     private List<BlackSide> flipSets(GameState g, int me, List<Owned> own, String site, List<Owned> makeable) {
         List<BlackSide> out = new ArrayList<>();
         List<Owned> m = makeable.size() > MAX_MAKEABLE ? makeable.subList(0, MAX_MAKEABLE) : makeable;
         for (int mask = 1; mask < 1 << m.size(); mask++) {
-            if (Integer.bitCount(mask) > MAX_FLIPS) continue;
+            if (Integer.bitCount(mask) > params.goodRocket.maxFlips) continue;
             List<Owned> flips = new ArrayList<>(), with = new ArrayList<>(own);
             Set<Integer> uids = new java.util.HashSet<>();
             for (int i = 0; i < m.size(); i++) {
@@ -903,7 +931,7 @@ public class GoodRocketGoal implements Goal {
      */
     public String blackUpgradeType(GameState g, int me) {
         String best = null;
-        double top = params.goodRocket.significantDrop;
+        double top = params.goodRocket.upgradeMinVp; // SQ-06
         for (Map.Entry<String, Double> e : blackUpgradeGains(g, me).entrySet())
             if (e.getValue() >= top) { top = e.getValue(); best = e.getKey(); }
         return best;
@@ -929,7 +957,7 @@ public class GoodRocketGoal implements Goal {
                 List<Owned> makeable = new ArrayList<>();
                 for (Owned o : own) if (remakeableLater(g, me, o) && type.equals(Cards.sideStats(o.card().id, "b").spec)) makeable.add(o);
                 double top = 0;
-                for (BlackSide b : flipSets(g, me, own, null, makeable)) top = Math.max(top, view(now) - b.view());
+                for (BlackSide b : flipSets(g, me, own, null, makeable)) top = Math.max(top, setWorth(g, now, b)); // SQ-06: VP over the horizon, the whole ship
                 if (top > 0) out.put(type, top);
             }
         }
@@ -960,8 +988,12 @@ public class GoodRocketGoal implements Goal {
         Stack r = g.players.get(me).stacks.rocket;
         if (r == null || r.cards.isEmpty()) return out;
         BlackSide best = null;
-        for (BlackSide b : blackSides(g, me))
-            if (b.node().equals(r.node) && view(now) - b.view() >= params.goodRocket.significantDrop && (best == null || b.view() < best.view()) && fliesFrom(g, me, r, b) && makeable(g, me, b)) best = b;
+        double top = Double.NEGATIVE_INFINITY;
+        for (BlackSide b : blackSides(g, me)) {
+            if (!b.node().equals(r.node) || !worthMaking(g, now, b)) continue; // SQ-06: one decision for the whole ship, in VP
+            double w = setWorth(g, now, b);
+            if (w > top && fliesFrom(g, me, r, b) && makeable(g, me, b)) { best = b; top = w; }
+        }
         if (best == null) return out;
         for (Owned o : best.flips()) {
             String name = Cards.sideStats(o.card().id, "b").name;
@@ -1221,7 +1253,7 @@ public class GoodRocketGoal implements Goal {
         // Electric Sail with no C Factory, 2.24 against 6.44 for the Crew's engine; P1 Y52-Y69: Mag Sail read 0.80 from its card alone, the real ship with it stayed at 1.80, never made.
         Kit now = bestKit(g, me, List.of());
         if (now != null) for (BlackSide b : blackSides(g, me)) {
-            if (view(now) - b.view() < params.goodRocket.significantDrop || !makeable(g, me, b)) continue;
+            if (!worthMaking(g, now, b) || !makeable(g, me, b)) continue; // SQ-06: the whole ship's worth in VP
             double q = b.view();
             // Change 160: the ET production there, and the way there from elsewhere - a Rocket that leaves the Factory with the Black-Sides
             // unmade loses the trip back (counted on every goal, GoalPlanner.leavesFactory), so the greedy planner no longer refuels and flies

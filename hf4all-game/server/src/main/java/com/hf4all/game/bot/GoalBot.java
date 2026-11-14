@@ -484,7 +484,8 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
      */
     private List<MacroAction> projectTurn(GameState g) {
         if (project != null) {
-            String why = project.done.test(g) ? "done" : !com.hf4all.game.bot.goals.ProjectDefs.applies(project.id, g, pi, goals, params) ? "no longer applies"
+            // SQ-06 (review, minor): a committed ship-trip runs to its set's end - its start (the worth of the set left) changes as the cards are made
+            String why = project.done.test(g) ? "done" : !"ship-trip".equals(project.id) && !com.hf4all.game.bot.goals.ProjectDefs.applies(project.id, g, pi, goals, params) ? "no longer applies"
                     : project.turn >= project.plan.turns().size() ? (project.toDice ? "its dice step played - planned anew on the roll" : "its Turns ran out short of its end") : null;
             if (why != null) {
                 log.note(g, pi, "project " + project.id + ": " + why + (why.equals("done") ? " (Y" + g.year + ")" : ""));
@@ -537,7 +538,14 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             if (!com.hf4all.game.bot.goals.ProjectDefs.applies(id, g, pi, goals, params)) continue;
             projectTried.put(id, g.year);
             java.util.function.Predicate<GameState> done = com.hf4all.game.bot.goals.ProjectDefs.done(id, g, pi, goals);
-            GoalPlanner.Plan p = planner.planProject(g, pi, com.hf4all.game.bot.goals.ProjectDefs.goalsOf(id, goals), com.hf4all.game.bot.goals.ProjectDefs.strategic(id), horizonOf(id), done);
+            // SQ-05: the ship's trip to its Factory upgrade is built from its set (ShipTripBuilder), the greedy search only where that finds none
+            GoalPlanner.Plan p = null;
+            if ("ship-trip".equals(id)) {
+                shipDone = null;
+                p = builtShipPlan(g, id);
+                if (p != null) done = shipDone; // the chosen set's end (one card or more)
+            }
+            if (p == null) p = planner.planProject(g, pi, com.hf4all.game.bot.goals.ProjectDefs.goalsOf(id, goals), com.hf4all.game.bot.goals.ProjectDefs.strategic(id), horizonOf(id), done);
             // FW-12: a GW project the greedy search found no plan for is built from the GW model itself (GwPlanBuilder)
             if ((!GoalPlanner.PROJECT_DONE.equals(p.stopped()) || p.turns().isEmpty()) && id.startsWith("gw")) {
                 GoalPlanner.Plan built = builtGwPlan(g, id, done);
@@ -626,6 +634,57 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             return -1;
         }
         return -1;
+    }
+
+    /** SQ-05: the ship-trip project's plan built by ShipTripBuilder on a simulator, or null when it does not reach {@code done} within the horizon. */
+    private GoalPlanner.Plan builtShipPlan(GameState g, String id) {
+        com.hf4all.game.bot.goals.RocketPickupGoal pk = null;
+        for (Goal x : goals) if (x instanceof com.hf4all.game.bot.goals.RocketPickupGoal r) pk = r;
+        if (pk == null || planner.context() == null) return null;
+        List<com.hf4all.game.bot.goals.ShipTripBuilder.Target> all = com.hf4all.game.bot.goals.ShipTripBuilder.targets(g, pi, pk);
+        // the most gain first; the first set whose plan ends within the horizon (a set of one card is a plan of the same kind)
+        for (int i = 0; i < Math.min(all.size(), params.projects.commit.shipTripTries); i++) {
+            com.hf4all.game.bot.goals.ShipTripBuilder.Target target = all.get(i);
+            java.util.function.Predicate<GameState> d = com.hf4all.game.bot.goals.ShipTripBuilder.done(g, pi, target); // SQ-06: the set's own cards
+            GoalPlanner.Plan p = builtShipPlan(g, id, pk, target, d);
+            if (p != null) { shipDone = d; return p; }
+        }
+        return null;
+    }
+
+    /** SQ-05: the done of the set {@link #builtShipPlan(GameState, String)} chose. */
+    private java.util.function.Predicate<GameState> shipDone;
+
+    private GoalPlanner.Plan builtShipPlan(GameState g, String id, com.hf4all.game.bot.goals.RocketPickupGoal pk, com.hf4all.game.bot.goals.ShipTripBuilder.Target target, java.util.function.Predicate<GameState> done) {
+        long t0 = System.currentTimeMillis();
+        Simulator s = new Simulator(g, pi, params);
+        s.setDecider(pv -> outOfTurn.decide(s.state(), pi, pv, this, new ArrayList<>()));
+        com.hf4all.game.bot.goals.GwPlanBuilder.Sim adapter = new com.hf4all.game.bot.goals.GwPlanBuilder.Sim() {
+            public GameOps ops() { return s; }
+            public String run(MacroAction a) { return dryRun(s, pi, List.of(a)); }
+            public boolean nextTurn() {
+                try { s.endTurn(); turnStart(s); return s.state().current == pi && s.state().gameOver == null; }
+                catch (RuntimeException e) { return false; }
+            }
+        };
+        List<List<MacroAction>> turns;
+        try {
+            turns = com.hf4all.game.bot.goals.ShipTripBuilder.build(pk, target, pi, planner.context(), params, adapter, done, horizonOf(id));
+        } catch (RuntimeException e) {
+            log.note(g, pi, "project " + id + ": the builder threw " + e);
+            return null;
+        }
+        if (turns == null) { log.note(g, pi, "project " + id + ": no built plan to " + target.text() + " within " + horizonOf(id) + " Turns"); return null; }
+        log.note(g, pi, "project " + id + ": the set " + target.text());
+        List<GoalPlanner.TurnPlan> tps = new ArrayList<>();
+        int year = g.year;
+        for (List<MacroAction> t : turns) {
+            List<GoalPlanner.Scored> sc = new ArrayList<>();
+            for (MacroAction a : t) sc.add(new GoalPlanner.Scored(a, 0, java.util.Map.of()));
+            tps.add(new GoalPlanner.TurnPlan(year++, sc, List.of(), null));
+        }
+        return new GoalPlanner.Plan(tps, java.util.Map.of(), java.util.Map.of(), List.of(), System.currentTimeMillis() - t0, GoalPlanner.PROJECT_DONE,
+                Simulator.visibleTops(g), new java.util.TreeSet<>(), "built from the upgrade set");
     }
 
     /** FW-12: the GW project's plan built by GwPlanBuilder on a simulator, or null when it does not reach {@code done} within the horizon. */
@@ -769,7 +828,8 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
 
     /** FW-09: the Turns project {@code id} may take (the second Bernal's whole way is longer). */
     private int horizonOf(String id) {
-        return "dirtside".equals(id) ? params.projects.commit.horizonDirtside : "ship-up".equals(id) ? params.projects.commit.horizonShipUp : params.projects.commit.horizon;
+        return "dirtside".equals(id) ? params.projects.commit.horizonDirtside : "ship-up".equals(id) ? params.projects.commit.horizonShipUp
+                : "ship-trip".equals(id) ? params.projects.commit.horizonShipTrip : params.projects.commit.horizon;
     }
 
     /** The plan's Turns with each action's flight and card moves, dry-run from {@code g} (the record of where each card goes). */
