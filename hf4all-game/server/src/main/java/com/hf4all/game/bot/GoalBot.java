@@ -526,6 +526,13 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             // CT-01: the contract we hold has a deadline - its plan is tried first (the user's rule: avoid defaulting)
             if (params.contractPlans.enabled && !order.contains("contract")) { if (params.contractPlans.first) order.add(0, "contract"); else order.add("contract"); }
             if (projectBroken != null) { order.remove(projectBroken); order.add(0, projectBroken); }
+            // FW-14b: the user's priority (the whole way to an Operational GW / TW seen) is for the way to Operational; a GW that only lacks its
+            // isotopes waits behind the Factory project. g24 P0 Y55 (FW-14 round): Operational, isotopes short, the Factory at Friederike one
+            // industrialization away - the GW plan took the Operation (an ISRU refuel), then flew the kit off; the Factory came at Y62.
+            if (gwOnlyIsotopes(g) && order.contains("gw") && order.contains("factory") && order.indexOf("gw") < order.indexOf("factory")) {
+                order.remove("gw");
+                order.add(order.indexOf("factory") + 1, "gw");
+            }
             project = buildProject(g, order, projectBroken);
             projectBroken = null;
         }
@@ -538,7 +545,11 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         lastGoal = best == null ? null : best.action().source();
         for (MacroAction a : out) actedLastTurn.addAll(a.servedIds());
         log.note(g, pi, "project " + project.id + ": Turn " + project.turn + " of " + project.plan.turns().size() + " - " + labels(out));
-        if (params.projects.commit.filler) out.addAll(filler(g, out));
+        if (params.projects.commit.filler) {
+            List<MacroAction> before = fillerBefore(g, out);
+            if (!before.isEmpty()) { before.addAll(out); out = before; }
+            out.addAll(filler(g, out));
+        }
         return out;
     }
 
@@ -717,6 +728,10 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 String sk = prospectNode(g, pk);
                 if (sk == null || ex.contains(sk)) { if (sk == null) { plans.add(pk); sites.add(null); } break; } // a plan with no prospect (a sure Site) ends the list
                 ex.add(sk);
+                // FW-10d: only a Site of the same spectral type is the same Factory sooner or later - another type is another plan (the type plan's
+                // choice, a TW's Colony). g24 P0 Y52 (FW-13 round): Hygiea (C, p 0.83) taken over Friederike (D, p 0.33); the D Colony that
+                // promoted the TW at Y56 in the FW-10b run never came, no TW to Y84.
+                if (!sameType(s1, sk)) { log.note(g, pi, "project " + id + ": " + com.hf4all.game.data.GameData.get().map.name(sk) + " is of another type - not weighed"); continue; }
                 plans.add(pk);
                 sites.add(sk);
             }
@@ -765,6 +780,22 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
     /** SQ-03: the Turns a Factory of type {@code st} costs against the type plan's {@code pt} (projects.commit.typeTurns a point short). */
     private double typePenalty(com.hf4all.game.bot.goals.FactoryNetworkGoal net, GameState g, String pt, String st) {
         return params.projects.commit.typeTurns * Math.max(0, net.typeScore(g, pi, pt) - net.typeScore(g, pi, st));
+    }
+
+    /** FW-14b: our GW is made and Operational, only its isotopes left. */
+    private boolean gwOnlyIsotopes(GameState g) {
+        for (Goal x : goals)
+            if (x instanceof com.hf4all.game.bot.goals.GwRocketGoal gw)
+                return com.hf4all.game.bot.goals.GwRocketGoal.gwStack(g, pi) != null && gw.stagesLeft(g, pi).stream().allMatch("isotopes"::equals);
+        return false;
+    }
+
+    /** FW-10d: are Sites {@code a} and {@code b} of the same spectral type? */
+    private static boolean sameType(String a, String b) {
+        var m = com.hf4all.game.data.GameData.get().map;
+        var na = m.node(a);
+        var nb = m.node(b);
+        return na != null && nb != null && java.util.Objects.equals(na.spec, nb.spec);
     }
 
     /** FW-10c: where plan {@code p}'s first prospect is made (the Rocket's Space then, on the simulator), or null when it has none. */
@@ -875,6 +906,47 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             at = trial.state();
         }
         if (!out.isEmpty()) log.note(g, pi, "project " + project.id + ": with it this Turn - " + labels(out));
+        return out;
+    }
+
+    /**
+     * FW-14: the other goals' actions this Turn that the committed step would shut out, played before it when the step and the plan's rest still
+     * play after them. g24 P0 Y55 (FW-13 round): our Claim at Hygiea with the kit there, the Factory one Operation away; the committed GW plan's
+     * Turn 1 (a flight for isotopes, no Operation) took the kit along - the industrialization came 8 years later. An action the step leaves
+     * possible stays for {@link #filler}, after it.
+     */
+    private List<MacroAction> fillerBefore(GameState g, List<MacroAction> committed) {
+        if (committed.isEmpty()) return new ArrayList<>();
+        GoalPlanner.Plan fp = planner.plan(g, pi, goals, lastGoal);
+        if (fp.turns().isEmpty()) return new ArrayList<>();
+        Simulator after = new Simulator(g, pi, params);
+        after.setDecider(pv -> outOfTurn.decide(after.state(), pi, pv, this, new ArrayList<>()));
+        if (dryRun(after, pi, committed) != null) return new ArrayList<>();
+        List<MacroAction> out = new ArrayList<>();
+        GameState at = g;
+        for (GoalPlanner.Scored sc : fp.turns().get(0).actions()) {
+            MacroAction a = sc.action();
+            if (committed.contains(a)) continue;
+            Simulator late = new Simulator(after.state(), pi, params);
+            late.setDecider(pv -> outOfTurn.decide(late.state(), pi, pv, this, new ArrayList<>()));
+            if (dryRun(late, pi, List.of(a)) == null) continue; // still possible after the step: the filler's
+            Simulator trial = new Simulator(at, pi, params);
+            trial.setDecider(pv -> outOfTurn.decide(trial.state(), pi, pv, this, new ArrayList<>()));
+            if (dryRun(trial, pi, List.of(a)) != null) continue; // not possible now either
+            String why = null;
+            GameState pre = trial.state();
+            {
+                Simulator then = new Simulator(pre, pi, params);
+                then.setDecider(pv -> outOfTurn.decide(then.state(), pi, pv, this, new ArrayList<>()));
+                why = dryRun(then, pi, committed);
+                if (why == null) why = restInvalid(then.state());
+            }
+            if (why != null) { log.note(g, pi, "project " + project.id + ": " + a.label() + " not before it (" + why + ")"); continue; }
+            out.add(a);
+            scoredOf.put(a, sc);
+            at = pre;
+        }
+        if (!out.isEmpty()) log.note(g, pi, "project " + project.id + ": before it this Turn - " + labels(out));
         return out;
     }
 

@@ -788,11 +788,27 @@ public final class RocketKit {
             for (String node : to) { // the route's last engine has to land: seed 7 P0 Y65, 2 steps took a net 3 VASIMR to Size 6 Ceres on paper, "1 refuel" stayed the reading at every fuel and no refuel ever gained anything
                 var site = GameData.get().map.node(node);
                 for (RoutePlan r : rt.all(node))
-                    if ((site == null || !site.isSite() || ship.landing(r).net() > site.size) && (best == null || price.order().compare(r, best) < 0)) best = r;
+                    if ((site == null || !site.isSite() || landingNet(ship, r, ctx.params()) > site.size) && (best == null || price.order().compare(r, best) < 0)) best = r;
             }
             if (best != null) return new Refuelled(n, best);
         }
         return null;
+    }
+
+    /**
+     * The net thrust route {@code r}'s last engine lands with. FW-13b (projects on): at the Wet Mass of the landing (the fuel left then, its
+     * weight class), with the afterburn the leg plans - read at the mass now, the full tank's class cost a point. Scenario 2c Y52: Dumbo net 8
+     * on 26 steps, the route to Io (Size 9) afterburning down to its last steps was refused; the Rocket did land there with it (Y56).
+     */
+    static int landingNet(Ship ship, RoutePlan r, com.hf4all.game.bot.BotParams params) {
+        Engines.Handle h = ship.landing(r);
+        if (params == null || !params.projects.gw.enabled) return h.net();
+        List<RoutePlan.Leg> legs = r.movingLegs();
+        if (legs.isEmpty()) return h.net();
+        RoutePlan.Leg last = legs.get(legs.size() - 1);
+        int dryStep = FuelTrack.massToStep(ship.dry());
+        int classNow = FuelTrack.weightClass(ship.wetStep()).mod(), classThen = FuelTrack.weightClass(dryStep + Math.max(0, last.fuelAfter())).mod();
+        return h.net() - classNow + classThen + (last.afterburn() ? h.spec().afterburnThrustGain() : 0);
     }
 
     /**

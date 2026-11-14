@@ -95,8 +95,12 @@ public final class GwPlanBuilder {
         if (GwRocketGoal.isOutpost(key)) {
             Stack o = p.stacks.get(key);
             if (o.node.equals(r.node)) return first(leaf(new ShipSwapLeaf(args("out", key), params), g, me, ctx));
+            // The fetch on the GW model's trip (its refuels first), as the other legs (g24 P1 FW-15 round: the GW made into an Outpost at Ganymede
+            // while the Rocket stood at Saturn, the leaf's own search found no flight, the GW waited there 13 years).
+            MacroAction t = toward(gw, g, me, ctx, params, gw.tripTo(g, me, List.of(o.node)), opFree, moveFree);
+            if (t != null) return t;
             if (moveFree) { MacroAction f = first(leaf(new FlightLeaf(FlightLeaf.args("rocket", o.node, null), params), g, me, ctx)); if (f != null) return f; }
-            return opFree ? refuel(g, me, ctx, params, !GwRocketGoal.operational(g, me)) : null;
+            return opFree ? refuel(g, me, ctx, params, true) : null;
         }
         if (!GwRocketGoal.operational(g, me)) {
             List<GwRocketGoal.Fix> fx = gw.fixes(g, me, key);
