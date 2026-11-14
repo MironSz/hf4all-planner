@@ -85,7 +85,7 @@ public final class GwRocketGoal implements Goal {
     }
 
     /** The key of our stack with a GW/TW thruster in space, or null. */
-    static String gwStack(GameState g, int me) {
+    public static String gwStack(GameState g, int me) {
         Player p = g.players.get(me);
         for (String k : StateOps.STACKS) {
             Stack s = p.stacks.get(k);
@@ -141,9 +141,20 @@ public final class GwRocketGoal implements Goal {
         if (!StateOps.hasModule(g, "m1") || g.players.get(me).stacks.rocket == null) return false;
         if (gwStack(g, me) != null) return true;
         String hand = gwInHand(g, me);
-        if (hand != null && !toSell(g, me, hand)) return !makers(g, me, hand).isEmpty() || plannedFor(g, me, hand) || factoryType(g, me) != null;
+        if (hand != null && !toSell(g, me, hand)) return !makers(g, me, hand).isEmpty() || plannedFor(g, me, hand) || factoryType(g, me) != null
+                || (params.projects.gw.enabled && planTypes(g, me).contains(blackSpec(hand))); // FW-16
         return (GoodRocketGoal.gwUsable(g, me) || gwReachable(g, me) || plannedTop(g, me) || reachableFor(g, plannedTypes(g, me)) || factoryType(g, me) != null)
                 && com.hf4all.game.bot.goals.leaf.AcquireCardLeaf.available(g, me, Isotope.DECK);
+    }
+
+    /**
+     * FW-16: the Black-Side type of GW card {@code id} (its maker's type), or null. With the projects on, a Hand GW of the type plan's type keeps
+     * the goal active (its card held, its supports asked): g84 P1 (FW-15 round) held Salt-water Zubrin (S) Y48-Y66 while the type plan aimed at S
+     * from Y53; the goal slept (no Factory on the way yet), the card read "spare" and was sold in Y66.
+     */
+    static String blackSpec(String id) {
+        com.hf4all.game.data.CardDb.CardDef def = id == null ? null : GameData.get().cards.def(id);
+        return def == null || def.b == null ? null : def.b.spec;
     }
 
     /** The order a GW Factory type is chosen in among equally many GW cards of the deck: the belt's common types first (S 46 Sites, V 24, ...). */

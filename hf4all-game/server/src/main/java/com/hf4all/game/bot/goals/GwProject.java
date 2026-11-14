@@ -4,6 +4,7 @@ import com.hf4all.game.bot.BotParams;
 import com.hf4all.game.bot.Currency;
 import com.hf4all.game.bot.GoalContext;
 import com.hf4all.game.data.GameData;
+import com.hf4all.game.engine.Isotope;
 import com.hf4all.game.engine.StateOps;
 import com.hf4all.game.model.CardInst;
 import com.hf4all.game.model.GameState;
@@ -57,12 +58,66 @@ public final class GwProject {
     /** The Turns of a stop: its leg, then its Operations, the first in the Turn of arrival. */
     private static double stop(double leg, int ops) { return leg + Math.max(0, ops - (leg > 0 ? 1 : 0)); }
 
+    /**
+     * FW-15 (the user's order of 2026-11-14: the sooner an Operational GW, the sooner the rest grows): no GW card of ours yet, the visible top
+     * of the GW deck one a Factory of ours makes (GoodRocketGoal.gwUsable) or the Factory we are on the way to ({@link GwRocketGoal#plannedTop}):
+     * the ETA is its research (this Turn's Operation) and then the way with it in the Hand, so a research that is put off costs the GW's delay.
+     * An auction a rival may win: never the full path (no priority). Before, the project was closed until the card was ours - g84 P1 (FW-14
+     * round): five Factories, the research asked at +0.07..0.1 and outbid by every other goal, no GW in 36 years.
+     */
+    private static Eta researchFirst(GwRocketGoal gw, GameState g, int me, BotParams params, GoalContext ctx) {
+        List<String> d = g.decks.get(Isotope.DECK);
+        if (d == null || d.isEmpty() || !com.hf4all.game.model.SimHooks.visible(g, d.get(0))) return closed("no GW card of ours");
+        if (!GoodRocketGoal.gwUsable(g, me) && !gw.plannedTop(g, me)) return cycleFirst(gw, g, me, params, ctx, d);
+        String top = d.get(0);
+        GameState c = com.hf4all.game.bot.Sim.copy(g);
+        c.decks.get(Isotope.DECK).remove(0);
+        c.players.get(me).hand.add(top);
+        boolean opNow = g.current == me && g.turn.op == null;
+        if (c.turn != null && opNow) c.turn.op = "research"; // the research takes this Turn's Operation
+        Eta rest = compute(gw, c, me, params, ctx);
+        if (!rest.open()) return rest;
+        double t = rest.turns() + (opNow ? 0 : 1);
+        return new Eta(true, t, rest.turnsLeft(), false, rest.tw(), rest.release(), "[research " + GameData.get().cards.def(top).front().name + " first] " + rest.why());
+    }
+
+    /**
+     * FW-15b: the top no Factory of ours makes, cards further down that one makes (ours, or the type plan's): the deck cycled toward one
+     * (GwRocketGoal's acquire-card cycle, change 116) - a research a Turn, {@code (n + 1) / (m + 1)} of them expected for {@code m} such cards
+     * among the deck's {@code n} (its make-up, not its order), the last one the GW itself, then the way with it. g24 P1 (FW-14 round): our S
+     * Factory from Y52, the deck cycled at +0.07 a step in Y50, Y59, ..., the S Salt-water Zubrin drawn in Y79.
+     */
+    private static Eta cycleFirst(GwRocketGoal gw, GameState g, int me, BotParams params, GoalContext ctx, List<String> d) {
+        java.util.Set<String> types = new java.util.HashSet<>(gw.planTypes(g, me));
+        String first = null;
+        int m = 0;
+        for (String id : d) {
+            com.hf4all.game.data.CardDb.CardDef def = GameData.get().cards.def(id);
+            String spec = def == null || def.b == null ? null : def.b.spec;
+            if (spec == null || (FactoryNetworkGoal.ownsFactory(g, me, spec) == null && !types.contains(spec))) continue;
+            m++;
+            if (first == null) first = id;
+        }
+        if (first == null) return closed("no GW card of ours (none in the deck a Factory of ours makes)");
+        double cycles = (d.size() + 1.0) / (m + 1.0);
+        GameState c = com.hf4all.game.bot.Sim.copy(g);
+        c.decks.get(Isotope.DECK).remove(first);
+        c.players.get(me).hand.add(first);
+        boolean opNow = g.current == me && g.turn.op == null;
+        if (c.turn != null && opNow) c.turn.op = "research";
+        Eta rest = compute(gw, c, me, params, ctx);
+        if (!rest.open()) return rest;
+        double t = rest.turns() + (opNow ? 0 : 1) + Math.max(0, cycles - 1);
+        return new Eta(true, t, rest.turnsLeft(), false, rest.tw(), rest.release(),
+                String.format(Locale.ROOT, "[cycle the GW deck: %.1f researches expected, %d of %d cards made by us] ", cycles, m, d.size()) + rest.why());
+    }
+
     private static Eta compute(GwRocketGoal gw, GameState g, int me, BotParams params, GoalContext ctx) {
         if (!StateOps.hasModule(g, "m1")) return closed("no Module 1");
         Player p = g.players.get(me);
         Stack r = p.stacks.rocket;
         String hand = GwRocketGoal.gwInHand(g, me), key = GwRocketGoal.gwStack(g, me);
-        if (hand == null && key == null) return closed("no GW card of ours");
+        if (hand == null && key == null) return researchFirst(gw, g, me, params, ctx);
         if (r == null || ctx == null) return closed("no Rocket");
         if (ctx != null && ("rocket".equals(key) || hand != null) && StuckShipGoal.marooned(g, me, ctx, r)) return closed("the Rocket is marooned");
         int turnsLeft = Currency.yearsLeft(g); // a Turn of ours a year
