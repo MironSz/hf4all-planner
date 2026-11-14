@@ -538,6 +538,11 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             projectTried.put(id, g.year);
             java.util.function.Predicate<GameState> done = com.hf4all.game.bot.goals.ProjectDefs.done(id, g, pi, goals);
             GoalPlanner.Plan p = planner.planProject(g, pi, com.hf4all.game.bot.goals.ProjectDefs.goalsOf(id, goals), com.hf4all.game.bot.goals.ProjectDefs.strategic(id), horizonOf(id), done);
+            // FW-12: a GW project the greedy search found no plan for is built from the GW model itself (GwPlanBuilder)
+            if ((!GoalPlanner.PROJECT_DONE.equals(p.stopped()) || p.turns().isEmpty()) && id.startsWith("gw")) {
+                GoalPlanner.Plan built = builtGwPlan(g, id, done);
+                if (built != null) { log.note(g, pi, "project " + id + ": the greedy search found none, the plan built from the GW model"); p = built; }
+            }
             if (!GoalPlanner.PROJECT_DONE.equals(p.stopped()) || p.turns().isEmpty()) {
                 StringBuilder dist = new StringBuilder();
                 for (String sid : com.hf4all.game.bot.goals.ProjectDefs.strategic(id))
@@ -623,6 +628,40 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         return -1;
     }
 
+    /** FW-12: the GW project's plan built by GwPlanBuilder on a simulator, or null when it does not reach {@code done} within the horizon. */
+    private GoalPlanner.Plan builtGwPlan(GameState g, String id, java.util.function.Predicate<GameState> done) {
+        com.hf4all.game.bot.goals.GwRocketGoal gw = null;
+        for (Goal x : goals) if (x instanceof com.hf4all.game.bot.goals.GwRocketGoal w) gw = w;
+        if (gw == null || planner.context() == null) return null;
+        long t0 = System.currentTimeMillis();
+        Simulator s = new Simulator(g, pi, params);
+        s.setDecider(pv -> outOfTurn.decide(s.state(), pi, pv, this, new ArrayList<>()));
+        com.hf4all.game.bot.goals.GwPlanBuilder.Sim adapter = new com.hf4all.game.bot.goals.GwPlanBuilder.Sim() {
+            public GameOps ops() { return s; }
+            public String run(MacroAction a) { return dryRun(s, pi, List.of(a)); }
+            public boolean nextTurn() {
+                try { s.endTurn(); turnStart(s); return s.state().current == pi && s.state().gameOver == null; }
+                catch (RuntimeException e) { return false; }
+            }
+        };
+        List<List<MacroAction>> turns;
+        try {
+            turns = com.hf4all.game.bot.goals.GwPlanBuilder.build(gw, pi, planner.context(), params, adapter, done, horizonOf(id));
+        } catch (RuntimeException e) {
+            return null;
+        }
+        if (turns == null) return null;
+        List<GoalPlanner.TurnPlan> tps = new ArrayList<>();
+        int year = g.year;
+        for (List<MacroAction> t : turns) {
+            List<GoalPlanner.Scored> sc = new ArrayList<>();
+            for (MacroAction a : t) sc.add(new GoalPlanner.Scored(a, 0, java.util.Map.of()));
+            tps.add(new GoalPlanner.TurnPlan(year++, sc, List.of(), null));
+        }
+        return new GoalPlanner.Plan(tps, java.util.Map.of(), java.util.Map.of(), List.of(), System.currentTimeMillis() - t0, GoalPlanner.PROJECT_DONE,
+                Simulator.visibleTops(g), new java.util.TreeSet<>(), "built from the GW model");
+    }
+
     /** FW-10: the index of the plan's first Turn with a dice step (a prospect), or -1. */
     private static int diceTurn(GoalPlanner.Plan p) {
         for (int t = 0; t < p.turns().size(); t++)
@@ -641,21 +680,23 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         com.hf4all.game.bot.goals.FactoryNetworkGoal net = null;
         for (Goal x : goals) if (x instanceof com.hf4all.game.bot.goals.FactoryNetworkGoal n) net = n;
         if (net == null) return first;
-        com.hf4all.game.bot.goals.FactoryNetworkGoal.SiteChoice s1 = net.assess(g, pi).site();
-        if (s1 == null || com.hf4all.game.bot.goals.FactoryNetworkGoal.claimChanceOf(g, pi, s1) >= 1 - 1e-9) return first; // a sure Claim: nothing to weigh
+        // FW-10c: the Site is the one the plan prospects (played on the simulator), not the network's present choice - a plan committed at
+        // stage 2 (the kit at the Bank, no Site chosen yet) had none, and its prospect went unweighed.
+        String s1 = prospectNode(g, first);
+        if (s1 == null || com.hf4all.game.bot.goals.FactoryNetworkGoal.claimChanceAt(g, pi, s1) >= 1 - 1e-9) return first; // a sure Claim: nothing to weigh
         List<GoalPlanner.Plan> plans = new ArrayList<>(List.of(first));
-        List<com.hf4all.game.bot.goals.FactoryNetworkGoal.SiteChoice> sites = new ArrayList<>(List.of(s1));
+        List<String> sites = new ArrayList<>(List.of(s1));
         java.util.Set<String> ex = new java.util.HashSet<>();
         try {
-            ex.add(s1.node());
+            ex.add(s1);
             for (int k = 1; k < params.projects.commit.riskSites; k++) {
                 com.hf4all.game.bot.goals.FactoryNetworkGoal.EXCLUDED.set(java.util.Set.copyOf(ex));
                 planner.clearMemo();
-                com.hf4all.game.bot.goals.FactoryNetworkGoal.SiteChoice sk = net.assess(g, pi).site();
-                if (sk == null) break;
                 GoalPlanner.Plan pk = planner.planProject(g, pi, com.hf4all.game.bot.goals.ProjectDefs.goalsOf(id, goals), com.hf4all.game.bot.goals.ProjectDefs.strategic(id), horizonOf(id), done);
-                ex.add(sk.node());
-                if (!GoalPlanner.PROJECT_DONE.equals(pk.stopped()) || pk.turns().isEmpty()) continue;
+                if (!GoalPlanner.PROJECT_DONE.equals(pk.stopped()) || pk.turns().isEmpty()) break;
+                String sk = prospectNode(g, pk);
+                if (sk == null || ex.contains(sk)) { if (sk == null) { plans.add(pk); sites.add(null); } break; } // a plan with no prospect (a sure Site) ends the list
+                ex.add(sk);
                 plans.add(pk);
                 sites.add(sk);
             }
@@ -664,32 +705,36 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             StringBuilder b = new StringBuilder();
             for (int i = 0; i < plans.size(); i++) {
                 GoalPlanner.Plan p = plans.get(i);
-                com.hf4all.game.bot.goals.FactoryNetworkGoal.SiteChoice sc = sites.get(i);
-                double pc = com.hf4all.game.bot.goals.FactoryNetworkGoal.claimChanceOf(g, pi, sc);
+                String sc = sites.get(i);
+                double pc = sc == null ? 1 : com.hf4all.game.bot.goals.FactoryNetworkGoal.claimChanceAt(g, pi, sc);
                 int t = p.turns().size(), dice = diceTurn(p);
                 int tp = dice < 0 ? t : dice + 1;
-                com.hf4all.game.bot.goals.FactoryNetworkGoal.EXCLUDED.set(java.util.Set.of(sc.node()));
-                planner.clearMemo();
-                double fb = net.eta(g, pi).turns();
-                if (!Double.isFinite(fb)) fb = params.projects.turnsPerFactory;
-                com.hf4all.game.bot.goals.FactoryNetworkGoal.SiteChoice fs = params.projects.commit.typeTurns > 0 ? net.assess(g, pi).site() : null;
+                double fb = 0;
+                com.hf4all.game.bot.goals.FactoryNetworkGoal.SiteChoice fs = null;
+                if (pc < 1 - 1e-9) {
+                    com.hf4all.game.bot.goals.FactoryNetworkGoal.EXCLUDED.set(java.util.Set.of(sc));
+                    planner.clearMemo();
+                    fb = net.eta(g, pi).turns();
+                    if (!Double.isFinite(fb)) fb = params.projects.turnsPerFactory;
+                    if (params.projects.commit.typeTurns > 0) fs = net.assess(g, pi).site();
+                }
                 double pen = 0, fpen = 0;
                 // SQ-03: a Site of a type the type plan rates lower costs projects.commit.typeTurns a point short of the best type (the D
                 // scenario: Lutetia (M, the plan's type) lost to the sure Claim on Mars: Arsia Mons caves (C) and the M Factory never came).
                 // SQ-04: only a Claim gives this Site's type; on a Bust the fallback Site's type counts (the D scenario Y33: Comet
                 // Elst-Pizarro, D, p 0.17, beat Hygiea, C, p 0.83, by its fallback - Hygiea itself, whose type was never priced there - and Busted).
-                if (params.projects.commit.typeTurns > 0) {
+                if (params.projects.commit.typeTurns > 0 && sc != null) {
                     String pt = net.planType(g, pi);
-                    pen = typePenalty(net, g, pt, com.hf4all.game.data.GameData.get().map.node(sc.node()).spec);
+                    pen = typePenalty(net, g, pt, com.hf4all.game.data.GameData.get().map.node(sc).spec);
                     if (fs != null) fpen = typePenalty(net, g, pt, com.hf4all.game.data.GameData.get().map.node(fs.node()).spec);
                 }
                 double e = pc * (t + pen) + (1 - pc) * (tp + fb + fpen);
-                b.append(String.format(java.util.Locale.ROOT, " | %s p %.2f T %d to prospect %d fallback %.1f (%s) type +%.1f/+%.1f: E %.1f", com.hf4all.game.data.GameData.get().map.name(sc.node()), pc, t, tp, fb,
+                b.append(String.format(java.util.Locale.ROOT, " | %s p %.2f T %d to prospect %d fallback %.1f (%s) type +%.1f/+%.1f: E %.1f", sc == null ? "(no prospect)" : com.hf4all.game.data.GameData.get().map.name(sc), pc, t, tp, fb,
                         fs == null ? "-" : com.hf4all.game.data.GameData.get().map.name(fs.node()), pen, fpen, e));
                 if (e < bestE) { bestE = e; best = i; }
             }
-            log.note(g, pi, "project " + id + ": by expected ETA, " + com.hf4all.game.data.GameData.get().map.name(sites.get(best).node()) + b);
-            for (int i = 0; i < best; i++) net.ban(g, sites.get(i).node()); // the network's asks follow the committed Site
+            log.note(g, pi, "project " + id + ": by expected ETA, " + (sites.get(best) == null ? "the plan with no prospect" : com.hf4all.game.data.GameData.get().map.name(sites.get(best))) + b);
+            for (int i = 0; i < best; i++) if (sites.get(i) != null) net.ban(g, sites.get(i)); // the network's asks follow the committed Site
             return plans.get(best);
         } finally {
             com.hf4all.game.bot.goals.FactoryNetworkGoal.EXCLUDED.remove();
@@ -700,6 +745,26 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
     /** SQ-03: the Turns a Factory of type {@code st} costs against the type plan's {@code pt} (projects.commit.typeTurns a point short). */
     private double typePenalty(com.hf4all.game.bot.goals.FactoryNetworkGoal net, GameState g, String pt, String st) {
         return params.projects.commit.typeTurns * Math.max(0, net.typeScore(g, pi, pt) - net.typeScore(g, pi, st));
+    }
+
+    /** FW-10c: where plan {@code p}'s first prospect is made (the Rocket's Space then, on the simulator), or null when it has none. */
+    private String prospectNode(GameState g, GoalPlanner.Plan p) {
+        Simulator sim = new Simulator(g, pi, params);
+        sim.setDecider(pv -> outOfTurn.decide(sim.state(), pi, pv, this, new ArrayList<>()));
+        try {
+            for (int k = 0; k < p.turns().size(); k++) {
+                if (k > 0) turnStart(sim);
+                for (MacroAction a : p.turns().get(k).macroActions()) {
+                    if (a.label().startsWith("prospect")) return rocketNode(sim.state());
+                    if (!a.run(sim)) return null;
+                    sim.resolvePending();
+                }
+                sim.endTurn();
+            }
+        } catch (RuntimeException e) {
+            return null;
+        }
+        return null;
     }
 
     /** FW-09: the Turns project {@code id} may take (the second Bernal's whole way is longer). */
