@@ -1267,6 +1267,26 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         } finally {
             valuingAllowed = false;
         }
+        if (best == null && params.contractPlans.review) {
+            // CT-04: Proposal Review (4B3d) - the top card of the first deck we may choose goes to the bottom, the next one is valued
+            String deck = null;
+            for (Contracts.DeckView d : st.decks()) if (d.ok() && d.count() > 1 && !Contracts.EXODUS.equals(d.deck())) { deck = d.deck(); break; }
+            if (deck == null) for (Contracts.DeckView d : st.decks()) if (d.ok() && d.count() > 1) { deck = d.deck(); break; }
+            if (deck != null && ops.exec(Cmd.of("contracts.discardTop", deck).labeled("Proposal Review: no top card worth opening"))) {
+                GameState now = channel.state();
+                Contracts.StepView st2 = Contracts.step(now);
+                if (st2 != null && st2.ok()) for (Contracts.DeckView d : st2.decks()) {
+                    if (!deck.equals(d.deck()) || !d.ok() || d.auctionBlock() != null || d.top() == null) continue;
+                    valuingAllowed = true;
+                    try {
+                        ContractEvaluator.Eval ev = contractValue(now, d.top(), d.side(), st2.startBid());
+                        if (ev.ok()) { best = ev; bestDeck = deck; }
+                    } finally {
+                        valuingAllowed = false;
+                    }
+                }
+            }
+        }
         if (best == null) { log.note(g, pi, "contract auction: no top card worth opening"); return false; }
         boolean ok = ops.exec(Cmd.of("contracts.startAuction", bestDeck).labeled("contract auction: " + best.summary()).withEvidence(best));
         return ok && channel.state().pending != null;
