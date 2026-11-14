@@ -1248,7 +1248,7 @@
           'a Site of that spectral type, a Push, Submarine, Astrobiology or Atmospheric Site. The Colony is yours, or an opponent’s with their permission.</p>' +
           opts.map((o, i) => {
             const owner = o.owner != null ? g.players[o.owner] : null;
-            const aug = o.need != null ? '<div class="small ' + (o.block ? 'bad' : 'muted') + '">🧬 Needs ' + o.need + ' different augmentation' + (o.need === 1 ? '' : 's') + ' (4C7e); ' + o.have + ' present' + (o.block ? ' - ' + esc(o.block) : '') + '</div>' : '';
+            const aug = o.need === 0 ? (o.block ? '<div class="small bad">' + esc(o.block) + '</div>' : '') : o.need != null ? '<div class="small ' + (o.block ? 'bad' : 'muted') + '">🧬 Needs ' + o.need + ' different augmentation' + (o.need === 1 ? '' : 's') + ' (4C7e); ' + o.have + ' present' + (o.block ? ' - ' + esc(o.block) : '') + '</div>' : '';
             return '<label class="opt-row' + (o.block ? ' off' : '') + '"><input type="radio" name="pro" value="' + i + '" ' + (o.block ? 'disabled' : opts.findIndex(x => !x.block) === i ? 'checked' : '') + '> ' +
               '<b>' + esc(HF.cards.sideStats(o.card, us(o.card)).name) + '</b> ▸ ' + esc(HF.cards.sideStats(o.card, 'p').name) +
               ' — ' + S.STACK_NAME[o.key] + ' at ' + esc(MAP.name(o.node)) + ' — <b>' + esc(o.why) + '</b> · ' +

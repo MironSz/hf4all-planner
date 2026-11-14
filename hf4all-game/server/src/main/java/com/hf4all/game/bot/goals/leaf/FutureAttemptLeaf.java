@@ -50,7 +50,7 @@ public final class FutureAttemptLeaf extends Leaf {
         boolean uplift = "uplift".equals(v.name);
         // Change 202 (opening-03): FINAO always (EpicHazards); a roll only during War or at the end of the game when its money cannot be raised.
         if (uplift && p.aquas < 20) return out;
-        com.hf4all.game.bot.EpicHazards.Choice choice = com.hf4all.game.bot.EpicHazards.choose(g, me, uplift && !Isobank.on(g) ? 20 : 0);
+        com.hf4all.game.bot.EpicHazards.Choice choice = com.hf4all.game.bot.EpicHazards.choose(g, me, uplift && !Isobank.finaoInIsotopes(g) ? 20 : 0);
         if (choice == com.hf4all.game.bot.EpicHazards.Choice.WAIT) return out;
         boolean finao = choice == com.hf4all.game.bot.EpicHazards.Choice.PAY;
         Futures.Unit u = v.units.get(0);

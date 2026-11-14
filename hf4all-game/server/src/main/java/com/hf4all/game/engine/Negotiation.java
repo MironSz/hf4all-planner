@@ -68,6 +68,7 @@ public final class Negotiation {
     /** Module 4 (4A6d, 4D1f): Isotopes in your isovault may be transferred to the isovault of another player in a Negotiation. */
     public static void giveVault(GameState g, int from, int to, int n) {
         requireDeal(g, from, to);
+        check(!Isobank.noIsobank(g), "This game is played without the isobank: there are no isovaults.");
         check(Isobank.on(g), "There are no isovaults before isotope monetization (4D1).");
         Player a = g.players.get(from), b = g.players.get(to);
         check(n > 0 && Isobank.vault(g, from) >= n, a.name + "'s isovault holds only " + Isobank.vault(g, from) + " Isotopes.");
