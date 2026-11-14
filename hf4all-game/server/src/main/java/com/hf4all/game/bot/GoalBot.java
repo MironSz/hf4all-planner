@@ -261,7 +261,13 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         Pendings.View pv = ViewModel.of(g).pending;
         if (pv == null || pv.cmd() == null) return false;
         List<DecisionLog.Candidate> why = new ArrayList<>();
-        Cmd c = outOfTurn.decide(g, pi, pv, this, why);
+        Cmd c;
+        valuingAllowed = true; // CT-03: a real decision may plan a contract (a simulation's decider only reads the values found)
+        try {
+            c = outOfTurn.decide(g, pi, pv, this, why);
+        } finally {
+            valuingAllowed = false;
+        }
         log.choice(g, pi, "decision " + pv.type(), why, c.label() == null ? c.cmd() : c.label());
         if (ops.exec(c)) return true;
         Pendings.Choice first = pv.choices().get(0);
@@ -280,6 +286,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             evaluator.reset();
             log.turn(g, pi, Features.of(g, pi).summary());
             planner.startRealTurn(g);
+            offerContract(g); // CT-03: before the goals' Turn start (its plans set the planner's goals)
             planner.begin(goals);
             for (Goal goal : goals) {
                 goal.realTurn(g, pi);
@@ -1003,6 +1010,44 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
     private final java.util.Map<String, ContractEvaluator.Eval> valued = new java.util.HashMap<>();
     /** The year and fundraise of the last own auction tried (one try per Fundraise). */
     private String openedAt;
+    /** CT-03: a contract may be planned now (a real decision, the Turn's offer, the own auction), never from a simulation's decider. */
+    boolean valuingAllowed;
+    /** The cards found worth nothing and the year (not planned again for contractPlans.revalueYears). */
+    private final java.util.Map<String, ContractEvaluator.Eval> valuedNo = new java.util.HashMap<>();
+    private final java.util.Map<String, Integer> valuedNoYear = new java.util.HashMap<>();
+
+    /**
+     * CT-03: the best top card of the decks we may choose under the Law in force, valued at the start of the real Turn and handed to the
+     * standing leaf {@code contract-open} (a Fundraise to open its auction is worth the plan's value).
+     */
+    private void offerContract(GameState g) {
+        com.hf4all.game.bot.goals.leaf.ContractOpenLeaf leaf = null;
+        for (Goal x : goals) if (x instanceof com.hf4all.game.bot.goals.leaf.ContractOpenLeaf l) leaf = l;
+        if (leaf == null) return;
+        leaf.offer(null);
+        BotParams.ContractPlans cp = params.contractPlans;
+        Player p = g.players.get(pi);
+        if (!cp.enabled || cp.never || !cp.open || g.contracts == null || p.contract != null || g.anarchy || g.war != null || g.pending != null) return;
+        List<String> order = new ArrayList<>(Contracts.PAIRS);
+        order.add(Contracts.EXODUS);
+        com.hf4all.game.bot.goals.leaf.ContractOpenLeaf.Offer best = null;
+        valuingAllowed = true;
+        try {
+            for (String deck : order) {
+                List<String> d = g.contracts.decks.get(deck);
+                if (d == null || d.isEmpty() || Contracts.deckBlock(g, p, deck) != null) continue;
+                String top = d.get(0), side = Contracts.deckSide(g, deck, top);
+                if (Boolean.TRUE.equals(Contracts.side(top, side).human) && Contracts.holdsChit(g, pi)) continue;
+                ContractEvaluator.Eval ev = contractValue(g, top, side, Contracts.startBid(g));
+                if (ev.ok() && (best == null || ev.utility() > best.value()))
+                    best = new com.hf4all.game.bot.goals.leaf.ContractOpenLeaf.Offer(g.year, deck, top, side, ev.name(), ev.utility());
+            }
+        } finally {
+            valuingAllowed = false;
+        }
+        leaf.offer(best);
+        if (best != null) log.note(g, pi, "contract offer: " + best.name() + String.format(java.util.Locale.ROOT, " (%s deck) worth %.2f VP: a Fundraise opens its auction", best.deck(), best.value()));
+    }
 
     private static ContractEvaluator.Eval contractNo(String id, String side, String why) {
         com.hf4all.game.data.CardDb.ContractSide cs = Contracts.side(id, side);
@@ -1027,7 +1072,6 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
     ContractEvaluator.Eval contractValue(GameState g, String id, String side, int maxYears) {
         BotParams.ContractPlans cp = params.contractPlans;
         if (cp.never) return contractNo(id, side, "contracts off");
-        if (VALUING.get()) return contractNo(id, side, "not planned inside a plan");
         String key = g.year + ":" + id + ":" + side + ":" + maxYears;
         if (valued.size() > 64) valued.clear();
         ContractEvaluator.Eval known = valued.get(key);
@@ -1036,7 +1080,13 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             ContractEvaluator.Eval e = valued.get(k);
             if (e.ok() && e.turnsTotal() <= maxYears) { valued.put(key, e); return e; }
         }
+        if (VALUING.get() || !valuingAllowed) return contractNo(id, side, "not valued (only a real decision plans a contract)");
+        // a card found worth nothing lately is not planned again for revalueYears (the plans cost seconds each)
+        ContractEvaluator.Eval lately = valuedNo.get(id + ":" + side);
+        Integer at = valuedNoYear.get(id + ":" + side);
+        if (lately != null && at != null && g.year - at < cp.revalueYears) return lately;
         ContractEvaluator.Eval out = contractPlanValue(g, id, side, maxYears);
+        if (!out.ok()) { valuedNo.put(id + ":" + side, out); valuedNoYear.put(id + ":" + side, g.year); }
         valued.put(key, out);
         log.note(g, pi, "contract " + out.summary() + " (bid up to " + maxYears + " years)");
         return out;
@@ -1135,10 +1185,15 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         openedAt = at;
         ContractEvaluator.Eval best = null;
         String bestDeck = null;
-        for (Contracts.DeckView d : st.decks()) {
-            if (!d.ok() || d.auctionBlock() != null || d.top() == null) continue;
-            ContractEvaluator.Eval ev = contractValue(g, d.top(), d.side(), st.startBid());
-            if (ev.ok() && (best == null || ev.utility() > best.utility())) { best = ev; bestDeck = d.deck(); }
+        valuingAllowed = true;
+        try {
+            for (Contracts.DeckView d : st.decks()) {
+                if (!d.ok() || d.auctionBlock() != null || d.top() == null) continue;
+                ContractEvaluator.Eval ev = contractValue(g, d.top(), d.side(), st.startBid());
+                if (ev.ok() && (best == null || ev.utility() > best.utility())) { best = ev; bestDeck = d.deck(); }
+            }
+        } finally {
+            valuingAllowed = false;
         }
         if (best == null) { log.note(g, pi, "contract auction: no top card worth opening"); return false; }
         boolean ok = ops.exec(Cmd.of("contracts.startAuction", bestDeck).labeled("contract auction: " + best.summary()).withEvidence(best));

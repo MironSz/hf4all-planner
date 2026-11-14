@@ -43,6 +43,8 @@ class ContractPlanTest {
         int me = g.current;
         GoalBot bot = new GoalBot(me, params(false), new InProcessRoutePlanner(params(false)), new DecisionLog(false));
         GoalBot off = new GoalBot(me, params(true), new InProcessRoutePlanner(params(true)), new DecisionLog(false));
+        bot.valuingAllowed = true; // as in a real decision
+        off.valuingAllowed = true;
         int ok = 0;
         for (Map.Entry<String, List<String>> d : g.contracts.decks.entrySet()) {
             if (d.getValue().isEmpty()) continue;

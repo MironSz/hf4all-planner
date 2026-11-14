@@ -562,6 +562,8 @@ public final class BotParams {
         public double priority = 1.0;
         /** The contract project is tried before the other projects (a deadline). */
         public boolean first = true;
+        /** A card found worth nothing is not planned again for this many years (each plan costs seconds). */
+        public int revalueYears = 2;
         /** Implant Operations for the new implant kinds the portfolio allows (a Colonist of ours at our Anchored Bernal). */
         public boolean implants = true;
     }
