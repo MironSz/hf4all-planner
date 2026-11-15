@@ -37,7 +37,12 @@ public final class GwProject {
     private GwProject() {}
 
     /** The ETA, or a closed gate ({@code open} false) with the reason. {@code turnsLeft}: the Turns of ours to the game's end. */
-    public record Eta(boolean open, double turns, int turnsLeft, boolean full, boolean tw, String release, String why) {
+    /** {@code card}: the Turns of {@code turns} spent getting the GW card (its research or the deck's cycle) - no Rocket needed (FW-23). */
+    public record Eta(boolean open, double turns, int turnsLeft, boolean full, boolean tw, String release, String why, double card) {
+        public Eta(boolean open, double turns, int turnsLeft, boolean full, boolean tw, String release, String why) {
+            this(open, turns, turnsLeft, full, tw, release, why, 0);
+        }
+
         public String line() {
             return open ? String.format(Locale.ROOT, "GW project ETA %.1f Turns to an Operational %s (of %d left%s) %s", turns, tw ? "TW" : "GW", turnsLeft, full ? ", full path: priority" : "", why) : "GW project closed: " + why;
         }
@@ -86,7 +91,8 @@ public final class GwProject {
         Eta rest = compute(gw, c, me, params, ctx);
         if (!rest.open()) return rest;
         double t = rest.turns() + (opNow ? 0 : 1);
-        return new Eta(true, t, rest.turnsLeft(), false, rest.tw(), rest.release(), "[research " + GameData.get().cards.def(top).front().name + " first] " + rest.why());
+        return new Eta(true, t, rest.turnsLeft(), false, rest.tw(), rest.release(), "[research " + GameData.get().cards.def(top).front().name + " first] " + rest.why(),
+                opNow ? 0 : 1);
     }
 
     /**
@@ -120,9 +126,10 @@ public final class GwProject {
         if (c.turn != null && opNow) c.turn.op = "research";
         Eta rest = compute(gw, c, me, params, ctx);
         if (!rest.open()) return rest;
-        double t = rest.turns() + (opNow ? 0 : 1) + Math.max(0, cycles - 1);
+        double card = (opNow ? 0 : 1) + Math.max(0, cycles - 1);
+        double t = rest.turns() + card;
         return new Eta(true, t, rest.turnsLeft(), false, rest.tw(), rest.release(),
-                String.format(Locale.ROOT, "[cycle the GW deck: %.1f researches expected, %d of %d cards made by us] ", cycles, m, d.size()) + rest.why());
+                String.format(Locale.ROOT, "[cycle the GW deck: %.1f researches expected, %d of %d cards made by us] ", cycles, m, d.size()) + rest.why(), card);
     }
 
     private static Eta compute(GwRocketGoal gw, GameState g, int me, BotParams params, GoalContext ctx) {

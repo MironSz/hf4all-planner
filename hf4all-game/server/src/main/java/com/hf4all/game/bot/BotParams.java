@@ -567,6 +567,8 @@ public final class BotParams {
             public double weight = 1.0;
             /** The ETA's ceiling, and what a step that closes the open gate reads as. */
             public double capTurns = 30;
+            /** FW-23: the share of the GW card's Turns (research / deck cycle) a Factory holding the Rocket does not hide (its free Operations are not sure). */
+            public double cardShare = 0.5;
             /** The Turns of use a working GW should still have before the end: the gate's time test and the slack's margin. */
             public int useTurns = 4;
             /** The VP a working GW brings per Turn it flies (faster flights, the goals after it). */

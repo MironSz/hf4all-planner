@@ -720,7 +720,15 @@ public final class GoalPlanner {
             if (at != null) {
                 double f = net.eta(s, me).turns();
                 com.hf4all.game.bot.goals.GwProject.Eta later = gw.eta(com.hf4all.game.bot.goals.GwProject.releasedAt(s, me, at), me);
-                if (Double.isFinite(f) && later.open()) return Math.min(f + later.turns(), params.projects.gw.capTurns);
+                if (Double.isFinite(f) && later.open()) {
+                    // FW-23: the GW card's research / the deck's cycle needs no Rocket - it runs while the Factory holds it: the Rocket's part of
+                    // the way starts when both are done, max(f, card) + (later - its card). The Factory's Turns hide the card's only in part
+                    // (projects.gw.cardShare): the Operations they leave free are not sure. g113 P0 (FW-20b round, Y59-Y78): Factory plans in a row,
+                    // the deck's cycle priced ~0 against a freighter's research, no GW card all game.
+                    double c = e.card(), rocket = Math.max(0, later.turns() - later.card());
+                    double t = Math.max(f, c) + rocket + params.projects.gw.cardShare * Math.min(f, c);
+                    return Math.min(t, params.projects.gw.capTurns);
+                }
             }
         }
         return com.hf4all.game.bot.goals.GwProject.potential(e, params);
