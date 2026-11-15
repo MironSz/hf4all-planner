@@ -1084,6 +1084,8 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
     private String openedAt;
     /** CT-03: a contract may be planned now (a real decision, the Turn's offer, the own auction), never from a simulation's decider. */
     boolean valuingAllowed;
+    /** CT-07: the year of our last Proposal Review (a Fundraise only for a review at most every contractPlans.reviewEveryYears). */
+    private Integer lastReview;
     /** The cards found worth nothing and the year (not planned again for contractPlans.revalueYears). */
     private final java.util.Map<String, ContractEvaluator.Eval> valuedNo = new java.util.HashMap<>();
     private final java.util.Map<String, Integer> valuedNoYear = new java.util.HashMap<>();
@@ -1117,7 +1119,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         } finally {
             valuingAllowed = false;
         }
-        if (best == null && cp.review) best = reviewOffer(g, p);
+        if (best == null && cp.review && (lastReview == null || g.year - lastReview >= cp.reviewEveryYears)) best = reviewOffer(g, p);
         leaf.offer(best);
         if (best != null) log.note(g, pi, "contract offer: " + best.name() + String.format(java.util.Locale.ROOT, " (%s deck) worth %.2f VP: a Fundraise opens its auction", best.deck(), best.value()));
     }
@@ -1320,6 +1322,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             if (deck == null) for (Contracts.DeckView d : st.decks()) if (d.ok() && d.count() > 1 && !Contracts.EXODUS.equals(d.deck())) { deck = d.deck(); break; }
             if (deck == null) for (Contracts.DeckView d : st.decks()) if (d.ok() && d.count() > 1) { deck = d.deck(); break; }
             if (deck != null && ops.exec(Cmd.of("contracts.discardTop", deck).labeled("Proposal Review: no top card worth opening"))) {
+                lastReview = g.year;
                 GameState now = channel.state();
                 Contracts.StepView st2 = Contracts.step(now);
                 if (st2 != null && st2.ok()) for (Contracts.DeckView d : st2.decks()) {
