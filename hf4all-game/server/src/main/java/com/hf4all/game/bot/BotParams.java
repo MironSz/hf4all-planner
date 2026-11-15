@@ -547,6 +547,11 @@ public final class BotParams {
             public boolean toDice = true;
             /** FW-10: the Factory plan is chosen by its expected ETA among this many of the network's best Sites (1: the first plan as before). */
             public int riskSites = 3;
+            /**
+             * FW-18: a Factory plan of another type than the type plan's ({@link com.hf4all.game.bot.goals.TypePlan#target}) yields to a plan to
+             * that type when its expected Turns are at most this many more (the type plan prices the ship's upgrades and the GW; -1: off).
+             */
+            public int typeSlack = 6;
             /** After a failed build, a project is tried again only after this many of our Turns. */
             public int retryTurns = 3;
             /** The rest of a committed Turn goes to the other goals when the plan's later Turns still validate after it. */
