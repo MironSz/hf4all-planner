@@ -542,7 +542,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             java.util.function.Predicate<GameState> done = com.hf4all.game.bot.goals.ProjectDefs.done(id, g, pi, goals);
             GoalPlanner.Plan p = planner.planProject(g, pi, com.hf4all.game.bot.goals.ProjectDefs.goalsOf(id, goals), com.hf4all.game.bot.goals.ProjectDefs.strategic(id), horizonOf(id), done);
             // FW-12: a GW project the greedy search found no plan for is built from the GW model itself (GwPlanBuilder)
-            if ((!GoalPlanner.PROJECT_DONE.equals(p.stopped()) || p.turns().isEmpty()) && id.startsWith("gw")) {
+            if ((!GoalPlanner.PROJECT_DONE.equals(p.stopped()) || p.turns().isEmpty()) && id.startsWith("gw") && !"gw-card".equals(id)) {
                 GoalPlanner.Plan built = builtGwPlan(g, id, done);
                 if (built != null) { log.note(g, pi, "project " + id + ": the greedy search found none, the plan built from the GW model"); p = built; }
             }
@@ -556,6 +556,13 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 continue;
             }
             p = pruned(g, p, done, id);
+            // FW-21: no project that leaves our Operational GW / TW not Operational at its end. g84 P0 (FW-18 round, Y71): the GW
+            // Operational (gw-rocket left []), the factory plan's industrialization at Hektor decommissioned its supports to the Hand; never
+            // Operational again (12 years left).
+            if (!id.startsWith("gw") && !"tw".equals(id) && breaksGw(g, p)) {
+                log.note(g, pi, "project " + id + ": its plan leaves our Operational GW not Operational - not committed");
+                continue;
+            }
             if ("factory".equals(id) && params.projects.commit.typeSlack >= 0) {
                 GoalPlanner.Plan typed = byTypePlan(g, id, p, done);
                 if (typed != p) p = pruned(g, typed, done, id);
@@ -787,9 +794,44 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         }
         double e1 = expectedTurns(g, first, n1), ek = expectedTurns(g, pk, nk);
         boolean take = ek <= e1 + params.projects.commit.typeSlack;
+        // FW-18b: never a type that strands the Rocket the first plan keeps. g110 P0 (FW-18 round, Y57): Titan: Ontario Lacus (D, E 5.0) over
+        // Lutetia (M, 8.5); the solar Re Solar Moth landed there with no fuel and no lift-off at Saturn, written off Y64 - no ship for the
+        // GW its Factory would make (the D card came Y69).
+        String strands = null;
+        if (take && strandedAtEnd(g, pk) && !strandedAtEnd(g, first)) { take = false; strands = "the Rocket stranded at its end, the first kept"; }
+        if (take && breaksGw(g, pk)) { take = false; strands = "our Operational GW not Operational at its end, the first kept"; }
         log.note(g, pi, String.format(java.util.Locale.ROOT, "project %s: the type plan's %s - %s (%s) E %.1f vs %s (%s) E %.1f: %s", id, want, map.name(nk), want, ek,
-                map.name(n1), map.node(n1).spec, e1, take ? "the type plan's Site taken" : "too far, the first kept"));
+                map.name(n1), map.node(n1).spec, e1, strands != null ? strands : take ? "the type plan's Site taken" : "too far, the first kept"));
         return take ? pk : first;
+    }
+
+    /** FW-18b: plan {@code p} played to its end on the simulator leaves our Rocket stuck (StuckShipGoal); false when it does not play. */
+    private boolean strandedAtEnd(GameState g, GoalPlanner.Plan p) {
+        GameState end = endState(g, p);
+        return end != null && com.hf4all.game.bot.goals.StuckShipGoal.stuck(end, pi, planner.context(), "rocket", params);
+    }
+
+    /** FW-21: our GW is Operational now and plan {@code p} played to its end leaves it not Operational (or not in space). */
+    private boolean breaksGw(GameState g, GoalPlanner.Plan p) {
+        if (com.hf4all.game.bot.goals.GwRocketGoal.gwStack(g, pi) == null || !com.hf4all.game.bot.goals.GwRocketGoal.operational(g, pi)) return false;
+        GameState end = endState(g, p);
+        return end != null && (com.hf4all.game.bot.goals.GwRocketGoal.gwStack(end, pi) == null || !com.hf4all.game.bot.goals.GwRocketGoal.operational(end, pi));
+    }
+
+    /** Plan {@code p} played to its end on the simulator (each Turn validating); null when it does not play. */
+    private GameState endState(GameState g, GoalPlanner.Plan p) {
+        Simulator sim = new Simulator(g, pi, params);
+        sim.setDecider(pv -> outOfTurn.decide(sim.state(), pi, pv, this, new ArrayList<>()));
+        try {
+            for (int k = 0; k < p.turns().size(); k++) {
+                if (k > 0) turnStart(sim);
+                if (dryRun(sim, pi, p.turns().get(k).macroActions()) != null) return null;
+                if (k < p.turns().size() - 1) sim.endTurn();
+            }
+            return sim.state();
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     /** FW-18: the plan's expected Turns to its Factory at {@code node} with its Bust chance (a failed prospect: a Factory's usual Turns more). */

@@ -557,7 +557,7 @@ public final class BotParams {
             /** The rest of a committed Turn goes to the other goals when the plan's later Turns still validate after it. */
             public boolean filler = true;
             /** The projects tried, in this order (the first concrete one is committed). */
-            public java.util.List<String> order = java.util.List.of("tw", "gw", "gw-op", "gw-made", "dirtside-up", "dirtside", "factory");
+            public java.util.List<String> order = java.util.List.of("tw", "gw", "gw-op", "gw-made", "gw-card", "dirtside-up", "dirtside", "factory");
         }
 
         public static final class Gw {

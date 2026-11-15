@@ -104,7 +104,12 @@ public final class GwProject {
             if (first == null) first = id;
         }
         if (first == null) return closed("no GW card of ours (none in the deck a Factory of ours makes)");
-        double cycles = (d.size() + 1.0) / (m + 1.0);
+        // FW-20: a face-up top is known - ours, it is the one research; not ours, it is a research spent before the hidden rest's
+        // (H + 1) / (m + 1) (H = the cards under it). The make-up formula over the whole deck read a known miss as a random card: each cycle
+        // step then looked only 1 / (m + 1) of a Turn better than any other use of the Operation (g113 P0 Y59-66: our S Factory, ETA 5.8,
+        // the free Operations of the factory plan went to a freighter's research and boosts; no GW card till Y83).
+        boolean topKnown = com.hf4all.game.model.SimHooks.visible(g, d.get(0));
+        double cycles = !topKnown ? (d.size() + 1.0) / (m + 1.0) : d.get(0).equals(first) ? 1.0 : 1.0 + d.size() / (m + 1.0);
         GameState c = com.hf4all.game.bot.Sim.copy(g);
         c.decks.get(Isotope.DECK).remove(first);
         c.players.get(me).hand.add(first);

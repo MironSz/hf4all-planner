@@ -21,6 +21,7 @@ import java.util.function.Predicate;
  * <ul>
  *   <li>{@code tw}: our GW promoted to a TW and Operational (an unpromoted GW in space with a place to promote it at, or a promoted TW not at work);</li>
  *   <li>{@code gw}: our GW Operational in the Rocket with its isotope FTs (a GW card of ours with a maker Factory of ours, or a GW in space not done);</li>
+ *   <li>{@code gw-card}: the GW card in the Hand (FW-19: the deck's visible top made by a Factory of ours, the GW model's way open from it);</li>
  *   <li>{@code dirtside-up}: the anchored second Bernal promoted (a place to promote it at);</li>
  *   <li>{@code dirtside}: the second Bernal's whole way, from its construction to its promotion (FW-09: one project, an anchorage that
  *       promotes it next to a Factory of ours of its dome);</li>
@@ -34,7 +35,7 @@ public final class ProjectDefs {
     public static Set<String> strategic(String id) {
         return switch (id) {
             case "tw" -> Set.of(GwRocketGoal.ID, PromotionsGoal.ID);
-            case "gw", "gw-op", "gw-made" -> Set.of(GwRocketGoal.ID);
+            case "gw", "gw-op", "gw-made", "gw-card" -> Set.of(GwRocketGoal.ID);
             case "dirtside-up" -> Set.of(DirtsideBernalGoal.ID, PromotionsGoal.ID);
             case "dirtside" -> Set.of(DirtsideBernalGoal.ID, PromotionsGoal.ID);
             case "factory" -> Set.of(FactoryNetworkGoal.ID);
@@ -84,6 +85,17 @@ public final class ProjectDefs {
                 String hand = GwRocketGoal.gwInHand(g, me);
                 yield GwRocketGoal.gwStack(g, me) == null && hand != null && !GwRocketGoal.makers(g, me, hand).isEmpty();
             }
+            // FW-19: the GW card itself - the GW deck's visible top made by a Factory of ours, no GW of ours yet, the GW model's way open from
+            // it. g110 P0 (FW-18 round, Y60): our Titan D Factory, Dense Plasma H-B Focus Fusion on top, the ETA read "research it first" -
+            // but no project applies before the card is in the Hand: the free plan sold one card a Turn to get under the academia limit (I2a),
+            // the research came 3 Turns later, Inspiration (Y62) sent the top to the bottom first; no GW all game.
+            case "gw-card" -> {
+                if (GwRocketGoal.gwStack(g, me) != null || GwRocketGoal.gwInHand(g, me) != null) yield false;
+                String top = visibleGwTop(g);
+                if (top == null || GwRocketGoal.makers(g, me, top).isEmpty()) yield false;
+                Goal gw = find(goals, GwRocketGoal.ID);
+                yield gw instanceof GwRocketGoal r && r.eta(g, me).open();
+            }
             case "dirtside-up" -> secondBernal(p) != null && BernalStack.isAnchored(secondBernal(p)) && !bernalPromoted(secondBernal(p));
             // FW-09 (the user's model of 2026-11-13): the second Bernal is one project from its boost (the construction) to its promotion - never
             // a milestone of its own on the way (the Bernal put aboard and flown about on other errands mixes with the goal). It is committed only
@@ -117,6 +129,10 @@ public final class ProjectDefs {
             case "gw" -> s -> gwDone(s, me);
             case "gw-op" -> s -> GwRocketGoal.gwStack(s, me) != null && GwRocketGoal.operational(s, me);
             case "gw-made" -> s -> GwRocketGoal.gwStack(s, me) != null;
+            case "gw-card" -> s -> {
+                String hand = GwRocketGoal.gwInHand(s, me);
+                return GwRocketGoal.gwStack(s, me) != null || (hand != null && !GwRocketGoal.makers(s, me, hand).isEmpty());
+            };
             case "dirtside-up" -> s -> { Stack b = secondBernal(s.players.get(me)); return b != null && bernalPromoted(b); };
             case "dirtside" -> s -> { Stack b = secondBernal(s.players.get(me)); return b != null && BernalStack.isAnchored(b) && bernalPromoted(b); };
             case "factory" -> s -> FactoryNetworkGoal.factories(s, me) > factories;
@@ -149,6 +165,12 @@ public final class ProjectDefs {
     static boolean bernalPromoted(Stack s) {
         int i = BernalStack.indexOfCard(s.cards);
         return i >= 0 && Promotion.isPromoted(s.cards.get(i));
+    }
+
+    /** The GW deck's top card when it is face up, else null. */
+    static String visibleGwTop(GameState g) {
+        List<String> d = g.decks.get(com.hf4all.game.engine.Isotope.DECK);
+        return d == null || d.isEmpty() || !com.hf4all.game.model.SimHooks.visible(g, d.get(0)) ? null : d.get(0);
     }
 
     private static Goal find(List<Goal> goals, String id) {
