@@ -174,8 +174,20 @@ public final class EtProduceLeaf extends Leaf {
             String into = arg("into", null);
             if (into == null) into = "freighter".equals(GameData.get().cards.deckOf(p.hand.get(hi))) && p.stacks.freighter == null ? com.hf4all.game.engine.FreighterStack.KEY : "new";
             if ("rocket".equals(into) && !kitCard(g, me, ctx, p.hand.get(hi)) && !gwPlanCard(g, me, p.hand.get(hi)) && strandsTheCrew(g, me, ctx, Cmd.of("ops.etProduce", site(), hi, into, null, null, extra))) return tagAll(out);
-            out.add(MacroAction.of(label("ET-produce " + name + " at " + GameData.get().map.name(site())) + (extra.isEmpty() ? "" : " (+" + extra.size() + " by the Engineers)"), this,
-                    Cmd.of("ops.etProduce", site(), hi, into, null, null, extra)));
+            // SQ-08 (q9-s11485 Y55-Y57): the card is found by its id when the command runs - a committed plan's later Turn kept the Hand index
+            // of plan time, so a boost or sale before it shifted the index onto another card (refused "does not match the Factory's spectral type").
+            String cardId = p.hand.get(hi), at = site(), dest = into;
+            List<String> extraIds = new ArrayList<>();
+            for (int e : extra) extraIds.add(p.hand.get(e));
+            out.add(MacroAction.ofSteps(label("ET-produce " + name + " at " + GameData.get().map.name(at)) + (extra.isEmpty() ? "" : " (+" + extra.size() + " by the Engineers)"), this,
+                    List.of(s -> {
+                        List<String> h = s.players.get(me).hand;
+                        int i = h.indexOf(cardId);
+                        if (i < 0) return null;
+                        List<Integer> ex = new ArrayList<>();
+                        for (String e : extraIds) { int j = h.indexOf(e); if (j >= 0) ex.add(j); }
+                        return Cmd.of("ops.etProduce", at, i, dest, null, null, ex);
+                    })));
         }
         int d = delivery(g, me);
         if (d >= 0) out.add(MacroAction.of("deliver " + arg("card", null) + " to LEO", this, Cmd.of("ops.deliver", d)));

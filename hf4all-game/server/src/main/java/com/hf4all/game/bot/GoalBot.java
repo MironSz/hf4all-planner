@@ -318,7 +318,15 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 MacroAction a = memo.actions.get(memo.next++);
                 // A decision of the rivals (an auction we lost) can change what the plan assumed: check before every action.
                 String why = memo.next > 1 ? a.invalid(channel.state(), pi) : null;
-                if (why == null && !a.run(ops)) why = "failed (" + ops.lastRefusal() + ")";
+                // An engine RuleError thrown while an action builds its commands (q3 seed 11485 Y76: a planned kit flight's fuelling read "Wet Mass
+                // past 32 (F3a)" and ended the game) fails the action like a refusal: the plan is invalidated and the Turn planned anew.
+                if (why == null) {
+                    try {
+                        if (!a.run(ops)) why = "failed (" + ops.lastRefusal() + ")";
+                    } catch (com.hf4all.game.engine.RuleError e) {
+                        why = "failed (" + e.getMessage() + ")";
+                    }
+                }
                 if (why != null) {
                     log.note(channel.state(), pi, "plan invalidated: " + a.label() + ": " + why);
                     plan = null;
@@ -476,7 +484,8 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
      */
     private List<MacroAction> projectTurn(GameState g) {
         if (project != null) {
-            String why = project.done.test(g) ? "done" : !com.hf4all.game.bot.goals.ProjectDefs.applies(project.id, g, pi, goals, params) ? "no longer applies"
+            // SQ-06 (review, minor): a committed ship-trip runs to its set's end - its start (the worth of the set left) changes as the cards are made
+            String why = project.done.test(g) ? "done" : !"ship-trip".equals(project.id) && !com.hf4all.game.bot.goals.ProjectDefs.applies(project.id, g, pi, goals, params) ? "no longer applies"
                     : project.turn >= project.plan.turns().size() ? (project.toDice ? "its dice step played - planned anew on the roll" : "its Turns ran out short of its end") : null;
             if (why != null) {
                 log.note(g, pi, "project " + project.id + ": " + why + (why.equals("done") ? " (Y" + g.year + ")" : ""));
@@ -540,7 +549,14 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             if (!com.hf4all.game.bot.goals.ProjectDefs.applies(id, g, pi, goals, params)) continue;
             projectTried.put(id, g.year);
             java.util.function.Predicate<GameState> done = com.hf4all.game.bot.goals.ProjectDefs.done(id, g, pi, goals);
-            GoalPlanner.Plan p = planner.planProject(g, pi, com.hf4all.game.bot.goals.ProjectDefs.goalsOf(id, goals), com.hf4all.game.bot.goals.ProjectDefs.strategic(id), horizonOf(id), done);
+            // SQ-05: the ship's trip to its Factory upgrade is built from its set (ShipTripBuilder), the greedy search only where that finds none
+            GoalPlanner.Plan p = null;
+            if ("ship-trip".equals(id)) {
+                shipDone = null;
+                p = builtShipPlan(g, id);
+                if (p != null) done = shipDone; // the chosen set's end (one card or more)
+            }
+            if (p == null) p = planner.planProject(g, pi, com.hf4all.game.bot.goals.ProjectDefs.goalsOf(id, goals), com.hf4all.game.bot.goals.ProjectDefs.strategic(id), horizonOf(id), done);
             // FW-12: a GW project the greedy search found no plan for is built from the GW model itself (GwPlanBuilder)
             if ((!GoalPlanner.PROJECT_DONE.equals(p.stopped()) || p.turns().isEmpty()) && id.startsWith("gw") && !"gw-card".equals(id)) {
                 GoalPlanner.Plan built = builtGwPlan(g, id, done);
@@ -642,6 +658,57 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         return -1;
     }
 
+    /** SQ-05: the ship-trip project's plan built by ShipTripBuilder on a simulator, or null when it does not reach {@code done} within the horizon. */
+    private GoalPlanner.Plan builtShipPlan(GameState g, String id) {
+        com.hf4all.game.bot.goals.RocketPickupGoal pk = null;
+        for (Goal x : goals) if (x instanceof com.hf4all.game.bot.goals.RocketPickupGoal r) pk = r;
+        if (pk == null || planner.context() == null) return null;
+        List<com.hf4all.game.bot.goals.ShipTripBuilder.Target> all = com.hf4all.game.bot.goals.ShipTripBuilder.targets(g, pi, pk);
+        // the most gain first; the first set whose plan ends within the horizon (a set of one card is a plan of the same kind)
+        for (int i = 0; i < Math.min(all.size(), params.projects.commit.shipTripTries); i++) {
+            com.hf4all.game.bot.goals.ShipTripBuilder.Target target = all.get(i);
+            java.util.function.Predicate<GameState> d = com.hf4all.game.bot.goals.ShipTripBuilder.done(g, pi, target); // SQ-06: the set's own cards
+            GoalPlanner.Plan p = builtShipPlan(g, id, pk, target, d);
+            if (p != null) { shipDone = d; return p; }
+        }
+        return null;
+    }
+
+    /** SQ-05: the done of the set {@link #builtShipPlan(GameState, String)} chose. */
+    private java.util.function.Predicate<GameState> shipDone;
+
+    private GoalPlanner.Plan builtShipPlan(GameState g, String id, com.hf4all.game.bot.goals.RocketPickupGoal pk, com.hf4all.game.bot.goals.ShipTripBuilder.Target target, java.util.function.Predicate<GameState> done) {
+        long t0 = System.currentTimeMillis();
+        Simulator s = new Simulator(g, pi, params);
+        s.setDecider(pv -> outOfTurn.decide(s.state(), pi, pv, this, new ArrayList<>()));
+        com.hf4all.game.bot.goals.GwPlanBuilder.Sim adapter = new com.hf4all.game.bot.goals.GwPlanBuilder.Sim() {
+            public GameOps ops() { return s; }
+            public String run(MacroAction a) { return dryRun(s, pi, List.of(a)); }
+            public boolean nextTurn() {
+                try { s.endTurn(); turnStart(s); return s.state().current == pi && s.state().gameOver == null; }
+                catch (RuntimeException e) { return false; }
+            }
+        };
+        List<List<MacroAction>> turns;
+        try {
+            turns = com.hf4all.game.bot.goals.ShipTripBuilder.build(pk, target, pi, planner.context(), params, adapter, done, horizonOf(id));
+        } catch (RuntimeException e) {
+            log.note(g, pi, "project " + id + ": the builder threw " + e);
+            return null;
+        }
+        if (turns == null) { log.note(g, pi, "project " + id + ": no built plan to " + target.text() + " within " + horizonOf(id) + " Turns"); return null; }
+        log.note(g, pi, "project " + id + ": the set " + target.text());
+        List<GoalPlanner.TurnPlan> tps = new ArrayList<>();
+        int year = g.year;
+        for (List<MacroAction> t : turns) {
+            List<GoalPlanner.Scored> sc = new ArrayList<>();
+            for (MacroAction a : t) sc.add(new GoalPlanner.Scored(a, 0, java.util.Map.of()));
+            tps.add(new GoalPlanner.TurnPlan(year++, sc, List.of(), null));
+        }
+        return new GoalPlanner.Plan(tps, java.util.Map.of(), java.util.Map.of(), List.of(), System.currentTimeMillis() - t0, GoalPlanner.PROJECT_DONE,
+                Simulator.visibleTops(g), new java.util.TreeSet<>(), "built from the upgrade set");
+    }
+
     /** FW-12: the GW project's plan built by GwPlanBuilder on a simulator, or null when it does not reach {@code done} within the horizon. */
     private GoalPlanner.Plan builtGwPlan(GameState g, String id, java.util.function.Predicate<GameState> done) {
         com.hf4all.game.bot.goals.GwRocketGoal gw = null;
@@ -728,14 +795,27 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 int t = p.turns().size(), dice = diceTurn(p);
                 int tp = dice < 0 ? t : dice + 1;
                 double fb = 0;
+                com.hf4all.game.bot.goals.FactoryNetworkGoal.SiteChoice fs = null;
                 if (pc < 1 - 1e-9) {
                     com.hf4all.game.bot.goals.FactoryNetworkGoal.EXCLUDED.set(java.util.Set.of(sc));
                     planner.clearMemo();
                     fb = net.eta(g, pi).turns();
                     if (!Double.isFinite(fb)) fb = params.projects.turnsPerFactory;
+                    if (params.projects.commit.typeTurns > 0) fs = net.assess(g, pi).site();
                 }
-                double e = pc * t + (1 - pc) * (tp + fb);
-                b.append(String.format(java.util.Locale.ROOT, " | %s p %.2f T %d to prospect %d fallback %.1f: E %.1f", sc == null ? "(no prospect)" : com.hf4all.game.data.GameData.get().map.name(sc), pc, t, tp, fb, e));
+                double pen = 0, fpen = 0;
+                // SQ-03: a Site of a type the type plan rates lower costs projects.commit.typeTurns a point short of the best type (the D
+                // scenario: Lutetia (M, the plan's type) lost to the sure Claim on Mars: Arsia Mons caves (C) and the M Factory never came).
+                // SQ-04: only a Claim gives this Site's type; on a Bust the fallback Site's type counts (the D scenario Y33: Comet
+                // Elst-Pizarro, D, p 0.17, beat Hygiea, C, p 0.83, by its fallback - Hygiea itself, whose type was never priced there - and Busted).
+                if (params.projects.commit.typeTurns > 0 && sc != null) {
+                    String pt = net.planType(g, pi);
+                    pen = typePenalty(net, g, pt, com.hf4all.game.data.GameData.get().map.node(sc).spec);
+                    if (fs != null) fpen = typePenalty(net, g, pt, com.hf4all.game.data.GameData.get().map.node(fs.node()).spec);
+                }
+                double e = pc * (t + pen) + (1 - pc) * (tp + fb + fpen);
+                b.append(String.format(java.util.Locale.ROOT, " | %s p %.2f T %d to prospect %d fallback %.1f (%s) type +%.1f/+%.1f: E %.1f", sc == null ? "(no prospect)" : com.hf4all.game.data.GameData.get().map.name(sc), pc, t, tp, fb,
+                        fs == null ? "-" : com.hf4all.game.data.GameData.get().map.name(fs.node()), pen, fpen, e));
                 if (e < bestE) { bestE = e; best = i; }
             }
             log.note(g, pi, "project " + id + ": by expected ETA, " + (sites.get(best) == null ? "the plan with no prospect" : com.hf4all.game.data.GameData.get().map.name(sites.get(best))) + b);
@@ -848,6 +928,11 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         return at != null ? at : actionNode(g, p, "industrialize");
     }
 
+    /** SQ-03: the Turns a Factory of type {@code st} costs against the type plan's {@code pt} (projects.commit.typeTurns a point short). */
+    private double typePenalty(com.hf4all.game.bot.goals.FactoryNetworkGoal net, GameState g, String pt, String st) {
+        return params.projects.commit.typeTurns * Math.max(0, net.typeScore(g, pi, pt) - net.typeScore(g, pi, st));
+    }
+
     /** FW-10c: where plan {@code p}'s first prospect is made (the Rocket's Space then, on the simulator), or null when it has none. */
     private String prospectNode(GameState g, GoalPlanner.Plan p) { return actionNode(g, p, "prospect"); }
 
@@ -872,7 +957,10 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
     }
 
     /** FW-09: the Turns project {@code id} may take (the second Bernal's whole way is longer). */
-    private int horizonOf(String id) { return "dirtside".equals(id) ? params.projects.commit.horizonDirtside : params.projects.commit.horizon; }
+    private int horizonOf(String id) {
+        return "dirtside".equals(id) ? params.projects.commit.horizonDirtside : "ship-up".equals(id) ? params.projects.commit.horizonShipUp
+                : "ship-trip".equals(id) ? params.projects.commit.horizonShipTrip : params.projects.commit.horizon;
+    }
 
     /** The plan's Turns with each action's flight and card moves, dry-run from {@code g} (the record of where each card goes). */
     private List<String> describe(GameState g, GoalPlanner.Plan p) {

@@ -28,7 +28,7 @@ class EngineGoalsTest {
     @BeforeAll
     static void data() { TestSupport.data(); }
 
-    private static final BotParams PARAMS = BotParams.defaults();
+    private static final BotParams PARAMS = BotParams.GoodRocket.legacyShip(BotParams.defaults()); // SQ-11: tests of the old ship view (no Q)
 
     private record Setup(CruiseEngineGoal cruise, LanderEngineGoal lander, GoodRocketGoal ship, GoalPlanner planner) {}
 

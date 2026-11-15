@@ -288,7 +288,13 @@ public final class FactoryNetworkGoal implements Goal {
 
     @Override public double importance(GameState g, int me) {
         BotParams.FactoryNetwork f = params.factoryNetwork;
-        return f.priority * nextShare(g, me) * (homeFirst(g, me, ctx) ? f.beforeHomeShare : 1); // no fade with the years left (the user's rule of 2026-11-06)
+        double up = 1;
+        // SQ-02 (the user's order of 2026-11-13): the more of our cards a Factory of the plan's type upgrades (makes on their Black-Side), the
+        // more the next Factory weighs - seed 11485 P1 (q1): four cards made at M (a pulsed generator 4 -> 1 mass, a 4/3 -> 4/2 nozzle...), yet the
+        // ship goals won every Turn and the M Factory came in Y58.
+        String pt = f.upgradePull > 0 ? planType(g, me) : null;
+        if (pt != null && ownsFactory(g, me, pt) == null) up += Math.min(f.upgradePullCap, f.upgradePull * TypePlan.upgradeable(g, me, pt));
+        return f.priority * nextShare(g, me) * (homeFirst(g, me, ctx) ? f.beforeHomeShare : 1) * up; // no fade with the years left (the user's rule of 2026-11-06)
     }
 
     /** The years over which the next Factory's drop ({@link #nextShare}) fades to none: the last 4 cycles, from the start of the 4th of 7. */
@@ -388,6 +394,11 @@ public final class FactoryNetworkGoal implements Goal {
     private String planKept;
 
     /** Change 313 (expansion-19): the type plan's Factory type for this position ({@link TypePlan}), the type remembered from the last real Turn kept unless another beats it by planMargin. */
+    /** SQ-03: the type plan's score of {@code type} for this position (0 for a type with no open Site). */
+    public double typeScore(GameState g, int me, String type) {
+        return ctx == null || type == null ? 0 : TypePlan.scores(g, me, ctx, params).getOrDefault(type, 0.0);
+    }
+
     public String planType(GameState g, int me) {
         if (ctx == null) return null;
         return TypePlan.choose(TypePlan.scores(g, me, ctx, params), planKept, params.factoryNetwork.planMargin);
@@ -2594,7 +2605,7 @@ public final class FactoryNetworkGoal implements Goal {
             String was = planKept;
             planKept = planType(g, me);
             if (!java.util.Objects.equals(was, planKept) && ctx.log() != null && g.sim == null)
-                ctx.log().note(g, me, ID + ": type plan " + was + " -> " + planKept + " " + TypePlan.scores(g, me, ctx, params));
+                ctx.log().note(g, me, ID + ": type plan " + was + " -> " + planKept + " " + TypePlan.scores(g, me, ctx, params) + " |" + TypePlan.why(g, me, ctx, params));
         }
         boolean waits = active(g, me) && assess(g, me).detail().startsWith(WAITS);
         if (!waits) kitWaitSince = null;

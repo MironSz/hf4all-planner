@@ -33,7 +33,7 @@ class FourthRoundFixesTest {
     @BeforeAll
     static void data() { TestSupport.data(); }
 
-    private static final BotParams PARAMS = BotParams.defaults();
+    private static final BotParams PARAMS = BotParams.GoodRocket.legacyShip(BotParams.defaults()); // SQ-11: tests of the old ship view (no Q)
     static { PARAMS.factoryNetwork.maxFuelTanks = 24; } // the factory fixture's Rocket reaches no Site on fewer
 
     private static GoalPlanner planner(List<com.hf4all.game.bot.Goal> goals) {

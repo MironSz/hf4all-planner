@@ -284,6 +284,12 @@ public final class BotParams {
         public double planSiteCost = 10.0;
         /** Change 313: the plan's type changes only for a type that scores this much more (hysteresis). */
         public double planMargin = 1.0;
+        /** SQ-02 (the user's order of 2026-11-13): the next Factory's importance x (1 + upgradePull per our card a Factory of the plan's type makes on its Black-Side), at most + upgradePullCap; 0: off. */
+        public double upgradePull = 0, upgradePullCap = 1.0;
+        /** SQ-02: the factory-up project (the Factory and its upgrades as one committed plan) applies from this many such cards. */
+        public int upgradeMinCards = 2;
+        /** SQ-03: the ship's Black-Side gain in the type plan x this (with goodRocket.qPerTurn: the horizon's flying Turns, ~13.5). */
+        public double planShipGainScale = 1;
         /** FW-08 (the user's rule of thumb of 2026-11-13): the type plan's parts weighed by the Factory's ordinal (off: as before). */
         public boolean planOrdinal = false;
         /** FW-08: our first this-many Factories serve the Rocket's and the kit's upgrades; the later ones the Operational GW. */
@@ -557,7 +563,15 @@ public final class BotParams {
             /** The rest of a committed Turn goes to the other goals when the plan's later Turns still validate after it. */
             public boolean filler = true;
             /** The projects tried, in this order (the first concrete one is committed). */
-            public java.util.List<String> order = java.util.List.of("tw", "gw", "gw-op", "gw-made", "gw-card", "dirtside-up", "dirtside", "factory");
+            /** SQ-03: Turns of expected ETA per type-plan point a Site's type is short of the plan's type (FW-10's Site choice); 0: off. */
+            public double typeTurns = 0;
+            public java.util.List<String> order = java.util.List.of("tw", "gw", "gw-op", "gw-made", "gw-card", "dirtside-up", "dirtside", "ship-trip", "factory-up", "factory");
+            /** SQ-04: the Turns the ship-up project may take (the ET productions at the Factory where the Rocket stands). */
+            public int horizonShipUp = 3;
+            /** SQ-05: the Turns the ship-trip project may take (the flight to a Factory of ours elsewhere and the ET productions there). */
+            public int horizonShipTrip = 8;
+            /** SQ-05: the most Black-Side sets (the most gain first) the ship-trip builder tries for one that ends within the horizon. */
+            public int shipTripTries = 4;
         }
 
         public static final class Gw {
@@ -586,6 +600,47 @@ public final class BotParams {
 
     /** The "better rocket" goal (WNIOSKI 7): one reusable ship, net thrust 9 or more, low fuel per Burn. */
     public static final class GoodRocket {
+        /**
+         * The Q model (goals.ShipQuality, the user's formula of 2026-11-13): the ship's quality as the cost of flying it over the next qHorizon years.
+         * SQ-11 (2026-11-15): on by default with qPerTurn, qOneEngine and strongFuel 1 - the A/B on the bundled parameters (projects off), seeds
+         * 59646 and 23113: 18 Factories against 16, 220 VP against 209, more Black-Sides on every seat, one Operational GW each.
+         */
+        public boolean qModel = true;
+        /** Q: the years ahead it counts (to be tuned). */
+        public int qHorizon = 18;
+        /** SQ-04: Q's scale (after qPerTurn): 1 as the first test games; more weighs the ship against the next Factory's ETA. */
+        public double qScale = 1.0;
+        /** SQ-05: the most cards of one Black-Side set made at a Factory (the user's model of 2026-11-14: three from the Hand, two of the Rocket - one trip); was 3. */
+        public int maxFlips = 5;
+        /** SQ-06: the least a Black-Side set must be worth (VP over Q's horizon, the whole ship, less its extra ET Turns) to be made or flown to. */
+        public double upgradeMinVp = 1.0;
+        /** SQ-07: Q by rule H2 - one engine for a whole move, a landing on another engine a Turn later (ShipQuality.turnH2); off: the old pair per Turn. */
+        public boolean qOneEngine = true;
+        /** Q: divided by the flying Turns of the horizon - the cost per flying Turn, on the scale of the other goals' distances. */
+        public boolean qPerTurn = true;
+
+        /**
+         * SQ-11: these parameters with the ship rated the old way (no Q, strongFuel 2) - the scale CardSideValue's ratings (TypePlan's upgradeGain)
+         * and the older goal tests were made on; the A/B that turned Q on kept CardSideValue on it.
+         */
+        public static BotParams legacyShip(BotParams p) {
+            p.goodRocket.qModel = false;
+            p.goodRocket.qPerTurn = false;
+            p.goodRocket.qOneEngine = false;
+            p.goodRocket.strongFuel = 2;
+            return p;
+        }
+        /** Q: the share of the years the Rocket flies, from Y12 (the first cycle's end), and before it. */
+        public double qFlyShare = 0.75, qFlyEarly = 0.5;
+        /** Q: the burns a flying Turn wants at the start and at the end of the game (quadratic in between). */
+        public double qBurnsStart = 3, qBurnsEnd = 11;
+        /** Q: the share of flying Turns that end in a landing at the end of the game (1 at the start). */
+        public double qLandEnd = 0.2;
+        /** Q: the net thrust a landing needs: qLandNetStart to Y{qLandRiseYear}, then linearly to qLandNetEnd at the end. */
+        public double qLandNetStart = 6, qLandNetEnd = 12;
+        public int qLandRiseYear = 18;
+        /** Q: VP per point of landing thrust short, per landing; VP per Turn; VP per Aqua; Aquas per water tank. */
+        public double qLandWeight = 0.2, qTurn = 0.2, qAqua = 0.08, qTankAquas = 1;
         /** The goal is active while at least this many years are left. */
         public int minYearsLeft = 15;
         /** The net thrust a good ship has at the start of the game. */
@@ -623,7 +678,7 @@ public final class BotParams {
         /** A strong thrifty engine (strong-engine, the user's rule of 2026-11-05: net above 9, at most 2 fuel per Burn, by the fifth cycle): this net or more. */
         public int strongNet = 10;
         /** At most this fuel per Burn. */
-        public double strongFuel = 2;
+        public double strongFuel = 1;
         /** VP-equivalent per point of net thrust the ship's best engine is short of {@code strongNet}. */
         public double wStrongNet = 0.2;
         /** VP-equivalent per fuel step that engine's Burn costs above {@code strongFuel}. */

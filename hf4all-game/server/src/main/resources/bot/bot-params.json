@@ -313,7 +313,7 @@
     "switchMargin": 0.1,
     "pushBonus": 0.15,
     "strongNet": 10,
-    "strongFuel": 2,
+    "strongFuel": 1,
     "wStrongNet": 0.2,
     "wStrongFuel": 0.4,
     "strongPriority": 1.5998187402447006,
@@ -325,7 +325,10 @@
     "etTripTurns": 2,
     "handStep": 0,
     "discardFromAquas": 5,
-    "discardPerAquas": 3
+    "discardPerAquas": 3,
+    "qModel": true,
+    "qPerTurn": true,
+    "qOneEngine": true
   },
 
   "rocketCatalog": {

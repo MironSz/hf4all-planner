@@ -66,6 +66,29 @@ class KitEtUpgradeTest {
         return goal;
     }
 
+    /**
+     * SQ-08 (q9-s11485 Y55-Y57): a committed plan's ET production kept the Hand index of plan time, so a boost of an earlier Hand card in
+     * between shifted it onto another card. The production finds its card by id when it runs.
+     */
+    @Test
+    void anEtProductionFindsItsCardAfterTheHandShifts() {
+        GameState g = kitAtTheFactory(true);
+        int me = g.current;
+        GoalContext ctx = ctx();
+        EtProduceLeaf leaf = new EtProduceLeaf(Map.of("site", MARS_NP, "card", CASCADE, "into", "new"), PARAMS);
+        leaf.begin(ctx);
+        List<com.hf4all.game.bot.MacroAction> made = leaf.propose(g, me, ctx);
+        assertEquals(1, made.size(), "the production is proposed: " + made);
+        Player p = g.players.get(me);
+        assertEquals(2, p.hand.indexOf(CASCADE));
+        p.hand.remove(ROCK_SPLITTER); // the Hand card before it leaves (a boost): Cascade is now index 1
+        assertNull(made.get(0).invalid(g, me), "still valid after the shift");
+        com.hf4all.game.bot.Simulator sim = new com.hf4all.game.bot.Simulator(g, me, PARAMS);
+        assertTrue(made.get(0).run(sim), sim.lastRefusal());
+        List<String> hand = sim.state().players.get(me).hand;
+        assertTrue(!hand.contains(CASCADE) && hand.contains(CVD_MOLDING), "Cascade made, CVD Molding kept: " + hand);
+    }
+
     @Test
     void theKitsCardOfTheFactorysTypeIsMadeIntoTheRocket() {
         assertEquals("C", GameData.get().map.node(MARS_NP).spec);

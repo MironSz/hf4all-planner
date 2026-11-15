@@ -61,6 +61,10 @@ public final class TypePlan {
         BotParams.FactoryNetwork fp = params.factoryNetwork;
         Map<String, Double> gains = new LinkedHashMap<>();
         if (ctx != null) for (Goal goal : ctx.goals()) if (goal instanceof GoodRocketGoal rg && rg.params().isEmpty()) gains = rg.blackUpgradeGains(g, me);
+        // SQ-03: with the ship quality per flying Turn (goodRocket.qPerTurn) the ship's gain is a Turn's - scaled to the horizon's VP by
+        // planShipGainScale, against the cards' flat upgradeGain (the D scenario: Re Solar Moth 3/4 -> Colliding Beam 3/0.1 read 0.8 and lost
+        // to four small M Black-Sides at 5 each).
+        if (fp.planShipGainScale != 1) { Map<String, Double> sc = new LinkedHashMap<>(); for (var e : gains.entrySet()) sc.put(e.getKey(), e.getValue() * fp.planShipGainScale); gains = sc; }
         Map<String, Double> kitPull = FactoryKitGoal.blackTypePull(g, me, ctx, fp.kitBlackTypeBonus);
         Map<String, Integer> ownCards = new LinkedHashMap<>(), deckCards = new LinkedHashMap<>();
         Map<String, Double> upgrade = new LinkedHashMap<>();
@@ -82,6 +86,7 @@ public final class TypePlan {
                 if (dome != null && "spectral".equals(dome.k) && dome.spec != null && FactoryNetworkGoal.ownsFactory(g, me, dome.spec) == null) dirtDome = dome.spec;
             }
         Map<String, Double> out = new LinkedHashMap<>();
+        StringBuilder why = new StringBuilder();
         for (String t : TYPES) {
             if (!ease.containsKey(t)) continue;
             double s = -fp.planSiteCost * (1 - ease.get(t));
@@ -96,11 +101,26 @@ public final class TypePlan {
                     gwPart *= early ? fp.planGwEarly : fp.planGwLate;
                 }
                 s += up + gwPart + (t.equals(dirtDome) ? fp.planDirtsideDome : 0);
+                why.append(String.format(java.util.Locale.ROOT, " %s: site %.1f ship %.1f kit %.1f own %d upgrade %.1f deck %d gw %.1f;", t, -fp.planSiteCost * (1 - ease.get(t)),
+                        gains.getOrDefault(t, 0.0), kitPull.getOrDefault(t, 0.0), ownCards.getOrDefault(t, 0), upgrade.getOrDefault(t, 0.0), deckCards.getOrDefault(t, 0), gwPart));
             }
             out.put(t, s);
         }
-        if (m != null) m.put(mk, out);
+        if (m != null) { m.put(mk, out); m.put(List.of("typePlanWhy", mk), why.toString()); }
+        LAST_WHY.set(why.toString());
         return out;
+    }
+
+    /** The parts of the last {@link #scores} computed on this thread (for the log). */
+    static final ThreadLocal<String> LAST_WHY = new ThreadLocal<>();
+
+    /** The parts of each type's score for this position, for the log ("" before {@link #scores} ran). */
+    public static String why(GameState g, int me, GoalContext ctx, BotParams params) {
+        scores(g, me, ctx, params);
+        Map<Object, Object> m = ctx == null ? null : ctx.memo();
+        Object mk = List.of("typePlan", me, RocketKit.stateKey(g, me), List.copyOf(g.players.get(me).hand), FactoryNetworkGoal.claimsSignature(g), deckSignature(g));
+        Object w = m == null ? null : m.get(List.of("typePlanWhy", mk));
+        return w != null ? (String) w : String.valueOf(LAST_WHY.get());
     }
 
     /** The plan's type: the best score, the previous plan kept unless another beats it by planMargin; null with no open Site. */
@@ -131,6 +151,17 @@ public final class TypePlan {
             for (CardInst c : s.cards) if (c.crew == null && c.id != null && !"b".equals(c.side) && !"p".equals(c.side) && !Promotion.isPromoted(c) && !com.hf4all.game.engine.Contracts.isContractCard(c)) out.add(c.id);
         }
         return out;
+    }
+
+    /**
+     * SQ-02 (the user's order of 2026-11-13): our cards (the Hand, our stacks off their Black-Side) that a Factory of {@code type} makes on their
+     * Black-Side - the upgrades a Factory of that type brings within reach.
+     */
+    public static int upgradeable(GameState g, int me, String type) {
+        if (type == null) return 0;
+        int n = 0;
+        for (String id : ownedIds(g, me)) if (type.equals(blackSpec(id))) n++;
+        return n;
     }
 
     /** The spectral type of a card's Black-Side, or null (none, or no type). */
