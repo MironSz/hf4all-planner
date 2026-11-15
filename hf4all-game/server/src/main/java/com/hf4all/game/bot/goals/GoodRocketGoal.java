@@ -839,7 +839,7 @@ public class GoodRocketGoal implements Goal {
         List<Owned> own = flipBase(g, me, extraIds, withoutId);
         for (String site : sites) {
             List<Owned> makeable = new ArrayList<>();
-            for (Owned o : own) if (remakeable(g, me, o) && Operations.etMatches(g, p, site, o.card().id)) makeable.add(o);
+            for (Owned o : own) if ((remakeable(g, me, o) || loadableHere(g, me, o)) && Operations.etMatches(g, p, site, o.card().id)) makeable.add(o);
             out.addAll(flipSets(g, me, own, site, makeable));
         }
         return out;
@@ -893,6 +893,18 @@ public class GoodRocketGoal implements Goal {
             if (s != null && s.cards.contains(o.card())) return true;
         }
         return false;
+    }
+
+    /**
+     * Review p8: a White-Side card of our LEO stack or an anchored Bernal on the Rocket's own Space ({@link #remakeableLater}) - a free transfer
+     * takes it aboard ({@link ShipTripBuilder}), after which it is a Rocket card like any other. Only there: away from it the card is out of reach
+     * until the Rocket is back (the type plan counts it anyway, {@link #blackUpgradeGains}).
+     */
+    private static boolean loadableHere(GameState g, int me, Owned o) {
+        Stack r = g.players.get(me).stacks.rocket;
+        if (r == null || r.node == null || o.handIdx() >= 0 || r.cards.contains(o.card()) || !remakeableLater(g, me, o)) return false;
+        Stack s = ShipTripBuilder.holder(g, me, o.card().uid);
+        return s != null && r.node.equals(s.node);
     }
 
     /** Every set of up to {@code goodRocket.maxFlips} of the {@code makeable} cards remade at {@code site}, with the best ship that uses them all. */
