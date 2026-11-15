@@ -2020,6 +2020,11 @@ public final class FactoryNetworkGoal implements Goal {
         }
         BotParams.SiteMap w = params.siteMap;
         double bonus = typeBonus(g, me, type);
+        // Change 336 (expansion-24): the type plan owns the type. Its score already holds the kit's Black-Side pull and each type's Site ease, so under
+        // the plan the site map drops its own type weights (wSpec, the kit's pull) and keeps the wanted type's bonus. Seed 94458 (g114, round 36) P0:
+        // T* M from Y20 to the end, yet V Sites ranked 8x an M Site's type weight (wSpec V 2 / M 0.5, kit pull V 4 / M 2 against the bonus 4): its
+        // Factories were V, C, V, C, never M. For every wanted type alike, so the wanted type's Sites are always wanted more than under another type.
+        boolean planOwns = params.factoryNetwork.typePlan && ctx != null;
         boolean pushEngine = GoodRocketGoal.owned(g, me).stream().anyMatch(o -> GoodRocketGoal.pushable(o.card()));
         Map<String, Double> kitPull = FactoryKitGoal.blackTypePull(g, me, ctx, params.factoryNetwork.kitBlackTypeBonus);
         GameMap map = GameData.get().map;
@@ -2041,12 +2046,12 @@ public final class FactoryNetworkGoal implements Goal {
             if (site != null && (site.busted || (site.claim != null && site.claim != me))) continue;
             if (Operations.isLuna(n.id) && g.firstPlayer != me) continue;
             String body = n.name == null ? "" : n.name.split(":")[0].trim().toLowerCase(java.util.Locale.ROOT);
-            double v = w.wType.getOrDefault(body, 1.0) * (n.spec == null ? 1 : w.wSpec.getOrDefault(n.spec, 1.0)) * (type != null && type.equals(n.spec) ? 1 + bonus : 1);
+            double v = w.wType.getOrDefault(body, 1.0) * (n.spec == null || planOwns ? 1 : w.wSpec.getOrDefault(n.spec, 1.0)) * (type != null && type.equals(n.spec) ? 1 + bonus : 1);
             if (FAR.contains(n.z)) v *= w.wZone + (1 - w.wZone) * Math.min(1, net / (double) Math.max(1, params.goodRocket.targetNet));
             if (bestIsru < 99) v *= Operations.siteWater(g, p, n.id) >= bestIsru ? 1 + w.wHydration * (operational ? 2 : 1) : 1 / (1 + w.wHydration);
             if ((Boolean.TRUE.equals(p.powersat) || powersatAsked) && POWERSAT_ZONES.contains(n.z)) v *= 1 + w.wPowersat;
             if (pushEngine && n.push) v *= 1 + w.wPushSite;
-            if (n.spec != null) v *= 1 + kitPull.getOrDefault(n.spec, 0.0);
+            if (n.spec != null && !planOwns) v *= 1 + kitPull.getOrDefault(n.spec, 0.0);
             if (saturnAsked) v *= 1 + SaturnFactoriesGoal.siteBonus(g, me, n.id); // change 113
             if (rivalNear(g, me, n.id)) v /= 1 + w.wCompetition;
             rows.add(Map.entry(n.id, v));
