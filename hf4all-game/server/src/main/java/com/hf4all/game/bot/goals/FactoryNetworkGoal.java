@@ -582,6 +582,8 @@ public final class FactoryNetworkGoal implements Goal {
      */
     public Assessment assess(GameState g, int me) {
         Assessment a = assessNow(anchoredView(g, me), me);
+        Assessment w = glitchedKitWriteOff(g, me, a);
+        if (w != null) return w;
         if (a.stage() >= 4 || a.detail().startsWith(MADE)) return a; // the kit at its Site: the prospect and the industrialization are the way on; the kit made where the Rocket stands is aboard, not stranded
         GameState free = deadView(g, me);
         if (free != null) { // change 237: the dead Rocket holds the slot: no better than its write-off and the kit's real trip after it
@@ -663,6 +665,46 @@ public final class FactoryNetworkGoal implements Goal {
                 cp.stacks.rocket = null;
             }
             out.current = g.current;
+        }
+        if (m != null) m.put(mk, out == null ? "none" : out);
+        return out;
+    }
+
+    /** Change 335: the kit's stake in a route's stranding, in Turns: the Factory it flies to ({@code factoryNetwork.value}). */
+    double kitStake() { return cur.vp(params.factoryNetwork.value) / Math.max(1e-9, cur.turns(1)); }
+
+    /**
+     * Change 335 (expansion-23, EXP-15): the crewless kit Rocket away from the Bank with a Glitch (no Human there to repair it, G7) whose flight
+     * to its Site costs more than its write-off and the kit made again from the Hand: "no Site for the kit", so the kit goes to the Hand (the
+     * write-off ask) and a fresh ship flies it. Read as the distances of the two positions; null when the flight is worth it. Seed 98276 (loop
+     * g104 replay x1, 1fde880 + 334) P0 Y49-Y76: the kit at Hohmann #316 with 6 fuel steps, the Nuclear Drill's last engine rad 1/6; every route
+     * on (Ceres, Minerva, Hygiea) passed 2-3 flybys, P(strand) 0.56-0.70 priced on the ship's mass, so the network kept Ceres while the planner
+     * priced each flyby on the kit's whole stake and never flew it - the kit shuttled to the flare shelter and back for 27 years.
+     */
+    private Assessment glitchedKitWriteOff(GameState g, int me, Assessment a) {
+        if (a.stage() != 3 || a.site() == null || ctx == null) return null;
+        Player p = g.players.get(me);
+        Stack r = p.stacks.rocket;
+        if (r == null || !r.glitch || StateOps.atBank(p, r.node) || !kitAboard(g, me) || r.cards.stream().anyMatch(c -> c.crew != null)) return null;
+        Map<Object, Object> m = memo();
+        Object mk = List.of("glitchedKitWriteOff", RocketKit.stateKey(g, me), List.copyOf(p.hand), g.cyclePos);
+        if (m != null && m.containsKey(mk)) { Object v = m.get(mk); return v instanceof Assessment x ? x : null; }
+        GameState v = com.hf4all.game.bot.Sim.asCurrent(g, me);
+        Player cp = v.players.get(me);
+        for (CardInst c : cp.stacks.rocket.cards) if (!Contracts.isContractCard(c)) cp.hand.add(c.id);
+        cp.stacks.rocket = null;
+        v.current = g.current;
+        double cost = WriteOff.cost(g, me, "rocket", cur, params);
+        double after = distance(v, me) / Math.max(1e-9, nextShare(v, me)) + cost;
+        double keep = 0;
+        for (String st : List.of("atSite", "claimed", "built")) keep += cur.vp(params.factoryNetwork.stage(st));
+        keep += params.factoryNetwork.priceShare * Math.min(Math.max(0, a.price()), cur.vp(params.factoryNetwork.value));
+        Assessment out = null;
+        if (after < keep - 1e-9) {
+            double all = 0;
+            for (String st : STAGES) all += cur.vp(params.factoryNetwork.stage(st));
+            out = new Assessment(3, Math.max(0, (after - all) / Math.max(1e-9, params.factoryNetwork.priceShare)), String.format(java.util.Locale.ROOT,
+                    "no Site for the kit worth its flyby stranding (the glitched kit ship: %.2f flown, %.2f written off and made again)", keep, after), a.kit(), null);
         }
         if (m != null) m.put(mk, out == null ? "none" : out);
         return out;
@@ -1176,7 +1218,7 @@ public final class FactoryNetworkGoal implements Goal {
         StateOps.CrewLoc loc = RocketKit.crew(g, me);
         boolean crewAboard = loc != null && "rocket".equals(loc.key());
         double base = crewAboard ? 0 : cur.vp(params.factoryNetwork.crewBonus);
-        double price = cur.turns(RoutePrice.of(g, me, ctx, ship, params).turns(rest)) + after;
+        double price = cur.turns(RoutePrice.of(g, me, ctx, ship, params).withStake(kitStake()).turns(rest)) + after; // change 335: the flight under way too
         price += duplicatePenalty(g, me, hub && odds.best() != null ? odds.best() : rest.end);
         return new SiteChoice(rest.end, base + price, rest, null, 0, ownClaim ? 0 : odds.tries(), odds.price(cur, params.factoryNetwork.prospectStake), crewAboard, Set.of());
     }
@@ -1769,7 +1811,7 @@ public final class FactoryNetworkGoal implements Goal {
         record Cand(String node, RoutePlan plan, ProspectOdds.Reading odds) {}
         List<CardInst> aboard = new ArrayList<>(rocketKitAtBank(g, me, ctx));
         for (GoodRocketGoal.Owned o : kit.cards()) aboard.add(o.card());
-        RoutePrice price = RoutePrice.of(g, me, ctx, ship, params).with(aboard);
+        RoutePrice price = RoutePrice.of(g, me, ctx, ship, params).with(aboard).withStake(kitStake()); // change 335
         List<Cand> cands = new ArrayList<>();
         boolean laser = raygun(kit);
         Set<String> ownClaims = new HashSet<>();

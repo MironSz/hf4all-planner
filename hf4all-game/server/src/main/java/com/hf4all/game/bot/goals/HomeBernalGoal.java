@@ -197,6 +197,19 @@ public final class HomeBernalGoal implements Goal {
                 // scored -0.002 and lost to 13 Fundraises of +1; the Home anchored in Y30).
                 if (at != null && StateOps.atBank(p, at.node) && ("radiator".equals(d) || "reactor".equals(d) || "generator".equals(d)) && supportInHand(g, p, d, at) < 0)
                     left.add(0, "kit");
+                // Change 334 (expansion-22, HUB-19): a Hand support that needs supports of its own (a reactor's radiator) is one stage more than
+                // the stages after its boost - read on a copy with it aboard - so its boost is a stage done. Seed 98276 (loop g104) P1 Y7-Y51: the
+                // Bernal at LEO a reactor short, Supercritical Water Fission in the Hand; aboard, the stack still needed a radiator nobody held, so
+                // the reading went 3 kit stages -> 4 and "boost a reactor and transfer it into the Bernal" scored home-bernal -0.72 every year,
+                // 45 years with 7 -> 42 Aquas and no Home Bernal (the factory network waits for one).
+                if (at != null && StateOps.atBank(p, at.node) && ("radiator".equals(d) || "reactor".equals(d) || "generator".equals(d)) && !IN_AFTER.get()) {
+                    int hi = homeSupportInHand(g, me, d, a.key());
+                    List<String> after = hi < 0 ? null : stagesAfterBoost(g, me, a.key(), hi);
+                    if (after != null) {
+                        long kitsAfter = after.stream().filter("kit"::equals).count(), kitsNow = left.stream().filter("kit"::equals).count();
+                        for (long k = kitsNow; k < kitsAfter + 1; k++) left.add(0, "kit");
+                    }
+                }
                 yield left;
             }
             case 3 -> {
@@ -208,6 +221,27 @@ public final class HomeBernalGoal implements Goal {
             case 2 -> FROM_KIT;
             default -> STAGES;
         };
+    }
+
+    /** Change 334: inside {@link #stagesAfterBoost}'s reading of the copy. */
+    private static final ThreadLocal<Boolean> IN_AFTER = ThreadLocal.withInitial(() -> false);
+
+    /** Change 334: the stages left on a copy where Hand card {@code hi} is aboard stack {@code key} (its boost and transfer done); null when it does not fit. */
+    private List<String> stagesAfterBoost(GameState g, int me, String key, int hi) {
+        GameState c = com.hf4all.game.bot.Sim.asCurrent(g, me);
+        Player cp = c.players.get(me);
+        Stack st = cp.stacks.get(key);
+        if (st == null || hi >= cp.hand.size()) return null;
+        st.cards.add(CardInst.patent(cp.hand.remove(hi), "w", com.hf4all.game.engine.Operations.newUid(c)));
+        IN_AFTER.set(true);
+        try {
+            StateOps.syncDry(cp, key);
+            return stagesLeft(c, me);
+        } catch (com.hf4all.game.engine.RuleError e) {
+            return null;
+        } finally {
+            IN_AFTER.set(false);
+        }
     }
 
     /**

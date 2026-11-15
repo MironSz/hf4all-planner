@@ -81,6 +81,19 @@ public final class RoutePrice {
         }
     }
 
+    /**
+     * Change 335 (expansion-23, EXP-15): what a stranding takes, in Turns, when it is more than the ship's own price ({@link #atRisk}): a kit
+     * ship's flyby Glitch Roll that takes its last engine strands the kit with it - the Factory it was flying to ({@link #withStake}).
+     */
+    private double stake = 0;
+
+    /** Change 335: this price with a stranding priced on at least {@code turns} (the kit's Factory, for a kit ship). */
+    public RoutePrice withStake(double turns) {
+        RoutePrice out = new RoutePrice(params, dry, fuel, waterPerTurn, finao, cards, flares, glitchStrand);
+        out.stake = Math.max(0, turns);
+        return out;
+    }
+
     private RoutePrice(BotParams params, int dry, int fuel, double waterPerTurn, int finao, List<CardInst> cards, Flares flares, double glitchStrand) {
         this.params = params;
         this.dry = dry;
@@ -117,7 +130,9 @@ public final class RoutePrice {
     public RoutePrice with(Collection<CardInst> more) {
         List<CardInst> all = new ArrayList<>(cards);
         for (CardInst c : more) if (all.stream().noneMatch(x -> x == c || (x.uid != null && x.uid.equals(c.uid)))) all.add(c);
-        return new RoutePrice(params, dry, fuel, waterPerTurn, finao, all, flares, glitchStrand);
+        RoutePrice out = new RoutePrice(params, dry, fuel, waterPerTurn, finao, all, flares, glitchStrand);
+        out.stake = stake;
+        return out;
     }
 
     /** A stack's cards; a Rocket not assembled yet: what the Crew would take along from the Bank ({@link RocketKit#crewKit}). */
@@ -178,7 +193,7 @@ public final class RoutePrice {
             if (r == null) continue;
             flown += r.turns;
             money += r.hazards * finao;
-            risk += (BeltRisk.pFailOfWorst(cards, r.worstBelt) + flareLoss(r, offset) + glitchStrandLoss(r)) * atRisk;
+            risk += (BeltRisk.pFailOfWorst(cards, r.worstBelt) + flareLoss(r, offset)) * atRisk + glitchStrandLoss(r) * Math.max(atRisk, stake); // change 335: a stranding takes the stake
             offset += r.turns;
         }
         double burnt = water(dry, (int) Math.max(0, spent - fuel));

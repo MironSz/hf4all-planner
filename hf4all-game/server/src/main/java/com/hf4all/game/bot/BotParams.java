@@ -281,7 +281,7 @@ public final class BotParams {
         /** Change 313: with no GW card of ours, per GW deck card a type makes. */
         public double planGwDeck = 0.3;
         /** Change 313: VP a type's plan loses with no easy Site of it ({@code x (1 - ease)}, the ease of its best Site). */
-        public double planSiteCost = 2.0;
+        public double planSiteCost = 10.0;
         /** Change 313: the plan's type changes only for a type that scores this much more (hysteresis). */
         public double planMargin = 1.0;
         /** FW-08 (the user's rule of thumb of 2026-11-13): the type plan's parts weighed by the Factory's ordinal (off: as before). */
