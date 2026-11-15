@@ -366,6 +366,20 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
 
     /** This Turn's actions: the stored plan's next Turn while it validates, else a new plan's first Turn. */
     private List<MacroAction> turnActions() {
+        // CT-08: an engine RuleError thrown out of a goal's reading on a copy (a2-off-s80920 Y58: RocketKit.bestEngine's Dry Mass sync, "Wet
+        // Mass past 32") cost the whole game - the Turn is lost instead, the plans dropped and made anew next Turn.
+        try {
+            return turnActionsOrThrow();
+        } catch (com.hf4all.game.engine.RuleError e) {
+            log.note(channel.state(), pi, "planning failed (" + e.getMessage() + "): the Turn does nothing, the plans are made anew");
+            plan = null;
+            project = null;
+            planner.clearMemo();
+            return List.of();
+        }
+    }
+
+    private List<MacroAction> turnActionsOrThrow() {
         GameState g = channel.state();
         if (params.projects.enabled && params.projects.commit.enabled) {
             List<MacroAction> pa = projectTurn(g);
