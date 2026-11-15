@@ -330,7 +330,7 @@
       });
     },
 
-    /** cfg: { seed, cycles, modules?: ['m1'], quickStart?: true, futures?: true, noPadExplosion?: true, players: [{ name, crew, face }] } */
+    /** cfg: { seed, cycles, modules?: ['m1'], quickStart?: true, futures?: true, noPadExplosion?: true, noIsobank?: true, noPromotionImplants?: true, players: [{ name, crew, face }] } */
     async startGame(cfg) {
       App.saveSettings();
       try { App.open(await HF.api.create(cfg)); } catch (e) { UI.toast(e.message, 'bad'); }

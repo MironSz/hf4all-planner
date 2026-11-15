@@ -29,8 +29,20 @@ public final class Isobank {
     /** Do the isobank rules apply in this game: Module 4 with Modules 1 and 2? */
     public static boolean enabled(GameState g) { return Augmentations.on(g); }
 
+    /**
+     * The variant "Module 4 without the isobank" ({@code config.noIsobank}; the user's rulings): isotope monetization (4D1) still happens - Isotopes at the Bank
+     * are currency worth {@link #rate} Aquas, the Blue/Gold Exchange with the speculator works - but no isobank is ever founded (4D2 is off): no starship chit, no
+     * isobanker or medallion, no isovaults (no deposit, withdrawal or isovault deal) and no starship. FINAO stays in Aquas (water), never Isotopes
+     * ({@link #finaoInIsotopes}). The contracts change as in full Module 4 (the Exodus deck unlocks at monetization, the gold flip at the first isostandard),
+     * but the contract cards that refer to the isobank are taken out of the game ({@code Contracts.NO_ISOBANK_OUT}).
+     */
+    public static boolean noIsobank(GameState g) { return g.config != null && Boolean.TRUE.equals(g.config.noIsobank); }
+
     /** Has isotope monetization happened (4D1)? */
     public static boolean on(GameState g) { return g.isobank != null; }
+
+    /** Is FINAO paid in Isotopes (4D1c): after monetization, except in the variant without the isobank, where FINAO stays in Aquas (water). */
+    public static boolean finaoInIsotopes(GameState g) { return on(g) && !noIsobank(g); }
 
     /** Aquas one Isotope is worth (4D1d); 12 with the Isotope Cartel Future of any player. */
     public static int rate(GameState g) { return Futures.enabled(g) && Futures.anyHas(g, "isotopeRate12") ? 12 : 10; }
@@ -79,7 +91,12 @@ public final class Isobank {
 
     private static void found(GameState g, IsobankState b, String why) {
         g.isobank = b;
-        if (g.contracts != null) g.contracts.exodusOpen = true; // 4D2c: the starship chit leaves the Exodus deck
+        if (g.contracts != null) g.contracts.exodusOpen = true; // 4D2c: the starship chit leaves the Exodus deck (in the variant without the isobank too: the contracts change as in full Module 4)
+        if (noIsobank(g)) {
+            Dice.log(g, "ISOTOPE MONETIZATION (" + why + "): Isotopes at the Bank are worth " + rate(g) + " Aquas and the Exodus contracts are unlocked (4D1). This game is played"
+                    + " without the isobank: none is founded, and FINAO is still paid in Aquas.", null, "event");
+            return;
+        }
         Dice.log(g, "ISOTOPE MONETIZATION (" + why + "): FINAO now costs 1 Isotope for everyone (paid from the isovault to the speculator's), Isotopes at the Bank are worth " + rate(g)
                 + " Aquas, the isobank is founded and the Exodus contracts are unlocked (4D1, 4D2).", null, "event");
     }
@@ -88,6 +105,7 @@ public final class Isobank {
     static void monetizeBernal(GameState g, Player p, String key) {
         if (!enabled(g) || on(g)) return;
         IsobankState b = new IsobankState(g.players.size());
+        if (noIsobank(g)) { found(g, b, p.name + " anchors a Monetization Bernal"); return; } // no isobank, no isobanker, no Isotope from the Pool
         b.kind = "bernal";
         b.node = p.stacks.get(key).node;
         b.banker = p.idx;
@@ -106,6 +124,7 @@ public final class Isobank {
         if (!enabled(g) || on(g)) return;
         Site s = g.sites.get(site);
         IsobankState b = new IsobankState(g.players.size());
+        if (noIsobank(g)) { found(g, b, p.name + " produces the first Isotope at " + GameData.get().map.name(site)); return; } // the bead stays in the stack: no isovault to found
         BernalStack.Dirtside bd = null;
         for (BernalStack.Dirtside d : BernalStack.dirtsides(g)) if (d.site().equals(site)) bd = d;
         if (bd != null) {
@@ -167,6 +186,7 @@ public final class Isobank {
     /* ---------------------------------------------------------------------------------------------- actions */
 
     private static IsobankState need(GameState g) {
+        check(!noIsobank(g), "This game is played without the isobank: there are no isovaults.");
         check(enabled(g) && g.isobank != null, "There is no isobank yet: isotope monetization has not happened (4D1).");
         return g.isobank;
     }
@@ -212,7 +232,8 @@ public final class Isobank {
     /** The Blue/Gold Exchange (4D1d), once a Turn, free: "sell" 1 Isotope at your Bank to the Pool for 10 Aquas, or "buy" a speculator's Isotope into your isovault for 10 Aquas. */
     public static void exchange(GameState g, String mode) {
         Actions.requireFree(g);
-        IsobankState b = need(g);
+        check(enabled(g) && g.isobank != null, "There is no isobank yet: isotope monetization has not happened (4D1).");
+        IsobankState b = g.isobank;
         Player p = g.players.get(g.current);
         check(!Boolean.TRUE.equals(g.turn.exchanged), "The Blue/Gold Exchange is once a Turn (4D1d).");
         int r = rate(g);
@@ -227,8 +248,13 @@ public final class Isobank {
             check(b.speculator >= 1, "The speculator's isovault is empty.");
             p.aquas -= r;
             b.speculator--;
-            b.vaults[p.idx]++;
-            Dice.log(g, p.name + " pays " + r + " Aquas for a speculator's Isotope, which goes into their isovault (4D1d).", p.idx, "good");
+            if (noIsobank(g)) {
+                addBank(p, 1);
+                Dice.log(g, p.name + " pays " + r + " Aquas for a speculator's Isotope, which goes to their Bank (4D1d; no isobank in this game).", p.idx, "good");
+            } else {
+                b.vaults[p.idx]++;
+                Dice.log(g, p.name + " pays " + r + " Aquas for a speculator's Isotope, which goes into their isovault (4D1d).", p.idx, "good");
+            }
         }
         g.turn.exchanged = true;
     }

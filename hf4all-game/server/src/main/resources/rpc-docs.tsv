@@ -140,9 +140,9 @@ colonists.resolveRobots	[cardId]	Resolve a colonistRobots decision.
 colonists.resolveFreeze	[discard]	Resolve a colonistFreeze decision.
 colonists.resolveAge	[cardId]	Resolve a colonistAge decision.
 futures.resolveGrant	[deck]	Resolve a futureGrant decision.
-isobank.deposit	[stackKey, n]	Free action (4D2e): deliver n Isotope FTs of a stack at the isobank into your isovault.
-isobank.withdraw	[stackKey, n]	Free action (4D2e): withdraw Isotopes to fuel a GW/TW thruster of your isostandard in a stack at the isobank.
-isobank.exchange	["sell" | "buy"]	Free action (4D1d, once a Turn): sell 1 Isotope at your Bank for the exchange rate, or buy a speculator's Isotope.
+isobank.deposit	[stackKey, n]	Free action (4D2e): deliver n Isotope FTs of a stack at the isobank into your isovault. Refused in a game without the isobank (config.noIsobank).
+isobank.withdraw	[stackKey, n]	Free action (4D2e): withdraw Isotopes to fuel a GW/TW thruster of your isostandard in a stack at the isobank. Refused in a game without the isobank (config.noIsobank).
+isobank.exchange	["sell" | "buy"]	Free action (4D1d, once a Turn): sell 1 Isotope at your Bank for the exchange rate, or buy a speculator's Isotope (into your isovault; to your Bank in a game without the isobank).
 isobank.rival	[stackKey]	Free action (Rival Isobank enterprise): exchange 1 Isotope for 6 Aquas.
 starship.launch	[]	Free action (4D3): launch the desperation starship; opens the passenger decisions (view.starship.reqs lists the requirements).
 starship.resolvePassenger	[uid?]	Resolve a starshipPassenger decision.

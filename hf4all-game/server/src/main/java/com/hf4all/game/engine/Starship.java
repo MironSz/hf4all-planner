@@ -37,7 +37,7 @@ public final class Starship {
     /** VP of 1st / 2nd / 3rd place by level: 1 Reckless, 2 Crisis, 3 Max. */
     static final int[][] RANK_VP = {{0, 0, 0}, {6, 3, 1}, {12, 6, 3}, {18, 9, 4}};
 
-    public static boolean enabled(GameState g) { return Isobank.enabled(g); }
+    public static boolean enabled(GameState g) { return Isobank.enabled(g) && !Isobank.noIsobank(g); } // no starship without the isobank
 
     public static boolean launched(GameState g) { return g.starship != null; }
 

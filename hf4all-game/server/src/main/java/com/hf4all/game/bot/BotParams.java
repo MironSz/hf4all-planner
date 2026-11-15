@@ -59,6 +59,8 @@ public final class BotParams {
     public StuckShip stuckShip = new StuckShip();
     public Progress progress = new Progress();
     public Projects projects = new Projects();
+    /** CT (contracts session): Module 4 contracts as plans of the plan framework ({@code goals.ContractGoal}, project {@code contract}). */
+    public ContractPlans contractPlans = new ContractPlans();
     /** Dotted keys ({@code "planner.horizon"}) a tuning harness must leave alone: configuration, not strategy. */
     public List<String> notTunable = List.of("goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "planner.pruneRevisits", "planner.skipUndo", "planner.pruneFromStart", "planner.routeFuelBands", "planner.routeTargets", "planner.routeCacheNodes", "planner.lazyDepartures", "factoryNetwork.candidates",
             "stuckShip.confirmTurns", "stuckShip.maxRescueFts", "stuckShip.maxReliefTanks");
@@ -526,6 +528,54 @@ public final class BotParams {
      * trial: {@code weight x imp(factory-network) x vp(factoryNetwork.value) / turnsPerFactory} per Turn its potential
      * ({@code ETA - turnsPerFactory x Factories}) drops.
      */
+    /**
+     * CT-01 (the user's rules of 2026-11-14): Module 4 contracts. A contract is bid on or opened only when the plan framework finds a plan that
+     * fulfils it in time (the project {@code contract} planned on the position as if we had won it), or when its Aqua gain beats the default
+     * risk ({@code loanMarginVp}); it is then fulfilled as the committed project {@code contract}. Value of the plan: the contract's VP +
+     * {@code implantVp} per new implant kind (cybernetics icon not yet in the portfolio) + the When Fulfilling Aquas at the bot's price -
+     * {@code defaultVp} x P(default) - the Turns the plan takes at the bot's price of a Turn.
+     */
+    public static final class ContractPlans {
+        /** Off: the contract decisions as before (the route evaluator in rival auctions, no own auctions, no contract project). */
+        public boolean enabled = false;
+        /** The "contracts off" arm of the A/B: never bid on, nor open, a contract auction. */
+        public boolean never = false;
+        /** Open a contract auction after our own Fundraise when the top card of a deck we may choose is worth it. */
+        public boolean open = true;
+        /** The user's price of a default (VP). */
+        public double defaultVp = 5;
+        /** The user's price of each new implant kind (VP). */
+        public double implantVp = 2;
+        /** The plan's value (VP) must exceed this to bid on / open a contract (start strict). */
+        public double minValueVp = 1.5;
+        /** Without a plan: the Aqua gain in VP minus P(default) x defaultVp must exceed this (b). */
+        public double loanMarginVp = 3;
+        /** Years of slack over the plan's Turns in the bid (the bid in years = plan Turns + slack). */
+        public int slackYears = 2;
+        /** The most Turns a contract plan may take (the project's horizon). */
+        public int horizon = 12;
+        /** P(default) of a plan: base + this x the chance one of the plan's rolls fails (1 - prod(1 - pFail), its Hazards, belts, flares) + when the bid's slack is short (< slackYears). */
+        public double pDefaultBase = 0.05;
+        public double pDefaultPerHazard = 1.0;
+        public double pDefaultShortSlack = 0.2;
+        /** The contract goal's importance (its distance is in VP). */
+        public double priority = 1.0;
+        /** The contract project is tried before the other projects (a deadline). */
+        public boolean first = true;
+        /** CT-06: the Turns a contract trip from the Bank is guessed at while the Rocket is still on its way home. */
+        public double tripTurnsGuess = 3;
+        /** CT-04: after a Fundraise with no top card worth opening, the Proposal Review of one deck and its next card valued. */
+        public boolean review = true;
+        /** CT-05: a Fundraise only for a Proposal Review is offered when the deck's expected card is worth more than this (VP). */
+        public double reviewMinVp = 1.0;
+        /** CT-07: a Fundraise only for a review at most every this many years (seed 80920: 7 reviews in 30 years, no Factory by Y36). */
+        public int reviewEveryYears = 4;
+        /** A card found worth nothing is not planned again for this many years (each plan costs seconds). */
+        public int revalueYears = 2;
+        /** Implant Operations for the new implant kinds the portfolio allows (a Colonist of ours at our Anchored Bernal). */
+        public boolean implants = true;
+    }
+
     public static final class Projects {
         /** Off: the planner as before. */
         public boolean enabled = false;

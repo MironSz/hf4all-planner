@@ -30,7 +30,13 @@ public final class BotGame {
      * The game's setup. The standard test game: 7 cycles, Modules 0-2 and Futures (1D), no Pad Explosions ({@code noPadExplosion}); no Module 4 (contracts, the isobank and
      * Isotope monetization are not modelled by the bots, decided 2026-10-28).
      */
-    public record Config(long seed, int cycles, List<String> crews, List<String> modules, boolean futures, boolean noPadExplosion) {
+    public record Config(long seed, int cycles, List<String> crews, List<String> modules, boolean futures, boolean noPadExplosion, boolean noIsobank, boolean noPromotionImplants) {
+        /** A game with the isobank whenever Module 4 is in play ({@code noIsobank}: Module 4 without the isobank, {@code GameState.Config.noIsobank}). */
+        public Config(long seed, int cycles, List<String> crews, List<String> modules, boolean futures, boolean noPadExplosion) { this(seed, cycles, crews, modules, futures, noPadExplosion, false, false); }
+
+        /** {@code noPromotionImplants}: Module 4 Promotions need no augmentations ({@code GameState.Config.noPromotionImplants}). */
+        public Config(long seed, int cycles, List<String> crews, List<String> modules, boolean futures, boolean noPadExplosion, boolean noIsobank) { this(seed, cycles, crews, modules, futures, noPadExplosion, noIsobank, false); }
+
         /** A test game without Pad Explosions (the house rule of the bots' training games, decided 2026-11-04). */
         public Config(long seed, int cycles, List<String> crews, List<String> modules, boolean futures) { this(seed, cycles, crews, modules, futures, true); }
 
@@ -74,7 +80,7 @@ public final class BotGame {
         GameData.load(Main.gameRoot());
         List<StateOps.PlayerConfig> ps = new ArrayList<>();
         for (String c : cfg.crews()) ps.add(new StateOps.PlayerConfig(null, c, 0));
-        GameState g = StateOps.newGame(cfg.seed(), cfg.cycles(), ps, cfg.modules(), false, cfg.futures(), null, cfg.noPadExplosion());
+        GameState g = StateOps.newGame(cfg.seed(), cfg.cycles(), ps, cfg.modules(), false, cfg.futures(), null, cfg.noPadExplosion(), cfg.noIsobank(), cfg.noPromotionImplants());
         return resume(g, params, log, maxActs, deadlineMillis, untilYear, factory);
     }
 
