@@ -132,6 +132,16 @@ public final class GwProject {
                 String.format(Locale.ROOT, "[cycle the GW deck: %.1f researches expected, %d of %d cards made by us] ", cycles, m, d.size()) + rest.why(), card);
     }
 
+    /** FW-20c: the factory kit is on its way to a Site of GW card {@code id}'s Black-Side type (the made stage's test for a GW no Factory of ours makes). */
+    private static boolean kitOnItsWay(GameState g, int me, GoalContext ctx, String id) {
+        FactoryNetworkGoal net = network(ctx);
+        if (net == null || !net.active(g, me)) return false;
+        FactoryNetworkGoal.Assessment as = net.assess(g, me);
+        String type = GwRocketGoal.blackSpec(id);
+        String siteType = as.site() == null || as.site().node() == null ? null : GameData.get().map.node(as.site().node()).spec;
+        return as.stage() >= 3 && type != null && type.equals(siteType);
+    }
+
     private static Eta compute(GwRocketGoal gw, GameState g, int me, BotParams params, GoalContext ctx) {
         if (!StateOps.hasModule(g, "m1")) return closed("no Module 1");
         Player p = g.players.get(me);
@@ -141,10 +151,12 @@ public final class GwProject {
         // FW-20b: a GW card in the Hand no Factory of ours makes, not of the type plan's types, is a card to sell (the deck cycle's draw):
         // the way is the deck's, read without it. g113 P0 (FW-21 round, Y64): the cycle's research of Mini-Mag Orion read the way closed
         // ("no maker Factory of ours") on the copy, eta:gw -4.67 - a freighter's research won, no GW card all game.
-        if (key == null && GwRocketGoal.makers(g, me, hand).isEmpty() && !gw.planTypes(g, me).contains(GwRocketGoal.blackSpec(hand))) {
+        // FW-20c: "made by us later" only when the kit is on its way to a Site of the card's type (the made stage's own test) - the type plan
+        // turns to the type of a GW card drawn into the Hand (g113 P0 Y64: Mini-Mag Orion, M), so its types kept the drawn card and closed the way.
+        if (key == null && GwRocketGoal.makers(g, me, hand).isEmpty() && !kitOnItsWay(g, me, ctx, hand)) {
             GameState c = com.hf4all.game.bot.Sim.copy(g);
             c.players.get(me).hand.removeIf(id -> Isotope.DECK.equals(GameData.get().cards.deckOf(id)) && GwRocketGoal.makers(c, me, id).isEmpty()
-                    && !gw.planTypes(c, me).contains(GwRocketGoal.blackSpec(id)));
+                    && !kitOnItsWay(c, me, ctx, id));
             if (GwRocketGoal.gwInHand(c, me) == null) return researchFirst(gw, c, me, params, ctx);
             return compute(gw, c, me, params, ctx);
         }

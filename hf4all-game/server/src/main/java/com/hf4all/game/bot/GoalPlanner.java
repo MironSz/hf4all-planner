@@ -692,7 +692,13 @@ public final class GoalPlanner {
         if (net == null || gw == null) return;
         for (GameState s : List.of(before, after)) {
             com.hf4all.game.bot.goals.GwProject.Eta e = gw.eta(s, me);
-            System.err.println("FWDBG " + label + (s == before ? " BEFORE " : " AFTER ") + e.line() + " | net " + net.eta(s, me).line());
+            System.err.println("FWDBG " + label + (s == before ? " BEFORE " : " AFTER ") + e.line() + " card " + e.card() + " | net " + net.eta(s, me).line()
+                    + " | gwPot behind " + gwPotential(net, gw, s, me, true) + " free " + gwPotential(net, gw, s, me, false));
+            String at = com.hf4all.game.bot.goals.NextFactory.release(net, s, me);
+            if (at != null) {
+                com.hf4all.game.bot.goals.GwProject.Eta later = gw.eta(com.hf4all.game.bot.goals.GwProject.releasedAt(s, me, at), me);
+                System.err.println("FWDBG    later@" + at + " " + later.line() + " card " + later.card());
+            }
             if (e.open() && e.release() != null) {
                 GameState rel = com.hf4all.game.bot.goals.GwProject.releasedAt(com.hf4all.game.bot.goals.GwProject.completed(s, me), me, e.release());
                 System.err.println("FWDBG    rel@" + e.release() + " net " + net.eta(rel, me).line() + " pot " + com.hf4all.game.bot.goals.NextFactory.potential(net.eta(rel, me), rel, me, params));
