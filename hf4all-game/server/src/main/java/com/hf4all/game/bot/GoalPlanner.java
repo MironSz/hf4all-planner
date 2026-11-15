@@ -633,6 +633,16 @@ public final class GoalPlanner {
      */
     Map<String, Double> projectTerms(GameState before, GameState after, int me, List<Goal> active, Map<String, Double> imp) {
         if (!params.projects.enabled) return Map.of();
+        // FW-22 (bugs.txt FW-06): an ETA reading the engine refuses on a hypothetical copy (RocketKit.bestEngine's fountain copy: Wet Mass
+        // past 32, F3a) prices nothing for this candidate - it never ends the game.
+        try {
+            return projectTermsOf(before, after, me, active, imp);
+        } catch (RuntimeException e) {
+            return Map.of();
+        }
+    }
+
+    private Map<String, Double> projectTermsOf(GameState before, GameState after, int me, List<Goal> active, Map<String, Double> imp) {
         Map<String, Double> out = new LinkedHashMap<>();
         com.hf4all.game.bot.goals.FactoryNetworkGoal net = null;
         com.hf4all.game.bot.goals.GwRocketGoal gw = null;
@@ -682,7 +692,13 @@ public final class GoalPlanner {
         if (net == null || gw == null) return;
         for (GameState s : List.of(before, after)) {
             com.hf4all.game.bot.goals.GwProject.Eta e = gw.eta(s, me);
-            System.err.println("FWDBG " + label + (s == before ? " BEFORE " : " AFTER ") + e.line() + " | net " + net.eta(s, me).line());
+            System.err.println("FWDBG " + label + (s == before ? " BEFORE " : " AFTER ") + e.line() + " card " + e.card() + " | net " + net.eta(s, me).line()
+                    + " | gwPot behind " + gwPotential(net, gw, s, me, true) + " free " + gwPotential(net, gw, s, me, false));
+            String at = com.hf4all.game.bot.goals.NextFactory.release(net, s, me);
+            if (at != null) {
+                com.hf4all.game.bot.goals.GwProject.Eta later = gw.eta(com.hf4all.game.bot.goals.GwProject.releasedAt(s, me, at), me);
+                System.err.println("FWDBG    later@" + at + " " + later.line() + " card " + later.card());
+            }
             if (e.open() && e.release() != null) {
                 GameState rel = com.hf4all.game.bot.goals.GwProject.releasedAt(com.hf4all.game.bot.goals.GwProject.completed(s, me), me, e.release());
                 System.err.println("FWDBG    rel@" + e.release() + " net " + net.eta(rel, me).line() + " pot " + com.hf4all.game.bot.goals.NextFactory.potential(net.eta(rel, me), rel, me, params));
@@ -710,7 +726,15 @@ public final class GoalPlanner {
             if (at != null) {
                 double f = net.eta(s, me).turns();
                 com.hf4all.game.bot.goals.GwProject.Eta later = gw.eta(com.hf4all.game.bot.goals.GwProject.releasedAt(s, me, at), me);
-                if (Double.isFinite(f) && later.open()) return Math.min(f + later.turns(), params.projects.gw.capTurns);
+                if (Double.isFinite(f) && later.open()) {
+                    // FW-23: the GW card's research / the deck's cycle needs no Rocket - it runs while the Factory holds it: the Rocket's part of
+                    // the way starts when both are done, max(f, card) + (later - its card). The Factory's Turns hide the card's only in part
+                    // (projects.gw.cardShare): the Operations they leave free are not sure. g113 P0 (FW-20b round, Y59-Y78): Factory plans in a row,
+                    // the deck's cycle priced ~0 against a freighter's research, no GW card all game.
+                    double c = e.card(), rocket = Math.max(0, later.turns() - later.card());
+                    double t = Math.max(f, c) + rocket + params.projects.gw.cardShare * Math.min(f, c);
+                    return Math.min(t, params.projects.gw.capTurns);
+                }
             }
         }
         return com.hf4all.game.bot.goals.GwProject.potential(e, params);
