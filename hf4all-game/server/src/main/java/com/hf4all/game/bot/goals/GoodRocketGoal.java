@@ -925,15 +925,33 @@ public class GoodRocketGoal implements Goal {
                 with.add(new Owned(CardInst.patent(o.card().id, "b", uid), -1, o.deck()));
             }
             Kit k = bestOf(g, me, with);
-            Set<Integer> used = new java.util.HashSet<>();
-            for (Owned o : k.cards()) if (o.card().uid != null) used.add(o.card().uid);
-            if (!used.containsAll(uids)) continue;
-            Owned main = flips.stream().filter(o -> THRUSTERS.contains(o.deck())).findFirst().orElse(flips.get(0));
-            List<String> names = new ArrayList<>();
-            for (Owned o : flips) names.add(Cards.sideStats(o.card().id, "b").name);
-            out.add(new BlackSide(site, main.card().id, String.join(" + ", names), k, flips, view(k) + cur.turns(flips.size() - 1)));
+            boolean all = usesAll(k, uids);
+            if (all) addSet(out, site, flips, k);
+            // Review p11: the set is also rated on the cards that fly - the Rocket's, the flips and the map's where the Rocket stands, no White-Side
+            // Hand card. The best kit of all may be the Hand's at the Bank (boosted) and leave the flips out, or take a White-Side Hand card,
+            // which the pickup and the ship-trip refuse; either way the set itself, which betters the ship the Crew flies, was lost.
+            if (!all || k.inHand()) {
+                List<Owned> fly = new ArrayList<>(with);
+                fly.removeIf(o -> o.handIdx() >= 0);
+                Kit kf = bestOf(g, me, fly);
+                if (kf != null && !kf.inHand() && usesAll(kf, uids)) addSet(out, site, flips, kf);
+            }
         }
         return out;
+    }
+
+    private static boolean usesAll(Kit k, Set<Integer> uids) {
+        if (k == null) return false;
+        Set<Integer> used = new java.util.HashSet<>();
+        for (Owned o : k.cards()) if (o.card().uid != null) used.add(o.card().uid);
+        return used.containsAll(uids);
+    }
+
+    private void addSet(List<BlackSide> out, String site, List<Owned> flips, Kit k) {
+        Owned main = flips.stream().filter(o -> THRUSTERS.contains(o.deck())).findFirst().orElse(flips.get(0));
+        List<String> names = new ArrayList<>();
+        for (Owned o : flips) names.add(Cards.sideStats(o.card().id, "b").name);
+        out.add(new BlackSide(site, main.card().id, String.join(" + ", names), k, flips, view(k) + cur.turns(flips.size() - 1)));
     }
 
     /** The best Black-Side ship's view ({@link #blackSides}), or null when no Factory of ours makes one. */
