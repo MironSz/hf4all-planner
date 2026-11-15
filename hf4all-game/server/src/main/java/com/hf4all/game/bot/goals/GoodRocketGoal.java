@@ -355,11 +355,12 @@ public class GoodRocketGoal implements Goal {
     @Override public String status(GameState g, int me) {
         Kit k = bestKit(g, me, List.of());
         if (k == null) return null;
-        String name = k.thrusterId() == null ? "the Crew's engine" : GameData.get().cards.def(k.thrusterId()).front().name;
         Target t = target(g, me);
         // The strongest engine's own fuel, and the thriftiest engine apart when it is another one (q10-s11485 Y60: "net 13 fuel/burn 0.50"
-        // read as one 13/0.5 engine - the Crew's 13/8 and n-6Li Microfission's 4/0.5).
+        // read as one 13/0.5 engine - the Crew's 13/8 and n-6Li Microfission's 4/0.5); each by the name of the side it flies on (review p14:
+        // the White name showed for a Black-Side ship).
         RocketKit.EngineInfo e = k.engine(), th = k.thrifty();
+        String name = k.thrusterId() == null ? "the Crew's engine" : e.engine().name();
         String thrifty = th == null || th.engine().idx() == e.engine().idx() ? ""
                 : String.format(java.util.Locale.ROOT, ", thriftiest %s net %d fuel/burn %.2f", th.engine().name(), th.net(), th.fuelPerBurn());
         return String.format(java.util.Locale.ROOT, "best ship %s net %d fuel/burn %.2f%s dry %d%s (%.2f); target %s (quality %.2f + steps %.2f, chance %.2f) (distance %.2f)", name, e.net(), e.fuelPerBurn(), thrifty,
