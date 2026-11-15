@@ -357,8 +357,13 @@ public class GoodRocketGoal implements Goal {
         if (k == null) return null;
         String name = k.thrusterId() == null ? "the Crew's engine" : GameData.get().cards.def(k.thrusterId()).front().name;
         Target t = target(g, me);
-        return String.format(java.util.Locale.ROOT, "best ship %s net %d fuel/burn %.2f dry %d%s (%.2f); target %s (quality %.2f + steps %.2f, chance %.2f) (distance %.2f)", name, k.engine().net(), k.thrifty().fuelPerBurn(),
-                k.engine().dry(), k.inHand() ? ", kit in the Hand (boost " + k.boostCost() + ")" : "", view(k),
+        // The strongest engine's own fuel, and the thriftiest engine apart when it is another one (q10-s11485 Y60: "net 13 fuel/burn 0.50"
+        // read as one 13/0.5 engine - the Crew's 13/8 and n-6Li Microfission's 4/0.5).
+        RocketKit.EngineInfo e = k.engine(), th = k.thrifty();
+        String thrifty = th == null || th.engine().idx() == e.engine().idx() ? ""
+                : String.format(java.util.Locale.ROOT, ", thriftiest %s net %d fuel/burn %.2f", th.engine().name(), th.net(), th.fuelPerBurn());
+        return String.format(java.util.Locale.ROOT, "best ship %s net %d fuel/burn %.2f%s dry %d%s (%.2f); target %s (quality %.2f + steps %.2f, chance %.2f) (distance %.2f)", name, e.net(), e.fuelPerBurn(), thrifty,
+                e.dry(), k.inHand() ? ", kit in the Hand (boost " + k.boostCost() + ")" : "", view(k),
                 t == null ? "none" : t.text(), t == null ? 0 : t.quality(), t == null ? 0 : t.cost(), t == null ? 0 : t.p(), raw(g, me));
     }
 
