@@ -567,7 +567,7 @@ public final class BotParams {
         /** CT-04: after a Fundraise with no top card worth opening, the Proposal Review of one deck and its next card valued. */
         public boolean review = true;
         /** CT-05: a Fundraise only for a Proposal Review is offered when the deck's expected card is worth more than this (VP). */
-        public double reviewMinVp = 0.5;
+        public double reviewMinVp = 1.0;
         /** CT-07: a Fundraise only for a review at most every this many years (seed 80920: 7 reviews in 30 years, no Factory by Y36). */
         public int reviewEveryYears = 4;
         /** A card found worth nothing is not planned again for this many years (each plan costs seconds). */
