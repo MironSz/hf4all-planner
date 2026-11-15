@@ -91,7 +91,8 @@ public final class ShipTripBuilder {
         Map<String, Integer> want = new HashMap<>();
         for (String id : t.handIds()) want.merge(id, 1, Integer::sum);
         Stack r0 = start.players.get(me).stacks.rocket;
-        if (r0 != null) for (CardInst c : r0.cards) if (c.uid != null && t.rocketUids().contains(c.uid)) want.merge(c.id, 1, Integer::sum);
+        // review p8: a set card in LEO or a Bernal (loaded at the Bank) counts as the Rocket's
+        for (Integer u : t.rocketUids()) { Stack h = holder(start, me, u); if (h != null) for (CardInst c : h.cards) if (u.equals(c.uid)) want.merge(c.id, 1, Integer::sum); }
         if (r0 != null) for (CardInst c : r0.cards) if ("b".equals(c.side) && want.containsKey(c.id)) want.merge(c.id, 1, Integer::sum);
         List<Integer> uids = new ArrayList<>(t.waitingUids());
         return s -> {
@@ -138,6 +139,19 @@ public final class ShipTripBuilder {
         return out;
     }
 
+    /** The stack of ours holding the card {@code uid}: the Rocket, LEO or an anchored Bernal; null when none. */
+    public static Stack holder(GameState g, int me, Integer uid) {
+        if (uid == null) return null;
+        Player p = g.players.get(me);
+        for (String k : HOLDERS) {
+            Stack s = p.stacks.get(k);
+            if (s != null) for (CardInst c : s.cards) if (uid.equals(c.uid)) return s;
+        }
+        return null;
+    }
+
+    private static final List<String> HOLDERS = List.of("rocket", "leo", com.hf4all.game.engine.BernalStack.KALPANA, com.hf4all.game.engine.BernalStack.STANFORD);
+
     private static boolean ownFactory(GameState g, int me, String node) {
         com.hf4all.game.model.Site s = g.sites.get(node);
         return s != null && s.factory && s.claim != null && s.claim == me;
@@ -175,6 +189,19 @@ public final class ShipTripBuilder {
         boolean opFree = g.turn.op == null, moveFree = !StateOps.hasMoved(g, "rocket");
         List<String> hand = new ArrayList<>();
         for (String id : t.handIds()) if (p.hand.contains(id) && !hand.contains(id)) hand.add(id);
+        // review p8: the set's cards in LEO or a Bernal on the Rocket's Space go aboard first (a free transfer)
+        Map<String, List<Integer>> load = new java.util.LinkedHashMap<>();
+        for (Integer u : t.rocketUids()) {
+            if (r.cards.stream().anyMatch(c -> u.equals(c.uid))) continue;
+            for (String k : HOLDERS.subList(1, HOLDERS.size())) {
+                Stack s = p.stacks.get(k);
+                if (s != null && r.node.equals(s.node) && s.cards.stream().anyMatch(c -> u.equals(c.uid))) load.computeIfAbsent(k, x -> new ArrayList<>()).add(u);
+            }
+        }
+        for (Map.Entry<String, List<Integer>> e : load.entrySet()) {
+            MacroAction a = first(leaf(new TransferLeaf(TransferLeaf.args(e.getKey(), "rocket", e.getValue()), params), g, me, ctx));
+            if (a != null) return a;
+        }
         if (t.node().equals(r.node)) {
             for (Map.Entry<String, List<Integer>> e : waitingAt(g, me, t.node()).entrySet()) {
                 MacroAction a = first(leaf(new TransferLeaf(TransferLeaf.args(e.getKey(), "rocket", e.getValue()), params), g, me, ctx));

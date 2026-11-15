@@ -355,10 +355,16 @@ public class GoodRocketGoal implements Goal {
     @Override public String status(GameState g, int me) {
         Kit k = bestKit(g, me, List.of());
         if (k == null) return null;
-        String name = k.thrusterId() == null ? "the Crew's engine" : GameData.get().cards.def(k.thrusterId()).front().name;
         Target t = target(g, me);
-        return String.format(java.util.Locale.ROOT, "best ship %s net %d fuel/burn %.2f dry %d%s (%.2f); target %s (quality %.2f + steps %.2f, chance %.2f) (distance %.2f)", name, k.engine().net(), k.thrifty().fuelPerBurn(),
-                k.engine().dry(), k.inHand() ? ", kit in the Hand (boost " + k.boostCost() + ")" : "", view(k),
+        // The strongest engine's own fuel, and the thriftiest engine apart when it is another one (q10-s11485 Y60: "net 13 fuel/burn 0.50"
+        // read as one 13/0.5 engine - the Crew's 13/8 and n-6Li Microfission's 4/0.5); each by the name of the side it flies on (review p14:
+        // the White name showed for a Black-Side ship).
+        RocketKit.EngineInfo e = k.engine(), th = k.thrifty();
+        String name = k.thrusterId() == null ? "the Crew's engine" : e.engine().name();
+        String thrifty = th == null || th.engine().idx() == e.engine().idx() ? ""
+                : String.format(java.util.Locale.ROOT, ", thriftiest %s net %d fuel/burn %.2f", th.engine().name(), th.net(), th.fuelPerBurn());
+        return String.format(java.util.Locale.ROOT, "best ship %s net %d fuel/burn %.2f%s dry %d%s (%.2f); target %s (quality %.2f + steps %.2f, chance %.2f) (distance %.2f)", name, e.net(), e.fuelPerBurn(), thrifty,
+                e.dry(), k.inHand() ? ", kit in the Hand (boost " + k.boostCost() + ")" : "", view(k),
                 t == null ? "none" : t.text(), t == null ? 0 : t.quality(), t == null ? 0 : t.cost(), t == null ? 0 : t.p(), raw(g, me));
     }
 
@@ -833,7 +839,7 @@ public class GoodRocketGoal implements Goal {
         List<Owned> own = flipBase(g, me, extraIds, withoutId);
         for (String site : sites) {
             List<Owned> makeable = new ArrayList<>();
-            for (Owned o : own) if (remakeable(g, me, o) && Operations.etMatches(g, p, site, o.card().id)) makeable.add(o);
+            for (Owned o : own) if ((remakeable(g, me, o) || loadableHere(g, me, o)) && Operations.etMatches(g, p, site, o.card().id)) makeable.add(o);
             out.addAll(flipSets(g, me, own, site, makeable));
         }
         return out;
@@ -889,6 +895,18 @@ public class GoodRocketGoal implements Goal {
         return false;
     }
 
+    /**
+     * Review p8: a White-Side card of our LEO stack or an anchored Bernal on the Rocket's own Space ({@link #remakeableLater}) - a free transfer
+     * takes it aboard ({@link ShipTripBuilder}), after which it is a Rocket card like any other. Only there: away from it the card is out of reach
+     * until the Rocket is back (the type plan counts it anyway, {@link #blackUpgradeGains}).
+     */
+    private static boolean loadableHere(GameState g, int me, Owned o) {
+        Stack r = g.players.get(me).stacks.rocket;
+        if (r == null || r.node == null || o.handIdx() >= 0 || r.cards.contains(o.card()) || !remakeableLater(g, me, o)) return false;
+        Stack s = ShipTripBuilder.holder(g, me, o.card().uid);
+        return s != null && r.node.equals(s.node);
+    }
+
     /** Every set of up to {@code goodRocket.maxFlips} of the {@code makeable} cards remade at {@code site}, with the best ship that uses them all. */
     private List<BlackSide> flipSets(GameState g, int me, List<Owned> own, String site, List<Owned> makeable) {
         List<BlackSide> out = new ArrayList<>();
@@ -907,15 +925,33 @@ public class GoodRocketGoal implements Goal {
                 with.add(new Owned(CardInst.patent(o.card().id, "b", uid), -1, o.deck()));
             }
             Kit k = bestOf(g, me, with);
-            Set<Integer> used = new java.util.HashSet<>();
-            for (Owned o : k.cards()) if (o.card().uid != null) used.add(o.card().uid);
-            if (!used.containsAll(uids)) continue;
-            Owned main = flips.stream().filter(o -> THRUSTERS.contains(o.deck())).findFirst().orElse(flips.get(0));
-            List<String> names = new ArrayList<>();
-            for (Owned o : flips) names.add(Cards.sideStats(o.card().id, "b").name);
-            out.add(new BlackSide(site, main.card().id, String.join(" + ", names), k, flips, view(k) + cur.turns(flips.size() - 1)));
+            boolean all = usesAll(k, uids);
+            if (all) addSet(out, site, flips, k);
+            // Review p11: the set is also rated on the cards that fly - the Rocket's, the flips and the map's where the Rocket stands, no White-Side
+            // Hand card. The best kit of all may be the Hand's at the Bank (boosted) and leave the flips out, or take a White-Side Hand card,
+            // which the pickup and the ship-trip refuse; either way the set itself, which betters the ship the Crew flies, was lost.
+            if (!all || k.inHand()) {
+                List<Owned> fly = new ArrayList<>(with);
+                fly.removeIf(o -> o.handIdx() >= 0);
+                Kit kf = bestOf(g, me, fly);
+                if (kf != null && !kf.inHand() && usesAll(kf, uids)) addSet(out, site, flips, kf);
+            }
         }
         return out;
+    }
+
+    private static boolean usesAll(Kit k, Set<Integer> uids) {
+        if (k == null) return false;
+        Set<Integer> used = new java.util.HashSet<>();
+        for (Owned o : k.cards()) if (o.card().uid != null) used.add(o.card().uid);
+        return used.containsAll(uids);
+    }
+
+    private void addSet(List<BlackSide> out, String site, List<Owned> flips, Kit k) {
+        Owned main = flips.stream().filter(o -> THRUSTERS.contains(o.deck())).findFirst().orElse(flips.get(0));
+        List<String> names = new ArrayList<>();
+        for (Owned o : flips) names.add(Cards.sideStats(o.card().id, "b").name);
+        out.add(new BlackSide(site, main.card().id, String.join(" + ", names), k, flips, view(k) + cur.turns(flips.size() - 1)));
     }
 
     /** The best Black-Side ship's view ({@link #blackSides}), or null when no Factory of ours makes one. */
