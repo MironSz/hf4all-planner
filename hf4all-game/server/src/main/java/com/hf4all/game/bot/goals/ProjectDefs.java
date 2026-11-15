@@ -27,6 +27,8 @@ import java.util.function.Predicate;
  *       promotes it next to a Factory of ours of its dome);</li>
  *   <li>{@code ship-up}: SQ-04, a Black-Side of the ship made into the Rocket at the Factory of ours where it stands (the upgrade there
  *       before the next Factory: the user's rule of 2026-11-13, the first Factories serve the Rocket);</li>
+ *   <li>{@code ship-trip}: SQ-05, the Rocket flown to a Factory of ours elsewhere and a Black-Side of the ship made into it there (planned
+ *       by the rocket goals with the pickup's pull, before the next Factory);</li>
  *   <li>{@code factory}: one more Factory of ours (the kit complete).</li>
  * </ul>
  */
@@ -43,6 +45,8 @@ public final class ProjectDefs {
             case "factory", "factory-up" -> Set.of(FactoryNetworkGoal.ID);
             case "ship-up" -> Set.of(CruiseEngineGoal.ID, LanderEngineGoal.ID, StrongEngineGoal.ID); // SQ-04: the ship's goals plan it
             case "contract" -> Set.of(ContractGoal.ID); // CT-01: the Module 4 contract we hold
+            // SQ-05: and the pickup's own pull - the rocket goals ask no flight (their distance drops only with the ET production at the end)
+            case "ship-trip" -> Set.of(CruiseEngineGoal.ID, LanderEngineGoal.ID, StrongEngineGoal.ID, RocketPickupGoal.ID);
             default -> Set.of();
         };
     }
@@ -58,7 +62,7 @@ public final class ProjectDefs {
     /** Project {@code id} applies in {@code g} (its goals active, its start there, not done yet). */
     public static boolean applies(String id, GameState g, int me, List<Goal> goals, BotParams params) {
         for (String s : strategic(id)) {
-            if ("ship-up".equals(id)) break; // the rocket goals: whichever sees the upgrade (rocketUpgradeHere)
+            if (id.startsWith("ship-")) break; // the rocket goals: whichever sees the upgrade (rocketUpgradeHere, rocketTrip)
             Goal goal = find(goals, s);
             if (goal == null || !goal.active(g, me)) return false;
         }
@@ -69,6 +73,8 @@ public final class ProjectDefs {
         return switch (id) {
             case "contract" -> true; // CT-01: the goal is active (a contract held, not a default one)
             case "ship-up" -> rocketUpgradeHere(g, me, goals);
+            // SQ-05: the trip's whole set (the Factory where the Rocket stands too: the builder makes it there), or cards made there ahead of the Rocket waiting
+            case "ship-trip" -> rocketTrip(g, me, goals) || rocketUpgradeHere(g, me, goals) || ShipTripBuilder.waitingNode(g, me) != null;
             case "tw" -> {
                 String key = GwRocketGoal.gwStack(g, me);
                 if (key == null || twDone(g, me)) yield false;
@@ -158,6 +164,12 @@ public final class ProjectDefs {
             case "dirtside" -> s -> { Stack b = secondBernal(s.players.get(me)); return b != null && BernalStack.isAnchored(b) && bernalPromoted(b); };
             case "factory" -> s -> FactoryNetworkGoal.factories(s, me) > factories;
             case "ship-up" -> { int made = blackAboard(start, me); yield s -> blackAboard(s, me) > made; }
+            // SQ-05 (the user's model of 2026-11-14): done with the whole set aboard - every card of it made, one plan, not one per card
+            case "ship-trip" -> {
+                Goal x = find(goals, RocketPickupGoal.ID);
+                ShipTripBuilder.Target t = x instanceof RocketPickupGoal rp ? ShipTripBuilder.target(start, me, rp) : null;
+                yield t == null ? shipDone(start, me, 1) : ShipTripBuilder.done(start, me, t);
+            }
             case "factory-up" -> {
                 FactoryNetworkGoal net = (FactoryNetworkGoal) find(goals, FactoryNetworkGoal.ID);
                 String type = net == null ? null : net.planType(start, me);
@@ -173,6 +185,18 @@ public final class ProjectDefs {
     static boolean rocketUpgradeHere(GameState g, int me, List<Goal> goals) {
         for (Goal x : goals) if (x instanceof GoodRocketGoal rg && rg.params().isEmpty() && rg.upgradeHere(g, me)) return true;
         return false;
+    }
+
+    /** SQ-05: done with {@code size} more Black-Sides aboard than in {@code start} (the chosen set of the trip). */
+    public static Predicate<GameState> shipDone(GameState start, int me, int size) {
+        int want = blackAboard(start, me) + size;
+        return s -> blackAboard(s, me) >= want;
+    }
+
+    /** SQ-05: the Rocket's pickup sees a Black-Side upgrade of the ship at a Factory of ours elsewhere. */
+    static boolean rocketTrip(GameState g, int me, List<Goal> goals) {
+        Goal x = find(goals, RocketPickupGoal.ID);
+        return x instanceof RocketPickupGoal rp && rp.active(g, me) && rp.factoryStopAway(g, me);
     }
 
     /** SQ-04: the unpromoted cards on their Black-Side in our Rocket. */

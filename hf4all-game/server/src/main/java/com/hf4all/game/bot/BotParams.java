@@ -615,9 +615,13 @@ public final class BotParams {
             /** The projects tried, in this order (the first concrete one is committed). */
             /** SQ-03: Turns of expected ETA per type-plan point a Site's type is short of the plan's type (FW-10's Site choice); 0: off. */
             public double typeTurns = 0;
-            public java.util.List<String> order = java.util.List.of("tw", "gw", "gw-op", "gw-made", "gw-card", "dirtside-up", "dirtside", "ship-up", "factory-up", "factory");
+            public java.util.List<String> order = java.util.List.of("tw", "gw", "gw-op", "gw-made", "gw-card", "dirtside-up", "dirtside", "ship-trip", "factory-up", "factory");
             /** SQ-04: the Turns the ship-up project may take (the ET productions at the Factory where the Rocket stands). */
             public int horizonShipUp = 3;
+            /** SQ-05: the Turns the ship-trip project may take (the flight to a Factory of ours elsewhere and the ET productions there). */
+            public int horizonShipTrip = 8;
+            /** SQ-05: the most Black-Side sets (the most gain first) the ship-trip builder tries for one that ends within the horizon. */
+            public int shipTripTries = 4;
         }
 
         public static final class Gw {
@@ -650,6 +654,12 @@ public final class BotParams {
         public int qHorizon = 18;
         /** SQ-04: Q's scale (after qPerTurn): 1 as the first test games; more weighs the ship against the next Factory's ETA. */
         public double qScale = 1.0;
+        /** SQ-05: the most cards of one Black-Side set made at a Factory (the user's model of 2026-11-14: three from the Hand, two of the Rocket - one trip); was 3. */
+        public int maxFlips = 5;
+        /** SQ-06: the least a Black-Side set must be worth (VP over Q's horizon, the whole ship, less its extra ET Turns) to be made or flown to. */
+        public double upgradeMinVp = 1.0;
+        /** SQ-07: Q by rule H2 - one engine for a whole move, a landing on another engine a Turn later (ShipQuality.turnH2); off: the old pair per Turn. */
+        public boolean qOneEngine = false;
         /** Q: divided by the flying Turns of the horizon - the cost per flying Turn, on the scale of the other goals' distances. */
         public boolean qPerTurn = false;
         /** Q: the share of the years the Rocket flies, from Y12 (the first cycle's end), and before it. */

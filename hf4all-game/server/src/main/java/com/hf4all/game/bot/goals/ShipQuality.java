@@ -67,6 +67,7 @@ public final class ShipQuality {
         double needNet = t <= p.qLandRiseYear ? p.qLandNetStart
                 : p.qLandNetStart + (p.qLandNetEnd - p.qLandNetStart) * (t - p.qLandRiseYear) / (double) Math.max(1, end - p.qLandRiseYear);
         double tank = p.qTankAquas * p.qAqua + p.qTurn / Math.max(1, p.incomePerTurn);
+        if (p.qOneEngine) return turnH2(engines, d, burns, lam, needNet, tank, p);
         double[] best = null;
         for (Engine c : engines) {
             if (c.net() < 1) continue;
@@ -81,6 +82,41 @@ public final class ShipQuality {
             }
         }
         return best == null ? new double[]{p.qTurn * 10, lam * p.qLandWeight * needNet} : best;
+    }
+
+    /**
+     * SQ-07 (ship-upgrade-review-01, p. 3; rule H2: one engine is activated for the whole movement, another only on a later Turn): a flying
+     * Turn without a landing ({@code 1 - lam}) on the best cruise engine; one with a landing ({@code lam}) either on one engine for the whole
+     * move - cruise, burns and the landing - or cruising on one and landing on another in a Turn of its own (a Turn more). The pair of a
+     * 0-fuel sail and the Crew's 13/8 no longer reads as one 13/0 ship (r7 Y49-Y51), and one strong thrifty engine gets its worth.
+     */
+    static double[] turnH2(List<Engine> engines, int d, double burns, double lam, double needNet, double tank, BotParams.GoodRocket p) {
+        double cruiseOnly = Double.POSITIVE_INFINITY;
+        for (Engine c : engines) if (c.net() >= 1) cruiseOnly = Math.min(cruiseOnly, move(c, burns, d, tank, p));
+        double landTime = Double.POSITIVE_INFINITY, landShort = 0;
+        for (Engine e : engines) { // one engine for the whole move
+            if (e.net() < 1) continue;
+            double t = move(e, burns, d, tank, p), sh = p.qLandWeight * Math.max(0, needNet - e.net());
+            if (t + sh < landTime + landShort) { landTime = t; landShort = sh; }
+        }
+        for (Engine c : engines) { // cruise on c, the landing on l a Turn later
+            if (c.net() < 1) continue;
+            for (Engine l : engines) {
+                if (l == c || l.net() < 1) continue;
+                int[] tf = tanks(d, (int) Math.ceil(Math.max(0, burns - 1) * c.fuel() + l.fuel() - 1e-9));
+                double t = p.qTurn * (Math.max(1.0, Math.max(0, burns - 1) / c.net()) - 1 + 1 + tf[1]) + tank * tf[0];
+                double sh = p.qLandWeight * Math.max(0, needNet - l.net());
+                if (t + sh < landTime + landShort) { landTime = t; landShort = sh; }
+            }
+        }
+        if (!Double.isFinite(cruiseOnly)) return new double[]{p.qTurn * 10, lam * p.qLandWeight * needNet};
+        return new double[]{(1 - lam) * cruiseOnly + lam * landTime, lam * landShort};
+    }
+
+    /** A move of {@code burns} Burns on engine {@code e}: its extra Turns, refills and tanks, priced. */
+    private static double move(Engine e, double burns, int d, double tank, BotParams.GoodRocket p) {
+        int[] tf = tanks(d, (int) Math.ceil(burns * e.fuel() - 1e-9));
+        return p.qTurn * (Math.max(1.0, burns / e.net()) - 1 + tf[1]) + tank * tf[0];
     }
 
     /** {water tanks, refills} for {@code steps} fuel steps from an empty strip at Dry Mass {@code d}; each refill a full strip. */
