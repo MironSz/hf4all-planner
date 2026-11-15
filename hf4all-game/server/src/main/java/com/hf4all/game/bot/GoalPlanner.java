@@ -633,6 +633,16 @@ public final class GoalPlanner {
      */
     Map<String, Double> projectTerms(GameState before, GameState after, int me, List<Goal> active, Map<String, Double> imp) {
         if (!params.projects.enabled) return Map.of();
+        // FW-22 (bugs.txt FW-06): an ETA reading the engine refuses on a hypothetical copy (RocketKit.bestEngine's fountain copy: Wet Mass
+        // past 32, F3a) prices nothing for this candidate - it never ends the game.
+        try {
+            return projectTermsOf(before, after, me, active, imp);
+        } catch (RuntimeException e) {
+            return Map.of();
+        }
+    }
+
+    private Map<String, Double> projectTermsOf(GameState before, GameState after, int me, List<Goal> active, Map<String, Double> imp) {
         Map<String, Double> out = new LinkedHashMap<>();
         com.hf4all.game.bot.goals.FactoryNetworkGoal net = null;
         com.hf4all.game.bot.goals.GwRocketGoal gw = null;
