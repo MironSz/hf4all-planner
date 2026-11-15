@@ -180,7 +180,7 @@ public final class RocketKit {
         Stack cs = c.players.get(me).stacks.get(key);
         if (cs.cards.stream().anyMatch(x -> x != FactoryKitGoal.afterFirstUse(x))) { // a fountain at its 1 Therm
             cs.cards.replaceAll(FactoryKitGoal::afterFirstUse);
-            StateOps.syncFuelDry(c.players.get(me), key);
+            syncDryJettison(c.players.get(me), key); // CT-08: a copy - Fuel jettisoned over Wet Mass 32 (a2-off-s80920 Y58 ended the game here)
         }
         withFuel(c, c.players.get(me), key, cs);
         Engines.Handle best = null;
@@ -665,6 +665,21 @@ public final class RocketKit {
      * (G1f) - the engine's F3a refusal (Wet Mass past 32) escaped the GW model and ended the game (g84 FW-16 Y66: the Outpost's GW merged into
      * a full-tanked Rocket in GwProject's fetch reading). Never throws for the Wet Mass.
      */
+    /** CT-08: {@link #syncDryJettison(Player)} for any fuelled stack {@code key} of a copy. */
+    public static void syncDryJettison(Player p, String key) {
+        if ("rocket".equals(key)) { syncDryJettison(p); return; }
+        Stack r = p.stacks.get(key);
+        for (int k = 0; k < 64; k++) {
+            try {
+                StateOps.syncFuelDry(p, key);
+                return;
+            } catch (com.hf4all.game.engine.RuleError e) {
+                if (r == null || r.fuel == null || FuelTrack.fuelSteps(r.fuel) <= 0) throw e;
+                r.fuel.wet--; // one Fuel step jettisoned
+            }
+        }
+    }
+
     public static void syncDryJettison(Player p) {
         Stack r = p.stacks.rocket;
         for (int k = 0; k < 64; k++) {
