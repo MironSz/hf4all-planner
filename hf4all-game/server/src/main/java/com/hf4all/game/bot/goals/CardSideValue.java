@@ -263,9 +263,12 @@ public final class CardSideValue {
         return isru >= o.length ? 0 : o[isru];
     }
 
-    /** The bundled parameters, read once. */
+    /**
+     * The bundled parameters, read once - with the ship rated the old way (SQ-11, {@link BotParams.GoodRocket#legacyShip}): Q per flying Turn is
+     * an order of magnitude smaller than the old view, and every game of the A/B that turned Q on rated the card sides on the old scale.
+     */
     private static final class Defaults {
-        static final BotParams PARAMS = BotParams.defaults();
+        static final BotParams PARAMS = BotParams.GoodRocket.legacyShip(BotParams.defaults());
         static final Currency CUR = new Currency(PARAMS);
         static final GoodRocketGoal ROCKET = new GoodRocketGoal(PARAMS);
     }

@@ -24,7 +24,7 @@ class PowersatPushTest {
     @BeforeAll
     static void data() { TestSupport.data(); }
 
-    private static final BotParams PARAMS = BotParams.defaults();
+    private static final BotParams PARAMS = BotParams.GoodRocket.legacyShip(BotParams.defaults()); // SQ-11: tests of the old ship view (no Q)
 
     /** The first thruster of the deck with the push symbol on its White-Side. */
     private static String pushThruster(GameState g) {

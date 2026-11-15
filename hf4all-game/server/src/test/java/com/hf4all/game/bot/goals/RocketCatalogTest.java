@@ -31,7 +31,7 @@ class RocketCatalogTest {
     @BeforeAll
     static void data() { TestSupport.data(); }
 
-    private static final BotParams PARAMS = BotParams.defaults();
+    private static final BotParams PARAMS = BotParams.GoodRocket.legacyShip(BotParams.defaults()); // SQ-11: tests of the old ship view (no Q)
 
     private record Setup(GoodRocketGoal ship, StrongEngineGoal strong) {}
 
@@ -313,7 +313,7 @@ class RocketCatalogTest {
         GameState g = FactoryNetworkGoalTest.home();
         int me = g.current;
         double now = s.ship().nowView(g, me);
-        BotParams low = BotParams.defaults(), high = BotParams.defaults();
+        BotParams low = BotParams.GoodRocket.legacyShip(BotParams.defaults()), high = BotParams.GoodRocket.legacyShip(BotParams.defaults());
         low.rocketCatalog.askDrop = 0;
         high.rocketCatalog.askDrop = 1e6;
         assertFalse(RocketCatalog.asks(s.ship(), g, me, now, java.util.Set.of(), low).isEmpty(), "with no threshold the catalog asks");

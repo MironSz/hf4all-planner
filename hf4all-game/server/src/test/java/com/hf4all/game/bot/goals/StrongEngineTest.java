@@ -39,7 +39,7 @@ class StrongEngineTest {
     @BeforeAll
     static void data() { TestSupport.data(); }
 
-    private static final BotParams PARAMS = BotParams.defaults();
+    private static final BotParams PARAMS = BotParams.GoodRocket.legacyShip(BotParams.defaults()); // SQ-11: tests of the old ship view (no Q, strongFuel 2)
 
     private record Setup(StrongEngineGoal strong, GoodRocketGoal ship, RocketPickupGoal pickup, GoalContext ctx) {}
 
