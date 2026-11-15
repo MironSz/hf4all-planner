@@ -157,6 +157,12 @@ public final class ContractGoal implements Goal {
             switch (w) {
                 case AWAY -> { return new Next(null, null, 0, NO_WAY, "the card is away from the Bank outside the Rocket", false); }
                 case HAND -> { // boosted first (this goal's boost ask), then flown as from the Bank
+                    // CT-06: the Crew's Rocket away - it comes home for the card first (the boost waits for it: into the Rocket at the Bank)
+                    StateOps.CrewLoc crew = RocketKit.crew(g, me);
+                    if (crew != null && "rocket".equals(crew.key()) && !rocketHome && !noRocket) {
+                        Next home = toBank(g, me, "the Rocket home for the contract card");
+                        return home.route() == null ? home : new Next(home.to(), home.route(), 0, home.turns() + params.contractPlans.tripTurnsGuess, home.why(), false);
+                    }
                     ContractEvaluator.Eval ev = ctx.evaluator().evaluate(g, me, r.id, r.side, years, 0);
                     if (!ev.ok()) return new Next(null, null, 0, NO_WAY, ev.why(), false);
                     return new Next(null, null, 0, ev.turnsTotal(), "after the boost: " + ev.summary(), false);

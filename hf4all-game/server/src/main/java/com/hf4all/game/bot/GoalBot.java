@@ -1170,6 +1170,8 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         com.hf4all.game.data.CardDb.ContractSide cs = Contracts.side(id, side);
         Player me = g.players.get(pi);
         if (me.contract != null) return contractNo(id, side, "our timepiece is busy");
+        // CT-06: the Rocket flies a factory kit - the next Factory is not broken off for a contract (its cost is no part of the contract's plan)
+        if (com.hf4all.game.bot.goals.FactoryNetworkGoal.kitAboard(g, pi)) return contractNo(id, side, "the Rocket carries a factory kit");
         if (Contracts.bidBlock(g, me, id, side) != null) return contractNo(id, side, Contracts.bidBlock(g, me, id, side));
         GameState h = Sim.asCurrent(g, pi);
         Player hp = h.players.get(pi);

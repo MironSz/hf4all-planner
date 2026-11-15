@@ -562,6 +562,8 @@ public final class BotParams {
         public double priority = 1.0;
         /** The contract project is tried before the other projects (a deadline). */
         public boolean first = true;
+        /** CT-06: the Turns a contract trip from the Bank is guessed at while the Rocket is still on its way home. */
+        public double tripTurnsGuess = 3;
         /** CT-04: after a Fundraise with no top card worth opening, the Proposal Review of one deck and its next card valued. */
         public boolean review = true;
         /** CT-05: a Fundraise only for a Proposal Review is offered when the deck's expected card is worth more than this (VP). */
