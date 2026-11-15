@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -50,5 +51,16 @@ class FlyingSetTest {
         List<GoodRocketGoal.BlackSide> sets = pickup.factorySets(g, me);
         assertTrue(sets.stream().anyMatch(b -> b.name().contains("Colliding Beam") && "1147".equals(b.node())), "the Hyperion set: " + sets);
         for (GoodRocketGoal.BlackSide b : sets) assertFalse(b.kit().inHand(), "a Factory set flies without a Hand boost: " + b);
+
+        // r12 (the replay of this state): the set's supports Magnetoshell Plasma Parachute and Metallic Hydrogen lie in the Home Bernal at the
+        // Bank - the trip takes them aboard before it flies, or the made Colliding Beam is unpowered.
+        ShipTripBuilder.Target t = ShipTripBuilder.targets(g, me, pickup).stream().filter(x -> "1147".equals(x.node())).findFirst().orElseThrow();
+        assertEquals(2, t.supportUids().size(), "the Bernal's supports: " + t);
+        com.hf4all.game.bot.MacroAction a = ShipTripBuilder.next(pickup, t, g, me, planner.context(), params);
+        assertTrue(a != null && a.label().contains("transfer"), "the first step loads them: " + (a == null ? null : a.label()));
+        com.hf4all.game.bot.Simulator sim = new com.hf4all.game.bot.Simulator(g, me, params);
+        assertTrue(a.run(sim), sim.lastRefusal());
+        var rocket = sim.state().players.get(me).stacks.rocket;
+        for (Integer u : t.supportUids()) assertTrue(rocket.cards.stream().anyMatch(c -> u.equals(c.uid)), "support " + u + " aboard");
     }
 }

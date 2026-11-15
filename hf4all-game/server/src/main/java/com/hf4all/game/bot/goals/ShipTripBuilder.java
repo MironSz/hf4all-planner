@@ -40,8 +40,13 @@ import java.util.function.Predicate;
 public final class ShipTripBuilder {
     private ShipTripBuilder() {}
 
-    /** The upgrade to make: the Factory's node, the Hand card ids and the Rocket's uids of the set. */
-    public record Target(String node, List<String> handIds, List<Integer> rocketUids, List<Integer> waitingUids) {
+    /**
+     * The upgrade to make: the Factory's node, the Hand card ids and the Rocket's uids of the set, the Black-Sides waiting there, and
+     * {@code supportUids} - the set's ship cards in LEO or a Bernal that are no flip (its supports), taken aboard before the flight.
+     */
+    public record Target(String node, List<String> handIds, List<Integer> rocketUids, List<Integer> waitingUids, List<Integer> supportUids) {
+        public Target(String node, List<String> handIds, List<Integer> rocketUids, List<Integer> waitingUids) { this(node, handIds, rocketUids, waitingUids, List.of()); }
+
         public int size() { return handIds.size() + rocketUids.size() + waitingUids.size(); }
 
         public String text() {
@@ -77,7 +82,18 @@ public final class ShipTripBuilder {
             }
         List<Integer> waiting = new ArrayList<>();
         for (List<Integer> u : waitingAt(g, me, node).values()) waiting.addAll(u);
-        Target t = new Target(node, hand, uids, waiting);
+        // r12 (q9-s11485 Y60 P0): the Colliding Beam H-B Fusion set flew on Magnetoshell Plasma Parachute and Metallic Hydrogen of the Home Bernal at
+        // the Bank; only the remade card was the trip's, the supports stayed behind and the made engine was unpowered for six years.
+        List<Integer> supports = new ArrayList<>();
+        Stack r = g.players.get(me).stacks.rocket;
+        if (b != null && r != null)
+            for (GoodRocketGoal.Owned o : b.kit().cards()) {
+                Integer u = o.card().uid;
+                if (o.handIdx() >= 0 || u == null || uids.contains(u) || b.flips().contains(o)) continue;
+                Stack h = holder(g, me, u);
+                if (h != null && h != r) supports.add(u);
+            }
+        Target t = new Target(node, hand, uids, waiting, supports);
         return t.size() == 0 ? null : t;
     }
 
@@ -191,7 +207,9 @@ public final class ShipTripBuilder {
         for (String id : t.handIds()) if (p.hand.contains(id) && !hand.contains(id)) hand.add(id);
         // review p8: the set's cards in LEO or a Bernal on the Rocket's Space go aboard first (a free transfer)
         Map<String, List<Integer>> load = new java.util.LinkedHashMap<>();
-        for (Integer u : t.rocketUids()) {
+        List<Integer> toLoad = new ArrayList<>(t.rocketUids());
+        toLoad.addAll(t.supportUids());
+        for (Integer u : toLoad) {
             if (r.cards.stream().anyMatch(c -> u.equals(c.uid))) continue;
             for (String k : HOLDERS.subList(1, HOLDERS.size())) {
                 Stack s = p.stacks.get(k);
