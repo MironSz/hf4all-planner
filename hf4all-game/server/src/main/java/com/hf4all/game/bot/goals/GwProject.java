@@ -72,7 +72,10 @@ public final class GwProject {
      */
     private static Eta researchFirst(GwRocketGoal gw, GameState g, int me, BotParams params, GoalContext ctx) {
         List<String> d = g.decks.get(Isotope.DECK);
-        if (d == null || d.isEmpty() || !com.hf4all.game.model.SimHooks.visible(g, d.get(0))) return closed("no GW card of ours");
+        if (d == null || d.isEmpty()) return closed("no GW card of ours");
+        // FW-20b: a top the simulation hides (the card under one just researched) is a card of the deck's make-up - the cycle's reading, not
+        // a closed project. g113 P0 (FW-21 round, Y64): each cycle step read eta:gw -4.67 (the way closed after it), a freighter's research won.
+        if (!com.hf4all.game.model.SimHooks.visible(g, d.get(0))) return cycleFirst(gw, g, me, params, ctx, d);
         if (!GoodRocketGoal.gwUsable(g, me) && !gw.plannedTop(g, me)) return cycleFirst(gw, g, me, params, ctx, d);
         String top = d.get(0);
         GameState c = com.hf4all.game.bot.Sim.copy(g);
@@ -128,6 +131,16 @@ public final class GwProject {
         Stack r = p.stacks.rocket;
         String hand = GwRocketGoal.gwInHand(g, me), key = GwRocketGoal.gwStack(g, me);
         if (hand == null && key == null) return researchFirst(gw, g, me, params, ctx);
+        // FW-20b: a GW card in the Hand no Factory of ours makes, not of the type plan's types, is a card to sell (the deck cycle's draw):
+        // the way is the deck's, read without it. g113 P0 (FW-21 round, Y64): the cycle's research of Mini-Mag Orion read the way closed
+        // ("no maker Factory of ours") on the copy, eta:gw -4.67 - a freighter's research won, no GW card all game.
+        if (key == null && GwRocketGoal.makers(g, me, hand).isEmpty() && !gw.planTypes(g, me).contains(GwRocketGoal.blackSpec(hand))) {
+            GameState c = com.hf4all.game.bot.Sim.copy(g);
+            c.players.get(me).hand.removeIf(id -> Isotope.DECK.equals(GameData.get().cards.deckOf(id)) && GwRocketGoal.makers(c, me, id).isEmpty()
+                    && !gw.planTypes(c, me).contains(GwRocketGoal.blackSpec(id)));
+            if (GwRocketGoal.gwInHand(c, me) == null) return researchFirst(gw, c, me, params, ctx);
+            return compute(gw, c, me, params, ctx);
+        }
         if (r == null || ctx == null) return closed("no Rocket");
         if (ctx != null && ("rocket".equals(key) || hand != null) && StuckShipGoal.marooned(g, me, ctx, r)) return closed("the Rocket is marooned");
         int turnsLeft = Currency.yearsLeft(g); // a Turn of ours a year
