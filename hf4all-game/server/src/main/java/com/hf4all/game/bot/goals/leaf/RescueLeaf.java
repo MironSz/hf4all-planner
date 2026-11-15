@@ -88,7 +88,7 @@ public final class RescueLeaf extends Leaf {
         Stack s = ops.state().players.get(ops.me()).stacks.get(key);
         if (s == null || s.fuel == null || "dirt".equals(s.fuel.grade)) return true;
         int n = 0;
-        while (s.fuel.wet >= FuelTrack.massToStep(s.fuel.dry + n + 1)) n++;
+        while (s.fuel.dry + n + 1 <= FuelTrack.MAX_MASS && s.fuel.wet >= FuelTrack.massToStep(s.fuel.dry + n + 1)) n++; // FW-05: massToStep saturates at 32
         return n == 0 || ops.exec(Cmd.of("actions.fuelToFt", n, key).labeled("the " + key + "'s Fuel into " + n + " FTs (G2b)"));
     }
 

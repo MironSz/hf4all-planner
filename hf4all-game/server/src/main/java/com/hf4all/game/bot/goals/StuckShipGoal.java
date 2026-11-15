@@ -774,7 +774,7 @@ public final class StuckShipGoal implements Goal {
     private static int fuelAsFts(Stack s) {
         if (s.fuel == null || "dirt".equals(s.fuel.grade)) return 0;
         int n = 0;
-        while (s.fuel.wet >= FuelTrack.massToStep(s.fuel.dry + n + 1)) n++;
+        while (s.fuel.dry + n + 1 <= FuelTrack.MAX_MASS && s.fuel.wet >= FuelTrack.massToStep(s.fuel.dry + n + 1)) n++; // FW-05: massToStep saturates at 32
         return n;
     }
 

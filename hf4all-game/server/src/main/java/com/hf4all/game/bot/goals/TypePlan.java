@@ -205,6 +205,14 @@ public final class TypePlan {
         return out;
     }
 
+    /**
+     * Change 332 (expansion-21): the far zones' share of a Site's ease whatever the rocket - each try there is a long trip. Seed 92495 (loop g107)
+     * P0: the plan held D from Y16; D's best Site inside Jupiter is Size 3, so the kit tried Hektor, the Hektor moonlet and Aeneas, all Busted
+     * (Y27-Y40), and the first Factory came in Y75. Every type had an ease of 1 (a Size-6 Site somewhere far out), so the Site term never told
+     * the types apart.
+     */
+    static final Map<String, Double> ZONE_EASE = Map.of("jupiter", 0.5, "saturn", 0.4, "uranus", 0.3, "neptune", 0.25);
+
     /** Per type, the ease of its best open Site in [0, 1]: its Size / 6, our robonaut's Hydration, a far zone without a good rocket. */
     static Map<String, Double> ease(GameState g, int me, GoalContext ctx, BotParams params) {
         Player p = g.players.get(me);
@@ -221,7 +229,7 @@ public final class TypePlan {
             if (Operations.isLuna(n.id) && g.firstPlayer != me) continue;
             double e = Math.min(1, n.size / 6.0);
             if (bestIsru < 99 && Operations.siteWater(g, p, n.id) < bestIsru) e *= 0.5;
-            if (FactoryNetworkGoal.FAR.contains(n.z)) e *= far;
+            if (FactoryNetworkGoal.FAR.contains(n.z)) e *= far * ZONE_EASE.getOrDefault(n.z, 1.0); // change 332: a far zone is a long trip with any rocket
             out.merge(n.spec, e, Math::max);
         }
         return out;

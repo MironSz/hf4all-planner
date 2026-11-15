@@ -570,7 +570,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             java.util.function.Predicate<GameState> done = com.hf4all.game.bot.goals.ProjectDefs.done(id, g, pi, goals);
             GoalPlanner.Plan p = planner.planProject(g, pi, com.hf4all.game.bot.goals.ProjectDefs.goalsOf(id, goals), com.hf4all.game.bot.goals.ProjectDefs.strategic(id), horizonOf(id), done);
             // FW-12: a GW project the greedy search found no plan for is built from the GW model itself (GwPlanBuilder)
-            if ((!GoalPlanner.PROJECT_DONE.equals(p.stopped()) || p.turns().isEmpty()) && id.startsWith("gw")) {
+            if ((!GoalPlanner.PROJECT_DONE.equals(p.stopped()) || p.turns().isEmpty()) && id.startsWith("gw") && !"gw-card".equals(id)) {
                 GoalPlanner.Plan built = builtGwPlan(g, id, done);
                 if (built != null) { log.note(g, pi, "project " + id + ": the greedy search found none, the plan built from the GW model"); p = built; }
             }
@@ -584,6 +584,17 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 continue;
             }
             p = pruned(g, p, done, id);
+            // FW-21: no project that leaves our Operational GW / TW not Operational at its end. g84 P0 (FW-18 round, Y71): the GW
+            // Operational (gw-rocket left []), the factory plan's industrialization at Hektor decommissioned its supports to the Hand; never
+            // Operational again (12 years left).
+            if (!id.startsWith("gw") && !"tw".equals(id) && breaksGw(g, p)) {
+                log.note(g, pi, "project " + id + ": its plan leaves our Operational GW not Operational - not committed");
+                continue;
+            }
+            if ("factory".equals(id) && params.projects.commit.typeSlack >= 0) {
+                GoalPlanner.Plan typed = byTypePlan(g, id, p, done);
+                if (typed != p) p = pruned(g, typed, done, id);
+            }
             if ("factory".equals(id) && params.projects.commit.riskSites > 1) {
                 GoalPlanner.Plan chosen = byExpectedEta(g, id, p, done);
                 if (chosen != p) p = pruned(g, chosen, done, id);
@@ -798,15 +809,103 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         return na != null && nb != null && java.util.Objects.equals(na.spec, nb.spec);
     }
 
+    /**
+     * FW-18 (ship-quality's finding via the hub, 2026-11-14): the committed Factory plan follows the type plan. The planner's plan goes to the
+     * Site its greedy rollout reaches first; the type plan prices the types (the ship's Black-Side upgrades, the GW) and its type was never
+     * built (seed 11485 P0: C C C M V, the D Factory that makes Colliding Beam never came; r7 Y42 the type plan said D, the plan went to the
+     * M Hertha). When the plan builds another type, a plan with only the type plan's Sites is made and taken when its expected Turns are at
+     * most {@code projects.commit.typeSlack} more (the Bust chance weighed as in {@link #byExpectedEta}).
+     */
+    private GoalPlanner.Plan byTypePlan(GameState g, String id, GoalPlanner.Plan first, java.util.function.Predicate<GameState> done) {
+        String want = com.hf4all.game.bot.goals.TypePlan.target(g, pi, planner.context());
+        if (want == null) return first;
+        String n1 = factoryNode(g, first);
+        var map = com.hf4all.game.data.GameData.get().map;
+        if (n1 == null || map.node(n1) == null || want.equals(map.node(n1).spec)) return first;
+        java.util.Set<String> other = new java.util.HashSet<>();
+        for (var nd : map.nodes().values()) if (nd.isSite() && !want.equals(nd.spec)) other.add(nd.id);
+        GoalPlanner.Plan pk;
+        try {
+            com.hf4all.game.bot.goals.FactoryNetworkGoal.EXCLUDED.set(other);
+            planner.clearMemo();
+            pk = planner.planProject(g, pi, com.hf4all.game.bot.goals.ProjectDefs.goalsOf(id, goals), com.hf4all.game.bot.goals.ProjectDefs.strategic(id), horizonOf(id), done);
+        } finally {
+            com.hf4all.game.bot.goals.FactoryNetworkGoal.EXCLUDED.remove();
+            planner.clearMemo();
+        }
+        String nk = !GoalPlanner.PROJECT_DONE.equals(pk.stopped()) || pk.turns().isEmpty() ? null : factoryNode(g, pk);
+        if (nk == null || map.node(nk) == null || !want.equals(map.node(nk).spec)) {
+            log.note(g, pi, "project " + id + ": the type plan's " + want + " - no plan to a " + want + " Site within the horizon; " + map.name(n1) + " (" + map.node(n1).spec + ") kept");
+            return first;
+        }
+        double e1 = expectedTurns(g, first, n1), ek = expectedTurns(g, pk, nk);
+        boolean take = ek <= e1 + params.projects.commit.typeSlack;
+        // FW-18b: never a type that strands the Rocket the first plan keeps. g110 P0 (FW-18 round, Y57): Titan: Ontario Lacus (D, E 5.0) over
+        // Lutetia (M, 8.5); the solar Re Solar Moth landed there with no fuel and no lift-off at Saturn, written off Y64 - no ship for the
+        // GW its Factory would make (the D card came Y69).
+        String strands = null;
+        if (take && strandedAtEnd(g, pk) && !strandedAtEnd(g, first)) { take = false; strands = "the Rocket stranded at its end, the first kept"; }
+        if (take && breaksGw(g, pk)) { take = false; strands = "our Operational GW not Operational at its end, the first kept"; }
+        log.note(g, pi, String.format(java.util.Locale.ROOT, "project %s: the type plan's %s - %s (%s) E %.1f vs %s (%s) E %.1f: %s", id, want, map.name(nk), want, ek,
+                map.name(n1), map.node(n1).spec, e1, strands != null ? strands : take ? "the type plan's Site taken" : "too far, the first kept"));
+        return take ? pk : first;
+    }
+
+    /** FW-18b: plan {@code p} played to its end on the simulator leaves our Rocket stuck (StuckShipGoal); false when it does not play. */
+    private boolean strandedAtEnd(GameState g, GoalPlanner.Plan p) {
+        GameState end = endState(g, p);
+        return end != null && com.hf4all.game.bot.goals.StuckShipGoal.stuck(end, pi, planner.context(), "rocket", params);
+    }
+
+    /** FW-21: our GW is Operational now and plan {@code p} played to its end leaves it not Operational (or not in space). */
+    private boolean breaksGw(GameState g, GoalPlanner.Plan p) {
+        if (com.hf4all.game.bot.goals.GwRocketGoal.gwStack(g, pi) == null || !com.hf4all.game.bot.goals.GwRocketGoal.operational(g, pi)) return false;
+        GameState end = endState(g, p);
+        return end != null && (com.hf4all.game.bot.goals.GwRocketGoal.gwStack(end, pi) == null || !com.hf4all.game.bot.goals.GwRocketGoal.operational(end, pi));
+    }
+
+    /** Plan {@code p} played to its end on the simulator (each Turn validating); null when it does not play. */
+    private GameState endState(GameState g, GoalPlanner.Plan p) {
+        Simulator sim = new Simulator(g, pi, params);
+        sim.setDecider(pv -> outOfTurn.decide(sim.state(), pi, pv, this, new ArrayList<>()));
+        try {
+            for (int k = 0; k < p.turns().size(); k++) {
+                if (k > 0) turnStart(sim);
+                if (dryRun(sim, pi, p.turns().get(k).macroActions()) != null) return null;
+                if (k < p.turns().size() - 1) sim.endTurn();
+            }
+            return sim.state();
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** FW-18: the plan's expected Turns to its Factory at {@code node} with its Bust chance (a failed prospect: a Factory's usual Turns more). */
+    private double expectedTurns(GameState g, GoalPlanner.Plan p, String node) {
+        double pc = com.hf4all.game.bot.goals.FactoryNetworkGoal.claimChanceAt(g, pi, node);
+        int t = p.turns().size(), dice = diceTurn(p);
+        int tp = dice < 0 ? t : dice + 1;
+        return pc * t + (1 - pc) * (tp + params.projects.turnsPerFactory);
+    }
+
+    /** FW-18: where plan {@code p} makes its Factory - its first prospect's Space, else its industrialization's; null when neither. */
+    private String factoryNode(GameState g, GoalPlanner.Plan p) {
+        String at = prospectNode(g, p);
+        return at != null ? at : actionNode(g, p, "industrialize");
+    }
+
     /** FW-10c: where plan {@code p}'s first prospect is made (the Rocket's Space then, on the simulator), or null when it has none. */
-    private String prospectNode(GameState g, GoalPlanner.Plan p) {
+    private String prospectNode(GameState g, GoalPlanner.Plan p) { return actionNode(g, p, "prospect"); }
+
+    /** The Rocket's Space at plan {@code p}'s first action labelled {@code prefix}..., on the simulator; null when it has none. */
+    private String actionNode(GameState g, GoalPlanner.Plan p, String prefix) {
         Simulator sim = new Simulator(g, pi, params);
         sim.setDecider(pv -> outOfTurn.decide(sim.state(), pi, pv, this, new ArrayList<>()));
         try {
             for (int k = 0; k < p.turns().size(); k++) {
                 if (k > 0) turnStart(sim);
                 for (MacroAction a : p.turns().get(k).macroActions()) {
-                    if (a.label().startsWith("prospect")) return rocketNode(sim.state());
+                    if (a.label().startsWith(prefix)) return rocketNode(sim.state());
                     if (!a.run(sim)) return null;
                     sim.resolvePending();
                 }

@@ -48,7 +48,12 @@ public final class GwProject {
         Object mk = m == null ? null : List.of("gwProjectEta", RocketKit.stateKey(g, me), List.copyOf(g.players.get(me).hand), g.players.get(me).aquas,
                 g.year, g.cyclePos, String.valueOf(g.turn.op), g.turn.moved, g.current);
         if (m != null && m.get(mk) instanceof Eta e) return e;
-        Eta out = compute(gw, g, me, params, ctx);
+        Eta out;
+        try {
+            out = compute(gw, g, me, params, ctx);
+        } catch (RuntimeException e) { // FW-17: a hypothetical reading the engine refuses closes the project for this position, never the game
+            out = closed("the model's reading failed (" + e.getMessage() + ")");
+        }
         if (m != null) m.put(mk, out);
         return out;
     }
@@ -99,7 +104,12 @@ public final class GwProject {
             if (first == null) first = id;
         }
         if (first == null) return closed("no GW card of ours (none in the deck a Factory of ours makes)");
-        double cycles = (d.size() + 1.0) / (m + 1.0);
+        // FW-20: a face-up top is known - ours, it is the one research; not ours, it is a research spent before the hidden rest's
+        // (H + 1) / (m + 1) (H = the cards under it). The make-up formula over the whole deck read a known miss as a random card: each cycle
+        // step then looked only 1 / (m + 1) of a Turn better than any other use of the Operation (g113 P0 Y59-66: our S Factory, ETA 5.8,
+        // the free Operations of the factory plan went to a freighter's research and boosts; no GW card till Y83).
+        boolean topKnown = com.hf4all.game.model.SimHooks.visible(g, d.get(0));
+        double cycles = !topKnown ? (d.size() + 1.0) / (m + 1.0) : d.get(0).equals(first) ? 1.0 : 1.0 + d.size() / (m + 1.0);
         GameState c = com.hf4all.game.bot.Sim.copy(g);
         c.decks.get(Isotope.DECK).remove(first);
         c.players.get(me).hand.add(first);
@@ -131,7 +141,7 @@ public final class GwProject {
             cp.stacks.rocket.cards.addAll(cp.stacks.get(key).cards);
             cp.stacks.rocket.node = o.node;
             cp.stacks.set(key, null);
-            StateOps.syncRocketDry(cp);
+            RocketKit.syncDryJettison(cp);
             // The fetch's leg ends in Turn {@code fetch}; the rest's first leg starts the Turn after, as a stop's next leg does (no extra shift).
             Eta rest = compute(gw, c, me, params, ctx);
             if (!rest.open()) return rest;
@@ -211,7 +221,7 @@ public final class GwProject {
                 Player cp = c.players.get(me);
                 cp.hand.remove(hand);
                 cp.stacks.rocket.cards.add(CardInst.patent(hand, "b", 728510));
-                StateOps.syncRocketDry(cp);
+                RocketKit.syncDryJettison(cp);
                 String mk = makers.isEmpty() ? StateOps.bankNode(p) : makers.get(0);
                 short_ = supports(GwRocketGoal.lack(cp.stacks.rocket.cards, GameData.get().map.zoneOf(mk)));
                 leg = 0;
@@ -331,7 +341,7 @@ public final class GwProject {
         } else if (!"rocket".equals(key)) {
             cp.stacks.rocket.node = p.stacks.get(key).node; // the Rocket fetches it there (a transfer)
         }
-        StateOps.syncRocketDry(cp);
+        RocketKit.syncDryJettison(cp);
         boolean full = true;
         double leg = 0;
         if (!place.equals(cp.stacks.rocket.node)) {
@@ -397,7 +407,7 @@ public final class GwProject {
             r.isoFts = r.isoFtsOr0() + o.isoFtsOr0();
             r.node = o.node;
             p.stacks.set(key, null);
-            StateOps.syncRocketDry(p);
+            RocketKit.syncDryJettison(p);
             key = "rocket";
         }
         Stack s = p.stacks.get(key);

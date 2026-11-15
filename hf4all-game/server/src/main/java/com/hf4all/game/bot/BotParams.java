@@ -283,7 +283,7 @@ public final class BotParams {
         /** Change 313: with no GW card of ours, per GW deck card a type makes. */
         public double planGwDeck = 0.3;
         /** Change 313: VP a type's plan loses with no easy Site of it ({@code x (1 - ease)}, the ease of its best Site). */
-        public double planSiteCost = 2.0;
+        public double planSiteCost = 10.0;
         /** Change 313: the plan's type changes only for a type that scores this much more (hysteresis). */
         public double planMargin = 1.0;
         /** SQ-02 (the user's order of 2026-11-13): the next Factory's importance x (1 + upgradePull per our card a Factory of the plan's type makes on its Black-Side), at most + upgradePullCap; 0: off. */
@@ -603,6 +603,11 @@ public final class BotParams {
             public boolean toDice = true;
             /** FW-10: the Factory plan is chosen by its expected ETA among this many of the network's best Sites (1: the first plan as before). */
             public int riskSites = 3;
+            /**
+             * FW-18: a Factory plan of another type than the type plan's ({@link com.hf4all.game.bot.goals.TypePlan#target}) yields to a plan to
+             * that type when its expected Turns are at most this many more (the type plan prices the ship's upgrades and the GW; -1: off).
+             */
+            public int typeSlack = 6;
             /** After a failed build, a project is tried again only after this many of our Turns. */
             public int retryTurns = 3;
             /** The rest of a committed Turn goes to the other goals when the plan's later Turns still validate after it. */
@@ -610,7 +615,7 @@ public final class BotParams {
             /** The projects tried, in this order (the first concrete one is committed). */
             /** SQ-03: Turns of expected ETA per type-plan point a Site's type is short of the plan's type (FW-10's Site choice); 0: off. */
             public double typeTurns = 0;
-            public java.util.List<String> order = java.util.List.of("tw", "gw", "gw-op", "gw-made", "dirtside-up", "dirtside", "ship-up", "factory-up", "factory");
+            public java.util.List<String> order = java.util.List.of("tw", "gw", "gw-op", "gw-made", "gw-card", "dirtside-up", "dirtside", "ship-up", "factory-up", "factory");
             /** SQ-04: the Turns the ship-up project may take (the ET productions at the Factory where the Rocket stands). */
             public int horizonShipUp = 3;
         }
