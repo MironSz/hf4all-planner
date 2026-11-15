@@ -88,11 +88,13 @@ public final class GwProject {
         c.players.get(me).hand.add(top);
         boolean opNow = g.current == me && g.turn.op == null;
         if (c.turn != null && opNow) c.turn.op = "research"; // the research takes this Turn's Operation
+        int room = handRoom(g, me, 1); // FW-24: with a full Hand this Turn's Operation is a sale, the research later
         Eta rest = compute(gw, c, me, params, ctx);
         if (!rest.open()) return rest;
-        double t = rest.turns() + (opNow ? 0 : 1);
-        return new Eta(true, t, rest.turnsLeft(), false, rest.tw(), rest.release(), "[research " + GameData.get().cards.def(top).front().name + " first] " + rest.why(),
-                opNow ? 0 : 1);
+        double card = (opNow ? 0 : 1) + room;
+        double t = rest.turns() + card;
+        return new Eta(true, t, rest.turnsLeft(), false, rest.tw(), rest.release(), "[research " + GameData.get().cards.def(top).front().name + " first"
+                + (room > 0 ? ", " + room + " Hand card(s) sold before it" : "") + "] " + rest.why(), card);
     }
 
     /**
@@ -126,10 +128,25 @@ public final class GwProject {
         if (c.turn != null && opNow) c.turn.op = "research";
         Eta rest = compute(gw, c, me, params, ctx);
         if (!rest.open()) return rest;
-        double card = (opNow ? 0 : 1) + Math.max(0, cycles - 1);
+        double room = handRoom(g, me, cycles);
+        double card = (opNow ? 0 : 1) + Math.max(0, cycles - 1) + room;
         double t = rest.turns() + card;
         return new Eta(true, t, rest.turnsLeft(), false, rest.tw(), rest.release(),
-                String.format(Locale.ROOT, "[cycle the GW deck: %.1f researches expected, %d of %d cards made by us] ", cycles, m, d.size()) + rest.why(), card);
+                String.format(Locale.ROOT, "[cycle the GW deck: %.1f researches expected, %d of %d cards made by us%s] ", cycles, m, d.size(),
+                        room > 0 ? String.format(Locale.ROOT, ", %.1f Hand card(s) sold on the way", room) : "") + rest.why(), card);
+    }
+
+    /**
+     * FW-24: the academia hand limit (I2a) - no research with 4+ patents in the Hand. Before the last of {@code researches} researches
+     * {@code hand + researches - 4} cards must leave the Hand (a sale is an Operation, I3; a boost of the card costs Aquas), each researched
+     * miss among them. Read as Operations: one a Turn. Without it the deck's way read the same with a full Hand as with room - a sale or a
+     * boost of a spare card was no step of it. g114 P1 (FW-20c round, Y53-Y61): "cycle the GW deck" ETA 11.5 for nine years with 4-7 Hand
+     * cards, 2-3 researches blocked each Turn, the GW card made Y83.
+     */
+    static int handRoom(GameState g, int me, double researches) {
+        com.hf4all.game.model.Player p = g.players.get(me);
+        if (com.hf4all.game.engine.StateOps.academiaExempt(g, p)) return 0;
+        return (int) Math.ceil(Math.max(0, com.hf4all.game.engine.Contracts.patentHand(p) + researches - 4) - 1e-9);
     }
 
     /** FW-20c: the factory kit is on its way to a Site of GW card {@code id}'s Black-Side type (the made stage's test for a GW no Factory of ours makes). */

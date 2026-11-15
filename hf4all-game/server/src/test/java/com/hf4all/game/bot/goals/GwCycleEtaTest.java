@@ -79,4 +79,45 @@ class GwCycleEtaTest {
                 "the card to sell is not our GW: " + after.line() + " / without it: " + before.line());
         assertEquals(before.open(), after.open(), "the way as without the card: " + after.line() + " / " + before.line());
     }
+
+    /**
+     * FW-24 (g114 P1, FW-20c round, Y53-Y61): research is barred with 4+ patents in the Hand (I2a). The deck's way with a full Hand reads the
+     * Operations that make room: one Turn more per card over the limit - a sale (or a boost) of a spare card is a step of the GW's way.
+     */
+    @Test
+    void aFullHandCostsTheSalesBeforeTheResearch() throws Exception {
+        GameState g = load();
+        int me = 0;
+        BotParams params = BotParams.defaults();
+        params.projects.gw.enabled = true;
+        GoalPlanner planner = new GoalPlanner(params, new InProcessRoutePlanner(params), null, null);
+        GwRocketGoal gw = new GwRocketGoal(params);
+        Goals.registerFactories(planner, params);
+        FactoryNetworkGoal net = new FactoryNetworkGoal(params);
+        planner.begin(List.of(gw, net));
+        gw.begin(planner.context());
+        net.begin(planner.context());
+        String ours = null;
+        for (int i = 100; i < 200 && ours == null; i++) {
+            String id = "M1W" + i;
+            if (Isotope.DECK.equals(com.hf4all.game.data.GameData.get().cards.deckOf(id)) && !g.decks.get(Isotope.DECK).contains(id)
+                    && !GwRocketGoal.makers(g, me, id).isEmpty()) ours = id;
+        }
+        assertNotNull(ours, "a GW card a Factory of P0 makes");
+        String o = ours;
+        for (var p : g.players) { p.hand.remove(o); for (String k : List.of("rocket", "out1", "out2", "freighter")) { var st = p.stacks.get(k); if (st != null) st.cards.removeIf(x -> x.id.equals(o)); } }
+        g.decks.get(Isotope.DECK).remove(o);
+        g.decks.get(Isotope.DECK).add(o);
+        g.players.get(me).hand.clear();
+        GwProject.Eta empty = gw.eta(g, me);
+        assertTrue(empty.open(), "the cycle's way: " + empty.line());
+        List<String> spare = g.decks.get("radiator");
+        for (int k = 0; k < 5; k++) g.players.get(me).hand.add(spare.remove(spare.size() - 1));
+        GwProject.Eta five = gw.eta(g, me);
+        g.players.get(me).hand.remove(0);
+        GwProject.Eta four = gw.eta(g, me);
+        assertTrue(five.open() && four.open(), five.line() + " / " + four.line());
+        assertEquals(1.0, five.turns() - four.turns(), 1e-6, "one Hand card more over the limit is one sale more: " + five.line() + " / " + four.line());
+        assertTrue(four.turns() > empty.turns(), "a full Hand is slower than an empty one: " + four.line() + " / " + empty.line());
+    }
 }
