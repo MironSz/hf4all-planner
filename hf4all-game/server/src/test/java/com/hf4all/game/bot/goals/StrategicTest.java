@@ -110,8 +110,8 @@ class StrategicTest {
         g.decks.get("robonaut").remove(robo);
         p.hand.add(robo);
         Map<String, Double> after = goal.siteMap(g, me, null);
-        // The robonaut's Black-Side type pulls too (change 65): the hydration is read without it.
-        Map<String, Double> pull = FactoryKitGoal.blackTypePull(g, me, null, BotParams.defaults().factoryNetwork.kitBlackTypeBonus);
+        // The robonaut's Black-Side type pulls too (change 65): the hydration is read without it. Under the type plan the site map has no pull of its own (change 336).
+        Map<String, Double> pull = BotParams.defaults().factoryNetwork.typePlan ? Map.of() : FactoryKitGoal.blackTypePull(g, me, null, BotParams.defaults().factoryNetwork.kitBlackTypeBonus);
         int wet = 0, dry = 0;
         for (Map.Entry<String, Double> e : after.entrySet()) {
             if (e.getKey().equals(Sungrazer.node())) continue; // change 171: pinned to the lowest want of all
