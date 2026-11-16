@@ -296,6 +296,11 @@ class GwCycleEtaTest {
         hand.add(0, made);
         assertTrue(gw.reservedCards(g, me).contains(made), "the GW our Factory makes is held: " + gw.reservedCards(g, me));
         assertTrue(planner.context().reservedCards(g, me).contains(made), "through the context too");
+        // FW-29c: in a plan of a few goals (a committed project's: the factory's alone) the hold of every goal of the bot stands
+        planner.context().setHolders(List.of(gw, net));
+        planner.begin(List.of(net));
+        assertTrue(planner.context().reservedCards(g, me).contains(made), "held in the factory project's plan too: " + planner.context().reservedCards(g, me));
+        planner.begin(List.of(gw, net));
         String loose = null;
         for (String id : others) {
             hand.set(0, id);

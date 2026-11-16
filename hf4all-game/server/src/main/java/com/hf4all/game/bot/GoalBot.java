@@ -223,6 +223,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         com.hf4all.game.bot.goals.Goals.registerFactories(planner, params);
         planner.setDecider((g, pv) -> outOfTurn.decide(g, pi, pv, this, new ArrayList<>())); // our decisions in the simulation as in the game
         this.goals = List.copyOf(goals);
+        planner.context().setHolders(this.goals); // FW-29c: the holds of every goal, also in a project's plan
         this.watch = new ProgressWatch(params.progress);
     }
 

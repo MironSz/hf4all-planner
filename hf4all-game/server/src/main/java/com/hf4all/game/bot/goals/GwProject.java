@@ -485,7 +485,7 @@ public final class GwProject {
 
     private static FactoryNetworkGoal network(GoalContext ctx) {
         if (ctx == null || ctx.goals() == null) return null;
-        for (var x : ctx.goals()) if (x instanceof FactoryNetworkGoal n) return n;
+        for (var x : ctx.allGoals()) if (x instanceof FactoryNetworkGoal n) return n; // FW-29c: also in a plan of a few goals
         return null;
     }
 
