@@ -76,6 +76,7 @@ public final class GwPlanBuilder {
                 if (dbg && why != null) System.err.println("GWPLAN    refused: " + why);
                 if (why != null) break;
                 turn.add(a);
+                if (a.label().startsWith(CYCLED)) { turns.add(turn); return turns; } // FW-35: planned anew on the deck's new top
             }
             turns.add(turn);
             if (done.test(sim.ops().state())) return turns;
@@ -131,7 +132,13 @@ public final class GwPlanBuilder {
                     if (a != null) return a;
                 }
             }
-            if ("rocket".equals(key) && fx.isEmpty()) return opFree ? supportResearch(gw, g, me, ctx, params, key) : null;
+            if ("rocket".equals(key) && fx.isEmpty()) {
+                MacroAction w = beforeResearch(gw, g, me, ctx, params, opFree, moveFree);
+                if (w != null) return w;
+                if (!opFree) return null;
+                MacroAction res = supportResearch(gw, g, me, ctx, params, key);
+                return res != null ? res : supportCycle(gw, g, me, ctx, params, key);
+            }
             if (!"rocket".equals(key)) return null;
             List<String> places = GwRocketGoal.fixPlaces(g, me, fx);
             GwRocketGoal.Trip trip = gw.tripTo(g, me, places);
@@ -201,6 +208,27 @@ public final class GwPlanBuilder {
         return deck == null ? null : research(gw, g, me, ctx, params, deck);
     }
 
+    /**
+     * FW-34: the way to where the support still to be researched comes aboard, taken first - the trip's refuels where the Rocket stands
+     * (they need the Operation the research would take), then its flight, the research and the Hand's room made on the way (an Operation
+     * beside the move). Read on a virtual copy with the support deck's visible top in the Hand. Null when no such trip (the support comes
+     * aboard here, or no route): the research first. g114 fw33b P0 Y64-Y75: the GW in the Rocket at our Factory at 1147, one generator short,
+     * the Rocket dry - sell, boost, research, then three refuels, then the 4-Turn flight to Hertha: 11 Turns where 3 + 5 would do.
+     */
+    static MacroAction beforeResearch(GwRocketGoal gw, GameState g, int me, GoalContext ctx, BotParams params, boolean opFree, boolean moveFree) {
+        String deck = supportDeck(g, me, "rocket");
+        if (deck == null) return null;
+        GameState v = com.hf4all.game.bot.Sim.copy(g);
+        v.players.get(me).hand.add(g.decks.get(deck).get(0));
+        List<GwRocketGoal.Fix> fx = gw.fixes(v, me, "rocket");
+        for (GwRocketGoal.Fix f : fx) if (gw.isHere(v, me, "rocket", f)) return null;
+        GwRocketGoal.Trip trip = gw.tripTo(v, me, GwRocketGoal.fixPlaces(v, me, fx));
+        if ("gwplan".equals(System.getProperty("fw.debug"))) System.err.println("GWPLAN    before research: " + (trip == null ? "no trip" : trip.site() + " turns " + trip.turns() + " refuels " + trip.refuels() + " route " + (trip.route() != null)));
+        if (trip == null || trip.route() == null) return null;
+        if (trip.refuels() > 0) return opFree ? refuel(g, me, ctx, params, true) : null;
+        return moveFree ? first(flight(gw, g, me, ctx, params, trip)) : null;
+    }
+
     /** The visible top of support deck {@code deck} researched (after the sales the academia limit asks, I2a). */
     private static MacroAction research(GwRocketGoal gw, GameState g, int me, GoalContext ctx, BotParams params, String deck) {
         String top = g.decks.get(deck).get(0);
@@ -250,16 +278,59 @@ public final class GwPlanBuilder {
             List<String> deck = g.decks.get(d);
             if (deck == null || deck.isEmpty() || !com.hf4all.game.model.SimHooks.visible(g, deck.get(0))) continue;
             if (!AcquireCardLeaf.available(g, me, d)) continue;
-            String top = deck.get(0);
-            List<CardInst> w = new ArrayList<>(s.cards);
-            w.add(CardInst.patent(top, "w", 728520));
-            if (GameData.get().cards.def(top).w != null && GwRocketGoal.lack(w, zone) < now) return d;
-            if (GameData.get().cards.def(top).b == null || GwRocketGoal.makers(g, me, top).isEmpty()) continue;
-            List<CardInst> b = new ArrayList<>(s.cards);
-            b.add(CardInst.patent(top, "b", 728521));
-            if (GwRocketGoal.lack(b, zone) < now) return d;
+            if (lowers(g, me, s.cards, zone, now, deck.get(0))) return d;
         }
         return null;
+    }
+
+    /** Card {@code id} aboard lowers what the GW among {@code cards} lacks: its White-Side, or its Black-Side made at a Factory of ours. */
+    private static boolean lowers(GameState g, int me, List<CardInst> cards, String zone, int now, String id) {
+        List<CardInst> w = new ArrayList<>(cards);
+        w.add(CardInst.patent(id, "w", 728520));
+        if (GameData.get().cards.def(id).w != null && GwRocketGoal.lack(w, zone) < now) return true;
+        if (GameData.get().cards.def(id).b == null || GwRocketGoal.makers(g, me, id).isEmpty()) return false;
+        List<CardInst> b = new ArrayList<>(cards);
+        b.add(CardInst.patent(id, "b", 728521));
+        return GwRocketGoal.lack(b, zone) < now;
+    }
+
+    /** The label prefix of the builder's deck cycle: its plan ends there and is planned anew on the new top (as a dice step, FW-10). */
+    public static final String CYCLED = "cycle a support deck for the GW: ";
+
+    /**
+     * FW-35: no visible top of a support deck lowers what the GW lacks - the deck with the most such cards under its top is cycled (its top
+     * researched to sell, the room the Hand needs for it made first). The plan ends with it: the next top is unseen, so it is planned anew on
+     * it (the project's dice step). g114 fw33b P0 Y43-Y64: the GW made into the Rocket one generator short, the builder found no deck top that
+     * gives it and returned none every Turn - 21 years until Radioisotope Stirling came up by itself, Operational Y75.
+     */
+    static MacroAction supportCycle(GwRocketGoal gw, GameState g, int me, GoalContext ctx, BotParams params, String key) {
+        String deck = cycleDeck(g, me, key);
+        if ("gwplan".equals(System.getProperty("fw.debug"))) System.err.println("GWPLAN    cycle deck " + deck);
+        if (deck == null) return null;
+        MacroAction a = first(leaf(new AcquireCardLeaf(args("deck", deck, "cycle", "yes"), params), g, me, ctx));
+        if (a == null) a = research(gw, g, me, ctx, params, deck); // the top researched as it is, or the Hand's room for it first
+        if (a == null || !a.label().contains("research")) return a;
+        return new MacroAction(CYCLED + a.label(), a.source(), a::run, a::invalid, a.evidence());
+    }
+
+    /** The support deck whose cards under its visible top most often lower what the GW in stack {@code key} lacks; null when none does. */
+    static String cycleDeck(GameState g, int me, String key) {
+        Stack s = g.players.get(me).stacks.get(key);
+        if (s == null) return null;
+        String zone = GameData.get().map.zoneOf(s.node);
+        int now = GwRocketGoal.lack(s.cards, zone);
+        if (now == 0) return null;
+        String best = null;
+        double share = 0;
+        for (String d : SupportChainGoal.SUPPORTS) {
+            List<String> deck = g.decks.get(d);
+            if (deck == null || deck.size() < 2 || !com.hf4all.game.model.SimHooks.visible(g, deck.get(0)) || !AcquireCardLeaf.available(g, me, d)) continue;
+            int n = 0;
+            for (String id : deck.subList(1, deck.size())) if (lowers(g, me, s.cards, zone, now, id)) n++;
+            double sh = n / (double) (deck.size() - 1);
+            if (n > 0 && sh > share) { share = sh; best = d; }
+        }
+        return best;
     }
 
     /**

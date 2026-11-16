@@ -579,7 +579,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 log.note(g, pi, "project " + id + ": committed up to its first dice step (Turn " + (dice + 1) + "): planned anew on the roll");
             }
             ProjectPlan pp = new ProjectPlan(id, p, done);
-            pp.toDice = cut || (params.projects.commit.toDice && dice >= 0);
+            pp.toDice = cut || (params.projects.commit.toDice && dice >= 0) || BUILT_TO_CYCLE.equals(p.timing());
             log.note(g, pi, "project " + id + " committed: " + p.turns().size() + " Turns to its end (" + p.millis() + " ms)");
             for (String line : describe(g, p)) log.note(g, pi, "   " + line);
             projectTried.remove(id);
@@ -662,6 +662,9 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         }
     }
 
+    /** FW-35: the timing note of a GW plan built to a support deck's cycle - its end is the cycle, then it is planned anew (as a dice step). */
+    static final String BUILT_TO_CYCLE = "built from the GW model (to a support deck cycle)";
+
     private GoalPlanner.Plan builtGwPlan(GameState g, String id, java.util.function.Predicate<GameState> done) {
         com.hf4all.game.bot.goals.GwRocketGoal gw = null;
         for (Goal x : goals) if (x instanceof com.hf4all.game.bot.goals.GwRocketGoal w) gw = w;
@@ -678,8 +681,10 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             for (MacroAction a : t) sc.add(new GoalPlanner.Scored(a, 0, java.util.Map.of()));
             tps.add(new GoalPlanner.TurnPlan(year++, sc, List.of(), null));
         }
+        List<MacroAction> last = turns.isEmpty() ? List.of() : turns.get(turns.size() - 1);
+        boolean cycled = !last.isEmpty() && last.get(last.size() - 1).label().startsWith(com.hf4all.game.bot.goals.GwPlanBuilder.CYCLED);
         return new GoalPlanner.Plan(tps, java.util.Map.of(), java.util.Map.of(), List.of(), System.currentTimeMillis() - t0, GoalPlanner.PROJECT_DONE,
-                Simulator.visibleTops(g), new java.util.TreeSet<>(), "built from the GW model");
+                Simulator.visibleTops(g), new java.util.TreeSet<>(), cycled ? BUILT_TO_CYCLE : "built from the GW model");
     }
 
     /** FW-10: the index of the plan's first Turn with a dice step (a prospect), or -1. */

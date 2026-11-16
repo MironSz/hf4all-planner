@@ -95,9 +95,39 @@ class GwSupportResearchTest {
         p.hand.removeIf(id -> !Contracts.isContract(id)); // room in the Hand
         String deck = GwPlanBuilder.supportDeck(g, me, "rocket");
         assertEquals(GameData.get().cards.deckOf(top), deck, "the deck of the support that helps");
+        // FW-34: the Rocket sets out for where the support comes aboard first, the research on the way (the Operation beside the move)
+        MacroAction f = GwPlanBuilder.next(gw, g, me, planner.context(), params);
+        assertNotNull(f, "the builder's first step with no support of ours");
+        assertTrue(f.label().startsWith("fly the GW Rocket"), "the flight first: " + f.label());
+        g.turn.moved = true;
         MacroAction a = GwPlanBuilder.next(gw, g, me, planner.context(), params);
         assertNotNull(a, "the builder's next step with no support of ours");
         assertTrue(a.label().contains("research " + GwPlanBuilder.name(top)), "the research of the support: " + a.label());
+    }
+
+    /**
+     * FW-35 (g114 fw33b P0 Y43-Y64): no deck's visible top gives what the GW lacks, the card that does lies under a deck's top - the builder
+     * cycles a support deck that holds such cards (its plan ends there, planned anew on the new top) instead of returning none.
+     */
+    @Test
+    void noDeckTopThatHelpsCyclesASupportDeck() throws Exception {
+        BotParams params = BotParams.defaults();
+        params.projects.gw.enabled = true;
+        GameState g = setUp(params);
+        int me = 0;
+        String top = strip(g, me);
+        assertNotNull(top, "a support that helps in some deck");
+        Player p = g.players.get(me);
+        p.hand.removeIf(id -> !Contracts.isContract(id));
+        List<String> deck = g.decks.get(GameData.get().cards.deckOf(top));
+        deck.remove(top);
+        deck.add(3, top);
+        assertEquals(null, GwPlanBuilder.supportDeck(g, me, "rocket"), "no deck top that helps");
+        assertNotNull(GwPlanBuilder.cycleDeck(g, me, "rocket"), "a support deck with a card that helps under its top");
+        g.turn.moved = true;
+        MacroAction a = GwPlanBuilder.next(gw, g, me, planner.context(), params);
+        assertNotNull(a, "the builder's step with no deck top that helps");
+        assertTrue(a.label().startsWith(GwPlanBuilder.CYCLED), "the deck cycled: " + a.label());
     }
 
     @Test
@@ -113,6 +143,7 @@ class GwSupportResearchTest {
         // five thrusters no goal of this planner values: over the academia limit (I2a)
         for (String id : List.copyOf(g.decks.get("thruster")).subList(0, 5)) { g.decks.get("thruster").remove(id); p.hand.add(id); }
         p.aquas = 0; // no discard paid for
+        g.turn.moved = true; // FW-34: the flight goes first; the room is made beside it
         MacroAction a = GwPlanBuilder.next(gw, g, me, planner.context(), params);
         assertNotNull(a, "the builder's next step with a full Hand");
         assertTrue(a.label().startsWith("sell hand") || a.label().startsWith("discard") || a.label().startsWith("boost"),
