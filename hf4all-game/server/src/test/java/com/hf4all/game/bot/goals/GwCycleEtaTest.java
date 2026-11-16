@@ -16,6 +16,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -258,5 +259,50 @@ class GwCycleEtaTest {
         s.busted = false;
         s.claim = 1;
         assertFalse(GwProject.claimWaits(g, me, 2, type, type), "a rival's Claim");
+    }
+
+    /**
+     * FW-29 (g108 P0, FW-27c round, Y48): our GW card in the Hand, not yet made, is held from the sales once a Factory of ours makes it (or the
+     * kit of the one that will is on its way); a Hand GW the project is not far along with is not.
+     */
+    @Test
+    void aGwCardOurFactoryMakesIsHeldFromTheSales() throws Exception {
+        GameState g = load();
+        int me = 0;
+        BotParams params = BotParams.defaults();
+        params.projects.gw.enabled = true;
+        GoalPlanner planner = new GoalPlanner(params, new InProcessRoutePlanner(params), null, null);
+        GwRocketGoal gw = new GwRocketGoal(params);
+        Goals.registerFactories(planner, params);
+        FactoryNetworkGoal net = new FactoryNetworkGoal(params);
+        planner.begin(List.of(gw, net));
+        gw.begin(planner.context());
+        net.begin(planner.context());
+        var cards = com.hf4all.game.data.GameData.get().cards;
+        for (var p : g.players) for (String k : List.of("rocket", "out1", "out2", "freighter")) { var st = p.stacks.get(k); if (st != null) st.cards.removeIf(Isotope::isGw); }
+        assertNull(GwRocketGoal.gwStack(g, me), "no GW in space");
+        List<String> hand = g.players.get(me).hand;
+        hand.removeIf(x -> Isotope.DECK.equals(cards.deckOf(x)));
+        String made = null;
+        List<String> others = new java.util.ArrayList<>();
+        for (int i = 100; i < 200; i++) {
+            String id = "M1W" + i;
+            if (!Isotope.DECK.equals(cards.deckOf(id)) || g.players.get(1).hand.contains(id)) continue;
+            if (made == null && !GwRocketGoal.makers(g, me, id).isEmpty()) made = id;
+            else if (GwRocketGoal.makers(g, me, id).isEmpty()) others.add(id);
+        }
+        assertNotNull(made, "a GW card a Factory of P0 makes");
+        g.decks.get(Isotope.DECK).remove(made);
+        hand.add(0, made);
+        assertTrue(gw.reservedCards(g, me).contains(made), "the GW our Factory makes is held: " + gw.reservedCards(g, me));
+        assertTrue(planner.context().reservedCards(g, me).contains(made), "through the context too");
+        String loose = null;
+        for (String id : others) {
+            hand.set(0, id);
+            if (!GwProject.kitOnItsWay(g, me, planner.context(), id)) { loose = id; break; }
+        }
+        assertNotNull(loose, "a GW card P0 does not make and no kit flies for");
+        String l = loose;
+        assertFalse(gw.reservedCards(g, me).contains(l), "a GW the project is not far along with is not held");
     }
 }
