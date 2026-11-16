@@ -226,4 +226,37 @@ class GwCycleEtaTest {
         s.claim = 1;
         assertFalse(GwProject.towardType(g, me, building, type), "a rival's Claim");
     }
+
+    /**
+     * FW-27b (g108 P0, FW-27 round, Y46): a stage 1-2 Assessment names no Site - the kit built for the card's type with a Claim of ours of that
+     * type waiting for its Factory keeps the card; the type plan's type alone (no such Claim) does not.
+     */
+    @Test
+    void aKitBuiltForTheTypeOfOurClaimKeepsTheCard() throws Exception {
+        GameState g = load();
+        int me = 0;
+        var map = com.hf4all.game.data.GameData.get().map;
+        String node = null;
+        for (String id : com.hf4all.game.engine.StateOps.siteIds(g)) {
+            var st = g.sites.get(id);
+            if (map.node(id).spec != null && (st == null || (st.claim == null && !st.factory && !st.busted))) { node = id; break; }
+        }
+        assertNotNull(node, "a free Site");
+        String type = map.node(node).spec;
+        String other = type.equals("V") ? "S" : "V";
+        for (var e : g.sites.entrySet()) // no other Claim of ours of the type
+            if (e.getValue() != null && Integer.valueOf(me).equals(e.getValue().claim) && !e.getValue().factory && type.equals(map.node(e.getKey()).spec)) e.getValue().claim = null;
+        assertFalse(GwProject.claimWaits(g, me, 2, type, type), "the kit's type with no Claim of ours: the type plan's reading only");
+        com.hf4all.game.model.Site s = g.sites.computeIfAbsent(node, k -> new com.hf4all.game.model.Site());
+        s.claim = me;
+        assertTrue(GwProject.claimWaits(g, me, 2, type, type), "stage 2, the kit for our Claim's type");
+        assertTrue(GwProject.claimWaits(g, me, 1, type, type), "stage 1 (cards missing), the kit for our Claim's type");
+        assertFalse(GwProject.claimWaits(g, me, 3, type, type), "stage 3 names its Site (towardType)");
+        assertFalse(GwProject.claimWaits(g, me, 2, other, type), "a kit of another type");
+        s.busted = true;
+        assertFalse(GwProject.claimWaits(g, me, 2, type, type), "a Busted Claim");
+        s.busted = false;
+        s.claim = 1;
+        assertFalse(GwProject.claimWaits(g, me, 2, type, type), "a rival's Claim");
+    }
 }

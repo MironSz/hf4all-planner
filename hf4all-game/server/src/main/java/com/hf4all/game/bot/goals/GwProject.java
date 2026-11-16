@@ -164,7 +164,34 @@ public final class GwProject {
         if (net == null || !net.active(g, me)) return false;
         FactoryNetworkGoal.Assessment as = net.assess(g, me);
         String type = GwRocketGoal.blackSpec(id);
-        return type != null && towardType(g, me, as, type);
+        if (type == null) return false;
+        return kitSite(g, me, net, as, type) != null;
+    }
+
+    /**
+     * FW-27b: the network builds its kit (stage 1-2: such an Assessment names no Site) for the card's type, and a Claim of ours of that type
+     * waits for a Factory - the Claim anchors it (the type plan alone turns to the type of a GW card drawn, FW-20c). g108 P0 (FW-27 round,
+     * Y46): stage 2 "boost the kit ... (type V)", our Claim on Vesta, Levitated Dipole (V) still read as a card to sell and sold.
+     */
+    static boolean claimWaits(GameState g, int me, int stage, String wanted, String type) { return waitingClaim(g, me, stage, wanted, type) != null; }
+
+    /** The Claim of ours {@link #claimWaits} reads, or null. */
+    static String waitingClaim(GameState g, int me, int stage, String wanted, String type) {
+        if (stage < 1 || stage >= 3 || !type.equals(wanted)) return null;
+        for (var e : g.sites.entrySet()) {
+            com.hf4all.game.model.Site s = e.getValue();
+            if (s == null || s.factory || s.busted || s.claim == null || s.claim != me) continue;
+            var node = GameData.get().map.node(e.getKey());
+            if (node != null && type.equals(node.spec)) return e.getKey();
+        }
+        return null;
+    }
+
+    /** The Site the network's kit heads for that makes a {@code type} card: its own Site ({@link #towardType}) or our waiting Claim (FW-27b). */
+    static String kitSite(GameState g, int me, FactoryNetworkGoal net, FactoryNetworkGoal.Assessment as, String type) {
+        if (as == null) return null;
+        if (towardType(g, me, as, type)) return as.site().node();
+        return net == null ? null : waitingClaim(g, me, as.stage(), net.wantedType(g, me), type);
     }
 
     /** The network's Site is of {@code type} and its kit is on the way (stage 3+), or the Site is a Claim of ours (FW-27). */
@@ -250,12 +277,13 @@ public final class GwProject {
                 FactoryNetworkGoal.Assessment as = net.assess(g, me);
                 com.hf4all.game.data.CardDb.CardDef def = GameData.get().cards.def(hand);
                 String type = def == null || def.b == null ? null : def.b.spec;
-                if (type == null || !towardType(g, me, as, type)) return closed("no maker Factory of ours (the kit not on its way to a " + type + " Site)");
+                String toward = type == null ? null : kitSite(g, me, net, as, type);
+                if (toward == null) return closed("no maker Factory of ours (the kit not on its way to a " + type + " Site)");
                 NextFactory.Eta nf = net.eta(g, me);
                 if (!Double.isFinite(nf.turns())) return closed("no maker Factory, the next Factory has no ETA");
                 t += nf.turns() + 1;
                 full = false;
-                at = as.site().node();
+                at = toward;
                 why.append(String.format(Locale.ROOT, "made: the %s Factory in %.1f + ET 1", type, nf.turns()));
             }
             first = false;
