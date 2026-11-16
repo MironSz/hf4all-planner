@@ -4,6 +4,8 @@ import com.hf4all.game.bot.BotParams;
 import com.hf4all.game.bot.GameOps;
 import com.hf4all.game.bot.GoalContext;
 import com.hf4all.game.bot.MacroAction;
+import com.hf4all.game.bot.goals.leaf.AcquireCardLeaf;
+import com.hf4all.game.bot.goals.leaf.AquasLeaf;
 import com.hf4all.game.bot.goals.leaf.EtProduceLeaf;
 import com.hf4all.game.bot.goals.leaf.FlightLeaf;
 import com.hf4all.game.bot.goals.leaf.Leaf;
@@ -109,7 +111,8 @@ public final class GwPlanBuilder {
                 if ("et".equals(f.kind()) && opFree) { MacroAction a = first(leaf(new EtProduceLeaf(args("site", f.site(), "card", f.card(), "into", key), params), g, me, ctx)); if (a != null) return a; }
                 if ("transfer".equals(f.kind())) { MacroAction a = first(leaf(new TransferLeaf(TransferLeaf.args(f.from(), key, f.uids()), params), g, me, ctx)); if (a != null) return a; }
             }
-            if (!"rocket".equals(key) || fx.isEmpty()) return null;
+            if ("rocket".equals(key) && fx.isEmpty()) return opFree ? supportResearch(gw, g, me, ctx, params, key) : null;
+            if (!"rocket".equals(key)) return null;
             List<String> places = GwRocketGoal.fixPlaces(g, me, fx);
             GwRocketGoal.Trip trip = gw.tripTo(g, me, places);
             if ("gwplan".equals(System.getProperty("fw.debug"))) System.err.println("GWPLAN    trip " + (trip == null ? "none" : trip.site() + " turns " + trip.turns() + " refuels " + trip.refuels() + " tanks " + trip.tanks() + " route " + (trip.route() != null)) + " places " + places);
@@ -132,6 +135,54 @@ public final class GwPlanBuilder {
         if (t != null) return t;
         if (moveFree) { MacroAction f = first(leaf(new FlightLeaf(FlightLeaf.args("rocket", iso.get(0), null), params), g, me, ctx)); if (f != null) return f; }
         return opFree ? refuel(g, me, ctx, params, true) : null;
+    }
+
+    /**
+     * FW-28: no support of ours lowers what the GW lacks ({@link GwRocketGoal#fixes} empty) - the visible top of a support deck that does is
+     * researched (after the sales the academia limit asks, I2a), and the way goes on from it in the Hand (its boost at the Bank or its ET
+     * production at a Factory of ours, then the flight). Before, the builder stopped there: g114 P0 (FW-26 round) had the GW made into the
+     * Rocket in Y43, one generator short - "operational: 1 support(s), leg 4" for 26 years, every gw-op try "no concrete plan", the factory
+     * project committed four more kits; the generator researched only in Y69, Operational Y73.
+     */
+    static MacroAction supportResearch(GwRocketGoal gw, GameState g, int me, GoalContext ctx, BotParams params, String key) {
+        String deck = supportDeck(g, me, key);
+        if (deck == null) return null;
+        String top = g.decks.get(deck).get(0);
+        if (com.hf4all.game.engine.Operations.canBid(g, me))
+            return first(leaf(new AcquireCardLeaf(args("deck", deck, "card", top), params), g, me, ctx));
+        MacroAction clear = first(leaf(new AcquireCardLeaf(args("deck", deck, "card", top, AcquireCardLeaf.CLEAR, "yes"), params), g, me, ctx));
+        if (clear != null) return clear;
+        // The Hand over the limit with no discard allowed: a spare card sold (an Operation), the research a Turn later.
+        List<Integer> spare = AquasLeaf.spareCards(g, me, ctx);
+        // No spare card: the cards some goal keeps go up (to the Home Bernal, else LEO - hand-hygiene's own way out of the limit).
+        if (spare.isEmpty()) return first(leaf(new com.hf4all.game.bot.goals.leaf.HandHygieneLeaf(params), g, me, ctx));
+        int i = spare.get(0);
+        String id = g.players.get(me).hand.get(i);
+        return MacroAction.of("sell hand " + i + " (" + name(id) + ", spare: room for " + name(top) + ")", gw,
+                com.hf4all.game.bot.Cmd.of("ops.sellHand", i).withEvidence(com.hf4all.game.bot.GoalPlanner.EV_DISCARDS, List.of(id)));
+    }
+
+    /** The support deck whose visible top lowers what the GW in stack {@code key} lacks (White, or Black when a Factory of ours makes it). */
+    static String supportDeck(GameState g, int me, String key) {
+        Stack s = g.players.get(me).stacks.get(key);
+        if (s == null) return null;
+        String zone = GameData.get().map.zoneOf(s.node);
+        int now = GwRocketGoal.lack(s.cards, zone);
+        if (now == 0) return null;
+        for (String d : SupportChainGoal.SUPPORTS) {
+            List<String> deck = g.decks.get(d);
+            if (deck == null || deck.isEmpty() || !com.hf4all.game.model.SimHooks.visible(g, deck.get(0))) continue;
+            if (!AcquireCardLeaf.available(g, me, d)) continue;
+            String top = deck.get(0);
+            List<CardInst> w = new ArrayList<>(s.cards);
+            w.add(CardInst.patent(top, "w", 728520));
+            if (GameData.get().cards.def(top).w != null && GwRocketGoal.lack(w, zone) < now) return d;
+            if (GameData.get().cards.def(top).b == null || GwRocketGoal.makers(g, me, top).isEmpty()) continue;
+            List<CardInst> b = new ArrayList<>(s.cards);
+            b.add(CardInst.patent(top, "b", 728521));
+            if (GwRocketGoal.lack(b, zone) < now) return d;
+        }
+        return null;
     }
 
     /**
