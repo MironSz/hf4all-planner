@@ -6,6 +6,7 @@ import com.hf4all.game.bot.GoalContext;
 import com.hf4all.game.bot.MacroAction;
 import com.hf4all.game.bot.goals.leaf.AcquireCardLeaf;
 import com.hf4all.game.bot.goals.leaf.AquasLeaf;
+import com.hf4all.game.bot.goals.leaf.BoostLeaf;
 import com.hf4all.game.bot.goals.leaf.EtProduceLeaf;
 import com.hf4all.game.bot.goals.leaf.FlightLeaf;
 import com.hf4all.game.bot.goals.leaf.Leaf;
@@ -13,6 +14,7 @@ import com.hf4all.game.bot.goals.leaf.RefuelLeaf;
 import com.hf4all.game.bot.goals.leaf.ShipSwapLeaf;
 import com.hf4all.game.bot.goals.leaf.TransferLeaf;
 import com.hf4all.game.data.GameData;
+import com.hf4all.game.engine.BernalStack;
 import com.hf4all.game.engine.StateOps;
 import com.hf4all.game.model.CardInst;
 import com.hf4all.game.model.GameState;
@@ -53,13 +55,18 @@ public final class GwPlanBuilder {
 
     /** The plan's Turns (each a list of steps), or null when it does not reach {@code done} within {@code horizon} Turns. */
     public static List<List<MacroAction>> build(GwRocketGoal gw, int me, GoalContext ctx, BotParams params, Sim sim, Predicate<GameState> done, int horizon) {
+        return build(gw, me, ctx, params, sim, done, horizon, false);
+    }
+
+    /** {@link #build}; {@code preload}: the GW's supports go aboard the Rocket before it fetches the GW from an Outpost ({@link #preload}). */
+    public static List<List<MacroAction>> build(GwRocketGoal gw, int me, GoalContext ctx, BotParams params, Sim sim, Predicate<GameState> done, int horizon, boolean preload) {
         List<List<MacroAction>> turns = new ArrayList<>();
         for (int t = 0; t < horizon; t++) {
             List<MacroAction> turn = new ArrayList<>();
             for (int step = 0; step < 4; step++) {
                 GameState s = sim.ops().state();
                 if (done.test(s)) break;
-                MacroAction a = next(gw, s, me, ctx, params);
+                MacroAction a = next(gw, s, me, ctx, params, preload);
                 boolean dbg = "gwplan".equals(System.getProperty("fw.debug"));
                 if (dbg) System.err.println("GWPLAN T" + (t + 1) + " Y" + s.year + " step " + step + ": " + (a == null ? "(none)" : a.label())
                         + " | rocket@" + s.players.get(me).stacks.rocket.node + " fuel " + com.hf4all.game.engine.FuelTrack.fuelSteps(s.players.get(me).stacks.rocket.fuel)
@@ -78,7 +85,9 @@ public final class GwPlanBuilder {
     }
 
     /** The next step on the model's way, given what this Turn still allows (an Operation, the Rocket's move); null when none. */
-    static MacroAction next(GwRocketGoal gw, GameState g, int me, GoalContext ctx, BotParams params) {
+    static MacroAction next(GwRocketGoal gw, GameState g, int me, GoalContext ctx, BotParams params) { return next(gw, g, me, ctx, params, false); }
+
+    static MacroAction next(GwRocketGoal gw, GameState g, int me, GoalContext ctx, BotParams params, boolean preload) {
         Player p = g.players.get(me);
         Stack r = p.stacks.rocket;
         if (r == null || g.current != me) return null;
@@ -96,6 +105,11 @@ public final class GwPlanBuilder {
         if (key == null) return null;
         if (GwRocketGoal.isOutpost(key)) {
             Stack o = p.stacks.get(key);
+            if (preload) {
+                MacroAction a = preload(gw, g, me, ctx, params, o, opFree);
+                if (a != null) return a;
+                if (!opFree && preload(gw, g, me, ctx, params, o, true) != null) return null; // the support's step waits for next Turn's Operation, the Rocket with it
+            }
             if (o.node.equals(r.node)) return first(leaf(new ShipSwapLeaf(args("out", key), params), g, me, ctx));
             // The fetch on the GW model's trip (its refuels first), as the other legs (g24 P1 FW-15 round: the GW made into an Outpost at Ganymede
             // while the Rocket stood at Saturn, the leaf's own search found no flight, the GW waited there 13 years).
@@ -110,6 +124,12 @@ public final class GwPlanBuilder {
                 if (!gw.isHere(g, me, key, f)) continue;
                 if ("et".equals(f.kind()) && opFree) { MacroAction a = first(leaf(new EtProduceLeaf(args("site", f.site(), "card", f.card(), "into", key), params), g, me, ctx)); if (a != null) return a; }
                 if ("transfer".equals(f.kind())) { MacroAction a = first(leaf(new TransferLeaf(TransferLeaf.args(f.from(), key, f.uids()), params), g, me, ctx)); if (a != null) return a; }
+                // FW-33: a Hand support boosted into the GW Rocket at the Bank (g108 fw32 P1: the researched reactor in the Hand, the Rocket back
+                // at the Bank, the builder stood there - only the ET and the transfer were taken)
+                if ("boost".equals(f.kind()) && opFree) {
+                    MacroAction a = first(leaf(new BoostLeaf(BoostLeaf.args(List.of(f.card()), BernalStack.hasHome(p) ? "home" : "leo", key), params), g, me, ctx));
+                    if (a != null) return a;
+                }
             }
             if ("rocket".equals(key) && fx.isEmpty()) return opFree ? supportResearch(gw, g, me, ctx, params, key) : null;
             if (!"rocket".equals(key)) return null;
@@ -138,6 +158,38 @@ public final class GwPlanBuilder {
     }
 
     /**
+     * FW-33: a support of the GW in Outpost {@code o} taken aboard the Rocket where it stands, before it flies to the Outpost (the swap then
+     * carries it): the fixes read as if the GW were in the Rocket - ET-produced into it on our Factory, boosted into it at the Bank,
+     * transferred from a stack with it - and, with none and the Rocket at the Bank, the support deck's visible top researched (boosted then).
+     * g108 fw32 P1 Y57-Y84: the GW made into an Outpost at Flora lacked a reactor (the reactor deck's top), the Rocket at the Bank; the builder
+     * fetched the GW first, the swapped GW Rocket at Flora had no thrust and no fuel to reach a support, every gw try "no concrete plan".
+     * Null when the GW lacks nothing or no such step is here.
+     */
+    static MacroAction preload(GwRocketGoal gw, GameState g, int me, GoalContext ctx, BotParams params, Stack o, boolean opFree) {
+        Player p = g.players.get(me);
+        Stack r = p.stacks.rocket;
+        if (GwRocketGoal.lack(o.cards, GameData.get().map.zoneOf(o.node)) == 0) return null;
+        GameState v = com.hf4all.game.bot.Sim.copy(g);
+        Stack vr = v.players.get(me).stacks.rocket;
+        for (CardInst c : o.cards) if (com.hf4all.game.engine.Isotope.isGw(c)) vr.cards.add(c);
+        v.players.get(me).stacks.set(GwRocketGoal.gwStack(g, me), null);
+        if (!"rocket".equals(GwRocketGoal.gwStack(v, me))) return null;
+        List<GwRocketGoal.Fix> fx = gw.fixes(v, me, "rocket");
+        for (GwRocketGoal.Fix f : fx) {
+            if (!gw.isHere(v, me, "rocket", f)) continue;
+            MacroAction a = switch (f.kind()) {
+                case "et" -> opFree ? first(leaf(new EtProduceLeaf(args("site", f.site(), "card", f.card(), "into", "rocket"), params), g, me, ctx)) : null;
+                case "boost" -> opFree ? first(leaf(new BoostLeaf(BoostLeaf.args(List.of(f.card()), BernalStack.hasHome(p) ? "home" : "leo", "rocket"), params), g, me, ctx)) : null;
+                default -> first(leaf(new TransferLeaf(TransferLeaf.args(f.from(), "rocket", f.uids()), params), g, me, ctx));
+            };
+            if (a != null) return a;
+        }
+        if (!fx.isEmpty() || !opFree || !StateOps.atBank(p, r.node)) return null;
+        String deck = supportDeck(v, me, "rocket");
+        return deck == null ? null : research(gw, g, me, ctx, params, deck);
+    }
+
+    /**
      * FW-28: no support of ours lowers what the GW lacks ({@link GwRocketGoal#fixes} empty) - the visible top of a support deck that does is
      * researched (after the sales the academia limit asks, I2a), and the way goes on from it in the Hand (its boost at the Bank or its ET
      * production at a Factory of ours, then the flight). Before, the builder stopped there: g114 P0 (FW-26 round) had the GW made into the
@@ -146,7 +198,11 @@ public final class GwPlanBuilder {
      */
     static MacroAction supportResearch(GwRocketGoal gw, GameState g, int me, GoalContext ctx, BotParams params, String key) {
         String deck = supportDeck(g, me, key);
-        if (deck == null) return null;
+        return deck == null ? null : research(gw, g, me, ctx, params, deck);
+    }
+
+    /** The visible top of support deck {@code deck} researched (after the sales the academia limit asks, I2a). */
+    private static MacroAction research(GwRocketGoal gw, GameState g, int me, GoalContext ctx, BotParams params, String deck) {
         String top = g.decks.get(deck).get(0);
         if (com.hf4all.game.engine.Operations.canBid(g, me))
             return first(leaf(new AcquireCardLeaf(args("deck", deck, "card", top), params), g, me, ctx));
@@ -155,11 +211,32 @@ public final class GwPlanBuilder {
         // The Hand over the limit with no discard allowed: a spare card sold (an Operation), the research a Turn later.
         List<Integer> spare = AquasLeaf.spareCards(g, me, ctx);
         // No spare card: the cards some goal keeps go up (to the Home Bernal, else LEO - hand-hygiene's own way out of the limit).
-        if (spare.isEmpty()) return first(leaf(new com.hf4all.game.bot.goals.leaf.HandHygieneLeaf(params), g, me, ctx));
+        if (spare.isEmpty()) {
+            MacroAction up = first(leaf(new com.hf4all.game.bot.goals.leaf.HandHygieneLeaf(params), g, me, ctx));
+            return up != null ? up : roomBoost(gw, g, me, ctx, params);
+        }
         int i = spare.get(0);
         String id = g.players.get(me).hand.get(i);
         return MacroAction.of("sell hand " + i + " (" + name(id) + ", spare: room for " + name(top) + ")", gw,
                 com.hf4all.game.bot.Cmd.of("ops.sellHand", i).withEvidence(com.hf4all.game.bot.GoalPlanner.EV_DISCARDS, List.of(id)));
+    }
+
+    /**
+     * FW-33: the Hand full of cards our goals keep (a factory kit made or boosted later: hand-hygiene leaves them) - the lightest goes up,
+     * to the Home Bernal (else LEO), still ours, for the research the GW's path needs. g108 fw32 P1 Y59: 4 kit patents, the reactor the GW in
+     * the Outpost at Flora lacked on the deck's top, no sale and no hygiene boost; the GW stood there to the end.
+     */
+    private static MacroAction roomBoost(GwRocketGoal gw, GameState g, int me, GoalContext ctx, BotParams params) {
+        Player p = g.players.get(me);
+        String best = null;
+        int mass = Integer.MAX_VALUE;
+        for (String id : p.hand) {
+            if (com.hf4all.game.engine.Contracts.isContract(id) || AquasLeaf.neverSpare(id)) continue;
+            int m = com.hf4all.game.engine.Cards.massOf(CardInst.patent(id, "w", 728530));
+            if (m < mass) { mass = m; best = id; }
+        }
+        if (best == null) return null;
+        return first(leaf(new BoostLeaf(BoostLeaf.args(List.of(best), BernalStack.hasHome(p) ? "home" : "leo", null), params), g, me, ctx));
     }
 
     /** The support deck whose visible top lowers what the GW in stack {@code key} lacks (White, or Black when a Factory of ours makes it). */

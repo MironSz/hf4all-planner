@@ -644,11 +644,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
     }
 
     /** FW-12: the GW project's plan built by GwPlanBuilder on a simulator, or null when it does not reach {@code done} within the horizon. */
-    private GoalPlanner.Plan builtGwPlan(GameState g, String id, java.util.function.Predicate<GameState> done) {
-        com.hf4all.game.bot.goals.GwRocketGoal gw = null;
-        for (Goal x : goals) if (x instanceof com.hf4all.game.bot.goals.GwRocketGoal w) gw = w;
-        if (gw == null || planner.context() == null) return null;
-        long t0 = System.currentTimeMillis();
+    private List<List<MacroAction>> builtGwTurns(com.hf4all.game.bot.goals.GwRocketGoal gw, GameState g, String id, java.util.function.Predicate<GameState> done, boolean preload) {
         Simulator s = new Simulator(g, pi, params);
         s.setDecider(pv -> outOfTurn.decide(s.state(), pi, pv, this, new ArrayList<>()));
         com.hf4all.game.bot.goals.GwPlanBuilder.Sim adapter = new com.hf4all.game.bot.goals.GwPlanBuilder.Sim() {
@@ -659,12 +655,21 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 catch (RuntimeException e) { return false; }
             }
         };
-        List<List<MacroAction>> turns;
         try {
-            turns = com.hf4all.game.bot.goals.GwPlanBuilder.build(gw, pi, planner.context(), params, adapter, done, horizonOf(id));
+            return com.hf4all.game.bot.goals.GwPlanBuilder.build(gw, pi, planner.context(), params, adapter, done, horizonOf(id), preload);
         } catch (RuntimeException e) {
             return null;
         }
+    }
+
+    private GoalPlanner.Plan builtGwPlan(GameState g, String id, java.util.function.Predicate<GameState> done) {
+        com.hf4all.game.bot.goals.GwRocketGoal gw = null;
+        for (Goal x : goals) if (x instanceof com.hf4all.game.bot.goals.GwRocketGoal w) gw = w;
+        if (gw == null || planner.context() == null) return null;
+        long t0 = System.currentTimeMillis();
+        List<List<MacroAction>> turns = builtGwTurns(gw, g, id, done, false);
+        // FW-33: none - again with the GW's supports taken aboard before the Rocket fetches it from an Outpost
+        if (turns == null) turns = builtGwTurns(gw, g, id, done, true);
         if (turns == null) return null;
         List<GoalPlanner.TurnPlan> tps = new ArrayList<>();
         int year = g.year;

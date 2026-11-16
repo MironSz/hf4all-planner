@@ -118,4 +118,33 @@ class GwSupportResearchTest {
         assertTrue(a.label().startsWith("sell hand") || a.label().startsWith("discard") || a.label().startsWith("boost"),
                 "room in the Hand for " + GwPlanBuilder.name(top) + ": " + a.label());
     }
+
+    /**
+     * FW-33 (g108 fw32 P1 Y59): the GW in the Outpost at Flora lacks a reactor (the reactor deck's top), the Rocket at the Bank with a Hand of
+     * four kit patents. Plain, the builder flies the Rocket to the Outpost (the swapped GW then has no thrust and no fuel to reach a support);
+     * with the preload, the support is taken aboard first - here its research (a card discarded for it: no goal of this planner keeps them).
+     */
+    @Test
+    void aGwInAnOutpostTakesItsSupportAboardBeforeTheFetch() throws Exception {
+        BotParams params = BotParams.defaults();
+        params.projects.gw.enabled = true;
+        GameState g = Json.read(new String(GwSupportResearchTest.class.getClassLoader().getResourceAsStream("fixtures/g108-fw32-y59.json").readAllBytes(),
+                StandardCharsets.UTF_8), GameState.class);
+        g.pending = null;
+        int me = 1;
+        g.current = me;
+        planner = new GoalPlanner(params, new InProcessRoutePlanner(params), null, null);
+        gw = new GwRocketGoal(params);
+        Goals.registerFactories(planner, params);
+        planner.begin(List.of(gw));
+        gw.begin(planner.context());
+        assertEquals("out1", GwRocketGoal.gwStack(g, me));
+        MacroAction plain = GwPlanBuilder.next(gw, g, me, planner.context(), params);
+        assertNotNull(plain);
+        assertTrue(plain.label().startsWith("fly"), "plain: the fetch first: " + plain.label());
+        MacroAction pre = GwPlanBuilder.next(gw, g, me, planner.context(), params, true);
+        assertNotNull(pre, "the preload's step");
+        assertTrue(pre.label().contains("research Penning Trap") || pre.label().startsWith("boost") || pre.label().startsWith("sell hand"),
+                "the reactor's research (or the room for it) before the fetch: " + pre.label());
+    }
 }
