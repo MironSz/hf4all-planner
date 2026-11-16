@@ -172,12 +172,14 @@ public final class GwProject {
      * FW-27b: the network builds its kit (stage 1-2: such an Assessment names no Site) for the card's type, and a Claim of ours of that type
      * waits for a Factory - the Claim anchors it (the type plan alone turns to the type of a GW card drawn, FW-20c). g108 P0 (FW-27 round,
      * Y46): stage 2 "boost the kit ... (type V)", our Claim on Vesta, Levitated Dipole (V) still read as a card to sell and sold.
+     * FW-29b: whatever type the kit is built for - the kit flies to our waiting Claim. g108 fw29 P0 Y50: the type plan S -> M, the kit
+     * "(type M)", the Dipole no longer held and sold by Y52 - and the kit flew to our Vesta Claim (V) in Y60.
      */
     static boolean claimWaits(GameState g, int me, int stage, String wanted, String type) { return waitingClaim(g, me, stage, wanted, type) != null; }
 
     /** The Claim of ours {@link #claimWaits} reads, or null. */
     static String waitingClaim(GameState g, int me, int stage, String wanted, String type) {
-        if (stage < 1 || stage >= 3 || !type.equals(wanted)) return null;
+        if (stage < 1 || stage >= 3) return null;
         for (var e : g.sites.entrySet()) {
             com.hf4all.game.model.Site s = e.getValue();
             if (s == null || s.factory || s.busted || s.claim == null || s.claim != me) continue;

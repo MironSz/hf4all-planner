@@ -253,7 +253,7 @@ class GwCycleEtaTest {
         assertTrue(GwProject.claimWaits(g, me, 2, type, type), "stage 2, the kit for our Claim's type");
         assertTrue(GwProject.claimWaits(g, me, 1, type, type), "stage 1 (cards missing), the kit for our Claim's type");
         assertFalse(GwProject.claimWaits(g, me, 3, type, type), "stage 3 names its Site (towardType)");
-        assertFalse(GwProject.claimWaits(g, me, 2, other, type), "a kit of another type");
+        assertTrue(GwProject.claimWaits(g, me, 2, other, type), "a kit of another type: it flies to our waiting Claim (FW-29b)");
         s.busted = true;
         assertFalse(GwProject.claimWaits(g, me, 2, type, type), "a Busted Claim");
         s.busted = false;
