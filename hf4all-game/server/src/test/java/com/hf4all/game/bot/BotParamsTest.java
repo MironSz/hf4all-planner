@@ -89,7 +89,9 @@ class BotParamsTest {
             // shape factors inside one goal's own importance
             "homeBernal.importanceAtAbandon", "aquas.floor", "aquas.endShare", "research.richBidShare", "colonies.idleShare", "factoryNetwork.nextFactoryShare", "factoryNetwork.missTrips", "claimTour.share", "factoryNetwork.beforeHomeShare", "planner.idleTurns", "goodRocket.richFactor",
             // FW-01/FW-02 (framework A): the projects' model constants (Turns, Aquas an Operation) and shares of their own cost of delay
-            "projects.weight", "projects.turnsPerFactory", "projects.aquasPerOp", "projects.hygieneShare");
+            "projects.weight", "projects.turnsPerFactory", "projects.aquasPerOp", "projects.hygieneShare",
+            // contracts session: VP prices, probabilities and Turn guesses of the contract plans
+            "contractPlans.defaultVp", "contractPlans.implantVp", "contractPlans.minValueVp", "contractPlans.loanMarginVp", "contractPlans.pDefaultBase", "contractPlans.pDefaultPerHazard", "contractPlans.pDefaultShortSlack", "contractPlans.priority", "contractPlans.tripTurnsGuess", "contractPlans.reviewMinVp");
 
     /** Every weight of the parameters (a double, or a table of doubles) is in exactly one group of the Normalizer, or a listed non-weight. */
     @Test
