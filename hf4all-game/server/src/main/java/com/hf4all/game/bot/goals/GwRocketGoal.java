@@ -988,7 +988,8 @@ public final class GwRocketGoal implements Goal {
      */
     @Override public Set<String> reservedCards(GameState g, int me) {
         String key = gwStack(g, me);
-        if (key == null || !StateOps.hasModule(g, "m1")) return Set.of();
+        if (!StateOps.hasModule(g, "m1")) return Set.of();
+        if (key == null) return handGwHeld(g, me);
         Map<Object, Object> m = ctx == null ? null : ctx.memo();
         Object mk = List.of("gwHeld", RocketKit.stateKey(g, me), List.copyOf(g.players.get(me).hand));
         if (m != null && m.get(mk) instanceof Set<?> v) { @SuppressWarnings("unchecked") Set<String> sv = (Set<String>) v; return sv; }
@@ -1018,6 +1019,20 @@ public final class GwRocketGoal implements Goal {
         }
         if (m != null) m.put(mk, out);
         return out;
+    }
+
+    /**
+     * FW-29 (the user's rule of 2026-11-11, an advanced goal hard-blocks the sale of what it needs): our GW card in the Hand, before it is made,
+     * is held once the project is far along - a Factory of ours makes it already, or the kit of the Factory that makes it is on its way
+     * ({@link GwProject#kitOnItsWay}). Seed g108 (fw27c, from Y30) P0 Y48: the V kit for the Levitated Dipole 6Li-H Fusion 18 Turns out, 8
+     * Aquas short of its boost; the no-income sale took the Dipole (gw-rocket -0.045 against eta:next-factory +0.053), the V Factory stood
+     * at Vesta from Y58 and the GW, cycled up again, was made only in Y69.
+     */
+    Set<String> handGwHeld(GameState g, int me) {
+        String h = gwInHand(g, me);
+        if (h == null) return Set.of();
+        if (!makers(g, me, h).isEmpty() || GwProject.kitOnItsWay(g, me, ctx, h)) return Set.of(h);
+        return Set.of();
     }
 
     /**

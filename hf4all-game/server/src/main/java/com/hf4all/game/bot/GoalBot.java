@@ -223,6 +223,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         com.hf4all.game.bot.goals.Goals.registerFactories(planner, params);
         planner.setDecider((g, pv) -> outOfTurn.decide(g, pi, pv, this, new ArrayList<>())); // our decisions in the simulation as in the game
         this.goals = List.copyOf(goals);
+        planner.context().setHolders(this.goals); // FW-29c: the holds of every goal, also in a project's plan
         this.watch = new ProgressWatch(params.progress);
     }
 
@@ -628,7 +629,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 log.note(g, pi, "project " + id + ": committed up to its first dice step (Turn " + (dice + 1) + "): planned anew on the roll");
             }
             ProjectPlan pp = new ProjectPlan(id, p, done);
-            pp.toDice = cut || (params.projects.commit.toDice && dice >= 0);
+            pp.toDice = cut || (params.projects.commit.toDice && dice >= 0) || BUILT_TO_CYCLE.equals(p.timing());
             log.note(g, pi, "project " + id + " committed: " + p.turns().size() + " Turns to its end (" + p.millis() + " ms)");
             for (String line : describe(g, p)) log.note(g, pi, "   " + line);
             projectTried.remove(id);
@@ -744,11 +745,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
     }
 
     /** FW-12: the GW project's plan built by GwPlanBuilder on a simulator, or null when it does not reach {@code done} within the horizon. */
-    private GoalPlanner.Plan builtGwPlan(GameState g, String id, java.util.function.Predicate<GameState> done) {
-        com.hf4all.game.bot.goals.GwRocketGoal gw = null;
-        for (Goal x : goals) if (x instanceof com.hf4all.game.bot.goals.GwRocketGoal w) gw = w;
-        if (gw == null || planner.context() == null) return null;
-        long t0 = System.currentTimeMillis();
+    private List<List<MacroAction>> builtGwTurns(com.hf4all.game.bot.goals.GwRocketGoal gw, GameState g, String id, java.util.function.Predicate<GameState> done, boolean preload) {
         Simulator s = new Simulator(g, pi, params);
         s.setDecider(pv -> outOfTurn.decide(s.state(), pi, pv, this, new ArrayList<>()));
         com.hf4all.game.bot.goals.GwPlanBuilder.Sim adapter = new com.hf4all.game.bot.goals.GwPlanBuilder.Sim() {
@@ -759,12 +756,24 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 catch (RuntimeException e) { return false; }
             }
         };
-        List<List<MacroAction>> turns;
         try {
-            turns = com.hf4all.game.bot.goals.GwPlanBuilder.build(gw, pi, planner.context(), params, adapter, done, horizonOf(id));
+            return com.hf4all.game.bot.goals.GwPlanBuilder.build(gw, pi, planner.context(), params, adapter, done, horizonOf(id), preload);
         } catch (RuntimeException e) {
             return null;
         }
+    }
+
+    /** FW-35: the timing note of a GW plan built to a support deck's cycle - its end is the cycle, then it is planned anew (as a dice step). */
+    static final String BUILT_TO_CYCLE = "built from the GW model (to a support deck cycle)";
+
+    private GoalPlanner.Plan builtGwPlan(GameState g, String id, java.util.function.Predicate<GameState> done) {
+        com.hf4all.game.bot.goals.GwRocketGoal gw = null;
+        for (Goal x : goals) if (x instanceof com.hf4all.game.bot.goals.GwRocketGoal w) gw = w;
+        if (gw == null || planner.context() == null) return null;
+        long t0 = System.currentTimeMillis();
+        List<List<MacroAction>> turns = builtGwTurns(gw, g, id, done, false);
+        // FW-33: none - again with the GW's supports taken aboard before the Rocket fetches it from an Outpost
+        if (turns == null) turns = builtGwTurns(gw, g, id, done, true);
         if (turns == null) return null;
         List<GoalPlanner.TurnPlan> tps = new ArrayList<>();
         int year = g.year;
@@ -773,8 +782,10 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             for (MacroAction a : t) sc.add(new GoalPlanner.Scored(a, 0, java.util.Map.of()));
             tps.add(new GoalPlanner.TurnPlan(year++, sc, List.of(), null));
         }
+        List<MacroAction> last = turns.isEmpty() ? List.of() : turns.get(turns.size() - 1);
+        boolean cycled = !last.isEmpty() && last.get(last.size() - 1).label().startsWith(com.hf4all.game.bot.goals.GwPlanBuilder.CYCLED);
         return new GoalPlanner.Plan(tps, java.util.Map.of(), java.util.Map.of(), List.of(), System.currentTimeMillis() - t0, GoalPlanner.PROJECT_DONE,
-                Simulator.visibleTops(g), new java.util.TreeSet<>(), "built from the GW model");
+                Simulator.visibleTops(g), new java.util.TreeSet<>(), cycled ? BUILT_TO_CYCLE : "built from the GW model");
     }
 
     /** FW-10: the index of the plan's first Turn with a dice step (a prospect), or -1. */
@@ -1059,24 +1070,50 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
      * The other goals' actions for the part of the committed Turn {@code committed} leaves: the free planner's first Turn from the
      * position after it, each action kept only when the plan's later Turns still validate after it and the plan still reaches its end.
      */
+    /** FW-26: the decision's next candidates a left-out choice of the filler gives way to (each costs a dry run of the plan's rest). */
+    private static final int FILLER_ALTERNATIVES = 3;
+
     private List<MacroAction> filler(GameState g, List<MacroAction> committed) {
         Simulator sim = new Simulator(g, pi, params);
         sim.setDecider(pv -> outOfTurn.decide(sim.state(), pi, pv, this, new ArrayList<>()));
         if (dryRun(sim, pi, committed) != null) return List.of();
-        GoalPlanner.Plan fp = planner.plan(sim.state(), pi, goals, lastGoal);
+        GoalPlanner.Plan fp = planner.plan(sim.state(), pi, goals, lastGoal, 1); // FW-31: its first Turn only
         if (fp.turns().isEmpty()) return List.of();
         List<MacroAction> out = new ArrayList<>();
         GameState at = sim.state();
-        for (GoalPlanner.Scored sc : fp.turns().get(0).actions()) {
-            MacroAction a = sc.action();
-            Simulator trial = new Simulator(at, pi, params);
-            trial.setDecider(pv -> outOfTurn.decide(trial.state(), pi, pv, this, new ArrayList<>()));
-            String why = dryRun(trial, pi, List.of(a));
-            if (why == null) why = restInvalid(trial.state());
-            if (why != null) { log.note(g, pi, "project " + project.id + ": " + a.label() + " left out (" + why + ")"); continue; }
-            out.add(a);
-            scoredOf.put(a, sc);
-            at = trial.state();
+        GoalPlanner.TurnPlan first = fp.turns().get(0);
+        for (int k = 0; k < first.actions().size(); k++) {
+            // FW-26: a choice the plan's rest shuts out gives way to the decision's next candidate still better than "nothing" - before, the
+            // Operation was lost with it. g114 P0 (FW-24 round, Y45-Y46): 8 patents in the Hand, our GW on the deck top 4 sales away; the boost
+            // of two spare cards left out (a card of the plan's kit boost) and no Operation in two Turns, the sale next in line never tried.
+            GoalPlanner.Scored chosen = first.actions().get(k);
+            List<GoalPlanner.Scored> tries = new ArrayList<>(List.of(chosen));
+            if (k < first.decisions().size()) {
+                List<GoalPlanner.Scored> cs = first.decisions().get(k).candidates();
+                int at0 = cs.indexOf(chosen);
+                for (int j = at0 < 0 ? 0 : at0 + 1; j < cs.size() && tries.size() < 1 + FILLER_ALTERNATIVES; j++) {
+                    GoalPlanner.Scored c = cs.get(j);
+                    if (c.action().isNothing() || c.score() == Double.NEGATIVE_INFINITY) break; // worse than waiting
+                    if (c.action().label().equals(chosen.action().label())) continue;
+                    if (first.actions().subList(k + 1, first.actions().size()).stream().anyMatch(s -> s.action().label().equals(c.action().label()))) continue; // a later decision's own
+                    tries.add(c);
+                }
+            }
+            for (int j = 0; j < tries.size(); j++) {
+                GoalPlanner.Scored sc = tries.get(j);
+                MacroAction a = sc.action();
+                if (out.stream().anyMatch(o -> o.label().equals(a.label()))) continue;
+                Simulator trial = new Simulator(at, pi, params);
+                trial.setDecider(pv -> outOfTurn.decide(trial.state(), pi, pv, this, new ArrayList<>()));
+                String why = dryRun(trial, pi, List.of(a));
+                if (why == null) why = restInvalid(trial.state());
+                if (why != null) { log.note(g, pi, "project " + project.id + ": " + a.label() + " left out (" + why + ")"); continue; }
+                if (j > 0) log.note(g, pi, "project " + project.id + ": " + a.label() + " instead (the decision's next candidate)");
+                out.add(a);
+                scoredOf.put(a, sc);
+                at = trial.state();
+                break;
+            }
         }
         if (!out.isEmpty()) log.note(g, pi, "project " + project.id + ": with it this Turn - " + labels(out));
         return out;
@@ -1090,7 +1127,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
      */
     private List<MacroAction> fillerBefore(GameState g, List<MacroAction> committed) {
         if (committed.isEmpty()) return new ArrayList<>();
-        GoalPlanner.Plan fp = planner.plan(g, pi, goals, lastGoal);
+        GoalPlanner.Plan fp = planner.plan(g, pi, goals, lastGoal, 1); // FW-31: its first Turn only
         if (fp.turns().isEmpty()) return new ArrayList<>();
         Simulator after = new Simulator(g, pi, params);
         after.setDecider(pv -> outOfTurn.decide(after.state(), pi, pv, this, new ArrayList<>()));

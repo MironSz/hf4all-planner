@@ -218,11 +218,18 @@ public final class GoalPlanner {
     }
 
     /** Plan {@code params.planner.horizon} Turns for seat {@code me} from the real position (never changed). */
-    public Plan plan(GameState real, int me, List<Goal> goals, Goal lastGoal) {
+    public Plan plan(GameState real, int me, List<Goal> goals, Goal lastGoal) { return plan(real, me, goals, lastGoal, params.planner.horizon); }
+
+    /**
+     * FW-31: {@link #plan} over {@code horizon} Turns. The search is greedy - a Turn's choices read only the position it starts from - so a
+     * caller that takes the first Turn alone (the committed project's filler) plans one Turn: the same first Turn at a tenth of the cost.
+     * g114 fw25 (from Y30): 156 plans of 10 Turns, 210 of the game's 250 minutes, two of them each Turn a project was committed.
+     */
+    public Plan plan(GameState real, int me, List<Goal> goals, Goal lastGoal, int horizon) {
         boolean thaw = Currency.frozen() == null; // a bot's Turn holds its purse for the Turn; a plan on its own holds it for itself
         if (thaw) Currency.freeze(purse(real, me));
         try {
-            return planFrozen(real, me, goals, lastGoal);
+            return planFrozen(real, me, goals, lastGoal, horizon, null, true);
         } finally {
             if (thaw) Currency.freeze(null);
         }
@@ -303,7 +310,7 @@ public final class GoalPlanner {
             }
             if (sim.state().gameOver != null) stopped = "game over";
             if (stopped == null && done != null && done.test(sim.state())) stopped = PROJECT_DONE;
-            if (stopped == null) pruning.turnStart(sim.state(), t + 1, distances(sim.state(), me, goals));
+            if (stopped == null && t + 1 < horizon) pruning.turnStart(sim.state(), t + 1, distances(sim.state(), me, goals)); // FW-31: none for a Turn not planned
         }
         if (logIt && log != null && !turns.isEmpty() && !turns.get(0).decisions().isEmpty()) log.importances(real, me, turns.get(0).decisions().get(0).importances());
         Plan plan = new Plan(turns, initial, distances(finalView(sim.state()), me, goals), new ArrayList<>(sim.risks()), System.currentTimeMillis() - t0, stopped, Simulator.visibleTops(real), used, Profile.line());

@@ -81,7 +81,9 @@ public final class GwProject {
         // FW-20b: a top the simulation hides (the card under one just researched) is a card of the deck's make-up - the cycle's reading, not
         // a closed project. g113 P0 (FW-21 round, Y64): each cycle step read eta:gw -4.67 (the way closed after it), a freighter's research won.
         if (!com.hf4all.game.model.SimHooks.visible(g, d.get(0))) return cycleFirst(gw, g, me, params, ctx, d);
-        if (!GoodRocketGoal.gwUsable(g, me) && !gw.plannedTop(g, me)) return cycleFirst(gw, g, me, params, ctx, d);
+        // FW-25: the top researched is one compute keeps - our Factory's, or the one the kit flies to (FW-20c); plannedTop's other reading
+        // (a type the plan heads for) is a card compute sells, the way then a research of it and a cycle after.
+        if (!GoodRocketGoal.gwUsable(g, me) && !kitOnItsWay(g, me, ctx, d.get(0))) return cycleFirst(gw, g, me, params, ctx, d);
         String top = d.get(0);
         GameState c = com.hf4all.game.bot.Sim.copy(g);
         c.decks.get(Isotope.DECK).remove(0);
@@ -104,13 +106,14 @@ public final class GwProject {
      * Factory from Y52, the deck cycled at +0.07 a step in Y50, Y59, ..., the S Salt-water Zubrin drawn in Y79.
      */
     private static Eta cycleFirst(GwRocketGoal gw, GameState g, int me, BotParams params, GoalContext ctx, List<String> d) {
-        java.util.Set<String> types = new java.util.HashSet<>(gw.planTypes(g, me));
         String first = null;
         int m = 0;
         for (String id : d) {
-            com.hf4all.game.data.CardDb.CardDef def = GameData.get().cards.def(id);
-            String spec = def == null || def.b == null ? null : def.b.spec;
-            if (spec == null || (FactoryNetworkGoal.ownsFactory(g, me, spec) == null && !types.contains(spec))) continue;
+            // FW-25: a card the cycle aims at is one {@link #compute} keeps in the Hand - made by a Factory of ours, or by the one the kit flies
+            // to (FW-20c). The type plan's types counted as well, but compute sells such a card: the way read a cycle to it, then a second
+            // cycle (and the Hand's sales twice) to the next. g112 P0 (FW-24 round, Y60): our D Factory at Icarion, an M card of the type plan
+            // before the D one - "[cycle 3.0 researches, 2 of 6, 3 sold] [cycle 3.5, 1 of 5, 4 sold]", ETA 23.5 of 24 left, the GW made Y76.
+            if (GwRocketGoal.makers(g, me, id).isEmpty() && !kitOnItsWay(g, me, ctx, id)) continue;
             m++;
             if (first == null) first = id;
         }
@@ -149,14 +152,58 @@ public final class GwProject {
         return (int) Math.ceil(Math.max(0, com.hf4all.game.engine.Contracts.patentHand(p) + researches - 4) - 1e-9);
     }
 
-    /** FW-20c: the factory kit is on its way to a Site of GW card {@code id}'s Black-Side type (the made stage's test for a GW no Factory of ours makes). */
-    private static boolean kitOnItsWay(GameState g, int me, GoalContext ctx, String id) {
+    /**
+     * FW-20c: the factory kit is on its way to a Site of GW card {@code id}'s Black-Side type (the made stage's test for a GW no Factory of
+     * ours makes). FW-27: or the network's next Site is a Claim of ours of that type, its kit not yet built - the Claim is ours on the map,
+     * not the type plan's reading of the card. g108 P0 (FW-24 round, Y46): the kit Rocket ran dry on the way to our Vesta Claim (V), the
+     * network back to stage 2 (a new V kit for Vesta), and Levitated Dipole (V) in the Hand read as a card to sell - sold Y46, the deck
+     * cycled for it again till Y62, the GW Operational Y73 (base: Y57).
+     */
+    static boolean kitOnItsWay(GameState g, int me, GoalContext ctx, String id) {
         FactoryNetworkGoal net = network(ctx);
         if (net == null || !net.active(g, me)) return false;
         FactoryNetworkGoal.Assessment as = net.assess(g, me);
         String type = GwRocketGoal.blackSpec(id);
-        String siteType = as.site() == null || as.site().node() == null ? null : GameData.get().map.node(as.site().node()).spec;
-        return as.stage() >= 3 && type != null && type.equals(siteType);
+        if (type == null) return false;
+        return kitSite(g, me, net, as, type) != null;
+    }
+
+    /**
+     * FW-27b: the network builds its kit (stage 1-2: such an Assessment names no Site) for the card's type, and a Claim of ours of that type
+     * waits for a Factory - the Claim anchors it (the type plan alone turns to the type of a GW card drawn, FW-20c). g108 P0 (FW-27 round,
+     * Y46): stage 2 "boost the kit ... (type V)", our Claim on Vesta, Levitated Dipole (V) still read as a card to sell and sold.
+     * FW-29b: whatever type the kit is built for - the kit flies to our waiting Claim. g108 fw29 P0 Y50: the type plan S -> M, the kit
+     * "(type M)", the Dipole no longer held and sold by Y52 - and the kit flew to our Vesta Claim (V) in Y60.
+     */
+    static boolean claimWaits(GameState g, int me, int stage, String wanted, String type) { return waitingClaim(g, me, stage, wanted, type) != null; }
+
+    /** The Claim of ours {@link #claimWaits} reads, or null. */
+    static String waitingClaim(GameState g, int me, int stage, String wanted, String type) {
+        if (stage < 1 || stage >= 3) return null;
+        for (var e : g.sites.entrySet()) {
+            com.hf4all.game.model.Site s = e.getValue();
+            if (s == null || s.factory || s.busted || s.claim == null || s.claim != me) continue;
+            var node = GameData.get().map.node(e.getKey());
+            if (node != null && type.equals(node.spec)) return e.getKey();
+        }
+        return null;
+    }
+
+    /** The Site the network's kit heads for that makes a {@code type} card: its own Site ({@link #towardType}) or our waiting Claim (FW-27b). */
+    static String kitSite(GameState g, int me, FactoryNetworkGoal net, FactoryNetworkGoal.Assessment as, String type) {
+        if (as == null) return null;
+        if (towardType(g, me, as, type)) return as.site().node();
+        return net == null ? null : waitingClaim(g, me, as.stage(), net.wantedType(g, me), type);
+    }
+
+    /** The network's Site is of {@code type} and its kit is on the way (stage 3+), or the Site is a Claim of ours (FW-27). */
+    static boolean towardType(GameState g, int me, FactoryNetworkGoal.Assessment as, String type) {
+        if (as == null || as.site() == null || as.site().node() == null) return false;
+        String node = as.site().node();
+        if (!type.equals(GameData.get().map.node(node).spec)) return false;
+        if (as.stage() >= 3) return true;
+        com.hf4all.game.model.Site site = g.sites.get(node);
+        return as.stage() >= 1 && site != null && !site.factory && site.claim != null && site.claim == me;
     }
 
     private static Eta compute(GwRocketGoal gw, GameState g, int me, BotParams params, GoalContext ctx) {
@@ -177,16 +224,25 @@ public final class GwProject {
             if (GwRocketGoal.gwInHand(c, me) == null) return researchFirst(gw, c, me, params, ctx);
             return compute(gw, c, me, params, ctx);
         }
-        if (r == null || ctx == null) return closed("no Rocket");
-        if (ctx != null && ("rocket".equals(key) || hand != null) && StuckShipGoal.marooned(g, me, ctx, r)) return closed("the Rocket is marooned");
+        if (ctx == null) return closed("no Rocket");
         int turnsLeft = Currency.yearsLeft(g); // a Turn of ours a year
         if (GwRocketGoal.isOutpost(key)) {
             // FW-03: the GW made into an Outpost - the Rocket's trip there, then the rest as with the GW aboard there (its move of this Turn spent).
+            // FW-30: no Rocket, or one stuck away (stuck-ship): a new Rocket from the Bank fetches it - its assembly Turn and a flight's estimate,
+            // the same before and after the stuck one's write-off. g113 (fw27c, from Y30) P1 Y69-Y84: the GW made into the out1 at Lutetia, the
+            // Rocket stuck since Y62 - "fetch from the out1 4 (estimate)" with it, "no Rocket" after its write-off (eta:gw -1.8): never written
+            // off, the GW never fetched.
             Stack o = p.stacks.get(key);
-            GwRocketGoal.Trip trip = o.node.equals(r.node) ? new GwRocketGoal.Trip(o.node, 0, null) : gw.tripTo(g, me, List.of(o.node));
-            double fetch = trip == null ? FactoryNetworkGoal.FLIGHT_TURNS : trip.route() == null ? 0 : trip.route().turns;
+            boolean fresh = r == null || r.cards.isEmpty() || StuckShipGoal.stuck(g, me, ctx, "rocket", params);
+            GwRocketGoal.Trip trip = fresh ? null : o.node.equals(r.node) ? new GwRocketGoal.Trip(o.node, 0, null) : gw.tripTo(g, me, List.of(o.node));
+            double fetch = fresh ? FactoryNetworkGoal.FLIGHT_TURNS + 1 : trip == null ? FactoryNetworkGoal.FLIGHT_TURNS : trip.route() == null ? 0 : trip.route().turns;
             GameState c = com.hf4all.game.bot.Sim.copy(g);
             Player cp = c.players.get(me);
+            if (fresh) {
+                Stack nr = Stack.at(o.node);
+                nr.fuel = cp.stacks.get(key).fuel;
+                cp.stacks.rocket = nr;
+            }
             cp.stacks.rocket.cards.addAll(cp.stacks.get(key).cards);
             cp.stacks.rocket.node = o.node;
             cp.stacks.set(key, null);
@@ -196,8 +252,20 @@ public final class GwProject {
             if (!rest.open()) return rest;
             double shift = fetch > 0 && g.current == me && g.turn.moved ? 1 : 0;
             return new Eta(true, fetch + shift + rest.turns(), turnsLeft, rest.full() && trip != null, rest.tw(), rest.release(),
-                    String.format(Locale.ROOT, "[fetch from the %s %.0f%s] ", key, fetch, trip == null ? " (estimate)" : "") + rest.why());
+                    String.format(Locale.ROOT, "[fetch from the %s %.0f%s] ", key, fetch, fresh ? " (a new Rocket from the Bank, estimate)" : trip == null ? " (estimate)" : "") + rest.why());
         }
+        if (r == null) {
+            // FW-32: no Rocket in its slot (a write-off, a stuck one parked as an Outpost) - a new one is assembled at the Bank: its Turn, then
+            // the way as with that Rocket. g108 fw29c P0 Y46-Y64: the dead kit Rocket at Lagrange Burn #147, its write-off and its parking
+            // each eta:gw -0.41 ("no Rocket": the way closed) - neither taken in 18 years, the V kit never flew, the Levitated Dipole never made.
+            GameState c = com.hf4all.game.bot.Sim.copy(g);
+            Player cp = c.players.get(me);
+            cp.stacks.rocket = Stack.at(StateOps.bankNode(cp));
+            Eta rest = compute(gw, c, me, params, ctx);
+            if (!rest.open()) return rest;
+            return new Eta(true, 1 + rest.turns(), turnsLeft, false, rest.tw(), rest.release(), "[a new Rocket at the Bank 1] " + rest.why(), rest.card());
+        }
+        if (("rocket".equals(key) || hand != null) && StuckShipGoal.marooned(g, me, ctx, r)) return closed("the Rocket is marooned");
         boolean mine = g.current == me;
         int opShift = mine && g.turn.op == null ? 0 : 1;
         int moveShift = mine && !g.turn.moved ? 0 : 1;
@@ -232,13 +300,13 @@ public final class GwProject {
                 FactoryNetworkGoal.Assessment as = net.assess(g, me);
                 com.hf4all.game.data.CardDb.CardDef def = GameData.get().cards.def(hand);
                 String type = def == null || def.b == null ? null : def.b.spec;
-                String siteType = as.site() == null || as.site().node() == null ? null : GameData.get().map.node(as.site().node()).spec;
-                if (as.stage() < 3 || type == null || !type.equals(siteType)) return closed("no maker Factory of ours (the kit not on its way to a " + type + " Site)");
+                String toward = type == null ? null : kitSite(g, me, net, as, type);
+                if (toward == null) return closed("no maker Factory of ours (the kit not on its way to a " + type + " Site)");
                 NextFactory.Eta nf = net.eta(g, me);
                 if (!Double.isFinite(nf.turns())) return closed("no maker Factory, the next Factory has no ETA");
                 t += nf.turns() + 1;
                 full = false;
-                at = as.site().node();
+                at = toward;
                 why.append(String.format(Locale.ROOT, "made: the %s Factory in %.1f + ET 1", type, nf.turns()));
             }
             first = false;
@@ -427,7 +495,7 @@ public final class GwProject {
 
     private static FactoryNetworkGoal network(GoalContext ctx) {
         if (ctx == null || ctx.goals() == null) return null;
-        for (var x : ctx.goals()) if (x instanceof FactoryNetworkGoal n) return n;
+        for (var x : ctx.allGoals()) if (x instanceof FactoryNetworkGoal n) return n; // FW-29c: also in a plan of a few goals
         return null;
     }
 
