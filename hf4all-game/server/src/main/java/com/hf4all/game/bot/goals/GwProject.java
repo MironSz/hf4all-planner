@@ -254,7 +254,17 @@ public final class GwProject {
             return new Eta(true, fetch + shift + rest.turns(), turnsLeft, rest.full() && trip != null, rest.tw(), rest.release(),
                     String.format(Locale.ROOT, "[fetch from the %s %.0f%s] ", key, fetch, fresh ? " (a new Rocket from the Bank, estimate)" : trip == null ? " (estimate)" : "") + rest.why());
         }
-        if (r == null) return closed("no Rocket");
+        if (r == null) {
+            // FW-32: no Rocket in its slot (a write-off, a stuck one parked as an Outpost) - a new one is assembled at the Bank: its Turn, then
+            // the way as with that Rocket. g108 fw29c P0 Y46-Y64: the dead kit Rocket at Lagrange Burn #147, its write-off and its parking
+            // each eta:gw -0.41 ("no Rocket": the way closed) - neither taken in 18 years, the V kit never flew, the Levitated Dipole never made.
+            GameState c = com.hf4all.game.bot.Sim.copy(g);
+            Player cp = c.players.get(me);
+            cp.stacks.rocket = Stack.at(StateOps.bankNode(cp));
+            Eta rest = compute(gw, c, me, params, ctx);
+            if (!rest.open()) return rest;
+            return new Eta(true, 1 + rest.turns(), turnsLeft, false, rest.tw(), rest.release(), "[a new Rocket at the Bank 1] " + rest.why(), rest.card());
+        }
         if (("rocket".equals(key) || hand != null) && StuckShipGoal.marooned(g, me, ctx, r)) return closed("the Rocket is marooned");
         boolean mine = g.current == me;
         int opShift = mine && g.turn.op == null ? 0 : 1;
