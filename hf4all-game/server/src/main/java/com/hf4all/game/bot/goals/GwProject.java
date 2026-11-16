@@ -152,14 +152,29 @@ public final class GwProject {
         return (int) Math.ceil(Math.max(0, com.hf4all.game.engine.Contracts.patentHand(p) + researches - 4) - 1e-9);
     }
 
-    /** FW-20c: the factory kit is on its way to a Site of GW card {@code id}'s Black-Side type (the made stage's test for a GW no Factory of ours makes). */
-    private static boolean kitOnItsWay(GameState g, int me, GoalContext ctx, String id) {
+    /**
+     * FW-20c: the factory kit is on its way to a Site of GW card {@code id}'s Black-Side type (the made stage's test for a GW no Factory of
+     * ours makes). FW-27: or the network's next Site is a Claim of ours of that type, its kit not yet built - the Claim is ours on the map,
+     * not the type plan's reading of the card. g108 P0 (FW-24 round, Y46): the kit Rocket ran dry on the way to our Vesta Claim (V), the
+     * network back to stage 2 (a new V kit for Vesta), and Levitated Dipole (V) in the Hand read as a card to sell - sold Y46, the deck
+     * cycled for it again till Y62, the GW Operational Y73 (base: Y57).
+     */
+    static boolean kitOnItsWay(GameState g, int me, GoalContext ctx, String id) {
         FactoryNetworkGoal net = network(ctx);
         if (net == null || !net.active(g, me)) return false;
         FactoryNetworkGoal.Assessment as = net.assess(g, me);
         String type = GwRocketGoal.blackSpec(id);
-        String siteType = as.site() == null || as.site().node() == null ? null : GameData.get().map.node(as.site().node()).spec;
-        return as.stage() >= 3 && type != null && type.equals(siteType);
+        return type != null && towardType(g, me, as, type);
+    }
+
+    /** The network's Site is of {@code type} and its kit is on the way (stage 3+), or the Site is a Claim of ours (FW-27). */
+    static boolean towardType(GameState g, int me, FactoryNetworkGoal.Assessment as, String type) {
+        if (as == null || as.site() == null || as.site().node() == null) return false;
+        String node = as.site().node();
+        if (!type.equals(GameData.get().map.node(node).spec)) return false;
+        if (as.stage() >= 3) return true;
+        com.hf4all.game.model.Site site = g.sites.get(node);
+        return as.stage() >= 1 && site != null && !site.factory && site.claim != null && site.claim == me;
     }
 
     private static Eta compute(GwRocketGoal gw, GameState g, int me, BotParams params, GoalContext ctx) {
@@ -235,8 +250,7 @@ public final class GwProject {
                 FactoryNetworkGoal.Assessment as = net.assess(g, me);
                 com.hf4all.game.data.CardDb.CardDef def = GameData.get().cards.def(hand);
                 String type = def == null || def.b == null ? null : def.b.spec;
-                String siteType = as.site() == null || as.site().node() == null ? null : GameData.get().map.node(as.site().node()).spec;
-                if (as.stage() < 3 || type == null || !type.equals(siteType)) return closed("no maker Factory of ours (the kit not on its way to a " + type + " Site)");
+                if (type == null || !towardType(g, me, as, type)) return closed("no maker Factory of ours (the kit not on its way to a " + type + " Site)");
                 NextFactory.Eta nf = net.eta(g, me);
                 if (!Double.isFinite(nf.turns())) return closed("no maker Factory, the next Factory has no ETA");
                 t += nf.turns() + 1;

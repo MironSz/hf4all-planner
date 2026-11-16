@@ -196,4 +196,34 @@ class GwCycleEtaTest {
         assertEquals(1, withPlanCard.why().split("\\[cycle the GW deck", -1).length - 1, "one cycle: " + withPlanCard.line());
         assertEquals(asDead.turns(), withPlanCard.turns(), 1e-6, "the plan's card reads as a card to sell: " + withPlanCard.line() + " / " + asDead.line());
     }
+
+    /**
+     * FW-27 (g108 P0, FW-24 round, Y46): the kit Rocket ran dry on the way to our Vesta Claim, the network back at stage 2 (a new kit for the
+     * same Claim) - a GW card of the Claim's type is still made by the Factory we are on the way to, not a card to sell.
+     */
+    @Test
+    void ourClaimOfTheCardsTypeKeepsItWhileItsKitIsBuilt() throws Exception {
+        GameState g = load();
+        int me = 0;
+        var map = com.hf4all.game.data.GameData.get().map;
+        String node = null;
+        for (String id : com.hf4all.game.engine.StateOps.siteIds(g)) {
+            var st = g.sites.get(id);
+            if (map.node(id).spec != null && (st == null || (st.claim == null && !st.factory))) { node = id; break; }
+        }
+        assertNotNull(node, "a free Site");
+        String type = map.node(node).spec;
+        String other = type.equals("V") ? "S" : "V";
+        FactoryNetworkGoal.SiteChoice site = new FactoryNetworkGoal.SiteChoice(node, 1, null, null, 0, 1, 1, false, java.util.Set.of());
+        FactoryNetworkGoal.Assessment building = new FactoryNetworkGoal.Assessment(2, 1, "stage 2", null, site);
+        FactoryNetworkGoal.Assessment flying = new FactoryNetworkGoal.Assessment(3, 1, "stage 3", null, site);
+        assertFalse(GwProject.towardType(g, me, building, type), "stage 2 to a Site no one claims: the type plan's reading only");
+        assertTrue(GwProject.towardType(g, me, flying, type), "stage 3: the kit on its way");
+        com.hf4all.game.model.Site s = g.sites.computeIfAbsent(node, k -> new com.hf4all.game.model.Site());
+        s.claim = me;
+        assertTrue(GwProject.towardType(g, me, building, type), "stage 2 to our Claim: the Factory we are on the way to");
+        assertFalse(GwProject.towardType(g, me, building, other), "another type");
+        s.claim = 1;
+        assertFalse(GwProject.towardType(g, me, building, type), "a rival's Claim");
+    }
 }
