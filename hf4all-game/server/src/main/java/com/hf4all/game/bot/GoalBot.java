@@ -936,6 +936,9 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
      * The other goals' actions for the part of the committed Turn {@code committed} leaves: the free planner's first Turn from the
      * position after it, each action kept only when the plan's later Turns still validate after it and the plan still reaches its end.
      */
+    /** FW-26: the decision's next candidates a left-out choice of the filler gives way to (each costs a dry run of the plan's rest). */
+    private static final int FILLER_ALTERNATIVES = 3;
+
     private List<MacroAction> filler(GameState g, List<MacroAction> committed) {
         Simulator sim = new Simulator(g, pi, params);
         sim.setDecider(pv -> outOfTurn.decide(sim.state(), pi, pv, this, new ArrayList<>()));
@@ -944,16 +947,39 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         if (fp.turns().isEmpty()) return List.of();
         List<MacroAction> out = new ArrayList<>();
         GameState at = sim.state();
-        for (GoalPlanner.Scored sc : fp.turns().get(0).actions()) {
-            MacroAction a = sc.action();
-            Simulator trial = new Simulator(at, pi, params);
-            trial.setDecider(pv -> outOfTurn.decide(trial.state(), pi, pv, this, new ArrayList<>()));
-            String why = dryRun(trial, pi, List.of(a));
-            if (why == null) why = restInvalid(trial.state());
-            if (why != null) { log.note(g, pi, "project " + project.id + ": " + a.label() + " left out (" + why + ")"); continue; }
-            out.add(a);
-            scoredOf.put(a, sc);
-            at = trial.state();
+        GoalPlanner.TurnPlan first = fp.turns().get(0);
+        for (int k = 0; k < first.actions().size(); k++) {
+            // FW-26: a choice the plan's rest shuts out gives way to the decision's next candidate still better than "nothing" - before, the
+            // Operation was lost with it. g114 P0 (FW-24 round, Y45-Y46): 8 patents in the Hand, our GW on the deck top 4 sales away; the boost
+            // of two spare cards left out (a card of the plan's kit boost) and no Operation in two Turns, the sale next in line never tried.
+            GoalPlanner.Scored chosen = first.actions().get(k);
+            List<GoalPlanner.Scored> tries = new ArrayList<>(List.of(chosen));
+            if (k < first.decisions().size()) {
+                List<GoalPlanner.Scored> cs = first.decisions().get(k).candidates();
+                int at0 = cs.indexOf(chosen);
+                for (int j = at0 < 0 ? 0 : at0 + 1; j < cs.size() && tries.size() < 1 + FILLER_ALTERNATIVES; j++) {
+                    GoalPlanner.Scored c = cs.get(j);
+                    if (c.action().isNothing() || c.score() == Double.NEGATIVE_INFINITY) break; // worse than waiting
+                    if (c.action().label().equals(chosen.action().label())) continue;
+                    if (first.actions().subList(k + 1, first.actions().size()).stream().anyMatch(s -> s.action().label().equals(c.action().label()))) continue; // a later decision's own
+                    tries.add(c);
+                }
+            }
+            for (int j = 0; j < tries.size(); j++) {
+                GoalPlanner.Scored sc = tries.get(j);
+                MacroAction a = sc.action();
+                if (out.stream().anyMatch(o -> o.label().equals(a.label()))) continue;
+                Simulator trial = new Simulator(at, pi, params);
+                trial.setDecider(pv -> outOfTurn.decide(trial.state(), pi, pv, this, new ArrayList<>()));
+                String why = dryRun(trial, pi, List.of(a));
+                if (why == null) why = restInvalid(trial.state());
+                if (why != null) { log.note(g, pi, "project " + project.id + ": " + a.label() + " left out (" + why + ")"); continue; }
+                if (j > 0) log.note(g, pi, "project " + project.id + ": " + a.label() + " instead (the decision's next candidate)");
+                out.add(a);
+                scoredOf.put(a, sc);
+                at = trial.state();
+                break;
+            }
         }
         if (!out.isEmpty()) log.note(g, pi, "project " + project.id + ": with it this Turn - " + labels(out));
         return out;
