@@ -120,4 +120,80 @@ class GwCycleEtaTest {
         assertEquals(1.0, five.turns() - four.turns(), 1e-6, "one Hand card more over the limit is one sale more: " + five.line() + " / " + four.line());
         assertTrue(four.turns() > empty.turns(), "a full Hand is slower than an empty one: " + four.line() + " / " + empty.line());
     }
+
+    /**
+     * FW-25 (g112 P0, FW-24 round, Y60): a GW card of a type the plan heads for (plannedTypes) that no Factory of
+     * ours makes and no kit flies to is sold when drawn (compute, FW-20c) - so the cycle aims past it, as past any card to sell: one cycle,
+     * not a cycle to it and a second one to the card our Factory makes.
+     */
+    @Test
+    void aTypePlanCardTheKitDoesNotFlyToIsACardToSell() throws Exception {
+        GameState g = load();
+        int me = 0;
+        BotParams params = BotParams.defaults();
+        params.projects.gw.enabled = true;
+        GoalPlanner planner = new GoalPlanner(params, new InProcessRoutePlanner(params), null, null);
+        GwRocketGoal gw = new GwRocketGoal(params);
+        Goals.registerFactories(planner, params);
+        FactoryNetworkGoal net = new FactoryNetworkGoal(params);
+        planner.begin(List.of(gw, net));
+        gw.begin(planner.context());
+        net.begin(planner.context());
+        var cards = com.hf4all.game.data.GameData.get().cards;
+        String ours = null;
+        for (int i = 100; i < 200 && ours == null; i++) {
+            String id = "M1W" + i;
+            if (Isotope.DECK.equals(cards.deckOf(id)) && !g.decks.get(Isotope.DECK).contains(id) && !GwRocketGoal.makers(g, me, id).isEmpty()) ours = id;
+        }
+        assertNotNull(ours, "a GW card a Factory of P0 makes");
+        String o = ours;
+        for (var p : g.players) { p.hand.remove(o); for (String k : List.of("rocket", "out1", "out2", "freighter")) { var st = p.stacks.get(k); if (st != null) st.cards.removeIf(x -> x.id.equals(o)); } }
+        List<String> d = g.decks.get(Isotope.DECK);
+        d.remove(o);
+        d.add(o);
+        g.players.get(me).hand.clear();
+        FactoryNetworkGoal.Assessment as = net.assess(g, me);
+        String kitType = as.site() == null || as.site().node() == null ? null : com.hf4all.game.data.GameData.get().map.node(as.site().node()).spec;
+        // two deck cards P0 does not make, of types no kit flies to and not the plan's
+        String planCard = null, dead = null;
+        for (String a : d) {
+            String t = GwRocketGoal.blackSpec(a);
+            if (a.equals(o) || t == null || t.equals(kitType) || !GwRocketGoal.makers(g, me, a).isEmpty() || gw.planTypes(g, me).contains(t)) continue;
+            for (String b : d)
+                if (!b.equals(a) && !b.equals(o) && GwRocketGoal.makers(g, me, b).isEmpty() && !t.equals(GwRocketGoal.blackSpec(b))
+                        && !gw.planTypes(g, me).contains(GwRocketGoal.blackSpec(b)) && !GwRocketGoal.blackSpec(b).equals(kitType)) { planCard = a; dead = b; break; }
+            if (planCard != null) break;
+        }
+        assertNotNull(planCard, "two GW deck cards P0 does not make");
+        String planType = GwRocketGoal.blackSpec(planCard);
+        // the deck: the plan's card, a card to sell, ours (the rest to P1's Hand, out of P0's way)
+        for (String x : List.copyOf(d)) if (!x.equals(planCard) && !x.equals(dead) && !x.equals(o)) { d.remove(x); g.players.get(1).hand.add(x); }
+        d.clear();
+        d.addAll(List.of(planCard, dead, o));
+        // without the plan's type: a fresh planner
+        GoalPlanner p2 = new GoalPlanner(params, new InProcessRoutePlanner(params), null, null);
+        GwRocketGoal gw2 = new GwRocketGoal(params);
+        Goals.registerFactories(p2, params);
+        FactoryNetworkGoal net2 = new FactoryNetworkGoal(params);
+        p2.begin(List.of(gw2, net2));
+        gw2.begin(p2.context());
+        net2.begin(p2.context());
+        assertFalse(gw2.planTypes(g, me).contains(planType), "no " + planType + " in the plan's types: " + gw2.planTypes(g, me));
+        GwProject.Eta asDead = gw2.eta(g, me);
+        // with it: the type plan heads for the card's type (a Factory we are on the way to, as read by plannedTypes), the kit flies elsewhere
+        planner = new GoalPlanner(params, new InProcessRoutePlanner(params), null, null);
+        gw = new GwRocketGoal(params);
+        Goals.registerFactories(planner, params);
+        net = new FactoryNetworkGoal(params);
+        planner.begin(List.of(gw, net));
+        gw.begin(planner.context());
+        net.begin(planner.context());
+        planner.context().memo().put(List.of("gwPlannedTypes", RocketKit.stateKey(g, me), g.cyclePos, FactoryNetworkGoal.claimsSignature(g)),
+                new java.util.TreeSet<>(java.util.Set.of(planType)));
+        assertTrue(gw.planTypes(g, me).contains(planType), planType + " in the plan's types: " + gw.planTypes(g, me));
+        GwProject.Eta withPlanCard = gw.eta(g, me);
+        assertTrue(withPlanCard.open() && asDead.open(), withPlanCard.line() + " / " + asDead.line());
+        assertEquals(1, withPlanCard.why().split("\\[cycle the GW deck", -1).length - 1, "one cycle: " + withPlanCard.line());
+        assertEquals(asDead.turns(), withPlanCard.turns(), 1e-6, "the plan's card reads as a card to sell: " + withPlanCard.line() + " / " + asDead.line());
+    }
 }

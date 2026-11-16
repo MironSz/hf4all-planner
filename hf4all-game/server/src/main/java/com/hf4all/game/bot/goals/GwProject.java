@@ -81,7 +81,9 @@ public final class GwProject {
         // FW-20b: a top the simulation hides (the card under one just researched) is a card of the deck's make-up - the cycle's reading, not
         // a closed project. g113 P0 (FW-21 round, Y64): each cycle step read eta:gw -4.67 (the way closed after it), a freighter's research won.
         if (!com.hf4all.game.model.SimHooks.visible(g, d.get(0))) return cycleFirst(gw, g, me, params, ctx, d);
-        if (!GoodRocketGoal.gwUsable(g, me) && !gw.plannedTop(g, me)) return cycleFirst(gw, g, me, params, ctx, d);
+        // FW-25: the top researched is one compute keeps - our Factory's, or the one the kit flies to (FW-20c); plannedTop's other reading
+        // (a type the plan heads for) is a card compute sells, the way then a research of it and a cycle after.
+        if (!GoodRocketGoal.gwUsable(g, me) && !kitOnItsWay(g, me, ctx, d.get(0))) return cycleFirst(gw, g, me, params, ctx, d);
         String top = d.get(0);
         GameState c = com.hf4all.game.bot.Sim.copy(g);
         c.decks.get(Isotope.DECK).remove(0);
@@ -104,13 +106,14 @@ public final class GwProject {
      * Factory from Y52, the deck cycled at +0.07 a step in Y50, Y59, ..., the S Salt-water Zubrin drawn in Y79.
      */
     private static Eta cycleFirst(GwRocketGoal gw, GameState g, int me, BotParams params, GoalContext ctx, List<String> d) {
-        java.util.Set<String> types = new java.util.HashSet<>(gw.planTypes(g, me));
         String first = null;
         int m = 0;
         for (String id : d) {
-            com.hf4all.game.data.CardDb.CardDef def = GameData.get().cards.def(id);
-            String spec = def == null || def.b == null ? null : def.b.spec;
-            if (spec == null || (FactoryNetworkGoal.ownsFactory(g, me, spec) == null && !types.contains(spec))) continue;
+            // FW-25: a card the cycle aims at is one {@link #compute} keeps in the Hand - made by a Factory of ours, or by the one the kit flies
+            // to (FW-20c). The type plan's types counted as well, but compute sells such a card: the way read a cycle to it, then a second
+            // cycle (and the Hand's sales twice) to the next. g112 P0 (FW-24 round, Y60): our D Factory at Icarion, an M card of the type plan
+            // before the D one - "[cycle 3.0 researches, 2 of 6, 3 sold] [cycle 3.5, 1 of 5, 4 sold]", ETA 23.5 of 24 left, the GW made Y76.
+            if (GwRocketGoal.makers(g, me, id).isEmpty() && !kitOnItsWay(g, me, ctx, id)) continue;
             m++;
             if (first == null) first = id;
         }
