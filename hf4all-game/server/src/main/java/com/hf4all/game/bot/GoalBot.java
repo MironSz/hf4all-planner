@@ -943,7 +943,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         Simulator sim = new Simulator(g, pi, params);
         sim.setDecider(pv -> outOfTurn.decide(sim.state(), pi, pv, this, new ArrayList<>()));
         if (dryRun(sim, pi, committed) != null) return List.of();
-        GoalPlanner.Plan fp = planner.plan(sim.state(), pi, goals, lastGoal);
+        GoalPlanner.Plan fp = planner.plan(sim.state(), pi, goals, lastGoal, 1); // FW-31: its first Turn only
         if (fp.turns().isEmpty()) return List.of();
         List<MacroAction> out = new ArrayList<>();
         GameState at = sim.state();
@@ -993,7 +993,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
      */
     private List<MacroAction> fillerBefore(GameState g, List<MacroAction> committed) {
         if (committed.isEmpty()) return new ArrayList<>();
-        GoalPlanner.Plan fp = planner.plan(g, pi, goals, lastGoal);
+        GoalPlanner.Plan fp = planner.plan(g, pi, goals, lastGoal, 1); // FW-31: its first Turn only
         if (fp.turns().isEmpty()) return new ArrayList<>();
         Simulator after = new Simulator(g, pi, params);
         after.setDecider(pv -> outOfTurn.decide(after.state(), pi, pv, this, new ArrayList<>()));
