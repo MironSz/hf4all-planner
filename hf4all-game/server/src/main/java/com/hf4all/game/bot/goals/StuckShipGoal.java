@@ -909,7 +909,9 @@ public final class StuckShipGoal implements Goal {
                     purse + " Aquas of tanks, FTs and FINAO for the relief ship"));
         }
         int mass = v.fts();
-        for (String id : v.cards()) mass += Cards.massOf(CardInst.patent(id, "w", 0));
+        // FW-12 guard (framework, 2026-11-16): a relief card with no card definition crashed the game (g108 fw27b Y47 P0, NPE in Cards.sideStats);
+        // its Mass is skipped here - the root cause (where such an id enters the variant's cards) is the hub's (bugs.txt FW-12).
+        for (String id : v.cards()) if (GameData.get().cards.def(id) != null) mass += Cards.massOf(CardInst.patent(id, "w", 0));
         out.add(Boost.of(from, GoodRocketGoal.NAME, Map.of("mass", String.valueOf(mass)), Boost.Strength.LOW, "a relief ship for " + mass + " Mass"));
         return out;
     }
