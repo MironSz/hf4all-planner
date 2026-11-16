@@ -222,16 +222,25 @@ public final class GwProject {
             if (GwRocketGoal.gwInHand(c, me) == null) return researchFirst(gw, c, me, params, ctx);
             return compute(gw, c, me, params, ctx);
         }
-        if (r == null || ctx == null) return closed("no Rocket");
-        if (ctx != null && ("rocket".equals(key) || hand != null) && StuckShipGoal.marooned(g, me, ctx, r)) return closed("the Rocket is marooned");
+        if (ctx == null) return closed("no Rocket");
         int turnsLeft = Currency.yearsLeft(g); // a Turn of ours a year
         if (GwRocketGoal.isOutpost(key)) {
             // FW-03: the GW made into an Outpost - the Rocket's trip there, then the rest as with the GW aboard there (its move of this Turn spent).
+            // FW-30: no Rocket, or one stuck away (stuck-ship): a new Rocket from the Bank fetches it - its assembly Turn and a flight's estimate,
+            // the same before and after the stuck one's write-off. g113 (fw27c, from Y30) P1 Y69-Y84: the GW made into the out1 at Lutetia, the
+            // Rocket stuck since Y62 - "fetch from the out1 4 (estimate)" with it, "no Rocket" after its write-off (eta:gw -1.8): never written
+            // off, the GW never fetched.
             Stack o = p.stacks.get(key);
-            GwRocketGoal.Trip trip = o.node.equals(r.node) ? new GwRocketGoal.Trip(o.node, 0, null) : gw.tripTo(g, me, List.of(o.node));
-            double fetch = trip == null ? FactoryNetworkGoal.FLIGHT_TURNS : trip.route() == null ? 0 : trip.route().turns;
+            boolean fresh = r == null || r.cards.isEmpty() || StuckShipGoal.stuck(g, me, ctx, "rocket", params);
+            GwRocketGoal.Trip trip = fresh ? null : o.node.equals(r.node) ? new GwRocketGoal.Trip(o.node, 0, null) : gw.tripTo(g, me, List.of(o.node));
+            double fetch = fresh ? FactoryNetworkGoal.FLIGHT_TURNS + 1 : trip == null ? FactoryNetworkGoal.FLIGHT_TURNS : trip.route() == null ? 0 : trip.route().turns;
             GameState c = com.hf4all.game.bot.Sim.copy(g);
             Player cp = c.players.get(me);
+            if (fresh) {
+                Stack nr = Stack.at(o.node);
+                nr.fuel = cp.stacks.get(key).fuel;
+                cp.stacks.rocket = nr;
+            }
             cp.stacks.rocket.cards.addAll(cp.stacks.get(key).cards);
             cp.stacks.rocket.node = o.node;
             cp.stacks.set(key, null);
@@ -241,8 +250,10 @@ public final class GwProject {
             if (!rest.open()) return rest;
             double shift = fetch > 0 && g.current == me && g.turn.moved ? 1 : 0;
             return new Eta(true, fetch + shift + rest.turns(), turnsLeft, rest.full() && trip != null, rest.tw(), rest.release(),
-                    String.format(Locale.ROOT, "[fetch from the %s %.0f%s] ", key, fetch, trip == null ? " (estimate)" : "") + rest.why());
+                    String.format(Locale.ROOT, "[fetch from the %s %.0f%s] ", key, fetch, fresh ? " (a new Rocket from the Bank, estimate)" : trip == null ? " (estimate)" : "") + rest.why());
         }
+        if (r == null) return closed("no Rocket");
+        if (("rocket".equals(key) || hand != null) && StuckShipGoal.marooned(g, me, ctx, r)) return closed("the Rocket is marooned");
         boolean mine = g.current == me;
         int opShift = mine && g.turn.op == null ? 0 : 1;
         int moveShift = mine && !g.turn.moved ? 0 : 1;

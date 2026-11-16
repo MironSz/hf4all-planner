@@ -305,4 +305,43 @@ class GwCycleEtaTest {
         String l = loose;
         assertFalse(gw.reservedCards(g, me).contains(l), "a GW the project is not far along with is not held");
     }
+
+    /**
+     * FW-30 (g113 P1, FW-27c round, Y69-Y84): the GW made into an Outpost with no Rocket (written off) is fetched by a new Rocket from the
+     * Bank - an open way, not "no Rocket".
+     */
+    @Test
+    void aGwInAnOutpostWithNoRocketIsFetchedByANewOne() throws Exception {
+        GameState g = load();
+        int me = 0;
+        BotParams params = BotParams.defaults();
+        params.projects.gw.enabled = true;
+        GoalPlanner planner = new GoalPlanner(params, new InProcessRoutePlanner(params), null, null);
+        GwRocketGoal gw = new GwRocketGoal(params);
+        Goals.registerFactories(planner, params);
+        FactoryNetworkGoal net = new FactoryNetworkGoal(params);
+        planner.begin(List.of(gw, net));
+        gw.begin(planner.context());
+        net.begin(planner.context());
+        var cards = com.hf4all.game.data.GameData.get().cards;
+        var pl = g.players.get(me);
+        String made = null;
+        for (int i = 100; i < 200 && made == null; i++) {
+            String id = "M1W" + i;
+            if (Isotope.DECK.equals(cards.deckOf(id)) && !GwRocketGoal.makers(g, me, id).isEmpty()) made = id;
+        }
+        assertNotNull(made, "a GW card a Factory of P0 makes");
+        String m = made;
+        for (var p : g.players) { p.hand.remove(m); for (String k : List.of("rocket", "out1", "out2", "freighter")) { var st = p.stacks.get(k); if (st != null) st.cards.removeIf(x -> Isotope.isGw(x) || x.id.equals(m)); } }
+        g.decks.get(Isotope.DECK).remove(m);
+        pl.hand.removeIf(x -> Isotope.DECK.equals(cards.deckOf(x)));
+        com.hf4all.game.model.Stack out = com.hf4all.game.model.Stack.at(GwRocketGoal.makers(g, me, m).get(0));
+        out.cards.add(com.hf4all.game.model.CardInst.patent(m, "b", 728600));
+        pl.stacks.set("out2", out);
+        assertEquals("out2", GwRocketGoal.gwStack(g, me), "the GW in the Outpost");
+        pl.stacks.rocket = null;
+        GwProject.Eta eta = gw.eta(g, me);
+        assertTrue(eta.open(), "fetched by a new Rocket: " + eta.line());
+        assertTrue(eta.line().contains("a new Rocket from the Bank"), eta.line());
+    }
 }
