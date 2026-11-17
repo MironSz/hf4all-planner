@@ -196,7 +196,7 @@ public final class RocketPickupGoal implements Goal {
     @Override public double importance(GameState g, int me) {
         double gain = 0;
         for (Stop s : worth(g, me)) gain = Math.max(gain, s.gain());
-        return params.goodRocket.pickupPriority * ship.fade(g) * ship.richFactor(g, me) * Math.min(1, gain / Math.max(1e-9, params.goodRocket.pickupFullGain));
+        return params.goodRocket.pickupPriority * ship.fade(g) * ship.richFactor(g, me) * ship.firstKitFactor(g, me) * Math.min(1, gain / Math.max(1e-9, params.goodRocket.pickupFullGain));
     }
 
     /** The way to {@code s}: the stored way home to the Bank, else the safest route (to a Factory: the search for that one target). */

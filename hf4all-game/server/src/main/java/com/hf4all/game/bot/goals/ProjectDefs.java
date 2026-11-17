@@ -71,7 +71,7 @@ public final class ProjectDefs {
         // the first Factories serve the Rocket's upgrades) - the free Turn makes it, the project is planned again after.
         if (("factory".equals(id) || "factory-up".equals(id)) && rocketUpgradeHere(g, me, goals)) return false;
         return switch (id) {
-            case "contract" -> true; // CT-01: the goal is active (a contract held, not a default one)
+            case "contract" -> !ContractGoal.waitsForHome(g, me, params); // CT-01: the goal is active (a contract held, not a default one); OT-01: after the Home Bernal
             case "ship-up" -> rocketUpgradeHere(g, me, goals);
             // SQ-05: the trip's whole set (the Factory where the Rocket stands too: the builder makes it there), or cards made there ahead of the Rocket waiting
             case "ship-trip" -> rocketTrip(g, me, goals) || rocketUpgradeHere(g, me, goals) || ShipTripBuilder.waitingNode(g, me) != null;
