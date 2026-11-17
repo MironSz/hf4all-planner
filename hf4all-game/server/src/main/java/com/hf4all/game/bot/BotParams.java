@@ -624,6 +624,12 @@ public final class BotParams {
             public int horizonShipTrip = 8;
             /** SQ-05: the most Black-Side sets (the most gain first) the ship-trip builder tries for one that ends within the horizon. */
             public int shipTripTries = 4;
+            /**
+             * UG-05 (round u1, ported from claude/unified-goals): no project whose end the plan's Turns reach with no action at all (an end the
+             * clock brings: u1-s80949 P0 Y66-Y78, 13 committed Fundraises of project gw while a prospected Site waited for its Factory;
+             * m1-s73047 P0 Y68-Y78 ten all-fundraise gw plans). Off: as before.
+             */
+            public boolean idleGate = false;
         }
 
         public static final class Gw {

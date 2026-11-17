@@ -606,6 +606,11 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 log.note(g, pi, "project " + id + ": no concrete plan to its end within " + horizonOf(id) + " Turns (" + p.stopped() + ", " + p.millis() + " ms;" + dist + ")" + steps);
                 continue;
             }
+            // UG-05 (ported from claude/unified-goals 5734f000): an end the clock brings is no plan (the Turns of the plan played empty reach it as well)
+            if (params.projects.commit.idleGate && idleReaches(g, p.turns().size(), done)) {
+                log.note(g, pi, "project " + id + ": its end comes by itself within the plan's " + p.turns().size() + " Turns (no step of it is needed) - not committed");
+                continue;
+            }
             p = pruned(g, p, done, id);
             // FW-21: no project that leaves our Operational GW / TW not Operational at its end. g84 P0 (FW-18 round, Y71): the GW
             // Operational (gw-rocket left []), the factory plan's industrialization at Hektor decommissioned its supports to the Hand; never
@@ -691,6 +696,29 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             return -1;
         }
         return -1;
+    }
+
+    /**
+     * UG-05 (unified-goals round u1): does {@code done} hold after {@code n} or fewer Turns of ours with no action at all (tested after each
+     * Turn's end, as the planner's rollout does)? Then the plan's steps are not what reaches the project's end. u1-s80949 P0 Y66: project gw
+     * committed 13 Fundraises - {@code gwDone} asks for {@code GwRocketGoal.isotopeTarget} isotope FTs and that target falls 3 -> 1 in Y79
+     * (change 156); every Turn the plan's Operation barred "industrialize Mercury: North pole" (prospected Y65, built Y79). u1-s80920 P0:
+     * 10 Turns Y69-Y78. A failed simulation reads as "not by itself" (the plan is judged as before).
+     */
+    private boolean idleReaches(GameState g, int n, java.util.function.Predicate<GameState> done) {
+        Simulator s = new Simulator(g, pi, params);
+        s.setDecider(pv -> outOfTurn.decide(s.state(), pi, pv, this, new ArrayList<>()));
+        try {
+            for (int i = 0; i < n; i++) {
+                if (i > 0) turnStart(s);
+                s.endTurn();
+                if (s.state().gameOver != null) return false;
+                if (done.test(s.state())) return true;
+            }
+        } catch (RuntimeException e) {
+            return false;
+        }
+        return false;
     }
 
     /** SQ-05: the ship-trip project's plan built by ShipTripBuilder on a simulator, or null when it does not reach {@code done} within the horizon. */
