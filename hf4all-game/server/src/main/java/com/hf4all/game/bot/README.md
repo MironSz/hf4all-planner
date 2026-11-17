@@ -330,9 +330,10 @@ the merged master (24 seats) anchored no second Bernal. With the switch on:
   does not start while a GW of ours is on its way to Operational (`ProjectDefs.gwOnItsWay`).
 - *The card step* (`DirtsidePath`): the Bernal deck's top researched when a Factory of ours promotes it, the deck cycled (researched to sell)
   while at least `pathCycleShare` of the cards under the top do, a Hand Bernal no Factory promotes sold when it bars the research (2A7c), a
-  spare card sold for the Hand's room (I2a). It takes the Turn's Operation where the Turn's actions leave it unused or spend it on a plain
-  Fundraise (`GoalBot.withDirtsideCard`; the committed plan's rest must still play); after `pathCardWait` Turns without one it is committed
-  as project `dirtside`'s first step (one action, planned anew after it). Not started with fewer than `pathCardYearsLeft` years left.
+  spare card sold for the Hand's room (I2a). It takes the Turn's Operation where the Turn's actions leave it unused or spend it on money
+  alone - a plain Fundraise, a spare card's sale, a research to sell (`GoalBot.withDirtsideCard`; the committed plan's rest must still
+  play); after `pathCardWait` Turns with the card still not ours it is committed as project `dirtside`'s first step (one action, planned
+  anew after it). Not started with fewer than `pathCardYearsLeft` years left.
 - *The Site of the next Factories* (DP-02, its own switch `dirtside.pathSiteWant` > 0): the site map's factor `1 + pathSiteWant x share` for
   a Site of a Bernal's dome with a free anchorage beside it - share 1 for a Bernal card in our Hand no Factory of ours promotes, else the
   share of the deck's Bernals of the Site's dome; 0 before our first Factory and while our Factories already give the deck a way.

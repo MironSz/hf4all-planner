@@ -394,7 +394,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         return params.dirtside.pathEnabled ? withDirtsideCard(channel.state(), out) : out;
     }
 
-    /** DP-01: our Turns in a row the second Bernal's card step was open and not taken ({@link #withDirtsideCard}). */
+    /** DP-01: our Turns in a row with the second Bernal's card step open - the card not yet ours ({@link #withDirtsideCard}). */
     private int dirtsideCardWait, dirtsideCardWaitYear = -1;
 
     /**
@@ -404,13 +404,15 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
      * The committed plan's rest must still play after it. Replay a1-s16148-y42 P1: with the card step a committed project step of its own
      * (Y42-Y48, seven Operations) the kit's ET production waited behind it every Turn and the seat ended a Factory short; replay a3 (a plain
      * Fundraise only): one card step in 14 years, the filler's spare sales took the Operation first. After {@code dirtside.pathCardWait} Turns
-     * without such an Operation the card step is committed as project dirtside's first step ({@link #buildProject}).
+     * with the card still not ours the card step is committed as project dirtside's first step ({@link #buildProject}) - replay a4 (the wait
+     * counted anew after every step taken here): P1 three card steps in 22 years, five Factories and no Bernal card.
      */
     private List<MacroAction> withDirtsideCard(GameState g, List<MacroAction> out) {
         com.hf4all.game.bot.goals.DirtsideBernalGoal dg = null;
         for (Goal x : goals) if (x instanceof com.hf4all.game.bot.goals.DirtsideBernalGoal d) dg = d;
-        if (dg == null || planner.context() == null || g.current != pi || !dg.active(g, pi) || !com.hf4all.game.bot.goals.DirtsidePath.cardApplies(dg, g, pi, params)) { dirtsideCardWait = 0; return out; }
-        if (out.stream().anyMatch(a -> a.label().startsWith(com.hf4all.game.bot.goals.DirtsidePath.CARD) || a.servedIds().contains(com.hf4all.game.bot.goals.DirtsideBernalGoal.ID))) { dirtsideCardWait = 0; return out; }
+        if (dg == null || planner.context() == null || g.current != pi || !dg.active(g, pi) || !dg.stagesLeft(g, pi).contains("card")) { dirtsideCardWait = 0; return out; }
+        if (!com.hf4all.game.bot.goals.DirtsidePath.cardApplies(dg, g, pi, params)) return out; // nothing in the deck for us now, or too late
+        if (out.stream().anyMatch(a -> a.label().startsWith(com.hf4all.game.bot.goals.DirtsidePath.CARD) || a.servedIds().contains(com.hf4all.game.bot.goals.DirtsideBernalGoal.ID))) { cardTurn(g); return out; }
         // the Turn as planned (its Operation unused?), then without each of its money-only actions
         List<List<MacroAction>> bases = new ArrayList<>();
         bases.add(out);
@@ -439,18 +441,22 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 with.add(a);
                 scoredOf.put(a, new GoalPlanner.Scored(a, 0, java.util.Map.of()));
                 log.note(g, pi, "dirtside path: " + a.label() + (b == out ? " (the Turn's Operation was free)" : " instead of " + labels(out.stream().filter(m -> !b.contains(m)).toList())));
-                dirtsideCardWait = 0;
+                cardTurn(g);
                 return with;
             }
         } catch (RuntimeException e) {
             why = "the card step threw " + e;
         }
-        if (dirtsideCardWaitYear != g.year) { // once a Turn (a Turn planned anew asks again)
-            dirtsideCardWait++;
-            dirtsideCardWaitYear = g.year;
-            log.note(g, pi, "dirtside path: no card step this Turn (" + why + "), " + dirtsideCardWait + " Turn(s) waited");
-        }
+        if (dirtsideCardWaitYear != g.year) log.note(g, pi, "dirtside path: no card step this Turn (" + why + "), " + (dirtsideCardWait + 1) + " Turn(s) at the card");
+        cardTurn(g);
         return out;
+    }
+
+    /** DP-01: one more Turn of ours with the second Bernal's card step open (once a Turn: a Turn planned anew asks again). */
+    private void cardTurn(GameState g) {
+        if (dirtsideCardWaitYear == g.year) return;
+        dirtsideCardWait++;
+        dirtsideCardWaitYear = g.year;
     }
 
     /** DP-01: an action that only raises money - a plain Fundraise, a spare card's sale, a research to sell. */
