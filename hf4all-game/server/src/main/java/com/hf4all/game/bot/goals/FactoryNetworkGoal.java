@@ -2013,7 +2013,11 @@ public final class FactoryNetworkGoal implements Goal {
         Map<Object, Object> m = memo();
         StringBuilder others = new StringBuilder();
         for (Player q : g.players) if (q.idx != me) for (String k : StateOps.STACKS) if (q.stacks.get(k) != null) others.append(StateOps.stackNode(q, k)).append(',');
-        Object mk = List.of("siteMap", me, String.valueOf(type) + "/" + gwTypeAsked, claimsSignature(g), List.copyOf(p.hand), Json.write(p.stacks).hashCode(), others.toString(), g.firstPlayer, String.valueOf(p.powersat), powersatAsked, saturnAsked, Sungrazer.factoryLasts(g));
+        // DP-02: the second Bernal's pull to a Site of a Bernal's dome reads the Bernal deck and the years left (dirtside.pathEnabled)
+        DirtsideBernalGoal dirt = null;
+        if (params.dirtside.pathEnabled && params.dirtside.pathSiteWant > 0 && ctx != null) for (Goal goal : ctx.goals()) if (goal instanceof DirtsideBernalGoal d) dirt = d;
+        Object mk = List.of("siteMap", me, String.valueOf(type) + "/" + gwTypeAsked, claimsSignature(g), List.copyOf(p.hand), Json.write(p.stacks).hashCode(), others.toString(), g.firstPlayer, String.valueOf(p.powersat), powersatAsked, saturnAsked, Sungrazer.factoryLasts(g),
+                dirt == null ? "" : g.year + "/" + g.decks.getOrDefault("bernal", List.of()));
         if (m != null && m.containsKey(mk)) {
             @SuppressWarnings("unchecked") Map<String, Double> hit = (Map<String, Double>) m.get(mk);
             return hit;
@@ -2053,6 +2057,7 @@ public final class FactoryNetworkGoal implements Goal {
             if (pushEngine && n.push) v *= 1 + w.wPushSite;
             if (n.spec != null && !planOwns) v *= 1 + kitPull.getOrDefault(n.spec, 0.0);
             if (saturnAsked) v *= 1 + SaturnFactoriesGoal.siteBonus(g, me, n.id); // change 113
+            if (dirt != null) v *= 1 + params.dirtside.pathSiteWant * DirtsidePath.siteShare(dirt, g, me, n, params); // DP-02
             if (rivalNear(g, me, n.id)) v /= 1 + w.wCompetition;
             rows.add(Map.entry(n.id, v));
         }

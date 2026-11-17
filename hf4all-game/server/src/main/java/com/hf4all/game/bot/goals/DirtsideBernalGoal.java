@@ -87,6 +87,8 @@ public final class DirtsideBernalGoal implements Goal {
         if (anchoredSecond(p) != null && BernalKit.bernalStack(p) == null && !aboard(p)) return !stagesLeft(g, me).isEmpty(); // change 170: its Lab promotion
         if (anchorages(g, me).isEmpty()) return false;
         if (BernalKit.bernalStack(p) != null || aboard(p)) return true;
+        // DP-01 (the user's order of goals, 2026-11-17): a second Bernal not begun yet waits for the first Factories
+        if (params.dirtside.pathEnabled && FactoryNetworkGoal.factories(g, me) < params.dirtside.pathMinFactories) return false;
         if (BernalStack.freeFigures(p).isEmpty()) return false;
         boolean card = handIndex(g, me) >= 0 || (g.decks.get("bernal") != null && !g.decks.get("bernal").isEmpty() && (Operations.limitBlock(p, "bernal") == null || uselessHand(g, me) >= 0));
         return card;
@@ -136,7 +138,7 @@ public final class DirtsideBernalGoal implements Goal {
         for (BernalStack.Dirtside d : BernalStack.dirtsides(g)) taken.add(d.site());
         List<Anchorage> out = new ArrayList<>();
         java.util.Set<String> seen = new java.util.HashSet<>();
-        for (String f : ours) for (String n : map.adj(f)) {
+        for (String f : ours) for (String n : params.dirtside.pathEnabled ? anchorSpaces(f) : map.adj(f)) {
             if (!seen.add(n)) continue;
             GameMap.Node N = map.node(n);
             if (N == null || N.isSite() || N.land > 0 || N.haz != null || "radhaz".equals(N.t) || "decorative".equals(N.t) || BernalStack.isHomeOrbit(n)) continue;
@@ -158,6 +160,45 @@ public final class DirtsideBernalGoal implements Goal {
         out.sort((a, b) -> Integer.compare(b.hydration(), a.hydration()));
         return out;
     }
+
+    /**
+     * DP-01: the Spaces Site {@code site} is Adjacent to where a Bernal may anchor (2A5a: no Site, no lander burn, no Hazard, a Space a move
+     * may end on, no Home Orbit) - "Adjacent" as the glossary and {@link BernalStack#dirtsides} read it, through lander burns, crash hazards
+     * and decorative points ({@link GameMap#adjacentSites}). Before, the goal read only the Factory's own neighbours: 67 of the 188 Sites had
+     * an anchorage (182 have one), none of the 10 Atmospheric Sites and 1 of the 18 Submarine ones - rounds m1 and m2 (24 seats): 22 seats had
+     * a Mars Factory (Atmospheric, three Bernals of that dome), the goal was active in 10 and read "cycle the deck" past L1 Climate Control.
+     */
+    public static List<String> anchorSpaces(String site) {
+        GameMap map = GameData.get().map;
+        Map<String, List<String>> all = ANCHOR_SPACES;
+        if (all == null || ANCHOR_MAP != map) {
+            all = new java.util.HashMap<>();
+            for (GameMap.Node N : map.nodes().values()) {
+                if (N.isSite() || N.land > 0 || N.haz != null || "radhaz".equals(N.t) || "decorative".equals(N.t) || BernalStack.isHomeOrbit(N.id) || !map.canStop(N.id)) continue;
+                for (String s : map.adjacentSites(N.id)) all.computeIfAbsent(s, k -> new ArrayList<>()).add(N.id);
+            }
+            for (List<String> l : all.values()) java.util.Collections.sort(l);
+            ANCHOR_MAP = map;
+            ANCHOR_SPACES = all;
+        }
+        return all.getOrDefault(site, List.of());
+    }
+
+    private static volatile Map<String, List<String>> ANCHOR_SPACES;
+    private static volatile GameMap ANCHOR_MAP;
+
+    /**
+     * DP-01: is the Lab promotion (the stage {@code promoted}) pursued in this game? Not under Module 4 with its augmentations (4C7e: Colonists
+     * with 3 different ones present - not pursued); under Module 4 played without promotion implants ({@code config.noPromotionImplants}) only
+     * with {@code dirtside.pathEnabled} (before, never under Module 4: rounds m1 and m2 could not promote a second Bernal at all).
+     */
+    public boolean labStage(GameState g) {
+        if (!StateOps.hasModule(g, "m4")) return true;
+        return params.dirtside.pathEnabled && com.hf4all.game.engine.Augmentations.noPromotionImplants(g);
+    }
+
+    /** DP-01: project {@code dirtside} ends with the anchoring in this game (the path on, and no Lab stage to pursue: {@link #labStage}). */
+    public boolean endsAnchored(GameState g) { return params.dirtside.pathEnabled && !labStage(g); }
 
     /**
      * The domes the second Bernal may have: its own once we hold a second Bernal we can promote ({@link #secondDome}), none for a stack or
@@ -190,7 +231,7 @@ public final class DirtsideBernalGoal implements Goal {
     }
 
     /** The Hand index of a Bernal card a Factory of ours would promote at one of its anchorages ({@link #promotable}), or -1. */
-    int handIndex(GameState g, int me) {
+    public int handIndex(GameState g, int me) {
         Player p = g.players.get(me);
         for (int i = 0; i < p.hand.size(); i++) {
             String id = p.hand.get(i);
@@ -227,9 +268,9 @@ public final class DirtsideBernalGoal implements Goal {
     /** The coarse stages of the distance, in order ({@code dirtside.stageValue}); {@code promoted} (change 170): the Lab promotion (2A5e, 2A3b). */
     public static final List<String> STAGES = List.of("card", "built", "supported", "aboard", "atAnchorage", "anchored", "promoted");
 
-    /** The stages from {@code stage} on; without {@code promoted} under Module 4 (its augmentations, 4C7e, are not pursued). */
-    private static List<String> from(GameState g, String stage) {
-        return STAGES.subList(STAGES.indexOf(stage), STAGES.size() - (StateOps.hasModule(g, "m4") ? 1 : 0));
+    /** The stages from {@code stage} on; without {@code promoted} where the Lab promotion is not pursued ({@link #labStage}: Module 4's augmentations, 4C7e). */
+    private List<String> from(GameState g, String stage) {
+        return STAGES.subList(STAGES.indexOf(stage), STAGES.size() - (labStage(g) ? 0 : 1));
     }
 
     /**
@@ -247,11 +288,11 @@ public final class DirtsideBernalGoal implements Goal {
     }
 
     /** Our Factories Adjacent to the anchored second Bernal {@code s} whose Site matches its dome (a Colony there promotes it, 2A3b); none once promoted, none with Module 4. */
-    static List<String> promotionSites(GameState g, int me, Stack s) {
+    List<String> promotionSites(GameState g, int me, Stack s) {
         List<String> out = new ArrayList<>();
         int bi = s == null ? -1 : BernalStack.indexOfCard(s.cards);
-        // Module 4 (4C7e: Colonists with 3 augmentations present) is not pursued: no promotion stage there
-        if (bi < 0 || "p".equals(s.cards.get(bi).side) || StateOps.hasModule(g, "m4")) return out;
+        // Module 4 (4C7e: Colonists with 3 augmentations present) is not pursued: no promotion stage there (labStage)
+        if (bi < 0 || "p".equals(s.cards.get(bi).side) || !labStage(g)) return out;
         com.hf4all.game.data.CardDb.Dome dome = com.hf4all.game.engine.Cards.stats(s.cards.get(bi)).dome;
         GameMap map = GameData.get().map;
         for (String x : map.adjacentSites(s.node)) {

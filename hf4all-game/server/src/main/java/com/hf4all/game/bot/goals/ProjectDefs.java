@@ -64,6 +64,9 @@ public final class ProjectDefs {
         for (String s : strategic(id)) {
             if (id.startsWith("ship-")) break; // the rocket goals: whichever sees the upgrade (rocketUpgradeHere, rocketTrip)
             Goal goal = find(goals, s);
+            // DP-01: the second Bernal's projects need its own goal only - the promotions goal is active only with a Black-Side Module 1 card or
+            // a Colonist of ours on the map, which barred project dirtside in most seats (rounds m1, m2: 4 tries in 12 games)
+            if (params.dirtside.pathEnabled && id.startsWith("dirtside") && PromotionsGoal.ID.equals(s)) continue;
             if (goal == null || !goal.active(g, me)) return false;
         }
         Player p = g.players.get(me);
@@ -120,9 +123,13 @@ public final class ProjectDefs {
             // (factoryNetwork.planDirtsideDome) - the Factory comes first, by the factory project.
             case "dirtside" -> {
                 DirtsideBernalGoal d = (DirtsideBernalGoal) find(goals, DirtsideBernalGoal.ID);
-                if (d.stagesLeft(g, me).contains("card")) yield false;
+                // DP-01: the card is the project's first step (DirtsidePath: the deck's top researched, or cycled toward one a Factory of ours promotes)
+                if (d.stagesLeft(g, me).contains("card")) yield DirtsidePath.cardApplies(d, g, me, params);
                 Stack b = secondBernal(p);
                 if (b != null && BernalStack.isAnchored(b)) yield false;
+                // DP-01 (the user's rule of 2026-11-17: never in the way of an Operational GW / TW): while a GW of ours is on its way to
+                // Operational (made and not Operational, or in the Hand with a maker Factory of ours) the Rocket is the GW's
+                if (params.dirtside.pathEnabled && gwOnItsWay(g, me)) yield false;
                 yield d.anchorages(g, me).stream().anyMatch(DirtsideBernalGoal.Anchorage::promotes);
             }
             case "factory" -> {
@@ -161,7 +168,8 @@ public final class ProjectDefs {
                 return GwRocketGoal.gwStack(s, me) != null || (hand != null && !GwRocketGoal.makers(s, me, hand).isEmpty());
             };
             case "dirtside-up" -> s -> { Stack b = secondBernal(s.players.get(me)); return b != null && bernalPromoted(b); };
-            case "dirtside" -> s -> { Stack b = secondBernal(s.players.get(me)); return b != null && BernalStack.isAnchored(b) && bernalPromoted(b); };
+            // DP-01: without the Lab stage (Module 4's augmentations, DirtsideBernalGoal.labStage) the project ends with the anchoring
+            case "dirtside" -> s -> { Stack b = secondBernal(s.players.get(me)); return b != null && BernalStack.isAnchored(b) && (bernalPromoted(b) || dg != null && dg.endsAnchored(s)); };
             case "factory" -> s -> FactoryNetworkGoal.factories(s, me) > factories;
             case "ship-up" -> { int made = blackAboard(start, me); yield s -> blackAboard(s, me) > made; }
             // SQ-05 (the user's model of 2026-11-14): done with the whole set aboard - every card of it made, one plan, not one per card
@@ -219,6 +227,13 @@ public final class ProjectDefs {
             if (d != null && d.b != null && type.equals(d.b.spec)) n++;
         }
         return n;
+    }
+
+    /** DP-01: a GW of ours on its way to Operational - in a stack and not Operational, or in the Hand with a Factory of ours that makes it. */
+    static boolean gwOnItsWay(GameState g, int me) {
+        if (GwRocketGoal.gwStack(g, me) != null) return !GwRocketGoal.operational(g, me);
+        String hand = GwRocketGoal.gwInHand(g, me);
+        return hand != null && !GwRocketGoal.makers(g, me, hand).isEmpty();
     }
 
     /** Our GW Operational in the Rocket with the isotope FTs it is refuelled to (or one that burns nothing). */

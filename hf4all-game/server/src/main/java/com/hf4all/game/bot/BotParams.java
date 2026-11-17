@@ -65,7 +65,7 @@ public final class BotParams {
     public List<String> notTunable = List.of("goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "planner.pruneRevisits", "planner.skipUndo", "planner.pruneFromStart", "planner.routeFuelBands", "planner.routeTargets", "planner.routeCacheNodes", "planner.lazyDepartures", "factoryNetwork.candidates",
             "stuckShip.confirmTurns", "stuckShip.maxRescueFts", "stuckShip.maxReliefTanks",
             // the session branches' keys (framework projects.*, ship-quality goodRocket.q* / upgradePull, the type plan's late terms, contracts): no range in the _tune section yet
-            "contractPlans.defaultVp", "contractPlans.horizon", "contractPlans.implantVp", "contractPlans.loanMarginVp", "contractPlans.minValueVp", "contractPlans.pDefaultBase", "contractPlans.pDefaultPerHazard", "contractPlans.pDefaultShortSlack", "contractPlans.priority", "contractPlans.revalueYears", "contractPlans.reviewEveryYears", "contractPlans.reviewMinVp", "contractPlans.slackYears", "contractPlans.tripTurnsGuess", "factoryNetwork.planDirtsideDome", "factoryNetwork.planGwEarly", "factoryNetwork.planGwLate", "factoryNetwork.planShipGainScale", "factoryNetwork.planUpgradeFactories", "factoryNetwork.planUpgradeLate", "factoryNetwork.upgradeMinCards", "factoryNetwork.upgradePull", "factoryNetwork.upgradePullCap", "goodRocket.maxFlips", "goodRocket.qAqua", "goodRocket.qBurnsEnd", "goodRocket.qBurnsStart", "goodRocket.qFlyEarly", "goodRocket.qFlyShare", "goodRocket.qHorizon", "goodRocket.qLandEnd", "goodRocket.qLandNetEnd", "goodRocket.qLandNetStart", "goodRocket.qLandRiseYear", "goodRocket.qLandWeight", "goodRocket.qScale", "goodRocket.qTankAquas", "goodRocket.qTurn", "goodRocket.upgradeMinVp", "projects.aquasPerOp", "projects.commit.horizon", "projects.commit.horizonDirtside", "projects.commit.horizonShipTrip", "projects.commit.horizonShipUp", "projects.commit.retryTurns", "projects.commit.riskSites", "projects.commit.shipTripTries", "projects.commit.typeSlack", "projects.commit.typeTurns", "projects.gw.capTurns", "projects.gw.cardShare", "projects.gw.endValue", "projects.gw.flowVpPerTurn", "projects.gw.maxHoldTurns", "projects.gw.minSlack", "projects.gw.priorityFactor", "projects.gw.useTurns", "projects.gw.weight", "projects.hygieneShare", "projects.turnsPerFactory", "projects.weight");
+            "contractPlans.defaultVp", "contractPlans.horizon", "contractPlans.implantVp", "contractPlans.loanMarginVp", "contractPlans.minValueVp", "contractPlans.pDefaultBase", "contractPlans.pDefaultPerHazard", "contractPlans.pDefaultShortSlack", "contractPlans.priority", "contractPlans.revalueYears", "contractPlans.reviewEveryYears", "contractPlans.reviewMinVp", "contractPlans.slackYears", "contractPlans.tripTurnsGuess", "dirtside.pathCardWait", "dirtside.pathCardYearsLeft", "dirtside.pathCycleShare", "dirtside.pathMinFactories", "dirtside.pathSiteWant", "factoryNetwork.planDirtsideDome", "factoryNetwork.planGwEarly", "factoryNetwork.planGwLate", "factoryNetwork.planShipGainScale", "factoryNetwork.planUpgradeFactories", "factoryNetwork.planUpgradeLate", "factoryNetwork.upgradeMinCards", "factoryNetwork.upgradePull", "factoryNetwork.upgradePullCap", "goodRocket.maxFlips", "goodRocket.qAqua", "goodRocket.qBurnsEnd", "goodRocket.qBurnsStart", "goodRocket.qFlyEarly", "goodRocket.qFlyShare", "goodRocket.qHorizon", "goodRocket.qLandEnd", "goodRocket.qLandNetEnd", "goodRocket.qLandNetStart", "goodRocket.qLandRiseYear", "goodRocket.qLandWeight", "goodRocket.qScale", "goodRocket.qTankAquas", "goodRocket.qTurn", "goodRocket.upgradeMinVp", "projects.aquasPerOp", "projects.commit.horizon", "projects.commit.horizonDirtside", "projects.commit.horizonShipTrip", "projects.commit.horizonShipUp", "projects.commit.retryTurns", "projects.commit.riskSites", "projects.commit.shipTripTries", "projects.commit.typeSlack", "projects.commit.typeTurns", "projects.gw.capTurns", "projects.gw.cardShare", "projects.gw.endValue", "projects.gw.flowVpPerTurn", "projects.gw.maxHoldTurns", "projects.gw.minSlack", "projects.gw.priorityFactor", "projects.gw.useTurns", "projects.gw.weight", "projects.hygieneShare", "projects.turnsPerFactory", "projects.weight");
 
     /** A stage table (name -> value) in the given order. */
     static java.util.Map<String, Double> stages(Object... kv) {
@@ -427,6 +427,33 @@ public final class BotParams {
 
         /** Change 170: the importance's divisor, {@code value} without the Lab promotion's stage (5 by default, as before the promoted stage). */
         public double anchoringValue() { return Math.max(1e-9, value - stage("promoted")); }
+
+        /**
+         * DP-01 (dirtside-path, the user's order of 2026-11-17: the second Bernal built, anchored at a Factory of ours of its promotion's kind and
+         * promoted): off - the goal as before. On: an anchorage is every Space a Factory of ours is Adjacent to (the glossary's Adjacent, as the
+         * engine reads the Dirtsides: through lander burns, crash hazards and decorative points - before, only the Factory's own neighbours, 67 of
+         * the 188 Sites and none of an Atmospheric dome); the Lab promotion is pursued in a Module 4 game played without promotion implants; the
+         * goal wakes with {@link #pathMinFactories} Factories of ours; the card (the deck's top researched, or cycled) is the first step of
+         * project {@code dirtside}.
+         */
+        public boolean pathEnabled = false;
+        /** DP-01: the Factories of ours before the second Bernal's goal wakes (the user's order of goals: after the first Factories). */
+        public int pathMinFactories = 2;
+        /** DP-01: the years left under which the card is no longer researched or cycled for (no time left for the rest of the way). */
+        public int pathCardYearsLeft = 18;
+        /**
+         * DP-01: our Turns the card step waits for an Operation the other plans leave unused or spend on a plain Fundraise, before it is
+         * committed as project dirtside's own step (0: committed at once).
+         */
+        public int pathCardWait = 6;
+        /** DP-01: the Bernal deck is cycled only while at least this share of the cards under its top promote at a Factory of ours. */
+        public double pathCycleShare = 0.25;
+        /**
+         * DP-02 (its own switch, 0: off; needs {@code pathEnabled}): the site map's factor {@code 1 + pathSiteWant x share} for a Site of a
+         * Bernal's dome with a free anchorage beside it, while no Factory of ours gives the Bernal deck a way ({@code share}: 1 for a Bernal
+         * card of ours, else the share of the deck's Bernals of that dome). Never before our first Factory.
+         */
+        public double pathSiteWant = 0;
     }
 
     /** Futures (1D): Epic Hazard Operations for the printed VP, nothing early, everything late. */

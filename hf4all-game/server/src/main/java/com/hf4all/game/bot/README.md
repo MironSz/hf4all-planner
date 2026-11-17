@@ -318,6 +318,25 @@ refineries 0.2-1.8 (alone with an ET ability ~1.7), thrusters 0.2-1.2, generator
 
 ### Behaviours across the goals
 
+**The second Bernal's path (DP-01 / DP-02, `dirtside.pathEnabled`, off by default; the user's order of 2026-11-17).** Rounds m1 and m2 of
+the merged master (24 seats) anchored no second Bernal. With the switch on:
+- *Anchorages by the glossary's Adjacent* (`DirtsideBernalGoal.anchorSpaces`): every Space a Factory of ours is Adjacent to as the engine reads
+  the Dirtsides (`GameMap.adjacentSites`: through lander burns, crash hazards and decorative points). The goal read only the Factory's own
+  neighbours - 67 of the 188 Sites had an anchorage (182 have one), none of the 10 Atmospheric Sites; 22 of the 24 seats had a Mars Factory.
+- *The Lab stage without implants* (`labStage`): `promoted` is pursued in a Module 4 game played with `noPromotionImplants` (never under
+  Module 4 before); with Module 4's augmentations project `dirtside` ends with the anchoring (`endsAnchored`).
+- *After the first Factories*: a second Bernal not begun waits for `dirtside.pathMinFactories` (2) Factories of ours; projects `dirtside` /
+  `dirtside-up` no longer need the promotions goal active (it is only with a Black-Side Module 1 card or a Colonist on the map), and `dirtside`
+  does not start while a GW of ours is on its way to Operational (`ProjectDefs.gwOnItsWay`).
+- *The card step* (`DirtsidePath`): the Bernal deck's top researched when a Factory of ours promotes it, the deck cycled (researched to sell)
+  while at least `pathCycleShare` of the cards under the top do, a Hand Bernal no Factory promotes sold when it bars the research (2A7c), a
+  spare card sold for the Hand's room (I2a). It takes the Turn's Operation where the Turn's actions leave it unused or spend it on a plain
+  Fundraise (`GoalBot.withDirtsideCard`; the committed plan's rest must still play); after `pathCardWait` Turns without one it is committed
+  as project `dirtside`'s first step (one action, planned anew after it). Not started with fewer than `pathCardYearsLeft` years left.
+- *The Site of the next Factories* (DP-02, its own switch `dirtside.pathSiteWant` > 0): the site map's factor `1 + pathSiteWant x share` for
+  a Site of a Bernal's dome with a free anchorage beside it - share 1 for a Bernal card in our Hand no Factory of ours promotes, else the
+  share of the deck's Bernals of the Site's dome; 0 before our first Factory and while our Factories already give the deck a way.
+
 **The second Bernal anchored (change 170).** An anchored second Bernal is the goal's own (`DirtsideBernalGoal.anchoredSecond`): its distance is
 the Lab promotion left, not all the stages again (loop g26-s87247 P1 Y76: the anchoring read as a loss, 2 -> 5, and was never chosen). A second
 Bernal standing on one of its anchorages is never stuck (`StuckShipGoal`: g26 P1 Y77 wrote it off the Turn after its unloading).
