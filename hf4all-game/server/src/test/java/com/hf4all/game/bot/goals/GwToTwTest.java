@@ -202,12 +202,26 @@ class GwToTwTest {
         assertEquals(0, ContractGoal.twUnlock(g, 0, "M4N231", "r", on), 1e-9);
     }
 
+    /** A Module 4 game with implants where the GW's promotion lacks only the contract (Colonists with 4 different augmentations aboard). */
+    private static void barredByTheContractOnly(GameState g) {
+        Player p = g.players.get(0);
+        g.config.noPromotionImplants = null;
+        CardInst colonist = CardInst.patent("M4B259", "w", Operations.newUid(g));
+        colonist.aug = new ArrayList<>(List.of("engine:f", "wardens:f", "jars:f", "goo:f"));
+        p.stacks.rocket.cards.add(colonist);
+        StateOps.syncRocketDry(p);
+    }
+
     @Test
     void aGoldSideOrExodusContractIsWorthTheTwItUnlocks() {
         BotParams on = BotParams.defaults();
         on.contractPlans.twUnlockVp = 10;
         GameState g = onItsColony(true);
         Player p = g.players.get(0);
+        assertEquals(0, ContractGoal.twUnlock(g, 0, "M4N231", "r", on), 1e-9, "Promotions without implants: no contract is asked, none unlocks anything (0b5ba89a)");
+        g.config.noPromotionImplants = null;
+        assertEquals(0, ContractGoal.twUnlock(g, 0, "M4N231", "r", on), 1e-9, "with implants and no augmented Colonist the contract alone lifts nothing");
+        barredByTheContractOnly(g);
         assertEquals(10, ContractGoal.twUnlock(g, 0, "M4N231", "r", on), 1e-9, "Solar Nebula Mafics, gold-side");
         assertEquals(0, ContractGoal.twUnlock(g, 0, "M4N231", "f", on), 1e-9, "its blue side lifts nothing");
         assertEquals(10, ContractGoal.twUnlock(g, 0, "M4N258", "f", on), 1e-9, "an Exodus contract on either side");
