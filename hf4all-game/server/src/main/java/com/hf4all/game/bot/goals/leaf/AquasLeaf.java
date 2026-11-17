@@ -199,8 +199,11 @@ public final class AquasLeaf extends Leaf {
         }
         // Change 178 (economy-01, gap 7 of bot-blind-spots-01): the Black-Side sale at the stock price (I3b, 4-10 Aquas) was never generated
         // (0 in 26 loop games) beside 882 Hand sales for 3. The dearest first; the planner weighs what each goal loses with the Black-Side.
+        java.util.Set<Integer> heldUids = params.economy.blackSaleKeepsHeld ? ctx.reservedUids(g, me) : java.util.Set.of(); // GT-09
         for (BlackSale b : blackSales(g, me)) {
             if (out.size() >= ctx.maxProposals() + 2) break;
+            Integer uid = g.players.get(me).stacks.get(b.key()).cards.get(b.idx()).uid;
+            if (uid != null && heldUids.contains(uid)) continue; // a card a goal holds is not for sale
             out.add(MacroAction.of("sell the Black-Side " + b.name() + " (" + b.key() + ") for " + b.price() + " (stock price)", this,
                     Cmd.of("ops.sellBlack", b.key(), b.idx()).withEvidence(GoalPlanner.EV_DISCARDS, List.of(b.cardId())).withEvidence(GoalPlanner.EV_LOSES, true)));
         }

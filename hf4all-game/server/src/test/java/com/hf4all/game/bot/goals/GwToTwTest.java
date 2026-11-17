@@ -156,7 +156,14 @@ class GwToTwTest {
         off.projects.gw.enabled = true;
         GameState g = onItsColony(true);
         Player p = g.players.get(0);
-        assertNotNull(GwProject.twBar(g, 0), "Module 4: no gold-side or Exodus contract of ours - the promotion is refused");
+        assertNull(GwProject.twBar(g, 0), "Promotions without implants: 4C7e asks for no contract either (user 2026-11-17)");
+        // the bar stands in a Module 4 game with implants: Colonists with 4 different augmentations aboard, no gold-side or Exodus contract
+        g.config.noPromotionImplants = null;
+        CardInst colonist = CardInst.patent("M4B259", "w", Operations.newUid(g));
+        colonist.aug = new ArrayList<>(List.of("engine:f", "wardens:f", "jars:f", "goo:f"));
+        p.stacks.rocket.cards.add(colonist);
+        StateOps.syncRocketDry(p);
+        assertEquals("Promoting a GW thruster also needs a completed gold-side or Exodus contract (4C7e).", GwProject.twBar(g, 0));
         assertTrue(com.hf4all.game.engine.Promotion.options(g).stream().anyMatch(o -> GW.equals(o.card) && o.block != null), "the engine offers it blocked");
 
         GwRocketGoal a = new GwRocketGoal(off), b = new GwRocketGoal(on);
@@ -277,5 +284,44 @@ class GwToTwTest {
         assertTrue(GwRocketGoal.operational(g, me), "the GW works");
         assertEquals(java.util.Set.of(990822), FactoryKitGoal.gwChain(g, me), "its own chain: the reactor");
         assertEquals(java.util.Set.of(990822, 990824), FactoryKitGoal.gwKept(g, me), "and the generator its radiator runs on");
+    }
+
+    /* ---------------------------------------------------------------- GT-07, GT-09 */
+
+    @Test
+    void aBuiltPlansFlightTakesTheFlareShelterWhenTheLeafOffersOne() {
+        BotParams params = BotParams.defaults();
+        com.hf4all.game.bot.goals.leaf.AquasLeaf src = new com.hf4all.game.bot.goals.leaf.AquasLeaf(params);
+        com.hf4all.game.bot.MacroAction plain = com.hf4all.game.bot.MacroAction.of("fly the rocket to Phoebe", src, com.hf4all.game.bot.Cmd.of("events.endTurn"));
+        com.hf4all.game.bot.MacroAction shelter = com.hf4all.game.bot.MacroAction.of("fly the rocket to Phoebe" + GwPlanBuilder.SHELTER + "Hygiea", src, com.hf4all.game.bot.Cmd.of("events.endTurn"));
+        assertEquals(shelter, GwPlanBuilder.sheltered(List.of(plain, shelter)), "the leg to the shelter");
+        assertEquals(plain, GwPlanBuilder.sheltered(List.of(plain)), "no flare due: the plain leg");
+        assertEquals(plain, GwPlanBuilder.leg(List.of(plain, shelter), params), "off by default: the leaf's first proposal, as before");
+        params.projects.gw.shelterFirst = true;
+        assertEquals(shelter, GwPlanBuilder.leg(List.of(plain, shelter), params));
+    }
+
+    /** r5-s73047 P1 Y63: a factory plan sold the Black-Side radiator the Operational GW worked on (5 Aquas at its stock price). */
+    @Test
+    void theWorkingGwsBlackSideSupportIsNotForSale() {
+        BotParams on = BotParams.defaults();
+        on.economy.blackSaleKeepsHeld = true;
+        GameState g = game(false);
+        factory(g, siteOf("S")); // an S Factory of ours: the Black-Side S cards have a stock price
+        gwRocketAt(g, StateOps.bankNode(g.players.get(0)));
+        GwRocketGoal gw = new GwRocketGoal(on);
+        GoalContext c = ctx(on, gw);
+        Player p = g.players.get(0);
+        CardInst fountain = p.stacks.rocket.cards.stream().filter(x -> FOUNTAIN.equals(x.id)).findFirst().orElseThrow();
+        assertTrue(gw.reservedUids(g, 0).contains(fountain.uid), "the radiator the GW works on is held: " + gw.reservedUids(g, 0));
+        java.util.function.Function<BotParams, List<String>> sales = prm -> {
+            com.hf4all.game.bot.goals.leaf.AquasLeaf leaf = new com.hf4all.game.bot.goals.leaf.AquasLeaf(prm);
+            leaf.begin(c);
+            return leaf.propose(g, 0, c).stream().map(com.hf4all.game.bot.MacroAction::label).filter(l -> l.startsWith("sell the Black-Side")).toList();
+        };
+        List<String> held = sales.apply(on), open = sales.apply(BotParams.defaults());
+        assertTrue(held.stream().noneMatch(l -> l.contains("Thermochemical Heatsink Fountain")), "not for sale: " + held);
+        org.junit.jupiter.api.Assumptions.assumeTrue(com.hf4all.game.engine.Operations.blackSalePrice(g, fountain) != null, "the Free Market buys it here");
+        assertTrue(open.stream().anyMatch(l -> l.contains("Thermochemical Heatsink Fountain")), "the old reading offered it: " + open);
     }
 }
