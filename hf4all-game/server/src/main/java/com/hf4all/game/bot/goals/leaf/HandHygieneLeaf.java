@@ -90,13 +90,21 @@ public final class HandHygieneLeaf extends Leaf {
         while (n > 0 && quote(g, me, keep.subList(0, n), home) > purse) n--;
         List<String> ids = new ArrayList<>(keep.subList(0, n));
         Set<String> made = home ? union(etMade(g, me), kitBoostAsked(g, me, ctx)) : etMade(g, me);
-        if (home || !sellFirst) // OT-03: no free rider to LEO before the Home Bernal either (m1-s60918 P0: Rock Splitter, Mass 0, in LEO from Y7)
+        // OT-03: no free rider to LEO before the Home Bernal either (m1-s60918 P0: Rock Splitter, Mass 0, in LEO from Y7), nor while the first
+        // kit waits at home and a spare card's sale makes the room (the boost of a Mass 0 card is an Operation that raises no Aquas)
+        boolean spareFirst = sellFirst && home && com.hf4all.game.bot.goals.FactoryNetworkGoal.firstKitWaits(g, me, ctx) && !AquasLeaf.spareCards(g, me, ctx).isEmpty();
+        if ((home || !sellFirst) && !spareFirst)
         for (String id : freeRiders(g, me, home)) if (!ids.contains(id) && !made.contains(id)) ids.add(id); // every card of Mass 0 goes up with them: it costs nothing (the user's rule, 2026-11-04)
         if (!ids.isEmpty()) addBoost(out, g, me, ids, home, purse);
         // Change 94: no boost the purse pays for, no spare card, and a research the Home or a goal needs waits behind the limit: the least valued
         // card is sold (seed 91 P0 Y10-Y18, 2026-11-08: 4 valued patents, 0 Aquas, "research a reactor for the Bernal" barred for 8 years while
         // Fundraise paid 1 Aqua a Turn; the Home Bernal anchored in Y48). The planner weighs the card's loss against the room and the money.
-        if (out.isEmpty() && !incoming.isEmpty() && AquasLeaf.spareCards(g, me, ctx).isEmpty()) {
+        // OT-03: while the first factory kit waits at home that sale is offered beside the boost too - the planner weighs the card's loss and
+        // its 3 Aquas against the boost's double cost. f1-s82717 P0 Y19-Y30: "missing [robonaut, refinery]" with four supports in the Hand, each
+        // counted on by a kit that had no robonaut yet (so none spare); the boost for room read eta:next-factory -0.466 (its Aquas are the
+        // kit's), a Fundraise 0.000 won eleven Turns and the robonaut was researched in Y30 with 29 Aquas in the Bank.
+        boolean saleToo = sellFirst && home && !out.isEmpty() && com.hf4all.game.bot.goals.FactoryNetworkGoal.firstKitWaits(g, me, ctx);
+        if ((out.isEmpty() || saleToo) && !incoming.isEmpty() && AquasLeaf.spareCards(g, me, ctx).isEmpty()) {
             int least = AquasLeaf.leastValued(g, me, ctx, false); // change 281: never a held card
             if (least >= 0 && !AquasLeaf.budgetCutsShield(g, me, List.of(), least)) // change 233: Budget Cuts take it instead of a kept card
                 out.add(MacroAction.of("sell hand " + least + " (" + GameData.get().cards.def(p.hand.get(least)).front().name + ", least valued: research barred)", this,

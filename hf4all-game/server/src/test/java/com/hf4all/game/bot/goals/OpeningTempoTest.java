@@ -136,6 +136,53 @@ class OpeningTempoTest {
         assertTrue(on.stream().anyMatch(l -> l.startsWith("sell hand")), "the sale is: " + on);
     }
 
+    /**
+     * f1-s82717 Y24, P0 (opening-tempo's first full round): the Home Bernal anchored in Y18, "missing [robonaut, refinery]", four supports in
+     * the Hand (the academia limit bars the research), each counted on by a kit that has no robonaut yet, 15 Aquas. The game fundraised
+     * Y22-Y29 and researched the robonaut in Y30: the only way to the room was the boost of all four to the Home Bernal at double cost.
+     */
+    @Test
+    void theLeastValuedCardIsSoldForRoomBesideTheBoost() {
+        int me = 0;
+        String name = "ot-s82717-y24.json";
+        List<GoalPlanner.Scored> was = candidates(bot(base()), fixture(name, me), me);
+        assertTrue(labelled(was, "room in the Hand") != null, "the boost for room is a candidate (as before)");
+        assertTrue(labelled(was, "sell hand") == null, "and no sale is: " + was.stream().map(x -> x.action().label()).toList());
+        assertEquals("fundraise", was.get(0).action().label(), "the Turn goes to a Fundraise");
+
+        BotParams p = base();
+        p.opening.sellForRoom = true;
+        List<GoalPlanner.Scored> now = candidates(bot(p), fixture(name, me), me);
+        GoalPlanner.Scored sale = labelled(now, "least valued: research barred");
+        assertTrue(sale != null, "OT-03: the least valued card's sale is offered: " + now.stream().map(x -> x.action().label()).toList());
+        assertEquals(sale.action().label(), now.get(0).action().label(), "and it is the Turn's best");
+    }
+
+    /**
+     * m1-s95390 Y28, P0: the kit lacks a reactor and the reactor deck's top is useless to it. That card in the Hand (the cycle made) is a card
+     * of a deck the kit misses: it counted as wanted (15), so it was boosted for room instead of sold; with the switch it is spare.
+     */
+    @Test
+    void aCycledCardOfAMissingDeckIsSpare() {
+        int me = 0;
+        String name = "ot-s95390-y28.json";
+        Bot plain = bot(base());
+        GameState g = fixture(name, me);
+        String top = g.decks.get("reactor").get(0);
+        GameState held = with(name, me, top);
+        assertTrue(plain.net.assess(held, me).kit().missing().contains("reactor"), "the top does not fill the gap: " + plain.net.assess(held, me).detail());
+        assertTrue(plain.net.cardValue(held, me, top) > 0, "as before it counts as a wanted card");
+
+        BotParams p = base();
+        p.opening.sellForRoom = true;
+        Bot on = bot(p);
+        GameState held1 = with(name, me, top);
+        assertEquals(0.0, on.net.cardValue(held1, me, top), 1e-12, "OT-03: in the Hand it is spare");
+        assertTrue(on.net.cardValue(fixture(name, me), me, top) > 0, "on the deck it is still a card of a wanted deck (the research's bid)");
+        for (String id : fixture(name, me).players.get(me).hand)
+            assertEquals(plain.net.cardValue(fixture(name, me), me, id), on.net.cardValue(fixture(name, me), me, id), 1e-12, "the kit's own cards keep their value: " + id);
+    }
+
     /* ---------------------------------------------------------------- OT-04 */
 
     private static GoalPlanner.Scored labelled(List<GoalPlanner.Scored> cands, String part) {

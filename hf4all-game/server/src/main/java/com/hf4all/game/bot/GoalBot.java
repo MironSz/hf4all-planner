@@ -1361,6 +1361,8 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
 
     /** OT-01: the Turns the Home Bernal takes before a contract won for its advance is flown (the boost, the flight, the anchoring, a Turn of slack). */
     static final int HOME_TURNS = 5;
+    /** OT-01: the Aquas the Bernal's bundle may still be short of after the advance (the Fundraise that opens the auction, a sale: two Turns at most). */
+    static final int LOAN_SLACK = 4;
 
     /**
      * OT-01 ({@code opening.contractLoan}): before the Home Bernal a contract is taken only as a loan with a concrete plan - the Bernal's bundle
@@ -1373,7 +1375,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         int adv = Contracts.side(id, side).adv;
         for (Goal x : goals) if (x instanceof com.hf4all.game.bot.goals.HomeBernalGoal hb) {
             int shortBy = hb.moneyShort(g, pi);
-            return shortBy > 0 && shortBy <= adv + 1; // + the Fundraise that opens the auction
+            return shortBy > 0 && shortBy <= adv + LOAN_SLACK; // + the Fundraise that opens the auction and a sale or two
         }
         return false;
     }
