@@ -82,13 +82,14 @@ public final class ProjectDefs {
                 String key = GwRocketGoal.gwStack(g, me);
                 if (key == null || twDone(g, me)) yield false;
                 if (GwRocketGoal.promotedTw(g, me)) yield true;
+                if (params.projects.gw.twContract && GwProject.twBar(g, me) != null) yield false; // GT-01: Module 4 bars the promotion (4C7e)
                 CardInst c = GwRocketGoal.gwCard(g, me);
                 com.hf4all.game.data.CardDb.Dome dome = c == null ? null : Promotion.domeOf(c);
                 yield dome != null && (PromotionsGoal.ownPlace(g, me, dome) != null || PromotionsGoal.promotionPlace(g, me, dome) != null
                         || !PromotionsGoal.domeFactories(g, me, dome).isEmpty());
             }
             case "gw" -> {
-                if (gwDone(g, me)) yield false;
+                if (gwDone(g, me, params.projects.gw.tripFuel)) yield false;
                 String hand = GwRocketGoal.gwInHand(g, me);
                 yield GwRocketGoal.gwStack(g, me) != null || (hand != null && !GwRocketGoal.makers(g, me, hand).isEmpty());
             }
@@ -160,7 +161,7 @@ public final class ProjectDefs {
         return switch (id) {
             case "tw" -> s -> twDone(s, me);
             case "contract" -> ContractGoal.done(start, me);
-            case "gw" -> s -> gwDone(s, me);
+            case "gw" -> { boolean trip = find(goals, GwRocketGoal.ID) instanceof GwRocketGoal gr && gr.tripFuel(); yield s -> gwDone(s, me, trip); }
             case "gw-op" -> s -> GwRocketGoal.gwStack(s, me) != null && GwRocketGoal.operational(s, me);
             case "gw-made" -> s -> GwRocketGoal.gwStack(s, me) != null;
             case "gw-card" -> s -> {
@@ -237,10 +238,17 @@ public final class ProjectDefs {
     }
 
     /** Our GW Operational in the Rocket with the isotope FTs it is refuelled to (or one that burns nothing). */
-    public static boolean gwDone(GameState g, int me) {
+    public static boolean gwDone(GameState g, int me) { return gwDone(g, me, false); }
+
+    /**
+     * {@code tripFuel} (GT-02, {@code projects.gw.tripFuel}): away from our iso Factory the project is done with any isotopes aboard - what a
+     * flight burns is the flight's cost; it applies again once they are burnt out (the refuel at the iso Factory, to the target's FTs).
+     */
+    public static boolean gwDone(GameState g, int me, boolean tripFuel) {
         if (!"rocket".equals(GwRocketGoal.gwStack(g, me)) || !GwRocketGoal.operational(g, me)) return false;
         Stack r = g.players.get(me).stacks.rocket;
-        return com.hf4all.game.bot.FuelPump.freeGw(r) || com.hf4all.game.bot.FuelPump.isotopes(r) >= GwRocketGoal.isotopeTarget(g, r) - 1e-9;
+        if (com.hf4all.game.bot.FuelPump.freeGw(r) || com.hf4all.game.bot.FuelPump.isotopes(r) >= GwRocketGoal.isotopeTarget(g, r) - 1e-9) return true;
+        return tripFuel && GwRocketGoal.flying(g, me);
     }
 
     /** Our GW promoted to a TW and Operational. */

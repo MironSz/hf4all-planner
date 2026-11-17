@@ -665,7 +665,14 @@ public final class FactoryKitGoal extends Capability {
             tops.add(deck == null || deck.isEmpty() || !SimHooks.visible(g, deck.get(0)) ? "-" : deck.get(0));
         }
         Set<Integer> engine = engineSupports(g, me);
-        Object mk = List.of("factoryKit", me, sig, tops, new java.util.TreeSet<>(engine));
+        // GT-03: the working GW/TW's generators and reactors are no kit cards (the kit's own support is researched instead)
+        Set<Integer> gwKept = params(ctx).factoryNetwork.kitKeepsGw ? gwKept(g, me) : Set.of();
+        if (!gwKept.isEmpty()) {
+            List<GoodRocketGoal.Owned> rest = new ArrayList<>();
+            for (GoodRocketGoal.Owned o : own) if (o.handIdx() >= 0 || o.card().uid == null || !gwKept.contains(o.card().uid)) rest.add(o);
+            own = rest;
+        }
+        Object mk = List.of("factoryKit", me, sig, tops, new java.util.TreeSet<>(engine), new java.util.TreeSet<>(gwKept));
         Map<Object, Object> m = ctx == null ? null : ctx.memo();
         if (m != null && m.containsKey(mk)) return (Kit) m.get(mk);
         boolean was = SUBSETS.get();
@@ -801,6 +808,34 @@ public final class FactoryKitGoal extends Capability {
                     String dj = an.st.get(j).deck;
                     if (j != i && ("generator".equals(dj) || "reactor".equals(dj)) && s.cards.get(j).uid != null) out.add(s.cards.get(j).uid);
                 }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * GT-03: the generators and reactors (uids) our GW/TW's stack cannot lose without the GW being further from Operational
+     * ({@link GwRocketGoal#lack}) - its own chain ({@link #gwChain}) and what its radiators run on. r3-s73047 P1 Y54-Y69: the
+     * Amat-catalyzed Fission-fusion works on the Penning Trap and 2 Therms of the Magnetocaloric Refrigerator, a radiator that needs an
+     * electric generator; the kit took that generator (Cascade Photovoltaic, no card of the GW's own chain) and FW-21 refused its plan six times.
+     */
+    public static Set<Integer> gwKept(GameState g, int me) {
+        Set<Integer> out = new HashSet<>(gwChain(g, me));
+        Player p = g.players.get(me);
+        CardDb db = GameData.get().cards;
+        for (String k : StateOps.STACKS) {
+            Stack s = p.stacks.get(k);
+            if (s == null || s.cards.stream().noneMatch(com.hf4all.game.engine.Isotope::isGw)) continue;
+            String zone = GameData.get().map.zoneOf(s.node);
+            int base = GwRocketGoal.lack(s.cards, zone);
+            if (base == Integer.MAX_VALUE) continue;
+            for (CardInst c : s.cards) {
+                if (c.crew != null || c.uid == null) continue;
+                String d = db.deckOf(c.id);
+                if (!"generator".equals(d) && !"reactor".equals(d)) continue;
+                List<CardInst> rest = new ArrayList<>(s.cards);
+                rest.remove(c);
+                if (GwRocketGoal.lack(rest, zone) > base) out.add(c.uid);
             }
         }
         return out;
