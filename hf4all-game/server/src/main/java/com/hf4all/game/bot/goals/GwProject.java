@@ -51,7 +51,7 @@ public final class GwProject {
     static Eta eta(GwRocketGoal gw, GameState g, int me, BotParams params, GoalContext ctx) {
         Map<Object, Object> m = ctx == null ? null : ctx.memo();
         Object mk = m == null ? null : List.of("gwProjectEta", RocketKit.stateKey(g, me), List.copyOf(g.players.get(me).hand), g.players.get(me).aquas,
-                g.year, g.cyclePos, String.valueOf(g.turn.op), g.turn.moved, g.current);
+                g.year, g.cyclePos, String.valueOf(g.turn.op), g.turn.moved, g.current, g.players.get(me).enterprises == null ? 0 : g.players.get(me).enterprises.size()); // GT-01: a contract fulfilled lifts the TW's bar
         if (m != null && m.get(mk) instanceof Eta e) return e;
         Eta out;
         try {
@@ -315,8 +315,10 @@ public final class GwProject {
         // to promote at is aimed at the TW - the Rocket's leg there from the maker, the promotion, the Purple-Side's supports - instead of the
         // GW's own supports (GwRocketGoal's operational stage stops at the promotion).
         boolean twTarget = false;
+        String twBarNote = null; // GT-01
         if (!(key != null && GwRocketGoal.promotedTw(g, me))) {
             Tw tw = twPlan(gw, g, me, hand, key, ctx);
+            if (tw != null && tw.bar() != null) { twBarNote = tw.bar(); tw = null; }
             if (tw != null) {
                 twTarget = true;
                 t += tw.turns() + (first ? (tw.leg() > 0 ? moveShift : opShift) : 0);
@@ -397,6 +399,8 @@ public final class GwProject {
         if (gs != null && !left.contains("isotopes")) {
             boolean atIso = GwRocketGoal.isoFactories(g, me).contains(gs.node);
             if (!atIso || com.hf4all.game.bot.FuelPump.isotopes(gs) >= GwRocketGoal.isotopeTarget(g, gs) - 1e-9) free = true;
+            // GT-02: burnt out away from the iso Factory - the refuel is due (ProjectDefs.gwDone reads the same)
+            if (params.projects.gw.tripFuel && "rocket".equals(key) && !atIso && !com.hf4all.game.bot.FuelPump.freeGw(gs) && com.hf4all.game.bot.FuelPump.isotopes(gs) <= 1e-9) free = false;
         }
         if (!free) {
             // Before the GW is made there is no iso-standard yet: it becomes the GW's own Spectral Type (M1 1C2b), so its maker is the iso
@@ -415,13 +419,38 @@ public final class GwProject {
                 why.append(String.format(Locale.ROOT, "%sisotopes: leg %.0f + %d refuel(s)", first ? "" : "; ", leg, fts));
             } else if (fts > 0) { why.append(first ? "" : "; ").append("isotopes: no iso Factory (not counted)"); full = false; }
         }
+        if (twBarNote != null) why.append(why.length() > 1 ? "; " : "").append("no TW yet: ").append(twBarNote);
         why.append("]");
         if (turnsLeft - t < params.projects.gw.useTurns) return closed(String.format(Locale.ROOT, "ETA %.1f + %d use Turns past the end (%d left) %s", t, params.projects.gw.useTurns, turnsLeft, why));
         return new Eta(true, t, turnsLeft, full, twTarget, at, why.toString());
     }
 
-    /** The way from the made GW to an Operational TW: the leg to the promotion place, the promotion, the Purple-Side's supports. */
-    record Tw(double turns, double leg, boolean full, String place, String why) {}
+    /** The way from the made GW to an Operational TW: the leg to the promotion place, the promotion, the Purple-Side's supports. {@code bar}: GT-01, why there is none now. */
+    record Tw(double turns, double leg, boolean full, String place, String why, String bar) {
+        Tw(double turns, double leg, boolean full, String place, String why) { this(turns, leg, full, place, why, null); }
+    }
+
+    /**
+     * GT-01: why the engine refuses the promotion of GW card {@code gw} at {@code place} under Module 4 (4C7e: a completed gold-side or
+     * Exodus contract, and without the option "Promotions without implants" Colonists with 4 different augmentations there), or null.
+     */
+    public static String twBar(GameState g, int me, CardInst gw, String place) {
+        if (gw == null || place == null || !com.hf4all.game.engine.Augmentations.on(g)) return null;
+        com.hf4all.game.engine.Augmentations.PromoReq req = com.hf4all.game.engine.Augmentations.promotionReq(g, g.players.get(me), gw, place);
+        return req == null ? null : req.block();
+    }
+
+    /** GT-01: {@link #twBar} of our GW in space at the place it would be promoted at (our Colony of its dome, else our Factory of it); null without one. */
+    public static String twBar(GameState g, int me) {
+        CardInst c = GwRocketGoal.gwCard(g, me);
+        if (c == null || !"b".equals(c.side)) return null;
+        com.hf4all.game.data.CardDb.Dome dome = com.hf4all.game.engine.Promotion.domeOf(c);
+        if (dome == null) return null;
+        String place = PromotionsGoal.ownPlace(g, me, dome);
+        if (place == null) place = PromotionsGoal.promotionPlace(g, me, dome);
+        if (place == null) { List<String> df = PromotionsGoal.domeFactories(g, me, dome); place = df.isEmpty() ? g.players.get(me).stacks.get(GwRocketGoal.gwStack(g, me)).node : df.get(0); }
+        return twBar(g, me, c, place);
+    }
 
     /**
      * Null when the GW has no place to promote at: our Colony of its dome ({@link PromotionsGoal#ownPlace}, {@link PromotionsGoal#promotionPlace}),
@@ -445,6 +474,10 @@ public final class GwProject {
             if (df.isEmpty() || !crew) return null;
             place = df.get(0);
             found = true;
+        }
+        if (gw.twContract()) { // GT-01: Module 4 bars the promotion (no gold-side / Exodus contract of ours yet) - no TW path now
+            String bar = twBar(g, me, card, place);
+            if (bar != null) return new Tw(0, 0, false, place, null, bar);
         }
         // The Rocket with the GW aboard, where it takes it: on the maker (made later), or where the GW's stack stands.
         GameState c = com.hf4all.game.bot.Sim.copy(g);

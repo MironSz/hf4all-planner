@@ -137,6 +137,23 @@ public final class GwRocketGoal implements Goal {
         return s.isoFtsOr0() > 0 || s.fuel != null && "isotope".equals(s.fuel.grade) && FuelTrack.fuelSteps(s.fuel) > 0 || com.hf4all.game.bot.FuelPump.freeGw(s);
     }
 
+    /** GT-01: {@code projects.gw.twContract} - Module 4's bar on the TW (4C7e) is read. */
+    boolean twContract() { return params.projects.gw.twContract; }
+
+    /** GT-02: {@code projects.gw.tripFuel} - the isotopes are the trip's fuel, not a state to keep. */
+    boolean tripFuel() { return params.projects.gw.tripFuel; }
+
+    /**
+     * GT-02: our GW's stack is away from every iso Factory of ours with isotopes to burn - it flies on what it has; the next refuel is due when
+     * they are burnt out, or when it stands on the iso Factory again (there up to {@link #isotopeTarget}).
+     */
+    static boolean flying(GameState g, int me) {
+        String k = gwStack(g, me);
+        if (k == null) return false;
+        Stack s = g.players.get(me).stacks.get(k);
+        return com.hf4all.game.bot.FuelPump.isotopes(s) > 1e-9 && !isoFactories(g, me).contains(s.node);
+    }
+
     @Override public boolean active(GameState g, int me) {
         if (!StateOps.hasModule(g, "m1") || g.players.get(me).stacks.rocket == null) return false;
         if (gwStack(g, me) != null) return true;
@@ -375,12 +392,19 @@ public final class GwRocketGoal implements Goal {
         return out;
     }
 
-    private Trip trip(GameState g, int me, List<String> sites) {
+    private Trip trip(GameState g, int me, List<String> sites) { return trip(g, me, sites, 0); }
+
+    /**
+     * {@link #trip(GameState, int, List)}; {@code spare} (GT-04): the share of the route's fuel loaded on top of it at the Bank (1: twice the
+     * route's fuel, the way back) - the tanks are bought for the way out alone otherwise, and a contract's Rocket stood dry at its destination
+     * (r5-s73047 P0 Y59-Y62 at Icarus).
+     */
+    private Trip trip(GameState g, int me, List<String> sites, double spare) {
         Stack r = g.players.get(me).stacks.rocket;
         if (r == null || sites.isEmpty()) return null;
         if (sites.contains(r.node)) return new Trip(r.node, 0, null);
         Map<Object, Object> m = ctx == null ? null : ctx.memo();
-        Object mk = List.of("gwTrip", RocketKit.stateKey(g, me), g.cyclePos, sites);
+        Object mk = List.of("gwTrip", RocketKit.stateKey(g, me), g.cyclePos, sites, spare);
         if (m != null && m.containsKey(mk)) { Object v = m.get(mk); return v instanceof Trip t ? t : null; }
         Trip best = null;
         RocketKit.Ship ship = RocketKit.shipOf(g, me, "rocket", ctx);
@@ -406,8 +430,9 @@ public final class GwRocketGoal implements Goal {
                         Routes rt = RocketKit.routesTo(ctx, ship, ship.node(), steps, g.cyclePos, site);
                         RoutePlan route = rt == null ? null : safest(g, me, ship, price, rt, site);
                         if (route == null) continue;
-                        int load = n; // the fewest tanks whose steps hold the route's fuel
-                        for (int k = 1; k < n; k++) if (RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), k) >= route.fuelSpent) { load = k; break; }
+                        int load = n; // the fewest tanks whose steps hold the route's fuel (GT-04: and its spare share)
+                        int need = (int) Math.ceil(route.fuelSpent * (1 + spare) - 1e-9);
+                        for (int k = 1; k < n; k++) if (RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), k) >= need) { load = k; break; }
                         double t = cur.turns(1 + price.turns(route));
                         if (best == null || t < best.turns()) best = new Trip(site, t, route, load);
                     }
@@ -502,7 +527,7 @@ public final class GwRocketGoal implements Goal {
             double shortFts = Math.max(0, isotopeTarget(g, rk) - com.hf4all.game.bot.FuelPump.isotopes(rk));
             // Change 161 (gw-tw-02): plus the trip to our iso Factory where they are refuelled - without it a flight there only burnt isotopes and
             // scored a loss (seed 131 loop g04 P1 Y64-Y78: 2 isotope steps at the Bank, "the Rocket to Unitas for isotopes" -0.010 every Turn).
-            if (shortFts > 1e-9) {
+            if (shortFts > 1e-9 && !(params.projects.gw.tripFuel && flying(g, me))) { // GT-02: flying on its isotopes, nothing is short
                 Trip t = trip(g, me, isoFactories(g, me));
                 double cap = cur.vp(params.gwRocket.stage("isotopes"));
                 d += Math.min(cap, shortFts * cur.turns(1) + (t == null ? cap : t.turns()));
@@ -937,6 +962,8 @@ public final class GwRocketGoal implements Goal {
     /* ---------------------------------------------------------------- FW-02: the GW project (GwProject) */
 
     Trip tripTo(GameState g, int me, List<String> sites) { return trip(g, me, sites); }
+    /** GT-04: {@link #tripTo} with {@code spare} of the route's fuel loaded on top at the Bank. */
+    Trip tripTo(GameState g, int me, List<String> sites, double spare) { return trip(g, me, sites, spare); }
     boolean strandsAt(GameState g, int me, Trip t) { return strandsAtMaker(g, me, t); }
     boolean isHere(GameState g, int me, String key, Fix f) { return here(g, me, key, f); }
     /** A Hand support that brings the GW nearer to Operational. */
@@ -1183,7 +1210,8 @@ public final class GwRocketGoal implements Goal {
         if (gw != null && !operational(g, me)) out.addAll(supportAsks(g, me, key, Cards.stats(gw).name));
         if (gw != null && isOutpost(key)) out.addAll(fetchAsks(g, me, key, gw)); // change 318
         // change 147: an empty isotope tank still asks for its refuel; change 154: so does one below MIN_ISOTOPE_FTS with the GW Operational
-        boolean full = hasIsotopes(g, me) && (!operational(g, me) || !"rocket".equals(key) || com.hf4all.game.bot.FuelPump.isotopes(p.stacks.get(key)) >= isotopeTarget(g, p.stacks.get(key)) - 1e-9);
+        boolean full = hasIsotopes(g, me) && (!operational(g, me) || !"rocket".equals(key) || com.hf4all.game.bot.FuelPump.isotopes(p.stacks.get(key)) >= isotopeTarget(g, p.stacks.get(key)) - 1e-9
+                || (params.projects.gw.tripFuel && flying(g, me))); // GT-02
         if (full || !"rocket".equals(key)) return out;
         Trip t = trip(g, me, isoFactories(g, me));
         if (t != null && t.route() == null) out.add(Asks.refuel(this, params, "rocket", Map.of(), "isotopes for the GW at " + GameData.get().map.name(t.site())));
