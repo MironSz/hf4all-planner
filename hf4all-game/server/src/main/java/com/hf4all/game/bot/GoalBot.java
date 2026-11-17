@@ -432,17 +432,29 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
 
     /**
      * GT-05: this Turn's actions when a contract offer worth {@code contractPlans.openFirstVp} or more stands and the Operation is free - the
-     * Fundraise that opens its auction first, then the free planner's Turn from there (the Rocket's move, the free actions). A committed
-     * project other than the contract's and the TW's waits: it is set aside and planned anew next Turn (the contract's plan goes first once
-     * we hold it). Null when no such offer.
+     * Fundraise that opens its auction, and nothing else this Turn (the plan was made for this position). A committed project other than
+     * the contract's and the TW's waits: it is set aside and planned anew next Turn (the contract's plan goes first once we hold it). Null
+     * when no such offer.
      */
+    /** The name of a Proposal Review's offer starts with this. */
+    static final String REVIEW_OF = "a review of the ";
+
     private List<MacroAction> contractOpenFirst(GameState g) {
         BotParams.ContractPlans cp = params.contractPlans;
-        if (cp.openFirstVp <= 0 || !cp.enabled || g.turn == null || g.turn.op != null || g.players.get(pi).contract != null) return null;
+        if ((cp.openFirstVp <= 0 && cp.reviewFirstVp <= 0) || !cp.enabled || g.turn == null || g.turn.op != null || g.players.get(pi).contract != null) return null;
         if (project != null && ("contract".equals(project.id) || "tw".equals(project.id))) return null;
         com.hf4all.game.bot.goals.leaf.ContractOpenLeaf leaf = null;
         for (Goal x : goals) if (x instanceof com.hf4all.game.bot.goals.leaf.ContractOpenLeaf l) leaf = l;
-        if (leaf == null || leaf.offer() == null || leaf.offer().value() < cp.openFirstVp || !leaf.active(g, pi)) return null;
+        if (leaf == null || leaf.offer() == null || !leaf.active(g, pi)) return null;
+        // GT-08: a Proposal Review while Module 4 bars our TW goes first too (reviewFirstVp), with no factory kit aboard
+        boolean review = leaf.offer().name().startsWith(REVIEW_OF);
+        if (review) {
+            if (cp.reviewFirstVp <= 0 || leaf.offer().value() < cp.reviewFirstVp || com.hf4all.game.bot.goals.FactoryNetworkGoal.kitAboard(g, pi)
+                    || com.hf4all.game.bot.goals.GwRocketGoal.gwStack(g, pi) == null || com.hf4all.game.bot.goals.GwProject.twBar(g, pi) == null
+                    // only once the GW has its promotion place: before it the next Factory's plan keeps its Operations (r9-s43769 P0: three
+                    // reviews in Y51-Y55 and a 9-Turn contract put off the S Factory whose Colony promotes the GW)
+                    || !com.hf4all.game.bot.goals.GwProject.twPlaceReady(g, pi)) return null;
+        } else if (cp.openFirstVp <= 0 || leaf.offer().value() < cp.openFirstVp) return null;
         List<MacroAction> as;
         try {
             leaf.begin(planner.context());
@@ -458,14 +470,9 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 + (project == null ? "" : " - project " + project.id + " waits (planned anew)"));
         if (project != null) { projectBroken = project.id; project = null; }
         plan = null;
+        // The Fundraise alone: the offer was planned from this position - a move of the Rocket after it would open the auction on a plan
+        // that no longer starts here (r10-s73047 P0 Y55: the free Turn flew the kit off, the 6-Turn contract was fulfilled late in Y67).
         List<MacroAction> out = new ArrayList<>(List.of(as.get(0)));
-        GoalPlanner.Plan fp = planner.plan(sim.state(), pi, goals, lastGoal, 1);
-        if (!fp.turns().isEmpty()) for (GoalPlanner.Scored sc : fp.turns().get(0).actions()) {
-            MacroAction a = sc.action();
-            if (a.isNothing() || a.label().equals(as.get(0).label())) continue;
-            out.add(a);
-            scoredOf.put(a, sc);
-        }
         lastGoal = as.get(0).source();
         for (MacroAction a : out) actedLastTurn.addAll(a.servedIds());
         return out;
@@ -888,7 +895,12 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 && !FuelPump.freeGw(r) && g.players.get(pi).isoStd != null;
         for (int first : iso ? new int[] {0, 3, 6} : new int[] {0}) {
             com.hf4all.game.bot.goals.ContractPlanBuilder.Diag diag = new com.hf4all.game.bot.goals.ContractPlanBuilder.Diag();
+            diag.spare = com.hf4all.game.bot.goals.ContractPlanBuilder.RETURN_SPARE; // the way back's fuel first; without it when that Rocket does not fly the route
             GoalPlanner.Plan p = builtContractPlan(g, done, horizon, gw, cg, first, diag);
+            if (p == null && !diag.hopeless) {
+                diag = new com.hf4all.game.bot.goals.ContractPlanBuilder.Diag();
+                p = builtContractPlan(g, done, horizon, gw, cg, first, diag);
+            }
             // a plan that leaves the Rocket with no way home from where the contract ends is none (r5-s73047 P0 Y59-Y62: dry at Icarus)
             if (p != null && !contractStrands(g, p)) return p;
             if (p != null) { log.note(g, pi, "project contract: a built plan of " + p.turns().size() + " Turns leaves the Rocket with no way home - not taken"); diag.fuelShort = true; }
@@ -1608,11 +1620,13 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         BotParams.ContractPlans cp = params.contractPlans;
         if (cp.never) return contractNo(id, side, "contracts off");
         if (homeBernalFirst(g) && !loanForTheBernal(g, id, side)) return contractNo(id, side, "the Home Bernal and the first Factory first (opening.contractAfterHome / contractAfterFactory)");
-        String key = g.year + ":" + id + ":" + side + ":" + maxYears;
+        com.hf4all.game.model.Stack rk0 = g.players.get(pi).stacks.rocket;
+        // GT-04: with the built plan the value stands for where the Rocket is - a flight earlier this Turn asks for the plan again
+        String key = g.year + ":" + id + ":" + side + ":" + maxYears + (cp.built ? "@" + (rk0 == null ? "-" : rk0.node) : "");
         if (valued.size() > 64) valued.clear();
         ContractEvaluator.Eval known = valued.get(key);
         if (known != null) return known;
-        for (String k : valued.keySet()) if (k.startsWith(g.year + ":" + id + ":" + side + ":")) { // another bid round of the same auction: the plan's Turns stand
+        for (String k : valued.keySet()) if (k.startsWith(g.year + ":" + id + ":" + side + ":") && (!cp.built || k.endsWith("@" + (rk0 == null ? "-" : rk0.node)))) { // another bid round of the same auction: the plan's Turns stand
             ContractEvaluator.Eval e = valued.get(k);
             if (e.ok() && e.turnsTotal() <= maxYears) { valued.put(key, e); return e; }
         }
@@ -1714,9 +1728,10 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             double pDef = Math.min(1, cp.pDefaultBase + cp.pDefaultPerHazard * (1 - pOk) + (bid - turns < cp.slackYears ? cp.pDefaultShortSlack : 0));
             double whenVp = c.worth(me.aquas + cs.adv + whenAquas(cs), home) - c.worth(me.aquas + cs.adv, home);
             double twVp = com.hf4all.game.bot.goals.ContractGoal.twUnlock(g, pi, id, side, params) * (1 - pDef); // GT-01: it lifts Module 4's bar on our TW
+            if (twVp > 0) twVp -= cp.twTurnVp * turns; // the Rocket's time (the next Factory waits for it)
             double value = cs.vp + cp.implantVp * kinds + advVp + whenVp - cp.defaultVp * pDef - c.turns(turns) + twVp;
             String why = String.format(java.util.Locale.ROOT, "plan %d Turns (%d ms), risky rolls %d, new implant kinds %d, adv %.2f + when %.2f VP, P(default) %.2f%s: value %.2f VP",
-                    turns, plan.millis(), hazards, kinds, advVp, whenVp, pDef, twVp > 0 ? String.format(java.util.Locale.ROOT, ", unlocks our TW +%.2f", twVp) : "", value);
+                    turns, plan.millis(), hazards, kinds, advVp, whenVp, pDef, twVp != 0 ? String.format(java.util.Locale.ROOT, ", unlocks our TW %+.2f", twVp) : "", value);
             boolean ok = value > cp.minValueVp && turns + homeTurns <= maxYears;
             if (!ok) return contractNo(id, side, why + " (needs > " + cp.minValueVp + ")");
             return new ContractEvaluator.Eval(id, side, cs.name, cs.vp, cs.adv, cs.mass == null ? 0 : cs.mass, cs.late, true, why, turns, turns, bid, hazards, 0, 0, 0, value,
@@ -1771,7 +1786,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             double value = sum / n;
             log.note(g, pi, String.format(java.util.Locale.ROOT, "contract review of the %s deck: %d of %d cards routable now, expected %.2f VP", deck, ok, n, value));
             if (value > cp.reviewMinVp && (best == null || value > best.value()))
-                best = new com.hf4all.game.bot.goals.leaf.ContractOpenLeaf.Offer(g.year, deck, d.get(0), Contracts.deckSide(g, deck, d.get(0)), "a review of the " + deck + " deck", value);
+                best = new com.hf4all.game.bot.goals.leaf.ContractOpenLeaf.Offer(g.year, deck, d.get(0), Contracts.deckSide(g, deck, d.get(0)), REVIEW_OF + deck + " deck", value);
         }
         return best;
     }

@@ -4,7 +4,6 @@ import com.google.gson.JsonObject;
 import com.hf4all.game.TestSupport;
 import com.hf4all.game.api.GameService;
 import com.hf4all.game.model.CardInst;
-import com.hf4all.game.model.Enterprise;
 import com.hf4all.game.model.GameState;
 import com.hf4all.game.model.Player;
 import com.hf4all.game.model.Stack;
@@ -26,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The Module 4 option "Promotions without implants" ({@code config.noPromotionImplants}): 4C7e asks for no augmentations; its other conditions stay. */
+/** The Module 4 option "Promotions without implants" ({@code config.noPromotionImplants}): 4C7e asks for no augmentations and a GW thruster for no contract. */
 class PromotionNoImplantsTest {
 
     private static final String CYCLER = "91", SIREN = "M2C181";
@@ -54,23 +53,20 @@ class PromotionNoImplantsTest {
     private static CardInst card(GameState g, String id, String side) { return CardInst.patent(id, side, Operations.newUid(g)); }
 
     @Test
-    void noAugmentationIsNeededButTheGwStillNeedsTheContract() {
+    void neitherAugmentationsNorTheGwsContractAreNeeded() {
         for (boolean noIsobank : new boolean[] {false, true}) {
             GameState g = game(true, noIsobank);
             Player p = g.players.get(0);
             CardInst colonist = card(g, SIREN, "w");
             p.stacks.kalpana.cards.add(colonist);
             CardInst freighter = card(g, "M1F163", "b"), bernal = p.stacks.kalpana.cards.get(0), gw = card(g, "M1W156", "b");
-            for (CardInst c : List.of(colonist, freighter, bernal)) {
+            assertTrue(p.enterprises == null || p.enterprises.isEmpty(), "no contract of ours at all");
+            for (CardInst c : List.of(colonist, freighter, bernal, gw)) {
                 Augmentations.PromoReq r = Augmentations.promotionReq(g, p, c, CYCLER);
                 assertNotNull(r);
                 assertEquals(0, r.need(), c.id + ": no augmentations needed");
                 assertNull(r.block(), c.id);
             }
-            assertEquals("Promoting a GW thruster needs a completed gold-side or Exodus contract (4C7e).", Augmentations.promotionReq(g, p, gw, CYCLER).block());
-            if (p.enterprises == null) p.enterprises = new ArrayList<>();
-            p.enterprises.add(new Enterprise("M4N217", "r"));
-            assertNull(Augmentations.promotionReq(g, p, gw, CYCLER).block());
         }
     }
 
