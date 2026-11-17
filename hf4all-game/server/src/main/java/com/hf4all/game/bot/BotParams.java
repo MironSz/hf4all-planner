@@ -170,6 +170,13 @@ public final class BotParams {
     public static final class Economy {
         public int reserveAquas = 1;
         public boolean sellSpareCards = true;
+        /**
+         * GT-09 (gw-to-tw; the user's rule of 2026-11-11: an advanced goal hard-blocks the sale of what it needs): no Black-Side sale of a
+         * stack card some goal holds ({@code GoalContext.reservedUids}: the working GW's supports, the contract card). r5-s73047 P1 Y63: a
+         * factory plan sold the Rocket's Black-Side Marangoni Flow for 5 Aquas - the radiator the Amat-catalyzed GW worked on - and FW-21
+         * refused the plan. Off: the planner weighs the loss.
+         */
+        public boolean blackSaleKeepsHeld = false;
         /** Aquas a Hand card fetches on the Free Market (I3). */
         public int sellPrice = 3;
     }
@@ -761,6 +768,13 @@ public final class BotParams {
              * years, project tw "no concrete plan" nine times - the engine offered the promotion blocked. Off: the bar is not read.
              */
             public boolean twContract = false;
+            /**
+             * GT-07 (gw-to-tw): a flight of a built GW plan ends this Turn in a flare shelter when the flight leaf offers one (a red Event Roll
+             * next, a card a flare takes aboard) - the builder took the leaf's first proposal, the plain leg. g1-s43769 P0 Y67: the contract's
+             * Rocket ended the Turn on Hohmann #375, the Solar Flare of Y68 took both radiators of the Operational GW; the TW promoted in Y69
+             * worked only from Y72. The built contract plan ({@code contractPlans.built}) always does. Off: the plain leg.
+             */
+            public boolean shelterFirst = false;
         }
     }
 

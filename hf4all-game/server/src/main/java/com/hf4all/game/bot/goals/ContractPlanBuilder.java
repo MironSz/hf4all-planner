@@ -186,7 +186,7 @@ public final class ContractPlanBuilder {
         if (trip == null) return opFree ? GwPlanBuilder.refuel(g, me, ctx, params, !GwRocketGoal.operational(g, me)) : null;
         if (trip.route() == null) return null;
         if (trip.refuels() > 0) return opFree ? GwPlanBuilder.refuel(g, me, ctx, params, !"isotope".equals(GwRocketGoal.flyGrade(g, me))) : null;
-        return moveFree ? GwPlanBuilder.first(GwPlanBuilder.flight(cg, g, me, ctx, params, trip)) : null;
+        return moveFree ? GwPlanBuilder.sheltered(GwPlanBuilder.flight(cg, g, me, ctx, params, trip)) : null; // GT-07: this Turn to a flare shelter when one is due
     }
 
     /** The Rocket's trip to one of {@code sites} on the GW model's ship ({@link GwRocketGoal#tripTo}); of many, the nearest of a plain search. */
