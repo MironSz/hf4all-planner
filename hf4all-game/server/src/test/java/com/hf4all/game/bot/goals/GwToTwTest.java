@@ -131,4 +131,68 @@ class GwToTwTest {
         assertTrue(b.boosts(g, 0, cb).stream().anyMatch(x -> com.hf4all.game.bot.goals.leaf.RefuelLeaf.NAME.equals(x.to())), "the top-up where it stands: " + b.boosts(g, 0, cb));
         assertNotNull(ca);
     }
+
+
+    /* ---------------------------------------------------------------- GT-03: the kit leaves the working GW its supports */
+
+    private static final String ORION = "M1W162", IN_CORE = "CG108", DD_FUSION = "CX087", KUCK = "CB060", BASALT = "CF073", PEBBLE = "CX080";
+
+    /**
+     * m1-s73047 P0: the Mini-Mag Orion (a pulsed generator, 2 Therms) works on the In-core Thermionic and its burst reactor; the Hand's Kuck
+     * Mosquito and Basalt Fiber Spinning need a burst reactor too, the reactor deck's top gives none.
+     */
+    private static GameState sharedReactor() {
+        GameState g = Fragment7Test.kitRocketAtHome(Fragment7Test.setup(), 8);
+        int me = g.current;
+        Player p = g.players.get(me);
+        p.stacks.rocket.cards.removeIf(c -> c.crew == null);
+        p.hand.clear();
+        if (p.stacks.leo != null) p.stacks.leo.cards.clear();
+        for (String id : List.of(ORION, IN_CORE, DD_FUSION, KUCK, BASALT, PEBBLE, FOUNTAIN)) for (List<String> d : g.decks.values()) d.remove(id);
+        p.stacks.rocket.cards.add(CardInst.patent(ORION, "b", 990811));
+        p.stacks.rocket.cards.add(CardInst.patent(IN_CORE, "w", 990812));
+        p.stacks.rocket.cards.add(CardInst.patent(DD_FUSION, "w", 990813));
+        p.stacks.rocket.cards.add(CardInst.patent(FOUNTAIN, "b", 990814));
+        StateOps.syncRocketDry(p);
+        p.hand.addAll(List.of(KUCK, BASALT));
+        g.decks.get("reactor").add(0, PEBBLE);
+        return g;
+    }
+
+    @Test
+    void theKitNeverTakesTheWorkingGwsSupports() {
+        GameState g = sharedReactor();
+        int me = g.current;
+        assertTrue(GwRocketGoal.operational(g, me), "the GW works on the generator and its reactor");
+        assertEquals(java.util.Set.of(990812, 990813), FactoryKitGoal.gwChain(g, me));
+        BotParams on = BotParams.defaults();
+        on.factoryNetwork.kitKeepsGw = true;
+        FactoryKitGoal.Kit kit = FactoryKitGoal.kit(g, me, ctx(on));
+        assertTrue(kit.cards().stream().noneMatch(o -> o.card().uid != null && FactoryKitGoal.gwChain(g, me).contains(o.card().uid)), "nothing of the GW's chain: " + FactoryKitGoal.names(kit));
+        assertFalse(kit.complete(), "its own reactor is still to get: " + FactoryKitGoal.names(kit) + " " + kit.missing());
+        assertEquals(List.of("reactor"), kit.missing());
+    }
+
+    /**
+     * r3-s73047 P1: the Amat-catalyzed Fission-fusion (an exotic reactor, 2 Therms) works on the Penning Trap and the Magnetocaloric
+     * Refrigerator - a radiator that itself needs an electric generator. That generator is no card of the GW's own chain, yet without it
+     * the GW is 2 Therms short.
+     */
+    @Test
+    void whatTheGwsRadiatorRunsOnIsKeptToo() {
+        String amat = "M1W157", penning = "CX086", fridge = "CD099", cascade = "CG106";
+        GameState g = Fragment7Test.kitRocketAtHome(Fragment7Test.setup(), 8);
+        int me = g.current;
+        Player p = g.players.get(me);
+        p.stacks.rocket.cards.removeIf(c -> c.crew == null);
+        for (String id : List.of(amat, penning, fridge, cascade)) for (List<String> d : g.decks.values()) d.remove(id);
+        p.stacks.rocket.cards.add(CardInst.patent(amat, "b", 990821));
+        p.stacks.rocket.cards.add(CardInst.patent(penning, "w", 990822));
+        p.stacks.rocket.cards.add(CardInst.patent(fridge, "w", 990823));
+        p.stacks.rocket.cards.add(CardInst.patent(cascade, "w", 990824));
+        StateOps.syncRocketDry(p);
+        assertTrue(GwRocketGoal.operational(g, me), "the GW works");
+        assertEquals(java.util.Set.of(990822), FactoryKitGoal.gwChain(g, me), "its own chain: the reactor");
+        assertEquals(java.util.Set.of(990822, 990824), FactoryKitGoal.gwKept(g, me), "and the generator its radiator runs on");
+    }
 }

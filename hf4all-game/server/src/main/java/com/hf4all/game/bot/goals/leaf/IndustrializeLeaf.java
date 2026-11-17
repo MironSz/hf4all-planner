@@ -81,10 +81,16 @@ public final class IndustrializeLeaf extends Leaf {
             Stack s = g.players.get(me).stacks.get(o.key);
             List<Integer> thrusters = thrusters(o.an, s);
             int gw = supportedGw(o.an, s); // change 311 (HUB-16): a working GW/TW keeps its supports too
+            // GT-03: "keeps" by what the GW lacks, its Therms too (a radiator that runs on the generator the pair takes)
+            boolean byLack = ctx != null && ctx.params().factoryNetwork.kitKeepsGw;
             if (thrusters.isEmpty() && gw < 0) return Cmd.of("ops.industrialize", i, o.robos.get(0), o.refs.get(0));
             Set<Integer> engine = new HashSet<>();
             for (int t : thrusters) for (int j : Cards.chain(o.an, t, null)) if (j != t) engine.add(j);
             if (gw >= 0) for (int j : Cards.chain(o.an, gw, null)) if (j != gw) engine.add(j);
+            if (gw >= 0 && byLack) { // GT-03: and what its radiators run on
+                Set<Integer> kept = com.hf4all.game.bot.goals.FactoryKitGoal.gwKept(g, me);
+                for (int j = 0; j < s.cards.size(); j++) if (s.cards.get(j).uid != null && kept.contains(s.cards.get(j).uid)) engine.add(j);
+            }
             // SQ-06 (ship-upgrade-review-01, p. 9): first a pair that leaves the ship's Black-Sides aboard as well (q5 Y48 P0: the Black-Side
             // Thermo-Photovoltaic, made in Y33, went with the robonaut's chain back to the Hand on its White-Side; 0 Black-Sides aboard from Y54).
             Set<Integer> blacks = new HashSet<>();
@@ -101,7 +107,7 @@ public final class IndustrializeLeaf extends Leaf {
                     for (int round = 0; round < 4; round++) {
                         Set<Integer> used = used(o.an, r, f, choice);
                         boolean spared = pass == 1 || java.util.Collections.disjoint(used, blacks);
-                        if (spared && (thrusters.isEmpty() || keepsThrust(o, s, used)) && (gw < 0 || keepsGw(o, s, used))) return choice.isEmpty() ? Cmd.of("ops.industrialize", i, r, f) : Cmd.of("ops.industrialize", i, r, f, choice);
+                        if (spared && (thrusters.isEmpty() || keepsThrust(o, s, used)) && (gw < 0 || (byLack ? keepsGwWorking(o, s, used) : keepsGw(o, s, used)))) return choice.isEmpty() ? Cmd.of("ops.industrialize", i, r, f) : Cmd.of("ops.industrialize", i, r, f, choice);
                         if (!apart(o.an, r, f, keep, choice)) break;
                     }
                 }
@@ -155,6 +161,18 @@ public final class IndustrializeLeaf extends Leaf {
         Stack after = new Stack();
         after.cards = rest;
         return supportedGw(Cards.analyze(rest, GameData.get().map.zoneOf(o.node)), after) >= 0;
+    }
+
+    /**
+     * GT-03: with the {@code used} cards gone the stack's GW/TW lacks no more than now ({@code GwRocketGoal.lack}: its supports and its
+     * Therms). {@link #keepsGw} asked only for a supported GW: r3-s73047 P1's plan to Karin C took the Cascade Photovoltaic that runs the
+     * Magnetocaloric Refrigerator - the Amat-catalyzed Fission-fusion still "supported", 2 Therms short.
+     */
+    private static boolean keepsGwWorking(Operations.IndustrializeOpt o, Stack s, Set<Integer> used) {
+        String zone = GameData.get().map.zoneOf(o.node);
+        List<CardInst> rest = new ArrayList<>();
+        for (int j = 0; j < s.cards.size(); j++) if (!used.contains(j) || s.cards.get(j).crew != null) rest.add(s.cards.get(j));
+        return com.hf4all.game.bot.goals.GwRocketGoal.lack(rest, zone) <= com.hf4all.game.bot.goals.GwRocketGoal.lack(s.cards, zone);
     }
 
     /** Moves the first slot of the pair's chains that takes an engine card onto another provider aboard; false when none can move. */

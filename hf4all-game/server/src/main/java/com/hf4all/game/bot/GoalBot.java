@@ -616,7 +616,9 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             // Operational (gw-rocket left []), the factory plan's industrialization at Hektor decommissioned its supports to the Hand; never
             // Operational again (12 years left).
             if (!id.startsWith("gw") && !"tw".equals(id) && breaksGw(g, p)) {
-                log.note(g, pi, "project " + id + ": its plan leaves our Operational GW not Operational - not committed");
+                StringBuilder steps = new StringBuilder();
+                for (GoalPlanner.TurnPlan tp : p.turns()) steps.append(" | ").append(labels(tp.macroActions()));
+                log.note(g, pi, "project " + id + ": its plan leaves our Operational GW not Operational - not committed (" + gwAtEnd(g, p) + ")" + steps);
                 continue;
             }
             if ("factory".equals(id) && params.projects.commit.typeSlack >= 0) {
@@ -974,6 +976,18 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         if (com.hf4all.game.bot.goals.GwRocketGoal.gwStack(g, pi) == null || !com.hf4all.game.bot.goals.GwRocketGoal.operational(g, pi)) return false;
         GameState end = endState(g, p);
         return end != null && (com.hf4all.game.bot.goals.GwRocketGoal.gwStack(end, pi) == null || !com.hf4all.game.bot.goals.GwRocketGoal.operational(end, pi));
+    }
+
+    /** GT-03: for the log - where our GW stands at the end of plan {@code p} and what it lacks there. */
+    private String gwAtEnd(GameState g, GoalPlanner.Plan p) {
+        GameState end = endState(g, p);
+        if (end == null) return "the plan does not play";
+        String key = com.hf4all.game.bot.goals.GwRocketGoal.gwStack(end, pi);
+        if (key == null) return "the GW is in no stack at its end";
+        com.hf4all.game.model.Stack s = end.players.get(pi).stacks.get(key);
+        StringBuilder b = new StringBuilder("at its end the GW in the " + key + " at " + s.node + " with [");
+        for (com.hf4all.game.model.CardInst c : s.cards) if (c.crew == null) b.append(com.hf4all.game.engine.Cards.stats(c).name).append(", ");
+        return b + "] lacks " + com.hf4all.game.bot.goals.GwRocketGoal.lack(s.cards, com.hf4all.game.data.GameData.get().map.zoneOf(s.node));
     }
 
     /** Plan {@code p} played to its end on the simulator (each Turn validating); null when it does not play. */

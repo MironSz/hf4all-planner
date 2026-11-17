@@ -268,6 +268,14 @@ public final class BotParams {
         public boolean colonistRides = true;
         /** Change 226 (expansion-05): the planner's search prices the crewless kit ships too (off: only the real position, or a seat whose last real pricing chose one). */
         public boolean crewlessInSearch = false;
+        /**
+         * GT-03 (gw-to-tw, 2026-11-17; the user's rule of 2026-11-11: an advanced goal hard-blocks what it needs): the factory kit never takes a
+         * generator or reactor of our working GW/TW's support chain - its missing support is researched instead. m1-s73047 P0 Y55-Y72: the kit
+         * for Titan: Ontario Lacus (the D Site whose Colony promotes the seat's GW) took the In-core Thermionic and D-T Gun Fusion that work the
+         * Mini-Mag Orion; FW-21 refused its plan 18 times ("leaves our Operational GW not Operational"), the Factory came in Y82. Off: the kit
+         * weighs the GW's loss as a price (change 312).
+         */
+        public boolean kitKeepsGw = false;
         /** VP-equivalent a Site costs more with no way home from it (a Factory there refuels the ship; a Bust would strand it). */
         public double noWayHome = 0.5;
         /** Change 114: the share of the assessment's price (the cost to go to the Factory, capped at vp(value)) counted in the distance, in place of the refuel Turns; 0 = off. */
