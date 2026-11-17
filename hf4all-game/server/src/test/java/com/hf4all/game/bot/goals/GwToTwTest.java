@@ -132,6 +132,89 @@ class GwToTwTest {
         assertNotNull(ca);
     }
 
+    /* ---------------------------------------------------------------- GT-01: Module 4's bar on the TW (4C7e) */
+
+    /** The Operational GW in the Rocket on our Colony of its dome (an M Site); Module 4 without the isobank, Promotions without implants. */
+    private static GameState onItsColony(boolean m4) {
+        GameState g = game(m4);
+        String s = siteOf("S"), m = siteOf("M");
+        factory(g, s);
+        factory(g, m).colony = true;
+        gwRocketAt(g, m);
+        g.players.get(0).stacks.rocket.setIsoFts(3);
+        return g;
+    }
+
+    @Test
+    void theEnginesBarOnTheTwIsReadByTheModelAndTheTwProject() {
+        BotParams on = BotParams.defaults();
+        on.projects.enabled = true;
+        on.projects.gw.enabled = true;
+        on.projects.gw.twContract = true;
+        BotParams off = BotParams.defaults();
+        off.projects.enabled = true;
+        off.projects.gw.enabled = true;
+        GameState g = onItsColony(true);
+        Player p = g.players.get(0);
+        assertNotNull(GwProject.twBar(g, 0), "Module 4: no gold-side or Exodus contract of ours - the promotion is refused");
+        assertTrue(com.hf4all.game.engine.Promotion.options(g).stream().anyMatch(o -> GW.equals(o.card) && o.block != null), "the engine offers it blocked");
+
+        GwRocketGoal a = new GwRocketGoal(off), b = new GwRocketGoal(on);
+        PromotionsGoal pa = new PromotionsGoal(off), pb = new PromotionsGoal(on);
+        ctx(off, a, pa);
+        ctx(on, b, pb);
+        assertTrue(a.eta(g, 0).open() && a.eta(g, 0).tw(), "the old reading: a Turn from an Operational TW (m2-s73784 P1, 22 years): " + a.eta(g, 0).line());
+        assertTrue(b.eta(g, 0).open() && !b.eta(g, 0).tw(), "no TW path while the bar stands: " + b.eta(g, 0).line());
+        assertTrue(b.eta(g, 0).line().contains("no TW yet"), b.eta(g, 0).line());
+        assertTrue(ProjectDefs.applies("tw", g, 0, List.of(a, pa), off), "the tw project applied (\"no concrete plan\" nine times)");
+        assertFalse(ProjectDefs.applies("tw", g, 0, List.of(b, pb), on), "it does not apply while the promotion is barred");
+        assertTrue(pb.distance(g, 0) > pa.distance(g, 0) + 1e-9, "standing on the Colony is no step done while the bar stands");
+        assertTrue(pb.boosts(g, 0, null).stream().noneMatch(x -> com.hf4all.game.bot.goals.leaf.PromoteLeaf.NAME.equals(x.to())), "no promotion asked: " + pb.boosts(g, 0, null));
+
+        p.enterprises = new ArrayList<>(List.of(new Enterprise("M4N231", "r"))); // a gold-side contract completed
+        assertNull(GwProject.twBar(g, 0), "the bar is lifted");
+        assertTrue(b.eta(g, 0).tw(), "the TW path is open again: " + b.eta(g, 0).line());
+        assertTrue(ProjectDefs.applies("tw", g, 0, List.of(b, pb), on));
+        assertEquals(pa.distance(g, 0), pb.distance(g, 0), 1e-9);
+    }
+
+    @Test
+    void withoutModuleFourNothingChanges() {
+        BotParams on = BotParams.defaults();
+        on.projects.enabled = true;
+        on.projects.gw.enabled = true;
+        on.projects.gw.twContract = true;
+        on.contractPlans.twUnlockVp = 10;
+        GameState g = onItsColony(false);
+        assertNull(GwProject.twBar(g, 0));
+        GwRocketGoal b = new GwRocketGoal(on);
+        PromotionsGoal pb = new PromotionsGoal(on);
+        ctx(on, b, pb);
+        assertTrue(b.eta(g, 0).tw(), b.eta(g, 0).line());
+        assertTrue(ProjectDefs.applies("tw", g, 0, List.of(b, pb), on));
+        assertEquals(0, ContractGoal.twUnlock(g, 0, "M4N231", "r", on), 1e-9);
+    }
+
+    @Test
+    void aGoldSideOrExodusContractIsWorthTheTwItUnlocks() {
+        BotParams on = BotParams.defaults();
+        on.contractPlans.twUnlockVp = 10;
+        GameState g = onItsColony(true);
+        Player p = g.players.get(0);
+        assertEquals(10, ContractGoal.twUnlock(g, 0, "M4N231", "r", on), 1e-9, "Solar Nebula Mafics, gold-side");
+        assertEquals(0, ContractGoal.twUnlock(g, 0, "M4N231", "f", on), 1e-9, "its blue side lifts nothing");
+        assertEquals(10, ContractGoal.twUnlock(g, 0, "M4N258", "f", on), 1e-9, "an Exodus contract on either side");
+        assertEquals(0, ContractGoal.twUnlock(g, 0, "M4N232", "r", on), 1e-9, "Daedalus Starship Research scraps the GW it would unlock");
+        assertEquals(0, ContractGoal.twUnlock(g, 0, "M4N231", "r", BotParams.defaults()), 1e-9, "off by default");
+        g.year = 84 - 10;
+        assertEquals(0, ContractGoal.twUnlock(g, 0, "M4N231", "r", on), 1e-9, "ten years left: the contract and the promotion no longer fit");
+        g.year = 40;
+        p.enterprises = new ArrayList<>(List.of(new Enterprise("M4N230", "r")));
+        assertEquals(0, ContractGoal.twUnlock(g, 0, "M4N231", "r", on), 1e-9, "one such contract is enough");
+        p.enterprises = null;
+        p.stacks.rocket.cards.removeIf(c -> GW.equals(c.id));
+        assertEquals(0, ContractGoal.twUnlock(g, 0, "M4N231", "r", on), 1e-9, "no GW of ours in space: nothing to unlock");
+    }
 
     /* ---------------------------------------------------------------- GT-03: the kit leaves the working GW its supports */
 

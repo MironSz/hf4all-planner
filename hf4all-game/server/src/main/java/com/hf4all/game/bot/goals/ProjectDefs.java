@@ -79,6 +79,7 @@ public final class ProjectDefs {
                 String key = GwRocketGoal.gwStack(g, me);
                 if (key == null || twDone(g, me)) yield false;
                 if (GwRocketGoal.promotedTw(g, me)) yield true;
+                if (params.projects.gw.twContract && GwProject.twBar(g, me) != null) yield false; // GT-01: Module 4 bars the promotion (4C7e)
                 CardInst c = GwRocketGoal.gwCard(g, me);
                 com.hf4all.game.data.CardDb.Dome dome = c == null ? null : Promotion.domeOf(c);
                 yield dome != null && (PromotionsGoal.ownPlace(g, me, dome) != null || PromotionsGoal.promotionPlace(g, me, dome) != null

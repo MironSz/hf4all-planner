@@ -137,6 +137,9 @@ public final class GwRocketGoal implements Goal {
         return s.isoFtsOr0() > 0 || s.fuel != null && "isotope".equals(s.fuel.grade) && FuelTrack.fuelSteps(s.fuel) > 0 || com.hf4all.game.bot.FuelPump.freeGw(s);
     }
 
+    /** GT-01: {@code projects.gw.twContract} - Module 4's bar on the TW (4C7e) is read. */
+    boolean twContract() { return params.projects.gw.twContract; }
+
     /** GT-02: {@code projects.gw.tripFuel} - the isotopes are the trip's fuel, not a state to keep. */
     boolean tripFuel() { return params.projects.gw.tripFuel; }
 
@@ -389,12 +392,19 @@ public final class GwRocketGoal implements Goal {
         return out;
     }
 
-    private Trip trip(GameState g, int me, List<String> sites) {
+    private Trip trip(GameState g, int me, List<String> sites) { return trip(g, me, sites, 0); }
+
+    /**
+     * {@link #trip(GameState, int, List)}; {@code spare} (GT-04): the share of the route's fuel loaded on top of it at the Bank (1: twice the
+     * route's fuel, the way back) - the tanks are bought for the way out alone otherwise, and a contract's Rocket stood dry at its destination
+     * (r5-s73047 P0 Y59-Y62 at Icarus).
+     */
+    private Trip trip(GameState g, int me, List<String> sites, double spare) {
         Stack r = g.players.get(me).stacks.rocket;
         if (r == null || sites.isEmpty()) return null;
         if (sites.contains(r.node)) return new Trip(r.node, 0, null);
         Map<Object, Object> m = ctx == null ? null : ctx.memo();
-        Object mk = List.of("gwTrip", RocketKit.stateKey(g, me), g.cyclePos, sites);
+        Object mk = List.of("gwTrip", RocketKit.stateKey(g, me), g.cyclePos, sites, spare);
         if (m != null && m.containsKey(mk)) { Object v = m.get(mk); return v instanceof Trip t ? t : null; }
         Trip best = null;
         RocketKit.Ship ship = RocketKit.shipOf(g, me, "rocket", ctx);
@@ -420,8 +430,9 @@ public final class GwRocketGoal implements Goal {
                         Routes rt = RocketKit.routesTo(ctx, ship, ship.node(), steps, g.cyclePos, site);
                         RoutePlan route = rt == null ? null : safest(g, me, ship, price, rt, site);
                         if (route == null) continue;
-                        int load = n; // the fewest tanks whose steps hold the route's fuel
-                        for (int k = 1; k < n; k++) if (RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), k) >= route.fuelSpent) { load = k; break; }
+                        int load = n; // the fewest tanks whose steps hold the route's fuel (GT-04: and its spare share)
+                        int need = (int) Math.ceil(route.fuelSpent * (1 + spare) - 1e-9);
+                        for (int k = 1; k < n; k++) if (RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), k) >= need) { load = k; break; }
                         double t = cur.turns(1 + price.turns(route));
                         if (best == null || t < best.turns()) best = new Trip(site, t, route, load);
                     }
@@ -951,6 +962,8 @@ public final class GwRocketGoal implements Goal {
     /* ---------------------------------------------------------------- FW-02: the GW project (GwProject) */
 
     Trip tripTo(GameState g, int me, List<String> sites) { return trip(g, me, sites); }
+    /** GT-04: {@link #tripTo} with {@code spare} of the route's fuel loaded on top at the Bank. */
+    Trip tripTo(GameState g, int me, List<String> sites, double spare) { return trip(g, me, sites, spare); }
     boolean strandsAt(GameState g, int me, Trip t) { return strandsAtMaker(g, me, t); }
     boolean isHere(GameState g, int me, String key, Fix f) { return here(g, me, key, f); }
     /** A Hand support that brings the GW nearer to Operational. */

@@ -94,10 +94,26 @@ public final class ContractGoal implements Goal {
         return n;
     }
 
-    /** The VP at stake: the contract's VP, the new implant kinds, the default avoided. */
+    /** The VP at stake: the contract's VP, the new implant kinds, the default avoided, the TW it unlocks (GT-01). */
     double stake(GameState g, int me, ContractRec r) {
         CardDb.ContractSide cs = Contracts.side(r.id, r.side);
-        return cs.vp + params.contractPlans.implantVp * newKinds(g, me, r.id, r.side) + params.contractPlans.defaultVp;
+        return cs.vp + params.contractPlans.implantVp * newKinds(g, me, r.id, r.side) + params.contractPlans.defaultVp + twUnlock(g, me, r.id, r.side, params);
+    }
+
+    /**
+     * GT-01: {@code contractPlans.twUnlockVp} when contract {@code id} on {@code side}, fulfilled, lifts Module 4's bar on our TW (4C7e): a
+     * gold-side or an Exodus contract, none of ours completed yet, a GW of ours in space on its Black-Side - and not the one that scraps the
+     * GW (Daedalus Starship Research). Else 0.
+     */
+    public static double twUnlock(GameState g, int me, String id, String side, BotParams params) {
+        if (params.contractPlans.twUnlockVp <= 0 || !com.hf4all.game.engine.Augmentations.on(g)) return 0;
+        if (Currency.yearsLeft(g) < params.contractPlans.twUnlockMinYears) return 0;
+        Player p = g.players.get(me);
+        if (Contracts.hasGoldOrExodus(p)) return 0;
+        if (!"r".equals(side) && !Contracts.EXODUS.equals(Contracts.deckOf(id))) return 0;
+        if ("M4N232".equals(id) && "r".equals(side)) return 0;
+        CardInst gw = GwRocketGoal.gwCard(g, me);
+        return gw != null && "b".equals(gw.side) ? params.contractPlans.twUnlockVp : 0;
     }
 
     static int stagesTotal(ContractRec r) {

@@ -91,7 +91,7 @@ class BotParamsTest {
             // FW-01/FW-02 (framework A): the projects' model constants (Turns, Aquas an Operation) and shares of their own cost of delay
             "projects.weight", "projects.turnsPerFactory", "projects.aquasPerOp", "projects.hygieneShare",
             // contracts session: VP prices, probabilities and Turn guesses of the contract plans
-            "contractPlans.defaultVp", "contractPlans.implantVp", "contractPlans.minValueVp", "contractPlans.loanMarginVp", "contractPlans.pDefaultBase", "contractPlans.pDefaultPerHazard", "contractPlans.pDefaultShortSlack", "contractPlans.priority", "contractPlans.tripTurnsGuess", "contractPlans.reviewMinVp");
+            "contractPlans.defaultVp", "contractPlans.implantVp", "contractPlans.minValueVp", "contractPlans.loanMarginVp", "contractPlans.pDefaultBase", "contractPlans.pDefaultPerHazard", "contractPlans.pDefaultShortSlack", "contractPlans.priority", "contractPlans.tripTurnsGuess", "contractPlans.reviewMinVp", "contractPlans.twUnlockVp", "contractPlans.openFirstVp", "contractPlans.reviewTwShare");
 
     /** Every weight of the parameters (a double, or a table of doubles) is in exactly one group of the Normalizer, or a listed non-weight. */
     @Test
