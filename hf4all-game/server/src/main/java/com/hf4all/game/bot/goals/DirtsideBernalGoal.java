@@ -996,12 +996,22 @@ public final class DirtsideBernalGoal implements Goal {
      * P0: Project Orion, the reactor in the Hand at Y58, was gone by Y67 and a reactor was researched anew (supported Y74).
      */
     @Override public java.util.Set<String> reservedCards(GameState g, int me) {
-        if (!params.dirtside.pathEnabled || !params.dirtside.pathBuilt || !active(g, me)) return java.util.Set.of();
+        if (!params.dirtside.pathEnabled || !params.dirtside.pathBuilt) return java.util.Set.of();
         Player p = g.players.get(me);
         Stack s = BernalKit.bernalStack(p);
         String home = BernalStack.homeKey(p);
         Stack hs = home == null ? null : p.stacks.get(home);
-        List<Anchorage> as = s == null || hs == null || !hs.node.equals(s.node) ? List.of() : anchorages(g, me);
+        if (s == null || hs == null || !hs.node.equals(s.node) || p.hand.isEmpty()) return java.util.Set.of(); // the cheap part first: asked at every decision
+        Map<Object, Object> memo = ctx == null ? null : ctx.memo();
+        Object mk = List.of("dirtsideReserved", me, List.copyOf(p.hand), com.hf4all.game.util.Json.write(s), com.hf4all.game.util.Json.write(hs), FactoryNetworkGoal.claimsSignature(g));
+        if (memo != null && memo.get(mk) instanceof java.util.Set<?> hit) { @SuppressWarnings("unchecked") java.util.Set<String> h = (java.util.Set<String>) hit; return h; }
+        java.util.Set<String> out = reserved(g, me, p, s, hs);
+        if (memo != null) memo.put(mk, out);
+        return out;
+    }
+
+    private java.util.Set<String> reserved(GameState g, int me, Player p, Stack s, Stack hs) {
+        List<Anchorage> as = active(g, me) ? anchorages(g, me) : List.of();
         if (as.isEmpty() || operationalOnAnAnchorage(g, me, s.cards)) return java.util.Set.of();
         List<CardInst> with = new ArrayList<>(s.cards);
         with.addAll(homeSpares(g, me, hs));

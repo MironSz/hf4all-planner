@@ -130,7 +130,10 @@ public final class ProjectDefs {
                 if (b != null && BernalStack.isAnchored(b)) yield false;
                 // DP-01 (the user's rule of 2026-11-17: never in the way of an Operational GW / TW): while a GW of ours is on its way to
                 // Operational (made and not Operational, or in the Hand with a maker Factory of ours) the Rocket is the GW's
-                if (params.dirtside.pathEnabled && gwOnItsWay(g, me)) yield false;
+                // DP-03: but a trip under way is flown to its end - the Bernal aboard is never taken along on the GW's errands (replay
+                // a9-s16148-y58 P0 Y76-Y77: a GW card researched the Turn the carrier left, the project "no longer applies", the Rocket
+                // flew to Mercury with the second Bernal aboard and it ended in the Hand, one leg from its anchorage)
+                if (params.dirtside.pathEnabled && gwOnItsWay(g, me) && !(params.dirtside.pathBuilt && DirtsideBernalGoal.aboard(p))) yield false;
                 yield d.anchorages(g, me).stream().anyMatch(DirtsideBernalGoal.Anchorage::promotes);
             }
             case "factory" -> {
