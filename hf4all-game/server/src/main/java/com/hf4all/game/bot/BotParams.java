@@ -690,6 +690,8 @@ public final class BotParams {
          * committed Factory plan never leaves a sure Site for a Size Roll then. 0: off.
          */
         public double firstMissTurns = 0;
+        /** OT-06: in the red season the Home Bernal's flight through a radiation belt waits for the season to turn when the Belt Roll takes a card less often then. */
+        public boolean beltCalm = false;
         /** OT-08: the planned factory kit may leave out supports of ours it does not work with (the boost takes only the kit's cards). */
         public boolean kitSubset = false;
         /** OT-07: the type plan's type stands from the first kit card of ours (a robonaut or a refinery, the Home Bernal anchored) to the first Factory. */

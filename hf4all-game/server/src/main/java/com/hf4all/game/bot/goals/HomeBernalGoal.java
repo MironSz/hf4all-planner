@@ -591,6 +591,12 @@ public final class HomeBernalGoal implements Goal {
                     // Ready to fly but short of the tanks' money: the flight asks come back empty (no affordable route) and the goal would otherwise
                     // ask for nothing at all - its importance serving no one while the purse goes to engines (seed 7 P0 Y21-Y29, 2026-11-04: a Bernal
                     // at LEO with 0-5 Aquas for nine years, the plan researching and boosting thrusters). The Aquas ask carries the demand instead.
+                    // OT-06: waiting at the Bank for the red season to end, the tanks' Aquas are gathered meanwhile
+                    if (flights.isEmpty() && a.detail().startsWith("waiting") && a.detail().contains("red season") && StateOps.atBank(p, p.stacks.get(a.key()).node)
+                            && p.aquas < FLIGHT_TANKS + params.economy.reserveAquas) {
+                        out.add(Asks.aquas(this, params, FLIGHT_TANKS + params.economy.reserveAquas, g.year, "the Home Bernal's flight tanks once the red season ends"));
+                        if (opFree) out.add(Asks.sale(this, params, "money for the Bernal's flight tanks"));
+                    }
                     if (flights.isEmpty() && a.detail().startsWith("fly ")) {
                         Engines.Handle eng = routes.bestEngine(g, me, a.key());
                         HomeRoutes.HomeRoute r = eng == null ? null : routes.homeRoute(g, me, a.key(), eng);

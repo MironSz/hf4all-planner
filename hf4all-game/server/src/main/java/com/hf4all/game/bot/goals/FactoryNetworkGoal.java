@@ -2794,6 +2794,11 @@ public final class FactoryNetworkGoal implements Goal {
         if (kit.onMap()) return 0;
         boolean inKit = FactoryKitGoal.countsOn(kit, g, me, cardId);
         boolean wanted = kit.missing().contains(deck);
+        // OT-03 (opening.sellForRoom, before our first Factory): a Hand card of a deck the kit still misses did not fill the gap - unless the
+        // planned pair names it, it is spare (sold, not boosted for room at double cost). f1-s96047 P1 Y18-Y32: "missing [generator] (cycle a
+        // useless top)", the cycled generators and their bonus supports counted as wanted and went up "for room" for 19 and 9 Aquas.
+        if (wanted && params.opening.sellForRoom && factories(g, me) == 0 && g.players.get(me).hand.contains(cardId)
+                && kit.cards().stream().noneMatch(o -> o.card().id.equals(cardId))) return 0;
         // Change 208: a Hand card a kit made at a Factory of ours takes (its Black-Side made into the Rocket) is the kit's too - with a whole kit on
         // its White-Sides in the Hand it counted nothing and the hand hygiene could sell the card that makes the kit needing no supports.
         if (!inKit && !wanted) for (FactoryKitGoal.EtKit e : FactoryKitGoal.etKits(g, me, ctx))
