@@ -23,7 +23,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Opening-tempo (2026-11-17): the opening's switches of {@code BotParams.Opening}, each off by default. OT-02 the first kit before a better
  * rocket, OT-03 a sale before a boost for room, OT-04 the next Factory's ETA reads the sales and the cycle of a useless top, OT-05 the first
- * Factory's Site by the way there, OT-06 the Home Bernal's belt flight waits out the red season. (OT-01, no contract before the Home Bernal: {@code bot.OpeningContractTest}.)
+ * Factory's Site by the way there, OT-06 the Home Bernal's belt flight waits out the red season, OT-09 a part of the kit
+ * goes up when the income is blocked. (OT-01, no contract before the Home Bernal: {@code bot.OpeningContractTest}.)
  */
 class OpeningTempoTest {
 
@@ -351,5 +352,39 @@ class OpeningTempoTest {
         assertFalse("red".equalsIgnoreCase(StateOps.season(calm)));
         HomeBernalGoal.Assessment b = home(bot(p)).assess(calm, me);
         assertTrue(b.detail().startsWith("fly "), "outside the red season it flies: " + b.detail());
+    }
+
+    /* ---------------------------------------------------------------- OT-09 */
+
+    /**
+     * j1-s53921 Y18, P1 (the joint round): the complete kit of four cards in the Hand (the academia limit: no research), 15 of its 20 Aquas, the
+     * Honor Law in force and no glory (a Fundraise pays nothing, so none is proposed), no spare card. The game did nothing Y16-Y22 at an Aqua
+     * a year and boosted the kit in Y23. With the switch the blocked income is in the ETA at what it pays: the boost of three of the kit's
+     * cards (their Aquas are the kit's anyway) opens the research to sell.
+     */
+    @Test
+    void aPartOfTheKitIsBoostedWhenTheIncomeIsBlocked() {
+        int me = 1;
+        String name = "ot-s53921-y18.json";
+        BotParams p = base();
+        p.opening.etaMoney = true;
+        p.opening.sellForRoom = true;
+        p.opening.firstKitShare = 0; // the first kit before a better rocket: no rocket research asks for the room
+        GameState g = fixture(name, me);
+        assertFalse(com.hf4all.game.engine.Operations.canBid(g, me), "the academia limit");
+        assertEquals(0, com.hf4all.game.engine.Politics.fundraiseIncome(g, me), "a Fundraise pays nothing");
+        List<GoalPlanner.Scored> was = candidates(bot(p), g, me);
+        assertEquals("nothing", was.get(0).action().label(), "as before the Turn does nothing: " + was.stream().map(x -> x.action().label()).toList());
+        GoalPlanner.Scored room = labelled(was, "room in the Hand");
+        assertTrue(room != null && eta(room) <= eta(was.get(0)) + 1e-9, "the boost of a part of the kit read as no gain of the next Factory");
+
+        p.opening.kitInParts = true;
+        Bot on = bot(p);
+        GameState g1 = fixture(name, me);
+        assertEquals(1.0, NextFactory.blockedIncome(g1, me, p, 0), 1e-12, "the Home Bernal's profit alone");
+        assertTrue(Double.isInfinite(NextFactory.blockedIncome(g1, me, p, 1)), "a sale that leaves three patents opens the research");
+        List<GoalPlanner.Scored> now = candidates(on, g1, me);
+        assertTrue(now.get(0).action().label().contains("room in the Hand"), "OT-09: the kit goes up in parts: " + now.stream().map(x -> x.action().label()).toList());
+        assertTrue(eta(now.get(0)) > 0, "the room for a research to sell is a gain of the next Factory: " + now.get(0).contributions());
     }
 }

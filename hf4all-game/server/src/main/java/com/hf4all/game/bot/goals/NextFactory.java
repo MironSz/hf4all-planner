@@ -185,7 +185,22 @@ public final class NextFactory {
         }
         int sells = Math.min(spare, (left + sale - 1) / sale);
         int rest = Math.max(0, left - sale * sells);
-        return new int[] {sells + (int) Math.ceil(rest / Math.max(0.5, params.projects.aquasPerOp)), left};
+        return new int[] {sells + (int) Math.ceil(rest / Math.max(0.5, Math.min(params.projects.aquasPerOp, blockedIncome(g, me, params, roomSales + sells)))), left};
+    }
+
+    /**
+     * OT-09 ({@code opening.kitInParts}): the Aquas a Turn while the income is blocked - the Hand at the academia limit (I2a) after the sales
+     * counted ({@code sold}), so no research to sell, and nothing spare left to sell: the Home Bernal's profit (2B3d) and what a Fundraise
+     * pays (nothing under the Paleoconservative Directive without glory, O5b). Infinite when the income is not blocked or the switch is off.
+     * j1-s53921 P1 Y16-Y22: the complete kit of four cards in the Hand, 13-19 Aquas of its 20, the Honor Law in force - no Fundraise, no
+     * research, no spare card; "nothing" seven Turns at an Aqua a year while the ETA read "money 9 (short 13)" at {@code projects.aquasPerOp}
+     * and the boost of three of the kit's cards (room for a research to sell) read as no gain.
+     */
+    static double blockedIncome(GameState g, int me, BotParams params, int sold) {
+        if (!params.opening.kitInParts || g.war != null) return Double.POSITIVE_INFINITY;
+        Player p = g.players.get(me);
+        if (Operations.canBid(g, me) || Contracts.patentHand(p) - sold < 4) return Double.POSITIVE_INFINITY;
+        return (com.hf4all.game.engine.BernalStack.hasHome(p) ? 1 : 0) + Math.max(0, com.hf4all.game.engine.Politics.fundraiseIncome(g, me));
     }
 
     /** The Rocket's way to the Bank: the refuels where it stands and the Turns of the route. */
