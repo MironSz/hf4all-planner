@@ -648,7 +648,8 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 if (built != null) { log.note(g, pi, "project " + id + ": the greedy search found none, the plan built from the contract"); p = built; }
             }
             // FW-12: a GW project the greedy search found no plan for is built from the GW model itself (GwPlanBuilder)
-            if ((!GoalPlanner.PROJECT_DONE.equals(p.stopped()) || p.turns().isEmpty()) && id.startsWith("gw") && !"gw-card".equals(id)) {
+            // GT-12: and the tw project from the GW model's way to the promotion (projects.gw.twBuilt)
+            if ((!GoalPlanner.PROJECT_DONE.equals(p.stopped()) || p.turns().isEmpty()) && ((id.startsWith("gw") && !"gw-card".equals(id)) || ("tw".equals(id) && params.projects.gw.twBuilt))) {
                 GoalPlanner.Plan built = builtGwPlan(g, id, done);
                 if (built != null) { log.note(g, pi, "project " + id + ": the greedy search found none, the plan built from the GW model"); p = built; }
             }
@@ -842,7 +843,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             }
         };
         try {
-            return com.hf4all.game.bot.goals.GwPlanBuilder.build(gw, pi, planner.context(), params, adapter, done, horizonOf(id), preload);
+            return com.hf4all.game.bot.goals.GwPlanBuilder.build(gw, pi, planner.context(), params, adapter, done, horizonOf(id), preload, "tw".equals(id));
         } catch (RuntimeException e) {
             return null;
         }
@@ -858,7 +859,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         long t0 = System.currentTimeMillis();
         List<List<MacroAction>> turns = builtGwTurns(gw, g, id, done, false);
         // FW-33: none - again with the GW's supports taken aboard before the Rocket fetches it from an Outpost
-        if (turns == null) turns = builtGwTurns(gw, g, id, done, true);
+        if (turns == null && !"tw".equals(id)) turns = builtGwTurns(gw, g, id, done, true);
         if (turns == null) return null;
         List<GoalPlanner.TurnPlan> tps = new ArrayList<>();
         int year = g.year;

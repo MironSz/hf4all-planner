@@ -795,6 +795,12 @@ public final class BotParams {
              * worked only from Y72. The built contract plan ({@code contractPlans.built}) always does. Off: the plain leg.
              */
             public boolean shelterFirst = false;
+            /**
+             * GT-12 (gw-to-tw): the tw project's plan is built from the GW model where the greedy search finds none - the promotion where
+             * the engine offers it, the Colony on our bare dome Factory, the Rocket's trip to the place, then the Purple-Side's supports
+             * (GwPlanBuilder.nextTw). j1-s53921 P0 (no contract bar): a Turn from its D Colony at Badenia for 18 years. Off: the search alone.
+             */
+            public boolean twBuilt = false;
         }
     }
 

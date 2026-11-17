@@ -338,4 +338,37 @@ class GwToTwTest {
         org.junit.jupiter.api.Assumptions.assumeTrue(com.hf4all.game.engine.Operations.blackSalePrice(g, fountain) != null, "the Free Market buys it here");
         assertTrue(open.stream().anyMatch(l -> l.contains("Thermochemical Heatsink Fountain")), "the old reading offered it: " + open);
     }
+
+    /* ---------------------------------------------------------------- GT-12: the TW project built from the GW model */
+
+    /** j1-s53921 P0 (no contract bar): the GW on its way to its dome Colony, the greedy tw search found nothing for 18 years. */
+    @Test
+    void theTwBuilderPromotesOnTheColonyAndFliesThereFromElsewhere() {
+        BotParams on = BotParams.defaults();
+        on.projects.enabled = true;
+        on.projects.gw.enabled = true;
+        // the Levitated Dipole (1 Therm; its TW Dusty Plasma 3 Therms, dome S) with the 6-Therm radiator on our S Colony: both work there
+        String dipole = "M1W158";
+        GameState g = game(true); // Promotions without implants: no bar
+        for (List<String> d : g.decks.values()) d.remove(dipole);
+        String s = siteOf("S");
+        factory(g, s).colony = true;
+        gwRocketAt(g, s);
+        g.players.get(0).stacks.rocket.cards.replaceAll(x -> GW.equals(x.id) ? CardInst.patent(dipole, "b", x.uid) : x);
+        StateOps.syncRocketDry(g.players.get(0));
+        assertTrue(GwRocketGoal.operational(g, 0));
+        GwRocketGoal gw = new GwRocketGoal(on);
+        GoalContext c = ctx(on, gw, new PromotionsGoal(on));
+        com.hf4all.game.bot.MacroAction a = GwPlanBuilder.nextTw(gw, g, 0, c, on);
+        assertNotNull(a, "a step on the Colony of its dome");
+        assertTrue(a.label().startsWith("promote"), "the promotion where the engine offers it: " + a.label());
+        g.turn.op = "fundraise";
+        com.hf4all.game.bot.MacroAction later = GwPlanBuilder.nextTw(gw, g, 0, c, on);
+        assertTrue(later == null || !later.label().startsWith("promote"), "the Operation used: no promotion this Turn");
+        g.turn.op = null;
+        g.players.get(0).stacks.rocket.cards.replaceAll(x -> dipole.equals(x.id) ? CardInst.patent(x.id, "p", x.uid) : x);
+        assertTrue(GwRocketGoal.promotedTw(g, 0));
+        com.hf4all.game.bot.MacroAction after = GwPlanBuilder.nextTw(gw, g, 0, c, on);
+        assertTrue(after == null || !after.label().startsWith("promote"), "promoted: the Purple-Side's supports, no second promotion: " + (after == null ? "-" : after.label()));
+    }
 }
