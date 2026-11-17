@@ -697,6 +697,12 @@ public final class BotParams {
          * {@code projects.aquasPerOp}) at what it pays, so the boost of a part of the kit - room for a research to sell - is a gain.
          */
         public boolean kitInParts = false;
+        /** OT-10: the next Factory's ETA counts the room before every research of a missing kit card (the Hand the research before it leaves). */
+        public boolean etaRoom = false;
+        /** OT-11: the next Factory's ETA reads the flight to a refuelling stop as a step (the way on from the stop is the estimate before and after it). */
+        public boolean etaStop = false;
+        /** OT-12: before the first Factory the kit is planned from the robonaut (refinery) on top of its deck too, when that takes fewer researches than the owned one's missing supports. */
+        public boolean kitOtherTop = false;
         /** OT-08: the planned factory kit may leave out supports of ours it does not work with (the boost takes only the kit's cards). */
         public boolean kitSubset = false;
         /** OT-07: the type plan's type stands from the first kit card of ours (a robonaut or a refinery, the Home Bernal anchored) to the first Factory. */
