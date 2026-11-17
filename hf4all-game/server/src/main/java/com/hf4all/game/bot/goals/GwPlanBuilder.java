@@ -337,7 +337,7 @@ public final class GwPlanBuilder {
      * The next step of {@code trip} (GwRocketGoal.tripTo): its own refuels where the Rocket stands first (change 272), water ones (the GW's
      * isotopes are for its use, the trip flies on water), then the flight on the trip's route; null when the trip gives none now.
      */
-    private static MacroAction toward(GwRocketGoal gw, GameState g, int me, GoalContext ctx, BotParams params, GwRocketGoal.Trip trip, boolean opFree, boolean moveFree) {
+    static MacroAction toward(com.hf4all.game.bot.Goal gw, GameState g, int me, GoalContext ctx, BotParams params, GwRocketGoal.Trip trip, boolean opFree, boolean moveFree) {
         if (trip == null || trip.route() == null) return null;
         if (trip.refuels() > 0) return opFree ? refuel(g, me, ctx, params, true) : null;
         return moveFree ? first(flight(gw, g, me, ctx, params, trip)) : null;
@@ -347,7 +347,7 @@ public final class GwPlanBuilder {
      * A refuel where the Rocket stands: while the GW does not work yet the ship flies on water, so a water refuel first (the isotope FTs kept
      * as cargo fill nothing it burns - scn2: three such refuels at Ganymede, the tank stayed at 1 step, no flight to Io was ever possible).
      */
-    private static MacroAction refuel(GameState g, int me, GoalContext ctx, BotParams params, boolean water) {
+    static MacroAction refuel(GameState g, int me, GoalContext ctx, BotParams params, boolean water) {
         List<MacroAction> as = leaf(new RefuelLeaf(args("stack", "rocket"), params), g, me, ctx);
         if (as == null || as.isEmpty()) return null;
         if (!water) { // the GW's own isotopes (its stage "isotopes", at our iso Factory)
@@ -364,11 +364,11 @@ public final class GwPlanBuilder {
     }
 
     /** The Rocket's flight on {@code trip}'s route, given to the leaf as its booster's plan (as {@link Asks#flight} does). */
-    private static List<MacroAction> flight(GwRocketGoal gw, GameState g, int me, GoalContext ctx, BotParams params, GwRocketGoal.Trip trip) {
+    static List<MacroAction> flight(com.hf4all.game.bot.Goal gw, GameState g, int me, GoalContext ctx, BotParams params, GwRocketGoal.Trip trip) {
         FlightLeaf l = new FlightLeaf(FlightLeaf.args("rocket", trip.site(), null), params);
         try {
             l.begin(ctx);
-            l.receive(g, me, List.of(Asks.flight(gw, params, "rocket", trip.site(), null, GwRocketGoal.planOf(trip), "fly the GW Rocket to " + GameData.get().map.name(trip.site()))));
+            l.receive(g, me, List.of(Asks.flight(gw, params, "rocket", trip.site(), null, GwRocketGoal.planOf(trip), (gw instanceof GwRocketGoal ? "fly the GW Rocket to " : "fly the Rocket to ") + GameData.get().map.name(trip.site()))));
             return l.propose(g, me, ctx);
         } catch (RuntimeException e) {
             if ("gwplan".equals(System.getProperty("fw.debug"))) System.err.println("GWPLAN    flight threw: " + e);
@@ -376,13 +376,13 @@ public final class GwPlanBuilder {
         }
     }
 
-    private static Map<String, String> args(String... kv) {
+    static Map<String, String> args(String... kv) {
         Map<String, String> m = new HashMap<>();
         for (int i = 0; i + 1 < kv.length; i += 2) m.put(kv[i], kv[i + 1]);
         return m;
     }
 
-    private static List<MacroAction> leaf(Leaf l, GameState g, int me, GoalContext ctx) {
+    static List<MacroAction> leaf(Leaf l, GameState g, int me, GoalContext ctx) {
         try {
             l.begin(ctx);
             return l.propose(g, me, ctx);
@@ -391,7 +391,7 @@ public final class GwPlanBuilder {
         }
     }
 
-    private static MacroAction first(List<MacroAction> as) { return as == null || as.isEmpty() ? null : as.get(0); }
+    static MacroAction first(List<MacroAction> as) { return as == null || as.isEmpty() ? null : as.get(0); }
 
     /** For the log: the card name of an id. */
     static String name(String id) { return GameData.get().cards.def(id).front().name; }

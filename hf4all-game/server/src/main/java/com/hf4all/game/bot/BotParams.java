@@ -67,7 +67,7 @@ public final class BotParams {
     public List<String> notTunable = List.of("goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "planner.pruneRevisits", "planner.skipUndo", "planner.pruneFromStart", "planner.routeFuelBands", "planner.routeTargets", "planner.routeCacheNodes", "planner.lazyDepartures", "factoryNetwork.candidates",
             "stuckShip.confirmTurns", "stuckShip.maxRescueFts", "stuckShip.maxReliefTanks",
             // the session branches' keys (framework projects.*, ship-quality goodRocket.q* / upgradePull, the type plan's late terms, contracts): no range in the _tune section yet
-            "contractPlans.defaultVp", "contractPlans.horizon", "contractPlans.implantVp", "contractPlans.loanMarginVp", "contractPlans.minValueVp", "contractPlans.pDefaultBase", "contractPlans.pDefaultPerHazard", "contractPlans.pDefaultShortSlack", "contractPlans.priority", "contractPlans.revalueYears", "contractPlans.reviewEveryYears", "contractPlans.reviewMinVp", "contractPlans.slackYears", "contractPlans.tripTurnsGuess", "factoryNetwork.planDirtsideDome", "factoryNetwork.planGwEarly", "factoryNetwork.planGwLate", "factoryNetwork.planShipGainScale", "factoryNetwork.planUpgradeFactories", "factoryNetwork.planUpgradeLate", "factoryNetwork.upgradeMinCards", "factoryNetwork.upgradePull", "factoryNetwork.upgradePullCap", "goodRocket.maxFlips", "goodRocket.qAqua", "goodRocket.qBurnsEnd", "goodRocket.qBurnsStart", "goodRocket.qFlyEarly", "goodRocket.qFlyShare", "goodRocket.qHorizon", "goodRocket.qLandEnd", "goodRocket.qLandNetEnd", "goodRocket.qLandNetStart", "goodRocket.qLandRiseYear", "goodRocket.qLandWeight", "goodRocket.qScale", "goodRocket.qTankAquas", "goodRocket.qTurn", "goodRocket.upgradeMinVp", "projects.aquasPerOp", "projects.commit.horizon", "projects.commit.horizonDirtside", "projects.commit.horizonShipTrip", "projects.commit.horizonShipUp", "projects.commit.retryTurns", "projects.commit.riskSites", "projects.commit.shipTripTries", "projects.commit.typeSlack", "projects.commit.typeTurns", "projects.gw.capTurns", "projects.gw.cardShare", "projects.gw.endValue", "projects.gw.flowVpPerTurn", "projects.gw.maxHoldTurns", "projects.gw.minSlack", "projects.gw.priorityFactor", "projects.gw.useTurns", "projects.gw.weight", "projects.hygieneShare", "projects.turnsPerFactory", "projects.weight",
+            "contractPlans.defaultVp", "contractPlans.horizon", "contractPlans.implantVp", "contractPlans.loanMarginVp", "contractPlans.minValueVp", "contractPlans.pDefaultBase", "contractPlans.pDefaultPerHazard", "contractPlans.pDefaultShortSlack", "contractPlans.priority", "contractPlans.revalueYears", "contractPlans.reviewEveryYears", "contractPlans.reviewMinVp", "contractPlans.slackYears", "contractPlans.tripTurnsGuess", "contractPlans.twUnlockVp", "contractPlans.twUnlockMinYears", "contractPlans.openFirstVp", "contractPlans.reviewTwShare", "contractPlans.reviewEveryYearsTw", "factoryNetwork.planDirtsideDome", "factoryNetwork.planGwEarly", "factoryNetwork.planGwLate", "factoryNetwork.planShipGainScale", "factoryNetwork.planUpgradeFactories", "factoryNetwork.planUpgradeLate", "factoryNetwork.upgradeMinCards", "factoryNetwork.upgradePull", "factoryNetwork.upgradePullCap", "goodRocket.maxFlips", "goodRocket.qAqua", "goodRocket.qBurnsEnd", "goodRocket.qBurnsStart", "goodRocket.qFlyEarly", "goodRocket.qFlyShare", "goodRocket.qHorizon", "goodRocket.qLandEnd", "goodRocket.qLandNetEnd", "goodRocket.qLandNetStart", "goodRocket.qLandRiseYear", "goodRocket.qLandWeight", "goodRocket.qScale", "goodRocket.qTankAquas", "goodRocket.qTurn", "goodRocket.upgradeMinVp", "projects.aquasPerOp", "projects.commit.horizon", "projects.commit.horizonDirtside", "projects.commit.horizonShipTrip", "projects.commit.horizonShipUp", "projects.commit.retryTurns", "projects.commit.riskSites", "projects.commit.shipTripTries", "projects.commit.typeSlack", "projects.commit.typeTurns", "projects.gw.capTurns", "projects.gw.cardShare", "projects.gw.endValue", "projects.gw.flowVpPerTurn", "projects.gw.maxHoldTurns", "projects.gw.minSlack", "projects.gw.priorityFactor", "projects.gw.useTurns", "projects.gw.weight", "projects.hygieneShare", "projects.turnsPerFactory", "projects.weight",
             // opening-tempo: the opening's switches (shares and model constants, no range in the _tune section)
             "opening.firstKitShare", "opening.firstMissTurns", "opening.firstSiteTypeShare", "opening.saleAquas", "opening.researchCards");
 
@@ -272,6 +272,14 @@ public final class BotParams {
         public boolean colonistRides = true;
         /** Change 226 (expansion-05): the planner's search prices the crewless kit ships too (off: only the real position, or a seat whose last real pricing chose one). */
         public boolean crewlessInSearch = false;
+        /**
+         * GT-03 (gw-to-tw, 2026-11-17; the user's rule of 2026-11-11: an advanced goal hard-blocks what it needs): the factory kit never takes a
+         * generator or reactor of our working GW/TW's support chain - its missing support is researched instead. m1-s73047 P0 Y55-Y72: the kit
+         * for Titan: Ontario Lacus (the D Site whose Colony promotes the seat's GW) took the In-core Thermionic and D-T Gun Fusion that work the
+         * Mini-Mag Orion; FW-21 refused its plan 18 times ("leaves our Operational GW not Operational"), the Factory came in Y82. Off: the kit
+         * weighs the GW's loss as a price (change 312).
+         */
+        public boolean kitKeepsGw = false;
         /** VP-equivalent a Site costs more with no way home from it (a Factory there refuels the ship; a Bust would strand it). */
         public double noWayHome = 0.5;
         /** Change 114: the share of the assessment's price (the cost to go to the Factory, capped at vp(value)) counted in the distance, in place of the refuel Turns; 0 = off. */
@@ -580,6 +588,35 @@ public final class BotParams {
         public int revalueYears = 2;
         /** Implant Operations for the new implant kinds the portfolio allows (a Colonist of ours at our Anchored Bernal). */
         public boolean implants = true;
+        /**
+         * GT-01 (gw-to-tw): the VP a contract is worth more when it lifts Module 4's bar on our TW (4C7e) - a gold-side or an Exodus contract,
+         * none completed yet, our GW in space (the user's rule: a working TW is worth at least 10 VP; the contract is one step of its way). 0: off.
+         */
+        public double twUnlockVp = 0;
+        /** GT-01: the least years left for {@code twUnlockVp} to count - the contract, the promotion and the TW's use still fit (g1-s43769 P1 took Goldilocks Luna Terraform in Y74 and held it unfulfilled at the end). */
+        public int twUnlockMinYears = 15;
+        /**
+         * GT-04 (gw-to-tw): where the plan search finds no contract plan, one is built from the contract itself for the Rocket we have
+         * ({@code goals.ContractPlanBuilder}: every engine, the isotopes, tanks and refuels - the ship model of the other trips). Off: CT-01's
+         * search alone (the Crew's Rocket on its strongest engine: no contract was planned after Y40 in rounds m1 and m2).
+         */
+        public boolean built = false;
+        /** GT-04: the built plan only for a contract that lifts Module 4's bar on our TW ({@code twUnlockVp}): the game before a GW plays as without it. */
+        public boolean builtTwOnly = true;
+        /**
+         * GT-05 (gw-to-tw): a contract offer worth at least this many VP takes this Turn's Operation for the Fundraise that opens its auction,
+         * ahead of the committed project's step (which waits a Turn). r1-s73047 P0 Y48-Y59: the offers that unlock the TW (worth 10-15 VP)
+         * stood four times while the committed gw, factory-up and ship-trip plans held every Operation. 0: off (the offer competes in free Turns only).
+         */
+        public double openFirstVp = 0;
+        /**
+         * GT-06 (gw-to-tw): while Module 4 bars our TW, a gold-side card under a deck's top counts in the Proposal Review's expected value as
+         * this share of {@code twUnlockVp} even when the route evaluator finds no way for it (the built plan may: about a fifth of the cards
+         * for a GW Rocket with isotopes, the probe of m1-s73047 Y54). 0: off (the route evaluator alone: "0 of 9 cards routable now", no review).
+         */
+        public double reviewTwShare = 0;
+        /** GT-06: the years between Fundraises only for a review while Module 4 bars our TW (0: {@code reviewEveryYears}). */
+        public int reviewEveryYearsTw = 0;
     }
 
     /**
@@ -680,6 +717,12 @@ public final class BotParams {
             public int horizonShipTrip = 8;
             /** SQ-05: the most Black-Side sets (the most gain first) the ship-trip builder tries for one that ends within the horizon. */
             public int shipTripTries = 4;
+            /**
+             * UG-05 (round u1, ported from claude/unified-goals): no project whose end the plan's Turns reach with no action at all (an end the
+             * clock brings: u1-s80949 P0 Y66-Y78, 13 committed Fundraises of project gw while a prospected Site waited for its Factory;
+             * m1-s73047 P0 Y68-Y78 ten all-fundraise gw plans). Off: as before.
+             */
+            public boolean idleGate = false;
         }
 
         public static final class Gw {
@@ -703,6 +746,21 @@ public final class BotParams {
             public double priorityFactor = 1.5;
             /** FW-05: the GW holds the Rocket ahead of the next Factory only while its ETA is at most this many Turns. */
             public double maxHoldTurns = 10;
+            /**
+             * GT-02 (gw-to-tw, 2026-11-17): the isotopes are the trip's fuel, not a state to keep. Project {@code gw} is done with the GW Operational
+             * in the Rocket and isotopes aboard once the Rocket is away from our iso Factory (at the Factory: with the {@code isotopeTarget} FTs, as
+             * before); it applies again only with the isotopes burnt out. m1-s73047 P0 Y53-Y68: project gw, first in the order, flew Bank -> Lutetia,
+             * refuelled to 3 FTs, the flight home burnt a step, "not done" again - 14 isotope refuels, 95 committed Turns, no Factory in 30 years.
+             * Off: done only with the target's FTs aboard.
+             */
+            public boolean tripFuel = false;
+            /**
+             * GT-01 (gw-to-tw, 2026-11-17): Module 4's bar on the TW (4C7e: a GW is promoted only once we completed a gold-side or an Exodus
+             * contract) is read by the GW model, the tw project and the promotions - no TW path while it stands, the Rocket not held at the
+             * promotion place. m2-s73784 P1 Y57-Y79: the Operational GW on our D Colony at Hektor, "ETA 1.0 Turns to an Operational TW" for 22
+             * years, project tw "no concrete plan" nine times - the engine offered the promotion blocked. Off: the bar is not read.
+             */
+            public boolean twContract = false;
         }
     }
 
