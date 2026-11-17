@@ -996,7 +996,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
 
     /** SQ-03: the Turns a Factory of type {@code st} costs against the type plan's {@code pt} (projects.commit.typeTurns a point short). */
     private double typePenalty(com.hf4all.game.bot.goals.FactoryNetworkGoal net, GameState g, String pt, String st) {
-        return params.projects.commit.typeTurns * Math.max(0, net.typeScore(g, pi, pt) - net.typeScore(g, pi, st));
+        return params.projects.commit.typeTurns * net.firstSiteShare(g, pi) * Math.max(0, net.typeScore(g, pi, pt) - net.typeScore(g, pi, st)); // OT-05: the first Factory's type weighs less
     }
 
     /** FW-14b: our GW is made and Operational, only its isotopes left. */
@@ -1045,13 +1045,22 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             return first;
         }
         double e1 = expectedTurns(g, first, n1), ek = expectedTurns(g, pk, nk);
-        boolean take = ek <= e1 + params.projects.commit.typeSlack;
+        double slack = params.projects.commit.typeSlack;
+        for (Goal x : goals) if (x instanceof com.hf4all.game.bot.goals.FactoryNetworkGoal n) slack *= n.firstSiteShare(g, pi); // OT-05: the first Factory's type weighs less
+        boolean take = ek <= e1 + slack;
         // FW-18b: never a type that strands the Rocket the first plan keeps. g110 P0 (FW-18 round, Y57): Titan: Ontario Lacus (D, E 5.0) over
         // Lutetia (M, 8.5); the solar Re Solar Moth landed there with no fuel and no lift-off at Saturn, written off Y64 - no ship for the
         // GW its Factory would make (the D card came Y69).
         String strands = null;
         if (take && strandedAtEnd(g, pk) && !strandedAtEnd(g, first)) { take = false; strands = "the Rocket stranded at its end, the first kept"; }
         if (take && breaksGw(g, pk)) { take = false; strands = "our Operational GW not Operational at its end, the first kept"; }
+        // OT-05: the first Factory never leaves a sure Site for a Size Roll (the a1 probe of seed 60918 P0, Y24: Comet Encke, V, p 0.17, E 13.2
+        // against Mars: north pole, C, sure, E 14.0 - a 14-Turn rollout padded with Fundraises - taken, missed, the Factory 13 years later)
+        if (take) for (Goal x : goals) if (x instanceof com.hf4all.game.bot.goals.FactoryNetworkGoal n && n.firstFactorySure(g, pi)
+                && com.hf4all.game.bot.goals.FactoryNetworkGoal.claimChanceAt(g, pi, nk) < com.hf4all.game.bot.goals.FactoryNetworkGoal.claimChanceAt(g, pi, n1) - 1e-9) {
+            take = false;
+            strands = "the first Factory keeps the surer Site";
+        }
         log.note(g, pi, String.format(java.util.Locale.ROOT, "project %s: the type plan's %s - %s (%s) E %.1f vs %s (%s) E %.1f: %s", id, want, map.name(nk), want, ek,
                 map.name(n1), map.node(n1).spec, e1, strands != null ? strands : take ? "the type plan's Site taken" : "too far, the first kept"));
         return take ? pk : first;
@@ -1434,6 +1443,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         BotParams.ContractPlans cp = params.contractPlans;
         Player p = g.players.get(pi);
         if (!cp.enabled || cp.never || !cp.open || g.contracts == null || p.contract != null || g.anarchy || g.war != null || g.pending != null) return;
+        if (homeBernalFirst(g) && !params.opening.contractLoan) return; // OT-01: no offer and no Proposal Review before the Home Bernal
         List<String> order = new ArrayList<>(Contracts.PAIRS);
         order.add(Contracts.EXODUS);
         com.hf4all.game.bot.goals.leaf.ContractOpenLeaf.Offer best = null;
@@ -1451,9 +1461,43 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         } finally {
             valuingAllowed = false;
         }
-        if (best == null && cp.review && (lastReview == null || g.year - lastReview >= cp.reviewEveryYears)) best = reviewOffer(g, p);
+        if (best == null && cp.review && !homeBernalFirst(g) && (lastReview == null || g.year - lastReview >= cp.reviewEveryYears)) best = reviewOffer(g, p);
         leaf.offer(best);
         if (best != null) log.note(g, pi, "contract offer: " + best.name() + String.format(java.util.Locale.ROOT, " (%s deck) worth %.2f VP: a Fundraise opens its auction", best.deck(), best.value()));
+    }
+
+    /**
+     * OT-01 (opening-tempo): no contract before the Home Bernal is anchored ({@code opening.contractAfterHome}, Module 2 games). Rounds m1 + m2:
+     * 10 of 24 seats took Hexapod Explorer / Mosquito in Y3-Y8 (advance 8-9) and at once paid its boost (3) and 15 tanks for the Crew's trip to
+     * Luna - the Aquas the Bernal's boost waited for (m1-s47360 P0 Y4: 18 Aquas against a bundle of 14 + 4, Y8: 1 Aqua; the Home anchored in
+     * Y23). Those seats anchored in Y26 on average, the 14 others in Y18.
+     */
+    private boolean homeBernalFirst(GameState g) {
+        if (!com.hf4all.game.engine.StateOps.hasModule(g, "m2")) return false;
+        if (params.opening.contractAfterHome && !com.hf4all.game.engine.BernalStack.hasHome(g.players.get(pi))) return true;
+        // the first Factory too (opening.contractAfterFactory): after the anchoring the kit's boost (double to the Home Bernal) and its tanks are
+        // 18-23 Aquas at 2 a Turn; the a1 probe of seed 47360 P1 took Hexapod Explorer in Y15 (Home Y12), paid 5 + 12 for it by Y20 and
+        // boosted its kit in Y26, seed 60918 P1 paid 23 Aquas in Y24 with its refinery still to research.
+        return params.opening.contractAfterFactory && com.hf4all.game.bot.goals.NextFactory.factories(g, pi) == 0;
+    }
+
+    /** OT-01: the Turns the Home Bernal takes before a contract won for its advance is flown (the boost, the flight, the anchoring, a Turn of slack). */
+    static final int HOME_TURNS = 5;
+
+    /**
+     * OT-01 ({@code opening.contractLoan}): before the Home Bernal a contract is taken only as a loan with a concrete plan - the Bernal's bundle
+     * is whole in the Hand, short of its boost and tanks, and the advance pays for them (the boost next Turn, the Home 2-3 Turns later). The
+     * contract's own plan (valued as ever on the position as if won) is flown after the anchoring ({@code ContractGoal.waitsForHome}); its bid
+     * keeps {@link #HOME_TURNS} years for the Bernal. m1-s47360 P0 Y4: 18 Aquas with the advance against a bundle of 14 + 4.
+     */
+    private boolean loanForTheBernal(GameState g, String id, String side) {
+        if (!params.opening.contractLoan || com.hf4all.game.engine.BernalStack.hasHome(g.players.get(pi))) return false;
+        int adv = Contracts.side(id, side).adv;
+        for (Goal x : goals) if (x instanceof com.hf4all.game.bot.goals.HomeBernalGoal hb) {
+            int shortBy = hb.moneyShort(g, pi);
+            return shortBy > 0 && shortBy <= adv + 1; // + the Fundraise that opens the auction
+        }
+        return false;
     }
 
     private static ContractEvaluator.Eval contractNo(String id, String side, String why) {
@@ -1479,6 +1523,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
     ContractEvaluator.Eval contractValue(GameState g, String id, String side, int maxYears) {
         BotParams.ContractPlans cp = params.contractPlans;
         if (cp.never) return contractNo(id, side, "contracts off");
+        if (homeBernalFirst(g) && !loanForTheBernal(g, id, side)) return contractNo(id, side, "the Home Bernal and the first Factory first (opening.contractAfterHome / contractAfterFactory)");
         String key = g.year + ":" + id + ":" + side + ":" + maxYears;
         if (valued.size() > 64) valued.clear();
         ContractEvaluator.Eval known = valued.get(key);
@@ -1523,6 +1568,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         GoalPlanner.Plan plan;
         long t0 = System.currentTimeMillis();
         VALUING.set(true);
+        com.hf4all.game.bot.goals.ContractGoal.AS_WON.set(true); // OT-01: planned as after the Home Bernal
         try {
             planner.clearMemo();
             plan = planner.planProject(h, pi, com.hf4all.game.bot.goals.ProjectDefs.goalsOf("contract", goals), com.hf4all.game.bot.goals.ProjectDefs.strategic("contract"),
@@ -1534,6 +1580,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             log.note(g, pi, "contract " + cs.name + ": the plan failed (" + e + ") " + sw.toString().lines().limit(8).reduce("", (a, b) -> a + " | " + b));
         } finally {
             VALUING.set(false);
+            com.hf4all.game.bot.goals.ContractGoal.AS_WON.set(false);
             planner.clearMemo();
         }
         try {
@@ -1562,13 +1609,14 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             double pOk = 1;
             if (plan.risks() != null) for (com.hf4all.game.model.SimHooks.RiskEntry re : plan.risks())
                 if (!"prospect".equals(re.what()) && re.pFail() > 0) { hazards++; pOk *= 1 - Math.min(1, re.pFail()); }
-            int bid = Math.min(maxYears, turns + cp.slackYears);
+            int homeTurns = homeBernalFirst(g) && !com.hf4all.game.engine.BernalStack.hasHome(me) ? HOME_TURNS : 0; // OT-01: the Bernal first, the contract's plan after its anchoring
+            int bid = Math.min(maxYears, turns + cp.slackYears + homeTurns);
             double pDef = Math.min(1, cp.pDefaultBase + cp.pDefaultPerHazard * (1 - pOk) + (bid - turns < cp.slackYears ? cp.pDefaultShortSlack : 0));
             double whenVp = c.worth(me.aquas + cs.adv + whenAquas(cs), home) - c.worth(me.aquas + cs.adv, home);
             double value = cs.vp + cp.implantVp * kinds + advVp + whenVp - cp.defaultVp * pDef - c.turns(turns);
             String why = String.format(java.util.Locale.ROOT, "plan %d Turns (%d ms), risky rolls %d, new implant kinds %d, adv %.2f + when %.2f VP, P(default) %.2f: value %.2f VP",
                     turns, plan.millis(), hazards, kinds, advVp, whenVp, pDef, value);
-            boolean ok = value > cp.minValueVp && turns <= maxYears;
+            boolean ok = value > cp.minValueVp && turns + homeTurns <= maxYears;
             if (!ok) return contractNo(id, side, why + " (needs > " + cp.minValueVp + ")");
             return new ContractEvaluator.Eval(id, side, cs.name, cs.vp, cs.adv, cs.mass == null ? 0 : cs.mass, cs.late, true, why, turns, turns, bid, hazards, 0, 0, 0, value,
                     List.of(), List.of(), null, 0, 0, null);
@@ -1628,6 +1676,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         GameState g = channel.state();
         BotParams.ContractPlans cp = params.contractPlans;
         if (!cp.enabled || cp.never || !cp.open || g.contracts == null || g.pending != null || g.move != null) return false;
+        if (homeBernalFirst(g) && !params.opening.contractLoan) return false; // OT-01
         Contracts.StepView st = Contracts.step(g);
         if (st == null || !st.ok()) return false;
         String at = g.year + ":" + g.turnNo;
@@ -1645,7 +1694,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         } finally {
             valuingAllowed = false;
         }
-        if (best == null && params.contractPlans.review) {
+        if (best == null && params.contractPlans.review && !homeBernalFirst(g)) {
             // CT-04: Proposal Review (4B3d) - the top card of the first deck we may choose goes to the bottom, the next one is valued
             String deck = null;
             com.hf4all.game.bot.goals.leaf.ContractOpenLeaf.Offer offered = null;

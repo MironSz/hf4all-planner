@@ -19,6 +19,8 @@ import java.util.*;
  * Bernals, the Rocket's cards with side and Operational flag, GW/TW cards, Black-Sides), state-final.json and a state dump
  * every 6 years (state-yNN.json) for ResumeGame, so a replay can start near the year of a bug.
  *
+ * {@code -Dloop.until=Y} stops at the start of year Y (the log and report written as at the end).
+ *
  * Run from hf4all-game/server after mvn compile:
  *   java -cp target/classes:$HOME/.m2/repository/com/google/code/gson/gson/2.11.0/gson-2.11.0.jar tools-loop/LoopGame.java SEED OUTDIR [params.json]
  */
@@ -45,8 +47,9 @@ public class LoopGame {
         int lastYear = -1, acts = 0, idle = 0;
         long t0 = System.currentTimeMillis();
         String error = null;
+        int until = Integer.getInteger("loop.until", Integer.MAX_VALUE); // opening-tempo: -Dloop.until=Y stops the game at the start of year Y (short opening probes)
         try {
-            while (channel.state().gameOver == null && acts < 600_000) {
+            while (channel.state().gameOver == null && acts < 600_000 && channel.state().year < until) {
                 GameState s = channel.state();
                 if (s.year != lastYear && s.pending == null && s.move == null) {
                     lastYear = s.year;

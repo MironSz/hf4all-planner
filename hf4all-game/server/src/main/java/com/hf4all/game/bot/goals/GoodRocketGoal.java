@@ -254,7 +254,23 @@ public class GoodRocketGoal implements Goal {
 
     @Override public double importance(GameState g, int me) {
         if (!args.isEmpty()) return 0;
-        return priority() * fade(g) * richFactor(g, me);
+        return priority() * fade(g) * richFactor(g, me) * firstKitFactor(g, me);
+    }
+
+    /**
+     * OT-03 (opening-tempo, {@code opening.sellForRoom}): before our first Factory, with the Home Bernal anchored and no kit under way, a Hand
+     * card only the ship would use is spare - it is sold for the kit's boost and tanks, not boosted to the Home Bernal at double cost for room
+     * in the Hand. The ship is bettered on Black-Sides once a Factory stands (the user's rules of 2026-11-13/14). The a1 probe of seed 47360 P1,
+     * Y13-Y14: Hall Effect researched with its bonus generator (the next Factory's ETA read their sales as the kit's money), then both boosted
+     * "for room" for 4 Aquas with the kit 23 Aquas short.
+     */
+    final boolean kitBeforeShip(GameState g, int me) {
+        return params.opening.sellForRoom && com.hf4all.game.engine.BernalStack.hasHome(g.players.get(me)) && FactoryNetworkGoal.factories(g, me) == 0 && !FactoryNetworkGoal.kitOut(g, me);
+    }
+
+    /** OT-02 (opening-tempo): {@code opening.firstKitShare} while the first factory kit waits at home ({@link FactoryNetworkGoal#firstKitWaits}), else 1. */
+    final double firstKitFactor(GameState g, int me) {
+        return params.opening.firstKitShare < 1 && FactoryNetworkGoal.firstKitWaits(g, me, ctx) ? params.opening.firstKitShare : 1;
     }
 
     /** 1, falling linearly to 0 over {@code goodRocket.fadeYears} as the years left approach {@code goodRocket.minYearsLeft}. */
@@ -702,6 +718,7 @@ public class GoodRocketGoal implements Goal {
     /** {@code 10 x} how much the card lowers the distance (a card of the best kit, in the Hand or on the map, or one that would improve it); 0 otherwise. */
     @Override public double cardValue(GameState g, int me, String cardId) {
         if (Contracts.isContract(cardId) || !active(g, me)) return 0;
+        if (kitBeforeShip(g, me)) return 0;
         return Math.max(ownCardValue(g, me, cardId), catalogValue(g, me, cardId));
     }
 

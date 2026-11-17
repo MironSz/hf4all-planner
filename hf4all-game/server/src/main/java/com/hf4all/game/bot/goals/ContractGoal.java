@@ -70,7 +70,20 @@ public final class ContractGoal implements Goal {
 
     @Override public boolean active(GameState g, int me) { return held(g, me, params) != null; }
 
-    @Override public double importance(GameState g, int me) { return params.contractPlans.priority; }
+    @Override public double importance(GameState g, int me) { return waitsForHome(g, me, params) ? 0 : params.contractPlans.priority; }
+
+    /** OT-01: set while a contract is valued on the position as if won ({@code GoalBot.contractPlanValue}): its plan is planned there as after the Home Bernal. */
+    public static final ThreadLocal<Boolean> AS_WON = ThreadLocal.withInitial(() -> false);
+
+    /**
+     * OT-01 (opening-tempo, {@code opening.contractAfterHome}): the contract we hold waits for the Home Bernal - no boost of its card, no trip, no
+     * committed project before the anchoring (Module 2 games). Its advance is the Bernal's ({@code opening.contractLoan}); the Crew stays in LEO
+     * and rides the Bernal through the belt (with the Crew away in its Rocket the Bernal Stack crossed alone at a belt loss of 0.67-0.83, after
+     * waiting 5-13 years for another season: m1-s69903 P0 Y22-Y35, m2-s73784 P0 Y24-Y34, m1-s83469 P1 Y26-Y35).
+     */
+    public static boolean waitsForHome(GameState g, int me, BotParams params) {
+        return params.opening.contractAfterHome && !AS_WON.get() && StateOps.hasModule(g, "m2") && !com.hf4all.game.engine.BernalStack.hasHome(g.players.get(me));
+    }
 
     @Override public Set<String> boostsTo() { return Set.of(BoostLeaf.NAME, FlightLeaf.NAME, TransferLeaf.NAME, RefuelLeaf.NAME, AquasLeaf.NAME, ContractStepLeaf.NAME); }
 
@@ -199,6 +212,7 @@ public final class ContractGoal implements Goal {
         List<Boost> out = new ArrayList<>();
         ContractRec r = held(g, me, params);
         if (r == null || g.current != me || g.move != null || g.pending != null) return out;
+        if (waitsForHome(g, me, params)) return out; // OT-01: the Home Bernal first
         Player p = g.players.get(me);
         for (Contracts.FulfillOpt f : Contracts.fulfillOptions(g, p))
             if (f.ok()) out.add(Asks.to(this, params, ContractStepLeaf.NAME, java.util.Map.of(), "contract: announce step " + (f.step() + 1) + "/" + f.steps()

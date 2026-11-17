@@ -45,11 +45,12 @@ public final class StrongEngineGoal extends GoodRocketGoal {
 
     @Override public double importance(GameState g, int me) {
         double ramp = Math.min(1, g.year / (double) Math.max(1, params.goodRocket.strongByYear));
-        return priority() * ramp * richFactor(g, me);
+        return priority() * ramp * richFactor(g, me) * firstKitFactor(g, me);
     }
 
     @Override public double cardValue(GameState g, int me, String cardId) {
         double v = super.cardValue(g, me, cardId);
+        if (kitBeforeShip(g, me)) return 0; // OT-03
         if (v > 0 || Contracts.isContract(cardId) || !active(g, me) || !strongSupport(cardId) || distance(g, me) <= 0) return v;
         return SUPPORT_VALUE;
     }

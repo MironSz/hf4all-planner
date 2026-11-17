@@ -61,11 +61,15 @@ public final class BotParams {
     public Projects projects = new Projects();
     /** CT (contracts session): Module 4 contracts as plans of the plan framework ({@code goals.ContractGoal}, project {@code contract}). */
     public ContractPlans contractPlans = new ContractPlans();
+    /** OT (opening-tempo session, 2026-11-17): the opening's tempo - the Home Bernal by about Y12, the first Factory by about Y25. Every switch off by default. */
+    public Opening opening = new Opening();
     /** Dotted keys ({@code "planner.horizon"}) a tuning harness must leave alone: configuration, not strategy. */
     public List<String> notTunable = List.of("goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "planner.pruneRevisits", "planner.skipUndo", "planner.pruneFromStart", "planner.routeFuelBands", "planner.routeTargets", "planner.routeCacheNodes", "planner.lazyDepartures", "factoryNetwork.candidates",
             "stuckShip.confirmTurns", "stuckShip.maxRescueFts", "stuckShip.maxReliefTanks",
             // the session branches' keys (framework projects.*, ship-quality goodRocket.q* / upgradePull, the type plan's late terms, contracts): no range in the _tune section yet
-            "contractPlans.defaultVp", "contractPlans.horizon", "contractPlans.implantVp", "contractPlans.loanMarginVp", "contractPlans.minValueVp", "contractPlans.pDefaultBase", "contractPlans.pDefaultPerHazard", "contractPlans.pDefaultShortSlack", "contractPlans.priority", "contractPlans.revalueYears", "contractPlans.reviewEveryYears", "contractPlans.reviewMinVp", "contractPlans.slackYears", "contractPlans.tripTurnsGuess", "dirtside.pathCardWait", "dirtside.pathCardYearsLeft", "dirtside.pathCycleShare", "dirtside.pathMinFactories", "dirtside.pathSiteWant", "factoryNetwork.planDirtsideDome", "factoryNetwork.planGwEarly", "factoryNetwork.planGwLate", "factoryNetwork.planShipGainScale", "factoryNetwork.planUpgradeFactories", "factoryNetwork.planUpgradeLate", "factoryNetwork.upgradeMinCards", "factoryNetwork.upgradePull", "factoryNetwork.upgradePullCap", "goodRocket.maxFlips", "goodRocket.qAqua", "goodRocket.qBurnsEnd", "goodRocket.qBurnsStart", "goodRocket.qFlyEarly", "goodRocket.qFlyShare", "goodRocket.qHorizon", "goodRocket.qLandEnd", "goodRocket.qLandNetEnd", "goodRocket.qLandNetStart", "goodRocket.qLandRiseYear", "goodRocket.qLandWeight", "goodRocket.qScale", "goodRocket.qTankAquas", "goodRocket.qTurn", "goodRocket.upgradeMinVp", "projects.aquasPerOp", "projects.commit.horizon", "projects.commit.horizonDirtside", "projects.commit.horizonShipTrip", "projects.commit.horizonShipUp", "projects.commit.retryTurns", "projects.commit.riskSites", "projects.commit.shipTripTries", "projects.commit.typeSlack", "projects.commit.typeTurns", "projects.gw.capTurns", "projects.gw.cardShare", "projects.gw.endValue", "projects.gw.flowVpPerTurn", "projects.gw.maxHoldTurns", "projects.gw.minSlack", "projects.gw.priorityFactor", "projects.gw.useTurns", "projects.gw.weight", "projects.hygieneShare", "projects.turnsPerFactory", "projects.weight");
+            "contractPlans.defaultVp", "contractPlans.horizon", "contractPlans.implantVp", "contractPlans.loanMarginVp", "contractPlans.minValueVp", "contractPlans.pDefaultBase", "contractPlans.pDefaultPerHazard", "contractPlans.pDefaultShortSlack", "contractPlans.priority", "contractPlans.revalueYears", "contractPlans.reviewEveryYears", "contractPlans.reviewMinVp", "contractPlans.slackYears", "contractPlans.tripTurnsGuess", "dirtside.pathCardWait", "dirtside.pathCardYearsLeft", "dirtside.pathCycleShare", "dirtside.pathMinFactories", "dirtside.pathSiteWant", "factoryNetwork.planDirtsideDome", "factoryNetwork.planGwEarly", "factoryNetwork.planGwLate", "factoryNetwork.planShipGainScale", "factoryNetwork.planUpgradeFactories", "factoryNetwork.planUpgradeLate", "factoryNetwork.upgradeMinCards", "factoryNetwork.upgradePull", "factoryNetwork.upgradePullCap", "goodRocket.maxFlips", "goodRocket.qAqua", "goodRocket.qBurnsEnd", "goodRocket.qBurnsStart", "goodRocket.qFlyEarly", "goodRocket.qFlyShare", "goodRocket.qHorizon", "goodRocket.qLandEnd", "goodRocket.qLandNetEnd", "goodRocket.qLandNetStart", "goodRocket.qLandRiseYear", "goodRocket.qLandWeight", "goodRocket.qScale", "goodRocket.qTankAquas", "goodRocket.qTurn", "goodRocket.upgradeMinVp", "projects.aquasPerOp", "projects.commit.horizon", "projects.commit.horizonDirtside", "projects.commit.horizonShipTrip", "projects.commit.horizonShipUp", "projects.commit.retryTurns", "projects.commit.riskSites", "projects.commit.shipTripTries", "projects.commit.typeSlack", "projects.commit.typeTurns", "projects.gw.capTurns", "projects.gw.cardShare", "projects.gw.endValue", "projects.gw.flowVpPerTurn", "projects.gw.maxHoldTurns", "projects.gw.minSlack", "projects.gw.priorityFactor", "projects.gw.useTurns", "projects.gw.weight", "projects.hygieneShare", "projects.turnsPerFactory", "projects.weight",
+            // opening-tempo: the opening's switches (shares and model constants, no range in the _tune section)
+            "opening.firstKitShare", "opening.firstMissTurns", "opening.firstSiteTypeShare", "opening.saleAquas", "opening.researchCards");
 
     /** A stage table (name -> value) in the given order. */
     static java.util.Map<String, Double> stages(Object... kv) {
@@ -603,6 +607,58 @@ public final class BotParams {
         public int revalueYears = 2;
         /** Implant Operations for the new implant kinds the portfolio allows (a Colonist of ours at our Anchored Bernal). */
         public boolean implants = true;
+    }
+
+    /**
+     * OT (opening-tempo, 2026-11-17). Rounds m1 + m2 of the merged master (24 seats): the Home Bernal anchored Y20 on average (Y10-Y35), the
+     * first Factory Y37 (Y24-Y50). Where the years went (loop-games/opening-tempo/NOTES.md): a contract taken before the Home Bernal (10 seats:
+     * its 15 tanks and boost against an advance of 8-9, the Home Y26 against Y18 without one); the Bernal waiting at LEO for a belt season that
+     * never came (5-13 years with the tanks paid); after the anchoring the research Turns and the Aquas going to "a better rocket" and to
+     * room-in-the-Hand boosts while the first kit lacked a card (6.8 Turns "missing", 1.9 of them a kit research); a deck with a useless top
+     * never cycled (the ETA read the cycle as a loss); the first kit flown to the plan's type 5-6 Turns out or to a Size 3 Site.
+     */
+    public static final class Opening {
+        /**
+         * OT-01: the Home Bernal before a contract (Module 2 games) - none is bid on or opened before the anchoring, and one held then waits
+         * for it (no boost of its card, no trip, no committed project): its boost and tanks are the Bernal's, the Crew stays for the belt.
+         */
+        public boolean contractAfterHome = false;
+        /**
+         * OT-01: with {@code contractAfterHome}, a contract may still be taken before the Home Bernal as a loan with a concrete plan: the Bernal's
+         * bundle whole in the Hand and the advance paying for its boost and tanks; the contract is flown after the anchoring.
+         */
+        public boolean contractLoan = false;
+        /** OT-01: no contract is bid on or opened before our first Factory either (one held is flown as ever). */
+        public boolean contractAfterFactory = false;
+        /**
+         * OT-02 (opening-05's change 292, never merged): while the first factory kit waits at home (the Home Bernal anchored, no Factory of ours,
+         * the network at stage 1-2) the rocket goals count this share of their importance and the network asks for no better rocket while a ship
+         * at the Bank flies the kit. 1: off.
+         */
+        public double firstKitShare = 1.0;
+        /** OT-03 (opening-05's change 293): while the first kit waits at home no card is boosted for room in the Hand when a spare card's sale makes it. */
+        public boolean sellForRoom = false;
+        /**
+         * OT-04: the next Factory's ETA reads the Operations as they pay - a spare card sold for room is {@code saleAquas} of the kit's money, the
+         * cycle of a useless top brings {@code researchCards} cards whose sales are counted before it (so the cycle is no loss), and the boosted
+         * kit's tanks short of the purse are money Turns before its departure.
+         */
+        public boolean etaMoney = false;
+        /** OT-04: the Aquas of a spare card's sale. */
+        public int saleAquas = 3;
+        /** OT-04: the cards a research to sell brings on average (the top and its bonus supports). */
+        public double researchCards = 2;
+        /** OT-05: the wanted type's bonus in the Site rank times this while we own no Factory (the first Factory goes to the near, sure Site). 1: off. */
+        public double firstSiteTypeShare = 1.0;
+        /**
+         * OT-05: the first Factory's Size Roll in the Site rank - this many Turns x (1 - the claim chance) while we own no Factory, and the
+         * committed Factory plan never leaves a sure Site for a Size Roll then. 0: off.
+         */
+        public double firstMissTurns = 0;
+        /** OT-08: the planned factory kit may leave out supports of ours it does not work with (the boost takes only the kit's cards). */
+        public boolean kitSubset = false;
+        /** OT-07: the type plan's type stands from the first kit card of ours (a robonaut or a refinery, the Home Bernal anchored) to the first Factory. */
+        public boolean freezeType = false;
     }
 
     public static final class Projects {
