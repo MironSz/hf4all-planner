@@ -492,6 +492,12 @@ public final class BotParams {
         public int horizon = 10;
         /** Keep executing the stored plan while its next Turn validates, instead of planning every Turn. */
         public boolean planMemory = true;
+        /**
+         * GT-10 (gw-to-tw, a sim-vs-real finding): the planner's simulation prices the Belt Rolls of the Rocket too. The risk record read
+         * the moving stack by {@code MoveState.craft}, which is null for the Rocket: every Rocket flight through a Radiation Belt was planned at
+         * no risk (m1-s73047: 200 of 206 Belt Rolls "no moving stack"). Off: as before. Not verified by games - it changes every seat's flights.
+         */
+        public boolean rocketBeltRisk = false;
         /** The goal the last executed Turn served gets this share of its own importance more on the first planned Turn (0 = off). */
         public double continuationBonus = 0.1323;
         /** Weight of the risk penalty: riskWeight x (drop of P(all rolls succeed)) x the stake. */

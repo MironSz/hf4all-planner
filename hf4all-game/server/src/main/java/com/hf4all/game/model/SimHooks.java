@@ -19,6 +19,8 @@ public final class SimHooks {
 
     /** True: {@code Events.continueYear} skips the Event Roll (K2); seasons, the Sunspot Cube and seniority still advance. */
     public boolean skipEventRolls;
+    /** GT-10: the Rocket's Belt Rolls are priced too ({@code planner.rocketBeltRisk}); off: only another Spacecraft's (the Rocket's craft key is null). */
+    public boolean rocketBeltRisk;
     /** The source of the dice (null: the RNG as usual). */
     public DiceOverride dice;
     /** The cards the player could see when the simulation started (the top card of every deck): a goal may judge only these by their face. */
