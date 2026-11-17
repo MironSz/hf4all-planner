@@ -337,6 +337,26 @@ the merged master (24 seats) anchored no second Bernal. With the switch on:
 - *The Site of the next Factories* (DP-02, its own switch `dirtside.pathSiteWant` > 0): the site map's factor `1 + pathSiteWant x share` for
   a Site of a Bernal's dome with a free anchorage beside it - share 1 for a Bernal card in our Hand no Factory of ours promotes, else the
   share of the deck's Bernals of the Site's dome; 0 before our first Factory and while our Factories already give the deck a way.
+- *The way after the card* (DP-03, its own switch `dirtside.pathBuilt`): built from the goal's own asks, never searched for by the greedy
+  planner (replay a5-s16148: built Y52 / Y57, "no concrete plan to its end" at every try of 1-130 s, never anchored). A step is a proposal
+  working for the second Bernal (`GoalPlanner.proposalsFor`: its asks down to their leaves) that is no money action; the first that plays
+  is taken.
+  - *Before the trip* (the construction, the supports): one step at a time, as the card - beside the Turn's actions or instead of a
+    money-only one (`GoalBot.withDirtsideCard`), and after `pathCardWait` Turns at the stage as a committed one-Turn plan (the next one
+    after half the wait again). No plan waits for the boosts' Aquas with the Rocket held (replay a7-s16148-y58 P0: one 17-Turn plan from
+    the supports to the anchoring, "fly the factory kit left out" every Turn, two Factories against five).
+  - *The trip* (the Rocket to the second Bernal, the lean carrier's parking, the loading, the flight, the unloading, the anchoring): one
+    committed plan built on a simulator (`DirtsidePath.build`, a Fundraise in a Turn's free Operation, pruned as every plan), of
+    `dirtside.pathTripTurns` Turns at most - a longer one is tried again later.
+  - The project ends with the anchoring (the Lab promotion is project `dirtside-up`'s). A support the second Bernal lacks on its
+    anchorage is researched by the goal's own count - its stack and the Home Bernal's spares - where `support-chain` counted every support
+    we own and read "supported". The lean carrier may fly on a robonaut's engine, keeps the supports its own engine needs, and the
+    unloading leaves them aboard (probe from a5b-s16148 Y58: the Nuclear Drill ran on the Bernal's generator and stood dead at the anchorage).
+  - *A carrier in sight* (`DirtsideBernalGoal.carrierInSight`): the supports - and the card as a committed step - wait until the Rocket
+    as it is, whole or as a lean set of its cards, would lift the second Bernal on an engine of its own of at most 2 fuel per Burn (net
+    thrust 1 or more on the Home Bernal's Space; no route searched). Replay a8-s16148-y58: both seats supported it (Y65, Y74), neither
+    Rocket could lift it. The Hand support it takes next is held (`reservedCards`, never a spare sale) and the lightest such card is
+    boosted (the stack is the carrier's Cargo).
 
 **The second Bernal anchored (change 170).** An anchored second Bernal is the goal's own (`DirtsideBernalGoal.anchoredSecond`): its distance is
 the Lab promotion left, not all the stages again (loop g26-s87247 P1 Y76: the anchoring read as a loss, 2 -> 5, and was never chosen). A second

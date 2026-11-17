@@ -157,6 +157,71 @@ public final class DirtsidePath {
         return a == null ? null : tagged(a, what, top);
     }
 
+    /**
+     * DP-03: is the second Bernal still before its trip - to be constructed or supported ({@code left}: {@link DirtsideBernalGoal#stagesLeft})?
+     * The project's first plan ends there: its steps are boosts, transfers and researches at the Home Bernal, the Rocket is in none of them.
+     */
+    public static boolean beforeTrip(List<String> left) {
+        return !left.isEmpty() && ("card".equals(left.get(0)) || "built".equals(left.get(0)) || "supported".equals(left.get(0)));
+    }
+
+    /** DP-03: the steps a built Turn takes at most (a boost, a transfer, a flight, an unloading, an anchoring, a Fundraise). */
+    static final int MAX_STEPS = 6;
+
+    /**
+     * DP-03 ({@code dirtside.pathBuilt}): the way after the card built from the goal's own asks, Turn by Turn on a simulator, as the GW plans
+     * are ({@link GwPlanBuilder}) - the greedy search found no plan to the project's end where a step scored nothing (replay a5-s16148: the
+     * second Bernal built Y52 / Y57, "no concrete plan to its end within 24 Turns" at every try of 1-130 s, P0's card alone in its stack
+     * for 27 years). Each step is the first proposal working for the second Bernal ({@code served}: {@code GoalPlanner.proposalsFor}, the
+     * asks of {@link DirtsideBernalGoal} down to their leaves) that plays on the simulator and was not tried this Turn: first those that are
+     * no money (the construction, a support boosted or moved in, its research, the Rocket's flight to it, the loading, the flight, the
+     * unloading, the anchoring), then a Fundraise, then - only while the academia limit bars a research (I2a) - a spare card's sale.
+     * A Turn none plays in is waited out. Null when {@code done} is not reached within {@code horizon} Turns.
+     */
+    public static List<List<MacroAction>> build(int me, GwPlanBuilder.Sim sim, java.util.function.Function<GameState, List<MacroAction>> served,
+                                                java.util.function.Predicate<GameState> done, int horizon) {
+        List<List<MacroAction>> turns = new java.util.ArrayList<>();
+        boolean dbg = "dirtside".equals(System.getProperty("fw.debug"));
+        for (int t = 0; t < horizon; t++) {
+            List<MacroAction> turn = new java.util.ArrayList<>();
+            java.util.Set<String> tried = new java.util.HashSet<>();
+            for (int step = 0; step < MAX_STEPS; step++) {
+                GameState s = sim.ops().state();
+                if (done.test(s)) break;
+                List<MacroAction> cands = served.apply(s);
+                MacroAction ran = null;
+                for (int pass = 0; pass < 3 && ran == null; pass++) {
+                    if (pass == 2 && Operations.canBid(s, me)) break;
+                    for (MacroAction a : cands) {
+                        if (a.isNothing() || kind(a) != pass || tried.contains(a.label())) continue;
+                        tried.add(a.label());
+                        String why = sim.run(a);
+                        if (dbg) System.err.println("DPLAN T" + (t + 1) + " Y" + s.year + " step " + step + ": " + a.label() + (why == null ? "" : " - refused: " + why));
+                        if (why == null) { ran = a; break; }
+                    }
+                }
+                if (ran == null) break;
+                turn.add(ran);
+            }
+            turns.add(turn);
+            if (done.test(sim.ops().state())) return turns;
+            if (!sim.nextTurn()) return null;
+            if (done.test(sim.ops().state())) { turns.add(new java.util.ArrayList<>()); return turns; } // reached by the Turn's start
+        }
+        return null;
+    }
+
+    /** DP-03: a step of the second Bernal's way among the proposals working for it - no Fundraise, no sale, no research for money. */
+    public static boolean isStep(MacroAction a) { return !a.isNothing() && kind(a) == 0; }
+
+    /** {@link #build}'s passes: 0 a step of the way, 1 a Fundraise, 2 a Hand card's sale; 3 (never taken) a research for money. */
+    private static int kind(MacroAction a) {
+        if (com.hf4all.game.bot.GoalPlanner.fundraise(a)) return 1;
+        String l = a.label();
+        if (l.startsWith("sell hand ")) return 2;
+        return a.source() instanceof com.hf4all.game.bot.goals.leaf.AquasLeaf ? 3 : 0;
+    }
+
     private static MacroAction tagged(MacroAction a, String what, String top) {
         String why = "cycle".equals(what) ? "no Factory of ours promotes " + GameData.get().cards.def(top).front().name + ", cycled toward one that does - " : "";
         return new MacroAction(CARD + why + a.label(), a.source(), a::run, a::invalid, a.evidence());

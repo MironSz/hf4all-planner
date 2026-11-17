@@ -1,18 +1,28 @@
 package com.hf4all.game.bot.goals;
 
 import com.hf4all.game.TestSupport;
+import com.hf4all.game.bot.Boost;
 import com.hf4all.game.bot.BotParams;
+import com.hf4all.game.bot.GameOps;
+import com.hf4all.game.bot.Goal;
 import com.hf4all.game.bot.GoalPlanner;
+import com.hf4all.game.bot.MacroAction;
+import com.hf4all.game.bot.Simulator;
+import com.hf4all.game.bot.goals.leaf.AcquireCardLeaf;
+import com.hf4all.game.bot.goals.leaf.AquasLeaf;
 import com.hf4all.game.bot.InProcessRoutePlanner;
 import com.hf4all.game.data.GameData;
 import com.hf4all.game.data.GameMap;
 import com.hf4all.game.engine.BernalStack;
 import com.hf4all.game.engine.Cards;
+import com.hf4all.game.engine.Operations;
 import com.hf4all.game.engine.Promotion;
 import com.hf4all.game.engine.StateOps;
+import com.hf4all.game.model.CardInst;
 import com.hf4all.game.model.GameState;
 import com.hf4all.game.model.Player;
 import com.hf4all.game.model.Site;
+import com.hf4all.game.model.Stack;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -27,7 +37,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * DP-01 / DP-02 (dirtside-path, the user's order of 2026-11-17): the second Bernal's anchorages by the glossary's Adjacent, its Lab stage in a
  * Module 4 game without promotion implants, the goal's wait for the first Factories, the card as the dirtside project's first step and the
- * site map's pull to a Site of a Bernal's dome - all behind {@code dirtside.pathEnabled}.
+ * site map's pull to a Site of a Bernal's dome - all behind {@code dirtside.pathEnabled}. DP-03 ({@code dirtside.pathBuilt}): the way after the
+ * card built from the goal's asks, the project's end at the anchoring, the lacking support researched by the second Bernal's own count.
  */
 class DirtsidePathTest {
 
@@ -41,6 +52,14 @@ class DirtsidePathTest {
         BotParams p = BotParams.parse(BotParams.defaults().toJson());
         p.dirtside.pathEnabled = true;
         p.dirtside.pathSiteWant = 1.0;
+        return p;
+    }
+
+    private static final BotParams BUILT = built();
+
+    private static BotParams built() {
+        BotParams p = on();
+        p.dirtside.pathBuilt = true;
         return p;
     }
 
@@ -220,5 +239,137 @@ class DirtsidePathTest {
         deck.remove(top);
         deck.add(0, top);
         assertEquals(0, DirtsidePath.siteShare(d, g, me, ceres, ON), 1e-9);
+    }
+
+    /** The second Bernal's stack at the Home Bernal with Bernal card {@code id} alone. */
+    private static Stack second(GameState g, int me, String id) {
+        Player p = g.players.get(me);
+        for (List<String> d : g.decks.values()) d.remove(id);
+        p.hand.remove(id);
+        Stack bs = Stack.at(BernalStack.homeNode(p));
+        bs.cards.add(CardInst.patent(id, "w", Operations.newUid(g)));
+        p.stacks.set(BernalStack.freeFigures(p).get(0), bs);
+        return bs;
+    }
+
+    @Test
+    void withTheBuiltWayTheProjectEndsWithTheAnchoring() {
+        GameState g = game(null);
+        g.config.noPromotionImplants = true;
+        assertTrue(goal(BUILT).labStage(g), "the Lab stage is pursued (dirtside-up's)");
+        assertFalse(goal(ON).endsAnchored(g), "without pathBuilt: the project runs to the promotion");
+        assertTrue(goal(BUILT).endsAnchored(g));
+        assertFalse(goal(OFF).endsAnchored(g));
+    }
+
+    @Test
+    void aLackingSupportIsResearchedByTheSecondBernalsOwnCount() {
+        GameState g = game(null);
+        int me = g.current;
+        factory(g, me, site("Mars: Arsia Mons caves"));
+        factory(g, me, site("Mars: north pole"));
+        second(g, me, bernalOf(g, "atmospheric"));
+        DirtsideBernalGoal on = goal(ON), built = goal(BUILT);
+        assertEquals("supported", built.stagesLeft(g, me).get(0), "the card alone is not Operational on its anchorage");
+        java.util.function.Predicate<Boost> research = b -> AcquireCardLeaf.NAME.equals(b.to());
+        assertTrue(on.boosts(g, me, null).stream().noneMatch(research), "without pathBuilt: the support chain alone");
+        assertTrue(on.boosts(g, me, null).stream().anyMatch(b -> SupportChainGoal.NAME.equals(b.to())));
+        List<Boost> asks = built.boosts(g, me, null);
+        Boost own = asks.stream().filter(research).findFirst().orElseThrow();
+        assertTrue(SupportChainGoal.SUPPORTS.contains(own.params().get("deck")), "a support deck: " + own.params());
+        assertEquals("yes", own.params().get(AcquireCardLeaf.CLEAR), "the useless Hand cards go with it where the academia limit bars it");
+        assertTrue(asks.stream().anyMatch(b -> SupportChainGoal.NAME.equals(b.to())), "the support chain is still asked");
+    }
+
+    @Test
+    void theProposalsForTheSecondBernalAreItsAsksLeaves() {
+        GameState g = game(null);
+        int me = g.current;
+        Player p = g.players.get(me);
+        p.aquas = 40;
+        factory(g, me, site("Mars: Arsia Mons caves"));
+        factory(g, me, site("Mars: north pole"));
+        String atmo = bernalOf(g, "atmospheric");
+        g.decks.get("bernal").remove(atmo);
+        p.hand.add(atmo);
+        GoalPlanner planner = new GoalPlanner(BUILT, new InProcessRoutePlanner(BUILT), null, null);
+        Goals.registerFactories(planner, BUILT);
+        List<Goal> goals = Goals.standard(BUILT);
+        planner.begin(goals);
+        List<MacroAction> mine = planner.proposalsFor(g, me, goals, DirtsideBernalGoal.ID);
+        assertTrue(mine.stream().anyMatch(a -> a.label().startsWith("construct the second Bernal")), "the construction: " + mine.stream().map(MacroAction::label).toList());
+        assertTrue(mine.stream().allMatch(a -> GoalPlanner.fundraise(a) || !(a.source() instanceof AquasLeaf)), "of the money leaf only its Fundraise");
+        assertTrue(planner.proposalsFor(g, me, goals, "no-such-goal").stream().allMatch(GoalPlanner::fundraise), "nothing works for a goal that is not there");
+    }
+
+    @Test
+    void theBuiltWayTakesTheFirstStepThatPlaysThenAFundraise() {
+        GameState g = game(null);
+        int me = g.current;
+        Simulator real = new Simulator(g, me, BUILT);
+        List<String> ran = new ArrayList<>();
+        int[] turn = {0};
+        GwPlanBuilder.Sim sim = new GwPlanBuilder.Sim() {
+            public GameOps ops() { return real; }
+            public String run(MacroAction a) {
+                if (a.label().startsWith("refused")) return "no";
+                ran.add(turn[0] + ":" + a.label());
+                return null;
+            }
+            public boolean nextTurn() { turn[0]++; return true; }
+        };
+        AquasLeaf money = new AquasLeaf(BUILT);
+        MacroAction refused = new MacroAction("refused step", null, ops -> false, null, null);
+        MacroAction step = new MacroAction("a step of the way", null, ops -> true, null, null);
+        MacroAction fund = new MacroAction(AquasLeaf.FUNDRAISE, money, ops -> true, null, null);
+        MacroAction sale = new MacroAction("sell hand 0 (X, spare)", money, ops -> true, null, null);
+        MacroAction forMoney = new MacroAction("research X to sell (2 cards)", money, ops -> true, null, null);
+        java.util.function.Function<GameState, List<MacroAction>> served = s -> List.of(forMoney, sale, fund, refused, step);
+        List<List<MacroAction>> plan = DirtsidePath.build(me, sim, served, s -> turn[0] >= 1 && ran.size() >= 4, 6);
+        assertEquals(2, plan.size(), "done in the second Turn");
+        assertEquals(List.of("0:a step of the way", "0:fundraise", "1:a step of the way", "1:fundraise"), ran,
+                "each Turn: the step that plays (the refused one skipped), then the Fundraise; no sale while the auction is open to us, never a research for money");
+        assertEquals(List.of("a step of the way", "fundraise"), plan.get(0).stream().map(MacroAction::label).toList());
+        ran.clear();
+        turn[0] = 0;
+        assertNull(DirtsidePath.build(me, sim, served, s -> false, 3), "no plan when the end is not reached within the horizon");
+        assertEquals(3, turn[0]);
+        assertTrue(DirtsidePath.isStep(step));
+        assertFalse(DirtsidePath.isStep(fund) || DirtsidePath.isStep(sale) || DirtsidePath.isStep(forMoney) || DirtsidePath.isStep(MacroAction.NOTHING), "no money action is a step of the way");
+        assertTrue(DirtsidePath.beforeTrip(List.of("built", "supported", "aboard")) && DirtsidePath.beforeTrip(List.of("supported", "aboard")));
+        assertFalse(DirtsidePath.beforeTrip(List.of("aboard", "atAnchorage", "anchored")) || DirtsidePath.beforeTrip(List.of()), "the trip is the Rocket's");
+    }
+
+    @Test
+    void theHandSupportTheSecondBernalTakesNextIsHeldAndTheSupportsWaitForACarrier() {
+        GameState g = game(null);
+        int me = g.current;
+        Player p = g.players.get(me);
+        factory(g, me, site("Mars: Arsia Mons caves"));
+        factory(g, me, site("Mars: north pole"));
+        second(g, me, bernalOf(g, "atmospheric"));
+        DirtsideBernalGoal built = goal(BUILT);
+        assertTrue(built.reservedCards(g, me).isEmpty(), "an empty Hand: nothing to hold");
+        String held = null;
+        for (String deck : SupportChainGoal.SUPPORTS) {
+            for (String id : new ArrayList<>(g.decks.get(deck))) {
+                p.hand.add(id);
+                if (built.boosts(g, me, null).stream().anyMatch(b -> b.note() != null && b.note().startsWith("boost a "))) { held = id; break; }
+                p.hand.remove(id);
+            }
+            if (held != null) break;
+        }
+        assertTrue(held != null, "some support of the decks lowers what the second Bernal lacks");
+        assertEquals(java.util.Set.of(held), built.reservedCards(g, me), "the support boosted next is no spare card");
+        assertTrue(goal(ON).reservedCards(g, me).isEmpty(), "without pathBuilt: as before");
+        // no Rocket, or the Crew alone (its engine burns far more than 2 fuel per Burn): no carrier in sight
+        p.stacks.rocket = null;
+        assertFalse(built.carrierInSight(g, me));
+        Stack r = Stack.at(BernalStack.homeNode(p));
+        com.hf4all.game.engine.StateOps.CrewLoc loc = com.hf4all.game.engine.StateOps.crewLocation(g, p);
+        r.cards.add(p.stacks.get(loc.key()).cards.remove(loc.idx()));
+        p.stacks.rocket = r;
+        com.hf4all.game.engine.StateOps.syncRocketDry(p);
+        assertFalse(built.carrierInSight(g, me), "the Crew's engine is no carrier's");
     }
 }

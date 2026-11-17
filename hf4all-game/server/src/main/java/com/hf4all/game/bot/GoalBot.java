@@ -396,6 +396,8 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
 
     /** DP-01: our Turns in a row with the second Bernal's card step open - the card not yet ours ({@link #withDirtsideCard}). */
     private int dirtsideCardWait, dirtsideCardWaitYear = -1;
+    /** DP-03: the stage {@link #dirtsideCardWait} counts the Turns of (the wait starts anew with each stage before the trip). */
+    private String dirtsideWaitStage;
 
     /**
      * DP-01 (dirtside-path): the second Bernal's card step ({@code DirtsidePath}: the Bernal deck's top researched, the deck cycled, a Bernal no
@@ -406,12 +408,25 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
      * Fundraise only): one card step in 14 years, the filler's spare sales took the Operation first. After {@code dirtside.pathCardWait} Turns
      * with the card still not ours the card step is committed as project dirtside's first step ({@link #buildProject}) - replay a4 (the wait
      * counted anew after every step taken here): P1 three card steps in 22 years, five Factories and no Bernal card.
+     * <p>DP-03 ({@code dirtside.pathBuilt}): the same for the steps before the trip - the construction, a support boosted or moved in, its
+     * research (the goal's own asks, {@link #dirtsideSteps}). Replay a7-s16148-y58 P0: one committed plan from the supports to the anchoring
+     * (17 Turns, most of them waiting for the boosts' Aquas) held the Rocket - "fly the factory kit to Hygiea left out" every Turn from Y58,
+     * two Factories at the end against five.
      */
     private List<MacroAction> withDirtsideCard(GameState g, List<MacroAction> out) {
         com.hf4all.game.bot.goals.DirtsideBernalGoal dg = null;
         for (Goal x : goals) if (x instanceof com.hf4all.game.bot.goals.DirtsideBernalGoal d) dg = d;
-        if (dg == null || planner.context() == null || g.current != pi || !dg.active(g, pi) || !dg.stagesLeft(g, pi).contains("card")) { dirtsideCardWait = 0; return out; }
-        if (!com.hf4all.game.bot.goals.DirtsidePath.cardApplies(dg, g, pi, params)) return out; // nothing in the deck for us now, or too late
+        List<String> left = dg == null || planner.context() == null || g.current != pi || !dg.active(g, pi) ? List.of() : dg.stagesLeft(g, pi);
+        boolean card = left.contains("card");
+        if (!card && !(params.dirtside.pathBuilt && com.hf4all.game.bot.goals.DirtsidePath.beforeTrip(left))) { dirtsideCardWait = 0; dirtsideWaitStage = null; return out; }
+        if (!left.get(0).equals(dirtsideWaitStage)) { dirtsideCardWait = 0; dirtsideWaitStage = left.get(0); }
+        if (card ? !com.hf4all.game.bot.goals.DirtsidePath.cardApplies(dg, g, pi, params) // nothing in the deck for us now, or too late
+                 : !com.hf4all.game.bot.goals.ProjectDefs.applies("dirtside", g, pi, goals, params)) return out; // a GW on its way: its Aquas and Rocket first
+        if (!card && dirtsideWaitsForCarrier(g, dg)) {
+            if (dirtsideCardWaitYear != g.year) log.note(g, pi, "dirtside path: no step this Turn (no carrier in sight: the Rocket as it is does not lift the second Bernal on an engine of at most 2 fuel per Burn)");
+            dirtsideCardWaitYear = g.year;
+            return out;
+        }
         if (out.stream().anyMatch(a -> a.label().startsWith(com.hf4all.game.bot.goals.DirtsidePath.CARD) || a.servedIds().contains(com.hf4all.game.bot.goals.DirtsideBernalGoal.ID))) { cardTurn(g); return out; }
         // the Turn as planned (its Operation unused?), then without each of its money-only actions
         List<List<MacroAction>> bases = new ArrayList<>();
@@ -424,32 +439,62 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         }
         String why = "the Operation is used";
         try {
+            if (!card) planner.begin(goals); // the asks' leaves are read from the whole DAG (the last plan may have been one project's)
             for (List<MacroAction> b : bases) {
                 Simulator sim = new Simulator(g, pi, params);
                 sim.setDecider(pv -> outOfTurn.decide(sim.state(), pi, pv, this, new ArrayList<>()));
                 String w = dryRun(sim, pi, b);
                 if (w != null) { if (b != out) why = "without its money action: " + w; continue; }
-                if (sim.state().current != pi || sim.state().turn.op != null) continue;
-                MacroAction a = com.hf4all.game.bot.goals.DirtsidePath.next(dg, sim.state(), pi, planner.context(), params);
-                if (a == null) { why = com.hf4all.game.bot.goals.DirtsidePath.whyNot(dg, sim.state(), pi, planner.context(), params); continue; }
-                Simulator trial = new Simulator(sim.state(), pi, params);
-                trial.setDecider(pv -> outOfTurn.decide(trial.state(), pi, pv, this, new ArrayList<>()));
-                w = dryRun(trial, pi, List.of(a));
-                if (w == null && project != null) w = restInvalid(trial.state());
-                if (w != null) { why = a.label() + ": " + w; continue; }
-                List<MacroAction> with = new ArrayList<>(b);
-                with.add(a);
-                scoredOf.put(a, new GoalPlanner.Scored(a, 0, java.util.Map.of()));
-                log.note(g, pi, "dirtside path: " + a.label() + (b == out ? " (the Turn's Operation was free)" : " instead of " + labels(out.stream().filter(m -> !b.contains(m)).toList())));
-                cardTurn(g);
-                return with;
+                if (sim.state().current != pi || card && sim.state().turn.op != null) continue;
+                List<MacroAction> steps;
+                if (card) {
+                    MacroAction a = com.hf4all.game.bot.goals.DirtsidePath.next(dg, sim.state(), pi, planner.context(), params);
+                    if (a == null) { why = com.hf4all.game.bot.goals.DirtsidePath.whyNot(dg, sim.state(), pi, planner.context(), params); continue; }
+                    steps = List.of(a);
+                } else {
+                    steps = dirtsideSteps(sim.state());
+                    if (steps.isEmpty()) { why = "the second Bernal's asks propose no step"; continue; }
+                }
+                for (MacroAction a : steps) {
+                    Simulator trial = new Simulator(sim.state(), pi, params);
+                    trial.setDecider(pv -> outOfTurn.decide(trial.state(), pi, pv, this, new ArrayList<>()));
+                    w = dryRun(trial, pi, List.of(a));
+                    if (w == null && project != null) w = restInvalid(trial.state());
+                    if (w != null) { why = a.label() + ": " + w; continue; }
+                    List<MacroAction> with = new ArrayList<>(b);
+                    with.add(a);
+                    scoredOf.put(a, new GoalPlanner.Scored(a, 0, java.util.Map.of()));
+                    log.note(g, pi, "dirtside path: " + a.label() + (b == out ? " (beside the Turn's actions)" : " instead of " + labels(out.stream().filter(m -> !b.contains(m)).toList())));
+                    cardTurn(g);
+                    return with;
+                }
             }
         } catch (RuntimeException e) {
             why = "the card step threw " + e;
         }
-        if (dirtsideCardWaitYear != g.year) log.note(g, pi, "dirtside path: no card step this Turn (" + why + "), " + (dirtsideCardWait + 1) + " Turn(s) at the card");
+        if (dirtsideCardWaitYear != g.year) log.note(g, pi, "dirtside path: no " + (card ? "card " : "") + "step this Turn (" + why + "), " + (dirtsideCardWait + 1) + " Turn(s) at " + (card ? "the card" : "\"" + left.get(0) + "\""));
         cardTurn(g);
         return out;
+    }
+
+    /**
+     * DP-03: the steps of the second Bernal's way in position {@code s} - the proposals working for its goal ({@code GoalPlanner.proposalsFor}:
+     * its asks down to their leaves), none of them for money; the first that plays is taken.
+     */
+    private List<MacroAction> dirtsideSteps(GameState s) {
+        List<MacroAction> out = new ArrayList<>();
+        for (MacroAction a : planner.proposalsFor(s, pi, goals, com.hf4all.game.bot.goals.DirtsideBernalGoal.ID)) if (com.hf4all.game.bot.goals.DirtsidePath.isStep(a)) out.add(a);
+        return out;
+    }
+
+    /**
+     * DP-03: the second Bernal's supports - and the card as a committed step - wait for a carrier in sight
+     * ({@code DirtsideBernalGoal.carrierInSight}); the card on a spare Operation and the construction do not.
+     */
+    private boolean dirtsideWaitsForCarrier(GameState g, com.hf4all.game.bot.goals.DirtsideBernalGoal dg) {
+        if (!params.dirtside.pathBuilt || dg == null) return false;
+        List<String> left = dg.stagesLeft(g, pi);
+        return !left.isEmpty() && ("card".equals(left.get(0)) || "supported".equals(left.get(0))) && !dg.carrierInSight(g, pi);
     }
 
     /** DP-01: one more Turn of ours with the second Bernal's card step open (once a Turn: a Turn planned anew asks again). */
@@ -702,7 +747,8 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             if (!id.equals(now) && last != null && g.year - last < params.projects.commit.retryTurns) continue;
             if (!com.hf4all.game.bot.goals.ProjectDefs.applies(id, g, pi, goals, params)) continue;
             // DP-01: the card step is committed only once it found no spare Operation for dirtside.pathCardWait Turns (withDirtsideCard)
-            if ("dirtside".equals(id) && params.dirtside.pathEnabled && dirtsideCardWait < params.dirtside.pathCardWait && dirtsideAtCard(g)) continue;
+            if ("dirtside".equals(id) && params.dirtside.pathEnabled && dirtsideCardWait < params.dirtside.pathCardWait && dirtsideBeforeTrip(g)) continue;
+            if ("dirtside".equals(id) && params.dirtside.pathEnabled && dirtsideWaitsForCarrier(g, dirtsideGoal())) continue; // DP-03: no committed step without a carrier in sight
             projectTried.put(id, g.year);
             java.util.function.Predicate<GameState> done = com.hf4all.game.bot.goals.ProjectDefs.done(id, g, pi, goals);
             // SQ-05: the ship's trip to its Factory upgrade is built from its set (ShipTripBuilder), the greedy search only where that finds none
@@ -721,6 +767,18 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                     if (p == null) { log.note(g, pi, "project dirtside: no card step (" + com.hf4all.game.bot.goals.DirtsidePath.whyNot(dg, g, pi, planner.context(), params) + ")"); continue; }
                     com.hf4all.game.bot.goals.DirtsideBernalGoal d = dg;
                     done = s -> d.handIndex(s, pi) >= 0;
+                } else if (dg != null && params.dirtside.pathBuilt) {
+                    // DP-03: the way after the card built from the goal's own asks, never searched for by the greedy planner. Before the trip
+                    // (the construction, the supports) one step at a time, as the card - a step that plays now, planned anew after it: no
+                    // plan waits for Aquas with the Rocket held. Then the carrier's trip to the anchoring, of dirtside.pathTripTurns at most.
+                    com.hf4all.game.bot.goals.DirtsideBernalGoal d = dg;
+                    boolean before = com.hf4all.game.bot.goals.DirtsidePath.beforeTrip(dg.stagesLeft(g, pi));
+                    if (before) done = s -> !com.hf4all.game.bot.goals.DirtsidePath.beforeTrip(d.stagesLeft(s, pi));
+                    p = before ? builtDirtsideStep(g) : builtDirtsidePlan(g, id, done);
+                    if (p == null) continue;
+                    // a committed step holds the Turn's Operation ahead of the other projects: the next one after half the wait again
+                    if (before) dirtsideCardWait = params.dirtside.pathCardWait / 2;
+                    log.note(g, pi, "project dirtside: " + (before ? "the next step of the second Bernal's asks" : "the trip built from the second Bernal's asks"));
                 }
             }
             if (p == null) p = planner.planProject(g, pi, com.hf4all.game.bot.goals.ProjectDefs.goalsOf(id, goals), com.hf4all.game.bot.goals.ProjectDefs.strategic(id), horizonOf(id), done);
@@ -911,10 +969,41 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 Simulator.visibleTops(g), new java.util.TreeSet<>(), "built from the upgrade set");
     }
 
-    /** DP-01: is the second Bernal's goal at its card stage? */
-    private boolean dirtsideAtCard(GameState g) {
-        for (Goal x : goals) if (x instanceof com.hf4all.game.bot.goals.DirtsideBernalGoal d) return d.stagesLeft(g, pi).contains("card");
+    /** DP-01: is the second Bernal's goal at its card stage - or (DP-03) at another stage before its trip, the steps taken one at a time as the card? */
+    private boolean dirtsideBeforeTrip(GameState g) {
+        for (Goal x : goals) if (x instanceof com.hf4all.game.bot.goals.DirtsideBernalGoal d) {
+            List<String> left = d.stagesLeft(g, pi);
+            return left.contains("card") || params.dirtside.pathBuilt && com.hf4all.game.bot.goals.DirtsidePath.beforeTrip(left);
+        }
         return false;
+    }
+
+    private com.hf4all.game.bot.goals.DirtsideBernalGoal dirtsideGoal() {
+        for (Goal x : goals) if (x instanceof com.hf4all.game.bot.goals.DirtsideBernalGoal d) return d;
+        return null;
+    }
+
+    /** DP-03: project dirtside's next step before the trip - the first of the second Bernal's steps that plays now, one Turn (planned anew after it), or null. */
+    private GoalPlanner.Plan builtDirtsideStep(GameState g) {
+        if (planner.context() == null) return null;
+        long t0 = System.currentTimeMillis();
+        String why = "the second Bernal's asks propose no step";
+        try {
+            planner.begin(goals);
+            for (MacroAction a : dirtsideSteps(g)) {
+                Simulator s = new Simulator(g, pi, params);
+                s.setDecider(pv -> outOfTurn.decide(s.state(), pi, pv, this, new ArrayList<>()));
+                String w = dryRun(s, pi, List.of(a));
+                if (w != null) { why = a.label() + ": " + w; continue; }
+                List<GoalPlanner.TurnPlan> tps = List.of(new GoalPlanner.TurnPlan(g.year, List.of(new GoalPlanner.Scored(a, 0, java.util.Map.of())), List.of(), null));
+                return new GoalPlanner.Plan(tps, java.util.Map.of(), java.util.Map.of(), List.of(), System.currentTimeMillis() - t0, GoalPlanner.PROJECT_DONE,
+                        Simulator.visibleTops(g), new java.util.TreeSet<>(), BUILT_TO_CYCLE);
+            }
+        } catch (RuntimeException e) {
+            why = "the step threw " + e;
+        }
+        log.note(g, pi, "project dirtside: no step plays now (" + why + ")");
+        return null;
     }
 
     /** DP-01: the dirtside project's card step built by DirtsidePath on a simulator (it ends with the research: planned anew after it), or null. */
@@ -948,6 +1037,50 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         }
         return new GoalPlanner.Plan(tps, java.util.Map.of(), java.util.Map.of(), List.of(), System.currentTimeMillis() - t0, GoalPlanner.PROJECT_DONE,
                 Simulator.visibleTops(g), new java.util.TreeSet<>(), BUILT_TO_CYCLE);
+    }
+
+    /**
+     * DP-03: the second Bernal's trip - the Rocket to it, the loading, the flight, the unloading, the anchoring - built by DirtsidePath on a
+     * simulator from the goal's asks, or null when it does not reach {@code done} within {@code dirtside.pathTripTurns} Turns (the Rocket is
+     * the plan's for that long: a trip that waits for its tank money is tried again later).
+     */
+    private GoalPlanner.Plan builtDirtsidePlan(GameState g, String id, java.util.function.Predicate<GameState> done) {
+        if (planner.context() == null) return null;
+        long t0 = System.currentTimeMillis();
+        Simulator s = new Simulator(g, pi, params);
+        s.setDecider(pv -> outOfTurn.decide(s.state(), pi, pv, this, new ArrayList<>()));
+        com.hf4all.game.bot.goals.GwPlanBuilder.Sim adapter = new com.hf4all.game.bot.goals.GwPlanBuilder.Sim() {
+            public GameOps ops() { return s; }
+            public String run(MacroAction a) { // a refused step leaves the simulation as it was: the next candidate is tried from the same position
+                String snap = s.snapshot();
+                String why = dryRun(s, pi, List.of(a));
+                if (why != null) s.restore(snap);
+                return why;
+            }
+            public boolean nextTurn() {
+                try { s.endTurn(); turnStart(s); return s.state().current == pi && s.state().gameOver == null; }
+                catch (RuntimeException e) { return false; }
+            }
+        };
+        int horizon = Math.min(horizonOf(id), params.dirtside.pathTripTurns);
+        List<List<MacroAction>> turns;
+        try {
+            planner.begin(goals);
+            turns = com.hf4all.game.bot.goals.DirtsidePath.build(pi, adapter, st -> planner.proposalsFor(st, pi, goals, com.hf4all.game.bot.goals.DirtsideBernalGoal.ID), done, horizon);
+        } catch (RuntimeException e) {
+            log.note(g, pi, "project dirtside: the builder threw " + e);
+            return null;
+        }
+        if (turns == null) { log.note(g, pi, "project dirtside: no built trip to the anchoring within " + horizon + " Turns (" + (System.currentTimeMillis() - t0) + " ms)"); return null; }
+        List<GoalPlanner.TurnPlan> tps = new ArrayList<>();
+        int year = g.year;
+        for (List<MacroAction> t : turns) {
+            List<GoalPlanner.Scored> sc = new ArrayList<>();
+            for (MacroAction a : t) sc.add(new GoalPlanner.Scored(a, 0, java.util.Map.of()));
+            tps.add(new GoalPlanner.TurnPlan(year++, sc, List.of(), null));
+        }
+        return new GoalPlanner.Plan(tps, java.util.Map.of(), java.util.Map.of(), List.of(), System.currentTimeMillis() - t0, GoalPlanner.PROJECT_DONE,
+                Simulator.visibleTops(g), new java.util.TreeSet<>(), "built from the second Bernal's asks");
     }
 
     /** FW-12: the GW project's plan built by GwPlanBuilder on a simulator, or null when it does not reach {@code done} within the horizon. */
