@@ -440,6 +440,17 @@ public final class GwProject {
         return req == null ? null : req.block();
     }
 
+    /**
+     * GT-08: our GW in space has its promotion place - a Colony of ours on a Site of its dome, or at least our Factory there (the Colony is
+     * the Crew's free action on arrival): the contract is then what the TW still waits for.
+     */
+    public static boolean twPlaceReady(GameState g, int me) {
+        CardInst c = GwRocketGoal.gwCard(g, me);
+        if (c == null || !"b".equals(c.side)) return false;
+        com.hf4all.game.data.CardDb.Dome dome = com.hf4all.game.engine.Promotion.domeOf(c);
+        return dome != null && (PromotionsGoal.ownPlace(g, me, dome) != null || PromotionsGoal.promotionPlace(g, me, dome) != null || !PromotionsGoal.domeFactories(g, me, dome).isEmpty());
+    }
+
     /** GT-01: {@link #twBar} of our GW in space at the place it would be promoted at (our Colony of its dome, else our Factory of it); null without one. */
     public static String twBar(GameState g, int me) {
         CardInst c = GwRocketGoal.gwCard(g, me);
