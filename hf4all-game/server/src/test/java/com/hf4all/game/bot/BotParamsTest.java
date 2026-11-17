@@ -93,7 +93,9 @@ class BotParamsTest {
             // contracts session: VP prices, probabilities and Turn guesses of the contract plans
             "contractPlans.defaultVp", "contractPlans.implantVp", "contractPlans.minValueVp", "contractPlans.loanMarginVp", "contractPlans.pDefaultBase", "contractPlans.pDefaultPerHazard", "contractPlans.pDefaultShortSlack", "contractPlans.priority", "contractPlans.tripTurnsGuess", "contractPlans.reviewMinVp", "contractPlans.twUnlockVp", "contractPlans.openFirstVp", "contractPlans.reviewTwShare",
             // opening-tempo: shares of an importance / of a rank bonus and a model constant of the next Factory's ETA
-            "opening.firstKitShare", "opening.firstMissTurns", "opening.firstSiteTypeShare", "opening.researchCards");
+            "opening.firstKitShare", "opening.firstMissTurns", "opening.firstSiteTypeShare", "opening.researchCards",
+            // ship-upgrades: shares of a Black-Side set's worth (the single engine) and of a ship's cruise cost (each Black-Side card)
+            "goodRocket.upSingleShare", "goodRocket.upBlackShare");
 
     /** Every weight of the parameters (a double, or a table of doubles) is in exactly one group of the Normalizer, or a listed non-weight. */
     @Test

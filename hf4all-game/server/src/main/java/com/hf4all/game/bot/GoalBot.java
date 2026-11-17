@@ -804,12 +804,12 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         };
         List<List<MacroAction>> turns;
         try {
-            turns = com.hf4all.game.bot.goals.ShipTripBuilder.build(pk, target, pi, planner.context(), params, adapter, done, horizonOf(id));
+            turns = com.hf4all.game.bot.goals.ShipTripBuilder.build(pk, target, pi, planner.context(), params, adapter, done, shipTripHorizon(g, id, pk));
         } catch (RuntimeException e) {
             log.note(g, pi, "project " + id + ": the builder threw " + e);
             return null;
         }
-        if (turns == null) { log.note(g, pi, "project " + id + ": no built plan to " + target.text() + " within " + horizonOf(id) + " Turns"); return null; }
+        if (turns == null) { log.note(g, pi, "project " + id + ": no built plan to " + target.text() + " within " + shipTripHorizon(g, id, pk) + " Turns"); return null; }
         log.note(g, pi, "project " + id + ": the set " + target.text());
         List<GoalPlanner.TurnPlan> tps = new ArrayList<>();
         int year = g.year;
@@ -1187,6 +1187,13 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             return null;
         }
         return null;
+    }
+
+    /** SU-04: the ship-trip's horizon - at most {@code goodRocket.upKitWaitTurns} while the factory kit waits on the map for the Rocket. */
+    private int shipTripHorizon(GameState g, String id, com.hf4all.game.bot.goals.RocketPickupGoal pk) {
+        int h = horizonOf(id), k = params.goodRocket.upKitWaitTurns;
+        if (k > 0 && pk.kitWaits(g, pi)) h = Math.min(h, k);
+        return h;
     }
 
     /** FW-09: the Turns project {@code id} may take (the second Bernal's whole way is longer). */

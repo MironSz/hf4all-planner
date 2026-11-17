@@ -155,7 +155,47 @@ public class GoodRocketGoal implements Goal {
      * let only an engine swap off fuel 4 through; fuel 2 -> 1 or a lighter support never counted (review p. 1).
      */
     double setWorth(GameState g, Kit now, BlackSide b) {
-        return (shipRate(now) - shipRate(b.kit())) * flyingLeft(g) - cur.turns(Math.max(0, b.flips().size() - 1));
+        double w = (shipRate(now) - shipRate(b.kit())) * flyingLeft(g) - cur.turns(Math.max(0, b.flips().size() - 1));
+        double s = params.goodRocket.upSingleShare; // SU-01: the strong thrifty single engine it brings
+        if (s > 0) w += s * (now.single() - b.kit().single()) * flyingLeft(g);
+        return w;
+    }
+
+    /**
+     * SU-03: the share of Q's flying Turns an upgrade made now still serves - 1 while the whole horizon fits in the game, falling to 0 at
+     * its end; the clock's {@link #fade} with Q off.
+     */
+    final double useShare(GameState g) {
+        BotParams.GoodRocket p = params.goodRocket;
+        if (!p.qModel || !p.qPerTurn) return fade(g);
+        return Math.max(0, Math.min(1, flyingLeft(g) / Math.max(1e-9, p.qHorizon * p.qFlyShare)));
+    }
+
+    /**
+     * SU-03 ({@code goodRocket.upFadeByUse}): the rocket goals' fade - the clock's, or the use share while a Black-Side set worth making
+     * waits at a Factory of ours ({@link #upgradeWaits}) and {@code upMinYearsLeft} years are left.
+     */
+    final double fadeFor(GameState g, int me) {
+        double f = fade(g);
+        BotParams.GoodRocket p = params.goodRocket;
+        if (!p.upFadeByUse || yearsLeft(g) < p.upMinYearsLeft) return f;
+        double u = useShare(g);
+        return u > f && upgradeWaits(g, me) ? u : f;
+    }
+
+    /** SU-03: the years after the clock's window ({@code minYearsLeft}) in which the goals live for the Black-Side sets only. */
+    final boolean late(GameState g) { return params.goodRocket.upFadeByUse && yearsLeft(g) < params.goodRocket.minYearsLeft; }
+
+    /** SU-03: a Black-Side set of our cards worth making ({@link #worthMaking}) at a Factory of ours, from the ship we can fly (memoised). */
+    final boolean upgradeWaits(GameState g, int me) {
+        Map<Object, Object> m = memo();
+        Object mk = List.of("upgradeWaits", me, RocketKit.stateKey(g, me), List.copyOf(g.players.get(me).hand), g.year);
+        if (m != null && m.get(mk) instanceof Boolean v) return v;
+        boolean out = false;
+        Kit now = RocketKit.crew(g, me) == null ? null : bestKit(g, me, List.of());
+        if (now != null) for (BlackSide b : blackSides(g, me)) if (worthMaking(g, now, b) && makeable(g, me, b)) { out = true; break; }
+        if (m != null) m.put(mk, out);
+        return out;
     }
 
     /** SQ-06: set {@code b} is worth making ({@code goodRocket.upgradeMinVp}). */
@@ -235,7 +275,9 @@ public class GoodRocketGoal implements Goal {
 
     @Override public boolean active(GameState g, int me) {
         if (!args.isEmpty()) return RocketKit.crew(g, me) != null;
-        if (yearsLeft(g) < params.goodRocket.minYearsLeft || RocketKit.crew(g, me) == null) return false;
+        if (RocketKit.crew(g, me) == null) return false;
+        if (yearsLeft(g) < params.goodRocket.minYearsLeft) // SU-03: late, only for a Black-Side set waiting at a Factory of ours
+            return late(g) && yearsLeft(g) >= params.goodRocket.upMinYearsLeft && !homeFirst(g, me) && upgradeWaits(g, me);
         if (homeFirst(g, me)) return false;
         for (String d : THRUSTERS) if (g.decks.get(d) != null && !g.decks.get(d).isEmpty()) return true;
         return false;
@@ -254,7 +296,7 @@ public class GoodRocketGoal implements Goal {
 
     @Override public double importance(GameState g, int me) {
         if (!args.isEmpty()) return 0;
-        return priority() * fade(g) * richFactor(g, me) * firstKitFactor(g, me);
+        return priority() * fadeFor(g, me) * richFactor(g, me) * firstKitFactor(g, me);
     }
 
     /**
@@ -657,6 +699,11 @@ public class GoodRocketGoal implements Goal {
         double cruise = t == null ? cruisePart(NO_ENGINE_FUEL, 0) : cruisePart(t.fuelPerBurn(), t.dry());
         double lander = landerPart(s == null ? 0 : s.net(), wantedNet(g));
         if (params.goodRocket.qModel) { double[] q = q(options, 1); cruise = q[0]; lander = q[1]; } // Q: time + water, landing
+        if (params.goodRocket.upBlackShare > 0) { // SU-02: what Q does not see of a Black-Side card the ship flies
+            int nb = 0;
+            for (Owned o : kit) if ("b".equals(o.card().side)) nb++;
+            cruise *= Math.pow(1 - Math.min(1, params.goodRocket.upBlackShare), nb);
+        }
         if (kit.stream().anyMatch(o -> pushable(o.card())) && StateOps.hasPowersat(g, g.players.get(me))) { // the push bonus off the cruise, then off the landing
             double b = params.goodRocket.pushBonus, c = Math.min(cruise, b);
             cruise -= c;
@@ -719,6 +766,7 @@ public class GoodRocketGoal implements Goal {
     @Override public double cardValue(GameState g, int me, String cardId) {
         if (Contracts.isContract(cardId) || !active(g, me)) return 0;
         if (kitBeforeShip(g, me)) return 0;
+        if (late(g)) return owned(g, me).stream().anyMatch(o -> o.card().id.equals(cardId)) ? ownCardValue(g, me, cardId) : 0; // SU-03: no research late
         return Math.max(ownCardValue(g, me, cardId), catalogValue(g, me, cardId));
     }
 
@@ -781,6 +829,7 @@ public class GoodRocketGoal implements Goal {
         Player p = g.players.get(me);
         Kit now = bestKit(g, me, List.of());
         if (now == null) return out;
+        if (late(g)) return blackSideAsks(g, me, now); // SU-03: late, the Black-Side sets only
         Target tg = target(g, me);
         if (tg != null && !tg.et() && tg.plan() == null) {
             if (tg.owned()) out.add(Asks.supportChain(this, params, tg.thrusterId(), "the support chain of the target ship " + tg.text()));
@@ -1273,14 +1322,14 @@ public class GoodRocketGoal implements Goal {
             List<String> deck = g.decks.get(d);
             tops.add(deck == null || deck.isEmpty() || !SimHooks.visible(g, deck.get(0)) ? "-" : deck.get(0));
         }
-        Object mk = List.of("rocketTargets", name(), RocketKit.stateKey(g, me), tops, askingFactory);
+        Object mk = List.of("rocketTargets", name(), RocketKit.stateKey(g, me), tops, askingFactory, late(g));
         Map<Object, Object> m = memo();
         if (m != null && m.containsKey(mk)) {
             @SuppressWarnings("unchecked") List<Target> hit = (List<Target>) m.get(mk);
             return hit;
         }
         List<Target> out = computeTargets(g, me);
-        out.addAll(RocketCatalog.targets(this, g, me, params)); // the ships of every reachable card, the whole decks in order
+        if (!late(g)) out.addAll(RocketCatalog.targets(this, g, me, params)); // the ships of every reachable card, the whole decks in order
         double now = nowView(g, me);
         out.sort(Comparator.comparingDouble((Target t) -> -t.gain(now)).thenComparingDouble(Target::distance)); // change 206: by the expected gain
         if (m != null) m.put(mk, out);
@@ -1296,6 +1345,7 @@ public class GoodRocketGoal implements Goal {
         List<String> td = g.decks.get("thruster");
         String top = td == null || td.isEmpty() || !SimHooks.visible(g, td.get(0)) ? null : td.get(0);
         if (top != null && Operations.bidBlock(g, me, "thruster") == null) thrusters.add(top);
+        if (late(g)) thrusters.clear(); // SU-03: late, the ET-production targets only
         for (String t : new java.util.LinkedHashSet<>(thrusters)) {
             boolean owned = own.stream().anyMatch(o -> o.card().id.equals(t));
             boolean isTop = t.equals(top) && !owned;

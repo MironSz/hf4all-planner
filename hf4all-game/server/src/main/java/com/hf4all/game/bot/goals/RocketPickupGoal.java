@@ -97,6 +97,9 @@ public final class RocketPickupGoal implements Goal {
 
     private static final String LEO = "the rocket kit's cards in LEO";
 
+    /** SU-04: the factory kit boosted and waiting on the map for the Rocket. */
+    public boolean kitWaits(GameState g, int me) { return FactoryKitGoal.kit(g, me, ctx).onMap(); }
+
     /**
      * SQ-05: a Factory of ours away from the Rocket where our cards make a Black-Side ship better by {@code goodRocket.significantDrop} - the
      * {@code ship-trip} project's start. Seed 11485 q3 P0 Y44-Y47: Photon Heliogyro in the Hand made Electric Sail at our Arsia Mons Factory (the
@@ -147,7 +150,8 @@ public final class RocketPickupGoal implements Goal {
     private List<GoodRocketGoal.BlackSide> computeFactorySets(GameState g, int me) {
         Player p = g.players.get(me);
         Stack r = p.stacks.rocket;
-        if (r == null || FactoryNetworkGoal.kitAboard(g, me) || FactoryKitGoal.kit(g, me, ctx).onMap()) return List.of();
+        if (r == null || FactoryNetworkGoal.kitAboard(g, me)) return List.of();
+        if (params.goodRocket.upKitWaitTurns <= 0 && FactoryKitGoal.kit(g, me, ctx).onMap()) return List.of(); // SU-04: a short trip while the kit waits
         GoodRocketGoal.Kit aboard = ship.bestKitAboard(g, me), best = ship.bestKit(g, me, List.of());
         if (aboard == null || best == null) return List.of();
         boolean atBank = StateOps.bankNode(p).equals(r.node);
@@ -196,7 +200,7 @@ public final class RocketPickupGoal implements Goal {
     @Override public double importance(GameState g, int me) {
         double gain = 0;
         for (Stop s : worth(g, me)) gain = Math.max(gain, s.gain());
-        return params.goodRocket.pickupPriority * ship.fade(g) * ship.richFactor(g, me) * ship.firstKitFactor(g, me) * Math.min(1, gain / Math.max(1e-9, params.goodRocket.pickupFullGain));
+        return params.goodRocket.pickupPriority * ship.fadeFor(g, me) * ship.richFactor(g, me) * ship.firstKitFactor(g, me) * Math.min(1, gain / Math.max(1e-9, params.goodRocket.pickupFullGain));
     }
 
     /** The way to {@code s}: the stored way home to the Bank, else the safest route (to a Factory: the search for that one target). */
