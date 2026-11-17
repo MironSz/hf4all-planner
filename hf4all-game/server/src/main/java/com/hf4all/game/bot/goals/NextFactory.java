@@ -76,8 +76,19 @@ public final class NextFactory {
             Home h = FactoryNetworkGoal.kitAboard(g, me) ? new Home(false, 0, 0, "home") : home(net, g, me, params, cur, ctx);
             double homeTurn = !h.away ? 0 : (h.refuels > 0 ? opStart + h.refuels - 1 : (moveFree ? 0 : 1)) + h.move;
             double depart = h.away ? homeTurn + 1 : (moveFree ? 0 : 1);
+            // OT-04: the boosted kit's tanks (and the FINAO of its way out) short of the purse are money Operations before its departure. They
+            // were none: with "out 3 Turns, 11 tanks" and 2 Aquas the ETA read 5 Turns, a sale, a Fundraise and a rocket research all cost the
+            // same Turn (m1-s95390 P1 Y35-Y37, m1-s60918 P1 Y33-Y36, m2-s16148 P1 Y24-Y30: 1-2 Aquas a Turn to the tanks).
+            int tankOps = 0, tankShort = 0;
+            if (params.opening.etaMoney && site != null && site.tanks() > 0 && !h.away) {
+                int hazards = site.out() == null ? 0 : site.out().hazards;
+                tankShort = Math.max(0, site.tanks() + hazards * com.hf4all.game.engine.Actions.finaoCost(g, p) + params.economy.reserveAquas - p.aquas);
+                tankOps = moneyOps(g, me, params, ctx, tankShort, 0)[0];
+                if (tankOps > 0) depart = Math.max(depart, opStart + tankOps);
+            }
             double t = depart + tail;
-            return new Eta(t, h.refuels, homeTurn, depart, tail, stage, String.format(Locale.ROOT, "[rocket %s; out %.0f, refuels %d, tries %.1f]", h.why, out, a.refuelTurns(), tries));
+            return new Eta(t, h.refuels + tankOps, homeTurn, depart, tail, stage, String.format(Locale.ROOT, "[rocket %s; %sout %.0f, refuels %d, tries %.1f]", h.why,
+                    tankOps > 0 ? "tanks short " + tankShort + ": money " + tankOps + "; " : "", out, a.refuelTurns(), tries));
         }
         // Stages 1-2: the kit not on the map yet.
         int ops = 0;
@@ -87,12 +98,26 @@ public final class NextFactory {
         ops += missing;
         int room = 0;
         if (missing > 0 && !Operations.canBid(g, me)) room = Math.max(0, Contracts.patentHand(p) - 3);
-        ops += room;
-        int quote = kit == null ? 0 : FactoryKitGoal.quote(g, me, kit, kit.complete() ? 0 : FactoryKitGoal.CARD_COST * kit.missing().size(), ctx);
+        // OT-04: the cycle of a useless top brings cards to sell before the next research (the academia limit) - counted here, before the cycle,
+        // so the cycle itself is a step done and not a loss. m1-s95390 P0 Y25-Y36 and P1 Y20-Y33, m1-s69903 P1 Y22-Y30: "missing [reactor]
+        // (cycle a useless top)" 9-13 years with 9-16 Aquas; "cycle the reactor deck (research ... to sell)" read eta:next-factory -0.112 (the
+        // research left as it was, two cards more in the Hand: room 2) against a Fundraise's -0.056, and the seat fundraised.
+        int cycleRoom = 0;
+        if (params.opening.etaMoney && stage <= 1 && kit != null && kit.cycle())
+            cycleRoom = (int) Math.max(0, Math.min(3, Contracts.patentHand(p)) + Math.ceil(params.opening.researchCards) - 3);
+        ops += room + cycleRoom;
+        int quote = kit == null ? 0 : params.opening.etaMoney && !kit.complete() ? fullQuote(g, me, kit, ctx)
+                : FactoryKitGoal.quote(g, me, kit, kit.complete() ? 0 : FactoryKitGoal.CARD_COST * kit.missing().size(), ctx);
         int tanks = site != null ? site.tanks() : params.factoryNetwork.maxFuelTanks / 2;
         int shortBy = Math.max(0, quote + tanks + params.economy.reserveAquas - p.aquas);
-        int money = (int) Math.ceil(shortBy / Math.max(0.5, params.projects.aquasPerOp));
+        int money;
+        if (params.opening.etaMoney) {
+            // the sales that make the room are the kit's money too (saleAquas each): a spare card's now, the cycle's cards' after it
+            int[] mo = moneyOps(g, me, params, ctx, shortBy, room + cycleRoom);
+            money = mo[0];
+        } else money = (int) Math.ceil(shortBy / Math.max(0.5, params.projects.aquasPerOp));
         ops += money;
+        room += cycleRoom;
         ops += 1; // the boost
         // The Rocket's way home: the refuels where it stands are Operations as well.
         Home h = home(net, g, me, params, cur, ctx);
@@ -108,6 +133,59 @@ public final class NextFactory {
         why.append(String.format(Locale.ROOT, "[research %d, room %d, money %d (short %d), boost 1; rocket %s; out %.0f, refuels %d, tries %.1f]",
                 missing, room, money, shortBy, h.why, out, a.refuelTurns(), tries));
         return new Eta(t, allOps, homeTurn, depart, tail, stage, why.toString());
+    }
+
+    /**
+     * OT-04: the boost of the kit as it will be - its Hand cards and the visible deck tops it counts on quoted together (double to the Home
+     * Bernal, 2B3e), {@code CARD_COST} only for a missing card with no top to read. With {@code CARD_COST} (3) for every missing card the
+     * research of the kit's last card showed its real bill and read as a loss: the a1 probe of seed 60918 P1, Y21-Y25, "missing [refinery]"
+     * with 17-21 Aquas - "research Foamglass Sintering for the factory kit" eta:next-factory -0.254 (three Turns: the Turn, and two of money
+     * for a refinery whose boost is not 3), a Fundraise -0.085; the refinery came in Y30 after an Inspiration moved the deck.
+     */
+    static int fullQuote(GameState g, int me, FactoryKitGoal.Kit kit, GoalContext ctx) {
+        Player p = g.players.get(me);
+        int hand = p.hand.size();
+        List<String> tops = new java.util.ArrayList<>();
+        for (GoodRocketGoal.Owned o : kit.cards()) if (o.handIdx() >= hand && o.card() != null && o.card().id != null && o.card().uid != null && o.card().uid >= 700000) tops.add(o.card().id);
+        int unknown = Math.max(0, kit.missing().size() - tops.size());
+        int plain = FactoryKitGoal.quote(g, me, kit, FactoryKitGoal.CARD_COST * kit.missing().size(), ctx);
+        if (tops.isEmpty()) return plain;
+        Map<Object, Object> m = ctx == null ? null : ctx.memo();
+        Object mk = List.of("factoryFullQuote", me, List.copyOf(p.hand), tops, com.hf4all.game.engine.BernalStack.hasHome(p), unknown, plain);
+        if (m != null && m.get(mk) instanceof Integer v) return v;
+        int out = plain;
+        try {
+            GameState c = com.hf4all.game.bot.Sim.asCurrent(g, me);
+            Player cp = c.players.get(me);
+            List<Operations.BoostItem> items = new java.util.ArrayList<>();
+            for (GoodRocketGoal.Owned o : kit.cards()) if (o.handIdx() >= 0 && o.handIdx() < hand) items.add(new Operations.BoostItem(o.handIdx(), null));
+            for (String id : tops) { cp.hand.add(id); items.add(new Operations.BoostItem(cp.hand.size() - 1, null)); }
+            out = Math.max(plain, Operations.boostQuote(c, items, com.hf4all.game.engine.BernalStack.hasHome(p), null) + FactoryKitGoal.CARD_COST * unknown);
+        } catch (RuntimeException e) {
+            out = plain;
+        }
+        if (m != null) m.put(mk, out);
+        return out;
+    }
+
+    /**
+     * OT-04: the Operations that raise {@code shortBy} Aquas beyond the {@code roomSales} sales already counted as room (each of them
+     * {@code opening.saleAquas}): first the spare cards of the Hand not sold for room, a sale each, then {@code projects.aquasPerOp} an Operation.
+     * Returns {the Operations, the Aquas still short after the room's sales}.
+     */
+    static int[] moneyOps(GameState g, int me, BotParams params, GoalContext ctx, int shortBy, int roomSales) {
+        int sale = Math.max(1, params.opening.saleAquas);
+        int left = Math.max(0, shortBy - sale * roomSales);
+        if (left <= 0) return new int[] {0, 0};
+        int spare = 0;
+        try {
+            spare = Math.max(0, com.hf4all.game.bot.goals.leaf.AquasLeaf.spareCount(g, me, ctx) - roomSales);
+        } catch (RuntimeException e) {
+            spare = 0;
+        }
+        int sells = Math.min(spare, (left + sale - 1) / sale);
+        int rest = Math.max(0, left - sale * sells);
+        return new int[] {sells + (int) Math.ceil(rest / Math.max(0.5, params.projects.aquasPerOp)), left};
     }
 
     /** The Rocket's way to the Bank: the refuels where it stands and the Turns of the route. */

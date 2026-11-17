@@ -696,6 +696,11 @@ public final class GoalPlanner {
     private void debugProjects(GameState before, GameState after, int me, List<Goal> active, String label) {
         com.hf4all.game.bot.goals.FactoryNetworkGoal net = null; com.hf4all.game.bot.goals.GwRocketGoal gw = null;
         for (Goal g : active) { if (g instanceof com.hf4all.game.bot.goals.FactoryNetworkGoal n) net = n; if (g instanceof com.hf4all.game.bot.goals.GwRocketGoal w) gw = w; }
+        if (net != null && gw == null) { // opening-tempo: the next Factory alone (no GW goal active yet)
+            for (GameState s : List.of(before, after)) System.err.println("FWDBG " + label + (s == before ? " BEFORE " : " AFTER ") + "net " + net.eta(s, me).line() + " | " + net.status(s, me)
+                    + " | hand " + s.players.get(me).hand + " aquas " + s.players.get(me).aquas);
+            return;
+        }
         if (net == null || gw == null) return;
         for (GameState s : List.of(before, after)) {
             com.hf4all.game.bot.goals.GwProject.Eta e = gw.eta(s, me);

@@ -668,7 +668,14 @@ public final class FactoryKitGoal extends Capability {
         Object mk = List.of("factoryKit", me, sig, tops, new java.util.TreeSet<>(engine));
         Map<Object, Object> m = ctx == null ? null : ctx.memo();
         if (m != null && m.containsKey(mk)) return (Kit) m.get(mk);
-        Kit k = planKit(g, me, own, engine, ctx);
+        boolean was = SUBSETS.get();
+        SUBSETS.set(params(ctx).opening.kitSubset);
+        Kit k;
+        try {
+            k = planKit(g, me, own, engine, ctx);
+        } finally {
+            SUBSETS.set(was);
+        }
         if (m != null) m.put(mk, k);
         return k;
     }
@@ -1012,6 +1019,31 @@ public final class FactoryKitGoal extends Capability {
     }
 
     /** Every Operational robonaut + refinery pair with the supports it needs, best first ({@link #pair}'s order). */
+    /** OT-08: set while the planned kit is read with {@code opening.kitSubset} on ({@link #kit}). */
+    private static final ThreadLocal<Boolean> SUBSETS = ThreadLocal.withInitial(() -> false);
+
+    /**
+     * OT-08 (opening-tempo, {@code opening.kitSubset}): the pair with the largest part of the owned supports it works with, when it does not
+     * work with all of them - the kit's boost takes only the kit's cards, so a support that is itself unsupported (a generator short of a
+     * radiator) is left in the Hand. Without it one such card unmade a whole kit: the a1 probe of seed 60918 P1, Y21-Y29, "missing
+     * [refinery]" with Foamglass Sintering on the deck - with it the kit [Flywheel Tractor, Foamglass Sintering, Photon Tether Rectenna] is
+     * complete, with its bonus generator Catalyzed Fission Scintillator beside it the kit read "missing [radiator]", so the research of the
+     * kit's last card cost the next Factory three Turns (eta:next-factory -0.254 against a Fundraise's -0.085) and was not made until an
+     * Inspiration moved the decks (Y30). Null when no part of at most three supports left out works.
+     */
+    private static List<GoodRocketGoal.Owned> workingSubset(GoodRocketGoal.Owned r, GoodRocketGoal.Owned f, List<GoodRocketGoal.Owned> sups, String zone) {
+        int n = sups.size();
+        if (n == 0 || n > 10) return null;
+        for (int out = 1; out <= Math.min(3, n); out++)
+            for (int mask = 0; mask < (1 << n); mask++) {
+                if (Integer.bitCount(mask) != out) continue;
+                List<GoodRocketGoal.Owned> kit = new ArrayList<>(List.of(r, f));
+                for (int i = 0; i < n; i++) if ((mask & (1 << i)) == 0) kit.add(sups.get(i));
+                if (works(kit, zone)) return kit;
+            }
+        return null;
+    }
+
     private static List<Kit> pairs(GameState g, int me, List<GoodRocketGoal.Owned> own, String zone) {
         List<GoodRocketGoal.Owned> robos = own.stream().filter(o -> "robonaut".equals(o.deck())).toList();
         List<GoodRocketGoal.Owned> refs = own.stream().filter(o -> "refinery".equals(o.deck())).toList();
@@ -1020,7 +1052,10 @@ public final class FactoryKitGoal extends Capability {
         for (GoodRocketGoal.Owned r : robos) for (GoodRocketGoal.Owned f : refs) {
             List<GoodRocketGoal.Owned> kit = new ArrayList<>(List.of(r, f));
             kit.addAll(sups);
-            if (!works(kit, zone)) continue;
+            if (!works(kit, zone)) {
+                kit = SUBSETS.get() ? workingSubset(r, f, sups, zone) : null; // OT-08
+                if (kit == null) continue;
+            }
             for (GoodRocketGoal.Owned s : trimOrder(g, me, sups)) {
                 List<GoodRocketGoal.Owned> less = new ArrayList<>(kit);
                 less.remove(s);
