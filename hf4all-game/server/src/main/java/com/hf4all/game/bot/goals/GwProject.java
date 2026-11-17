@@ -397,6 +397,8 @@ public final class GwProject {
         if (gs != null && !left.contains("isotopes")) {
             boolean atIso = GwRocketGoal.isoFactories(g, me).contains(gs.node);
             if (!atIso || com.hf4all.game.bot.FuelPump.isotopes(gs) >= GwRocketGoal.isotopeTarget(g, gs) - 1e-9) free = true;
+            // GT-02: burnt out away from the iso Factory - the refuel is due (ProjectDefs.gwDone reads the same)
+            if (params.projects.gw.tripFuel && "rocket".equals(key) && !atIso && !com.hf4all.game.bot.FuelPump.freeGw(gs) && com.hf4all.game.bot.FuelPump.isotopes(gs) <= 1e-9) free = false;
         }
         if (!free) {
             // Before the GW is made there is no iso-standard yet: it becomes the GW's own Spectral Type (M1 1C2b), so its maker is the iso

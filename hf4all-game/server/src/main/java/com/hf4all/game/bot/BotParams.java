@@ -653,6 +653,14 @@ public final class BotParams {
             public double priorityFactor = 1.5;
             /** FW-05: the GW holds the Rocket ahead of the next Factory only while its ETA is at most this many Turns. */
             public double maxHoldTurns = 10;
+            /**
+             * GT-02 (gw-to-tw, 2026-11-17): the isotopes are the trip's fuel, not a state to keep. Project {@code gw} is done with the GW Operational
+             * in the Rocket and isotopes aboard once the Rocket is away from our iso Factory (at the Factory: with the {@code isotopeTarget} FTs, as
+             * before); it applies again only with the isotopes burnt out. m1-s73047 P0 Y53-Y68: project gw, first in the order, flew Bank -> Lutetia,
+             * refuelled to 3 FTs, the flight home burnt a step, "not done" again - 14 isotope refuels, 95 committed Turns, no Factory in 30 years.
+             * Off: done only with the target's FTs aboard.
+             */
+            public boolean tripFuel = false;
         }
     }
 

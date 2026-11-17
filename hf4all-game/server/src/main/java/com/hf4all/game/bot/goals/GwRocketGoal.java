@@ -137,6 +137,20 @@ public final class GwRocketGoal implements Goal {
         return s.isoFtsOr0() > 0 || s.fuel != null && "isotope".equals(s.fuel.grade) && FuelTrack.fuelSteps(s.fuel) > 0 || com.hf4all.game.bot.FuelPump.freeGw(s);
     }
 
+    /** GT-02: {@code projects.gw.tripFuel} - the isotopes are the trip's fuel, not a state to keep. */
+    boolean tripFuel() { return params.projects.gw.tripFuel; }
+
+    /**
+     * GT-02: our GW's stack is away from every iso Factory of ours with isotopes to burn - it flies on what it has; the next refuel is due when
+     * they are burnt out, or when it stands on the iso Factory again (there up to {@link #isotopeTarget}).
+     */
+    static boolean flying(GameState g, int me) {
+        String k = gwStack(g, me);
+        if (k == null) return false;
+        Stack s = g.players.get(me).stacks.get(k);
+        return com.hf4all.game.bot.FuelPump.isotopes(s) > 1e-9 && !isoFactories(g, me).contains(s.node);
+    }
+
     @Override public boolean active(GameState g, int me) {
         if (!StateOps.hasModule(g, "m1") || g.players.get(me).stacks.rocket == null) return false;
         if (gwStack(g, me) != null) return true;
@@ -502,7 +516,7 @@ public final class GwRocketGoal implements Goal {
             double shortFts = Math.max(0, isotopeTarget(g, rk) - com.hf4all.game.bot.FuelPump.isotopes(rk));
             // Change 161 (gw-tw-02): plus the trip to our iso Factory where they are refuelled - without it a flight there only burnt isotopes and
             // scored a loss (seed 131 loop g04 P1 Y64-Y78: 2 isotope steps at the Bank, "the Rocket to Unitas for isotopes" -0.010 every Turn).
-            if (shortFts > 1e-9) {
+            if (shortFts > 1e-9 && !(params.projects.gw.tripFuel && flying(g, me))) { // GT-02: flying on its isotopes, nothing is short
                 Trip t = trip(g, me, isoFactories(g, me));
                 double cap = cur.vp(params.gwRocket.stage("isotopes"));
                 d += Math.min(cap, shortFts * cur.turns(1) + (t == null ? cap : t.turns()));
@@ -1183,7 +1197,8 @@ public final class GwRocketGoal implements Goal {
         if (gw != null && !operational(g, me)) out.addAll(supportAsks(g, me, key, Cards.stats(gw).name));
         if (gw != null && isOutpost(key)) out.addAll(fetchAsks(g, me, key, gw)); // change 318
         // change 147: an empty isotope tank still asks for its refuel; change 154: so does one below MIN_ISOTOPE_FTS with the GW Operational
-        boolean full = hasIsotopes(g, me) && (!operational(g, me) || !"rocket".equals(key) || com.hf4all.game.bot.FuelPump.isotopes(p.stacks.get(key)) >= isotopeTarget(g, p.stacks.get(key)) - 1e-9);
+        boolean full = hasIsotopes(g, me) && (!operational(g, me) || !"rocket".equals(key) || com.hf4all.game.bot.FuelPump.isotopes(p.stacks.get(key)) >= isotopeTarget(g, p.stacks.get(key)) - 1e-9
+                || (params.projects.gw.tripFuel && flying(g, me))); // GT-02
         if (full || !"rocket".equals(key)) return out;
         Trip t = trip(g, me, isoFactories(g, me));
         if (t != null && t.route() == null) out.add(Asks.refuel(this, params, "rocket", Map.of(), "isotopes for the GW at " + GameData.get().map.name(t.site())));
