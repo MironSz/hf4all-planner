@@ -80,7 +80,8 @@ public final class HandHygieneLeaf extends Leaf {
         if (!opFree(g, me) || !active(g, me)) return out;
         boolean home = BernalStack.hasHome(p);
         List<String> keep = new ArrayList<>(keepers(g, me, ctx));
-        if (keep.isEmpty() && !home && AquasLeaf.spareCards(g, me, ctx).isEmpty()) keep.addAll(valued(g, me, ctx));
+        boolean sellFirst = ctx != null && ctx.params() != null && ctx.params().opening.sellForRoom; // OT-03: nothing goes up to LEO for room before the Home Bernal
+        if (keep.isEmpty() && !home && !sellFirst && AquasLeaf.spareCards(g, me, ctx).isEmpty()) keep.addAll(valued(g, me, ctx));
         keep.sort(Comparator.comparingInt(id -> quote(g, me, List.of(id), home)));
         // As many of the planned cards as the purse pays for, at once (the user's rule, 2026-11-04: a boost is room for the researches to come,
         // not one card at a time); the cheapest first, so the largest affordable set is a prefix.
@@ -89,6 +90,7 @@ public final class HandHygieneLeaf extends Leaf {
         while (n > 0 && quote(g, me, keep.subList(0, n), home) > purse) n--;
         List<String> ids = new ArrayList<>(keep.subList(0, n));
         Set<String> made = home ? union(etMade(g, me), kitBoostAsked(g, me, ctx)) : etMade(g, me);
+        if (home || !sellFirst) // OT-03: no free rider to LEO before the Home Bernal either (m1-s60918 P0: Rock Splitter, Mass 0, in LEO from Y7)
         for (String id : freeRiders(g, me, home)) if (!ids.contains(id) && !made.contains(id)) ids.add(id); // every card of Mass 0 goes up with them: it costs nothing (the user's rule, 2026-11-04)
         if (!ids.isEmpty()) addBoost(out, g, me, ids, home, purse);
         // Change 94: no boost the purse pays for, no spare card, and a research the Home or a goal needs waits behind the limit: the least valued
@@ -118,10 +120,20 @@ public final class HandHygieneLeaf extends Leaf {
         Set<String> made = etMade(g, me);
         if (home) made = union(made, kitBoostAsked(g, me, ctx));
         made = union(made, shipUpgrade(g, me, ctx)); // SQ-06: the ship's Black-Side set at our Factory stays in the Hand
+        // OT-03 (opening-tempo; opening-05's change 293, never merged): while the first factory kit waits at home no card goes up for room when a
+        // spare card's sale makes it (the free riders of Mass 0 still do): the boost to the Home Bernal costs double (2B3e) and takes the purse
+        // the kit's boost and tanks wait for, the sale feeds it. m1 + m2, 23 seats: 2.1 such boosts a seat between the anchoring and the first
+        // Factory. With every Hand card valued the boost stays (no sale is wanted and the research would stay barred, I2a).
+        boolean sellFirst = ctx != null && ctx.params() != null && ctx.params().opening.sellForRoom;
+        boolean firstKit = home && sellFirst && com.hf4all.game.bot.goals.FactoryNetworkGoal.firstKitWaits(g, me, ctx) && !AquasLeaf.spareCards(g, me, ctx).isEmpty();
         for (String id : p.hand) {
             if (AquasLeaf.neverSpare(id) || made.contains(id)) continue;
             if (bernalWaits && List.of("bernal", "generator", "reactor", "radiator").contains(GameData.get().cards.deckOf(id))) continue;
-            if (!home) { if (planned.contains(id)) out.add(id); continue; }
+            // OT-03: before the Home Bernal no card goes up for room either - it lands in LEO, where the Bank no longer is once the Bernal anchors
+            // elsewhere (m1-s60918 P0: Rock Splitter boosted to LEO in Y7 "for room", the Home anchored at 80 in Y18; from Y25 the kit read
+            // "recall the kit's cards from LEO and boost them", its recall came in Y32 and the first Factory in Y41).
+            if (!home) { if (planned.contains(id) && !sellFirst) out.add(id); continue; }
+            if (firstKit) continue;
             // Opening-01: with a Home only a card some goal values or a chosen kit counts goes up. Every card of a factory-kit deck went (a spare
             // generator too), at double the Mass to the Home, instead of its sale for 3: seed 139 P0 Y31 of the replay from Y12 boosted a spare Rankine
             // MHD for room (0.138 against its sale 0.055) while the factory kit waited for its 12 Aquas.

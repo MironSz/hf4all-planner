@@ -286,6 +286,50 @@ public final class FactoryNetworkGoal implements Goal {
         return false;
     }
 
+    /** Re-entry guard of {@link #firstKitWaits} (the assessment asks the rocket goals, whose importance asks this). */
+    private static final ThreadLocal<Boolean> IN_FIRST_KIT = ThreadLocal.withInitial(() -> false);
+
+    /**
+     * OT-02 (opening-tempo; opening-05's change 292, never merged): the first factory kit waits at home - the Home Bernal anchored, no Factory of
+     * ours yet, the network at stage 2 or before (the kit short of a card, or complete and waiting for its boost money) or the boosted kit still
+     * at the Bank. A rocket flies nothing
+     * without a kit: the rocket goals then count {@code opening.firstKitShare} of their importance and the network asks for no better rocket
+     * ({@link #rocketWaitsForKit}), so the kit's missing card and its boost win the Turn and the purse. m1-s60918 P1 Y19 (the Home anchored Y15,
+     * the kit lacking a robonaut and a refinery): "research Ablative Plate toward the target ship" 0.326 = good-rocket[fuel=4] +0.408, good-rocket
+     * +0.171, eta:next-factory -0.341, against "research a robonaut" 0.217; the robonaut was researched in Y26, the first Factory came in Y41.
+     * Read on the decision's state: memoised per plan. False while {@code opening.firstKitShare} is 1 (off).
+     */
+    public static boolean firstKitWaits(GameState g, int me, GoalContext ctx) {
+        if (ctx == null || ctx.params() == null || ctx.params().opening.firstKitShare >= 1 && !ctx.params().opening.sellForRoom) return false;
+        if (!BernalStack.hasHome(g.players.get(me)) || factories(g, me) > 0 || IN_FIRST_KIT.get()) return false;
+        Map<Object, Object> m = ctx.memo();
+        Object mk = List.of("firstKitWaits", me, g.year, g.cyclePos, RocketKit.stateKey(g, me), List.copyOf(g.players.get(me).hand), g.players.get(me).aquas);
+        if (m != null && m.get(mk) instanceof Boolean b) return b;
+        boolean out = false;
+        IN_FIRST_KIT.set(true);
+        try {
+            for (Goal goal : ctx.goals()) if (goal instanceof FactoryNetworkGoal n) {
+                // stage 3 too while the boosted kit still stands at the Bank (its tanks' money): m2-s16148 P1 Y24-Y30, 7-12 tanks short for 7 Turns
+                out = n.active(g, me) && (n.assess(g, me).stage() <= 2 || (n.assess(g, me).stage() == 3 && !kitOut(g, me)));
+                break;
+            }
+        } finally {
+            IN_FIRST_KIT.set(false);
+        }
+        if (m != null) m.put(mk, out);
+        return out;
+    }
+
+    /**
+     * OT-02: no better rocket asked while the first kit waits at home and a ship at the Bank flies it (the Crew's own engine does, as a rule) -
+     * its tanks and Turns are in the next Factory's ETA. A kit no ship flies keeps the asks: the rocket is then the way to the Factory.
+     */
+    private boolean rocketWaitsForKit(GameState g, int me, Assessment a) {
+        if (params.opening.firstKitShare >= 1 || a.stage() > 2 || !firstKitWaits(g, me, ctx)) return false;
+        FactoryKitGoal.Kit kit = a.kit();
+        return kit == null || kit.cards().isEmpty() || kitFlies(g, me, kit, ctx);
+    }
+
     @Override public double importance(GameState g, int me) {
         BotParams.FactoryNetwork f = params.factoryNetwork;
         double up = 1;
@@ -401,8 +445,31 @@ public final class FactoryNetworkGoal implements Goal {
 
     public String planType(GameState g, int me) {
         if (ctx == null) return null;
-        return TypePlan.choose(TypePlan.scores(g, me, ctx, params), planKept, params.factoryNetwork.planMargin);
+        Map<String, Double> scores = TypePlan.scores(g, me, ctx, params);
+        if (planKept != null && scores.containsKey(planKept) && typeFrozen(g, me)) return planKept; // OT-07
+        return TypePlan.choose(scores, planKept, params.factoryNetwork.planMargin);
     }
+
+    /**
+     * OT-07 (opening-tempo, {@code opening.freezeType}): the plan's type stands from the first kit card of ours (a robonaut or a refinery in
+     * the Hand or on the map, the Home Bernal anchored) to the first Factory, while a Site of it is open. m1 + m2, 24 seats: 2.3 changes of the
+     * plan's type a seat between the anchoring and the first Factory, 16 of them with the kit on the map, where 8 moved the ETA back by a Turn
+     * or more (m2-s16148 P1 Y24, M -> V: Mars: Arsia Mons caves 2 Turns out with 3 tanks left for Vesta, 4 Turns and 12 tanks, flown in Y31).
+     */
+    boolean typeFrozen(GameState g, int me) {
+        if (!params.opening.freezeType || factories(g, me) > 0) return false;
+        Player p = g.players.get(me);
+        if (!BernalStack.hasHome(p)) return false;
+        com.hf4all.game.data.CardDb db = GameData.get().cards;
+        for (String id : p.hand) if (!Contracts.isContract(id) && isKitCard(db.deckOf(id))) return true;
+        for (String k : StateOps.STACKS) {
+            Stack s = p.stacks.get(k);
+            if (s != null) for (CardInst c : s.cards) if (c.crew == null && c.id != null && isKitCard(db.deckOf(c.id))) return true;
+        }
+        return false;
+    }
+
+    private static boolean isKitCard(String deck) { return "robonaut".equals(deck) || "refinery".equals(deck); }
 
     private String ownWantedType(GameState g, int me) {
         if (ctx == null) return null;
@@ -1699,7 +1766,8 @@ public final class FactoryNetworkGoal implements Goal {
         double topWant = top, bonus = rankBonus(g, me, out.stream().map(SiteChoice::node).toList());
         // A Claim of ours the ship can land on comes first, as the laser's next cluster waits for it (isHub): game L of 2026-11-04 had three a leg away, its two
         // Hazards priced as 8 Turns of FINAO (the route price), and flew for Mars; that made the prospect itself a loss, the kit never fired.
-        out.sort(Comparator.comparingInt((SiteChoice c) -> claimFirst(g, me, c.node(), ownOpenClaim(g, me, c.node())) ? 0 : 1).thenComparingDouble(c -> c.score() + c.prospect() + misses(c) - riderCredit(g, me, c) + wantPenalty(g, me, want, topWant, bonus, c.node(), claimChance(c.tries()))));
+        out.sort(Comparator.comparingInt((SiteChoice c) -> claimFirst(g, me, c.node(), ownOpenClaim(g, me, c.node())) ? 0 : 1).thenComparingDouble(c -> c.score() + c.prospect() + misses(c) - riderCredit(g, me, c) + wantPenalty(g, me, want, topWant, bonus, c.node(), claimChance(c.tries()))
+                + firstMiss(g, me, claimChanceOf(g, me, c)))); // OT-05: the first Factory's Size Roll
         if (g.sim == null && bothKinds) crewlessChosen.put(me, !out.isEmpty() && !out.get(0).crewAboard()); // change 226: the real position's choice
         if (!out.isEmpty() && out.get(0).leo() != null && ctx != null && ctx.log() != null && g.sim == null) {
             SiteChoice first = out.get(0), r = recalled.get(first.node()), f = fetched.get(first.node());
@@ -1791,7 +1859,33 @@ public final class FactoryNetworkGoal implements Goal {
             if (nodes != null) for (String node : nodes) for (String id : hubs.getOrDefault(node, List.of(node))) if (SaturnFactoriesGoal.SITES.contains(id)) saturn = true;
             if (saturn) pull = Math.max(pull, SaturnFactoriesGoal.RANK_BONUS);
         }
-        return Math.max(typeBonus(g, me, wantedType(g, me)), pull);
+        return Math.max(typeBonus(g, me, wantedType(g, me)), pull) * firstSiteShare(g, me);
+    }
+
+    /**
+     * OT-05 (opening-tempo): {@code opening.firstSiteTypeShare} while we own no Factory, else 1 - the first Factory goes to the near, sure Site.
+     * The wanted type's bonus ({@code blackSideTypeBonus} 4 VP for the type plan's type) is 20 Turns in the Site rank: m1-s47360 P0 and
+     * m1-s60918 P0 flew their first kit to Rhea (V, 6 Turns out), m1-s95390 P0 to Mimas (S, 5 Turns), m1-s60918 P1 to Callisto (V, 6 Turns,
+     * 11 tanks) with Mars 2-3 Turns out; m2-s15077 P1 turned from Mars: Arsia Mons caves (Size 10, a Turn out) to Hertha and Lutetia (M, Size 3),
+     * missed both Size Rolls and built its first Factory in Y49, 15 years after the kit's boost.
+     */
+    /**
+     * OT-05: the first Factory's Size Roll in the Site rank - {@code turns(opening.firstMissTurns x (1 - the claim chance))} while we own no
+     * Factory (0: off). A miss leaves the kit on a Busted Site far from the Bank: m2-s15077 P1 missed Hertha (Y37) and Lutetia (Y44), both Size 3,
+     * refuelled four Turns between them and built in Y49; the a1 probe of seed 60918 P0 (the type's bonus alone lowered) flew to Comet Encke
+     * (Size 1, 2 Turns out, no tanks to pay) in Y25, rolled a 4, refuelled Y31-Y35 and built on Mars in Y39.
+     */
+    double firstMiss(GameState g, int me, double chance) {
+        double t = params.opening.firstMissTurns;
+        return t > 0 && factories(g, me) == 0 ? cur.turns(t * Math.max(0, 1 - chance)) : 0;
+    }
+
+    /** OT-05: while we own no Factory and {@code opening.firstMissTurns} is on, a sure Site is never left for one with a Size Roll. */
+    public boolean firstFactorySure(GameState g, int me) { return params.opening.firstMissTurns > 0 && factories(g, me) == 0; }
+
+    public double firstSiteShare(GameState g, int me) {
+        double s = params.opening.firstSiteTypeShare;
+        return s < 1 && factories(g, me) == 0 ? Math.max(0, s) : 1;
     }
 
     /** The wanted type's bonus: {@code blackSideTypeBonus} for the type of a Black-Side upgrade ({@link GoodRocketGoal#blackUpgradeType}), else {@code wantedTypeBonus}. */
@@ -1853,7 +1947,8 @@ public final class FactoryNetworkGoal implements Goal {
         cands.removeIf(c -> wantOf(want, c.node()) <= 0);
         double stake = params.factoryNetwork.prospectStake;
         double topWant = cands.stream().mapToDouble(c -> wantOf(want, c.node()) * claimChance(ownClaims.contains(c.node()) ? 0 : c.odds().tries())).max().orElse(1), bonus = rankBonus(g, me, cands.stream().map(Cand::node).toList());
-        cands.sort(Comparator.comparingInt((Cand c) -> claimFirst(g, me, c.node(), ownClaims.contains(c.node())) ? 0 : 1).thenComparingDouble(c -> cur.turns(price.turns(c.plan())) + c.odds().price(cur, stake) + wantPenalty(g, me, want, topWant, bonus, c.node(), claimChance(ownClaims.contains(c.node()) ? 0 : c.odds().tries())))); // our Claims, then the rank, so a far cluster and a well-typed Site get priced
+        cands.sort(Comparator.comparingInt((Cand c) -> claimFirst(g, me, c.node(), ownClaims.contains(c.node())) ? 0 : 1).thenComparingDouble(c -> cur.turns(price.turns(c.plan())) + c.odds().price(cur, stake) + wantPenalty(g, me, want, topWant, bonus, c.node(), claimChance(ownClaims.contains(c.node()) ? 0 : c.odds().tries()))
+                + firstMiss(g, me, claimChance(ownClaims.contains(c.node()) ? 0 : c.odds().tries())))); // our Claims, then the rank, so a far cluster and a well-typed Site get priced
         int finao = Actions.finaoCost(g, p);
         int purse = p.aquas - params.economy.reserveAquas - pending - (leo != null && leo.recall() ? leo.aquas() : 0); // negative when even the boost is not paid for
         RocketKit.EngineInfo crewOnly = kitShip.crewAboard() ? RocketKit.crewOnly(g, me, ctx) : null;
@@ -2507,7 +2602,7 @@ public final class FactoryNetworkGoal implements Goal {
         out.addAll(engineerAsks(g, me));
         // The standing good rocket: for the trips (stages 1-3); with the kit on its Site the network needs the Claim and the Factory, not a better ship
         // (2026-11-04: with the cruise part's water term a thruster research outscored a 50% prospect of the kit standing on a Size-3 Site).
-        if (a.stage() <= 3) out.add(Asks.to(this, params, GoodRocketGoal.NAME, Map.of(), "a better rocket for the network"));
+        if (a.stage() <= 3 && !rocketWaitsForKit(g, me, a)) out.add(Asks.to(this, params, GoodRocketGoal.NAME, Map.of(), "a better rocket for the network")); // OT-02: none while the first kit waits at home
         return out;
     }
 
@@ -2545,6 +2640,7 @@ public final class FactoryNetworkGoal implements Goal {
         }
         if (names.isEmpty()) return out;
         out.add(Asks.to(this, params, RobonautGoal.NAME, Map.of("isru", String.valueOf(isru)), "a robonaut for " + String.join(", ", names)));
+        if (rocketWaitsForKit(g, me, assess(g, me))) return out; // OT-02: the first kit's cards before a better ship for the front
         out.add(Asks.to(this, params, GoodRocketGoal.NAME, Map.of("net", String.valueOf(net)), "a ship that lands on " + String.join(", ", names)));
         out.add(Asks.to(this, params, GoodRocketGoal.NAME, Map.of("fuel", String.valueOf(params.goodRocket.thriftyFuel)), "a thrifty engine for the trips to " + String.join(", ", names)));
         return out;

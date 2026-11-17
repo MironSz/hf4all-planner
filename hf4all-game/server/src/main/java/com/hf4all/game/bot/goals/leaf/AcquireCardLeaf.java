@@ -134,7 +134,11 @@ public final class AcquireCardLeaf extends Leaf {
         // "cycle the GW deck" scored 0.08 against the refuel's 0.05 each year, yet three spare patents in the Hand barred it until Y66).
         // The GW deck only: for every deck (fix133, seed 131) the reactor deck was cycled for the Home Bernal in Y2 instead of a sale, the
         // opening went another way and P0's Bernal stood at LEO from Y10 to Y58 (17 VP against 48).
-        if (cycle && saleResearches(g, me, params, !com.hf4all.game.engine.Isotope.DECK.equals(deck)).stream().noneMatch(r -> r.deck().equals(deck))) return out;
+        // OT-04 (opening-tempo): with a Home Bernal the cycle of any deck is free of that limit too (opening.etaMoney). The cycled cards are
+        // spare: Budget Cuts take one of them instead of a kit card. m1-s95390 P0 Y25-Y36, three kit cards in the Hand: "cycle the reactor
+        // deck" was no candidate in 8 of 11 Turns (3 patents + 2 cards - the Turns before the yellow Event Roll > 1), the reactor came in Y36.
+        boolean anyDeck = com.hf4all.game.engine.Isotope.DECK.equals(deck) || (params.opening.etaMoney && com.hf4all.game.engine.BernalStack.hasHome(g.players.get(me)));
+        if (cycle && saleResearches(g, me, params, !anyDeck).stream().noneMatch(r -> r.deck().equals(deck))) return out;
         // The hand limit before Budget Cuts (WNIOSKI 12, v2's hand hygiene as a filter): no research right before the yellow Event
         // Roll that leaves more patents in the Hand than hand.maxCardsYellowEven.
         if (!cycle && turnsBeforeBudgetCuts(g) == 0 && Contracts.patentHand(g.players.get(me)) + 1 + bonusCards(g, top) > params.hand.maxCardsYellowEven && !shieldsABernal(g, me)) return out;

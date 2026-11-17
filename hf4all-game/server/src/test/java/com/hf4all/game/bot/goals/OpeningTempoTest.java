@@ -1,0 +1,261 @@
+package com.hf4all.game.bot.goals;
+
+import com.hf4all.game.TestSupport;
+import com.hf4all.game.bot.BotParams;
+import com.hf4all.game.bot.Boost;
+import com.hf4all.game.bot.Goal;
+import com.hf4all.game.bot.GoalPlanner;
+import com.hf4all.game.bot.InProcessRoutePlanner;
+import com.hf4all.game.bot.Sim;
+import com.hf4all.game.model.GameState;
+import com.hf4all.game.util.Json;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Opening-tempo (2026-11-17): the opening's switches of {@code BotParams.Opening}, each off by default. OT-02 the first kit before a better
+ * rocket, OT-03 a sale before a boost for room, OT-04 the next Factory's ETA reads the sales and the cycle of a useless top, OT-05 the first
+ * Factory's Site by the way there. (OT-01, no contract before the Home Bernal: {@code bot.OpeningContractTest}.)
+ */
+class OpeningTempoTest {
+
+    @BeforeAll
+    static void data() { TestSupport.data(); }
+
+    private record Bot(GoalPlanner planner, List<Goal> goals, FactoryNetworkGoal net) {}
+
+    /** The loop games' parameters (the plan framework on), as {@code loop-games/merged/merged.json} sets them. */
+    private static BotParams base() {
+        BotParams p = BotParams.defaults();
+        p.projects.enabled = true;
+        p.projects.gw.enabled = true;
+        p.projects.commit.enabled = true;
+        return p;
+    }
+
+    private static Bot bot(BotParams params) {
+        GoalPlanner planner = new GoalPlanner(params, new InProcessRoutePlanner(params), null, null);
+        Goals.registerFactories(planner, params);
+        List<Goal> goals = Goals.standard(params);
+        planner.begin(goals);
+        FactoryNetworkGoal net = null;
+        for (Goal x : goals) if (x instanceof FactoryNetworkGoal fn) net = fn;
+        return new Bot(planner, goals, net);
+    }
+
+    private static GameState fixture(String name, int me) {
+        return Sim.asCurrent(Json.read(TestSupport.fixture(name).toString(), GameState.class), me);
+    }
+
+    private static double rocketImportance(Bot b, GameState g, int me) {
+        double sum = 0;
+        for (Goal x : b.goals) if (x instanceof CruiseEngineGoal || x instanceof LanderEngineGoal || x instanceof StrongEngineGoal) sum += x.importance(g, me);
+        return sum;
+    }
+
+    private static List<String> rocketAsks(Bot b, GameState g, int me) {
+        List<String> out = new ArrayList<>();
+        for (Boost x : b.net.boosts(g, me, b.planner.context())) if (GoodRocketGoal.NAME.equals(x.to())) out.add(x.params().toString());
+        return out;
+    }
+
+    private static List<GoalPlanner.Scored> candidates(Bot b, GameState g, int me) {
+        GoalPlanner.Plan plan = b.planner.plan(g, me, b.goals, null, 1);
+        return plan.turns().get(0).decisions().get(0).candidates();
+    }
+
+    /* ---------------------------------------------------------------- OT-02 */
+
+    /** loop g82-s47937 Y25, P0: the Home Bernal anchored, no Factory, the kit short of cards (stage 1). */
+    @Test
+    void theFirstKitComesBeforeABetterRocket() {
+        int me = 0;
+        String name = "g82-s47937-y25.json";
+        Bot plain = bot(base());
+        GameState g = fixture(name, me);
+        assertEquals(0, FactoryNetworkGoal.factories(g, me));
+        assertTrue(plain.net.assess(g, me).stage() <= 2, plain.net.assess(g, me).detail());
+        assertFalse(FactoryNetworkGoal.firstKitWaits(g, me, plain.planner.context()), "off by default");
+        double full = rocketImportance(plain, g, me);
+        assertTrue(full > 0, "the rocket goals are on");
+        assertFalse(rocketAsks(plain, g, me).isEmpty(), "the network asks for a better rocket (as before)");
+
+        BotParams p = base();
+        p.opening.firstKitShare = 0.25;
+        Bot on = bot(p);
+        GameState g1 = fixture(name, me);
+        assertTrue(FactoryNetworkGoal.firstKitWaits(g1, me, on.planner.context()), "the first kit waits at home");
+        assertEquals(0.25 * full, rocketImportance(on, g1, me), 1e-9, "the rocket goals count the share");
+        assertTrue(rocketAsks(on, g1, me).isEmpty(), "no better rocket asked while a ship flies the kit: " + rocketAsks(on, g1, me));
+    }
+
+    /** loop g94-s54290 Y48, P1: Factories of ours - nothing changes. */
+    @Test
+    void withAFactoryTheRocketGoalsCountAsBefore() {
+        int me = 1;
+        String name = "g94-s54290-y48.json";
+        GameState g = fixture(name, me);
+        assertTrue(FactoryNetworkGoal.factories(g, me) > 0);
+        Bot plain = bot(base());
+        BotParams p = base();
+        p.opening.firstKitShare = 0.25;
+        p.opening.sellForRoom = true;
+        p.opening.firstSiteTypeShare = 0.25;
+        Bot on = bot(p);
+        GameState g1 = fixture(name, me);
+        assertFalse(FactoryNetworkGoal.firstKitWaits(g1, me, on.planner.context()));
+        assertEquals(rocketImportance(plain, g, me), rocketImportance(on, g1, me), 1e-9);
+        assertEquals(rocketAsks(plain, g, me), rocketAsks(on, g1, me));
+        assertEquals(1.0, on.net.firstSiteShare(g1, me), 1e-12, "the Site rank's type bonus is whole again");
+    }
+
+    /* ---------------------------------------------------------------- OT-03 */
+
+    /** loop g82-s47937 Y25, P0: 5 patents in the Hand, researches barred - a boost for room is offered as before, with the switch only the sales. */
+    @Test
+    void aSpareCardsSaleMakesTheRoomWhileTheFirstKitWaits() {
+        int me = 0;
+        String name = "g82-s47937-y25.json";
+        List<String> plain = new ArrayList<>();
+        for (GoalPlanner.Scored s : candidates(bot(base()), fixture(name, me), me)) plain.add(s.action().label());
+        System.out.println("OT-03 plain: " + plain);
+        BotParams p = base();
+        p.opening.sellForRoom = true;
+        List<String> on = new ArrayList<>();
+        for (GoalPlanner.Scored s : candidates(bot(p), fixture(name, me), me)) on.add(s.action().label());
+        System.out.println("OT-03 on: " + on);
+        assertTrue(plain.stream().anyMatch(l -> l.contains("room in the Hand")), "a boost for room is a candidate (as before): " + plain);
+        assertTrue(on.stream().noneMatch(l -> l.contains("room in the Hand")), "no boost for room with a spare card to sell: " + on);
+        assertTrue(on.stream().anyMatch(l -> l.startsWith("sell hand")), "the sale is: " + on);
+    }
+
+    /* ---------------------------------------------------------------- OT-04 */
+
+    private static GoalPlanner.Scored labelled(List<GoalPlanner.Scored> cands, String part) {
+        for (GoalPlanner.Scored s : cands) if (s.action().label().contains(part)) return s;
+        return null;
+    }
+
+    private static double eta(GoalPlanner.Scored s) { return s.contributions().getOrDefault(GoalPlanner.PROJECT_NEXT_FACTORY, 0.0); }
+
+    /**
+     * m1-s95390 Y28, P0 (the game replayed from its Y24 dump): the Home Bernal anchored in Y22, the kit lacks a reactor and the reactor deck's top
+     * is useless to it, 11 Aquas, 3 patents. The game fundraised Y27-Y29 and researched the reactor in Y36: the cycle of the deck read as a loss
+     * of two Turns of the next Factory (the research left as it was, its two cards in the Hand as room) against the Fundraise's one.
+     */
+    @Test
+    void theCycleOfAUselessTopIsNoLossOfTheNextFactory() {
+        int me = 0;
+        String name = "ot-s95390-y28.json";
+        Bot plain = bot(base());
+        GameState g = fixture(name, me);
+        FactoryNetworkGoal.Assessment a = plain.net.assess(g, me);
+        assertEquals(1, a.stage(), a.detail());
+        assertTrue(a.kit().cycle(), "a useless top to cycle: " + a.detail());
+        List<GoalPlanner.Scored> was = candidates(plain, g, me);
+        // as before the cycle is no candidate at all: 3 patents + its 2 cards, less the Turns before the yellow Event Roll, pass hand.maxCardsYellowEven
+        assertTrue(labelled(was, "cycle the reactor deck") == null, "no cycle before Budget Cuts (as before): " + was.stream().map(x -> x.action().label()).toList());
+        assertTrue(labelled(was, "fundraise") != null);
+
+        BotParams p = base();
+        p.opening.etaMoney = true;
+        Bot on = bot(p);
+        GameState g1 = fixture(name, me);
+        List<GoalPlanner.Scored> now = candidates(on, g1, me);
+        GoalPlanner.Scored cycle1 = labelled(now, "cycle the reactor deck"), fund1 = labelled(now, "fundraise");
+        assertTrue(cycle1 != null && fund1 != null, "OT-04: the cycle is a candidate with a Home Bernal: " + now.stream().map(x -> x.action().label()).toList());
+        assertTrue(eta(cycle1) > eta(fund1) + 1e-9, "the cycle is a step of the next Factory, the Fundraise a Turn lost: " + eta(cycle1) + " vs " + eta(fund1));
+        assertTrue(eta(cycle1) >= -1e-9, "the cycle is no loss: " + eta(cycle1));
+        assertTrue(cycle1.score() > fund1.score(), "and it outscores the Fundraise: " + cycle1.score() + " vs " + fund1.score());
+    }
+
+    /** The money Operations of the next Factory's ETA: the room's sales pay first, then the spare cards, then {@code projects.aquasPerOp} an Operation. */
+    @Test
+    void theRoomsSalesAreTheKitsMoney() {
+        int me = 0;
+        BotParams p = base();
+        p.opening.etaMoney = true;
+        Bot on = bot(p);
+        GameState g = fixture("ot-s95390-y28.json", me);
+        int spare = com.hf4all.game.bot.goals.leaf.AquasLeaf.spareCount(g, me, on.planner.context());
+        assertEquals(0, NextFactory.moneyOps(g, me, p, on.planner.context(), 6, 2)[0], "two sales for room raise 6 Aquas");
+        assertEquals(0, NextFactory.moneyOps(g, me, p, on.planner.context(), 0, 0)[0]);
+        int ops = NextFactory.moneyOps(g, me, p, on.planner.context(), 9, 0)[0];
+        int sells = Math.min(spare, 3);
+        assertEquals(sells + (int) Math.ceil((9 - 3 * sells) / p.projects.aquasPerOp), ops, "the spare cards' sales first (" + spare + " spare), then aquasPerOp an Operation");
+    }
+
+    /* ---------------------------------------------------------------- OT-08 */
+
+    /** The position with the Hand cards {@code ids} added (taken off their decks). */
+    private static GameState with(String name, int me, String... ids) {
+        GameState c = fixture(name, me);
+        for (String id : ids) { c.players.get(me).hand.add(id); for (List<String> d : c.decks.values()) d.remove(id); }
+        return c;
+    }
+
+    /**
+     * The a1 probe of seed 60918 at Y22, P1 (opening-tempo's first variant, replayed from its Y18 dump): the kit lacks a refinery, Foamglass
+     * Sintering (CF077) is the refinery deck's top and its research brings the generator Catalyzed Fission Scintillator (CG110) as a bonus
+     * support. With the refinery alone the kit is complete; with the generator beside it the kit read "missing [radiator]" (the pair must
+     * work with every support of ours), so the research of the kit's last card read as a loss and was not made for nine years.
+     */
+    @Test
+    void anUnsupportedSupportBesideTheKitDoesNotUnmakeIt() {
+        int me = 1;
+        String name = "ot-s60918-y22.json";
+        Bot plain = bot(base());
+        GameState g = fixture(name, me);
+        assertEquals(1, plain.net.assess(g, me).stage(), plain.net.assess(g, me).detail());
+        assertEquals(List.of("refinery"), plain.net.assess(g, me).kit().missing());
+        assertTrue(FactoryKitGoal.kit(with(name, me, "CF077"), me, plain.planner.context()).complete(), "the refinery alone completes the kit");
+        FactoryKitGoal.Kit broken = FactoryKitGoal.kit(with(name, me, "CF077", "CG110"), me, plain.planner.context());
+        assertFalse(broken.complete(), "as before its bonus generator unmakes it: " + broken.missing());
+        GoalPlanner.Scored was = labelled(candidates(plain, g, me), "research Foamglass Sintering for the factory kit");
+        assertTrue(was != null && eta(was) < -1e-9, "and the research of the kit's last card costs the next Factory Turns: " + (was == null ? null : was.contributions()));
+
+        BotParams p = base();
+        p.opening.kitSubset = true;
+        Bot on = bot(p);
+        FactoryKitGoal.Kit whole = FactoryKitGoal.kit(with(name, me, "CF077", "CG110"), me, on.planner.context());
+        assertTrue(whole.complete(), "OT-08: the kit leaves the unsupported generator in the Hand: " + whole.missing());
+        assertTrue(FactoryKitGoal.names(whole).contains("Foamglass Sintering") && !FactoryKitGoal.names(whole).contains("Catalyzed Fission Scintillator"), FactoryKitGoal.names(whole));
+        List<GoalPlanner.Scored> now = candidates(on, fixture(name, me), me);
+        GoalPlanner.Scored made = labelled(now, "research Foamglass Sintering for the factory kit");
+        assertTrue(made != null && eta(made) >= -1e-9, "the research of the kit's last card is no loss of the next Factory: " + (made == null ? null : made.contributions()));
+        assertTrue(made.score() > labelled(now, "fundraise").score(), "and it outscores a Fundraise");
+
+        // with the first kit before a better rocket (OT-02) it is the Turn's best
+        p = base();
+        p.opening.kitSubset = true;
+        p.opening.firstKitShare = 0.25;
+        List<GoalPlanner.Scored> both = candidates(bot(p), fixture(name, me), me);
+        assertEquals("research Foamglass Sintering for the factory kit", both.get(0).action().label(), both.stream().map(x -> x.action().label()).toList().toString());
+    }
+
+    /* ---------------------------------------------------------------- OT-05 */
+
+    @Test
+    void theFirstFactorysSiteRankCountsTheTypeLess() {
+        int me = 0;
+        String name = "g82-s47937-y25.json";
+        Bot plain = bot(base());
+        GameState g = fixture(name, me);
+        assertEquals(1.0, plain.net.firstSiteShare(g, me), 1e-12, "off by default");
+        double bonus = plain.net.rankBonus(g, me);
+        assertTrue(bonus > 0);
+        BotParams p = base();
+        p.opening.firstSiteTypeShare = 0.25;
+        Bot on = bot(p);
+        GameState g1 = fixture(name, me);
+        assertEquals(0.25, on.net.firstSiteShare(g1, me), 1e-12);
+        assertEquals(0.25 * bonus, on.net.rankBonus(g1, me), 1e-9, "the wanted type's bonus in the Site rank");
+    }
+}
