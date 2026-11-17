@@ -156,7 +156,14 @@ class GwToTwTest {
         off.projects.gw.enabled = true;
         GameState g = onItsColony(true);
         Player p = g.players.get(0);
-        assertNotNull(GwProject.twBar(g, 0), "Module 4: no gold-side or Exodus contract of ours - the promotion is refused");
+        assertNull(GwProject.twBar(g, 0), "Promotions without implants: 4C7e asks for no contract either (user 2026-11-17)");
+        // the bar stands in a Module 4 game with implants: Colonists with 4 different augmentations aboard, no gold-side or Exodus contract
+        g.config.noPromotionImplants = null;
+        CardInst colonist = CardInst.patent("M4B259", "w", Operations.newUid(g));
+        colonist.aug = new ArrayList<>(List.of("engine:f", "wardens:f", "jars:f", "goo:f"));
+        p.stacks.rocket.cards.add(colonist);
+        StateOps.syncRocketDry(p);
+        assertEquals("Promoting a GW thruster also needs a completed gold-side or Exodus contract (4C7e).", GwProject.twBar(g, 0));
         assertTrue(com.hf4all.game.engine.Promotion.options(g).stream().anyMatch(o -> GW.equals(o.card) && o.block != null), "the engine offers it blocked");
 
         GwRocketGoal a = new GwRocketGoal(off), b = new GwRocketGoal(on);
