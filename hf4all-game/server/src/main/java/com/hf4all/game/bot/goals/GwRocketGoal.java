@@ -539,7 +539,7 @@ public final class GwRocketGoal implements Goal {
     /* ---------------------------------------------------------------- the supports aboard (change 111) */
 
     /** The GW/TW card in its stack, or null. */
-    static CardInst gwCard(GameState g, int me) {
+    public static CardInst gwCard(GameState g, int me) {
         String k = gwStack(g, me);
         if (k == null) return null;
         for (CardInst c : g.players.get(me).stacks.get(k).cards) if (Isotope.isGw(c)) return c;
