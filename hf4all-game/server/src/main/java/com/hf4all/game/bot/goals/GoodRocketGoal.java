@@ -186,10 +186,14 @@ public class GoodRocketGoal implements Goal {
     /** SU-03: the years after the clock's window ({@code minYearsLeft}) in which the goals live for the Black-Side sets only. */
     final boolean late(GameState g) { return params.goodRocket.upFadeByUse && yearsLeft(g) < params.goodRocket.minYearsLeft; }
 
-    /** SU-03: a Black-Side set of our cards worth making ({@link #worthMaking}) at a Factory of ours, from the ship we can fly (memoised). */
+    /**
+     * SU-03: a Black-Side set of our cards worth making ({@link #worthMaking}) at a Factory of ours, from the ship we can fly - memoised per
+     * plan and year, not per position: it sets the goals' importance, which a plan does not re-read in every simulated position (keyed by the
+     * position it doubled the replay's time, r3s-f1-s67215: 2.5 h against 1.2 h).
+     */
     final boolean upgradeWaits(GameState g, int me) {
         Map<Object, Object> m = memo();
-        Object mk = List.of("upgradeWaits", me, RocketKit.stateKey(g, me), List.copyOf(g.players.get(me).hand), g.year);
+        Object mk = List.of("upgradeWaits", me, g.year);
         if (m != null && m.get(mk) instanceof Boolean v) return v;
         boolean out = false;
         Kit now = RocketKit.crew(g, me) == null ? null : bestKit(g, me, List.of());
