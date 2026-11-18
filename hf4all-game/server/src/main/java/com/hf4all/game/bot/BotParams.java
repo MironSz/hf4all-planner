@@ -152,6 +152,12 @@ public final class BotParams {
     public static final class Hand {
         /** Patent cards at most in the Hand before a yellow Event Roll (Budget Cuts): a research filter and a soft invariant. */
         public int maxCardsYellowEven = 1;
+        /**
+         * Budget Cuts (K2f, one Hand card of our choice) take a card outside our plans first: not a card of the ship a rocket goal pursues, of
+         * the factory kit, of the Home Bernal's kit, nor - with the Home Bernal anchored and a Factory of ours - one our GW needs; the least
+         * valued among the rest (the user's rule, 2026-11-18).
+         */
+        public boolean cutsKeepPlanned = false;
     }
 
     public static final class HandHygiene {
@@ -716,6 +722,11 @@ public final class BotParams {
         public boolean kitSubset = false;
         /** OT-07: the type plan's type stands from the first kit card of ours (a robonaut or a refinery, the Home Bernal anchored) to the first Factory. */
         public boolean freezeType = false;
+        /**
+         * OT-13: before the first Factory a research right before a yellow Event Roll is not barred by {@code hand.maxCardsYellowEven}: Budget Cuts
+         * take one Hand card of our choice, so with a card in the Hand (or a bonus support coming) the research leaves one card more after them.
+         */
+        public boolean cutsResearch = false;
     }
 
     public static final class Projects {
