@@ -54,11 +54,12 @@ public final class ContractPlanBuilder {
     static final int MAX_SITES = 12;
 
     /**
-     * The share of a destination trip's fuel loaded on top at the Bank for the way back. 0: none - with twice the route's fuel aboard the
-     * heavier Rocket did not fly the route it was searched for (the fixture of ContractBuiltPlanTest: 6 tanks for Icarus, one fuel step left
-     * after the first leg); a plan that ends where the Rocket neither has a way home nor refuels is refused instead (GoalBot.contractStrands).
+     * The share of a destination trip's fuel loaded on top at the Bank for the way back ({@link Diag#spare}), tried first: without it the
+     * Rocket ends the contract dry (r5-s73047 P0: Y59-Y62 on Icarus; r13-s43769 P0: fulfilled Y67, six Turns to the promotion Colony on
+     * one fuel step). The heavier Rocket does not always fly the route (the fixture of ContractBuiltPlanTest: 6 tanks for Icarus, one fuel
+     * step left after the first leg) - the build then fails on the simulator and the caller builds again without the spare.
      */
-    static final double RETURN_SPARE = 0;
+    public static final double RETURN_SPARE = 1.0;
 
     /** The Turns in a row the plan may wait with no step (a season's window) before the build gives up. */
     static final int MAX_IDLE_TURNS = 3;
@@ -66,6 +67,8 @@ public final class ContractPlanBuilder {
     /** What a failed build ran into: {@code fuelShort} - no trip for the Rocket of an Operational GW (more isotopes may open one); {@code hopeless} - no Space meets the next step at all. */
     public static final class Diag {
         public boolean fuelShort, hopeless;
+        /** The share of a destination trip's fuel loaded on top at the Bank (the way back); 0: none. */
+        public double spare;
         Boolean sitesChecked;
     }
 
@@ -166,7 +169,7 @@ public final class ContractPlanBuilder {
                 List<String> sites = stepSites(g, me, r);
                 if (sites.isEmpty()) { diag.hopeless = true; return null; }
                 if (sites.contains(rocket.node)) return null;
-                return toward(cg, gw, g, me, ctx, params, sites, opFree, moveFree, diag, RETURN_SPARE);
+                return toward(cg, gw, g, me, ctx, params, sites, opFree, moveFree, diag, diag.spare);
             }
             default -> { return null; }
         }
@@ -186,7 +189,7 @@ public final class ContractPlanBuilder {
         if (trip == null) return opFree ? GwPlanBuilder.refuel(g, me, ctx, params, !GwRocketGoal.operational(g, me)) : null;
         if (trip.route() == null) return null;
         if (trip.refuels() > 0) return opFree ? GwPlanBuilder.refuel(g, me, ctx, params, !"isotope".equals(GwRocketGoal.flyGrade(g, me))) : null;
-        return moveFree ? GwPlanBuilder.first(GwPlanBuilder.flight(cg, g, me, ctx, params, trip)) : null;
+        return moveFree ? GwPlanBuilder.sheltered(GwPlanBuilder.flight(cg, g, me, ctx, params, trip)) : null; // GT-07: this Turn to a flare shelter when one is due
     }
 
     /** The Rocket's trip to one of {@code sites} on the GW model's ship ({@link GwRocketGoal#tripTo}); of many, the nearest of a plain search. */

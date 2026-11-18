@@ -7,6 +7,7 @@ import com.hf4all.game.bot.Goal;
 import com.hf4all.game.bot.GoalPlanner;
 import com.hf4all.game.bot.InProcessRoutePlanner;
 import com.hf4all.game.bot.Sim;
+import com.hf4all.game.engine.StateOps;
 import com.hf4all.game.model.GameState;
 import com.hf4all.game.util.Json;
 import org.junit.jupiter.api.BeforeAll;
@@ -22,7 +23,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Opening-tempo (2026-11-17): the opening's switches of {@code BotParams.Opening}, each off by default. OT-02 the first kit before a better
  * rocket, OT-03 a sale before a boost for room, OT-04 the next Factory's ETA reads the sales and the cycle of a useless top, OT-05 the first
- * Factory's Site by the way there. (OT-01, no contract before the Home Bernal: {@code bot.OpeningContractTest}.)
+ * Factory's Site by the way there, OT-06 the Home Bernal's belt flight waits out the red season, OT-09 a part of the kit
+ * goes up when the income is blocked. (OT-01, no contract before the Home Bernal: {@code bot.OpeningContractTest}.)
  */
 class OpeningTempoTest {
 
@@ -134,6 +136,60 @@ class OpeningTempoTest {
         assertTrue(plain.stream().anyMatch(l -> l.contains("room in the Hand")), "a boost for room is a candidate (as before): " + plain);
         assertTrue(on.stream().noneMatch(l -> l.contains("room in the Hand")), "no boost for room with a spare card to sell: " + on);
         assertTrue(on.stream().anyMatch(l -> l.startsWith("sell hand")), "the sale is: " + on);
+    }
+
+    /**
+     * f1-s82717 Y24, P0 (opening-tempo's first full round): the Home Bernal anchored in Y18, "missing [robonaut, refinery]", four supports in
+     * the Hand (the academia limit bars the research), each counted on by a kit that has no robonaut yet, 15 Aquas. The game fundraised
+     * Y22-Y29 and researched the robonaut in Y30: the only way to the room was the boost of all four to the Home Bernal at double cost.
+     * With the switch the sale of the least valued card is a second way to the room.
+     */
+    @Test
+    void theLeastValuedCardIsSoldForRoomBesideTheBoost() {
+        int me = 0;
+        String name = "ot-s82717-y24.json";
+        List<GoalPlanner.Scored> was = candidates(bot(base()), fixture(name, me), me);
+        assertTrue(labelled(was, "room in the Hand") != null, "the boost for room is a candidate (as before)");
+        assertTrue(labelled(was, "sell hand") == null, "and no sale is: " + was.stream().map(x -> x.action().label()).toList());
+        assertTrue(was.get(0).action().label().contains("room in the Hand"), "the Turn goes to the boost for room: " + was.get(0).action().label());
+
+        BotParams p = base();
+        p.opening.sellForRoom = true;
+        List<GoalPlanner.Scored> now = candidates(bot(p), fixture(name, me), me);
+        GoalPlanner.Scored sale = labelled(now, "least valued: research barred");
+        assertTrue(sale != null, "OT-03: the least valued card's sale is offered: " + now.stream().map(x -> x.action().label()).toList());
+        // alone the sale loses to a Fundraise: the rocket goals count the sold support as a ship card lost (f1 / g2-s12230 P1: 18 years of
+        // Fundraise with opening.firstKitShare 0.25); with the first kit wholly before a better rocket (firstKitShare 0) it is the Turn's best
+        assertTrue(sale.score() < labelled(now, "fundraise").score(), "alone it loses to a Fundraise: " + sale.contributions());
+        p.opening.firstKitShare = 0;
+        List<GoalPlanner.Scored> first = candidates(bot(p), fixture(name, me), me);
+        assertEquals(sale.action().label(), first.get(0).action().label(), "with firstKitShare 0 the sale is the Turn's best: " + first.stream().map(x -> x.action().label()).toList());
+        assertTrue(first.get(0).score() > labelled(first, "fundraise").score());
+    }
+
+    /**
+     * m1-s95390 Y28, P0: the kit lacks a reactor and the reactor deck's top is useless to it. That card in the Hand (the cycle made) is a card
+     * of a deck the kit misses: it counted as wanted (15), so it was boosted for room instead of sold; with the switch it is spare.
+     */
+    @Test
+    void aCycledCardOfAMissingDeckIsSpare() {
+        int me = 0;
+        String name = "ot-s95390-y28.json";
+        Bot plain = bot(base());
+        GameState g = fixture(name, me);
+        String top = g.decks.get("reactor").get(0);
+        GameState held = with(name, me, top);
+        assertTrue(plain.net.assess(held, me).kit().missing().contains("reactor"), "the top does not fill the gap: " + plain.net.assess(held, me).detail());
+        assertTrue(plain.net.cardValue(held, me, top) > 0, "as before it counts as a wanted card");
+
+        BotParams p = base();
+        p.opening.sellForRoom = true;
+        Bot on = bot(p);
+        GameState held1 = with(name, me, top);
+        assertEquals(0.0, on.net.cardValue(held1, me, top), 1e-12, "OT-03: in the Hand it is spare");
+        assertTrue(on.net.cardValue(fixture(name, me), me, top) > 0, "on the deck it is still a card of a wanted deck (the research's bid)");
+        for (String id : fixture(name, me).players.get(me).hand)
+            assertEquals(plain.net.cardValue(fixture(name, me), me, id), on.net.cardValue(fixture(name, me), me, id), 1e-12, "the kit's own cards keep their value: " + id);
     }
 
     /* ---------------------------------------------------------------- OT-04 */
@@ -257,5 +313,178 @@ class OpeningTempoTest {
         GameState g1 = fixture(name, me);
         assertEquals(0.25, on.net.firstSiteShare(g1, me), 1e-12);
         assertEquals(0.25 * bonus, on.net.rankBonus(g1, me), 1e-9, "the wanted type's bonus in the Site rank");
+    }
+
+    /* ---------------------------------------------------------------- OT-06 */
+
+    private static HomeBernalGoal home(Bot b) {
+        for (Goal x : b.goals) if (x instanceof HomeBernalGoal h) return h;
+        throw new IllegalStateException("no Home Bernal goal");
+    }
+
+    /**
+     * f1-s82717 Y20, P1: the Bernal at LEO, its only Home Orbit behind a radiation belt, the red season (the Belt Roll +2): flown at a loss
+     * chance of 0.50 it lost its reactor at the belt and was anchored in Y38; two years earlier and two years later the chance is 0.17.
+     */
+    @Test
+    void theHomeBernalWaitsOutTheRedSeasonAtABelt() {
+        int me = 1;
+        String name = "ot-s82717-y20.json";
+        GameState g = fixture(name, me);
+        assertEquals("red", StateOps.season(g).toLowerCase(java.util.Locale.ROOT));
+        HomeBernalGoal.Assessment was = home(bot(base())).assess(g, me);
+        assertEquals(4, was.stage(), was.detail());
+        assertTrue(was.detail().startsWith("fly ") && was.detail().contains("belt loss p=0.50"), "as before it flies in the red season: " + was.detail());
+
+        BotParams p = base();
+        p.opening.beltCalm = true;
+        Bot on = bot(p);
+        GameState g1 = fixture(name, me);
+        HomeBernalGoal.Assessment a = home(on).assess(g1, me);
+        assertEquals(4, a.stage(), a.detail());
+        assertTrue(a.detail().startsWith("waiting") && a.detail().contains("red season") && a.detail().contains("p=0.50 now, 0.17 after"), "OT-06: it waits: " + a.detail());
+        g1.players.get(me).aquas = 0;
+        assertTrue(home(on).boosts(g1, me, on.planner.context()).stream().anyMatch(x -> com.hf4all.game.bot.goals.leaf.AquasLeaf.NAME.equals(x.to())),
+                "and gathers the tanks' Aquas meanwhile");
+
+        GameState calm = fixture(name, me);
+        for (int c = 0; c < 12 && "red".equalsIgnoreCase(StateOps.season(calm)); c++) calm.cyclePos = c;
+        assertFalse("red".equalsIgnoreCase(StateOps.season(calm)));
+        HomeBernalGoal.Assessment b = home(bot(p)).assess(calm, me);
+        assertTrue(b.detail().startsWith("fly "), "outside the red season it flies: " + b.detail());
+    }
+
+    /* ---------------------------------------------------------------- OT-09 */
+
+    /**
+     * j1-s53921 Y18, P1 (the joint round): the complete kit of four cards in the Hand (the academia limit: no research), 15 of its 20 Aquas, the
+     * Honor Law in force and no glory (a Fundraise pays nothing, so none is proposed), no spare card. The game did nothing Y16-Y22 at an Aqua
+     * a year and boosted the kit in Y23. With the switch the blocked income is in the ETA at what it pays: the boost of three of the kit's
+     * cards (their Aquas are the kit's anyway) opens the research to sell.
+     */
+    @Test
+    void aPartOfTheKitIsBoostedWhenTheIncomeIsBlocked() {
+        int me = 1;
+        String name = "ot-s53921-y18.json";
+        BotParams p = base();
+        p.opening.etaMoney = true;
+        p.opening.sellForRoom = true;
+        p.opening.firstKitShare = 0; // the first kit before a better rocket: no rocket research asks for the room
+        GameState g = fixture(name, me);
+        assertFalse(com.hf4all.game.engine.Operations.canBid(g, me), "the academia limit");
+        assertEquals(0, com.hf4all.game.engine.Politics.fundraiseIncome(g, me), "a Fundraise pays nothing");
+        List<GoalPlanner.Scored> was = candidates(bot(p), g, me);
+        assertEquals("nothing", was.get(0).action().label(), "as before the Turn does nothing: " + was.stream().map(x -> x.action().label()).toList());
+        GoalPlanner.Scored room = labelled(was, "room in the Hand");
+        assertTrue(room != null && eta(room) <= eta(was.get(0)) + 1e-9, "the boost of a part of the kit read as no gain of the next Factory");
+
+        p.opening.kitInParts = true;
+        Bot on = bot(p);
+        GameState g1 = fixture(name, me);
+        assertEquals(1.0, NextFactory.blockedIncome(g1, me, p, 0), 1e-12, "the Home Bernal's profit alone");
+        assertTrue(Double.isInfinite(NextFactory.blockedIncome(g1, me, p, 1)), "a sale that leaves three patents opens the research");
+        List<GoalPlanner.Scored> now = candidates(on, g1, me);
+        assertTrue(now.get(0).action().label().contains("room in the Hand"), "OT-09: the kit goes up in parts: " + now.stream().map(x -> x.action().label()).toList());
+        assertTrue(eta(now.get(0)) > 0, "the room for a research to sell is a gain of the next Factory: " + now.get(0).contributions());
+    }
+
+    /* ---------------------------------------------------------------- OT-10, OT-11 */
+
+    /** The package's switches the replays k1 were played with (the joint round's opening). */
+    private static BotParams package2() {
+        BotParams p = base();
+        p.opening.etaMoney = true;
+        p.opening.sellForRoom = true;
+        p.opening.firstKitShare = 0;
+        p.opening.kitSubset = true;
+        return p;
+    }
+
+    /**
+     * k1-s32352 Y29, P1 (the joint round's seed replayed with package 2): "missing [refinery, reactor]", 3 patents, 45 Aquas. A research of
+     * either deck leaves 5 patents - two sales before the other research - and the purse needs no sale: the research read as a Turn lost
+     * against a Fundraise (the room counted only after it), the seat fundraised and cycled Y15-Y44. With the switch the room before every
+     * research is in the ETA from the start.
+     */
+    @Test
+    void aResearchOfAKitCardIsAStepWhenTheNextOneNeedsRoom() {
+        int me = 1;
+        String name = "ot-s32352-y29.json";
+        List<GoalPlanner.Scored> was = candidates(bot(package2()), fixture(name, me), me);
+        GoalPlanner.Scored research = labelled(was, "the reactor deck"), fund = labelled(was, "fundraise");
+        assertTrue(research != null && fund != null, was.stream().map(x -> x.action().label()).toList().toString());
+        assertTrue(eta(research) < eta(fund) - 1e-9, "as before the research of a missing deck reads as a loss beside a Fundraise: " + research.contributions());
+        assertEquals("fundraise", was.get(0).action().label(), "and the Turn fundraises");
+
+        BotParams p = package2();
+        p.opening.etaRoom = true;
+        List<GoalPlanner.Scored> now = candidates(bot(p), fixture(name, me), me);
+        research = labelled(now, "the reactor deck");
+        fund = labelled(now, "fundraise");
+        assertTrue(eta(research) > eta(fund) + 1e-9, "OT-10: the research is a step toward the next Factory: " + research.contributions());
+        assertTrue(now.get(0).action().label().contains("the reactor deck"), "and the Turn's best: " + now.stream().map(x -> x.action().label()).toList());
+    }
+
+    /**
+     * k1-s53020 Y36, P0: the kit aboard the Rocket at Lagrange #369 after a missed prospect, no fuel, "no Site on this fuel: land on Eichsfeldia
+     * to refuel (out 1 Turns)". The flight there read as a loss of the next Factory (after the landing the way on is the estimate, before it
+     * only the stop's own Turn): the Rocket stood there Y32-Y44.
+     */
+    @Test
+    void theFlightToARefuellingStopIsAStep() {
+        int me = 0;
+        String name = "ot-s53020-y36.json";
+        Bot plain = bot(package2());
+        GameState g = fixture(name, me);
+        assertTrue(plain.net.assess(g, me).detail().startsWith(FactoryNetworkGoal.STOP), plain.net.assess(g, me).detail());
+        List<GoalPlanner.Scored> was = moves(plain, g, me);
+        GoalPlanner.Scored fly = labelled(was, "fly the factory kit"), stay = labelled(was, "nothing");
+        assertTrue(fly != null && stay != null, was.stream().map(x -> x.action().label()).toList().toString());
+        assertTrue(eta(fly) < eta(stay) - 1e-9, "as before the flight to the stop reads as a loss: " + fly.contributions());
+        assertEquals("nothing", was.get(0).action().label(), "and the Rocket stays");
+
+        BotParams p = package2();
+        p.opening.etaStop = true;
+        List<GoalPlanner.Scored> now = moves(bot(p), fixture(name, me), me);
+        assertTrue(now.get(0).action().label().startsWith("fly the factory kit"), "OT-11: the Rocket flies to its stop: " + now.stream().map(x -> x.action().label()).toList());
+        assertTrue(eta(now.get(0)) > eta(labelled(now, "nothing")) + 1e-9, now.get(0).contributions().toString());
+    }
+
+    /** The candidates of the Turn's move decision (the Operation's decision comes first). */
+    private static List<GoalPlanner.Scored> moves(Bot b, GameState g, int me) {
+        GoalPlanner.Plan plan = b.planner.plan(g, me, b.goals, null, 1);
+        List<GoalPlanner.Decision> ds = plan.turns().get(0).decisions();
+        List<GoalPlanner.Scored> out = ds.get(ds.size() - 1).candidates();
+        for (GoalPlanner.Decision d : ds) if (d.candidates().stream().anyMatch(x -> x.action().label().startsWith("fly "))) out = d.candidates(); // the last one that flies
+        return out;
+    }
+
+    /* ---------------------------------------------------------------- OT-12 */
+
+    /**
+     * j1-s32352 Y18, P0, with the robonaut it researched that year in the Hand (Free Electron Laser, CB066): its kit lacks a refinery, a
+     * generator and more ("cycle a useless top", no kit in sight), while the next robonaut on the deck, Tungsten Resistojet, makes a kit with
+     * the refinery on its deck. The game researched it "to sell" in Y20 and built in Y25; the replay k1 did not and cycled the reactor and
+     * generator decks until Y38.
+     */
+    @Test
+    void theKitIsPlannedFromTheRobonautOnTheDeckToo() {
+        int me = 0;
+        String name = "ot-s32352-y18.json", laser = "CB066";
+        Bot plain = bot(package2());
+        GameState g = with(name, me, laser);
+        FactoryKitGoal.Kit was = FactoryKitGoal.kit(g, me, plain.planner.context());
+        assertTrue(was.cards().isEmpty() && was.cycle() && !was.missing().contains("robonaut"), "as before only the owned robonaut's kit is planned: " + was.missing());
+
+        BotParams p = package2();
+        p.opening.kitOtherTop = true;
+        Bot on = bot(p);
+        GameState g1 = with(name, me, laser);
+        FactoryKitGoal.Kit kit = FactoryKitGoal.kit(g1, me, on.planner.context());
+        assertEquals(List.of("robonaut", "refinery"), kit.missing(), "OT-12: the robonaut on the deck and a refinery: " + FactoryKitGoal.names(kit));
+        assertFalse(kit.cycle());
+        assertTrue(FactoryKitGoal.names(kit).contains("Tungsten Resistojet"), FactoryKitGoal.names(kit));
+        List<GoalPlanner.Scored> now = candidates(on, g1, me);
+        assertTrue(labelled(now, "research Tungsten Resistojet for the factory kit") != null, "its research is asked as a card: " + now.stream().map(x -> x.action().label()).toList());
     }
 }

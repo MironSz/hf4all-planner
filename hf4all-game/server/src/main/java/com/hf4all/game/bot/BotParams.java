@@ -67,7 +67,7 @@ public final class BotParams {
     public List<String> notTunable = List.of("goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "planner.pruneRevisits", "planner.skipUndo", "planner.pruneFromStart", "planner.routeFuelBands", "planner.routeTargets", "planner.routeCacheNodes", "planner.lazyDepartures", "factoryNetwork.candidates",
             "stuckShip.confirmTurns", "stuckShip.maxRescueFts", "stuckShip.maxReliefTanks",
             // the session branches' keys (framework projects.*, ship-quality goodRocket.q* / upgradePull, the type plan's late terms, contracts): no range in the _tune section yet
-            "contractPlans.defaultVp", "contractPlans.horizon", "contractPlans.implantVp", "contractPlans.loanMarginVp", "contractPlans.minValueVp", "contractPlans.pDefaultBase", "contractPlans.pDefaultPerHazard", "contractPlans.pDefaultShortSlack", "contractPlans.priority", "contractPlans.revalueYears", "contractPlans.reviewEveryYears", "contractPlans.reviewMinVp", "contractPlans.slackYears", "contractPlans.tripTurnsGuess", "contractPlans.twUnlockVp", "contractPlans.twUnlockMinYears", "contractPlans.openFirstVp", "contractPlans.reviewTwShare", "contractPlans.reviewEveryYearsTw", "factoryNetwork.planDirtsideDome", "factoryNetwork.planGwEarly", "factoryNetwork.planGwLate", "factoryNetwork.planShipGainScale", "factoryNetwork.planUpgradeFactories", "factoryNetwork.planUpgradeLate", "factoryNetwork.upgradeMinCards", "factoryNetwork.upgradePull", "factoryNetwork.upgradePullCap", "goodRocket.maxFlips", "goodRocket.qAqua", "goodRocket.qBurnsEnd", "goodRocket.qBurnsStart", "goodRocket.qFlyEarly", "goodRocket.qFlyShare", "goodRocket.qHorizon", "goodRocket.qLandEnd", "goodRocket.qLandNetEnd", "goodRocket.qLandNetStart", "goodRocket.qLandRiseYear", "goodRocket.qLandWeight", "goodRocket.qScale", "goodRocket.qTankAquas", "goodRocket.qTurn", "goodRocket.upgradeMinVp", "projects.aquasPerOp", "projects.commit.horizon", "projects.commit.horizonDirtside", "projects.commit.horizonShipTrip", "projects.commit.horizonShipUp", "projects.commit.retryTurns", "projects.commit.riskSites", "projects.commit.shipTripTries", "projects.commit.typeSlack", "projects.commit.typeTurns", "projects.gw.capTurns", "projects.gw.cardShare", "projects.gw.endValue", "projects.gw.flowVpPerTurn", "projects.gw.maxHoldTurns", "projects.gw.minSlack", "projects.gw.priorityFactor", "projects.gw.useTurns", "projects.gw.weight", "projects.hygieneShare", "projects.turnsPerFactory", "projects.weight",
+            "contractPlans.defaultVp", "contractPlans.horizon", "contractPlans.implantVp", "contractPlans.loanMarginVp", "contractPlans.minValueVp", "contractPlans.pDefaultBase", "contractPlans.pDefaultPerHazard", "contractPlans.pDefaultShortSlack", "contractPlans.priority", "contractPlans.revalueYears", "contractPlans.reviewEveryYears", "contractPlans.reviewMinVp", "contractPlans.slackYears", "contractPlans.tripTurnsGuess", "contractPlans.twUnlockVp", "contractPlans.twUnlockMinYears", "contractPlans.openFirstVp", "contractPlans.reviewFirstVp", "contractPlans.twTurnVp", "projects.gw.beltGuard", "contractPlans.reviewTwShare", "contractPlans.reviewEveryYearsTw", "factoryNetwork.planDirtsideDome", "factoryNetwork.planGwDomeOp", "factoryNetwork.planGwDomeOpYears", "factoryNetwork.planGwEarly", "factoryNetwork.planGwLate", "factoryNetwork.planShipGainScale", "factoryNetwork.planUpgradeFactories", "factoryNetwork.planUpgradeLate", "factoryNetwork.upgradeMinCards", "factoryNetwork.upgradePull", "factoryNetwork.upgradePullCap", "goodRocket.maxFlips", "goodRocket.qAqua", "goodRocket.qBurnsEnd", "goodRocket.qBurnsStart", "goodRocket.qFlyEarly", "goodRocket.qFlyShare", "goodRocket.qHorizon", "goodRocket.qLandEnd", "goodRocket.qLandNetEnd", "goodRocket.qLandNetStart", "goodRocket.qLandRiseYear", "goodRocket.qLandWeight", "goodRocket.qScale", "goodRocket.qTankAquas", "goodRocket.qTurn", "goodRocket.upgradeMinVp", "projects.aquasPerOp", "projects.commit.horizon", "projects.commit.horizonDirtside", "projects.commit.horizonShipTrip", "projects.commit.horizonShipUp", "projects.commit.retryTurns", "projects.commit.riskSites", "projects.commit.shipTripTries", "projects.commit.typeSlack", "projects.commit.typeTurns", "projects.gw.capTurns", "projects.gw.cardShare", "projects.gw.endValue", "projects.gw.flowVpPerTurn", "projects.gw.maxHoldTurns", "projects.gw.minSlack", "projects.gw.priorityFactor", "projects.gw.useTurns", "projects.gw.weight", "projects.hygieneShare", "projects.turnsPerFactory", "projects.weight",
             // opening-tempo: the opening's switches (shares and model constants, no range in the _tune section)
             "opening.firstKitShare", "opening.firstMissTurns", "opening.firstSiteTypeShare", "opening.saleAquas", "opening.researchCards",
             // ship-upgrades: the Black-Side upgrade terms (SU-01..SU-05, shares and a gate, no range in the _tune section)
@@ -154,6 +154,12 @@ public final class BotParams {
     public static final class Hand {
         /** Patent cards at most in the Hand before a yellow Event Roll (Budget Cuts): a research filter and a soft invariant. */
         public int maxCardsYellowEven = 1;
+        /**
+         * Budget Cuts (K2f, one Hand card of our choice) take a card outside our plans first: not a card of the ship a rocket goal pursues, of
+         * the factory kit, of the Home Bernal's kit, nor - with the Home Bernal anchored and a Factory of ours - one our GW needs; the least
+         * valued among the rest (the user's rule, 2026-11-18).
+         */
+        public boolean cutsKeepPlanned = false;
     }
 
     public static final class HandHygiene {
@@ -172,6 +178,13 @@ public final class BotParams {
     public static final class Economy {
         public int reserveAquas = 1;
         public boolean sellSpareCards = true;
+        /**
+         * GT-09 (gw-to-tw; the user's rule of 2026-11-11: an advanced goal hard-blocks the sale of what it needs): no Black-Side sale of a
+         * stack card some goal holds ({@code GoalContext.reservedUids}: the working GW's supports, the contract card). r5-s73047 P1 Y63: a
+         * factory plan sold the Rocket's Black-Side Marangoni Flow for 5 Aquas - the radiator the Amat-catalyzed GW worked on - and FW-21
+         * refused the plan. Off: the planner weighs the loss.
+         */
+        public boolean blackSaleKeepsHeld = false;
         /** Aquas a Hand card fetches on the Free Market (I3). */
         public int sellPrice = 3;
     }
@@ -298,6 +311,15 @@ public final class BotParams {
         public double planGwDome = 1.5;
         /** Change 313: with no GW card of ours, per GW deck card a type makes. */
         public double planGwDeck = 0.3;
+        /**
+         * GT-11 (gw-to-tw; the user's order: the GW's dome Factory and its Colony planned from the GW on): VP added to the type of our GW's
+         * promotion dome while the GW is in space and no Factory of ours is of that type - a term of its own beside planGwDome (which
+         * planOrdinal weighs and a Hand GW shares). Round j1 (master 037f5220): 5 of 7 seats with an Operational GW never built a Factory of
+         * its dome type, 54608 P1 built C, M, S after its Mini-Mag Orion (dome D) - Y71 "V 5.85, D 1.13 (site -5.0, gw 3.0)". 0: off.
+         */
+        public double planGwDomeOp = 0;
+        /** GT-11: the least years left for {@code planGwDomeOp} (the Factory, its Colony and the promotion still fit). */
+        public int planGwDomeOpYears = 14;
         /** Change 313: VP a type's plan loses with no easy Site of it ({@code x (1 - ease)}, the ease of its best Site). */
         public double planSiteCost = 10.0;
         /** Change 313: the plan's type changes only for a type that scores this much more (hysteresis). */
@@ -487,6 +509,12 @@ public final class BotParams {
         public int horizon = 10;
         /** Keep executing the stored plan while its next Turn validates, instead of planning every Turn. */
         public boolean planMemory = true;
+        /**
+         * GT-10 (gw-to-tw, a sim-vs-real finding): the planner's simulation prices the Belt Rolls of the Rocket too. The risk record read
+         * the moving stack by {@code MoveState.craft}, which is null for the Rocket: every Rocket flight through a Radiation Belt was planned at
+         * no risk (m1-s73047: 200 of 206 Belt Rolls "no moving stack"). Off: as before. Not verified by games - it changes every seat's flights.
+         */
+        public boolean rocketBeltRisk = false;
         /** The goal the last executed Turn served gets this share of its own importance more on the first planned Turn (0 = off). */
         public double continuationBonus = 0.1323;
         /** Weight of the risk penalty: riskWeight x (drop of P(all rolls succeed)) x the stake. */
@@ -598,6 +626,12 @@ public final class BotParams {
         /** GT-01: the least years left for {@code twUnlockVp} to count - the contract, the promotion and the TW's use still fit (g1-s43769 P1 took Goldilocks Luna Terraform in Y74 and held it unfulfilled at the end). */
         public int twUnlockMinYears = 15;
         /**
+         * GT-01: VP per Turn of the plan taken off a contract's value when it counts {@code twUnlockVp} - the Rocket's time, which the next
+         * Factory waits for (r11-s43769 P0 Y55: a 10-Turn plan for Golden Apples of the Sun went ahead of the committed Factory plan at
+         * 10.3 VP; the S Factory whose Colony promotes the GW came in Y71 instead of Y60). 0: only the plan's Turns at the usual price.
+         */
+        public double twTurnVp = 0;
+        /**
          * GT-04 (gw-to-tw): where the plan search finds no contract plan, one is built from the contract itself for the Rocket we have
          * ({@code goals.ContractPlanBuilder}: every engine, the isotopes, tanks and refuels - the ship model of the other trips). Off: CT-01's
          * search alone (the Crew's Rocket on its strongest engine: no contract was planned after Y40 in rounds m1 and m2).
@@ -611,6 +645,12 @@ public final class BotParams {
          * stood four times while the committed gw, factory-up and ship-trip plans held every Operation. 0: off (the offer competes in free Turns only).
          */
         public double openFirstVp = 0;
+        /**
+         * GT-08 (gw-to-tw): while Module 4 bars our TW a Proposal Review worth at least this many VP takes the Turn's Operation like an offer
+         * ({@code openFirstVp}), when no factory kit is aboard and the GW has its promotion place (our Factory or Colony on a Site of its dome). g1-s43769 P0 Y46-Y57: Golden Apples of the Sun on top of the only open deck
+         * for ten years, the review offered every year at 2.2-3.3 VP and made twice - the committed plans held the Operation. 0: off.
+         */
+        public double reviewFirstVp = 0;
         /**
          * GT-06 (gw-to-tw): while Module 4 bars our TW, a gold-side card under a deck's top counts in the Proposal Review's expected value as
          * this share of {@code twUnlockVp} even when the route evaluator finds no way for it (the built plan may: about a fifth of the cards
@@ -667,10 +707,28 @@ public final class BotParams {
          * committed Factory plan never leaves a sure Site for a Size Roll then. 0: off.
          */
         public double firstMissTurns = 0;
+        /** OT-06: in the red season the Home Bernal's flight through a radiation belt waits for the season to turn when the Belt Roll takes a card less often then. */
+        public boolean beltCalm = false;
+        /**
+         * OT-09: the next Factory's ETA counts a blocked income (the Hand at the academia limit, nothing spare, a Fundraise that pays less than
+         * {@code projects.aquasPerOp}) at what it pays, so the boost of a part of the kit - room for a research to sell - is a gain.
+         */
+        public boolean kitInParts = false;
+        /** OT-10: the next Factory's ETA counts the room before every research of a missing kit card (the Hand the research before it leaves). */
+        public boolean etaRoom = false;
+        /** OT-11: the next Factory's ETA reads the flight to a refuelling stop as a step (the way on from the stop is the estimate before and after it). */
+        public boolean etaStop = false;
+        /** OT-12: before the first Factory the kit is planned from the robonaut (refinery) on top of its deck too, when that takes fewer researches than the owned one's missing supports. */
+        public boolean kitOtherTop = false;
         /** OT-08: the planned factory kit may leave out supports of ours it does not work with (the boost takes only the kit's cards). */
         public boolean kitSubset = false;
         /** OT-07: the type plan's type stands from the first kit card of ours (a robonaut or a refinery, the Home Bernal anchored) to the first Factory. */
         public boolean freezeType = false;
+        /**
+         * OT-13: before the first Factory a research right before a yellow Event Roll is not barred by {@code hand.maxCardsYellowEven}: Budget Cuts
+         * take one Hand card of our choice, so with a card in the Hand (or a bonus support coming) the research leaves one card more after them.
+         */
+        public boolean cutsResearch = false;
     }
 
     public static final class Projects {
@@ -763,6 +821,33 @@ public final class BotParams {
              * years, project tw "no concrete plan" nine times - the engine offered the promotion blocked. Off: the bar is not read.
              */
             public boolean twContract = false;
+            /**
+             * GT-07 (gw-to-tw): a flight of a built GW plan ends this Turn in a flare shelter when the flight leaf offers one (a red Event Roll
+             * next, a card a flare takes aboard) - the builder took the leaf's first proposal, the plain leg. g1-s43769 P0 Y67: the contract's
+             * Rocket ended the Turn on Hohmann #375, the Solar Flare of Y68 took both radiators of the Operational GW; the TW promoted in Y69
+             * worked only from Y72. The built contract plan ({@code contractPlans.built}) always does. Off: the plain leg.
+             */
+            public boolean shelterFirst = false;
+            /**
+             * GT-12 (gw-to-tw): the tw project's plan is built from the GW model where the greedy search finds none - the promotion where
+             * the engine offers it, the Colony on our bare dome Factory, the Rocket's trip to the place, then the Purple-Side's supports
+             * (GwPlanBuilder.nextTw). j1-s53921 P0 (no contract bar): a Turn from its D Colony at Badenia for 18 years. Off: the search alone.
+             */
+            public boolean twBuilt = false;
+            /**
+             * GT-14 (gw-to-tw): the mandatory isotope refuel (change 154) waits while the engine offers our GW's promotion where it stands
+             * and the TW would not be dead there ({@code PromoteLeaf.promotable}): the promotion takes this Turn's Operation, the refuel the
+             * next. nb-s94417-y48 P1: on its D Colony at Friederike with the promotion offered in Y48, three refuels (Y48-Y50) went first, the
+             * promotion came in Y51. Off: the refuel first.
+             */
+            public boolean promoteFirst = false;
+            /**
+             * GT-13 (gw-to-tw, with {@code planner.rocketBeltRisk}): no project other than gw* / tw is committed when one of its rolls takes a
+             * card our working GW / TW needs ({@code GwRocketGoal.lack}) with at least this probability - FW-21 read the plan on its best dice.
+             * nbb-s94417-y48 P1 Y55: the factory plan's flight crossed Radiation Belt #95 in the red season on a net-1 engine (P(all succeed)
+             * 0.000), the Belt Roll took the TW's generator Rankine MHD; the TW was not Operational Y56-Y62. 0: off.
+             */
+            public double beltGuard = 0;
         }
     }
 

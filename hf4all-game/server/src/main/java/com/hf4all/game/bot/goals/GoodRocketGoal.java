@@ -1485,6 +1485,20 @@ public class GoodRocketGoal implements Goal {
         return pick;
     }
 
+    /**
+     * Budget Cuts ({@code hand.cutsKeepPlanned}): the card is in the ship this goal pursues - its thruster, support chain or the catalog plan's
+     * cards - read as {@link #target} picks it, without moving the commitment.
+     */
+    public boolean planned(GameState g, int me, String cardId) {
+        if (Contracts.isContract(cardId) || !active(g, me)) return false;
+        List<Target> all = targets(g, me);
+        if (all.isEmpty()) return false;
+        Target cur0 = null;
+        for (Target t : all) if (t.thrusterId().equals(committed) && !t.et()) { cur0 = t; break; }
+        Target pick = keep(cur0, all.get(0), params.goodRocket.switchMargin, nowView(g, me));
+        return cardId.equals(pick.thrusterId()) || pick.chain().contains(cardId) || (pick.plan() != null && pick.plan().uses(cardId));
+    }
+
     /** The ids of the kit's cards (for the other goals). */
     public Set<String> kitIds(GameState g, int me) {
         Kit k = bestKit(g, me, List.of());

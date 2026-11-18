@@ -156,7 +156,14 @@ class GwToTwTest {
         off.projects.gw.enabled = true;
         GameState g = onItsColony(true);
         Player p = g.players.get(0);
-        assertNotNull(GwProject.twBar(g, 0), "Module 4: no gold-side or Exodus contract of ours - the promotion is refused");
+        assertNull(GwProject.twBar(g, 0), "Promotions without implants: 4C7e asks for no contract either (user 2026-11-17)");
+        // the bar stands in a Module 4 game with implants: Colonists with 4 different augmentations aboard, no gold-side or Exodus contract
+        g.config.noPromotionImplants = null;
+        CardInst colonist = CardInst.patent("M4B259", "w", Operations.newUid(g));
+        colonist.aug = new ArrayList<>(List.of("engine:f", "wardens:f", "jars:f", "goo:f"));
+        p.stacks.rocket.cards.add(colonist);
+        StateOps.syncRocketDry(p);
+        assertEquals("Promoting a GW thruster also needs a completed gold-side or Exodus contract (4C7e).", GwProject.twBar(g, 0));
         assertTrue(com.hf4all.game.engine.Promotion.options(g).stream().anyMatch(o -> GW.equals(o.card) && o.block != null), "the engine offers it blocked");
 
         GwRocketGoal a = new GwRocketGoal(off), b = new GwRocketGoal(on);
@@ -195,12 +202,26 @@ class GwToTwTest {
         assertEquals(0, ContractGoal.twUnlock(g, 0, "M4N231", "r", on), 1e-9);
     }
 
+    /** A Module 4 game with implants where the GW's promotion lacks only the contract (Colonists with 4 different augmentations aboard). */
+    private static void barredByTheContractOnly(GameState g) {
+        Player p = g.players.get(0);
+        g.config.noPromotionImplants = null;
+        CardInst colonist = CardInst.patent("M4B259", "w", Operations.newUid(g));
+        colonist.aug = new ArrayList<>(List.of("engine:f", "wardens:f", "jars:f", "goo:f"));
+        p.stacks.rocket.cards.add(colonist);
+        StateOps.syncRocketDry(p);
+    }
+
     @Test
     void aGoldSideOrExodusContractIsWorthTheTwItUnlocks() {
         BotParams on = BotParams.defaults();
         on.contractPlans.twUnlockVp = 10;
         GameState g = onItsColony(true);
         Player p = g.players.get(0);
+        assertEquals(0, ContractGoal.twUnlock(g, 0, "M4N231", "r", on), 1e-9, "Promotions without implants: no contract is asked, none unlocks anything (0b5ba89a)");
+        g.config.noPromotionImplants = null;
+        assertEquals(0, ContractGoal.twUnlock(g, 0, "M4N231", "r", on), 1e-9, "with implants and no augmented Colonist the contract alone lifts nothing");
+        barredByTheContractOnly(g);
         assertEquals(10, ContractGoal.twUnlock(g, 0, "M4N231", "r", on), 1e-9, "Solar Nebula Mafics, gold-side");
         assertEquals(0, ContractGoal.twUnlock(g, 0, "M4N231", "f", on), 1e-9, "its blue side lifts nothing");
         assertEquals(10, ContractGoal.twUnlock(g, 0, "M4N258", "f", on), 1e-9, "an Exodus contract on either side");
@@ -277,5 +298,139 @@ class GwToTwTest {
         assertTrue(GwRocketGoal.operational(g, me), "the GW works");
         assertEquals(java.util.Set.of(990822), FactoryKitGoal.gwChain(g, me), "its own chain: the reactor");
         assertEquals(java.util.Set.of(990822, 990824), FactoryKitGoal.gwKept(g, me), "and the generator its radiator runs on");
+    }
+
+    /* ---------------------------------------------------------------- GT-07, GT-09 */
+
+    @Test
+    void aBuiltPlansFlightTakesTheFlareShelterWhenTheLeafOffersOne() {
+        BotParams params = BotParams.defaults();
+        com.hf4all.game.bot.goals.leaf.AquasLeaf src = new com.hf4all.game.bot.goals.leaf.AquasLeaf(params);
+        com.hf4all.game.bot.MacroAction plain = com.hf4all.game.bot.MacroAction.of("fly the rocket to Phoebe", src, com.hf4all.game.bot.Cmd.of("events.endTurn"));
+        com.hf4all.game.bot.MacroAction shelter = com.hf4all.game.bot.MacroAction.of("fly the rocket to Phoebe" + GwPlanBuilder.SHELTER + "Hygiea", src, com.hf4all.game.bot.Cmd.of("events.endTurn"));
+        assertEquals(shelter, GwPlanBuilder.sheltered(List.of(plain, shelter)), "the leg to the shelter");
+        assertEquals(plain, GwPlanBuilder.sheltered(List.of(plain)), "no flare due: the plain leg");
+        assertEquals(plain, GwPlanBuilder.leg(List.of(plain, shelter), params), "off by default: the leaf's first proposal, as before");
+        params.projects.gw.shelterFirst = true;
+        assertEquals(shelter, GwPlanBuilder.leg(List.of(plain, shelter), params));
+    }
+
+    /** r5-s73047 P1 Y63: a factory plan sold the Black-Side radiator the Operational GW worked on (5 Aquas at its stock price). */
+    @Test
+    void theWorkingGwsBlackSideSupportIsNotForSale() {
+        BotParams on = BotParams.defaults();
+        on.economy.blackSaleKeepsHeld = true;
+        GameState g = game(false);
+        factory(g, siteOf("S")); // an S Factory of ours: the Black-Side S cards have a stock price
+        gwRocketAt(g, StateOps.bankNode(g.players.get(0)));
+        GwRocketGoal gw = new GwRocketGoal(on);
+        GoalContext c = ctx(on, gw);
+        Player p = g.players.get(0);
+        CardInst fountain = p.stacks.rocket.cards.stream().filter(x -> FOUNTAIN.equals(x.id)).findFirst().orElseThrow();
+        assertTrue(gw.reservedUids(g, 0).contains(fountain.uid), "the radiator the GW works on is held: " + gw.reservedUids(g, 0));
+        java.util.function.Function<BotParams, List<String>> sales = prm -> {
+            com.hf4all.game.bot.goals.leaf.AquasLeaf leaf = new com.hf4all.game.bot.goals.leaf.AquasLeaf(prm);
+            leaf.begin(c);
+            return leaf.propose(g, 0, c).stream().map(com.hf4all.game.bot.MacroAction::label).filter(l -> l.startsWith("sell the Black-Side")).toList();
+        };
+        List<String> held = sales.apply(on), open = sales.apply(BotParams.defaults());
+        assertTrue(held.stream().noneMatch(l -> l.contains("Thermochemical Heatsink Fountain")), "not for sale: " + held);
+        org.junit.jupiter.api.Assumptions.assumeTrue(com.hf4all.game.engine.Operations.blackSalePrice(g, fountain) != null, "the Free Market buys it here");
+        assertTrue(open.stream().anyMatch(l -> l.contains("Thermochemical Heatsink Fountain")), "the old reading offered it: " + open);
+    }
+
+    /* ---------------------------------------------------------------- GT-11: the GW's dome type in the type plan */
+
+    /** Round j1: 5 of 7 seats with an Operational GW never built a Factory of its dome type. Salt-water Zubrin's dome is M. */
+    @Test
+    void theGwsDomeTypeIsPulledWhileNoFactoryOfOursIsOfIt() {
+        BotParams off = BotParams.defaults(), on = BotParams.defaults();
+        on.factoryNetwork.planGwDomeOp = 6;
+        GameState g = game(false);
+        String s = siteOf("S");
+        factory(g, s);
+        gwRocketAt(g, s);
+        assertEquals("M", TypePlan.gwDomeNeed(g, 0, on), "the GW in space, its dome M, no M Factory of ours");
+        assertNull(TypePlan.gwDomeNeed(g, 0, off), "off by default");
+        Double m0 = TypePlan.scores(g, 0, null, off).get("M"), m1 = TypePlan.scores(g, 0, null, on).get("M");
+        org.junit.jupiter.api.Assumptions.assumeTrue(m0 != null && m1 != null, "an open M Site");
+        assertEquals(m0 + 6, m1, 1e-9, "the term on top of the type's score");
+        assertEquals(TypePlan.scores(g, 0, null, off).get("V"), TypePlan.scores(g, 0, null, on).get("V"), 1e-9, "another type unchanged");
+        factory(g, siteOf("M"));
+        assertNull(TypePlan.gwDomeNeed(g, 0, on), "an M Factory of ours: the dome's place is there");
+        g.year = 84 - 10;
+        StateOps.site(g, siteOf("M")).factory = false;
+        assertNull(TypePlan.gwDomeNeed(g, 0, on), "too late for the Factory, its Colony and the promotion");
+    }
+
+    /* ---------------------------------------------------------------- GT-12: the TW project built from the GW model */
+
+    /** j1-s53921 P0 (no contract bar): the GW on its way to its dome Colony, the greedy tw search found nothing for 18 years. */
+    @Test
+    void theTwBuilderPromotesOnTheColonyAndFliesThereFromElsewhere() {
+        BotParams on = BotParams.defaults();
+        on.projects.enabled = true;
+        on.projects.gw.enabled = true;
+        // the Levitated Dipole (1 Therm; its TW Dusty Plasma 3 Therms, dome S) with the 6-Therm radiator on our S Colony: both work there
+        String dipole = "M1W158";
+        GameState g = game(true); // Promotions without implants: no bar
+        for (List<String> d : g.decks.values()) d.remove(dipole);
+        String s = siteOf("S");
+        factory(g, s).colony = true;
+        gwRocketAt(g, s);
+        g.players.get(0).stacks.rocket.cards.replaceAll(x -> GW.equals(x.id) ? CardInst.patent(dipole, "b", x.uid) : x);
+        StateOps.syncRocketDry(g.players.get(0));
+        assertTrue(GwRocketGoal.operational(g, 0));
+        GwRocketGoal gw = new GwRocketGoal(on);
+        GoalContext c = ctx(on, gw, new PromotionsGoal(on));
+        com.hf4all.game.bot.MacroAction a = GwPlanBuilder.nextTw(gw, g, 0, c, on);
+        assertNotNull(a, "a step on the Colony of its dome");
+        assertTrue(a.label().startsWith("promote"), "the promotion where the engine offers it: " + a.label());
+        g.turn.op = "fundraise";
+        com.hf4all.game.bot.MacroAction later = GwPlanBuilder.nextTw(gw, g, 0, c, on);
+        assertTrue(later == null || !later.label().startsWith("promote"), "the Operation used: no promotion this Turn");
+        g.turn.op = null;
+        g.players.get(0).stacks.rocket.cards.replaceAll(x -> dipole.equals(x.id) ? CardInst.patent(x.id, "p", x.uid) : x);
+        assertTrue(GwRocketGoal.promotedTw(g, 0));
+        com.hf4all.game.bot.MacroAction after = GwPlanBuilder.nextTw(gw, g, 0, c, on);
+        assertTrue(after == null || !after.label().startsWith("promote"), "promoted: the Purple-Side's supports, no second promotion: " + (after == null ? "-" : after.label()));
+    }
+
+    /* ---------------------------------------------------------------- GT-14: the promotion before the mandatory isotope refuel */
+
+    /** nb-s94417-y48 P1: on its D Colony, an iso Factory of ours, with the promotion offered - three refuels Y48-Y50, the promotion Y51. */
+    @Test
+    void theMandatoryIsotopeRefuelWaitsForTheOfferedPromotion() {
+        BotParams on = BotParams.defaults();
+        on.projects.gw.promoteFirst = true;
+        String flywheel = "CG111"; // a pulsed generator: the Zubrin-GDM works with it
+        GameState g = game(true);
+        for (List<String> d : g.decks.values()) d.remove(flywheel);
+        String m = siteOf("M");
+        Site site = factory(g, m);
+        site.colony = true;
+        gwRocketAt(g, m);
+        Player p = g.players.get(0);
+        p.stacks.rocket.cards.add(CardInst.patent(flywheel, "w", Operations.newUid(g)));
+        StateOps.syncRocketDry(p);
+        p.isoStd = "M";
+        assertEquals(GwRocketGoal.MIN_ISOTOPE_FTS, GwRocketGoal.isotopeTarget(g, p.stacks.rocket), "it burns isotopes, none aboard");
+        assertTrue(Operations.isotopeRefuelOn(g, p, m), "our Factory of the iso-standard: the refuel is there");
+        assertTrue(com.hf4all.game.bot.goals.leaf.PromoteLeaf.promotable(g, 0, on), "the promotion is offered on our M Colony");
+
+        com.hf4all.game.bot.Simulator first = new com.hf4all.game.bot.Simulator(g, 0, on);
+        assertFalse(com.hf4all.game.bot.FreeActions.isotopeRefuel(first, on), "the promotion takes this Turn's Operation");
+        assertNull(first.state().turn.op);
+        com.hf4all.game.bot.Simulator old = new com.hf4all.game.bot.Simulator(g, 0, BotParams.defaults());
+        assertTrue(com.hf4all.game.bot.FreeActions.isotopeRefuel(old, BotParams.defaults()), "off: the refuel first, as before");
+
+        site.colony = false; // no place to promote: the refuel as before
+        assertFalse(com.hf4all.game.bot.goals.leaf.PromoteLeaf.promotable(g, 0, on));
+        assertTrue(com.hf4all.game.bot.FreeActions.isotopeRefuel(new com.hf4all.game.bot.Simulator(g, 0, on), on));
+
+        site.colony = true; // a TW none of ours works there: no wait for it (change 301)
+        p.stacks.rocket.cards.removeIf(x -> flywheel.equals(x.id));
+        StateOps.syncRocketDry(p);
+        assertFalse(com.hf4all.game.bot.goals.leaf.PromoteLeaf.promotable(g, 0, on), "Zubrin-GDM needs a pulsed generator none of ours gives");
     }
 }

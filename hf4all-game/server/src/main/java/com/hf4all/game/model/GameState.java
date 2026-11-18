@@ -118,7 +118,7 @@ public final class GameState {
          * no isobanker, no isovaults, no starship - and FINAO stays in Aquas. The contracts change as in full Module 4 (Exodus deck unlocked, gold flip), without the cards that refer to the isobank. Null otherwise.
          */
         public Boolean noIsobank;
-        /** Module 4 option: a Promotion to the Purple-Side needs no augmentations (implants) - 4C7e's chit counts are waived, its other conditions stay. Null otherwise. */
+        /** Module 4 option: a Promotion to the Purple-Side needs no augmentations (implants) and a GW thruster no gold-side / Exodus contract - 4C7e's chit counts and its contract are waived; a Bernal's Dirtside Colony stays. Null otherwise. */
         public Boolean noPromotionImplants;
     }
 

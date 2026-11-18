@@ -115,8 +115,8 @@ public final class ContractGoal implements Goal {
 
     /**
      * GT-01: {@code contractPlans.twUnlockVp} when contract {@code id} on {@code side}, fulfilled, lifts Module 4's bar on our TW (4C7e): a
-     * gold-side or an Exodus contract, none of ours completed yet, a GW of ours in space on its Black-Side - and not the one that scraps the
-     * GW (Daedalus Starship Research). Else 0.
+     * gold-side or an Exodus contract, none of ours completed yet, a GW of ours in space on its Black-Side whose promotion the engine
+     * refuses only for the contract - and not the one that scraps the GW (Daedalus Starship Research). Else 0.
      */
     public static double twUnlock(GameState g, int me, String id, String side, BotParams params) {
         if (params.contractPlans.twUnlockVp <= 0 || !com.hf4all.game.engine.Augmentations.on(g)) return 0;
@@ -126,7 +126,15 @@ public final class ContractGoal implements Goal {
         if (!"r".equals(side) && !Contracts.EXODUS.equals(Contracts.deckOf(id))) return 0;
         if ("M4N232".equals(id) && "r".equals(side)) return 0;
         CardInst gw = GwRocketGoal.gwCard(g, me);
-        return gw != null && "b".equals(gw.side) ? params.contractPlans.twUnlockVp : 0;
+        if (gw == null || !"b".equals(gw.side)) return 0;
+        // the engine asks for the contract (4C7e) and it is the last thing it asks for: with it the promotion's block is gone. With
+        // "Promotions without implants" nothing is asked (0b5ba89a, the user's ruling of 2026-11-17); with implants the 4 augmentations too.
+        if (GwProject.twBar(g, me) == null) return 0;
+        GameState c = com.hf4all.game.bot.Sim.copy(g);
+        Player cp = c.players.get(me);
+        if (cp.enterprises == null) cp.enterprises = new java.util.ArrayList<>();
+        cp.enterprises.add(new com.hf4all.game.model.Enterprise(id, side));
+        return GwProject.twBar(c, me) == null ? params.contractPlans.twUnlockVp : 0;
     }
 
     static int stagesTotal(ContractRec r) {

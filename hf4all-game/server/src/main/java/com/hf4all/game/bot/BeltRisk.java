@@ -87,6 +87,17 @@ public final class BeltRisk {
         return roll -> Math.max(0, MoveRules.beltSeverity(roll, floored, season) - shield);
     }
 
+    /**
+     * OT-06 (opening-tempo): the probability of a loss on the route's first moving leg were it flown outside the red season (no red-season
+     * penalty on the Belt Roll), net thrust {@code net}; 0 when that leg crosses no belt.
+     */
+    public static double pFailCalm(GameState g, Player p, List<CardInst> cards, RoutePlan route, int net) {
+        List<RoutePlan.Leg> legs = route.movingLegs();
+        if (legs.isEmpty() || firstBelt(legs.subList(0, 1)) == null) return 0;
+        int shield = Contracts.shieldedBy(g, p), floored = Math.max(0, net);
+        return pFail(cards, roll -> Math.max(0, MoveRules.beltSeverity(roll, floored, Season.BLUE) - shield), null);
+    }
+
     /** The first radiation belt on these legs, or null: where a stack stops when a Belt Roll takes its power. */
     public static String firstBelt(List<RoutePlan.Leg> legs) {
         for (RoutePlan.Leg leg : legs) for (String step : leg.steps()) {

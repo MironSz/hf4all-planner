@@ -60,13 +60,18 @@ public final class GwPlanBuilder {
 
     /** {@link #build}; {@code preload}: the GW's supports go aboard the Rocket before it fetches the GW from an Outpost ({@link #preload}). */
     public static List<List<MacroAction>> build(GwRocketGoal gw, int me, GoalContext ctx, BotParams params, Sim sim, Predicate<GameState> done, int horizon, boolean preload) {
+        return build(gw, me, ctx, params, sim, done, horizon, preload, false);
+    }
+
+    /** {@link #build}; {@code tw} (GT-12): the TW project's way - the promotion first ({@link #nextTw}), then the Purple-Side's supports. */
+    public static List<List<MacroAction>> build(GwRocketGoal gw, int me, GoalContext ctx, BotParams params, Sim sim, Predicate<GameState> done, int horizon, boolean preload, boolean tw) {
         List<List<MacroAction>> turns = new ArrayList<>();
         for (int t = 0; t < horizon; t++) {
             List<MacroAction> turn = new ArrayList<>();
             for (int step = 0; step < 4; step++) {
                 GameState s = sim.ops().state();
                 if (done.test(s)) break;
-                MacroAction a = next(gw, s, me, ctx, params, preload);
+                MacroAction a = tw ? nextTw(gw, s, me, ctx, params) : next(gw, s, me, ctx, params, preload);
                 boolean dbg = "gwplan".equals(System.getProperty("fw.debug"));
                 if (dbg) System.err.println("GWPLAN T" + (t + 1) + " Y" + s.year + " step " + step + ": " + (a == null ? "(none)" : a.label())
                         + " | rocket@" + s.players.get(me).stacks.rocket.node + " fuel " + com.hf4all.game.engine.FuelTrack.fuelSteps(s.players.get(me).stacks.rocket.fuel)
@@ -88,6 +93,39 @@ public final class GwPlanBuilder {
     /** The next step on the model's way, given what this Turn still allows (an Operation, the Rocket's move); null when none. */
     static MacroAction next(GwRocketGoal gw, GameState g, int me, GoalContext ctx, BotParams params) { return next(gw, g, me, ctx, params, false); }
 
+    /**
+     * GT-12 (gw-to-tw): the TW project's next step - the promotion where the engine offers it, else the Colony on our bare Factory of the
+     * dome where the Rocket stands with the Crew, else the Rocket's trip to the promotion place ({@link GwProject#twPlan}); once promoted,
+     * the Purple-Side's supports as {@link #next} brings a GW's. The greedy search found no tw plan where the flight to the place scored
+     * low: j1-s53921 P0 (replay without the contract bar, Y48-Y66) "ETA 1.0 Turns to an Operational TW [TW: to Badenia 1 + promote 1]"
+     * 18 years, the flight there -0.78..-0.94 (eta:gw -0.35, eta:next-factory -0.29), every tw try "no concrete plan".
+     */
+    static MacroAction nextTw(GwRocketGoal gw, GameState g, int me, GoalContext ctx, BotParams params) {
+        Player p = g.players.get(me);
+        Stack r = p.stacks.rocket;
+        String key = GwRocketGoal.gwStack(g, me);
+        if (r == null || key == null || g.current != me) return null;
+        if (GwRocketGoal.promotedTw(g, me) || !"rocket".equals(key)) return next(gw, g, me, ctx, params, false); // its supports, or the fetch
+        boolean opFree = g.turn.op == null, moveFree = !StateOps.hasMoved(g, "rocket");
+        CardInst c = GwRocketGoal.gwCard(g, me);
+        if (c == null || c.uid == null) return null;
+        for (com.hf4all.game.engine.Promotion.Opt o : com.hf4all.game.engine.Promotion.options(g)) {
+            CardInst oc = p.stacks.get(o.key).cards.get(o.idx);
+            if (oc.uid == null || !oc.uid.equals(c.uid) || o.block != null || o.owner != null) continue;
+            MacroAction a = first(leaf(new com.hf4all.game.bot.goals.leaf.PromoteLeaf(args("card", String.valueOf(c.uid), "at", o.node), params), g, me, ctx));
+            if (a != null) return a;
+        }
+        GwProject.Tw tw = GwProject.twPlan(gw, g, me, null, key, ctx);
+        if (tw == null || tw.bar() != null) return null;
+        String place = tw.place();
+        if (place.equals(r.node)) // our bare Factory of the dome: the Colony first (the Crew's action on arrival)
+            return first(leaf(new com.hf4all.game.bot.goals.leaf.ColonyLeaf(args("site", place), params), g, me, ctx));
+        MacroAction t = toward(gw, g, me, ctx, params, gw.tripTo(g, me, List.of(place)), opFree, moveFree);
+        if (t != null) return t;
+        if (moveFree) { MacroAction f = leg(leaf(new FlightLeaf(FlightLeaf.args("rocket", place, null), params), g, me, ctx), params); if (f != null) return f; }
+        return opFree ? refuel(g, me, ctx, params, !"isotope".equals(GwRocketGoal.flyGrade(g, me))) : null;
+    }
+
     static MacroAction next(GwRocketGoal gw, GameState g, int me, GoalContext ctx, BotParams params, boolean preload) {
         Player p = g.players.get(me);
         Stack r = p.stacks.rocket;
@@ -98,7 +136,7 @@ public final class GwPlanBuilder {
             List<String> makers = GwRocketGoal.makers(g, me, hand);
             if (makers.isEmpty()) return null;
             if (makers.contains(r.node) && opFree) return first(leaf(new EtProduceLeaf(args("site", r.node, "card", hand, "into", "rocket"), params), g, me, ctx));
-            if (moveFree) { MacroAction f = first(leaf(new FlightLeaf(FlightLeaf.args("rocket", makers.get(0), null), params), g, me, ctx)); if (f != null) return f; }
+            if (moveFree) { MacroAction f = leg(leaf(new FlightLeaf(FlightLeaf.args("rocket", makers.get(0), null), params), g, me, ctx), params); if (f != null) return f; }
             if (opFree && com.hf4all.game.engine.FreighterStack.freeOutpostKey(p) != null)
                 return first(leaf(new EtProduceLeaf(args("site", makers.get(0), "card", hand), params), g, me, ctx));
             return opFree ? refuel(g, me, ctx, params, !GwRocketGoal.operational(g, me)) : null;
@@ -116,7 +154,7 @@ public final class GwPlanBuilder {
             // while the Rocket stood at Saturn, the leaf's own search found no flight, the GW waited there 13 years).
             MacroAction t = toward(gw, g, me, ctx, params, gw.tripTo(g, me, List.of(o.node)), opFree, moveFree);
             if (t != null) return t;
-            if (moveFree) { MacroAction f = first(leaf(new FlightLeaf(FlightLeaf.args("rocket", o.node, null), params), g, me, ctx)); if (f != null) return f; }
+            if (moveFree) { MacroAction f = leg(leaf(new FlightLeaf(FlightLeaf.args("rocket", o.node, null), params), g, me, ctx), params); if (f != null) return f; }
             return opFree ? refuel(g, me, ctx, params, true) : null;
         }
         if (!GwRocketGoal.operational(g, me)) {
@@ -146,7 +184,7 @@ public final class GwPlanBuilder {
             MacroAction t = toward(gw, g, me, ctx, params, trip, opFree, moveFree);
             if (t != null) return t;
             if (moveFree) for (String place : places) {
-                MacroAction f = first(leaf(new FlightLeaf(FlightLeaf.args("rocket", place, null), params), g, me, ctx));
+                MacroAction f = leg(leaf(new FlightLeaf(FlightLeaf.args("rocket", place, null), params), g, me, ctx), params);
                 if (f != null) return f;
             }
             return opFree ? refuel(g, me, ctx, params, !GwRocketGoal.operational(g, me)) : null;
@@ -160,7 +198,7 @@ public final class GwPlanBuilder {
         // with 1 water step, "isotopes: leg 3 + 3 refuels" in the ETA, the leaf's own search found no flight and the builder gave up).
         MacroAction t = toward(gw, g, me, ctx, params, gw.tripTo(g, me, iso), opFree, moveFree);
         if (t != null) return t;
-        if (moveFree) { MacroAction f = first(leaf(new FlightLeaf(FlightLeaf.args("rocket", iso.get(0), null), params), g, me, ctx)); if (f != null) return f; }
+        if (moveFree) { MacroAction f = leg(leaf(new FlightLeaf(FlightLeaf.args("rocket", iso.get(0), null), params), g, me, ctx), params); if (f != null) return f; }
         return opFree ? refuel(g, me, ctx, params, true) : null;
     }
 
@@ -226,7 +264,7 @@ public final class GwPlanBuilder {
         if ("gwplan".equals(System.getProperty("fw.debug"))) System.err.println("GWPLAN    before research: " + (trip == null ? "no trip" : trip.site() + " turns " + trip.turns() + " refuels " + trip.refuels() + " route " + (trip.route() != null)));
         if (trip == null || trip.route() == null) return null;
         if (trip.refuels() > 0) return opFree ? refuel(g, me, ctx, params, true) : null;
-        return moveFree ? first(flight(gw, g, me, ctx, params, trip)) : null;
+        return moveFree ? leg(flight(gw, g, me, ctx, params, trip), params) : null;
     }
 
     /** The visible top of support deck {@code deck} researched (after the sales the academia limit asks, I2a). */
@@ -340,7 +378,7 @@ public final class GwPlanBuilder {
     static MacroAction toward(com.hf4all.game.bot.Goal gw, GameState g, int me, GoalContext ctx, BotParams params, GwRocketGoal.Trip trip, boolean opFree, boolean moveFree) {
         if (trip == null || trip.route() == null) return null;
         if (trip.refuels() > 0) return opFree ? refuel(g, me, ctx, params, true) : null;
-        return moveFree ? first(flight(gw, g, me, ctx, params, trip)) : null;
+        return moveFree ? leg(flight(gw, g, me, ctx, params, trip), params) : null;
     }
 
     /**
@@ -392,6 +430,21 @@ public final class GwPlanBuilder {
     }
 
     static MacroAction first(List<MacroAction> as) { return as == null || as.isEmpty() ? null : as.get(0); }
+
+    /** The label part of the flight leaf's leg that ends this Turn in a flare shelter. */
+    static final String SHELTER = ", this Turn to the flare shelter ";
+
+    /**
+     * GT-07: of a flight's proposals the leg that ends this Turn in a flare shelter when the leaf offers one (a red Event Roll next and a
+     * card a flare takes aboard: {@code FlightLeaf.shelter}), else the first - the trip goes on from the shelter next Turn.
+     */
+    static MacroAction sheltered(List<MacroAction> as) {
+        if (as != null) for (MacroAction a : as) if (a.label().contains(SHELTER)) return a;
+        return first(as);
+    }
+
+    /** {@link #sheltered} with {@code projects.gw.shelterFirst}, else {@link #first}. */
+    static MacroAction leg(List<MacroAction> as, BotParams params) { return params.projects.gw.shelterFirst ? sheltered(as) : first(as); }
 
     /** For the log: the card name of an id. */
     static String name(String id) { return GameData.get().cards.def(id).front().name; }
