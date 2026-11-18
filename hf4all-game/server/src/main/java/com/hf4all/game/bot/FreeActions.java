@@ -74,7 +74,13 @@ public final class FreeActions {
      * tankowania minimum 3 IF"): the Rocket with an Operational GW, fewer than {@link GwRocketGoal#MIN_ISOTOPE_FTS} isotope FTs aboard (tank and
      * cargo) and an isotope refuel where it stands takes it before anything else this Turn - its Operation (G1c, I5). Returns whether it did.
      */
-    public static boolean isotopeRefuel(GameOps ops) {
+    public static boolean isotopeRefuel(GameOps ops) { return isotopeRefuel(ops, null); }
+
+    /**
+     * {@link #isotopeRefuel(GameOps)}; with {@code params.projects.gw.promoteFirst} (GT-14) it waits while the engine offers our GW's
+     * promotion where it stands ({@link com.hf4all.game.bot.goals.leaf.PromoteLeaf#promotable}) - the refuel comes the Turn after.
+     */
+    public static boolean isotopeRefuel(GameOps ops, BotParams params) {
         GameState g = ops.state();
         if (g.current != ops.me() || g.move != null || g.pending != null || g.turn == null || g.turn.op != null) return false;
         Player p = g.players.get(ops.me());
@@ -82,6 +88,7 @@ public final class FreeActions {
         if (s == null || !FuelPump.hasGw(s) || !GwRocketGoal.operational(g, ops.me())) return false;
         // change 156: skipped near the end, when the refuels short of 3 and GwRocketGoal.USE_YEARS of flying no longer fit
         if (GwRocketGoal.isotopeTarget(g, s) < GwRocketGoal.MIN_ISOTOPE_FTS || FuelPump.isotopes(s) >= GwRocketGoal.MIN_ISOTOPE_FTS - 1e-9) return false;
+        if (params != null && params.projects.gw.promoteFirst && com.hf4all.game.bot.goals.leaf.PromoteLeaf.promotable(g, ops.me(), params)) return false;
         List<com.hf4all.game.engine.Operations.RefuelOpt> opts = com.hf4all.game.engine.Operations.refuelOptions(g);
         for (int i = 0; i < opts.size(); i++) {
             com.hf4all.game.engine.Operations.RefuelOpt o = opts.get(i);

@@ -865,6 +865,13 @@ public final class BotParams {
              */
             public boolean twBuilt = false;
             /**
+             * GT-14 (gw-to-tw): the mandatory isotope refuel (change 154) waits while the engine offers our GW's promotion where it stands
+             * and the TW would not be dead there ({@code PromoteLeaf.promotable}): the promotion takes this Turn's Operation, the refuel the
+             * next. nb-s94417-y48 P1: on its D Colony at Friederike with the promotion offered in Y48, three refuels (Y48-Y50) went first, the
+             * promotion came in Y51. Off: the refuel first.
+             */
+            public boolean promoteFirst = false;
+            /**
              * GT-13 (gw-to-tw, with {@code planner.rocketBeltRisk}): no project other than gw* / tw is committed when one of its rolls takes a
              * card our working GW / TW needs ({@code GwRocketGoal.lack}) with at least this probability - FW-21 read the plan on its best dice.
              * nbb-s94417-y48 P1 Y55: the factory plan's flight crossed Radiation Belt #95 in the red season on a net-1 engine (P(all succeed)
