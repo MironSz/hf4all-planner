@@ -55,7 +55,9 @@ public final class NextFactory {
         return out;
     }
 
-    private static Eta compute(FactoryNetworkGoal net, GameState g, int me, BotParams params, Currency cur, GoalContext ctx) {
+    private static Eta compute(FactoryNetworkGoal net, GameState g, int me, BotParams params, Currency cur, GoalContext ctx) { return compute(net, g, me, params, cur, ctx, 0); }
+
+    private static Eta compute(FactoryNetworkGoal net, GameState g, int me, BotParams params, Currency cur, GoalContext ctx, int depth) {
         Player p = g.players.get(me);
         boolean mine = g.current == me;
         boolean opFree = mine && g.turn.op == null;
@@ -94,6 +96,22 @@ public final class NextFactory {
             double t = depart + tail;
             return new Eta(t, h.refuels + tankOps, homeTurn, depart, tail, stage, String.format(Locale.ROOT, "[rocket %s; %sout %.0f, refuels %d, tries %.1f]", h.why,
                     tankOps > 0 ? "tanks short " + tankShort + ": money " + tankOps + "; " : "", out, a.refuelTurns(), tries));
+        }
+        // IP-02 (idle.etaMade): the kit made at our Factory - the Rocket's trip there, the ET productions, then the way on read from the position
+        // with the cards made into the Rocket (its stage-3 flight from the Factory, or the next Factory of a chain). Read as from the Bank (the way
+        // home, FLIGHT_TURNS out and the trip's Turns as refuels) the flight to the Factory read as a loss: j1-s54608 P0 Y60-Y63, ETA 16.
+        if (params.idle.etaMade && stage == 2 && depth < 3 && a.detail().startsWith(FactoryNetworkGoal.MADE)) {
+            FactoryNetworkGoal.MadeView v = net.madeView(g, me);
+            if (v != null && v.at() != null) {
+                try {
+                    Eta on = compute(net, v.at(), me, params, cur, ctx, depth + 1);
+                    double t = opStart + v.trip() + v.ops() + on.turns();
+                    return new Eta(t, v.ops() + on.ops(), 0, opStart + v.trip() + v.ops() + on.depart(), on.tail(), stage,
+                            String.format(Locale.ROOT, "[made: trip %d, ET %d, then %s]", v.trip(), v.ops(), on.why()));
+                } catch (RuntimeException e) {
+                    // the made position fails to read: the estimate as before
+                }
+            }
         }
         // Stages 1-2: the kit not on the map yet.
         int ops = 0;

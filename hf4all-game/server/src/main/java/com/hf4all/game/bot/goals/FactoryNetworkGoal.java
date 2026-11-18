@@ -1100,6 +1100,21 @@ public final class FactoryNetworkGoal implements Goal {
         return v instanceof MadeStep s ? s : null;
     }
 
+    /**
+     * IP-02 ({@code idle.etaMade}): the made kit of {@link #madeKit} as the next Factory's ETA reads it - {@code trip} the whole Turns of the
+     * Rocket's way to the Factory (the Turn to set out counted), {@code ops} the ET productions there (one Operation each; a support boosted
+     * aboard at the Bank one), {@code at} the position with the cards made into the Rocket (the way on is read from there).
+     */
+    record MadeView(int trip, int ops, GameState at) {}
+
+    /** IP-02: the chosen made kit's {@link MadeView} in this position, or null (no made kit, or no memo). */
+    MadeView madeView(GameState g, int me) {
+        if (madeKit(g, me) == null) return null;
+        Map<Object, Object> m = memo();
+        Object v = m == null ? null : m.get(List.of("madeView", madeKey(g, me, true)));
+        return v instanceof MadeView s ? s : null;
+    }
+
     private static Object madeKey(GameState g, int me, boolean chain) {
         return List.of("madeKit", RocketKit.stateKey(g, me), List.copyOf(g.players.get(me).hand), g.cyclePos, chain);
     }
@@ -1157,6 +1172,7 @@ public final class FactoryNetworkGoal implements Goal {
         if (m != null && m.containsKey(mk)) { Object v = m.get(mk); return v instanceof Assessment a ? a : null; }
         Assessment out = null;
         MadeStep step = null;
+        MadeView view = null; // IP-02: the chosen made kit's trip, ET productions and the position after them
         Set<String> whole = new HashSet<>();
         boolean upgrade = FactoryKitGoal.kitIn(g, me, r, GameData.get().map.zoneOf(StateOps.bankNode(p))) != null; // change 100: the kit aboard bettered
         for (FactoryKitGoal.EtKit e : FactoryKitGoal.etKits(g, me, ctx)) {
@@ -1174,6 +1190,7 @@ public final class FactoryNetworkGoal implements Goal {
             if (out == null || price < out.price()) {
                 out = new Assessment(2, price, MADE + " " + GameData.get().map.name(e.node()) + " (" + e.ops() + " ET productions), then " + on.detail(), e.kit(), null, t.n() + e.ops() + on.refuelTurns());
                 step = new MadeStep(e.node(), ids, t.route(), upgrade);
+                view = new MadeView(t.n(), e.ops(), at);
             }
         }
         if (chain && !upgrade) for (String site : FreighterGoal.factories(g, me)) {
@@ -1215,6 +1232,7 @@ public final class FactoryNetworkGoal implements Goal {
                 if (out == null || price < out.price()) {
                     out = new Assessment(2, price, MADE + " " + GameData.get().map.name(site) + " (" + ops + " ET productions) and " + next.detail().substring(MADE.length() + 1), next.kit(), null, t.n() + ops + next.refuelTurns());
                     step = new MadeStep(site, madeIds, t.route(), true);
+                    view = new MadeView(t.n(), ops, at);
                 }
             }
         }
@@ -1250,11 +1268,13 @@ public final class FactoryNetworkGoal implements Goal {
                 String name = GameData.get().cards.def(su.id()).front().name;
                 out = new Assessment(2, price, MADE + " " + GameData.get().map.name(r.node) + " (" + name + (su.from() == null ? " boosted" : " transferred") + " aboard) and " + next.detail().substring(MADE.length() + 1), next.kit(), null, (su.from() == null ? 1 : 0) + next.refuelTurns());
                 step = new MadeStep(r.node, List.of(su.id()), null, true, su.from() == null ? "hand" : su.from(), su.uid());
+                view = new MadeView(0, su.from() == null ? 1 : 0, c);
             }
         }
         if (m != null) {
             m.put(mk, out == null ? "none" : out);
             if (step != null) m.put(List.of("madeStep", mk), step);
+            if (view != null) m.put(List.of("madeView", mk), view);
         }
         return out;
     }
@@ -2268,6 +2288,7 @@ public final class FactoryNetworkGoal implements Goal {
         if (r != null) for (CardInst c : r.cards) if (c.crew == null) cards.put(c.uid, c);
         for (GoodRocketGoal.Owned o : kit.cards()) cards.putIfAbsent(o.card().uid, o.card());
         for (CardInst c : rocketKitAtBank(g, me, ctx)) cards.putIfAbsent(c.uid, c);
+        for (CardInst c : sharedRocketKit(g, me, kit, ctx)) cards.putIfAbsent(c.uid, c); // IP-01 (idle.kitShipShared)
         if (rider != null) cards.putIfAbsent(rider.uid, rider);
         List<CardInst> list = new ArrayList<>(cards.values());
         Set<Integer> cargo = new HashSet<>();
@@ -2465,6 +2486,38 @@ public final class FactoryNetworkGoal implements Goal {
             return out;
         }
         return out;
+    }
+
+    /**
+     * IP-01 ({@code idle.kitShipShared}): the cards at the Bank of the good rocket's best kit whose Hand cards are all the factory kit's - the
+     * boost of the factory kit brings them up anyway, so its thruster on the Home Bernal flies the kit. The rocket kit's own boost is refused
+     * as sharing the factory kit's card ({@code GoodRocketGoal.sharesFactoryKit}) and {@link #rocketKitAtBank} reads only a ship of the cards
+     * at the Bank: with neither the kit waited for a ship that one boost makes (f1-s12230 P1 Y57-Y66, Pebble Bed Fission the reactor of both).
+     * Empty when the switch is off, no such kit, or it needs a Hand card the factory kit leaves.
+     */
+    static List<CardInst> sharedRocketKit(GameState g, int me, FactoryKitGoal.Kit kit, GoalContext ctx) {
+        if (ctx == null || ctx.params() == null || !ctx.params().idle.kitShipShared || kit == null) return List.of();
+        Player p = g.players.get(me);
+        Set<Integer> theirs = new HashSet<>();
+        for (GoodRocketGoal.Owned o : kit.cards()) if (o.handIdx() >= 0) theirs.add(o.handIdx());
+        if (theirs.isEmpty()) return List.of();
+        String bank = StateOps.bankNode(p);
+        for (Goal goal : ctx.goals()) {
+            if (!(goal instanceof GoodRocketGoal rg) || !rg.params().isEmpty()) continue;
+            GoodRocketGoal.Kit k = rg.bestKit(g, me, List.of());
+            if (k == null || k.thrusterId() == null || !k.inHand() || k.handIdxs().isEmpty() || !theirs.containsAll(k.handIdxs())) return List.of();
+            List<CardInst> out = new ArrayList<>();
+            for (GoodRocketGoal.Owned o : k.cards()) {
+                if (o.handIdx() >= 0) continue;
+                for (String key : StateOps.STACKS) {
+                    Stack s = p.stacks.get(key);
+                    if (s == null || !bank.equals(StateOps.stackNode(p, key))) continue;
+                    for (CardInst c : s.cards) if (c.uid != null && c.uid.equals(o.card().uid)) out.add(c);
+                }
+            }
+            return out;
+        }
+        return List.of();
     }
 
     /* ---------------------------------------------------------------- the asks to the leaves */
