@@ -490,4 +490,26 @@ class GwToTwTest {
         assertFalse(GwRocketGoal.domePref(g, 0, on, cb));
         assertFalse(b.toSell(g, 0, amat) && !a.toSell(g, 0, amat), "without a card to prefer, on reads as off");
     }
+    /* ---------------------------------------------------------------- GT-19: the type plan's pull to a type that makes and promotes a GW */
+
+    /** k3a-s95361: Factories C only, Dense Plasma (D/D) in the GW deck - one D Factory makes the GW and promotes it. */
+    @Test
+    void theTypePlanPullsToATypeThatMakesAndPromotesAGw() {
+        BotParams on = BotParams.defaults();
+        on.factoryNetwork.planGwPair = 3;
+        BotParams off = BotParams.defaults();
+        String plasma = "M1W160", dipole = "M1W158";
+        GameState g = game(true);
+        for (List<String> d : g.decks.values()) { d.remove(plasma); d.remove(dipole); }
+        g.decks.put(com.hf4all.game.engine.Isotope.DECK, new ArrayList<>(List.of(plasma, dipole)));
+        for (Player p : g.players) p.hand.removeIf(id -> com.hf4all.game.engine.Isotope.DECK.equals(GameData.get().cards.deckOf(id)));
+        java.util.Map<String, Double> a = TypePlan.gwValue(g, 0, off), b = TypePlan.gwValue(g, 0, on);
+        assertEquals(off.factoryNetwork.planGwDeck, a.get("D"), 1e-9, "off: a deck card's share");
+        assertEquals(off.factoryNetwork.planGwDeck + 3, b.get("D"), 1e-9, "Dense Plasma is made and promoted at D");
+        assertEquals(b.get("V"), a.get("V"), 1e-9, "Levitated Dipole's dome S: no Factory of ours");
+        factory(g, siteOf("S"));
+        assertEquals(off.factoryNetwork.planGwDeck + 3, TypePlan.gwValue(g, 0, on).get("V"), 1e-9, "our S Factory promotes it");
+        g.year = 60; // 24 years left: too late for the pair
+        assertEquals(TypePlan.gwValue(g, 0, off), TypePlan.gwValue(g, 0, on));
+    }
 }

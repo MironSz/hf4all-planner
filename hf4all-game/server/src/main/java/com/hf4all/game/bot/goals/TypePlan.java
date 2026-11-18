@@ -208,7 +208,18 @@ public final class TypePlan {
         }
         for (String k : StateOps.STACKS) { Stack s = p.stacks.get(k); if (s != null) for (CardInst c : s.cards) if (Isotope.isGw(c) && !Promotion.isPromoted(c)) ours.add(c); }
         if (ours.isEmpty()) {
-            for (String id : g.decks.getOrDefault(Isotope.DECK, List.of())) { String t = blackSpec(id); if (t != null) out.merge(t, params.factoryNetwork.planGwDeck, Double::sum); }
+            Map<String, Double> pair = new LinkedHashMap<>();
+            boolean pairs = params.factoryNetwork.planGwPair > 0 && com.hf4all.game.bot.Currency.yearsLeft(g) >= params.factoryNetwork.planGwPairYears;
+            for (String id : g.decks.getOrDefault(Isotope.DECK, List.of())) {
+                String t = blackSpec(id);
+                if (t == null) continue;
+                out.merge(t, params.factoryNetwork.planGwDeck, Double::sum);
+                // GT-19: a Factory of T makes this card and it is promoted there or at a Factory of ours - the GW and its TW from one new type
+                CardDb.CardSide b = GameData.get().cards.def(id).b;
+                String dome = b != null && b.dome != null && "spectral".equals(b.dome.k) ? b.dome.spec : null;
+                if (pairs && dome != null && (dome.equals(t) || FactoryNetworkGoal.ownsFactory(g, me, dome) != null)) pair.merge(t, params.factoryNetwork.planGwPair, Math::max);
+            }
+            for (var e : pair.entrySet()) out.merge(e.getKey(), e.getValue(), Double::sum);
             return out;
         }
         for (CardInst c : ours) {
