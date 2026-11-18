@@ -67,7 +67,7 @@ public final class BotParams {
     public List<String> notTunable = List.of("goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "planner.pruneRevisits", "planner.skipUndo", "planner.pruneFromStart", "planner.routeFuelBands", "planner.routeTargets", "planner.routeCacheNodes", "planner.lazyDepartures", "factoryNetwork.candidates",
             "stuckShip.confirmTurns", "stuckShip.maxRescueFts", "stuckShip.maxReliefTanks",
             // the session branches' keys (framework projects.*, ship-quality goodRocket.q* / upgradePull, the type plan's late terms, contracts): no range in the _tune section yet
-            "contractPlans.defaultVp", "contractPlans.horizon", "contractPlans.implantVp", "contractPlans.loanMarginVp", "contractPlans.minValueVp", "contractPlans.pDefaultBase", "contractPlans.pDefaultPerHazard", "contractPlans.pDefaultShortSlack", "contractPlans.priority", "contractPlans.revalueYears", "contractPlans.reviewEveryYears", "contractPlans.reviewMinVp", "contractPlans.slackYears", "contractPlans.tripTurnsGuess", "contractPlans.twUnlockVp", "contractPlans.twUnlockMinYears", "contractPlans.openFirstVp", "contractPlans.reviewFirstVp", "contractPlans.twTurnVp", "contractPlans.reviewTwShare", "contractPlans.reviewEveryYearsTw", "factoryNetwork.planDirtsideDome", "factoryNetwork.planGwEarly", "factoryNetwork.planGwLate", "factoryNetwork.planShipGainScale", "factoryNetwork.planUpgradeFactories", "factoryNetwork.planUpgradeLate", "factoryNetwork.upgradeMinCards", "factoryNetwork.upgradePull", "factoryNetwork.upgradePullCap", "goodRocket.maxFlips", "goodRocket.qAqua", "goodRocket.qBurnsEnd", "goodRocket.qBurnsStart", "goodRocket.qFlyEarly", "goodRocket.qFlyShare", "goodRocket.qHorizon", "goodRocket.qLandEnd", "goodRocket.qLandNetEnd", "goodRocket.qLandNetStart", "goodRocket.qLandRiseYear", "goodRocket.qLandWeight", "goodRocket.qScale", "goodRocket.qTankAquas", "goodRocket.qTurn", "goodRocket.upgradeMinVp", "projects.aquasPerOp", "projects.commit.horizon", "projects.commit.horizonDirtside", "projects.commit.horizonShipTrip", "projects.commit.horizonShipUp", "projects.commit.retryTurns", "projects.commit.riskSites", "projects.commit.shipTripTries", "projects.commit.typeSlack", "projects.commit.typeTurns", "projects.gw.capTurns", "projects.gw.cardShare", "projects.gw.endValue", "projects.gw.flowVpPerTurn", "projects.gw.maxHoldTurns", "projects.gw.minSlack", "projects.gw.priorityFactor", "projects.gw.useTurns", "projects.gw.weight", "projects.hygieneShare", "projects.turnsPerFactory", "projects.weight",
+            "contractPlans.defaultVp", "contractPlans.horizon", "contractPlans.implantVp", "contractPlans.loanMarginVp", "contractPlans.minValueVp", "contractPlans.pDefaultBase", "contractPlans.pDefaultPerHazard", "contractPlans.pDefaultShortSlack", "contractPlans.priority", "contractPlans.revalueYears", "contractPlans.reviewEveryYears", "contractPlans.reviewMinVp", "contractPlans.slackYears", "contractPlans.tripTurnsGuess", "contractPlans.twUnlockVp", "contractPlans.twUnlockMinYears", "contractPlans.openFirstVp", "contractPlans.reviewFirstVp", "contractPlans.twTurnVp", "projects.gw.beltGuard", "contractPlans.reviewTwShare", "contractPlans.reviewEveryYearsTw", "factoryNetwork.planDirtsideDome", "factoryNetwork.planGwDomeOp", "factoryNetwork.planGwDomeOpYears", "factoryNetwork.planGwEarly", "factoryNetwork.planGwLate", "factoryNetwork.planShipGainScale", "factoryNetwork.planUpgradeFactories", "factoryNetwork.planUpgradeLate", "factoryNetwork.upgradeMinCards", "factoryNetwork.upgradePull", "factoryNetwork.upgradePullCap", "goodRocket.maxFlips", "goodRocket.qAqua", "goodRocket.qBurnsEnd", "goodRocket.qBurnsStart", "goodRocket.qFlyEarly", "goodRocket.qFlyShare", "goodRocket.qHorizon", "goodRocket.qLandEnd", "goodRocket.qLandNetEnd", "goodRocket.qLandNetStart", "goodRocket.qLandRiseYear", "goodRocket.qLandWeight", "goodRocket.qScale", "goodRocket.qTankAquas", "goodRocket.qTurn", "goodRocket.upgradeMinVp", "projects.aquasPerOp", "projects.commit.horizon", "projects.commit.horizonDirtside", "projects.commit.horizonShipTrip", "projects.commit.horizonShipUp", "projects.commit.retryTurns", "projects.commit.riskSites", "projects.commit.shipTripTries", "projects.commit.typeSlack", "projects.commit.typeTurns", "projects.gw.capTurns", "projects.gw.cardShare", "projects.gw.endValue", "projects.gw.flowVpPerTurn", "projects.gw.maxHoldTurns", "projects.gw.minSlack", "projects.gw.priorityFactor", "projects.gw.useTurns", "projects.gw.weight", "projects.hygieneShare", "projects.turnsPerFactory", "projects.weight",
             // opening-tempo: the opening's switches (shares and model constants, no range in the _tune section)
             "opening.firstKitShare", "opening.firstMissTurns", "opening.firstSiteTypeShare", "opening.saleAquas", "opening.researchCards");
 
@@ -303,6 +303,15 @@ public final class BotParams {
         public double planGwDome = 1.5;
         /** Change 313: with no GW card of ours, per GW deck card a type makes. */
         public double planGwDeck = 0.3;
+        /**
+         * GT-11 (gw-to-tw; the user's order: the GW's dome Factory and its Colony planned from the GW on): VP added to the type of our GW's
+         * promotion dome while the GW is in space and no Factory of ours is of that type - a term of its own beside planGwDome (which
+         * planOrdinal weighs and a Hand GW shares). Round j1 (master 037f5220): 5 of 7 seats with an Operational GW never built a Factory of
+         * its dome type, 54608 P1 built C, M, S after its Mini-Mag Orion (dome D) - Y71 "V 5.85, D 1.13 (site -5.0, gw 3.0)". 0: off.
+         */
+        public double planGwDomeOp = 0;
+        /** GT-11: the least years left for {@code planGwDomeOp} (the Factory, its Colony and the promotion still fit). */
+        public int planGwDomeOpYears = 14;
         /** Change 313: VP a type's plan loses with no easy Site of it ({@code x (1 - ease)}, the ease of its best Site). */
         public double planSiteCost = 10.0;
         /** Change 313: the plan's type changes only for a type that scores this much more (hysteresis). */
@@ -801,6 +810,13 @@ public final class BotParams {
              * (GwPlanBuilder.nextTw). j1-s53921 P0 (no contract bar): a Turn from its D Colony at Badenia for 18 years. Off: the search alone.
              */
             public boolean twBuilt = false;
+            /**
+             * GT-13 (gw-to-tw, with {@code planner.rocketBeltRisk}): no project other than gw* / tw is committed when one of its rolls takes a
+             * card our working GW / TW needs ({@code GwRocketGoal.lack}) with at least this probability - FW-21 read the plan on its best dice.
+             * nbb-s94417-y48 P1 Y55: the factory plan's flight crossed Radiation Belt #95 in the red season on a net-1 engine (P(all succeed)
+             * 0.000), the Belt Roll took the TW's generator Rankine MHD; the TW was not Operational Y56-Y62. 0: off.
+             */
+            public double beltGuard = 0;
         }
     }
 

@@ -339,6 +339,30 @@ class GwToTwTest {
         assertTrue(open.stream().anyMatch(l -> l.contains("Thermochemical Heatsink Fountain")), "the old reading offered it: " + open);
     }
 
+    /* ---------------------------------------------------------------- GT-11: the GW's dome type in the type plan */
+
+    /** Round j1: 5 of 7 seats with an Operational GW never built a Factory of its dome type. Salt-water Zubrin's dome is M. */
+    @Test
+    void theGwsDomeTypeIsPulledWhileNoFactoryOfOursIsOfIt() {
+        BotParams off = BotParams.defaults(), on = BotParams.defaults();
+        on.factoryNetwork.planGwDomeOp = 6;
+        GameState g = game(false);
+        String s = siteOf("S");
+        factory(g, s);
+        gwRocketAt(g, s);
+        assertEquals("M", TypePlan.gwDomeNeed(g, 0, on), "the GW in space, its dome M, no M Factory of ours");
+        assertNull(TypePlan.gwDomeNeed(g, 0, off), "off by default");
+        Double m0 = TypePlan.scores(g, 0, null, off).get("M"), m1 = TypePlan.scores(g, 0, null, on).get("M");
+        org.junit.jupiter.api.Assumptions.assumeTrue(m0 != null && m1 != null, "an open M Site");
+        assertEquals(m0 + 6, m1, 1e-9, "the term on top of the type's score");
+        assertEquals(TypePlan.scores(g, 0, null, off).get("V"), TypePlan.scores(g, 0, null, on).get("V"), 1e-9, "another type unchanged");
+        factory(g, siteOf("M"));
+        assertNull(TypePlan.gwDomeNeed(g, 0, on), "an M Factory of ours: the dome's place is there");
+        g.year = 84 - 10;
+        StateOps.site(g, siteOf("M")).factory = false;
+        assertNull(TypePlan.gwDomeNeed(g, 0, on), "too late for the Factory, its Colony and the promotion");
+    }
+
     /* ---------------------------------------------------------------- GT-12: the TW project built from the GW model */
 
     /** j1-s53921 P0 (no contract bar): the GW on its way to its dome Colony, the greedy tw search found nothing for 18 years. */

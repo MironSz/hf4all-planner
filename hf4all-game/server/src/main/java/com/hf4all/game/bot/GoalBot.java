@@ -677,6 +677,12 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 log.note(g, pi, "project " + id + ": its plan leaves our Operational GW not Operational - not committed (" + gwAtEnd(g, p) + ")" + steps);
                 continue;
             }
+            // GT-13: nor one whose rolls may take what our working GW / TW needs (the plan's risk record, the Rocket's Belt Rolls counted)
+            String belt = !id.startsWith("gw") && !"tw".equals(id) ? rollTakesGw(g, p) : null;
+            if (belt != null) {
+                log.note(g, pi, "project " + id + ": a roll of its plan may take what our Operational GW needs - not committed (" + belt + ")");
+                continue;
+            }
             if ("factory".equals(id) && params.projects.commit.typeSlack >= 0) {
                 GoalPlanner.Plan typed = byTypePlan(g, id, p, done);
                 if (typed != p) p = pruned(g, typed, done, id);
@@ -1135,6 +1141,33 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         if (com.hf4all.game.bot.goals.GwRocketGoal.gwStack(g, pi) == null || !com.hf4all.game.bot.goals.GwRocketGoal.operational(g, pi)) return false;
         GameState end = endState(g, p);
         return end != null && (com.hf4all.game.bot.goals.GwRocketGoal.gwStack(end, pi) == null || !com.hf4all.game.bot.goals.GwRocketGoal.operational(end, pi));
+    }
+
+    /**
+     * GT-13 ({@code projects.gw.beltGuard} with {@code planner.rocketBeltRisk}): the first roll of plan {@code p} that may take a card our
+     * Operational GW / TW needs - the GW itself or a card without which it lacks more ({@code GwRocketGoal.lack}) - with at least beltGuard
+     * probability, as "label p=..: card"; null when none (or off).
+     */
+    private String rollTakesGw(GameState g, GoalPlanner.Plan p) {
+        double limit = params.projects.gw.beltGuard;
+        if (limit <= 0 || !params.planner.rocketBeltRisk || p.risks() == null) return null;
+        String key = com.hf4all.game.bot.goals.GwRocketGoal.gwStack(g, pi);
+        if (key == null || !com.hf4all.game.bot.goals.GwRocketGoal.operational(g, pi)) return null;
+        com.hf4all.game.model.Stack s = g.players.get(pi).stacks.get(key);
+        String zone = com.hf4all.game.data.GameData.get().map.zoneOf(s.node);
+        java.util.Set<String> needed = new java.util.HashSet<>();
+        for (com.hf4all.game.model.CardInst c : s.cards) {
+            if (c.crew != null) continue;
+            if (com.hf4all.game.engine.Isotope.isGw(c)) { needed.add(com.hf4all.game.engine.Cards.stats(c).name); continue; }
+            List<com.hf4all.game.model.CardInst> rest = new ArrayList<>(s.cards);
+            rest.remove(c);
+            if (com.hf4all.game.bot.goals.GwRocketGoal.lack(rest, zone) > 0) needed.add(com.hf4all.game.engine.Cards.stats(c).name);
+        }
+        for (com.hf4all.game.model.SimHooks.RiskEntry r : p.risks()) {
+            if (r.label() == null || !r.label().startsWith("Belt Roll") || r.pFail() < limit || r.what() == null) continue;
+            for (String name : r.what().split(", ")) if (needed.contains(name)) return String.format(java.util.Locale.ROOT, "%s p=%.2f: %s", r.label(), r.pFail(), name);
+        }
+        return null;
     }
 
     /** GT-03: for the log - where our GW stands at the end of plan {@code p} and what it lacks there. */

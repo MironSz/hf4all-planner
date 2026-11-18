@@ -85,6 +85,7 @@ public final class TypePlan {
                 com.hf4all.game.data.CardDb.Dome dome = d.secondDome(g, me);
                 if (dome != null && "spectral".equals(dome.k) && dome.spec != null && FactoryNetworkGoal.ownsFactory(g, me, dome.spec) == null) dirtDome = dome.spec;
             }
+        String gwDome = gwDomeNeed(g, me, params); // GT-11
         Map<String, Double> out = new LinkedHashMap<>();
         StringBuilder why = new StringBuilder();
         for (String t : TYPES) {
@@ -100,15 +101,29 @@ public final class TypePlan {
                     up *= early ? 1.0 : fp.planUpgradeLate;
                     gwPart *= early ? fp.planGwEarly : fp.planGwLate;
                 }
-                s += up + gwPart + (t.equals(dirtDome) ? fp.planDirtsideDome : 0);
-                why.append(String.format(java.util.Locale.ROOT, " %s: site %.1f ship %.1f kit %.1f own %d upgrade %.1f deck %d gw %.1f;", t, -fp.planSiteCost * (1 - ease.get(t)),
-                        gains.getOrDefault(t, 0.0), kitPull.getOrDefault(t, 0.0), ownCards.getOrDefault(t, 0), upgrade.getOrDefault(t, 0.0), deckCards.getOrDefault(t, 0), gwPart));
+                s += up + gwPart + (t.equals(dirtDome) ? fp.planDirtsideDome : 0) + (t.equals(gwDome) ? fp.planGwDomeOp : 0);
+                why.append(String.format(java.util.Locale.ROOT, " %s: site %.1f ship %.1f kit %.1f own %d upgrade %.1f deck %d gw %.1f%s;", t, -fp.planSiteCost * (1 - ease.get(t)),
+                        gains.getOrDefault(t, 0.0), kitPull.getOrDefault(t, 0.0), ownCards.getOrDefault(t, 0), upgrade.getOrDefault(t, 0.0), deckCards.getOrDefault(t, 0), gwPart,
+                        t.equals(gwDome) ? String.format(java.util.Locale.ROOT, " gw-dome %.1f", fp.planGwDomeOp) : ""));
             }
             out.put(t, s);
         }
         if (m != null) { m.put(mk, out); m.put(List.of("typePlanWhy", mk), why.toString()); }
         LAST_WHY.set(why.toString());
         return out;
+    }
+
+    /**
+     * GT-11: the spectral type of our GW's promotion dome while the GW is in space on its Black-Side, no Factory of ours is of that type and
+     * {@code planGwDomeOpYears} or more years are left; null otherwise (or with {@code planGwDomeOp} off).
+     */
+    static String gwDomeNeed(GameState g, int me, BotParams params) {
+        if (params.factoryNetwork.planGwDomeOp <= 0 || com.hf4all.game.bot.Currency.yearsLeft(g) < params.factoryNetwork.planGwDomeOpYears) return null;
+        CardInst gw = GwRocketGoal.gwCard(g, me);
+        if (gw == null || !"b".equals(gw.side)) return null;
+        CardDb.Dome dome = Promotion.domeOf(gw);
+        if (dome == null || !"spectral".equals(dome.k) || dome.spec == null || !TYPES.contains(dome.spec)) return null;
+        return FactoryNetworkGoal.ownsFactory(g, me, dome.spec) == null ? dome.spec : null;
     }
 
     /** The parts of the last {@link #scores} computed on this thread (for the log). */
