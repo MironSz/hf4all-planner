@@ -313,7 +313,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             FreeActions.glitchRepairs(ops);
             FreeActions.freeProspects(ops);
             FreeActions.isotopeFuel(ops);
-            FreeActions.isotopeRefuel(ops);
+            FreeActions.isotopeRefuel(ops, params);
             memo.stage = 1;
             if (channel.state().pending != null) return true;
         }
@@ -1292,11 +1292,11 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
     }
 
     /** The free actions a Turn starts with, as the planner and the real Turn take them. */
-    private static void turnStart(Simulator sim) {
+    private void turnStart(Simulator sim) {
         FreeActions.glitchRepairs(sim);
         FreeActions.freeProspects(sim);
         FreeActions.isotopeFuel(sim);
-        FreeActions.isotopeRefuel(sim);
+        FreeActions.isotopeRefuel(sim, params);
         if (sim.state().pending != null) sim.resolvePending();
     }
 
