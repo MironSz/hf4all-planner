@@ -45,6 +45,23 @@ public final class PromoteLeaf extends Leaf {
         return null;
     }
 
+    /**
+     * GT-14 (gw-to-tw): the engine offers the promotion of our GW (Black-Side, in the Rocket) where the Rocket stands - our own Colony or
+     * Lab, nothing blocking - and the TW would not be dead there ({@link #deadTw}).
+     */
+    public static boolean promotable(GameState g, int me, BotParams params) {
+        CardInst c = com.hf4all.game.bot.goals.GwRocketGoal.gwCard(g, me);
+        Player p = g.players.get(me);
+        if (c == null || c.uid == null || !"b".equals(c.side) || p.stacks.rocket == null || !p.stacks.rocket.cards.contains(c)) return false;
+        for (Promotion.Opt o : Promotion.options(g)) {
+            if (!"rocket".equals(o.key) || o.block != null || o.owner != null) continue;
+            CardInst oc = p.stacks.rocket.cards.get(o.idx);
+            if (oc.uid == null || !oc.uid.equals(c.uid)) continue;
+            return !new PromoteLeaf(Map.of("card", String.valueOf(c.uid), "at", o.node), params).deadTw(g, me, c);
+        }
+        return false;
+    }
+
     /** The last years in which an Operational GW is promoted whatever its TW lacks: the promotion's VP before the end (change 301). */
     static final int TW_ANYWAY_YEARS = 3;
 

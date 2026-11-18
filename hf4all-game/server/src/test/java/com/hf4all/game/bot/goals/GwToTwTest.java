@@ -395,4 +395,42 @@ class GwToTwTest {
         com.hf4all.game.bot.MacroAction after = GwPlanBuilder.nextTw(gw, g, 0, c, on);
         assertTrue(after == null || !after.label().startsWith("promote"), "promoted: the Purple-Side's supports, no second promotion: " + (after == null ? "-" : after.label()));
     }
+
+    /* ---------------------------------------------------------------- GT-14: the promotion before the mandatory isotope refuel */
+
+    /** nb-s94417-y48 P1: on its D Colony, an iso Factory of ours, with the promotion offered - three refuels Y48-Y50, the promotion Y51. */
+    @Test
+    void theMandatoryIsotopeRefuelWaitsForTheOfferedPromotion() {
+        BotParams on = BotParams.defaults();
+        on.projects.gw.promoteFirst = true;
+        String flywheel = "CG111"; // a pulsed generator: the Zubrin-GDM works with it
+        GameState g = game(true);
+        for (List<String> d : g.decks.values()) d.remove(flywheel);
+        String m = siteOf("M");
+        Site site = factory(g, m);
+        site.colony = true;
+        gwRocketAt(g, m);
+        Player p = g.players.get(0);
+        p.stacks.rocket.cards.add(CardInst.patent(flywheel, "w", Operations.newUid(g)));
+        StateOps.syncRocketDry(p);
+        p.isoStd = "M";
+        assertEquals(GwRocketGoal.MIN_ISOTOPE_FTS, GwRocketGoal.isotopeTarget(g, p.stacks.rocket), "it burns isotopes, none aboard");
+        assertTrue(Operations.isotopeRefuelOn(g, p, m), "our Factory of the iso-standard: the refuel is there");
+        assertTrue(com.hf4all.game.bot.goals.leaf.PromoteLeaf.promotable(g, 0, on), "the promotion is offered on our M Colony");
+
+        com.hf4all.game.bot.Simulator first = new com.hf4all.game.bot.Simulator(g, 0, on);
+        assertFalse(com.hf4all.game.bot.FreeActions.isotopeRefuel(first, on), "the promotion takes this Turn's Operation");
+        assertNull(first.state().turn.op);
+        com.hf4all.game.bot.Simulator old = new com.hf4all.game.bot.Simulator(g, 0, BotParams.defaults());
+        assertTrue(com.hf4all.game.bot.FreeActions.isotopeRefuel(old, BotParams.defaults()), "off: the refuel first, as before");
+
+        site.colony = false; // no place to promote: the refuel as before
+        assertFalse(com.hf4all.game.bot.goals.leaf.PromoteLeaf.promotable(g, 0, on));
+        assertTrue(com.hf4all.game.bot.FreeActions.isotopeRefuel(new com.hf4all.game.bot.Simulator(g, 0, on), on));
+
+        site.colony = true; // a TW none of ours works there: no wait for it (change 301)
+        p.stacks.rocket.cards.removeIf(x -> flywheel.equals(x.id));
+        StateOps.syncRocketDry(p);
+        assertFalse(com.hf4all.game.bot.goals.leaf.PromoteLeaf.promotable(g, 0, on), "Zubrin-GDM needs a pulsed generator none of ours gives");
+    }
 }

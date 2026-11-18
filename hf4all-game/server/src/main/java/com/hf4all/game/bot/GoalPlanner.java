@@ -286,7 +286,7 @@ public final class GoalPlanner {
             FreeActions.glitchRepairs(sim); // free and always taken, as in the real Turn
             FreeActions.freeProspects(sim);
             FreeActions.isotopeFuel(sim);
-            FreeActions.isotopeRefuel(sim);
+            FreeActions.isotopeRefuel(sim, params);
             if (sim.state().pending != null) sim.resolvePending();
             List<String> hand = sortedHand(sim.state(), me);
             for (int k = 0; k < MAX_ACTIONS_PER_TURN; k++) {
