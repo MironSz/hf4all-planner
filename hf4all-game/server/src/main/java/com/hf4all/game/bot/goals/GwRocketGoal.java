@@ -230,7 +230,8 @@ public final class GwRocketGoal implements Goal {
         if (id == null || !makers(g, me, id).isEmpty()) return false;
         com.hf4all.game.data.CardDb.CardDef def = GameData.get().cards.def(id);
         Set<String> plan = planTypes(g, me);
-        if (def != null && def.b != null && def.b.spec != null && plan.contains(def.b.spec)) return false; // the plan makes it
+        // the plan makes it - GT-20: unless a Factory of ours already makes a card of the deck (GwProject's way sells this one then)
+        if (def != null && def.b != null && def.b.spec != null && plan.contains(def.b.spec) && !(params.projects.gw.ownMakerFirst && gwReachable(g, me))) return false;
         return gwReachable(g, me) || reachableFor(g, plan);
     }
 

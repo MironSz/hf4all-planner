@@ -512,4 +512,29 @@ class GwToTwTest {
         g.year = 60; // 24 years left: too late for the pair
         assertEquals(TypePlan.gwValue(g, 0, off), TypePlan.gwValue(g, 0, on));
     }
+    /* ---------------------------------------------------------------- GT-20: a deck card our Factory makes before a Hand card only the plan makes */
+
+    /** k3a-s84234 P0 Y62-Y65: our V Factories, Levitated Dipole (V) on top, Spheromak (H, the plan's type) kept in the Hand as the GW. */
+    @Test
+    void aHandGwOnlyThePlanMakesIsSoldForADeckCardOurFactoryMakes() {
+        BotParams on = BotParams.defaults();
+        on.projects.gw.ownMakerFirst = true;
+        BotParams off = BotParams.defaults();
+        String sphero = "M1W161", dipole = "M1W158";
+        GameState g = game(true);
+        for (List<String> d : g.decks.values()) { d.remove(sphero); d.remove(dipole); }
+        g.decks.put(com.hf4all.game.engine.Isotope.DECK, new ArrayList<>(List.of(dipole)));
+        g.players.get(0).hand.add(sphero);
+        Site v = factory(g, siteOf("V"));
+        Site h = StateOps.site(g, siteOf("H"));
+        h.claim = 0; // our H Claim: the plan heads for H
+        GwRocketGoal a = new GwRocketGoal(off), b = new GwRocketGoal(on);
+        ctx(off, a);
+        ctx(on, b);
+        assertTrue(a.planTypes(g, 0).contains("H"), "the plan makes Spheromak");
+        assertFalse(a.toSell(g, 0, sphero), "off: the plan's type keeps it");
+        assertTrue(b.toSell(g, 0, sphero), "on: our V Factory makes the Dipole of the deck");
+        v.factory = false; // no deck card a Factory of ours makes: the plan's card is kept
+        assertFalse(b.toSell(g, 0, sphero));
+    }
 }

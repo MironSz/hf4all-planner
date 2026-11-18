@@ -932,6 +932,14 @@ public final class BotParams {
             public boolean domeFirst = false;
             /** GT-16: the least years left for {@code domeFirst} (the cycle, the GW made and Operational, the Colony and the promotion). */
             public int domeFirstYears = 30;
+            /**
+             * GT-20 (gw-to-tw): a Hand GW no Factory of ours makes is the cycle's card to sell while a Factory of ours already makes a card of the
+             * GW deck (GwRocketGoal.gwReachable), even when the type plan heads for its type - the way GwProject reads it. k3a-s84234 P0 Y62-Y65:
+             * our V Factories, Levitated Dipole (V) on top of the GW deck, the GW model "research Levitated Dipole first" (ETA 6-7) four years,
+             * while Spheromak (H, the type plan's type) stayed in the Hand as the GW: its radiator researched, no Levitated research proposed;
+             * the Dipole gone from the top in Y66, no GW all game. Off: the type plan's type keeps the card.
+             */
+            public boolean ownMakerFirst = false;
         }
     }
 
