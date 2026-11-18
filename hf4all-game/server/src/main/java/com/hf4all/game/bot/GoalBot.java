@@ -1140,7 +1140,12 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         com.hf4all.game.model.CardInst c = com.hf4all.game.bot.goals.GwRocketGoal.gwCard(g, pi);
         com.hf4all.game.data.CardDb.Dome dome = c == null ? null : com.hf4all.game.engine.Promotion.domeOf(c);
         if (dome == null || !"spectral".equals(dome.k) || dome.spec == null) return null;
-        return com.hf4all.game.bot.goals.FactoryNetworkGoal.ownsFactory(g, pi, dome.spec) == null ? dome.spec : null;
+        var map = com.hf4all.game.data.GameData.get().map;
+        for (var e : g.sites.entrySet()) {
+            com.hf4all.game.model.Site s = e.getValue();
+            if (s != null && s.factory && s.claim != null && s.claim == pi && map.node(e.getKey()) != null && dome.spec.equals(map.node(e.getKey()).spec)) return null;
+        }
+        return dome.spec;
     }
 
     /** FW-18b: plan {@code p} played to its end on the simulator leaves our Rocket stuck (StuckShipGoal); false when it does not play. */
