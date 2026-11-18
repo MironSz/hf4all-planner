@@ -45,7 +45,7 @@ public final class StrongEngineGoal extends GoodRocketGoal {
 
     @Override public double importance(GameState g, int me) {
         double ramp = Math.min(1, g.year / (double) Math.max(1, params.goodRocket.strongByYear));
-        return priority() * ramp * richFactor(g, me) * firstKitFactor(g, me);
+        return priority() * ramp * (late(g) ? useShare(g) : 1) * richFactor(g, me) * firstKitFactor(g, me); // SU-03: late, by the years it serves
     }
 
     @Override public double cardValue(GameState g, int me, String cardId) {
