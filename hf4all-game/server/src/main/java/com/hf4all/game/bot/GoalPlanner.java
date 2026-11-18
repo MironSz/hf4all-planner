@@ -558,8 +558,9 @@ public final class GoalPlanner {
 
     /**
      * GT-15b ({@code projects.gw.beltStake} with {@code planner.rocketBeltRisk}): what the trial's Belt Rolls (its rolls from index
-     * {@code from} on) put at stake of our Operational GW / TW - beltStake x P(one of them fails) x gw-rocket's importance x the rise of
-     * its distance in {@code after} with the needed cards they may take gone. The planner's risk term prices only the gains of the goals
+     * {@code from} on) put at stake of our Operational GW / TW - beltStake x P(one of them fails) x what the needed cards they may take are
+     * worth to the GW where it stands before the action: the GW project's term (eta:gw) from the position without them back to the position,
+     * or gw-rocket's importance x the rise of its distance (projects off). The planner's risk term prices only the gains of the goals
      * an action serves; a failed roll that ablates the working GW's support costs the GW's own goal. bg3-s94417-y54 (GT-15's skip):
      * P1's Rocket at Kalpana Bernal, every flight out crossing Radiation Belt #93 - no flight for four years. 0: off.
      */
@@ -581,14 +582,21 @@ public final class GoalPlanner {
             if (takes) ok *= 1 - r.pFail();
         }
         if (hit.isEmpty()) return 0;
-        String key = com.hf4all.game.bot.goals.GwRocketGoal.gwStack(after, me);
+        // What losing those cards costs the GW from where it stands now: the trial's end may stand in the belt itself, where the GW reads the
+        // same with or without them (dbg6-s94417-y54 Y55: the flight 91 -> 95 priced 0).
+        String key = com.hf4all.game.bot.goals.GwRocketGoal.gwStack(before, me);
         if (key == null) return 0;
-        GameState lost = com.hf4all.game.bot.Sim.copy(after);
+        GameState lost = com.hf4all.game.bot.Sim.copy(before);
         Player p = lost.players.get(me);
         p.stacks.get(key).cards.removeIf(c -> c.crew == null && hit.contains(com.hf4all.game.engine.Cards.stats(c).name));
         StateOps.syncFuelDry(p, key);
-        double rise = Currency.capped(gw.distance(lost, me)) - Currency.capped(gw.distance(after, me));
-        return rise <= 0 ? 0 : w * (1 - ok) * imps.values().getOrDefault(gw.id(), 0.0) * rise;
+        // With the projects on, the GW's goal reads 0 once it is Operational and its cost lives in the project term (FW-02 eta:gw): the loss
+        // is that term with the cards gone (dbg5-s94417-y54: distance 0.0 both, "ETA 5.0 Turns" lost).
+        double rise = Currency.capped(gw.distance(lost, me)) - Currency.capped(gw.distance(before, me));
+        double stake = Math.max(0, imps.values().getOrDefault(gw.id(), 0.0) * rise);
+        // Read from the loss back: a GW done has no cost of delay (dbg7: 0.0 from the state before), one that lacks the cards has its ETA's.
+        if (params.projects.enabled) stake = Math.max(stake, projectTerms(lost, before, me, active, imps.values()).getOrDefault(PROJECT_GW, 0.0));
+        return w * (1 - ok) * stake;
     }
 
     /** The goals' distances after the last scored trial ({@link #score}), for the pruning. */
