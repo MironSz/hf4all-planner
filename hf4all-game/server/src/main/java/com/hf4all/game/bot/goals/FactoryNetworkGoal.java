@@ -153,6 +153,8 @@ public final class FactoryNetworkGoal implements Goal {
     static final String COMES_HOME = "no Site from here: the kit flies home";
     /** The start of the reading while the kit aboard the Rocket, nothing in reach, stands on a Site that refuels it. */
     static final String REFUELS = "no Site on this fuel: the kit refuels";
+    /** The start of the reading while the kit aboard the Rocket, nothing in reach, flies to the nearest Site that refuels it. */
+    static final String STOP = "no Site on this fuel: land on ";
 
     /** Where the goal stands: the stage (1-5), the distance, a reading for the log, the kit and the Site; {@code refuelTurns}: the Turns of a stranded kit's way to fuel enough ({@link #refuelFirst}), and of a made kit's
      * trips, refuels and ET productions before it is aboard ({@link #madeKit}, change 108: seed 109 fix108 P0 Y55, the laser's ET production at Khufu
@@ -1426,7 +1428,7 @@ public final class FactoryNetworkGoal implements Goal {
         if (!next.detail().startsWith(REFUELS)) return null;
         double out = cur.turns(price.turns(stop));
         SiteChoice c = new SiteChoice(stop.end, out, stop, null, 0, next.site() == null ? EST_TRIES : 0, 0, crewAboard(g, me), Set.of());
-        return new Assessment(3, out + next.price(), "no Site on this fuel: land on " + map.name(stop.end) + " to refuel (" + typeText + ", out " + stop.turns + " Turns)", kit, c, stop.turns + next.refuelTurns());
+        return new Assessment(3, out + next.price(), STOP + map.name(stop.end) + " to refuel (" + typeText + ", out " + stop.turns + " Turns)", kit, c, stop.turns + next.refuelTurns());
     }
 
     /**

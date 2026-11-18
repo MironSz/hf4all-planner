@@ -701,6 +701,17 @@ public final class BotParams {
         public double firstMissTurns = 0;
         /** OT-06: in the red season the Home Bernal's flight through a radiation belt waits for the season to turn when the Belt Roll takes a card less often then. */
         public boolean beltCalm = false;
+        /**
+         * OT-09: the next Factory's ETA counts a blocked income (the Hand at the academia limit, nothing spare, a Fundraise that pays less than
+         * {@code projects.aquasPerOp}) at what it pays, so the boost of a part of the kit - room for a research to sell - is a gain.
+         */
+        public boolean kitInParts = false;
+        /** OT-10: the next Factory's ETA counts the room before every research of a missing kit card (the Hand the research before it leaves). */
+        public boolean etaRoom = false;
+        /** OT-11: the next Factory's ETA reads the flight to a refuelling stop as a step (the way on from the stop is the estimate before and after it). */
+        public boolean etaStop = false;
+        /** OT-12: before the first Factory the kit is planned from the robonaut (refinery) on top of its deck too, when that takes fewer researches than the owned one's missing supports. */
+        public boolean kitOtherTop = false;
         /** OT-08: the planned factory kit may leave out supports of ours it does not work with (the boost takes only the kit's cards). */
         public boolean kitSubset = false;
         /** OT-07: the type plan's type stands from the first kit card of ours (a robonaut or a refinery, the Home Bernal anchored) to the first Factory. */
