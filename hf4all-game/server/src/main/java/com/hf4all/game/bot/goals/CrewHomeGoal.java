@@ -114,6 +114,10 @@ public final class CrewHomeGoal implements Goal {
         if (loc == null || StateOps.bankNode(g.players.get(me)).equals(loc.node())) return 0;
         Stack held = g.players.get(me).stacks.get(loc.key());
         if (BernalStack.isKey(loc.key()) && !BernalStack.isAnchored(held)) return 0; // riding in the Bernal Stack: the Home Bernal goal brings it home
+        if (params.idle.homeBest && "rocket".equals(loc.key()) && g.current == me) { // IP-05 (GT-18): the FT cargo poured into the tank first
+            GameState poured = RocketKit.ftsPoured(g, me);
+            if (poured != null) return raw(poured, me);
+        }
         RocketKit.Ship ship = away(g, me);
         if (ship == null) return WriteOff.cost(g, me, loc.key(), cur, params);
         RoutePlan back = home(g, me, ship);
@@ -125,7 +129,12 @@ public final class CrewHomeGoal implements Goal {
             if (d != null) return cur.turns(d.steps());
             return WriteOff.cost(g, me, "rocket", cur, params); // stranded: the price of giving the Rocket up (stuck-ship decides)
         }
-        return cur.turns(RoutePrice.of(g, me, ctx, ship, params).turns(back));
+        double now = cur.turns(RoutePrice.of(g, me, ctx, ship, params).turns(back));
+        if (params.idle.homeBest) { // IP-05 (GT-18): the refuels' way when it is the better one (a refuel then read as no loss)
+            RocketKit.Refuelled after = RocketKit.afterRefuels(g, me, ctx, ship, List.of(StateOps.bankNode(g.players.get(me))));
+            if (after != null) now = Math.min(now, cur.turns(after.refuels() + RoutePrice.of(g, me, ctx, ship, params).turns(after.route())));
+        }
+        return now;
     }
 
     /**

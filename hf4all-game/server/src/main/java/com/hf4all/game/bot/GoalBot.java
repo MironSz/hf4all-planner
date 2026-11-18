@@ -603,6 +603,21 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             projectBroken = null;
         }
         if (project == null) return null;
+        if (params.idle.waitReplan && project.plan.turns().get(project.turn).macroActions().isEmpty()) {
+            // IP-03 (idle.waitReplan): a Turn the committed plan waits through is a Turn to plan it anew - the plan ending sooner from here is
+            // taken. j1-s94417 P0 Y40-Y44: factory-up committed Y36 with the kit flight to Vesta in its Turn 10 (Y45) and five empty Turns
+            // before it; each of them "fly the factory kit to Vesta left out (the plan's Turn 10 ...)" though the flight was 3 Turns out then.
+            int left = project.plan.turns().size() - project.turn;
+            ProjectPlan was = project;
+            ProjectPlan fresh = buildProject(g, List.of(was.id), was.id);
+            if (fresh != null && fresh.plan.turns().size() < left) {
+                log.note(g, pi, "project " + was.id + ": the plan waits this Turn - planned anew, " + fresh.plan.turns().size() + " Turns to its end instead of " + left);
+                project = fresh;
+            } else {
+                log.note(g, pi, "project " + was.id + ": the plan waits this Turn - no sooner plan (" + (fresh == null ? "none" : fresh.plan.turns().size() + " Turns") + " against " + left + "), kept");
+                project = was;
+            }
+        }
         GoalPlanner.TurnPlan next = project.plan.turns().get(project.turn++);
         plan = null; // the free planner plans anew once the project is done
         List<MacroAction> out = new ArrayList<>(next.macroActions());
