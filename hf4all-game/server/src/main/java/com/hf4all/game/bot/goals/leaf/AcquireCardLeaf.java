@@ -141,7 +141,11 @@ public final class AcquireCardLeaf extends Leaf {
         if (cycle && saleResearches(g, me, params, !anyDeck).stream().noneMatch(r -> r.deck().equals(deck))) return out;
         // The hand limit before Budget Cuts (WNIOSKI 12, v2's hand hygiene as a filter): no research right before the yellow Event
         // Roll that leaves more patents in the Hand than hand.maxCardsYellowEven.
-        if (!cycle && turnsBeforeBudgetCuts(g) == 0 && Contracts.patentHand(g.players.get(me)) + 1 + bonusCards(g, top) > params.hand.maxCardsYellowEven && !shieldsABernal(g, me)) return out;
+        // OT-13 (opening.cutsResearch, before our first Factory): not the research - Budget Cuts take one card of our choice, so with a card in the
+        // Hand or a bonus support coming the research leaves one card more after them (h3-s96047 P1 Y27 and Y29, "missing [refinery]" with
+        // 30-34 Aquas and two cards in the Hand: a Fundraise each time, the refinery researched in Y30).
+        boolean cutsFree = params.opening.cutsResearch && com.hf4all.game.bot.goals.FactoryNetworkGoal.factories(g, me) == 0;
+        if (!cycle && !cutsFree && turnsBeforeBudgetCuts(g) == 0 && Contracts.patentHand(g.players.get(me)) + 1 + bonusCards(g, top) > params.hand.maxCardsYellowEven && !shieldsABernal(g, me)) return out;
         String name = GameData.get().cards.def(top).front().name;
         out.add(research(this, deck, label(cycle ? "cycle the " + deck + " deck (research " + name + " to sell)" : "research " + name)));
         return tagAll(out);
