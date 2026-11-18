@@ -1111,6 +1111,8 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         double e1 = expectedTurns(g, first, n1), ek = expectedTurns(g, pk, nk);
         double slack = params.projects.commit.typeSlack;
         for (Goal x : goals) if (x instanceof com.hf4all.game.bot.goals.FactoryNetworkGoal n) slack *= n.firstSiteShare(g, pi); // OT-05: the first Factory's type weighs less
+        boolean dome = params.projects.commit.typeSlackGwDome > 0 && want.equals(gwDomeType(g)); // GT-17: the Factory that brings the TW
+        if (dome) slack += params.projects.commit.typeSlackGwDome;
         boolean take = ek <= e1 + slack;
         // FW-18b: never a type that strands the Rocket the first plan keeps. g110 P0 (FW-18 round, Y57): Titan: Ontario Lacus (D, E 5.0) over
         // Lutetia (M, 8.5); the solar Re Solar Moth landed there with no fuel and no lift-off at Saturn, written off Y64 - no ship for the
@@ -1125,9 +1127,20 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             take = false;
             strands = "the first Factory keeps the surer Site";
         }
-        log.note(g, pi, String.format(java.util.Locale.ROOT, "project %s: the type plan's %s - %s (%s) E %.1f vs %s (%s) E %.1f: %s", id, want, map.name(nk), want, ek,
-                map.name(n1), map.node(n1).spec, e1, strands != null ? strands : take ? "the type plan's Site taken" : "too far, the first kept"));
+        log.note(g, pi, String.format(java.util.Locale.ROOT, "project %s: the type plan's %s - %s (%s) E %.1f vs %s (%s) E %.1f: %s%s", id, want, map.name(nk), want, ek,
+                map.name(n1), map.node(n1).spec, e1, strands != null ? strands : take ? "the type plan's Site taken" : "too far, the first kept", dome ? " (our GW's dome, slack " + slack + ")" : ""));
         return take ? pk : first;
+    }
+
+    /**
+     * GT-17: the spectral type of our GW's dome - the GW card in space on its Black-Side - while no Factory of ours is of it; null when none
+     * or when such a Factory stands.
+     */
+    private String gwDomeType(GameState g) {
+        com.hf4all.game.model.CardInst c = com.hf4all.game.bot.goals.GwRocketGoal.gwCard(g, pi);
+        com.hf4all.game.data.CardDb.Dome dome = c == null ? null : com.hf4all.game.engine.Promotion.domeOf(c);
+        if (dome == null || !"spectral".equals(dome.k) || dome.spec == null) return null;
+        return com.hf4all.game.bot.goals.FactoryNetworkGoal.ownsFactory(g, pi, dome.spec) == null ? dome.spec : null;
     }
 
     /** FW-18b: plan {@code p} played to its end on the simulator leaves our Rocket stuck (StuckShipGoal); false when it does not play. */
