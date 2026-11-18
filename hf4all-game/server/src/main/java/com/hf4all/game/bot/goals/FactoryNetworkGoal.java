@@ -904,6 +904,10 @@ public final class FactoryNetworkGoal implements Goal {
         // the kit's real trip in the price (assess) passes the cap, so only this part, beside the cap, moves the distance when it is written off.
         if (deadView(g, me) != null) return deadCost(g, me);
         if (g.current != me) return 0;
+        if (params.idle.homeBest) { // IP-05 (GT-18): the FT cargo poured into the tank first (a free action)
+            GameState poured = RocketKit.ftsPoured(g, me);
+            if (poured != null) return rocketHome(poured, me);
+        }
         Map<Object, Object> m = memo();
         Object mk = List.of("rocketHome", RocketKit.stateKey(g, me), g.cyclePos);
         if (m != null && m.get(mk) instanceof Double v) return v;
@@ -912,8 +916,13 @@ public final class FactoryNetworkGoal implements Goal {
         if (ship != null) {
             RoutePrice price = RoutePrice.of(g, me, ctx, ship, params);
             RoutePlan home = RocketKit.returnHome(g, me, ctx, ship);
-            if (home != null) out = cur.turns(price.turns(home));
-            else {
+            if (home != null) {
+                out = cur.turns(price.turns(home));
+                if (params.idle.homeBest) { // IP-05 (GT-18): the refuels' way when it is the better one
+                    RocketKit.Refuelled rf = RocketKit.afterRefuels(g, me, ctx, ship, List.of(StateOps.bankNode(p)));
+                    if (rf != null) out = Math.min(out, cur.turns(rf.refuels() + price.turns(rf.route())));
+                }
+            } else {
                 RocketKit.Refuelled rf = RocketKit.afterRefuels(g, me, ctx, ship, List.of(StateOps.bankNode(p)));
                 if (rf != null) out = cur.turns(rf.refuels() + price.turns(rf.route()));
                 else { // change 167: the Crew alone, its cargo to the Hand, then the refuels there and the way home (CrewHomeGoal.dropped)
@@ -1100,6 +1109,21 @@ public final class FactoryNetworkGoal implements Goal {
         return v instanceof MadeStep s ? s : null;
     }
 
+    /**
+     * IP-02 ({@code idle.etaMade}): the made kit of {@link #madeKit} as the next Factory's ETA reads it - {@code trip} the whole Turns of the
+     * Rocket's way to the Factory (the Turn to set out counted), {@code ops} the ET productions there (one Operation each; a support boosted
+     * aboard at the Bank one), {@code at} the position with the cards made into the Rocket (the way on is read from there).
+     */
+    record MadeView(int trip, int ops, GameState at) {}
+
+    /** IP-02: the chosen made kit's {@link MadeView} in this position, or null (no made kit, or no memo). */
+    MadeView madeView(GameState g, int me) {
+        if (madeKit(g, me) == null) return null;
+        Map<Object, Object> m = memo();
+        Object v = m == null ? null : m.get(List.of("madeView", madeKey(g, me, true)));
+        return v instanceof MadeView s ? s : null;
+    }
+
     private static Object madeKey(GameState g, int me, boolean chain) {
         return List.of("madeKit", RocketKit.stateKey(g, me), List.copyOf(g.players.get(me).hand), g.cyclePos, chain);
     }
@@ -1157,6 +1181,7 @@ public final class FactoryNetworkGoal implements Goal {
         if (m != null && m.containsKey(mk)) { Object v = m.get(mk); return v instanceof Assessment a ? a : null; }
         Assessment out = null;
         MadeStep step = null;
+        MadeView view = null; // IP-02: the chosen made kit's trip, ET productions and the position after them
         Set<String> whole = new HashSet<>();
         boolean upgrade = FactoryKitGoal.kitIn(g, me, r, GameData.get().map.zoneOf(StateOps.bankNode(p))) != null; // change 100: the kit aboard bettered
         for (FactoryKitGoal.EtKit e : FactoryKitGoal.etKits(g, me, ctx)) {
@@ -1174,6 +1199,7 @@ public final class FactoryNetworkGoal implements Goal {
             if (out == null || price < out.price()) {
                 out = new Assessment(2, price, MADE + " " + GameData.get().map.name(e.node()) + " (" + e.ops() + " ET productions), then " + on.detail(), e.kit(), null, t.n() + e.ops() + on.refuelTurns());
                 step = new MadeStep(e.node(), ids, t.route(), upgrade);
+                view = new MadeView(t.n(), e.ops(), at);
             }
         }
         if (chain && !upgrade) for (String site : FreighterGoal.factories(g, me)) {
@@ -1215,6 +1241,7 @@ public final class FactoryNetworkGoal implements Goal {
                 if (out == null || price < out.price()) {
                     out = new Assessment(2, price, MADE + " " + GameData.get().map.name(site) + " (" + ops + " ET productions) and " + next.detail().substring(MADE.length() + 1), next.kit(), null, t.n() + ops + next.refuelTurns());
                     step = new MadeStep(site, madeIds, t.route(), true);
+                    view = new MadeView(t.n(), ops, at);
                 }
             }
         }
@@ -1250,11 +1277,13 @@ public final class FactoryNetworkGoal implements Goal {
                 String name = GameData.get().cards.def(su.id()).front().name;
                 out = new Assessment(2, price, MADE + " " + GameData.get().map.name(r.node) + " (" + name + (su.from() == null ? " boosted" : " transferred") + " aboard) and " + next.detail().substring(MADE.length() + 1), next.kit(), null, (su.from() == null ? 1 : 0) + next.refuelTurns());
                 step = new MadeStep(r.node, List.of(su.id()), null, true, su.from() == null ? "hand" : su.from(), su.uid());
+                view = new MadeView(0, su.from() == null ? 1 : 0, c);
             }
         }
         if (m != null) {
             m.put(mk, out == null ? "none" : out);
             if (step != null) m.put(List.of("madeStep", mk), step);
+            if (view != null) m.put(List.of("madeView", mk), view);
         }
         return out;
     }
@@ -1340,7 +1369,14 @@ public final class FactoryNetworkGoal implements Goal {
         Player p = g.players.get(me);
         if (p.stacks.rocket == null || StateOps.atBank(p, p.stacks.rocket.node) || !kitAboard(g, me)) return false;
         RocketKit.Ship ship = RocketKit.shipOf(g, me, "rocket", ctx);
-        return ship != null && RocketKit.returnHome(g, me, ctx, ship) != null;
+        if (ship == null) return false;
+        RoutePlan home = RocketKit.returnHome(g, me, ctx, ship);
+        // IP-04 (idle.homeSafe): the way home the flight leaf would fly - it refuses a route that does not land safely (FW-06: a ship on its
+        // GW alone keeps the isotopes to fly the way back unless it ends at our iso-standard Factory). j1-s53921 P0 Y48-Y80: the GW Rocket with
+        // the kit at Lysithea on its last 2 isotope steps, "no Site from here: the kit flies home" (1 Turn on the afterburn) while the transport's
+        // flight to the Bank found no route; the refuel at our iso Factory read as no gain, 32 years of sales and Fundraises.
+        if (home != null && params.idle.homeSafe && !RocketKit.landsSafely(g, me, ship, home, params)) return false;
+        return home != null;
     }
 
     /** The Rocket as the ship of a kit away from the Bank that can take more fuel; null when it is not. */
@@ -1416,7 +1452,9 @@ public final class FactoryNetworkGoal implements Goal {
             // Change 239 (SS-03): a Site after the refuels is the reading - after them the kit has a Site in reach and the position reads the
             // flight there, never the way home with the estimate of the way out from the Bank (cheaper on paper: 2.28 against 2.48 in seed
             // 73125 g67 P1 Y66), so the refuel itself read as no gain (2.28 -> 2.275).
-            return site != null ? site : home;
+            if (site != null || home != null || !params.idle.homeSafe) return site != null ? site : home;
+            // IP-04 (idle.homeSafe): the refuel here gives the ship nothing it burns (water for a ship on its GW alone: kept as FTs) - the stop
+            // that refuels it is read instead (our iso-standard Factory a flight away). j1-s53921 P0: Lysithea refuels water, Badenia isotopes.
         }
         RoutePlan stop = RocketKit.refuelStop(g, me, ctx, ship);
         if (stop == null) return null;
@@ -1425,7 +1463,9 @@ public final class FactoryNetworkGoal implements Goal {
         t.node = stop.end;
         t.fuel.wet = com.hf4all.game.engine.FuelTrack.massToStep(t.fuel.dry) + stop.fuelLeft;
         Assessment next = assessNow(there, me);
-        if (!next.detail().startsWith(REFUELS)) return null;
+        // IP-04 (idle.homeSafe): from the stop a Site in reach is a way on too (the isotope refuel at our iso Factory read there)
+        boolean onward = params.idle.homeSafe && next.stage() == 3 && next.site() != null;
+        if (!next.detail().startsWith(REFUELS) && !onward) return null;
         double out = cur.turns(price.turns(stop));
         SiteChoice c = new SiteChoice(stop.end, out, stop, null, 0, next.site() == null ? EST_TRIES : 0, 0, crewAboard(g, me), Set.of());
         return new Assessment(3, out + next.price(), STOP + map.name(stop.end) + " to refuel (" + typeText + ", out " + stop.turns + " Turns)", kit, c, stop.turns + next.refuelTurns());
@@ -2268,6 +2308,7 @@ public final class FactoryNetworkGoal implements Goal {
         if (r != null) for (CardInst c : r.cards) if (c.crew == null) cards.put(c.uid, c);
         for (GoodRocketGoal.Owned o : kit.cards()) cards.putIfAbsent(o.card().uid, o.card());
         for (CardInst c : rocketKitAtBank(g, me, ctx)) cards.putIfAbsent(c.uid, c);
+        for (CardInst c : sharedRocketKit(g, me, kit, ctx)) cards.putIfAbsent(c.uid, c); // IP-01 (idle.kitShipShared)
         if (rider != null) cards.putIfAbsent(rider.uid, rider);
         List<CardInst> list = new ArrayList<>(cards.values());
         Set<Integer> cargo = new HashSet<>();
@@ -2465,6 +2506,38 @@ public final class FactoryNetworkGoal implements Goal {
             return out;
         }
         return out;
+    }
+
+    /**
+     * IP-01 ({@code idle.kitShipShared}): the cards at the Bank of the good rocket's best kit whose Hand cards are all the factory kit's - the
+     * boost of the factory kit brings them up anyway, so its thruster on the Home Bernal flies the kit. The rocket kit's own boost is refused
+     * as sharing the factory kit's card ({@code GoodRocketGoal.sharesFactoryKit}) and {@link #rocketKitAtBank} reads only a ship of the cards
+     * at the Bank: with neither the kit waited for a ship that one boost makes (f1-s12230 P1 Y57-Y66, Pebble Bed Fission the reactor of both).
+     * Empty when the switch is off, no such kit, or it needs a Hand card the factory kit leaves.
+     */
+    static List<CardInst> sharedRocketKit(GameState g, int me, FactoryKitGoal.Kit kit, GoalContext ctx) {
+        if (ctx == null || ctx.params() == null || !ctx.params().idle.kitShipShared || kit == null) return List.of();
+        Player p = g.players.get(me);
+        Set<Integer> theirs = new HashSet<>();
+        for (GoodRocketGoal.Owned o : kit.cards()) if (o.handIdx() >= 0) theirs.add(o.handIdx());
+        if (theirs.isEmpty()) return List.of();
+        String bank = StateOps.bankNode(p);
+        for (Goal goal : ctx.goals()) {
+            if (!(goal instanceof GoodRocketGoal rg) || !rg.params().isEmpty()) continue;
+            GoodRocketGoal.Kit k = rg.bestKit(g, me, List.of());
+            if (k == null || k.thrusterId() == null || !k.inHand() || k.handIdxs().isEmpty() || !theirs.containsAll(k.handIdxs())) return List.of();
+            List<CardInst> out = new ArrayList<>();
+            for (GoodRocketGoal.Owned o : k.cards()) {
+                if (o.handIdx() >= 0) continue;
+                for (String key : StateOps.STACKS) {
+                    Stack s = p.stacks.get(key);
+                    if (s == null || !bank.equals(StateOps.stackNode(p, key))) continue;
+                    for (CardInst c : s.cards) if (c.uid != null && c.uid.equals(o.card().uid)) out.add(c);
+                }
+            }
+            return out;
+        }
+        return List.of();
     }
 
     /* ---------------------------------------------------------------- the asks to the leaves */

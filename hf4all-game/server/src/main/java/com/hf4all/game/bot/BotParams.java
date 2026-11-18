@@ -63,6 +63,8 @@ public final class BotParams {
     public ContractPlans contractPlans = new ContractPlans();
     /** OT (opening-tempo session, 2026-11-17): the opening's tempo - the Home Bernal by about Y12, the first Factory by about Y25. Every switch off by default. */
     public Opening opening = new Opening();
+    /** IP (idle-plan session, 2026-11-18): the Turns the bot spends idle with a development step feasible. Every switch off by default. */
+    public Idle idle = new Idle();
     /** Dotted keys ({@code "planner.horizon"}) a tuning harness must leave alone: configuration, not strategy. */
     public List<String> notTunable = List.of("goals.maxProposals", "planner.horizon", "planner.logCandidates", "planner.planMemory", "planner.pruneRevisits", "planner.skipUndo", "planner.pruneFromStart", "planner.routeFuelBands", "planner.routeTargets", "planner.routeCacheNodes", "planner.lazyDepartures", "factoryNetwork.candidates",
             "stuckShip.confirmTurns", "stuckShip.maxRescueFts", "stuckShip.maxReliefTanks",
@@ -729,6 +731,45 @@ public final class BotParams {
          * take one Hand card of our choice, so with a card in the Hand (or a bonus support coming) the research leaves one card more after them.
          */
         public boolean cutsResearch = false;
+    }
+
+    /**
+     * IP (idle-plan session, 2026-11-18): catalogue of j1 + f1 (24 seats): 856 Turns with only a Fundraise, a sale, a research or nothing, 177 of
+     * them with the factory kit complete in the Hand (stage 2), 52 with it ready to fly (stage 3). Each switch is one cause found in a replay.
+     */
+    public static final class Idle {
+        /**
+         * IP-01: the kit ship at the Bank counts the good rocket's kit whose Hand cards the factory kit boosts anyway (a reactor both share):
+         * its thruster on the Home Bernal flies the kit once the kit is up. f1-s12230 P1 Y57-Y66: the kit complete, 21-41 Aquas, no Rocket,
+         * Monatomic Plug Nozzle on the Home Bernal and Pebble Bed Fission (the kit's reactor) in the Hand - "no ship for the kit at the Bank",
+         * the rocket kit's boost refused as sharing the factory kit's card; ten years of Fundraises.
+         */
+        public boolean kitShipShared = false;
+        /**
+         * IP-02: the next Factory's ETA of a kit made at our Factory ("make the kit at our Factory X, then ...") reads the Rocket's trip to X,
+         * the ET productions and the way on from X ({@code NextFactory}), not the way home and a flight from the Bank. j1-s54608 P0 Y60-Y63:
+         * the Rocket (net 15, 18 fuel) a Turn from home, our Factory at Uruk Sulcus, our Claim a Turn from it - ETA 16 (home 1, out 4,
+         * refuels 7), the flight to the Factory read as a loss (eta:next-factory -0.135 against "nothing" -0.064), four years of sales.
+         */
+        public boolean etaMade = false;
+        /**
+         * IP-03: a Turn of the committed project plan with no action ("the plan waits") plans the project anew from there; the new plan is
+         * taken when it reaches the end in fewer Turns than the rest of the old one. j1-s94417 P0 Y40-Y44: five waiting Turns before the kit's
+         * flight to Vesta in Turn 10 of a factory-up plan, the free planner's flight there refused each Turn as undoing that Turn.
+         */
+        public boolean waitReplan = false;
+        /**
+         * IP-04: "no Site from here: the kit flies home" only on a way home the flight leaf flies ({@code RocketKit.landsSafely}, FW-06 for a
+         * ship on its GW alone). j1-s53921 P0 Y48-Y80: the GW Rocket with the kit at Lysithea on its last 2 isotope steps read as coming home in
+         * a Turn; the transport's flight found no route, the refuel at our iso Factory read as no gain, 32 idle years.
+         */
+        public boolean homeSafe = false;
+        /**
+         * IP-05 (GT-18, SU-01): the next Factory's ETA reads the Rocket's way home as the better of the route on the fuel aboard and the route
+         * after refuels where it stands - not the first when there is one. k1-s82478 P0: on the empty tank at our Mercury Factory "1 refuel,
+         * then 3"; after a water refuel "home in 6", so every refuel read as a loss and the Crew's GW Rocket stood there 44 years.
+         */
+        public boolean homeBest = false;
     }
 
     public static final class Projects {
