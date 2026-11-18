@@ -711,7 +711,7 @@ public class GoodRocketGoal implements Goal {
         double cruise = t == null ? cruisePart(NO_ENGINE_FUEL, 0) : cruisePart(t.fuelPerBurn(), t.dry());
         double lander = landerPart(s == null ? 0 : s.net(), wantedNet(g));
         if (params.goodRocket.qModel) { double[] q = q(options, 1); cruise = q[0]; lander = q[1]; } // Q: time + water, landing
-        if (params.goodRocket.upBlackShare > 0) { // SU-02: what Q does not see of a Black-Side card the ship flies
+        if (params.goodRocket.upBlackShare > 0 && t != null && t.net() >= params.goodRocket.upBlackMinNet) { // SU-02 (SU-02b: not for a weak cruiser)
             int nb = 0;
             for (Owned o : kit) if ("b".equals(o.card().side)) nb++;
             cruise *= Math.pow(1 - Math.min(1, params.goodRocket.upBlackShare), nb);

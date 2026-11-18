@@ -71,7 +71,7 @@ public final class BotParams {
             // opening-tempo: the opening's switches (shares and model constants, no range in the _tune section)
             "opening.firstKitShare", "opening.firstMissTurns", "opening.firstSiteTypeShare", "opening.saleAquas", "opening.researchCards",
             // ship-upgrades: the Black-Side upgrade terms (SU-01..SU-05, shares and a gate, no range in the _tune section)
-            "goodRocket.upSingleShare", "goodRocket.upBlackShare", "goodRocket.upMinYearsLeft", "goodRocket.upKitWaitTurns", "goodRocket.upHereMinVp", "freighter.minYearsLeft");
+            "goodRocket.upSingleShare", "goodRocket.upBlackShare", "goodRocket.upMinYearsLeft", "goodRocket.upKitWaitTurns", "goodRocket.upHereMinVp", "goodRocket.upBlackMinNet", "freighter.minYearsLeft");
 
     /** A stage table (name -> value) in the given order. */
     static java.util.Map<String, Double> stages(Object... kv) {
@@ -796,6 +796,12 @@ public final class BotParams {
          * Buckyball C60 read a Q drop of 0.000.
          */
         public double upBlackShare = 0;
+        /**
+         * SU-02b: the Black-Side cut of the cruise cost (upBlackShare) only for a ship whose thriftiest engine has at least this net thrust; 0 = any.
+         * Ablation on s1-s14040 (a3 vs a1, 2026-11-18): with upBlackShare alone the ship moved from Pulsed Inductive 3-4 / 1.0 to Electric Sail
+         * 1 / 0 for its cruise, the next factory kit had no ship to fly on - 2 Factories instead of 4, no GW (the base: Operational Y63).
+         */
+        public int upBlackMinNet = 0;
         /**
          * SU-03: the rocket goals' fade follows the flying years an upgrade still serves (Q's flying Turns left over the horizon) whenever a
          * Black-Side set worth making waits at a Factory of ours, instead of the clock alone (0 at Y69 while 27 of 52 Factories came after Y48);

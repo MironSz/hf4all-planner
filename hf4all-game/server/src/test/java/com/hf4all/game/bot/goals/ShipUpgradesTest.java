@@ -117,6 +117,11 @@ class ShipUpgradesTest {
         assertTrue(ka.cruise() > 0, "a cruise cost to cut: " + ka.cruise());
         assertTrue(kb.cruise() < ka.cruise() - 1e-6, "one Black-Side card cuts the cruise cost: " + kb.cruise() + " < " + ka.cruise());
         assertEquals(ka.lander(), kb.lander(), 1e-12, "the landing part untouched");
+        BotParams weak = BotParams.defaults();
+        weak.goodRocket.upBlackShare = 0.1;
+        weak.goodRocket.upBlackMinNet = 99; // SU-02b: no cut for a cruiser below that net
+        GoodRocketGoal w = begin(weak, new GoodRocketGoal(weak));
+        assertEquals(ka.cruise(), w.bestKit(g, me, List.of()).cruise(), 1e-12, "SU-02b: a weak cruiser keeps its cost");
     }
 
     /** SU-06: the bar of a set at the Factory where our Rocket stands is upHereMinVp; elsewhere, and off, upgradeMinVp. */
