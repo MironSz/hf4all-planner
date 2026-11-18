@@ -360,7 +360,7 @@ public final class FactoryNetworkGoal implements Goal {
     }
 
     /** Our Factories. */
-    static int factories(GameState g, int me) {
+    public static int factories(GameState g, int me) {
         int n = 0;
         for (String id : StateOps.siteIds(g)) {
             Site s = g.sites.get(id);

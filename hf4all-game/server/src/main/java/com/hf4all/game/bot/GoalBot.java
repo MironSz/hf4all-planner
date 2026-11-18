@@ -1517,6 +1517,34 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         return v;
     }
 
+    /** What a planned card adds to its value for Budget Cuts ({@code hand.cutsKeepPlanned}): above any card value. */
+    static final double CUT_KEEP = 1000;
+
+    /**
+     * Budget Cuts (K2f) with {@code hand.cutsKeepPlanned}: a card of our plans ({@link #planned}) is worth {@link #CUT_KEEP} more, so the cut
+     * takes the least valued card outside them first. h3-s96047 P0 Y28: every card of the Hand valued 0.00, the first one went - Ablative Plate,
+     * the cruise-engine's target ship "Ablative Plate in the Hand + D-D Fusion Magneto-Inertial at depth 1 of the reactor deck".
+     */
+    @Override public double budgetCutValue(GameState g, String cardId) {
+        double v = cardValue(g, cardId);
+        return params.hand.cutsKeepPlanned && planned(g, cardId) ? CUT_KEEP + v : v;
+    }
+
+    /**
+     * A Hand card of our plans: of the ship a rocket goal pursues, of the factory kit, of the Home Bernal's kit, or - with the Home Bernal
+     * anchored and a Factory of ours - one our GW needs (the user's rule, 2026-11-18).
+     */
+    boolean planned(GameState g, String cardId) {
+        if (Contracts.isContract(cardId)) return false;
+        boolean gwTime = com.hf4all.game.engine.BernalStack.hasHome(g.players.get(pi)) && com.hf4all.game.bot.goals.FactoryNetworkGoal.factories(g, pi) > 0;
+        for (Goal x : goals) {
+            if (x instanceof com.hf4all.game.bot.goals.GoodRocketGoal r && r.planned(g, pi, cardId)) return true;
+            if ((x instanceof com.hf4all.game.bot.goals.HomeBernalGoal || x instanceof com.hf4all.game.bot.goals.FactoryNetworkGoal) && x.cardValue(g, pi, cardId) > 0) return true;
+            if (gwTime && x instanceof com.hf4all.game.bot.goals.GwRocketGoal && x.cardValue(g, pi, cardId) > 0) return true;
+        }
+        return false;
+    }
+
     @Override public boolean wantsCard(GameState g, String cardId, String deck) { return cardValue(g, cardId) > 0; }
 
     /** Change 177: the Aquas no goal asked for at the last plan ({@link com.hf4all.game.bot.goals.leaf.AquasLeaf#free}). */

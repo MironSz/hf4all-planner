@@ -33,6 +33,9 @@ final class OutOfTurn {
         /** How much the bot values keeping this Hand card (0 = spare). */
         double cardValue(GameState g, String cardId);
 
+        /** The value Budget Cuts read: the least valued card goes (default: {@link #cardValue}). */
+        default double budgetCutValue(GameState g, String cardId) { return cardValue(g, cardId); }
+
         /** Does the seat hold a contract already (its timepiece is busy)? */
         boolean timepieceBusy(GameState g, int seat);
 
@@ -60,7 +63,7 @@ final class OutOfTurn {
                 double bestValue = Double.MAX_VALUE;
                 for (List<Object> o : pv.options()) {
                     int idx = ((Number) o.get(0)).intValue();
-                    double v = bot.cardValue(g, p.hand.get(idx));
+                    double v = bot.budgetCutValue(g, p.hand.get(idx));
                     why.add(new DecisionLog.Candidate(p.hand.get(idx), v, "hand " + idx));
                     if (v < bestValue) { bestValue = v; best = idx; }
                 }
