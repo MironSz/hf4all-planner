@@ -202,12 +202,26 @@ class GwToTwTest {
         assertEquals(0, ContractGoal.twUnlock(g, 0, "M4N231", "r", on), 1e-9);
     }
 
+    /** A Module 4 game with implants where the GW's promotion lacks only the contract (Colonists with 4 different augmentations aboard). */
+    private static void barredByTheContractOnly(GameState g) {
+        Player p = g.players.get(0);
+        g.config.noPromotionImplants = null;
+        CardInst colonist = CardInst.patent("M4B259", "w", Operations.newUid(g));
+        colonist.aug = new ArrayList<>(List.of("engine:f", "wardens:f", "jars:f", "goo:f"));
+        p.stacks.rocket.cards.add(colonist);
+        StateOps.syncRocketDry(p);
+    }
+
     @Test
     void aGoldSideOrExodusContractIsWorthTheTwItUnlocks() {
         BotParams on = BotParams.defaults();
         on.contractPlans.twUnlockVp = 10;
         GameState g = onItsColony(true);
         Player p = g.players.get(0);
+        assertEquals(0, ContractGoal.twUnlock(g, 0, "M4N231", "r", on), 1e-9, "Promotions without implants: no contract is asked, none unlocks anything (0b5ba89a)");
+        g.config.noPromotionImplants = null;
+        assertEquals(0, ContractGoal.twUnlock(g, 0, "M4N231", "r", on), 1e-9, "with implants and no augmented Colonist the contract alone lifts nothing");
+        barredByTheContractOnly(g);
         assertEquals(10, ContractGoal.twUnlock(g, 0, "M4N231", "r", on), 1e-9, "Solar Nebula Mafics, gold-side");
         assertEquals(0, ContractGoal.twUnlock(g, 0, "M4N231", "f", on), 1e-9, "its blue side lifts nothing");
         assertEquals(10, ContractGoal.twUnlock(g, 0, "M4N258", "f", on), 1e-9, "an Exodus contract on either side");
@@ -323,5 +337,62 @@ class GwToTwTest {
         assertTrue(held.stream().noneMatch(l -> l.contains("Thermochemical Heatsink Fountain")), "not for sale: " + held);
         org.junit.jupiter.api.Assumptions.assumeTrue(com.hf4all.game.engine.Operations.blackSalePrice(g, fountain) != null, "the Free Market buys it here");
         assertTrue(open.stream().anyMatch(l -> l.contains("Thermochemical Heatsink Fountain")), "the old reading offered it: " + open);
+    }
+
+    /* ---------------------------------------------------------------- GT-11: the GW's dome type in the type plan */
+
+    /** Round j1: 5 of 7 seats with an Operational GW never built a Factory of its dome type. Salt-water Zubrin's dome is M. */
+    @Test
+    void theGwsDomeTypeIsPulledWhileNoFactoryOfOursIsOfIt() {
+        BotParams off = BotParams.defaults(), on = BotParams.defaults();
+        on.factoryNetwork.planGwDomeOp = 6;
+        GameState g = game(false);
+        String s = siteOf("S");
+        factory(g, s);
+        gwRocketAt(g, s);
+        assertEquals("M", TypePlan.gwDomeNeed(g, 0, on), "the GW in space, its dome M, no M Factory of ours");
+        assertNull(TypePlan.gwDomeNeed(g, 0, off), "off by default");
+        Double m0 = TypePlan.scores(g, 0, null, off).get("M"), m1 = TypePlan.scores(g, 0, null, on).get("M");
+        org.junit.jupiter.api.Assumptions.assumeTrue(m0 != null && m1 != null, "an open M Site");
+        assertEquals(m0 + 6, m1, 1e-9, "the term on top of the type's score");
+        assertEquals(TypePlan.scores(g, 0, null, off).get("V"), TypePlan.scores(g, 0, null, on).get("V"), 1e-9, "another type unchanged");
+        factory(g, siteOf("M"));
+        assertNull(TypePlan.gwDomeNeed(g, 0, on), "an M Factory of ours: the dome's place is there");
+        g.year = 84 - 10;
+        StateOps.site(g, siteOf("M")).factory = false;
+        assertNull(TypePlan.gwDomeNeed(g, 0, on), "too late for the Factory, its Colony and the promotion");
+    }
+
+    /* ---------------------------------------------------------------- GT-12: the TW project built from the GW model */
+
+    /** j1-s53921 P0 (no contract bar): the GW on its way to its dome Colony, the greedy tw search found nothing for 18 years. */
+    @Test
+    void theTwBuilderPromotesOnTheColonyAndFliesThereFromElsewhere() {
+        BotParams on = BotParams.defaults();
+        on.projects.enabled = true;
+        on.projects.gw.enabled = true;
+        // the Levitated Dipole (1 Therm; its TW Dusty Plasma 3 Therms, dome S) with the 6-Therm radiator on our S Colony: both work there
+        String dipole = "M1W158";
+        GameState g = game(true); // Promotions without implants: no bar
+        for (List<String> d : g.decks.values()) d.remove(dipole);
+        String s = siteOf("S");
+        factory(g, s).colony = true;
+        gwRocketAt(g, s);
+        g.players.get(0).stacks.rocket.cards.replaceAll(x -> GW.equals(x.id) ? CardInst.patent(dipole, "b", x.uid) : x);
+        StateOps.syncRocketDry(g.players.get(0));
+        assertTrue(GwRocketGoal.operational(g, 0));
+        GwRocketGoal gw = new GwRocketGoal(on);
+        GoalContext c = ctx(on, gw, new PromotionsGoal(on));
+        com.hf4all.game.bot.MacroAction a = GwPlanBuilder.nextTw(gw, g, 0, c, on);
+        assertNotNull(a, "a step on the Colony of its dome");
+        assertTrue(a.label().startsWith("promote"), "the promotion where the engine offers it: " + a.label());
+        g.turn.op = "fundraise";
+        com.hf4all.game.bot.MacroAction later = GwPlanBuilder.nextTw(gw, g, 0, c, on);
+        assertTrue(later == null || !later.label().startsWith("promote"), "the Operation used: no promotion this Turn");
+        g.turn.op = null;
+        g.players.get(0).stacks.rocket.cards.replaceAll(x -> dipole.equals(x.id) ? CardInst.patent(x.id, "p", x.uid) : x);
+        assertTrue(GwRocketGoal.promotedTw(g, 0));
+        com.hf4all.game.bot.MacroAction after = GwPlanBuilder.nextTw(gw, g, 0, c, on);
+        assertTrue(after == null || !after.label().startsWith("promote"), "promoted: the Purple-Side's supports, no second promotion: " + (after == null ? "-" : after.label()));
     }
 }

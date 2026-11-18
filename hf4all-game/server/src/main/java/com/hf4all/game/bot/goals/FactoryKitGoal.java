@@ -136,7 +136,9 @@ public final class FactoryKitGoal extends Capability {
         if (!kit.complete()) {
             String d = kit.missing().isEmpty() ? null : kit.missing().get(0);
             if (d == null || !AcquireCardLeaf.available(g, me, d)) return out;
-            if ("robonaut".equals(d)) {
+            // OT-12: the robonaut on top of its deck planned beside one we own is asked as a card (the robonaut goal is met by the owned one)
+            boolean otherTop = kit.cards().stream().anyMatch(o -> o.card().uid != null && o.card().uid >= 720000 && o.card().uid < 730000);
+            if ("robonaut".equals(d) && !otherTop) {
                 out.add(ask(RobonautGoal.NAME, Map.of("isru", "99"), Boost.Strength.HIGH, "a robonaut for the factory kit"));
                 return out;
             }
@@ -675,13 +677,15 @@ public final class FactoryKitGoal extends Capability {
         Object mk = List.of("factoryKit", me, sig, tops, new java.util.TreeSet<>(engine), new java.util.TreeSet<>(gwKept));
         Map<Object, Object> m = ctx == null ? null : ctx.memo();
         if (m != null && m.containsKey(mk)) return (Kit) m.get(mk);
-        boolean was = SUBSETS.get();
+        boolean was = SUBSETS.get(), other = OTHER_TOP.get();
         SUBSETS.set(params(ctx).opening.kitSubset);
+        OTHER_TOP.set(params(ctx).opening.kitOtherTop && FactoryNetworkGoal.factories(g, me) == 0);
         Kit k;
         try {
             k = planKit(g, me, own, engine, ctx);
         } finally {
             SUBSETS.set(was);
+            OTHER_TOP.set(other);
         }
         if (m != null) m.put(mk, k);
         return k;
@@ -1020,12 +1024,47 @@ public final class FactoryKitGoal extends Capability {
                 + cur.aquas(quote(g, me, kit, CARD_COST * later, ctx)) + quality(kit, cur, params);
     }
 
+    /** OT-12: set while the planned kit is read with {@code opening.kitOtherTop} on ({@link #kit}). */
+    private static final ThreadLocal<Boolean> OTHER_TOP = ThreadLocal.withInitial(() -> false);
+
+    /** The researches a planned kit still takes (a cycle one more); no kit in sight: beyond any. */
+    private static int researches(Kit k) { return k.missing().size() + (k.cycle() ? 1 : 0) + (k.cards().isEmpty() ? 100 : 0); }
+
     private static Kit planKitFrom(GameState g, int me, List<GoodRocketGoal.Owned> own) {
         String zone = GameData.get().map.zoneOf(StateOps.bankNode(g.players.get(me)));
         Kit best = pair(g, me, own, zone);
         if (best != null) return best;
-        List<GoodRocketGoal.Owned> h = new ArrayList<>(own);
-        List<String> missing = new ArrayList<>();
+        Kit plan = fromTops(g, me, new ArrayList<>(own), new ArrayList<>(), zone);
+        if (!OTHER_TOP.get()) return plan;
+        // OT-12 (opening-tempo, opening.kitOtherTop): the kit of the owned robonaut (refinery) was the only one planned - its missing supports
+        // read from the deck tops, a useless top cycled - while the robonaut (refinery) on top of its own deck made a kit with fewer researches.
+        // k1-s32352 P0 Y19-Y38: Free Electron Laser, "missing [generator, reactor] (cycle a useless top)" for twenty years, the reactor and
+        // generator decks cycled seven times with 20-48 Aquas in the Bank; the game j1 of the same seed researched Tungsten Resistojet "to
+        // sell" in Y20, its kit read "missing [refinery]" at once and the first Factory stood in Y25. P1 of that replay: Nuclear Drill,
+        // "missing [refinery, reactor] (cycle a useless top)" Y15-Y45. The other deck's top is planned when its kit takes fewer researches.
+        int cost = researches(plan);
+        int k = 0;
+        for (String d : List.of("robonaut", "refinery")) {
+            k++;
+            if (cost < 2) break;
+            if (own.stream().noneMatch(o -> d.equals(o.deck()))) continue; // none owned: the plan above took that top
+            List<String> deck = g.decks.get(d);
+            if (deck == null || deck.isEmpty() || !SimHooks.visible(g, deck.get(0))) continue;
+            String top = deck.get(0);
+            if (own.stream().anyMatch(o -> o.card().id.equals(top))) continue;
+            List<GoodRocketGoal.Owned> h = new ArrayList<>();
+            h.add(new GoodRocketGoal.Owned(CardInst.patent(top, "w", 720000 + k), 1100 + k, d)); // first: missingDeck reads the first card of a deck
+            h.addAll(own);
+            Kit kit = pair(g, me, h, zone);
+            Kit alt = kit != null ? new Kit(kit.cards(), false, List.of(d), false, kit.isru()) : fromTops(g, me, h, new ArrayList<>(List.of(d)), zone);
+            if (alt.cards().stream().noneMatch(o -> o.card().id.equals(top))) continue; // a kit without that top: the plan above
+            if (researches(alt) < cost) { plan = alt; cost = researches(alt); }
+        }
+        return plan;
+    }
+
+    /** The kit of the cards {@code h} with the visible deck tops its missing decks take, one after another ({@code missing}: the tops taken already). */
+    private static Kit fromTops(GameState g, int me, List<GoodRocketGoal.Owned> h, List<String> missing, String zone) {
         boolean cycle = false;
         for (int k = 0; k < 4; k++) {
             String d = missingDeck(h, zone);

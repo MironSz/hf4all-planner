@@ -809,7 +809,8 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 if (built != null) { log.note(g, pi, "project " + id + ": the greedy search found none, the plan built from the contract"); p = built; }
             }
             // FW-12: a GW project the greedy search found no plan for is built from the GW model itself (GwPlanBuilder)
-            if ((!GoalPlanner.PROJECT_DONE.equals(p.stopped()) || p.turns().isEmpty()) && id.startsWith("gw") && !"gw-card".equals(id)) {
+            // GT-12: and the tw project from the GW model's way to the promotion (projects.gw.twBuilt)
+            if ((!GoalPlanner.PROJECT_DONE.equals(p.stopped()) || p.turns().isEmpty()) && ((id.startsWith("gw") && !"gw-card".equals(id)) || ("tw".equals(id) && params.projects.gw.twBuilt))) {
                 GoalPlanner.Plan built = builtGwPlan(g, id, done);
                 if (built != null) { log.note(g, pi, "project " + id + ": the greedy search found none, the plan built from the GW model"); p = built; }
             }
@@ -835,6 +836,12 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 StringBuilder steps = new StringBuilder();
                 for (GoalPlanner.TurnPlan tp : p.turns()) steps.append(" | ").append(labels(tp.macroActions()));
                 log.note(g, pi, "project " + id + ": its plan leaves our Operational GW not Operational - not committed (" + gwAtEnd(g, p) + ")" + steps);
+                continue;
+            }
+            // GT-13: nor one whose rolls may take what our working GW / TW needs (the plan's risk record, the Rocket's Belt Rolls counted)
+            String belt = !id.startsWith("gw") && !"tw".equals(id) ? rollTakesGw(g, p) : null;
+            if (belt != null) {
+                log.note(g, pi, "project " + id + ": a roll of its plan may take what our Operational GW needs - not committed (" + belt + ")");
                 continue;
             }
             if ("factory".equals(id) && params.projects.commit.typeSlack >= 0) {
@@ -1152,7 +1159,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             }
         };
         try {
-            return com.hf4all.game.bot.goals.GwPlanBuilder.build(gw, pi, planner.context(), params, adapter, done, horizonOf(id), preload);
+            return com.hf4all.game.bot.goals.GwPlanBuilder.build(gw, pi, planner.context(), params, adapter, done, horizonOf(id), preload, "tw".equals(id));
         } catch (RuntimeException e) {
             return null;
         }
@@ -1168,7 +1175,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         long t0 = System.currentTimeMillis();
         List<List<MacroAction>> turns = builtGwTurns(gw, g, id, done, false);
         // FW-33: none - again with the GW's supports taken aboard before the Rocket fetches it from an Outpost
-        if (turns == null) turns = builtGwTurns(gw, g, id, done, true);
+        if (turns == null && !"tw".equals(id)) turns = builtGwTurns(gw, g, id, done, true);
         if (turns == null) return null;
         List<GoalPlanner.TurnPlan> tps = new ArrayList<>();
         int year = g.year;
@@ -1444,6 +1451,33 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         if (com.hf4all.game.bot.goals.GwRocketGoal.gwStack(g, pi) == null || !com.hf4all.game.bot.goals.GwRocketGoal.operational(g, pi)) return false;
         GameState end = endState(g, p);
         return end != null && (com.hf4all.game.bot.goals.GwRocketGoal.gwStack(end, pi) == null || !com.hf4all.game.bot.goals.GwRocketGoal.operational(end, pi));
+    }
+
+    /**
+     * GT-13 ({@code projects.gw.beltGuard} with {@code planner.rocketBeltRisk}): the first roll of plan {@code p} that may take a card our
+     * Operational GW / TW needs - the GW itself or a card without which it lacks more ({@code GwRocketGoal.lack}) - with at least beltGuard
+     * probability, as "label p=..: card"; null when none (or off).
+     */
+    private String rollTakesGw(GameState g, GoalPlanner.Plan p) {
+        double limit = params.projects.gw.beltGuard;
+        if (limit <= 0 || !params.planner.rocketBeltRisk || p.risks() == null) return null;
+        String key = com.hf4all.game.bot.goals.GwRocketGoal.gwStack(g, pi);
+        if (key == null || !com.hf4all.game.bot.goals.GwRocketGoal.operational(g, pi)) return null;
+        com.hf4all.game.model.Stack s = g.players.get(pi).stacks.get(key);
+        String zone = com.hf4all.game.data.GameData.get().map.zoneOf(s.node);
+        java.util.Set<String> needed = new java.util.HashSet<>();
+        for (com.hf4all.game.model.CardInst c : s.cards) {
+            if (c.crew != null) continue;
+            if (com.hf4all.game.engine.Isotope.isGw(c)) { needed.add(com.hf4all.game.engine.Cards.stats(c).name); continue; }
+            List<com.hf4all.game.model.CardInst> rest = new ArrayList<>(s.cards);
+            rest.remove(c);
+            if (com.hf4all.game.bot.goals.GwRocketGoal.lack(rest, zone) > 0) needed.add(com.hf4all.game.engine.Cards.stats(c).name);
+        }
+        for (com.hf4all.game.model.SimHooks.RiskEntry r : p.risks()) {
+            if (r.label() == null || !r.label().startsWith("Belt Roll") || r.pFail() < limit || r.what() == null) continue;
+            for (String name : r.what().split(", ")) if (needed.contains(name)) return String.format(java.util.Locale.ROOT, "%s p=%.2f: %s", r.label(), r.pFail(), name);
+        }
+        return null;
     }
 
     /** GT-03: for the log - where our GW stands at the end of plan {@code p} and what it lacks there. */
