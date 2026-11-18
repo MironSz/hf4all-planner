@@ -69,7 +69,9 @@ public final class BotParams {
             // the session branches' keys (framework projects.*, ship-quality goodRocket.q* / upgradePull, the type plan's late terms, contracts): no range in the _tune section yet
             "contractPlans.defaultVp", "contractPlans.horizon", "contractPlans.implantVp", "contractPlans.loanMarginVp", "contractPlans.minValueVp", "contractPlans.pDefaultBase", "contractPlans.pDefaultPerHazard", "contractPlans.pDefaultShortSlack", "contractPlans.priority", "contractPlans.revalueYears", "contractPlans.reviewEveryYears", "contractPlans.reviewMinVp", "contractPlans.slackYears", "contractPlans.tripTurnsGuess", "contractPlans.twUnlockVp", "contractPlans.twUnlockMinYears", "contractPlans.openFirstVp", "contractPlans.reviewFirstVp", "contractPlans.twTurnVp", "projects.gw.beltGuard", "contractPlans.reviewTwShare", "contractPlans.reviewEveryYearsTw", "dirtside.pathCardWait", "dirtside.pathCardYearsLeft", "dirtside.pathCycleShare", "dirtside.pathMinFactories", "dirtside.pathSiteTurns", "dirtside.pathSiteWant", "dirtside.pathTripTurns", "factoryNetwork.planDirtsideDome", "factoryNetwork.planGwDomeOp", "factoryNetwork.planGwDomeOpYears", "factoryNetwork.planGwEarly", "factoryNetwork.planGwLate", "factoryNetwork.planShipGainScale", "factoryNetwork.planUpgradeFactories", "factoryNetwork.planUpgradeLate", "factoryNetwork.upgradeMinCards", "factoryNetwork.upgradePull", "factoryNetwork.upgradePullCap", "goodRocket.maxFlips", "goodRocket.qAqua", "goodRocket.qBurnsEnd", "goodRocket.qBurnsStart", "goodRocket.qFlyEarly", "goodRocket.qFlyShare", "goodRocket.qHorizon", "goodRocket.qLandEnd", "goodRocket.qLandNetEnd", "goodRocket.qLandNetStart", "goodRocket.qLandRiseYear", "goodRocket.qLandWeight", "goodRocket.qScale", "goodRocket.qTankAquas", "goodRocket.qTurn", "goodRocket.upgradeMinVp", "projects.aquasPerOp", "projects.commit.horizon", "projects.commit.horizonDirtside", "projects.commit.horizonShipTrip", "projects.commit.horizonShipUp", "projects.commit.retryTurns", "projects.commit.riskSites", "projects.commit.shipTripTries", "projects.commit.typeSlack", "projects.commit.typeTurns", "projects.gw.capTurns", "projects.gw.cardShare", "projects.gw.endValue", "projects.gw.flowVpPerTurn", "projects.gw.maxHoldTurns", "projects.gw.minSlack", "projects.gw.priorityFactor", "projects.gw.useTurns", "projects.gw.weight", "projects.hygieneShare", "projects.turnsPerFactory", "projects.weight",
             // opening-tempo: the opening's switches (shares and model constants, no range in the _tune section)
-            "opening.firstKitShare", "opening.firstMissTurns", "opening.firstSiteTypeShare", "opening.saleAquas", "opening.researchCards");
+            "opening.firstKitShare", "opening.firstMissTurns", "opening.firstSiteTypeShare", "opening.saleAquas", "opening.researchCards",
+            // ship-upgrades: the Black-Side upgrade terms (SU-01..SU-05, shares and a gate, no range in the _tune section)
+            "goodRocket.upSingleShare", "goodRocket.upBlackShare", "goodRocket.upMinYearsLeft", "goodRocket.upKitWaitTurns", "goodRocket.upHereMinVp", "goodRocket.upBlackMinNet", "freighter.minYearsLeft");
 
     /** A stage table (name -> value) in the given order. */
     static java.util.Map<String, Double> stages(Object... kv) {
@@ -908,6 +910,46 @@ public final class BotParams {
         public int maxFlips = 5;
         /** SQ-06: the least a Black-Side set must be worth (VP over Q's horizon, the whole ship, less its extra ET Turns) to be made or flown to. */
         public double upgradeMinVp = 1.0;
+        /**
+         * SU-01 (ship-upgrades, 2026-11-17): a Black-Side set's worth also counts this share of the drop of the ship's single-engine shortfall
+         * (the strong thrifty engine, {@code strongNet} / {@code strongFuel}) over the flying Turns left; 0 = off. Probe on f1 Y48/Y60: setWorth
+         * read only Q (cruise + landing), which takes a 2/0 sail or a 1/0.3 grid plus the Crew's 13/8 for the landings as nearly ideal - no
+         * Black-Side that makes one engine both strong and thrifty counted as an upgrade.
+         */
+        public double upSingleShare = 0;
+        /**
+         * SU-02: each card on its Black-Side in a ship cuts its cruise cost by this share (multiplicative, so never below 0): what Q does not see
+         * of a Black-Side - its rad-hardness against belts, flares and Glitches, its lighter mass, the Black-Side-only abilities (the user's
+         * target profile of 2026-11-14: many Black-Sides). 0 = off. Probe: Bubble Membrane -> Electrostatic Membrane, Cascade Photovoltaic ->
+         * Buckyball C60 read a Q drop of 0.000.
+         */
+        public double upBlackShare = 0;
+        /**
+         * SU-02b: the Black-Side cut of the cruise cost (upBlackShare) only for a ship whose thriftiest engine has at least this net thrust; 0 = any.
+         * Ablation on s1-s14040 (a3 vs a1, 2026-11-18): with upBlackShare alone the ship moved from Pulsed Inductive 3-4 / 1.0 to Electric Sail
+         * 1 / 0 for its cruise, the next factory kit had no ship to fly on - 2 Factories instead of 4, no GW (the base: Operational Y63).
+         */
+        public int upBlackMinNet = 0;
+        /**
+         * SU-03: the rocket goals' fade follows the flying years an upgrade still serves (Q's flying Turns left over the horizon) whenever a
+         * Black-Side set worth making waits at a Factory of ours, instead of the clock alone (0 at Y69 while 27 of 52 Factories came after Y48);
+         * late in the game ({@code minYearsLeft}..{@code upMinYearsLeft}) the goals stay active for those sets only (no research, no catalog).
+         */
+        public boolean upFadeByUse = false;
+        /** SU-03: with upFadeByUse, the rocket goals' Black-Side asks last until this many years are left. */
+        public int upMinYearsLeft = 3;
+        /**
+         * SU-04: with the factory kit boosted and waiting on the map, a ship-trip to a Black-Side set at a Factory of ours elsewhere is still
+         * planned when it ends within this many Turns (the kit waits that long); 0 = off (no trip while the kit waits). Probe f1-s48817 P1 Y60:
+         * the Rocket at the Bank, 15 sets worth 7-17 VP at three C Factories, none a trip target - the kit waited for the Rocket.
+         */
+        public int upKitWaitTurns = 0;
+        /**
+         * SU-06: the least a Black-Side set at the Factory where the Rocket already stands must be worth (VP over Q's horizon) to be made there -
+         * no trip, only the Operations; below 0 = off (upgradeMinVp, the threshold of a trip). Probe on the 37 f1 snapshots with the Rocket on
+         * a Factory of ours: 10 had a set to make there, worth 0.2-0.9 VP, none made.
+         */
+        public double upHereMinVp = -1;
         /** SQ-07: Q by rule H2 - one engine for a whole move, a landing on another engine a Turn later (ShipQuality.turnH2); off: the old pair per Turn. */
         public boolean qOneEngine = true;
         /** Q: divided by the flying Turns of the horizon - the cost per flying Turn, on the scale of the other goals' distances. */
@@ -1063,6 +1105,11 @@ public final class BotParams {
         public java.util.Map<String, Double> stageValue = stages("card", 0.5, "boosted", 0.5, "working", 1.0);
         /** VP-equivalent of a working Freighter, the sum of {@code stageValue}. */
         public double value = 2.0;
+        /**
+         * SU-05 (ship-upgrades, 2026-11-17): no Freighter is researched or ET-produced with fewer years left than this; 0 = off. Round f1: 10
+         * Freighters made (7 after Y64), none ever moved or scored - each took the Operation of an ET production a ship card could have had.
+         */
+        public int minYearsLeft = 0;
 
         public double stage(String stage) { return BotParams.stage(stageValue, stage, "freighter"); }
     }

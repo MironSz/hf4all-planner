@@ -65,6 +65,7 @@ public final class FreighterGoal implements Goal {
     @Override public boolean active(GameState g, int me) {
         Player p = g.players.get(me);
         if (!StateOps.hasModule(g, "m1") || factories(g, me).isEmpty()) return false;
+        if (params.freighter.minYearsLeft > 0 && g.config.cycles * 12 - g.year < params.freighter.minYearsLeft) return false; // SU-05
         List<String> deck = g.decks.get("freighter");
         return p.stacks.freighter != null || cardInHand(p) || (deck != null && !deck.isEmpty());
     }
