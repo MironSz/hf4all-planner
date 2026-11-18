@@ -70,6 +70,11 @@ public final class NextFactory {
         if (stage == 4) return new Eta(opStart + Math.max(1, tries) + 1, 0, 0, 0, Math.max(1, tries) + 1, stage, "[prospect, industrialize]");
         double out = site != null && site.out() != null ? site.out().turns : FactoryNetworkGoal.FLIGHT_TURNS;
         double tail = out + a.refuelTurns() + tries + 1;
+        // OT-11 (opening.etaStop): "no Site on this fuel: land on X to refuel" - its Site is the stop, not a Factory's: the way on from there is
+        // read after the landing as the estimate (FLIGHT_TURNS, a refuelling kit has no Site yet), so the landing read as a loss of the Turns
+        // the stop's own short way hid. k1-s53020 P0 Y32-Y44: the kit at Lagrange #369 after a missed prospect, "land on Eichsfeldia to
+        // refuel (out 1 Turns)" ETA 5.0, "fly the factory kit to Eichsfeldia" eta:next-factory -0.287 against "nothing" -0.096 for 13 years.
+        if (params.opening.etaStop && stage == 3 && a.detail().startsWith(FactoryNetworkGoal.STOP)) tail = FactoryNetworkGoal.FLIGHT_TURNS + a.refuelTurns() + tries + 1;
         if (stage == 3) {
             // The kit waits for a ship (FactoryNetworkGoal.WAITS): the Rocket away comes home first, then the kit departs (the g82 Y50 gap:
             // "fly the Crew home" read the next Factory's ETA as unchanged, so the GW project's leg to its maker won the Turn).
@@ -105,6 +110,20 @@ public final class NextFactory {
         int cycleRoom = 0;
         if (params.opening.etaMoney && stage <= 1 && kit != null && kit.cycle())
             cycleRoom = (int) Math.max(0, Math.min(3, Contracts.patentHand(p)) + Math.ceil(params.opening.researchCards) - 3);
+        // OT-10 (opening.etaRoom): every research after the first finds the Hand the one before it left (its card and bonus supports,
+        // opening.researchCards) - the room before each is counted now, so a research of a kit card is a step done and not a loss. k1-s32352 P1
+        // Y15-Y44: "missing [refinery, reactor]", 3 patents, 16-69 Aquas (no money short for the room's sales to pay): "research
+        // Carbo-Chlorination for the factory kit" read eta:next-factory -0.194 (research 1, room 2 after it) against a Fundraise's -0.097
+        // (research 2, room 0), the refinery was researched in Y44.
+        if (params.opening.etaRoom && stage <= 1 && missing > 1 && !StateOps.academiaExempt(g, p)) {
+            int hand = Math.min(3, Contracts.patentHand(p)), cards = (int) Math.ceil(params.opening.researchCards);
+            cycleRoom = 0;
+            for (int i = 1; i < missing; i++) {
+                hand += cards; // the research before this one
+                cycleRoom += Math.max(0, hand - 3);
+                hand = Math.min(3, hand);
+            }
+        }
         ops += room + cycleRoom;
         int quote = kit == null ? 0 : params.opening.etaMoney && !kit.complete() ? fullQuote(g, me, kit, ctx)
                 : FactoryKitGoal.quote(g, me, kit, kit.complete() ? 0 : FactoryKitGoal.CARD_COST * kit.missing().size(), ctx);
@@ -185,7 +204,22 @@ public final class NextFactory {
         }
         int sells = Math.min(spare, (left + sale - 1) / sale);
         int rest = Math.max(0, left - sale * sells);
-        return new int[] {sells + (int) Math.ceil(rest / Math.max(0.5, params.projects.aquasPerOp)), left};
+        return new int[] {sells + (int) Math.ceil(rest / Math.max(0.5, Math.min(params.projects.aquasPerOp, blockedIncome(g, me, params, roomSales + sells)))), left};
+    }
+
+    /**
+     * OT-09 ({@code opening.kitInParts}): the Aquas a Turn while the income is blocked - the Hand at the academia limit (I2a) after the sales
+     * counted ({@code sold}), so no research to sell, and nothing spare left to sell: the Home Bernal's profit (2B3d) and what a Fundraise
+     * pays (nothing under the Paleoconservative Directive without glory, O5b). Infinite when the income is not blocked or the switch is off.
+     * j1-s53921 P1 Y16-Y22: the complete kit of four cards in the Hand, 13-19 Aquas of its 20, the Honor Law in force - no Fundraise, no
+     * research, no spare card; "nothing" seven Turns at an Aqua a year while the ETA read "money 9 (short 13)" at {@code projects.aquasPerOp}
+     * and the boost of three of the kit's cards (room for a research to sell) read as no gain.
+     */
+    static double blockedIncome(GameState g, int me, BotParams params, int sold) {
+        if (!params.opening.kitInParts || g.war != null) return Double.POSITIVE_INFINITY;
+        Player p = g.players.get(me);
+        if (Operations.canBid(g, me) || Contracts.patentHand(p) - sold < 4) return Double.POSITIVE_INFINITY;
+        return (com.hf4all.game.engine.BernalStack.hasHome(p) ? 1 : 0) + Math.max(0, com.hf4all.game.engine.Politics.fundraiseIncome(g, me));
     }
 
     /** The Rocket's way to the Bank: the refuels where it stands and the Turns of the route. */
