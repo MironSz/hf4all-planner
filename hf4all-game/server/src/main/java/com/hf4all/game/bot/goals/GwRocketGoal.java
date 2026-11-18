@@ -673,8 +673,20 @@ public final class GwRocketGoal implements Goal {
      */
     public static String beltTakes(GameState g, int me, List<com.hf4all.game.model.SimHooks.RiskEntry> risks, int from, double limit) {
         if (risks == null || limit <= 0) return null;
+        Set<String> needed = neededNames(g, me);
+        if (needed.isEmpty()) return null;
+        for (int i = Math.max(0, from); i < risks.size(); i++) {
+            com.hf4all.game.model.SimHooks.RiskEntry r = risks.get(i);
+            if (r.label() == null || !r.label().startsWith("Belt Roll") || r.pFail() < limit || r.what() == null) continue;
+            for (String name : r.what().split(", ")) if (needed.contains(name)) return String.format(java.util.Locale.ROOT, "%s p=%.2f: %s", r.label(), r.pFail(), name);
+        }
+        return null;
+    }
+
+    /** The names of the cards our Operational GW / TW needs in {@code g}: the GW and every card without which it lacks more; empty when not Operational. */
+    public static Set<String> neededNames(GameState g, int me) {
         String key = gwStack(g, me);
-        if (key == null || !operational(g, me)) return null;
+        if (key == null || !operational(g, me)) return Set.of();
         Stack s = g.players.get(me).stacks.get(key);
         String zone = GameData.get().map.zoneOf(s.node);
         Set<String> needed = new java.util.HashSet<>();
@@ -685,12 +697,7 @@ public final class GwRocketGoal implements Goal {
             rest.remove(c);
             if (lack(rest, zone) > 0) needed.add(Cards.stats(c).name);
         }
-        for (int i = Math.max(0, from); i < risks.size(); i++) {
-            com.hf4all.game.model.SimHooks.RiskEntry r = risks.get(i);
-            if (r.label() == null || !r.label().startsWith("Belt Roll") || r.pFail() < limit || r.what() == null) continue;
-            for (String name : r.what().split(", ")) if (needed.contains(name)) return String.format(java.util.Locale.ROOT, "%s p=%.2f: %s", r.label(), r.pFail(), name);
-        }
-        return null;
+        return needed;
     }
 
     /**

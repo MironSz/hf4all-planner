@@ -450,7 +450,9 @@ class GwToTwTest {
         assertNull(GwRocketGoal.beltTakes(g, 0, List.of(new com.hf4all.game.model.SimHooks.RiskEntry("Belt Roll", 1.0, "Vatican Observers")), 0, 0.34),
                 "a card the GW does not need");
         assertNotNull(GwRocketGoal.beltTakes(g, 0, List.of(new com.hf4all.game.model.SimHooks.RiskEntry("Belt Roll", 0.5, gw)), 0, 0.34), "the GW itself");
+        assertEquals(java.util.Set.of(gw, support), GwRocketGoal.neededNames(g, 0), "GT-15b: what the working GW needs");
         g.players.get(0).stacks.rocket.cards.removeIf(c -> FOUNTAIN.equals(c.id));
+        assertTrue(GwRocketGoal.neededNames(g, 0).isEmpty(), "not Operational: nothing at stake");
         assertNull(GwRocketGoal.beltTakes(g, 0, r, 0, 0.34), "a GW not Operational: nothing to guard");
     }
 }
