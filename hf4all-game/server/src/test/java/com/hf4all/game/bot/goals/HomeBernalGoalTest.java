@@ -244,6 +244,22 @@ class HomeBernalGoalTest {
         p.aquas = 999;
         g.turn = Turn.fresh();
         for (Boost x : goal.boosts(g, me, ctx)) assertFalse(x.note() != null && x.note().startsWith("room for the next research"), "with the Aquas the cards go up instead: " + x);
+        assertTrue(goal.boosts(g, me, ctx).stream().anyMatch(x -> TransportGoal.NAME.equals(x.to())), "off: the Bernal goes up before a bundle of it flies");
+
+        // OT-14 (opening.bundleFirst): no Bernal goes up in stage 2, Aquas or not - the least needed card is sold for room
+        BotParams on = BotParams.defaults();
+        on.opening.bundleFirst = true;
+        HomeBernalGoal first = new HomeBernalGoal(on);
+        GoalPlanner planner = new GoalPlanner(on, new InProcessRoutePlanner(on), null, null);
+        Goals.registerFactories(planner, on);
+        planner.begin(List.of(first));
+        g.turn = Turn.fresh();
+        List<Boost> held = first.boosts(g, me, planner.context());
+        assertTrue(held.stream().noneMatch(x -> TransportGoal.NAME.equals(x.to())), "on: no boost of the Bernal in stage 2: " + held);
+        Boost room = null;
+        for (Boost x : held) if (DiscardCardLeaf.NAME.equals(x.to()) && x.note() != null && x.note().startsWith("room for the next research")) room = x;
+        assertNotNull(room, "on: a sale for room: " + held);
+        assertEquals(first.leastNeeded(g, p, parts), room.params().get("card"));
     }
 
     /** A Bernal at LEO ready to fly, with no Aquas for its tanks, asks for the money instead of nothing (seed 7 P0 Y21-Y29: nine idle years). */

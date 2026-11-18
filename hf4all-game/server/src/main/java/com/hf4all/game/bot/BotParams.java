@@ -731,6 +731,11 @@ public final class BotParams {
          * take one Hand card of our choice, so with a card in the Hand (or a bonus support coming) the research leaves one card more after them.
          */
         public boolean cutsResearch = false;
+        /**
+         * OT-14: no Bernal boost before a bundle of it flies home (the Home Bernal's stage 3) - in stage 2 at the academia limit neither the
+         * Bernal with all its cards nor with a part of them goes up: the room for the next research comes from the sale of its least needed card.
+         */
+        public boolean bundleFirst = false;
     }
 
     /**
