@@ -143,4 +143,33 @@ class IdlePlanTest {
         for (Boost b : on.net().boosts(g, me, on.planner().context())) if ("transport".equals(b.to()) && "479".equals(b.params().get("to"))) asked = true;
         assertTrue(asked, "on: the kit's flight to Badenia asked");
     }
+
+    /** The network's distance for seat {@code me} with the loop parameters, {@code idle.homeBest} as given. */
+    private static double netDistance(GameState g, int me, boolean homeBest) {
+        BotParams p = base();
+        p.idle.homeBest = homeBest;
+        return bot(p).net().distance(g, me);
+    }
+
+    /**
+     * IP-05 (GT-18): k1-s82478 P0 Y42 (loop-games/gw-to-tw/runs/k1-s82478/state-y42.json) - the Crew's Rocket with the GW on our Factory,
+     * its tank empty. The Factory's refuel keeps the water as 7 FTs aboard. Off: the way home read arithmetically ("1 refuel, then 3") and,
+     * after the refuel, with the FTs not counted ("2 refuels, then 3"): the refuel raises the network's distance, so it is never taken
+     * (44 years in the game). On: the refuels played and the FTs poured - the refuel brings the next Factory nearer.
+     */
+    @Test
+    void aRefuelOnOurFactoryBringsTheRocketsWayHomeNearer() {
+        int me = 0;
+        GameState g = fixture("k1-s82478-y42.json", me);
+        java.util.List<com.hf4all.game.engine.Operations.RefuelOpt> opts = com.hf4all.game.engine.Operations.refuelOptions(g);
+        int idx = -1;
+        for (int i = 0; i < opts.size(); i++) if ("rocket".equals(opts.get(i).key) && (idx < 0 || opts.get(i).fts > opts.get(idx).fts)) idx = i;
+        assertTrue(idx >= 0, "a refuel on our Factory");
+        GameState after = Sim.asCurrent(g, me);
+        com.hf4all.game.engine.Operations.refuel(after, idx, "rocket", false, null);
+        after.turn = com.hf4all.game.model.Turn.fresh();
+        assertTrue(after.players.get(me).stacks.rocket.ftsOr0() > 0, "the water kept as FTs");
+        assertTrue(netDistance(after, me, false) > netDistance(g, me, false), "off: the refuel reads as a loss");
+        assertTrue(netDistance(after, me, true) < netDistance(g, me, true), "on: the refuel brings the next Factory nearer");
+    }
 }

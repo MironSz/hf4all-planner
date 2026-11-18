@@ -794,6 +794,84 @@ public final class RocketKit {
 
     static int maxRefuels(com.hf4all.game.bot.BotParams params) { return params != null && params.projects.gw.enabled ? MAX_REFUELS_PLANS : MAX_REFUELS; }
 
+    /**
+     * IP-05 ({@code idle.homeBest}, GT-18): a copy of {@code g} (our Turn) with the Rocket's FT cargo poured into its Fuel Strip (G2a, a free
+     * action: water FTs into a water or empty tank, isotope FTs into an isotope or empty one); null when it carries none or none pours. A refuel
+     * on a Factory that keeps the water as FTs left the tank empty on paper: k1-s82478 P0 on Mercury: North pole read "1 refuel, then 3"
+     * before the refuel and "2 refuels, then 3" after it (7 water FTs aboard), so it never refuelled.
+     */
+    public static GameState ftsPoured(GameState g, int me) {
+        Stack r = g.players.get(me).stacks.rocket;
+        if (r == null || r.allFts() <= 0) return null;
+        GameState c = com.hf4all.game.bot.Sim.asCurrent(g, me);
+        boolean poured = false;
+        for (String grade : List.of("water", "isotope")) {
+            Stack cr = c.players.get(me).stacks.rocket;
+            int n = "water".equals(grade) ? cr.ftsOr0() : cr.isoFtsOr0();
+            if (n <= 0) continue;
+            try {
+                GameState t = com.hf4all.game.bot.Sim.copy(c);
+                com.hf4all.game.engine.Actions.ftToFuel(t, n, grade, "rocket");
+                c = t;
+                poured = true;
+            } catch (RuntimeException e) {
+                // the tank holds the other grade, or the Wet Mass limit: these FTs stay cargo
+            }
+        }
+        return poured ? c : null;
+    }
+
+    /**
+     * IP-05 ({@code idle.homeBest}, GT-18): {@link #afterRefuels} with each refuel played on a copy as the leaves play it - the option with the
+     * most FTs that adds Fuel ({@link #bestRefuel}), the FT cargo poured into the tank ({@link #ftsPoured}), the ship read again
+     * ({@link #shipOf}) - so the way after the refuels is the one the Rocket has once it refuelled. The arithmetic reading promised "1 refuel,
+     * then 3" on the empty tank at Mercury: North pole (k1-s82478 P0); the refuel played gave 7 water FTs and a 6-Turn way, so the refuel read
+     * as a loss against its own promise and was never taken (44 years). Memoised per position.
+     */
+    static Refuelled afterRefuelsPlayed(GameState g, int me, GoalContext ctx, List<String> to) {
+        Map<Object, Object> memo = ctx.memo();
+        Object mk = memo == null ? null : List.of("afterRefuelsPlayed", stateKey(g, me), g.cyclePos, List.copyOf(to));
+        if (memo != null && memo.containsKey(mk)) { Object v = memo.get(mk); return v instanceof Refuelled r ? r : null; }
+        Refuelled out = null;
+        GameState c = com.hf4all.game.bot.Sim.asCurrent(g, me);
+        try {
+            for (int n = 1, max = maxRefuels(ctx.params()); n <= max && out == null; n++) {
+                c.turn = com.hf4all.game.model.Turn.fresh();
+                c.move = null;
+                Stack t = c.players.get(me).stacks.rocket;
+                List<com.hf4all.game.engine.Operations.RefuelOpt> opts = com.hf4all.game.engine.Operations.refuelOptions(c);
+                int idx = -1;
+                for (int i = 0; i < opts.size(); i++) {
+                    com.hf4all.game.engine.Operations.RefuelOpt o = opts.get(i);
+                    if ("rocket".equals(o.key) && o.fts > 0 && gradeAfterRefuel(t, o) != null && (idx < 0 || o.fts > opts.get(idx).fts)) idx = i;
+                }
+                if (idx < 0) break;
+                int before = FuelTrack.fuelSteps(t.fuel) + t.allFts();
+                com.hf4all.game.engine.Operations.refuel(c, idx, "rocket", false, null);
+                GameState p = ftsPoured(c, me);
+                if (p != null) c = p;
+                Stack after = c.players.get(me).stacks.rocket;
+                if (FuelTrack.fuelSteps(after.fuel) + after.allFts() <= before) break; // the Strip is full
+                Ship ship = shipOf(c, me, "rocket", ctx);
+                if (ship == null) continue;
+                Routes rt = routes(ctx, ship, ship.node(), ship.fuelSteps(), c.cyclePos);
+                if (rt == null) continue;
+                RoutePrice price = RoutePrice.of(c, me, ctx, ship, ctx.params());
+                RoutePlan best = null;
+                for (String node : to) {
+                    var site = GameData.get().map.node(node);
+                    for (RoutePlan r : rt.all(node))
+                        if ((site == null || !site.isSite() || landingNet(ship, r, ctx.params()) > site.size) && (best == null || price.order().compare(r, best) < 0)) best = r;
+                }
+                if (best != null) out = new Refuelled(n, best);
+            }
+        } catch (RuntimeException e) {
+            out = null; // a refuel the engine refuses (past Wet Mass 32): no way on by refuels
+        }
+        if (memo != null) memo.put(mk, out == null ? "none" : out);
+        return out;
+    }
+
     /** The fewest refuels where a ship stands that find it a way on, and that way. */
     public record Refuelled(int refuels, RoutePlan route) {}
 
@@ -804,6 +882,7 @@ public final class RocketKit {
      */
     public static Refuelled afterRefuels(GameState g, int me, GoalContext ctx, Ship ship, List<String> to) {
         if (g.current != me) return null;
+        if (ctx != null && ctx.params() != null && ctx.params().idle.homeBest && "rocket".equals(ship.key())) return afterRefuelsPlayed(g, me, ctx, to);
         com.hf4all.game.engine.Operations.RefuelOpt opt = bestRefuel(g, me, ship.key());
         if (opt == null) return null;
         int fts = opt.fts;

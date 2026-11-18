@@ -904,6 +904,10 @@ public final class FactoryNetworkGoal implements Goal {
         // the kit's real trip in the price (assess) passes the cap, so only this part, beside the cap, moves the distance when it is written off.
         if (deadView(g, me) != null) return deadCost(g, me);
         if (g.current != me) return 0;
+        if (params.idle.homeBest) { // IP-05 (GT-18): the FT cargo poured into the tank first (a free action)
+            GameState poured = RocketKit.ftsPoured(g, me);
+            if (poured != null) return rocketHome(poured, me);
+        }
         Map<Object, Object> m = memo();
         Object mk = List.of("rocketHome", RocketKit.stateKey(g, me), g.cyclePos);
         if (m != null && m.get(mk) instanceof Double v) return v;
@@ -912,8 +916,13 @@ public final class FactoryNetworkGoal implements Goal {
         if (ship != null) {
             RoutePrice price = RoutePrice.of(g, me, ctx, ship, params);
             RoutePlan home = RocketKit.returnHome(g, me, ctx, ship);
-            if (home != null) out = cur.turns(price.turns(home));
-            else {
+            if (home != null) {
+                out = cur.turns(price.turns(home));
+                if (params.idle.homeBest) { // IP-05 (GT-18): the refuels' way when it is the better one
+                    RocketKit.Refuelled rf = RocketKit.afterRefuels(g, me, ctx, ship, List.of(StateOps.bankNode(p)));
+                    if (rf != null) out = Math.min(out, cur.turns(rf.refuels() + price.turns(rf.route())));
+                }
+            } else {
                 RocketKit.Refuelled rf = RocketKit.afterRefuels(g, me, ctx, ship, List.of(StateOps.bankNode(p)));
                 if (rf != null) out = cur.turns(rf.refuels() + price.turns(rf.route()));
                 else { // change 167: the Crew alone, its cargo to the Hand, then the refuels there and the way home (CrewHomeGoal.dropped)

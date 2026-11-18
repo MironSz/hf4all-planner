@@ -764,6 +764,12 @@ public final class BotParams {
          * a Turn; the transport's flight found no route, the refuel at our iso Factory read as no gain, 32 idle years.
          */
         public boolean homeSafe = false;
+        /**
+         * IP-05 (GT-18, SU-01): the next Factory's ETA reads the Rocket's way home as the better of the route on the fuel aboard and the route
+         * after refuels where it stands - not the first when there is one. k1-s82478 P0: on the empty tank at our Mercury Factory "1 refuel,
+         * then 3"; after a water refuel "home in 6", so every refuel read as a loss and the Crew's GW Rocket stood there 44 years.
+         */
+        public boolean homeBest = false;
     }
 
     public static final class Projects {
