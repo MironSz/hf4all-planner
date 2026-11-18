@@ -700,6 +700,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             }
             if ("factory".equals(id) && params.projects.commit.typeSlack >= 0) {
                 GoalPlanner.Plan typed = byTypePlan(g, id, p, done);
+                if (typed == p && params.projects.commit.newTypeSlack >= 0) typed = byNewType(g, id, p, done); // OT-15
                 if (typed != p) p = pruned(g, typed, done, id);
             }
             if ("factory".equals(id) && params.projects.commit.riskSites > 1) {
@@ -1143,6 +1144,59 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         log.note(g, pi, String.format(java.util.Locale.ROOT, "project %s: the type plan's %s - %s (%s) E %.1f vs %s (%s) E %.1f: %s", id, want, map.name(nk), want, ek,
                 map.name(n1), map.node(n1).spec, e1, strands != null ? strands : take ? "the type plan's Site taken" : "too far, the first kept"));
         return take ? pk : first;
+    }
+
+    /**
+     * OT-15 ({@code projects.commit.newTypeSlack}, the hub's bug of 2026-11-18): a Factory plan to a type we own yields to a plan to any type we
+     * lack when its expected Turns are at most newTypeSlack more (the Bust chance weighed as in {@link #byExpectedEta}), after the type plan's
+     * own type found no plan or was too far ({@link #byTypePlan}). Joint round j2: 18 of 51 Factories repeated a type of the seat, 26 of 51
+     * were C - "no plan to a S Site within the horizon; Mars: north pole (C) kept" (j2-s91978 P0 Y45, its Factories C C C C D).
+     */
+    private GoalPlanner.Plan byNewType(GameState g, String id, GoalPlanner.Plan first, java.util.function.Predicate<GameState> done) {
+        String n1 = factoryNode(g, first);
+        var map = com.hf4all.game.data.GameData.get().map;
+        if (n1 == null || map.node(n1) == null || map.node(n1).spec == null) return first;
+        String t1 = map.node(n1).spec;
+        if (com.hf4all.game.bot.goals.FactoryNetworkGoal.ownsFactory(g, pi, t1) == null) return first; // a type we lack already
+        java.util.Set<String> owned = ownedTypes(g, pi);
+        java.util.Set<String> other = ownedTypeSites(g, pi);
+        GoalPlanner.Plan pk;
+        try {
+            com.hf4all.game.bot.goals.FactoryNetworkGoal.EXCLUDED.set(other);
+            planner.clearMemo();
+            pk = planner.planProject(g, pi, com.hf4all.game.bot.goals.ProjectDefs.goalsOf(id, goals), com.hf4all.game.bot.goals.ProjectDefs.strategic(id), horizonOf(id), done);
+        } finally {
+            com.hf4all.game.bot.goals.FactoryNetworkGoal.EXCLUDED.remove();
+            planner.clearMemo();
+        }
+        String nk = !GoalPlanner.PROJECT_DONE.equals(pk.stopped()) || pk.turns().isEmpty() ? null : factoryNode(g, pk);
+        String tk = nk == null || map.node(nk) == null ? null : map.node(nk).spec;
+        if (tk == null || owned.contains(tk)) {
+            log.note(g, pi, "project " + id + ": " + map.name(n1) + " (" + t1 + ") is a type of ours - no plan to a type we lack within the horizon; kept");
+            return first;
+        }
+        double e1 = expectedTurns(g, first, n1), ek = expectedTurns(g, pk, nk);
+        boolean take = ek <= e1 + params.projects.commit.newTypeSlack;
+        String why = null;
+        if (take && strandedAtEnd(g, pk) && !strandedAtEnd(g, first)) { take = false; why = "the Rocket stranded at its end, the first kept"; }
+        if (take && breaksGw(g, pk)) { take = false; why = "our Operational GW not Operational at its end, the first kept"; }
+        log.note(g, pi, String.format(java.util.Locale.ROOT, "project %s: %s (%s) is a type of ours - %s (%s) E %.1f vs E %.1f: %s", id, map.name(n1), t1, map.name(nk), tk, ek, e1,
+                why != null ? why : take ? "the new type's Site taken" : "too far, the first kept"));
+        return take ? pk : first;
+    }
+
+    /** OT-15: the spectral types of our Factories. */
+    static java.util.Set<String> ownedTypes(GameState g, int me) {
+        java.util.Set<String> owned = new java.util.HashSet<>();
+        for (String t : com.hf4all.game.bot.goals.TypePlan.TYPES) if (com.hf4all.game.bot.goals.FactoryNetworkGoal.ownsFactory(g, me, t) != null) owned.add(t);
+        return owned;
+    }
+
+    /** OT-15: the Sites left out of the plan to a type we lack - every Site of a type of ours (or of no type). */
+    static java.util.Set<String> ownedTypeSites(GameState g, int me) {
+        java.util.Set<String> owned = ownedTypes(g, me), out = new java.util.HashSet<>();
+        for (var nd : com.hf4all.game.data.GameData.get().map.nodes().values()) if (nd.isSite() && (nd.spec == null || owned.contains(nd.spec))) out.add(nd.id);
+        return out;
     }
 
     /** FW-18b: plan {@code p} played to its end on the simulator leaves our Rocket stuck (StuckShipGoal); false when it does not play. */
