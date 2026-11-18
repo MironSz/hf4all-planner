@@ -165,6 +165,11 @@ public final class DirtsidePath {
         return !left.isEmpty() && ("card".equals(left.get(0)) || "built".equals(left.get(0)) || "supported".equals(left.get(0)));
     }
 
+    /** DP-03: is the trip under way - the second Bernal aboard a Rocket that stands away from our Bank (no tank can be loaded any more)? */
+    public static boolean underWay(Player p) {
+        return DirtsideBernalGoal.aboard(p) && !com.hf4all.game.engine.StateOps.atBank(p, p.stacks.rocket.node);
+    }
+
     /** DP-03: the steps a built Turn takes at most (a boost, a transfer, a flight, an unloading, an anchoring, a Fundraise). */
     static final int MAX_STEPS = 6;
 

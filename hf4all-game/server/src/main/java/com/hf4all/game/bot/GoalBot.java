@@ -795,6 +795,13 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                     log.note(g, pi, "project dirtside: " + (before ? "the next step of the second Bernal's asks" : "the trip built from the second Bernal's asks"));
                 }
             }
+            // DP-03: the anchored second Bernal's promotion (the Crew to its Factory, the Colony, the promotion) built from the goal's asks too -
+            // game d1-s88282 P0: anchored Y62, "project dirtside-up: no concrete plan to its end within 14 Turns" after a search of 217 s
+            if ("dirtside-up".equals(id) && params.dirtside.pathEnabled && params.dirtside.pathBuilt) {
+                p = builtDirtsidePlan(g, id, done);
+                if (p == null) continue;
+                log.note(g, pi, "project dirtside-up: the plan built from the second Bernal's asks");
+            }
             if (p == null) p = planner.planProject(g, pi, com.hf4all.game.bot.goals.ProjectDefs.goalsOf(id, goals), com.hf4all.game.bot.goals.ProjectDefs.strategic(id), horizonOf(id), done);
             // GT-04: a contract project the greedy search found no plan for is built from the contract itself (ContractPlanBuilder)
             if ((!GoalPlanner.PROJECT_DONE.equals(p.stopped()) || p.turns().isEmpty()) && "contract".equals(id) && builtFor(g, g.players.get(pi).contract)) {
@@ -1071,6 +1078,14 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                     if (spare > 0) log.note(g, pi, "project dirtside: " + spare + " tanks more for the carrier's way back");
                     return p;
                 }
+                // under way with the Bernal aboard, away from the Bank: no tank can be added - the trip is flown to its end all the same (game
+                // d1-s73312 P1 Y78: one leg flown, a card lost on the way, the plan built anew "leaves the Rocket with no way home" four
+                // times and the Bernal stayed aboard)
+                Player me = g.players.get(pi);
+                if (com.hf4all.game.bot.goals.DirtsidePath.underWay(me)) {
+                    log.note(g, pi, "project dirtside: the trip under way is flown to its end (no tanks to add away from the Bank)");
+                    return p;
+                }
                 log.note(g, pi, "project dirtside: a trip of " + p.turns().size() + " Turns" + (spare > 0 ? " with " + spare + " tanks more" : "") + " leaves the Rocket with no way home - not taken");
             }
             return null;
@@ -1105,14 +1120,14 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         int horizon = Math.min(horizonOf(id), params.dirtside.pathTripTurns);
         List<List<MacroAction>> turns;
         try {
-            List<Goal> mine = dirtsideGoals();
+            List<Goal> mine = com.hf4all.game.bot.goals.ProjectDefs.goalsOf(id, goals);
             planner.begin(mine);
             turns = com.hf4all.game.bot.goals.DirtsidePath.build(pi, adapter, st -> planner.proposalsFor(st, pi, mine, com.hf4all.game.bot.goals.DirtsideBernalGoal.ID), done, horizon);
         } catch (RuntimeException e) {
-            log.note(g, pi, "project dirtside: the builder threw " + e);
+            log.note(g, pi, "project " + id + ": the builder threw " + e);
             return null;
         }
-        if (turns == null) { log.note(g, pi, "project dirtside: no built trip to the anchoring within " + horizon + " Turns (" + (System.currentTimeMillis() - t0) + " ms)"); return null; }
+        if (turns == null) { log.note(g, pi, "project " + id + ": no built plan to its end within " + horizon + " Turns (" + (System.currentTimeMillis() - t0) + " ms)"); return null; }
         List<GoalPlanner.TurnPlan> tps = new ArrayList<>();
         int year = g.year;
         for (List<MacroAction> t : turns) {
