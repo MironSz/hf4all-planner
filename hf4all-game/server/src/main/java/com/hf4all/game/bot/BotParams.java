@@ -835,6 +835,14 @@ public final class BotParams {
              * 0.000), the Belt Roll took the TW's generator Rankine MHD; the TW was not Operational Y56-Y62. 0: off.
              */
             public double beltGuard = 0;
+            /**
+             * GT-15 (gw-to-tw, with {@code beltGuard} and {@code planner.rocketBeltRisk}): the planner's trial of an action whose Belt Roll may
+             * take what our Operational GW / TW needs (beltGuard's probability) is skipped, unless the action serves the GW (gw-rocket,
+             * promotions) or a gw* / tw project's plan is being built - GT-13 alone refuses only the commit. bg2-s94417-y54 P1 Y54: GT-13 refused
+             * the factory project, the plain plan flew the kit through Radiation Belt #93 anyway (P(all succeed) 0.111), the roll ablated the
+             * GW's ETHER Charged Dust, not Operational Y55-Y56. Off: the commit only.
+             */
+            public boolean beltGuardPlan = false;
         }
     }
 

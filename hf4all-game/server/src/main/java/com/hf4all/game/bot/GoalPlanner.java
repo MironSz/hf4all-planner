@@ -368,12 +368,15 @@ public final class GoalPlanner {
             Profile.add(Profile.TRIALS, 1);
             int hits = sim.hardViolations().size();
             int rolls = sim.risks().size();
+            String belt;
             if (!apply(sim, a)) {
                 String why = sim.lastRefusal(); // the engine's reason in the log (2026-11-08: a kit flight to Titan refused for 6 years with no reason shown)
                 scored.add(new Scored(a, Double.NEGATIVE_INFINITY, Map.of(why == null ? "refused" : "refused (" + (why.length() > 160 ? why.substring(0, 160) : why) + ")", 0.0)));
             } else if (sim.hardViolations().size() > hits) { // it carried on past a hard invariant (a landing below the liftoff reserve)
                 String v = sim.hardViolations().get(sim.hardViolations().size() - 1); // which one, in the log (2026-11-08)
                 scored.add(new Scored(a, Double.NEGATIVE_INFINITY, Map.of("invariant (" + (v.length() > 160 ? v.substring(0, 160) : v) + ")", 0.0)));
+            } else if ((belt = beltTakesGw(a, frozen, me, sim.risks(), rolls)) != null) { // GT-15
+                scored.add(new Scored(a, Double.NEGATIVE_INFINITY, Map.of("a Belt Roll may take what our Operational GW needs (" + belt + ")", 0.0)));
             } else {
                 Scored s = score(a, frozen, sim.state(), me, active, imps, distBefore, pBefore, sim.pSuccess(), pBefore * restSuccess(sim.risks(), rolls), standing);
                 if (stallFrom != null) s = stallPush(s, stallFrom, ProgressWatch.Marks.of(sim.state(), me), stall, maxImportance(imps));
@@ -530,6 +533,21 @@ public final class GoalPlanner {
         } catch (IllegalStateException e) {
             return false;
         }
+    }
+
+    /**
+     * GT-15 ({@code projects.gw.beltGuardPlan} with {@code beltGuard} and {@code planner.rocketBeltRisk}): the trial's first Belt Roll (its
+     * rolls from index {@code from} on) that may take what our Operational GW / TW needs in {@code before}, or null - always null for an
+     * action that serves the GW (gw-rocket, promotions) and while a gw* / tw project's plan is built.
+     */
+    private String beltTakesGw(MacroAction a, GameState before, int me, List<SimHooks.RiskEntry> risks, int from) {
+        BotParams.Projects.Gw gw = params.projects.gw;
+        if (!gw.beltGuardPlan || gw.beltGuard <= 0 || !params.planner.rocketBeltRisk || risks.size() <= from) return null;
+        Set<String> serves = a.servedIds();
+        if (serves.contains(com.hf4all.game.bot.goals.GwRocketGoal.ID) || serves.contains(com.hf4all.game.bot.goals.PromotionsGoal.ID)) return null;
+        Set<String> only = projectMode ? Importances.OWN_ONLY.get() : null;
+        if (only != null && only.contains(com.hf4all.game.bot.goals.GwRocketGoal.ID)) return null;
+        return com.hf4all.game.bot.goals.GwRocketGoal.beltTakes(before, me, risks, from, gw.beltGuard);
     }
 
     /** The goals' distances after the last scored trial ({@link #score}), for the pruning. */

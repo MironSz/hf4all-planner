@@ -433,4 +433,24 @@ class GwToTwTest {
         StateOps.syncRocketDry(p);
         assertFalse(com.hf4all.game.bot.goals.leaf.PromoteLeaf.promotable(g, 0, on), "Zubrin-GDM needs a pulsed generator none of ours gives");
     }
+    /* ---------------------------------------------------------------- GT-15: the Belt Roll on what the working GW needs, for the planner */
+
+    /** bg2-s94417-y54 P1 Y54: the plain plan's Belt Roll (p 0.67) could ablate the GW's support; GT-15 reads it from the trial's rolls. */
+    @Test
+    void aBeltRollOnTheWorkingGwsSupportIsRead() {
+        GameState g = game(true);
+        gwRocketAt(g, siteOf("M"));
+        String support = com.hf4all.game.engine.Cards.stats(CardInst.patent(FOUNTAIN, "b", 0)).name;
+        String gw = com.hf4all.game.engine.Cards.stats(CardInst.patent(GW, "b", 0)).name;
+        List<com.hf4all.game.model.SimHooks.RiskEntry> r = List.of(new com.hf4all.game.model.SimHooks.RiskEntry("Glitch Roll", 1.0, support),
+                new com.hf4all.game.model.SimHooks.RiskEntry("Belt Roll", 0.667, "Vatican Observers, " + support));
+        assertEquals("Belt Roll p=0.67: " + support, GwRocketGoal.beltTakes(g, 0, r, 0, 0.34), "the Belt Roll, not the glitch");
+        assertNull(GwRocketGoal.beltTakes(g, 0, r, 2, 0.34), "only the trial's own rolls");
+        assertNull(GwRocketGoal.beltTakes(g, 0, r, 0, 0.7), "below the guard's probability");
+        assertNull(GwRocketGoal.beltTakes(g, 0, List.of(new com.hf4all.game.model.SimHooks.RiskEntry("Belt Roll", 1.0, "Vatican Observers")), 0, 0.34),
+                "a card the GW does not need");
+        assertNotNull(GwRocketGoal.beltTakes(g, 0, List.of(new com.hf4all.game.model.SimHooks.RiskEntry("Belt Roll", 0.5, gw)), 0, 0.34), "the GW itself");
+        g.players.get(0).stacks.rocket.cards.removeIf(c -> FOUNTAIN.equals(c.id));
+        assertNull(GwRocketGoal.beltTakes(g, 0, r, 0, 0.34), "a GW not Operational: nothing to guard");
+    }
 }

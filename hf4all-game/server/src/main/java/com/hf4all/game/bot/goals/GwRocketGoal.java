@@ -667,6 +667,33 @@ public final class GwRocketGoal implements Goal {
     }
 
     /**
+     * GT-13 / GT-15 (gw-to-tw): the first Belt Roll of {@code risks} (from index {@code from} on) that may take a card our Operational GW / TW
+     * needs in {@code g} - the GW itself or a card without which it lacks more ({@link #lack}) - with at least {@code limit} probability, as
+     * "label p=..: card"; null when none, or when our GW is not Operational in {@code g}.
+     */
+    public static String beltTakes(GameState g, int me, List<com.hf4all.game.model.SimHooks.RiskEntry> risks, int from, double limit) {
+        if (risks == null || limit <= 0) return null;
+        String key = gwStack(g, me);
+        if (key == null || !operational(g, me)) return null;
+        Stack s = g.players.get(me).stacks.get(key);
+        String zone = GameData.get().map.zoneOf(s.node);
+        Set<String> needed = new java.util.HashSet<>();
+        for (CardInst c : s.cards) {
+            if (c.crew != null) continue;
+            if (Isotope.isGw(c)) { needed.add(Cards.stats(c).name); continue; }
+            List<CardInst> rest = new ArrayList<>(s.cards);
+            rest.remove(c);
+            if (lack(rest, zone) > 0) needed.add(Cards.stats(c).name);
+        }
+        for (int i = Math.max(0, from); i < risks.size(); i++) {
+            com.hf4all.game.model.SimHooks.RiskEntry r = risks.get(i);
+            if (r.label() == null || !r.label().startsWith("Belt Roll") || r.pFail() < limit || r.what() == null) continue;
+            for (String name : r.what().split(", ")) if (needed.contains(name)) return String.format(java.util.Locale.ROOT, "%s p=%.2f: %s", r.label(), r.pFail(), name);
+        }
+        return null;
+    }
+
+    /**
      * One way to bring a support aboard the GW's stack: {@code et} a Hand card made at our Factory {@code site} on its Black-Side, {@code boost} a
      * Hand card boosted into the Rocket at the Bank, {@code transfer} a card ({@code uid}) of our stack {@code from} standing with the GW.
      */
