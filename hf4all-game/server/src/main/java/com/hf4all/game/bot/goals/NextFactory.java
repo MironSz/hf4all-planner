@@ -55,7 +55,9 @@ public final class NextFactory {
         return out;
     }
 
-    private static Eta compute(FactoryNetworkGoal net, GameState g, int me, BotParams params, Currency cur, GoalContext ctx) {
+    private static Eta compute(FactoryNetworkGoal net, GameState g, int me, BotParams params, Currency cur, GoalContext ctx) { return compute(net, g, me, params, cur, ctx, 0); }
+
+    private static Eta compute(FactoryNetworkGoal net, GameState g, int me, BotParams params, Currency cur, GoalContext ctx, int depth) {
         Player p = g.players.get(me);
         boolean mine = g.current == me;
         boolean opFree = mine && g.turn.op == null;
@@ -94,6 +96,22 @@ public final class NextFactory {
             double t = depart + tail;
             return new Eta(t, h.refuels + tankOps, homeTurn, depart, tail, stage, String.format(Locale.ROOT, "[rocket %s; %sout %.0f, refuels %d, tries %.1f]", h.why,
                     tankOps > 0 ? "tanks short " + tankShort + ": money " + tankOps + "; " : "", out, a.refuelTurns(), tries));
+        }
+        // IP-02 (idle.etaMade): the kit made at our Factory - the Rocket's trip there, the ET productions, then the way on read from the position
+        // with the cards made into the Rocket (its stage-3 flight from the Factory, or the next Factory of a chain). Read as from the Bank (the way
+        // home, FLIGHT_TURNS out and the trip's Turns as refuels) the flight to the Factory read as a loss: j1-s54608 P0 Y60-Y63, ETA 16.
+        if (params.idle.etaMade && stage == 2 && depth < 3 && a.detail().startsWith(FactoryNetworkGoal.MADE)) {
+            FactoryNetworkGoal.MadeView v = net.madeView(g, me);
+            if (v != null && v.at() != null) {
+                try {
+                    Eta on = compute(net, v.at(), me, params, cur, ctx, depth + 1);
+                    double t = opStart + v.trip() + v.ops() + on.turns();
+                    return new Eta(t, v.ops() + on.ops(), 0, opStart + v.trip() + v.ops() + on.depart(), on.tail(), stage,
+                            String.format(Locale.ROOT, "[made: trip %d, ET %d, then %s]", v.trip(), v.ops(), on.why()));
+                } catch (RuntimeException e) {
+                    // the made position fails to read: the estimate as before
+                }
+            }
         }
         // Stages 1-2: the kit not on the map yet.
         int ops = 0;
@@ -234,9 +252,22 @@ public final class NextFactory {
             return new Home(false, 0, 0, String.format(Locale.ROOT, "dead (write-off %.1f Turns)", w)); // the slot freed by a write-off: the kit flies on a new Rocket
         }
         if (g.current != me) return new Home(true, 0, FactoryNetworkGoal.FLIGHT_TURNS, "away (estimate)");
+        if (params.idle.homeBest) { // IP-05 (GT-18): the FT cargo poured into the tank first (a free action)
+            GameState poured = RocketKit.ftsPoured(g, me);
+            if (poured != null) return home(net, poured, me, params, cur, ctx);
+        }
         RocketKit.Ship ship = RocketKit.shipOf(g, me, "rocket", ctx);
         if (ship != null) {
             RoutePlan home = RocketKit.returnHome(g, me, ctx, ship);
+            if (home != null && params.idle.homeBest) {
+                // IP-05 (idle.homeBest, GT-18 / SU-01): the better of the way home on the fuel aboard and the one after refuels where it stands
+                // (a refuel and its leg in one Turn). k1-s82478 P0 Y28-Y82: the Crew's Rocket with the Operational GW on our Factory at Mercury:
+                // North pole, empty tank - "1 refuel(s), then 3"; after the water refuel the slow way on that water, "home in 6", so every refuel
+                // read as a loss (eta:next-factory -0.19) and was never taken: 44 years there with 46-138 Aquas.
+                RocketKit.Refuelled rf = RocketKit.afterRefuels(g, me, ctx, ship, List.of(StateOps.bankNode(p)));
+                if (rf != null && rf.refuels() - 1 + rf.route().turns < home.turns)
+                    return new Home(true, rf.refuels(), rf.route().turns, rf.refuels() + " refuel(s), then " + rf.route().turns + " (on the fuel aboard " + home.turns + ")");
+            }
             if (home != null) return new Home(true, 0, home.turns, "home in " + home.turns);
             RocketKit.Refuelled rf = RocketKit.afterRefuels(g, me, ctx, ship, List.of(StateOps.bankNode(p)));
             if (rf != null) return new Home(true, rf.refuels(), rf.route().turns, rf.refuels() + " refuel(s), then " + rf.route().turns);
