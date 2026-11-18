@@ -347,7 +347,10 @@ the merged master (24 seats) anchored no second Bernal. With the switch on:
     the supports to the anchoring, "fly the factory kit left out" every Turn, two Factories against five).
   - *The trip* (the Rocket to the second Bernal, the lean carrier's parking, the loading, the flight, the unloading, the anchoring): one
     committed plan built on a simulator (`DirtsidePath.build`, a Fundraise in a Turn's free Operation, pruned as every plan), of
-    `dirtside.pathTripTurns` Turns at most - a longer one is tried again later.
+    `dirtside.pathTripTurns` Turns at most - a longer one is tried again later. It must leave the carrier a way home: where the Rocket
+    would stand at the anchorage with no route to the Bank on the fuel left, the trip is built again with 3, 6, 10 tanks more loaded at the
+    Bank, and not taken when none does (game c1-s94188 P1: anchored Y59, promoted Y60, "rocket no way home" for the 24 years left). A
+    trip under way (the Bernal aboard) is not dropped for a GW on its way.
   - The project ends with the anchoring (the Lab promotion is project `dirtside-up`'s). A support the second Bernal lacks on its
     anchorage is researched by the goal's own count - its stack and the Home Bernal's spares - where `support-chain` counted every support
     we own and read "supported". The lean carrier may fly on a robonaut's engine, keeps the supports its own engine needs, and the

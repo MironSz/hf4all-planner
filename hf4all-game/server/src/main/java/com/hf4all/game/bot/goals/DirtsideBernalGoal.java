@@ -268,6 +268,15 @@ public final class DirtsideBernalGoal implements Goal {
         return false;
     }
 
+    /**
+     * DP-03: tanks the flight with the second Bernal loads at the Bank on top of the way out's - the carrier's way back. Set by the trip's
+     * builder ({@code GoalBot.builtDirtsidePlan}) while it builds, 0 otherwise. Game d1-s94188 P1: anchored Y59 and promoted Y60, the Rocket
+     * stood at the anchorage with "no way home" for the 24 years left and the factory kit waited for a ship.
+     */
+    private int spareTanks;
+
+    public void spareTanks(int n) { spareTanks = Math.max(0, n); }
+
     /** The coarse stages of the distance, in order ({@code dirtside.stageValue}); {@code promoted} (change 170): the Lab promotion (2A5e, 2A3b). */
     public static final List<String> STAGES = List.of("card", "built", "supported", "aboard", "atAnchorage", "anchored", "promoted");
 
@@ -848,6 +857,7 @@ public final class DirtsideBernalGoal implements Goal {
                 RoutePlan rp = carry(g, me, ship, r.cards);
                 if (rp != null) {
                     int tanks = ship.atBank() && rp.fuelSpent > ship.fuelSteps() ? RocketKit.tanksFor(ship.dry(), ship.wetMass(), rp.fuelSpent) : 0;
+                    if (ship.atBank()) tanks += spareTanks; // DP-03: the way back's fuel
                     out.add(Asks.transport(this, params, TransportGoal.args("bernal", "rocket", rp.end, null), TransportGoal.Plan.flight(asItStands(g, me, rp, tanks)),
                             "fly the second Bernal in the Rocket toward " + map.name(rp.end)));
                 } else {

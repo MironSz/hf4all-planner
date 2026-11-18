@@ -439,7 +439,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         }
         String why = "the Operation is used";
         try {
-            if (!card) planner.begin(goals); // the asks' leaves are read from the whole DAG (the last plan may have been one project's)
+            if (!card) planner.begin(dirtsideGoals()); // the asks' leaves are read from the project's DAG (the last plan may have been another's)
             for (List<MacroAction> b : bases) {
                 Simulator sim = new Simulator(g, pi, params);
                 sim.setDecider(pv -> outOfTurn.decide(sim.state(), pi, pv, this, new ArrayList<>()));
@@ -483,9 +483,16 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
      */
     private List<MacroAction> dirtsideSteps(GameState s) {
         List<MacroAction> out = new ArrayList<>();
-        for (MacroAction a : planner.proposalsFor(s, pi, goals, com.hf4all.game.bot.goals.DirtsideBernalGoal.ID)) if (com.hf4all.game.bot.goals.DirtsidePath.isStep(a)) out.add(a);
+        for (MacroAction a : planner.proposalsFor(s, pi, dirtsideGoals(), com.hf4all.game.bot.goals.DirtsideBernalGoal.ID)) if (com.hf4all.game.bot.goals.DirtsidePath.isStep(a)) out.add(a);
         return out;
     }
+
+    /**
+     * DP-03: the goals the second Bernal's steps are read from - project dirtside's own and the capabilities and leaves under them, not the
+     * other strategic goals (every proposal of theirs costs its route searches: a trip of 9 Turns read from all the goals took 530 s
+     * against 3.7 s in a probe from u1-s56607 Y48).
+     */
+    private List<Goal> dirtsideGoals() { return com.hf4all.game.bot.goals.ProjectDefs.goalsOf("dirtside", goals); }
 
     /**
      * DP-03: the second Bernal's supports - and the card as a committed step - wait for a carrier in sight
@@ -781,7 +788,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                     com.hf4all.game.bot.goals.DirtsideBernalGoal d = dg;
                     boolean before = com.hf4all.game.bot.goals.DirtsidePath.beforeTrip(dg.stagesLeft(g, pi));
                     if (before) done = s -> !com.hf4all.game.bot.goals.DirtsidePath.beforeTrip(d.stagesLeft(s, pi));
-                    p = before ? builtDirtsideStep(g) : builtDirtsidePlan(g, id, done);
+                    p = before ? builtDirtsideStep(g) : builtDirtsideTrip(g, id, done, dg);
                     if (p == null) continue;
                     // a committed step holds the Turn's Operation ahead of the other projects: the next one after half the wait again
                     if (before) dirtsideCardWait = params.dirtside.pathCardWait / 2;
@@ -996,7 +1003,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         long t0 = System.currentTimeMillis();
         String why = "the second Bernal's asks propose no step";
         try {
-            planner.begin(goals);
+            planner.begin(dirtsideGoals());
             for (MacroAction a : dirtsideSteps(g)) {
                 Simulator s = new Simulator(g, pi, params);
                 s.setDecider(pv -> outOfTurn.decide(s.state(), pi, pv, this, new ArrayList<>()));
@@ -1046,6 +1053,32 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 Simulator.visibleTops(g), new java.util.TreeSet<>(), BUILT_TO_CYCLE);
     }
 
+    /** DP-03: the tanks tried on top of the way out's for the carrier's way back ({@link #builtDirtsideTrip}). */
+    private static final int[] DIRTSIDE_SPARE_TANKS = {0, 3, 6, 10};
+
+    /**
+     * DP-03: the trip ({@link #builtDirtsidePlan}) that leaves the carrier a way home - as it is, else with 3, 6, 10 tanks more loaded at the
+     * Bank; none when every one of them strands it at the anchorage (game d1-s94188 P1: anchored Y59, promoted Y60, "rocket no way home"
+     * and the factory kit waiting for a ship until the game's end). The check is the contract plans' ({@link #contractStrands}).
+     */
+    private GoalPlanner.Plan builtDirtsideTrip(GameState g, String id, java.util.function.Predicate<GameState> done, com.hf4all.game.bot.goals.DirtsideBernalGoal dg) {
+        try {
+            for (int spare : DIRTSIDE_SPARE_TANKS) {
+                dg.spareTanks(spare);
+                GoalPlanner.Plan p = builtDirtsidePlan(g, id, done);
+                if (p == null) { if (spare == 0) return null; continue; } // no trip at all; or too many tanks for the purse or the Wet Mass
+                if (!contractStrands(g, p)) {
+                    if (spare > 0) log.note(g, pi, "project dirtside: " + spare + " tanks more for the carrier's way back");
+                    return p;
+                }
+                log.note(g, pi, "project dirtside: a trip of " + p.turns().size() + " Turns" + (spare > 0 ? " with " + spare + " tanks more" : "") + " leaves the Rocket with no way home - not taken");
+            }
+            return null;
+        } finally {
+            dg.spareTanks(0);
+        }
+    }
+
     /**
      * DP-03: the second Bernal's trip - the Rocket to it, the loading, the flight, the unloading, the anchoring - built by DirtsidePath on a
      * simulator from the goal's asks, or null when it does not reach {@code done} within {@code dirtside.pathTripTurns} Turns (the Rocket is
@@ -1072,8 +1105,9 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         int horizon = Math.min(horizonOf(id), params.dirtside.pathTripTurns);
         List<List<MacroAction>> turns;
         try {
-            planner.begin(goals);
-            turns = com.hf4all.game.bot.goals.DirtsidePath.build(pi, adapter, st -> planner.proposalsFor(st, pi, goals, com.hf4all.game.bot.goals.DirtsideBernalGoal.ID), done, horizon);
+            List<Goal> mine = dirtsideGoals();
+            planner.begin(mine);
+            turns = com.hf4all.game.bot.goals.DirtsidePath.build(pi, adapter, st -> planner.proposalsFor(st, pi, mine, com.hf4all.game.bot.goals.DirtsideBernalGoal.ID), done, horizon);
         } catch (RuntimeException e) {
             log.note(g, pi, "project dirtside: the builder threw " + e);
             return null;
