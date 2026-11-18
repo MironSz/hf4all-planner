@@ -455,4 +455,39 @@ class GwToTwTest {
         assertTrue(GwRocketGoal.neededNames(g, 0).isEmpty(), "not Operational: nothing at stake");
         assertNull(GwRocketGoal.beltTakes(g, 0, r, 0, 0.34), "a GW not Operational: nothing to guard");
     }
+    /* ---------------------------------------------------------------- GT-16: the GW card we make and promote */
+
+    /** k1-s72261 P0 Y54: Factories S and V, Amat (made S, dome D) on top, Levitated Dipole (made V, dome S) below - the dome preference cycles past Amat. */
+    @Test
+    void theGwChoicePrefersACardWeMakeAndPromote() {
+        BotParams on = BotParams.defaults();
+        on.projects.gw.domeFirst = true;
+        BotParams off = BotParams.defaults();
+        String amat = "M1W157", dipole = "M1W158";
+        GameState g = game(true);
+        for (List<String> d : g.decks.values()) { d.remove(amat); d.remove(dipole); }
+        g.decks.put(com.hf4all.game.engine.Isotope.DECK, new ArrayList<>(List.of(amat, dipole)));
+        Site s = factory(g, siteOf("S"));
+        factory(g, siteOf("V"));
+        GwRocketGoal a = new GwRocketGoal(off), b = new GwRocketGoal(on);
+        GoalContext ca = ctx(off, a), cb = ctx(on, b);
+        assertTrue(GwRocketGoal.domeOurs(g, 0, dipole), "its dome S: our S Factory");
+        assertFalse(GwRocketGoal.domeOurs(g, 0, amat), "its dome D: none of ours");
+        assertTrue(GwRocketGoal.madeAndDome(g, 0, cb, dipole));
+        assertFalse(GwRocketGoal.madeAndDome(g, 0, cb, amat), "made at our S Factory, promoted nowhere of ours");
+        assertTrue(GwRocketGoal.domePref(g, 0, on, cb));
+        assertFalse(GwRocketGoal.domePref(g, 0, off, ca), "off");
+        assertTrue(GwRocketGoal.domeSkipsTop(g, 0, on, cb), "Amat on top: cycled past");
+        assertFalse(GwRocketGoal.domeSkipsTop(g, 0, off, ca));
+        String lineOn = b.eta(g, 0).line(), lineOff = a.eta(g, 0).line();
+        assertTrue(lineOn.contains("cycle the GW deck"), lineOn);
+        assertTrue(lineOff.contains("research Amat-catalyzed Fission-fusion first"), lineOff);
+        g.players.get(0).hand.add(amat);
+        g.decks.get(com.hf4all.game.engine.Isotope.DECK).remove(amat);
+        assertTrue(b.toSell(g, 0, amat), "in the Hand: the cycle's card to sell");
+        assertFalse(a.toSell(g, 0, amat), "off: our S Factory makes it, kept");
+        s.factory = false; // no S Factory: Levitated Dipole is promoted nowhere of ours either - the preference holds no card
+        assertFalse(GwRocketGoal.domePref(g, 0, on, cb));
+        assertFalse(b.toSell(g, 0, amat) && !a.toSell(g, 0, amat), "without a card to prefer, on reads as off");
+    }
 }

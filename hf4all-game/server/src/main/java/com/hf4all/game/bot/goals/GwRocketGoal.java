@@ -226,6 +226,7 @@ public final class GwRocketGoal implements Goal {
      * waited 17-32 years for a Factory of its type, or to the end; g67 P0, whose drawn GW its Factory made, flew it Operational in Y42.
      */
     boolean toSell(GameState g, int me, String id) {
+        if (id != null && domePref(g, me, params, ctx) && !madeAndDome(g, me, ctx, id)) return true; // GT-16
         if (id == null || !makers(g, me, id).isEmpty()) return false;
         com.hf4all.game.data.CardDb.CardDef def = GameData.get().cards.def(id);
         Set<String> plan = planTypes(g, me);
@@ -328,6 +329,46 @@ public final class GwRocketGoal implements Goal {
      * fix113: the goal waited for such a card to show on top - P0 from Y60 (card Y69), P1 from Y68 - with Factories of the right types since Y48
      * and Y58; now it cycles the deck to it ({@code acquire-card[deck=gw, cycle=yes]}).
      */
+    /**
+     * GT-16 (gw-to-tw): a Factory of ours stands on a Site where GW card {@code id}'s Purple-Side would be promoted (its dome,
+     * {@link com.hf4all.game.engine.Promotion#colonyKind}) - the Colony comes on it.
+     */
+    static boolean domeOurs(GameState g, int me, String id) {
+        com.hf4all.game.data.CardDb.Dome dome = com.hf4all.game.engine.Promotion.domeOf(CardInst.patent(id, "b", 728530));
+        if (dome == null) return false;
+        for (var e : g.sites.entrySet()) {
+            Site s = e.getValue();
+            if (s == null || !s.factory || s.claim == null || s.claim != me) continue;
+            if (com.hf4all.game.engine.Promotion.colonyKind(dome, GameData.get().map.node(e.getKey())) != null) return true;
+        }
+        return false;
+    }
+
+    /** GT-16: GW card {@code id} is made by us (a Factory of ours, or the kit on its way to its type) and promoted at a Factory of ours. */
+    static boolean madeAndDome(GameState g, int me, GoalContext ctx, String id) {
+        return (!makers(g, me, id).isEmpty() || GwProject.kitOnItsWay(g, me, ctx, id)) && domeOurs(g, me, id);
+    }
+
+    /**
+     * GT-16 ({@code projects.gw.domeFirst}): the GW card choice prefers one we make and promote - on, {@code domeFirstYears} or more years
+     * left, and such a card still in the GW deck ({@link #madeAndDome}). A card we make but cannot promote is then one the cycle sells.
+     * k1-s72261 P0 Y54: Factories C and S, the kit on its way to Kollaa (V) - Amat-catalyzed Fission-fusion (made S, dome D) researched off
+     * the top, Levitated Dipole (made V, dome S) still in the deck; GW Operational Y57, no D Factory ever, no TW.
+     */
+    static boolean domePref(GameState g, int me, BotParams params, GoalContext ctx) {
+        if (!params.projects.gw.domeFirst || Currency.yearsLeft(g) < params.projects.gw.domeFirstYears) return false;
+        List<String> d = g.decks.get(Isotope.DECK);
+        if (d == null) return false;
+        for (String id : d) if (madeAndDome(g, me, ctx, id)) return true;
+        return false;
+    }
+
+    /** GT-16: the visible top of the GW deck is one the dome preference passes over ({@link #domePref}, not {@link #madeAndDome}). */
+    static boolean domeSkipsTop(GameState g, int me, BotParams params, GoalContext ctx) {
+        List<String> d = g.decks.get(Isotope.DECK);
+        return d != null && !d.isEmpty() && com.hf4all.game.model.SimHooks.visible(g, d.get(0)) && domePref(g, me, params, ctx) && !madeAndDome(g, me, ctx, d.get(0));
+    }
+
     static boolean gwReachable(GameState g, int me) {
         List<String> d = g.decks.get(Isotope.DECK);
         if (d == null) return false;
@@ -1205,8 +1246,13 @@ public final class GwRocketGoal implements Goal {
         Player p = g.players.get(me);
         String hand = gwInHand(g, me), key = gwStack(g, me);
         if (key == null && (hand == null || toSell(g, me, hand))) { // change 317: a GW researched to sell - the cycle goes on
-            if (GoodRocketGoal.gwUsable(g, me)) out.add(Asks.to(this, params, GoodRocketGoal.NAME, Map.of("gw", "yes"), "a GW thruster"));
-            else if (plannedTop(g, me)) { // change 146: the top is made by the Factory we are on the way to
+            boolean skipTop = domeSkipsTop(g, me, params, ctx); // GT-16: a top we make but cannot promote, a card further down we can
+            if (!skipTop && GoodRocketGoal.gwUsable(g, me)) out.add(Asks.to(this, params, GoodRocketGoal.NAME, Map.of("gw", "yes"), "a GW thruster"));
+            else if (skipTop) {
+                String top = g.decks.get(Isotope.DECK).get(0);
+                out.add(Asks.to(this, params, com.hf4all.game.bot.goals.leaf.AcquireCardLeaf.NAME, Map.of("deck", Isotope.DECK, "cycle", "yes"),
+                        "cycle the GW deck (research " + GameData.get().cards.def(top).front().name + " to sell) toward a GW we make and promote"));
+            } else if (plannedTop(g, me)) { // change 146: the top is made by the Factory we are on the way to
                 String top = g.decks.get(Isotope.DECK).get(0);
                 out.add(Asks.to(this, params, com.hf4all.game.bot.goals.leaf.AcquireCardLeaf.NAME, Map.of("deck", Isotope.DECK, "card", top),
                         "research " + GameData.get().cards.def(top).front().name + " for the Factory on the way"));

@@ -81,6 +81,7 @@ public final class GwProject {
         // FW-20b: a top the simulation hides (the card under one just researched) is a card of the deck's make-up - the cycle's reading, not
         // a closed project. g113 P0 (FW-21 round, Y64): each cycle step read eta:gw -4.67 (the way closed after it), a freighter's research won.
         if (!com.hf4all.game.model.SimHooks.visible(g, d.get(0))) return cycleFirst(gw, g, me, params, ctx, d);
+        if (GwRocketGoal.domeSkipsTop(g, me, params, ctx)) return cycleFirst(gw, g, me, params, ctx, d); // GT-16: a top we cannot promote
         // FW-25: the top researched is one compute keeps - our Factory's, or the one the kit flies to (FW-20c); plannedTop's other reading
         // (a type the plan heads for) is a card compute sells, the way then a research of it and a cycle after.
         if (!GoodRocketGoal.gwUsable(g, me) && !kitOnItsWay(g, me, ctx, d.get(0))) return cycleFirst(gw, g, me, params, ctx, d);
@@ -108,7 +109,9 @@ public final class GwProject {
     private static Eta cycleFirst(GwRocketGoal gw, GameState g, int me, BotParams params, GoalContext ctx, List<String> d) {
         String first = null;
         int m = 0;
+        boolean dome = GwRocketGoal.domePref(g, me, params, ctx); // GT-16: only the cards we make and promote
         for (String id : d) {
+            if (dome && !GwRocketGoal.madeAndDome(g, me, ctx, id)) continue;
             // FW-25: a card the cycle aims at is one {@link #compute} keeps in the Hand - made by a Factory of ours, or by the one the kit flies
             // to (FW-20c). The type plan's types counted as well, but compute sells such a card: the way read a cycle to it, then a second
             // cycle (and the Hand's sales twice) to the next. g112 P0 (FW-24 round, Y60): our D Factory at Icarion, an M card of the type plan
@@ -217,10 +220,12 @@ public final class GwProject {
         // ("no maker Factory of ours") on the copy, eta:gw -4.67 - a freighter's research won, no GW card all game.
         // FW-20c: "made by us later" only when the kit is on its way to a Site of the card's type (the made stage's own test) - the type plan
         // turns to the type of a GW card drawn into the Hand (g113 P0 Y64: Mini-Mag Orion, M), so its types kept the drawn card and closed the way.
-        if (key == null && GwRocketGoal.makers(g, me, hand).isEmpty() && !kitOnItsWay(g, me, ctx, hand)) {
+        // GT-16: with the dome preference, a Hand GW we make but cannot promote is the cycle's card to sell too.
+        boolean dome = key == null && GwRocketGoal.domePref(g, me, params, ctx);
+        if (key == null && (GwRocketGoal.makers(g, me, hand).isEmpty() && !kitOnItsWay(g, me, ctx, hand) || dome && !GwRocketGoal.madeAndDome(g, me, ctx, hand))) {
             GameState c = com.hf4all.game.bot.Sim.copy(g);
-            c.players.get(me).hand.removeIf(id -> Isotope.DECK.equals(GameData.get().cards.deckOf(id)) && GwRocketGoal.makers(c, me, id).isEmpty()
-                    && !kitOnItsWay(c, me, ctx, id));
+            c.players.get(me).hand.removeIf(id -> Isotope.DECK.equals(GameData.get().cards.deckOf(id)) && (GwRocketGoal.makers(c, me, id).isEmpty()
+                    && !kitOnItsWay(c, me, ctx, id) || dome && !GwRocketGoal.madeAndDome(c, me, ctx, id)));
             if (GwRocketGoal.gwInHand(c, me) == null) return researchFirst(gw, c, me, params, ctx);
             return compute(gw, c, me, params, ctx);
         }
