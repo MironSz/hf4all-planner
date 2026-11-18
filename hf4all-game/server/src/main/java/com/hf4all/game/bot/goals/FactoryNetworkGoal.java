@@ -1360,7 +1360,14 @@ public final class FactoryNetworkGoal implements Goal {
         Player p = g.players.get(me);
         if (p.stacks.rocket == null || StateOps.atBank(p, p.stacks.rocket.node) || !kitAboard(g, me)) return false;
         RocketKit.Ship ship = RocketKit.shipOf(g, me, "rocket", ctx);
-        return ship != null && RocketKit.returnHome(g, me, ctx, ship) != null;
+        if (ship == null) return false;
+        RoutePlan home = RocketKit.returnHome(g, me, ctx, ship);
+        // IP-04 (idle.homeSafe): the way home the flight leaf would fly - it refuses a route that does not land safely (FW-06: a ship on its
+        // GW alone keeps the isotopes to fly the way back unless it ends at our iso-standard Factory). j1-s53921 P0 Y48-Y80: the GW Rocket with
+        // the kit at Lysithea on its last 2 isotope steps, "no Site from here: the kit flies home" (1 Turn on the afterburn) while the transport's
+        // flight to the Bank found no route; the refuel at our iso Factory read as no gain, 32 years of sales and Fundraises.
+        if (home != null && params.idle.homeSafe && !RocketKit.landsSafely(g, me, ship, home, params)) return false;
+        return home != null;
     }
 
     /** The Rocket as the ship of a kit away from the Bank that can take more fuel; null when it is not. */
@@ -1436,7 +1443,9 @@ public final class FactoryNetworkGoal implements Goal {
             // Change 239 (SS-03): a Site after the refuels is the reading - after them the kit has a Site in reach and the position reads the
             // flight there, never the way home with the estimate of the way out from the Bank (cheaper on paper: 2.28 against 2.48 in seed
             // 73125 g67 P1 Y66), so the refuel itself read as no gain (2.28 -> 2.275).
-            return site != null ? site : home;
+            if (site != null || home != null || !params.idle.homeSafe) return site != null ? site : home;
+            // IP-04 (idle.homeSafe): the refuel here gives the ship nothing it burns (water for a ship on its GW alone: kept as FTs) - the stop
+            // that refuels it is read instead (our iso-standard Factory a flight away). j1-s53921 P0: Lysithea refuels water, Badenia isotopes.
         }
         RoutePlan stop = RocketKit.refuelStop(g, me, ctx, ship);
         if (stop == null) return null;
@@ -1445,7 +1454,9 @@ public final class FactoryNetworkGoal implements Goal {
         t.node = stop.end;
         t.fuel.wet = com.hf4all.game.engine.FuelTrack.massToStep(t.fuel.dry) + stop.fuelLeft;
         Assessment next = assessNow(there, me);
-        if (!next.detail().startsWith(REFUELS)) return null;
+        // IP-04 (idle.homeSafe): from the stop a Site in reach is a way on too (the isotope refuel at our iso Factory read there)
+        boolean onward = params.idle.homeSafe && next.stage() == 3 && next.site() != null;
+        if (!next.detail().startsWith(REFUELS) && !onward) return null;
         double out = cur.turns(price.turns(stop));
         SiteChoice c = new SiteChoice(stop.end, out, stop, null, 0, next.site() == null ? EST_TRIES : 0, 0, crewAboard(g, me), Set.of());
         return new Assessment(3, out + next.price(), STOP + map.name(stop.end) + " to refuel (" + typeText + ", out " + stop.turns + " Turns)", kit, c, stop.turns + next.refuelTurns());

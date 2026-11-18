@@ -900,7 +900,10 @@ public final class RocketKit {
         for (String node : rt.reachable()) {
             var n = GameData.get().map.node(node);
             if (n == null || !n.isSite() || node.equals(ship.node()) || com.hf4all.game.engine.Operations.isLuna(node) || !com.hf4all.game.engine.Operations.refuelsOn(g, p, s, node)) continue;
-            for (RoutePlan c : rt.all(node)) if (ship.landing(c).net() > n.size && (best == null || price.order().compare(c, best) < 0)) best = c;
+            // IP-04 (idle.homeSafe): our Factory takes the landing as landsSafely reads it (the GW Rocket's isotope stop at our iso-standard Factory)
+            com.hf4all.game.model.Site site = g.sites.get(node);
+            boolean ours = ctx.params().idle.homeSafe && site != null && site.factory && site.claim != null && site.claim == me;
+            for (RoutePlan c : rt.all(node)) if ((ours || ship.landing(c).net() > n.size) && (best == null || price.order().compare(c, best) < 0)) best = c;
         }
         return best;
     }

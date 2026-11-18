@@ -120,4 +120,27 @@ class IdlePlanTest {
         NextFactory.Eta at = NextFactory.eta(on2.net(), there, me, p, cur, on2.planner().context());
         assertTrue(at.turns() < now.turns(), "the Rocket at the Factory is nearer the next Factory: " + now.line() + " -> " + at.line());
     }
+
+    /**
+     * IP-04: j1-s53921 P0 Y54 (loop-games/merged/runs/j1-s53921/state-y54.json) - the Rocket on its Operational GW (Dense Plasma H-B Focus
+     * Fusion) with the kit at Lysithea, its last 2 isotope steps; our iso-standard Factory on Badenia a Turn away. Off: "no Site from here: the
+     * kit flies home" (1 Turn on the afterburn) - a flight the leaf refuses (FW-06: a GW ship keeps the fuel to fly back unless it ends at our
+     * iso Factory), so 32 idle years. On: the stop at Badenia to refuel, the flight there asked.
+     */
+    @Test
+    void theGwKitShipRefuelsAtOurIsoFactoryInsteadOfFlyingHome() {
+        int me = 0;
+        GameState g = fixture("j1-s53921-y54.json", me);
+        Bot off = bot(base());
+        assertTrue(off.net().assess(g, me).detail().startsWith(FactoryNetworkGoal.COMES_HOME), "off: " + off.net().assess(g, me).detail());
+
+        BotParams p = base();
+        p.idle.homeSafe = true;
+        Bot on = bot(p);
+        String d = on.net().assess(g, me).detail();
+        assertTrue(d.startsWith(FactoryNetworkGoal.STOP) && d.contains("Badenia"), "on: " + d);
+        boolean asked = false;
+        for (Boost b : on.net().boosts(g, me, on.planner().context())) if ("transport".equals(b.to()) && "479".equals(b.params().get("to"))) asked = true;
+        assertTrue(asked, "on: the kit's flight to Badenia asked");
+    }
 }

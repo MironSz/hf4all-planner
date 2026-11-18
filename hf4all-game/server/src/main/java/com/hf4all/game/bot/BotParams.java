@@ -756,6 +756,12 @@ public final class BotParams {
          * flight to Vesta in Turn 10 of a factory-up plan, the free planner's flight there refused each Turn as undoing that Turn.
          */
         public boolean waitReplan = false;
+        /**
+         * IP-04: "no Site from here: the kit flies home" only on a way home the flight leaf flies ({@code RocketKit.landsSafely}, FW-06 for a
+         * ship on its GW alone). j1-s53921 P0 Y48-Y80: the GW Rocket with the kit at Lysithea on its last 2 isotope steps read as coming home in
+         * a Turn; the transport's flight found no route, the refuel at our iso Factory read as no gain, 32 idle years.
+         */
+        public boolean homeSafe = false;
     }
 
     public static final class Projects {
