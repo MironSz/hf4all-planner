@@ -336,7 +336,10 @@ the merged master (24 seats) anchored no second Bernal. With the switch on:
   anew after it). Not started with fewer than `pathCardYearsLeft` years left.
 - *The Site of the next Factories* (DP-02, its own switch `dirtside.pathSiteWant` > 0): the site map's factor `1 + pathSiteWant x share` for
   a Site of a Bernal's dome with a free anchorage beside it - share 1 for a Bernal card in our Hand no Factory of ours promotes, else the
-  share of the deck's Bernals of the Site's dome; 0 before our first Factory and while our Factories already give the deck a way.
+  share of the deck's Bernals of the Site's dome; 0 before our first Factory and while our Factories already give the deck a way. The
+  pull counts only for a priced Site within `dirtside.pathSiteTurns` (3) Turns of the cheapest priced Site's price (the user's rule of
+  2026-11-18: only where the Factory is feasible in a sensible window; round d1 with the pull everywhere: 2.6 Factories per seat
+  against 3.2 in the paired base games).
 - *The way after the card* (DP-03, its own switch `dirtside.pathBuilt`): built from the goal's own asks, never searched for by the greedy
   planner (replay a5-s16148: built Y52 / Y57, "no concrete plan to its end" at every try of 1-130 s, never anchored). A step is a proposal
   working for the second Bernal (`GoalPlanner.proposalsFor`: its asks down to their leaves) that is no money action; the first that plays
