@@ -161,7 +161,7 @@ public final class RocketPickupGoal implements Goal {
         for (GoodRocketGoal.BlackSide b : ship.blackSides(g, me)) {
             if (b.kit().inHand() || !ship.makeable(g, me, b)) continue;
             double worth = ship.setWorth(g, fromKit, b); // SQ-06: VP over the horizon, the whole ship (review p. 1-2, and the single part off)
-            if (worth >= params.goodRocket.upgradeMinVp) out.add(new Gain(b, worth));
+            if (worth >= ship.minWorth(g, me, b)) out.add(new Gain(b, worth)); // SU-06: the lower bar where the Rocket stands
         }
         out.sort(java.util.Comparator.comparingDouble(Gain::gain).reversed());
         List<GoodRocketGoal.BlackSide> sets = new ArrayList<>();

@@ -193,13 +193,21 @@ public class GoodRocketGoal implements Goal {
         if (m != null && m.get(mk) instanceof Boolean v) return v;
         boolean out = false;
         Kit now = RocketKit.crew(g, me) == null ? null : bestKit(g, me, List.of());
-        if (now != null) for (BlackSide b : blackSides(g, me)) if (worthMaking(g, now, b) && makeable(g, me, b)) { out = true; break; }
+        if (now != null) for (BlackSide b : blackSides(g, me)) if (worthMaking(g, me, now, b) && makeable(g, me, b)) { out = true; break; }
         if (m != null) m.put(mk, out);
         return out;
     }
 
-    /** SQ-06: set {@code b} is worth making ({@code goodRocket.upgradeMinVp}). */
-    boolean worthMaking(GameState g, Kit now, BlackSide b) { return setWorth(g, now, b) >= params.goodRocket.upgradeMinVp; }
+    /** SQ-06: set {@code b} is worth making ({@code goodRocket.upgradeMinVp}; SU-06 {@code upHereMinVp} where the Rocket already stands). */
+    boolean worthMaking(GameState g, int me, Kit now, BlackSide b) { return setWorth(g, now, b) >= minWorth(g, me, b); }
+
+    /** SU-06: the least worth of set {@code b} - {@code goodRocket.upHereMinVp} at the Factory where our Rocket stands (when set), else {@code upgradeMinVp}. */
+    double minWorth(GameState g, int me, BlackSide b) {
+        BotParams.GoodRocket p = params.goodRocket;
+        if (p.upHereMinVp < 0 || b.node() == null) return p.upgradeMinVp;
+        Stack r = g.players.get(me).stacks.rocket;
+        return r != null && b.node().equals(r.node) ? Math.min(p.upgradeMinVp, p.upHereMinVp) : p.upgradeMinVp;
+    }
 
     /** A ship with no engine as this goal counts it. */
     private double noShip(GameState g) {
@@ -1092,7 +1100,7 @@ public class GoodRocketGoal implements Goal {
         BlackSide best = null;
         double top = Double.NEGATIVE_INFINITY;
         for (BlackSide b : blackSides(g, me)) {
-            if (!b.node().equals(r.node) || !worthMaking(g, now, b)) continue; // SQ-06: one decision for the whole ship, in VP
+            if (!b.node().equals(r.node) || !worthMaking(g, me, now, b)) continue; // SQ-06: one decision for the whole ship, in VP
             double w = setWorth(g, now, b);
             if (w > top && fliesFrom(g, me, r, b) && makeable(g, me, b)) { best = b; top = w; }
         }
@@ -1356,7 +1364,7 @@ public class GoodRocketGoal implements Goal {
         // Electric Sail with no C Factory, 2.24 against 6.44 for the Crew's engine; P1 Y52-Y69: Mag Sail read 0.80 from its card alone, the real ship with it stayed at 1.80, never made.
         Kit now = bestKit(g, me, List.of());
         if (now != null) for (BlackSide b : blackSides(g, me)) {
-            if (!worthMaking(g, now, b) || !makeable(g, me, b)) continue; // SQ-06: the whole ship's worth in VP
+            if (!worthMaking(g, me, now, b) || !makeable(g, me, b)) continue; // SQ-06: the whole ship's worth in VP
             double q = b.view();
             // Change 160: the ET production there, and the way there from elsewhere - a Rocket that leaves the Factory with the Black-Sides
             // unmade loses the trip back (counted on every goal, GoalPlanner.leavesFactory), so the greedy planner no longer refuels and flies

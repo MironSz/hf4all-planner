@@ -71,7 +71,7 @@ public final class BotParams {
             // opening-tempo: the opening's switches (shares and model constants, no range in the _tune section)
             "opening.firstKitShare", "opening.firstMissTurns", "opening.firstSiteTypeShare", "opening.saleAquas", "opening.researchCards",
             // ship-upgrades: the Black-Side upgrade terms (SU-01..SU-05, shares and a gate, no range in the _tune section)
-            "goodRocket.upSingleShare", "goodRocket.upBlackShare", "goodRocket.upMinYearsLeft", "goodRocket.upKitWaitTurns", "freighter.minYearsLeft");
+            "goodRocket.upSingleShare", "goodRocket.upBlackShare", "goodRocket.upMinYearsLeft", "goodRocket.upKitWaitTurns", "goodRocket.upHereMinVp", "freighter.minYearsLeft");
 
     /** A stage table (name -> value) in the given order. */
     static java.util.Map<String, Double> stages(Object... kv) {
@@ -810,6 +810,12 @@ public final class BotParams {
          * the Rocket at the Bank, 15 sets worth 7-17 VP at three C Factories, none a trip target - the kit waited for the Rocket.
          */
         public int upKitWaitTurns = 0;
+        /**
+         * SU-06: the least a Black-Side set at the Factory where the Rocket already stands must be worth (VP over Q's horizon) to be made there -
+         * no trip, only the Operations; below 0 = off (upgradeMinVp, the threshold of a trip). Probe on the 37 f1 snapshots with the Rocket on
+         * a Factory of ours: 10 had a set to make there, worth 0.2-0.9 VP, none made.
+         */
+        public double upHereMinVp = -1;
         /** SQ-07: Q by rule H2 - one engine for a whole move, a landing on another engine a Turn later (ShipQuality.turnH2); off: the old pair per Turn. */
         public boolean qOneEngine = true;
         /** Q: divided by the flying Turns of the horizon - the cost per flying Turn, on the scale of the other goals' distances. */

@@ -118,4 +118,20 @@ class ShipUpgradesTest {
         assertTrue(kb.cruise() < ka.cruise() - 1e-6, "one Black-Side card cuts the cruise cost: " + kb.cruise() + " < " + ka.cruise());
         assertEquals(ka.lander(), kb.lander(), 1e-12, "the landing part untouched");
     }
+
+    /** SU-06: the bar of a set at the Factory where our Rocket stands is upHereMinVp; elsewhere, and off, upgradeMinVp. */
+    @Test
+    void aSetWhereTheRocketStandsHasTheLowerBar() {
+        GameState g = FactoryNetworkGoalTest.home();
+        int me = g.current;
+        String here = GameData.get().map.sites().get(0).id, there = GameData.get().map.sites().get(1).id;
+        g.players.get(me).stacks.rocket = Stack.at(here);
+        BotParams off = BotParams.defaults(), on = BotParams.defaults();
+        on.goodRocket.upHereMinVp = 0.25;
+        GoodRocketGoal a = begin(off, new GoodRocketGoal(off)), b = begin(on, new GoodRocketGoal(on));
+        GoodRocketGoal.BlackSide atHere = new GoodRocketGoal.BlackSide(here, "x", "x", null, List.of(), 0), atThere = new GoodRocketGoal.BlackSide(there, "x", "x", null, List.of(), 0);
+        assertEquals(off.goodRocket.upgradeMinVp, a.minWorth(g, me, atHere), 1e-12, "off: the trip's bar");
+        assertEquals(0.25, b.minWorth(g, me, atHere), 1e-12);
+        assertEquals(on.goodRocket.upgradeMinVp, b.minWorth(g, me, atThere), 1e-12, "a Factory elsewhere: the trip's bar");
+    }
 }
