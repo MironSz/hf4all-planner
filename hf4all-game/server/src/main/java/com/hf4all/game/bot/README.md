@@ -363,6 +363,12 @@ the merged master (24 seats) anchored no second Bernal. With the switch on:
     thrust 1 or more on the Home Bernal's Space; no route searched). Replay a8-s16148-y58: both seats supported it (Y65, Y74), neither
     Rocket could lift it. The Hand support it takes next is held (`reservedCards`, never a spare sale) and the lightest such card is
     boosted (the stack is the carrier's Cargo).
+  - *The carrier from the Home Bernal* (DP-04, its own switch `dirtside.pathHomeCarrier`): the carrier is looked for in the Rocket's and
+    the Home Bernal's cards together (`DirtsideBernalGoal.homeCarrier`: the Crew, one thruster or card with a thrust triangle, at most
+    three supports, fewest Home cards first); the Rocket standing with the second Bernal takes those cards from the Home Bernal (a
+    transfer, before `good-rocket[fuel=2]` is asked), and the lean carrier tries that set first. Rounds d4 / d5: nine seats read "no
+    carrier in sight" for up to 29 Turns with such an engine parked at their Home Bernal (probe d4-s99457 Y66 P0: De Laval Nozzle with
+    Bubble Membrane and D-T Fusion Tokamak, 2 fuel per Burn, net 6).
 
 **The second Bernal anchored (change 170).** An anchored second Bernal is the goal's own (`DirtsideBernalGoal.anchoredSecond`): its distance is
 the Lab promotion left, not all the stages again (loop g26-s87247 P1 Y76: the anchoring read as a loss, 2 -> 5, and was never chosen). A second

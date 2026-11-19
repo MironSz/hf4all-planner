@@ -584,7 +584,17 @@ public final class DirtsideBernalGoal implements Goal {
         List<CardInst> best = null;
         List<CardInst> all = new ArrayList<>(own);
         all.addAll(bern);
-        if (carry(g, me, carrier(g, me, own, bern, true), all) == null) {
+        boolean heavy = carry(g, me, carrier(g, me, own, bern, true), all) == null;
+        if (heavy) {
+            // DP-04: the home carrier's set first, once its cards are all aboard (a Rocket of more than 12 cards leaves the masks short)
+            List<CardInst> known = knownCarrier(g, me, own, bern, r.node);
+            if (known != null) {
+                List<CardInst> with = new ArrayList<>(known);
+                with.addAll(bern);
+                if (carry(g, me, carrier(g, me, known, bern, false), with) != null) best = known;
+            }
+        }
+        if (best == null && heavy) {
             CardDb db = GameData.get().cards;
             List<CardInst> cs = own;
             int n = Math.min(cs.size(), 12), tried = 0;
@@ -639,7 +649,9 @@ public final class DirtsideBernalGoal implements Goal {
             cargo = List.of(CardInst.patent(id, "w", 726002));
         }
         Map<Object, Object> memo = ctx == null ? null : ctx.memo();
-        Object mk = List.of("dirtsideCarrierInSight", me, com.hf4all.game.util.Json.write(r), cargo.stream().map(c -> c.id + c.side).toList(), node, g.cyclePos);
+        String hk = BernalStack.homeKey(p);
+        Object mk = List.of("dirtsideCarrierInSight", me, com.hf4all.game.util.Json.write(r), cargo.stream().map(c -> c.id + c.side).toList(), node, g.cyclePos,
+                params.dirtside.pathHomeCarrier && hk != null ? com.hf4all.game.util.Json.write(p.stacks.get(hk)) : ""); // DP-04: the Home Bernal's cards count too
         if (memo != null && memo.get(mk) instanceof Boolean b) return b;
         boolean ok = thrifty(g, me, r.cards, cargo, node, r.ftsOr0(), r.isoFtsOr0());
         if (!ok) {
@@ -660,6 +672,7 @@ public final class DirtsideBernalGoal implements Goal {
                 if (thrifty(g, me, keep, cargo, node, 0, 0)) { ok = true; break; }
             }
         }
+        if (!ok && homeCarrier(g, me, cargo, node) != null) ok = true; // DP-04: with the Home Bernal's cards
         if (memo != null) memo.put(mk, ok);
         return ok;
     }
@@ -683,6 +696,99 @@ public final class DirtsideBernalGoal implements Goal {
     private static boolean thrusts(CardInst c) {
         return c.crew == null && !BernalStack.isBernalCard(c) && com.hf4all.game.engine.Cards.stats(c).thrust != null;
     }
+
+    /** DP-04: the supports {@link #homeCarrier} adds to a thruster at most, and the engine sets it tries at most. */
+    static final int HOME_CARRIER_SUPPORTS = 3, HOME_CARRIER_MAX_SETS = 800;
+
+    /**
+     * DP-04 ({@code dirtside.pathHomeCarrier}): the fewest cards of the Rocket and of the Home Bernal standing on {@code node} - the Crew,
+     * one thruster (or a card with a thrust triangle of its own) and at most {@link #HOME_CARRIER_SUPPORTS} supports - whose engine of at
+     * most {@link #CARRIER_FUEL} fuel per Burn lifts {@code cargo} with a net thrust of 1 or more; null without the Crew aboard, without the
+     * Home Bernal there, or without such a set. No route is searched, as {@link #carrierInSight}. Round d4 / d5: nine seats read "no
+     * carrier in sight" for up to 29 Turns with such an engine parked at their Home Bernal (probe on d4-s99457 Y66 P0: De Laval Nozzle with
+     * Bubble Membrane and D-T Fusion Tokamak at the Home Bernal, 2 fuel per Burn, net 6; d4-s79951 Y54 P0: Ponderomotive VASIMR with
+     * H2-O2 Fuel Cell and Marx Capacitor Bank, 1 fuel per Burn, net 1) - the carrier was looked for in the Rocket's cards alone.
+     */
+    List<CardInst> homeCarrier(GameState g, int me, List<CardInst> cargo, String node) {
+        if (!params.dirtside.pathHomeCarrier || !params.dirtside.pathEnabled || !params.dirtside.pathBuilt) return null;
+        Player p = g.players.get(me);
+        Stack r = p.stacks.rocket;
+        String home = BernalStack.homeKey(p);
+        Stack hs = home == null ? null : p.stacks.get(home);
+        if (r == null || hs == null || node == null || !node.equals(hs.node)) return null;
+        CardInst crew = null;
+        for (CardInst c : r.cards) if (c.crew != null) crew = c;
+        if (crew == null) return null;
+        Map<Object, Object> memo = ctx == null ? null : ctx.memo();
+        Object mk = List.of("dirtsideHomeCarrier", me, com.hf4all.game.util.Json.write(r), com.hf4all.game.util.Json.write(hs), cargo.stream().map(c -> c.id + c.side).toList(), node, g.cyclePos);
+        if (memo != null && memo.containsKey(mk)) return unbox(memo.get(mk));
+        CardDb db = GameData.get().cards;
+        List<CardInst> thr = new ArrayList<>(), sup = new ArrayList<>();
+        List<CardInst> pool = new ArrayList<>();
+        for (CardInst c : r.cards) if (c.crew == null) pool.add(c);
+        for (CardInst c : hs.cards) if (c.crew == null && c.uid != null && !BernalStack.isBernalCard(c)) pool.add(c);
+        for (CardInst c : pool) {
+            if ("thruster".equals(db.deckOf(c.id)) || thrusts(c)) thr.add(c);
+            else if (SupportChainGoal.SUPPORTS.contains(db.deckOf(c.id))) sup.add(c);
+        }
+        List<CardInst> best = null;
+        int tried = 0;
+        for (int k = 0; k <= HOME_CARRIER_SUPPORTS && best == null && tried < HOME_CARRIER_MAX_SETS; k++) {
+            for (CardInst t : thr) {
+                for (List<CardInst> s : subsets(sup, k)) {
+                    if (++tried > HOME_CARRIER_MAX_SETS) break;
+                    List<CardInst> set = new ArrayList<>();
+                    set.add(crew);
+                    set.add(t);
+                    set.addAll(s);
+                    if (thrifty(g, me, set, cargo, node, 0, 0) && (best == null || fromHome(set, hs) < fromHome(best, hs))) best = set;
+                }
+            }
+        }
+        if (memo != null) memo.put(mk, best == null ? List.of() : best);
+        return best;
+    }
+
+    /** DP-04: {@link #homeCarrier}'s set as {@code own}'s own cards when all of them are among {@code own}; null otherwise. */
+    private List<CardInst> knownCarrier(GameState g, int me, List<CardInst> own, List<CardInst> cargo, String node) {
+        List<CardInst> set = homeCarrier(g, me, cargo, node);
+        if (set == null) return null;
+        List<CardInst> out = new ArrayList<>();
+        for (CardInst c : set) {
+            CardInst m = null;
+            for (CardInst o : own) if (c.crew != null ? o.crew != null : c.uid != null && c.uid.equals(o.uid)) m = o;
+            if (m == null) return null;
+            out.add(m);
+        }
+        return out;
+    }
+
+    /** DP-04: the uids of {@link #homeCarrier}'s cards that stand in the Home Bernal (to go into the Rocket); null when none. */
+    List<Integer> homeFetch(GameState g, int me, List<CardInst> cargo, String node) {
+        List<CardInst> set = homeCarrier(g, me, cargo, node);
+        Player p = g.players.get(me);
+        String home = BernalStack.homeKey(p);
+        if (set == null || home == null) return null;
+        java.util.Set<Integer> there = uids(p.stacks.get(home).cards);
+        List<Integer> out = new ArrayList<>();
+        for (CardInst c : set) if (c.uid != null && there.contains(c.uid)) out.add(c.uid);
+        return out.isEmpty() ? null : out;
+    }
+
+    /** The uids of {@code cs} (a memoised set may hold the cards of another copy of the state: compared by uid, never by instance). */
+    private static java.util.Set<Integer> uids(List<CardInst> cs) {
+        java.util.Set<Integer> out = new java.util.HashSet<>();
+        for (CardInst c : cs) if (c.uid != null) out.add(c.uid);
+        return out;
+    }
+
+    private static int fromHome(List<CardInst> set, Stack hs) {
+        java.util.Set<Integer> there = uids(hs.cards);
+        int n = 0;
+        for (CardInst c : set) if (c.uid != null && there.contains(c.uid)) n++;
+        return n;
+    }
+
 
     private static List<CardInst> unbox(Object o) {
         @SuppressWarnings("unchecked") List<CardInst> l = (List<CardInst>) o;
@@ -870,9 +976,12 @@ public final class DirtsideBernalGoal implements Goal {
                     List<CardInst> keep = hs != null && hs.node.equals(r.node) && !bern.isEmpty() ? leanKeep(g, me, own, bern) : null;
                     List<Integer> park = new ArrayList<>();
                     if (keep != null) for (CardInst c : own) if (!keep.contains(c) && c.uid != null) park.add(c.uid);
+                    List<Integer> fetch = keep == null && hs != null && hs.node.equals(r.node) && !bern.isEmpty() ? homeFetch(g, me, bern, r.node) : null;
                     if (keep != null && (!park.isEmpty() || r.allFts() > 0))
                         out.add(Asks.transferWithAllFts(this, params, "rocket", home, park,
                                 "park the Rocket's other cards and its FTs at the Home Bernal: a lean carrier for the second Bernal aboard"));
+                    else if (fetch != null) // DP-04: the carrier's engine from the Home Bernal
+                        out.add(Asks.transfer(this, params, home, "rocket", fetch, "take the carrier's cards from the Home Bernal into the Rocket for the second Bernal aboard"));
                     else out.add(thrifty());
                 }
             }
@@ -919,6 +1028,7 @@ public final class DirtsideBernalGoal implements Goal {
                 List<CardInst> all = new ArrayList<>(r.cards);
                 all.addAll(s.cards);
                 List<CardInst> keep;
+                List<Integer> fetch;
                 if (carry(g, me, ship, all) != null) {
                     List<Integer> uids = new ArrayList<>();
                     for (CardInst c : s.cards) if (c.uid != null) uids.add(c.uid);
@@ -929,7 +1039,9 @@ public final class DirtsideBernalGoal implements Goal {
                     if (!park.isEmpty() || r.allFts() > 0)
                         out.add(Asks.transferWithAllFts(this, params, "rocket", home, park,
                                 "park the Rocket's other cards and its FTs at the Home Bernal: a lean carrier for the second Bernal"));
-                } else out.add(thrifty());
+                } else if (atHome && (fetch = homeFetch(g, me, s.cards, s.node)) != null) // DP-04: the carrier's engine from the Home Bernal
+                    out.add(Asks.transfer(this, params, home, "rocket", fetch, "take the carrier's cards from the Home Bernal into the Rocket for the second Bernal"));
+                else out.add(thrifty());
             } else if (r != null && !StateOps.hasMoved(g, "rocket")) {
                 out.add(Asks.transport(this, params, TransportGoal.args("bernal-pickup", "rocket", s.node, null), TransportGoal.Plan.flight(null),
                         "the Rocket to the second Bernal at " + map.name(s.node)));

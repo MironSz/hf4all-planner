@@ -508,6 +508,13 @@ public final class BotParams {
         public boolean pathBuilt = false;
         /** DP-03: the Turns the second Bernal's trip (the Rocket to it, the loading, the flight, the anchoring) may take as one committed plan. */
         public int pathTripTurns = 10;
+        /**
+         * DP-04 (needs {@code pathEnabled} and {@code pathBuilt}): the carrier is looked for in the Rocket's cards and the Home Bernal's
+         * together - the Crew, one thruster and at most three supports of either - and its cards go from the Home Bernal into the Rocket
+         * standing with the second Bernal (rounds d4 / d5: nine seats read "no carrier in sight" for up to 29 Turns with such an engine
+         * parked at their Home Bernal).
+         */
+        public boolean pathHomeCarrier = false;
     }
 
     /** Futures (1D): Epic Hazard Operations for the printed VP, nothing early, everything late. */

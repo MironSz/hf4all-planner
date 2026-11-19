@@ -372,4 +372,46 @@ class DirtsidePathTest {
         com.hf4all.game.engine.StateOps.syncRocketDry(p);
         assertFalse(built.carrierInSight(g, me), "the Crew's engine is no carrier's");
     }
+
+    @Test
+    void theCarrierIsLookedForInTheHomeBernalsCardsToo() {
+        GameState g = game(null);
+        int me = g.current;
+        Player p = g.players.get(me);
+        factory(g, me, site("Mars: Arsia Mons caves"));
+        factory(g, me, site("Mars: north pole"));
+        Stack bs = second(g, me, bernalOf(g, "atmospheric"));
+        // the Crew alone in the Rocket at home
+        Stack r = Stack.at(BernalStack.homeNode(p));
+        com.hf4all.game.engine.StateOps.CrewLoc loc = com.hf4all.game.engine.StateOps.crewLocation(g, p);
+        r.cards.add(p.stacks.get(loc.key()).cards.remove(loc.idx()));
+        p.stacks.rocket = r;
+        com.hf4all.game.engine.StateOps.syncRocketDry(p);
+        // probe d4-s99457 Y66 / d4-s79951 Y54: thrusters and supports parked at the Home Bernal
+        Stack home = p.stacks.get(BernalStack.homeKey(p));
+        java.util.Set<Integer> homeUids = new java.util.HashSet<>();
+        for (String id : List.of("CT046", "CD092", "CX084", "CT047", "CG112", "CG117")) {
+            for (List<String> d : g.decks.values()) d.remove(id);
+            p.hand.remove(id);
+            CardInst c = CardInst.patent(id, "w", Operations.newUid(g));
+            home.cards.add(c);
+            homeUids.add(c.uid);
+        }
+        DirtsideBernalGoal built = goal(BUILT);
+        assertFalse(built.carrierInSight(g, me), "without pathHomeCarrier: the Rocket's own cards only, as before");
+        assertNull(built.homeCarrier(g, me, bs.cards, bs.node));
+        assertNull(built.homeFetch(g, me, bs.cards, bs.node));
+        BotParams hp = BotParams.parse(BUILT.toJson());
+        hp.dirtside.pathHomeCarrier = true;
+        DirtsideBernalGoal withHome = goal(hp);
+        List<CardInst> set = withHome.homeCarrier(g, me, bs.cards, bs.node);
+        assertTrue(set != null, "a carrier of the Crew and the Home Bernal's cards");
+        assertTrue(set.stream().anyMatch(c -> c.crew != null), "the Crew flies it");
+        assertTrue(set.size() <= 2 + DirtsideBernalGoal.HOME_CARRIER_SUPPORTS, "one thruster and a few supports: " + set.size());
+        assertTrue(withHome.carrierInSight(g, me), "the carrier is in sight now");
+        List<Integer> fetch = withHome.homeFetch(g, me, bs.cards, bs.node);
+        assertTrue(fetch != null && !fetch.isEmpty() && homeUids.containsAll(fetch), "only Home Bernal cards go into the Rocket: " + fetch);
+        // the Home Bernal elsewhere than the second Bernal: no carrier from it
+        assertNull(withHome.homeCarrier(g, me, bs.cards, "LEO-not-home"));
+    }
 }
