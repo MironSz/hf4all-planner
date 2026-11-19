@@ -249,10 +249,9 @@ public final class GwProject {
                 if (c.turn != null && g.current == me && g.turn.op == null) c.turn.op = "sell";
                 else saleTurn = 1;
             }
-            // GT-20: a GW sold goes back to its deck - the cycle's reading counts it as after the sale (om4-s84234-y60: "2 of 6" before,
-            // "2 of 7" and one Hand sale more after, the sale read 1.3 Turns worse).
-            if (params.projects.gw.ownMakerFirst && c.decks.get(Isotope.DECK) != null)
-                for (String id : g.players.get(me).hand) if (!c.players.get(me).hand.contains(id) && Isotope.DECK.equals(GameData.get().cards.deckOf(id))) c.decks.get(Isotope.DECK).add(id);
+            // GT-20: the card sold is read as gone, not back in its deck: a GW sold goes to the bottom, which the cycle's make-up formula
+            // would count as one more random card - fd1-s89581-y60 P1 Y61-Y66: with it every cycle step (the researched card back in the
+            // deck) read eta:gw -0.30..-0.55 and the deck was never cycled. The sale's own urgency comes from the Turn counted above.
             Eta e = GwRocketGoal.gwInHand(c, me) == null ? researchFirst(gw, c, me, params, ctx) : compute(gw, c, me, params, ctx);
             if (saleTurn <= 0 || !e.open()) return e;
             return new Eta(true, e.turns() + saleTurn, e.turnsLeft(), e.full(), e.tw(), e.release(), "[the GW slot's card sold first, a Turn] " + e.why(), e.card() + saleTurn);
