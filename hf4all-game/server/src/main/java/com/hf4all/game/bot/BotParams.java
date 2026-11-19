@@ -762,6 +762,13 @@ public final class BotParams {
          * Bernal with all its cards nor with a part of them goes up: the room for the next research comes from the sale of its least needed card.
          */
         public boolean bundleFirst = false;
+        /**
+         * OT-17: the kit's flight to its Site holds its tanks and FINAO in the purse (a hard ask, as the flight after an unload does): no boost
+         * leaves the next leg's FINAO short. w2/f7-s31844 P1 Y34: the plan's room-in-the-Hand boost in Y36 left 1 Aqua, the Y37 leg 72 -> Mars:
+         * Arsia Mons caves was refused ("FINAO ... is not in the purse 1") and the plan flew the kit to Bennu (p 0.17, Bust Y39); the first
+         * Factory came in Y55, where the Y37 flight (made from a dump of Y37) industrialized Arsia Mons the same Turn.
+         */
+        public boolean kitFinaoHold = false;
     }
 
     /**
