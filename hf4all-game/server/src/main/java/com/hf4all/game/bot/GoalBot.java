@@ -1126,6 +1126,9 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         }
         double e1 = expectedTurns(g, first, n1), ek = expectedTurns(g, pk, nk);
         double slack = params.projects.commit.typeSlack;
+        // OT-15b: a first plan to a type we own gives the type plan's Site the slack a type we lack has (x2-s43147 P0 Y62: Hertha, M, E 14.0 vs
+        // Ceres, C, E 6.0 "too far" under typeSlack 6; OT-15's own plan went to Phaethon, H, and stranded the Rocket - a third C Factory came)
+        if (params.projects.commit.newTypeSlack > slack && com.hf4all.game.bot.goals.FactoryNetworkGoal.ownsFactory(g, pi, map.node(n1).spec) != null) slack = params.projects.commit.newTypeSlack;
         for (Goal x : goals) if (x instanceof com.hf4all.game.bot.goals.FactoryNetworkGoal n) slack *= n.firstSiteShare(g, pi); // OT-05: the first Factory's type weighs less
         boolean take = ek <= e1 + slack;
         // FW-18b: never a type that strands the Rocket the first plan keeps. g110 P0 (FW-18 round, Y57): Titan: Ontario Lacus (D, E 5.0) over
@@ -1164,7 +1167,8 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         try {
             com.hf4all.game.bot.goals.FactoryNetworkGoal.EXCLUDED.set(other);
             planner.clearMemo();
-            pk = planner.planProject(g, pi, com.hf4all.game.bot.goals.ProjectDefs.goalsOf(id, goals), com.hf4all.game.bot.goals.ProjectDefs.strategic(id), horizonOf(id), done);
+            int horizon = params.projects.commit.newTypeHorizon > 0 ? params.projects.commit.newTypeHorizon : horizonOf(id); // OT-15b
+            pk = planner.planProject(g, pi, com.hf4all.game.bot.goals.ProjectDefs.goalsOf(id, goals), com.hf4all.game.bot.goals.ProjectDefs.strategic(id), horizon, done);
         } finally {
             com.hf4all.game.bot.goals.FactoryNetworkGoal.EXCLUDED.remove();
             planner.clearMemo();
