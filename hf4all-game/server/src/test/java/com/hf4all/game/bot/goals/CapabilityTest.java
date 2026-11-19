@@ -213,10 +213,14 @@ class CapabilityTest {
         assertTrue(off.propose(g, me, ctx).isEmpty(), "off: the research waits for the roll");
         AcquireCardLeaf free = bound(new AcquireCardLeaf(Map.of("deck", "refinery"), on), null, g, me, ctx);
         assertEquals(1, free.propose(g, me, ctx).size(), "on, no Factory of ours: the research is proposed");
+        // the research to sell too (rounds w1 + j2: 27 of the Home Bernal's 36 stage-3 Fundraises in the yellow season, 2-3 cards in the Hand)
+        assertTrue(AcquireCardLeaf.saleResearches(g, me, PARAMS).isEmpty(), "off: no research to sell before the roll");
+        assertFalse(AcquireCardLeaf.saleResearches(g, me, on).isEmpty(), "on, no Factory of ours: a research to sell");
         String site = "1148"; // Titan: Kraken Mare
         StateOps.site(g, site).claim = me;
         StateOps.site(g, site).factory = true;
         assertTrue(free.propose(g, me, ctx).isEmpty(), "on, with a Factory: the limit as before");
+        assertTrue(AcquireCardLeaf.saleResearches(g, me, on).isEmpty(), "on, with a Factory: no research to sell before the roll");
     }
 
     @Test
