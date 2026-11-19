@@ -747,6 +747,7 @@ public final class BotParams {
         /**
          * OT-13: before the first Factory a research right before a yellow Event Roll is not barred by {@code hand.maxCardsYellowEven}: Budget Cuts
          * take one Hand card of our choice, so with a card in the Hand (or a bonus support coming) the research leaves one card more after them.
+         * The research to sell is not barred either (its spare is the card the cut takes).
          */
         public boolean cutsResearch = false;
         /**
