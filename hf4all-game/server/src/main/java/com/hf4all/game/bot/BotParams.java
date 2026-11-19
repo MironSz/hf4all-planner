@@ -836,6 +836,12 @@ public final class BotParams {
          * the Factory Y74.
          */
         public boolean etaFlare = false;
+        /**
+         * IP-10: the crewless GW Rocket marooned on our Factory (no way home on any fuel, {@code StuckShipGoal.marooned}) whose GW has nothing
+         * ET-produced there is stuck - change 136's wait for the GW's supports does not shield it, so the dead-Rocket write-off frees the slot
+         * (the GW goal already reads that GW lost, change 165). j3-s46365 P1 Y51-Y78: net 12, 0 fuel on Titan: Kraken Mare, 27 idle years.
+         */
+        public boolean gwMarooned = false;
     }
 
     public static final class Projects {
