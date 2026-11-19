@@ -941,6 +941,13 @@ public final class BotParams {
              */
             public boolean twBuilt = false;
             /**
+             * GT-23 (gw-to-tw): a Crew with a glory chit founds no Colony (ColonyLeaf: a Tragedy), so the TW model counts its parade at the
+             * Bank first, there and back (an estimate), and the built tw plan takes the Rocket to the Bank before the Colony.
+             * g2-s18973 P0 Y55-Y81 (idle-plan): the Crew with the Jupiter chit on our Hyperion Factory, "ETA 1.0 Turns to an Operational TW
+             * (found the Colony)" 20+ years, every tw plan "no concrete plan". Off: the Colony read as founded on arrival.
+             */
+            public boolean twParade = false;
+            /**
              * GT-14 (gw-to-tw): the mandatory isotope refuel (change 154) waits while the engine offers our GW's promotion where it stands
              * and the TW would not be dead there ({@code PromoteLeaf.promotable}): the promotion takes this Turn's Operation, the refuel the
              * next. nb-s94417-y48 P1: on its D Colony at Friederike with the promotion offered in Y48, three refuels (Y48-Y50) went first, the

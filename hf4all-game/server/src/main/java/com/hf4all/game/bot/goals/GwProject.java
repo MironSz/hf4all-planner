@@ -512,13 +512,17 @@ public final class GwProject {
         if (dome == null) return null;
         String place = PromotionsGoal.ownPlace(g, me, dome);
         if (place == null) place = PromotionsGoal.promotionPlace(g, me, dome);
-        boolean found = false;
+        boolean found = false, parade = false;
         if (place == null) {
             List<String> df = PromotionsGoal.domeFactories(g, me, dome);
             boolean crew = p.stacks.rocket != null && p.stacks.rocket.cards.stream().anyMatch(c -> c.crew != null);
             if (df.isEmpty() || !crew) return null;
             place = df.get(0);
             found = true;
+            // GT-23: a Crew with a glory chit founds no Colony (ColonyLeaf: a Tragedy) - its parade at the Bank comes first, there and back.
+            // g2-s18973 P0 Y55-Y81 (idle-plan): the Crew with the Jupiter chit aboard on our Hyperion Factory, "ETA 1.0 Turns to an
+            // Operational TW (found the Colony)" 20+ years, every tw plan "no concrete plan".
+            parade = gw.twParade() && p.stacks.rocket.cards.stream().anyMatch(c -> c.crew != null && c.glory != null);
         }
         if (gw.twContract()) { // GT-01: Module 4 bars the promotion (no gold-side / Exodus contract of ours yet) - no TW path now
             String bar = twBar(g, me, card, place);
@@ -544,6 +548,7 @@ public final class GwProject {
             if (trip == null) { leg = FactoryNetworkGoal.FLIGHT_TURNS; full = false; }
             else leg = trip.route() == null ? 0 : trip.route().turns;
         }
+        if (parade) { leg += 2 * FactoryNetworkGoal.FLIGHT_TURNS; full = false; } // GT-23: to the Bank and back, an estimate
         // The promotion (an Operation), then what the Purple-Side lacks there and the supports of ours that bring it.
         Stack rk = cp.stacks.rocket;
         for (int i = 0; i < rk.cards.size(); i++) if (com.hf4all.game.engine.Isotope.isGw(rk.cards.get(i))) rk.cards.set(i, CardInst.patent(rk.cards.get(i).id, "p", 728512));
@@ -561,7 +566,7 @@ public final class GwProject {
         }
         double turns = stop(leg, 1) + (short_ > 0 ? stop(supLeg, short_) : 0);
         return new Tw(turns, leg, full, place, String.format(Locale.ROOT, "TW: to %s %.0f%s%s + promote 1; %d Purple-Side support(s)%s, leg %.0f",
-                GameData.get().map.name(place), leg, found ? " (found the Colony)" : "", full ? "" : " (estimate)", short_, short_ > 0 && supLeg == FactoryNetworkGoal.FLIGHT_TURNS && !full ? " none of ours" : "", supLeg));
+                GameData.get().map.name(place), leg, found ? (parade ? " (found the Colony after the Crew's parade at the Bank)" : " (found the Colony)") : "", full ? "" : " (estimate)", short_, short_ > 0 && supLeg == FactoryNetworkGoal.FLIGHT_TURNS && !full ? " none of ours" : "", supLeg));
     }
 
     /** The supports a lack reads as: an unsupported GW lacks {@code lack - 10} reasons, a supported one only therms (a radiator: one). */

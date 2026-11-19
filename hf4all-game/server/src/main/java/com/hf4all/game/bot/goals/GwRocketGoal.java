@@ -141,6 +141,9 @@ public final class GwRocketGoal implements Goal {
     /** GT-01: {@code projects.gw.twContract} - Module 4's bar on the TW (4C7e) is read. */
     boolean twContract() { return params.projects.gw.twContract; }
 
+    /** GT-23: {@code projects.gw.twParade} - a Crew with a glory chit founds no Colony (ColonyLeaf): its parade at the Bank first. */
+    boolean twParade() { return params.projects.gw.twParade; }
+
     /** GT-02: {@code projects.gw.tripFuel} - the isotopes are the trip's fuel, not a state to keep. */
     boolean tripFuel() { return params.projects.gw.tripFuel; }
 
