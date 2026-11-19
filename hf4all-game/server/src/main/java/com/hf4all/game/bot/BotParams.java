@@ -827,6 +827,15 @@ public final class BotParams {
          * was not taken: s1-s85818 P1 Y25-Y38, j2-s63980 P0 Y55-Y66 (kit paid, dead Rocket at Lutetia, 33 idle Turns in j2).
          */
         public boolean etaStranded = false;
+        /**
+         * IP-09 (IP-B02): the ETA terms (eta:next-factory, eta:gw) read a stack that has flown this Turn and stands in open space before a red
+         * Event Roll as the expected value over the Solar Flare ({@code GoalPlanner.flareExpected}), so a leg to a flare shelter is not priced
+         * as pure delay (both ends of an action alike: an action that moves nothing changes nothing); and a committed project Turn that ends
+         * such a stack exposed flies its flight's flare-shelter variant when the free planner scores that above it ({@code GoalBot.shelteredStep}).
+         * j3-s63980-y66 P0 Y69: the exposed leg chosen over the shelter, CME 6 took the kit ship, no Factory by Y78; on: Radiation Belt #36,
+         * the Factory Y74.
+         */
+        public boolean etaFlare = false;
     }
 
     public static final class Projects {
