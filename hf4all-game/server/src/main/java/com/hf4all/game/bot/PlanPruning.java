@@ -159,6 +159,9 @@ public final class PlanPruning {
         this.me = me;
     }
 
+    /** GT-21 ({@code projects.gw.freeDiscard}): a GW researched and discarded to the bottom of its deck is the deck's cycle, not an undo. */
+    boolean gwCycleDiscard;
+
     /** No pruning at all (tests and callers outside a plan). */
     public static PlanPruning off(int me) {
         BotParams.Planner p = new BotParams.Planner();
@@ -240,7 +243,10 @@ public final class PlanPruning {
                 Integer t = boosted.get(String.valueOf(id));
                 if (t != null) return "skipped: undoes " + turnName(t) + " (takes back a card it boosted)";
                 t = bought.get(String.valueOf(id));
-                if (t != null && !aquas) return "skipped: undoes " + turnName(t) + " (sells a card it bought)";
+                // GT-21: the GW deck's cycle - a GW researched to go back to the bottom of its deck (G6), the next one researched after it.
+                // om9-s84234-y60 P0 Y61: Dense Plasma researched to cycle the deck, its free discard "skipped: undoes" every Turn to Y69.
+                boolean cycle = gwCycleDiscard && com.hf4all.game.engine.Isotope.DECK.equals(com.hf4all.game.data.GameData.get().cards.deckOf(String.valueOf(id)));
+                if (t != null && !aquas && !cycle) return "skipped: undoes " + turnName(t) + " (sells a card it bought)";
             }
         }
         if (ev.get(GoalPlanner.EV_FLIGHT_STACK) instanceof String key && ev.get(GoalPlanner.EV_FLIGHT_TO) instanceof String to) {

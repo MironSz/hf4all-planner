@@ -39,7 +39,7 @@ public final class DiscardCardLeaf extends Leaf {
     public static GoalFactory factory(BotParams params) {
         return factory(NAME, p -> {
             Map<String, String> id = new java.util.LinkedHashMap<>();
-            for (String k : List.of("card", "discard")) if (p.containsKey(k)) id.put(k, p.get(k));
+            for (String k : List.of("card", "discard", "free")) if (p.containsKey(k)) id.put(k, p.get(k)); // GT-21: free=yes, the G6 discard
             return id;
         }, p -> new DiscardCardLeaf(p, params));
     }
@@ -67,6 +67,14 @@ public final class DiscardCardLeaf extends Leaf {
         List<MacroAction> out = new ArrayList<>();
         if (!ourTurn(g, me)) return out;
         Player p = g.players.get(me);
+        // GT-21 (gw-to-tw): free=yes - the card goes to the bottom of its deck as a free action (G6), with or without this Turn's Operation,
+        // so the research it bars (1A4, I2a) comes in the same Turn.
+        if ("yes".equals(arg("free", null)) && !candidates(g, me).isEmpty()) {
+            int i = candidates(g, me).get(0);
+            out.add(MacroAction.of("discard " + GameData.get().cards.def(p.hand.get(i)).front().name + " (G6, free)" + (label(null) == null ? "" : " (" + label(null) + ")"), this,
+                    Cmd.of("actions.discardHand", i).withEvidence(com.hf4all.game.bot.GoalPlanner.EV_DISCARDS, List.of(p.hand.get(i)))));
+            return tagAll(out);
+        }
         List<Integer> sellable = new ArrayList<>();
         for (int i : candidates(g, me)) if (Operations.freeMarketBlock(GameData.get().cards.def(p.hand.get(i))) == null) sellable.add(i);
         if (g.turn.op == null && !sellable.isEmpty()) {

@@ -1130,6 +1130,8 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         // Ceres, C, E 6.0 "too far" under typeSlack 6; OT-15's own plan went to Phaethon, H, and stranded the Rocket - a third C Factory came)
         if (newTypeSlack(g) > slack && com.hf4all.game.bot.goals.FactoryNetworkGoal.ownsFactory(g, pi, map.node(n1).spec) != null) slack = newTypeSlack(g);
         for (Goal x : goals) if (x instanceof com.hf4all.game.bot.goals.FactoryNetworkGoal n) slack *= n.firstSiteShare(g, pi); // OT-05: the first Factory's type weighs less
+        boolean dome = params.projects.commit.typeSlackGwDome > 0 && want.equals(gwDomeType(g)); // GT-17: the Factory that brings the TW
+        if (dome) slack += params.projects.commit.typeSlackGwDome;
         boolean take = ek <= e1 + slack;
         // FW-18b: never a type that strands the Rocket the first plan keeps. g110 P0 (FW-18 round, Y57): Titan: Ontario Lacus (D, E 5.0) over
         // Lutetia (M, 8.5); the solar Re Solar Moth landed there with no fuel and no lift-off at Saturn, written off Y64 - no ship for the
@@ -1144,9 +1146,25 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             take = false;
             strands = "the first Factory keeps the surer Site";
         }
-        log.note(g, pi, String.format(java.util.Locale.ROOT, "project %s: the type plan's %s - %s (%s) E %.1f vs %s (%s) E %.1f: %s", id, want, map.name(nk), want, ek,
-                map.name(n1), map.node(n1).spec, e1, strands != null ? strands : take ? "the type plan's Site taken" : "too far, the first kept"));
+        log.note(g, pi, String.format(java.util.Locale.ROOT, "project %s: the type plan's %s - %s (%s) E %.1f vs %s (%s) E %.1f: %s%s", id, want, map.name(nk), want, ek,
+                map.name(n1), map.node(n1).spec, e1, strands != null ? strands : take ? "the type plan's Site taken" : "too far, the first kept", dome ? " (our GW's dome, slack " + slack + ")" : ""));
         return take ? pk : first;
+    }
+
+    /**
+     * GT-17: the spectral type of our GW's dome - the GW card in space on its Black-Side - while no Factory of ours is of it; null when none
+     * or when such a Factory stands.
+     */
+    private String gwDomeType(GameState g) {
+        com.hf4all.game.model.CardInst c = com.hf4all.game.bot.goals.GwRocketGoal.gwCard(g, pi);
+        com.hf4all.game.data.CardDb.Dome dome = c == null ? null : com.hf4all.game.engine.Promotion.domeOf(c);
+        if (dome == null || !"spectral".equals(dome.k) || dome.spec == null) return null;
+        var map = com.hf4all.game.data.GameData.get().map;
+        for (var e : g.sites.entrySet()) {
+            com.hf4all.game.model.Site s = e.getValue();
+            if (s != null && s.factory && s.claim != null && s.claim == pi && map.node(e.getKey()) != null && dome.spec.equals(map.node(e.getKey()).spec)) return null;
+        }
+        return dome.spec;
     }
 
     /**
@@ -1234,23 +1252,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
     private String rollTakesGw(GameState g, GoalPlanner.Plan p) {
         double limit = params.projects.gw.beltGuard;
         if (limit <= 0 || !params.planner.rocketBeltRisk || p.risks() == null) return null;
-        String key = com.hf4all.game.bot.goals.GwRocketGoal.gwStack(g, pi);
-        if (key == null || !com.hf4all.game.bot.goals.GwRocketGoal.operational(g, pi)) return null;
-        com.hf4all.game.model.Stack s = g.players.get(pi).stacks.get(key);
-        String zone = com.hf4all.game.data.GameData.get().map.zoneOf(s.node);
-        java.util.Set<String> needed = new java.util.HashSet<>();
-        for (com.hf4all.game.model.CardInst c : s.cards) {
-            if (c.crew != null) continue;
-            if (com.hf4all.game.engine.Isotope.isGw(c)) { needed.add(com.hf4all.game.engine.Cards.stats(c).name); continue; }
-            List<com.hf4all.game.model.CardInst> rest = new ArrayList<>(s.cards);
-            rest.remove(c);
-            if (com.hf4all.game.bot.goals.GwRocketGoal.lack(rest, zone) > 0) needed.add(com.hf4all.game.engine.Cards.stats(c).name);
-        }
-        for (com.hf4all.game.model.SimHooks.RiskEntry r : p.risks()) {
-            if (r.label() == null || !r.label().startsWith("Belt Roll") || r.pFail() < limit || r.what() == null) continue;
-            for (String name : r.what().split(", ")) if (needed.contains(name)) return String.format(java.util.Locale.ROOT, "%s p=%.2f: %s", r.label(), r.pFail(), name);
-        }
-        return null;
+        return com.hf4all.game.bot.goals.GwRocketGoal.beltTakes(g, pi, p.risks(), 0, limit);
     }
 
     /** GT-03: for the log - where our GW stands at the end of plan {@code p} and what it lacks there. */

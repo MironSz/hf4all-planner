@@ -118,6 +118,15 @@ public final class GwPlanBuilder {
         GwProject.Tw tw = GwProject.twPlan(gw, g, me, null, key, ctx);
         if (tw == null || tw.bar() != null) return null;
         String place = tw.place();
+        // GT-23: a Crew with a glory chit founds no Colony - the Rocket takes it to the Bank first (the ticker tape parade in LEO, L a)
+        com.hf4all.game.model.Site ps = g.sites.get(place);
+        if (gw.twParade() && ps != null && !ps.colony && r.cards.stream().anyMatch(x -> x.crew != null && x.glory != null)) {
+            String bank = StateOps.bankNode(p);
+            MacroAction t = toward(gw, g, me, ctx, params, gw.tripTo(g, me, List.of(bank)), opFree, moveFree);
+            if (t != null) return t;
+            if (moveFree) { MacroAction f = leg(leaf(new FlightLeaf(FlightLeaf.args("rocket", bank, null), params), g, me, ctx), params); if (f != null) return f; }
+            return opFree ? refuel(g, me, ctx, params, !"isotope".equals(GwRocketGoal.flyGrade(g, me))) : null;
+        }
         if (place.equals(r.node)) // our bare Factory of the dome: the Colony first (the Crew's action on arrival)
             return first(leaf(new com.hf4all.game.bot.goals.leaf.ColonyLeaf(args("site", place), params), g, me, ctx));
         MacroAction t = toward(gw, g, me, ctx, params, gw.tripTo(g, me, List.of(place)), opFree, moveFree);
