@@ -530,6 +530,18 @@ public final class HomeBernalGoal implements Goal {
                 String surplus = opFree && !Operations.canBid(g, me) ? surplusCard(g, p) : null;
                 if (surplus != null) out.add(Asks.sale(this, params, surplus, "under the academia limit: a card the Bernal does not need"));
                 List<Integer> parts = supportsAndBernal(g, p);
+                // OT-14 (opening.bundleFirst): no Bernal goes up before a bundle of it flies home (stage 3) - at the academia limit the room
+                // for the next research comes from a sale. The partial boosts of stage 2 (rounds f1 j1 k2 h3 pA pB rA rB): 12 seats, the Home
+                // Bernal in Y25.6 on average, 6 of them written off at LEO ("no radiator lets the Bernal at LEO fly (Mass 14)", "no free Home
+                // Orbit reachable from 90") and boosted again, Home in Y27-Y38 (pA-s17380 P0, pA-s34030 P0, pA-s58945 P1 boosted three times);
+                // the 47 partial boosts of stage 3 (a flying bundle known) anchored in Y15.4.
+                if (params.opening.bundleFirst) {
+                    if (opFree && !Operations.canBid(g, me) && surplus == null && parts.size() >= Contracts.patentHand(p)) {
+                        String least = leastNeeded(g, p, parts);
+                        if (least != null) out.add(Asks.sale(this, params, least, "room for the next research: no bundle of the Bernal flies yet"));
+                    }
+                    break;
+                }
                 if (opFree && !Operations.canBid(g, me) && parts.size() >= 4 && !BernalStack.freeFigures(p).isEmpty()) {
                     // The Bernal's own cards fill the Hand: no sale opens the research (I2a), so they go up and the rest follows into the stack at LEO (seed 7 P0 Y7-Y27, seed 11 P1 Y9-Y41).
                     int cost = quote(g, me, parts);
