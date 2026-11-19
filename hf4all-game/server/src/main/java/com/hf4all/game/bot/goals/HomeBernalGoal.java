@@ -407,6 +407,66 @@ public final class HomeBernalGoal implements Goal {
                 "boost the Bernal with " + (chosen.size() - 1) + " of its supports " + ids + " for " + quote(g, me, chosen) + " Aquas: the academia limit bars the next research, the rest follows at LEO"));
     }
 
+    /** OT-14: the kit.bundle readings a completion search may spend before it gives up (unknown: the boost as before). */
+    static final int COMPLETION_BUDGET = 300;
+
+    /** OT-14: the verdicts of the real Turns, by the position they read (the planner's simulations reuse them, never search). */
+    private final Map<Object, Boolean> completions = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * OT-14: does some completion of the Hand Bernal's missing chain - one card per missing deck after another, from the cards still in those
+     * decks - make a bundle that flies home ({@link BernalKitGoal#bundle}, its route to a free Home Orbit included)? TRUE when one does, FALSE
+     * when none does, null when the search stops at {@link #COMPLETION_BUDGET} readings or the chain is longer than two (the boost as before).
+     * Searched on the real Turn only; a simulation reads the real Turn's verdict for the same Hand, else null.
+     */
+    Boolean completionFlies(GameState g, int me) {
+        Player p = g.players.get(me);
+        int bi = BernalKit.handIndex(p, "bernal");
+        if (bi < 0 || BernalStack.freeFigures(p).isEmpty()) return null;
+        StringBuilder taken = new StringBuilder();
+        for (String o : params.homeBernal.homeOrbits) if (HomeRoutes.taken(g, o, me)) taken.append(o).append(',');
+        Object key = List.of("ot14", me, List.copyOf(p.hand), BernalStack.freeFigures(p), taken.toString());
+        if (completions.containsKey(key)) return completions.get(key);
+        if (g.sim != null) return null;
+        List<String> missing = missingChain(g, p, p.hand, bi);
+        Boolean out;
+        if (missing.isEmpty()) out = true;
+        else if (missing.size() > 2) out = null;
+        else {
+            GameState c = Sim.asCurrent(g, me);
+            int[] budget = {COMPLETION_BUDGET};
+            out = completes(c, me, c.players.get(me).hand.get(bi), 2, budget);
+            if (out == Boolean.FALSE && budget[0] <= 0) out = null;
+        }
+        if (completions.size() > 500) completions.clear();
+        if (out != null) completions.put(key, out);
+        if (ctx != null && ctx.log() != null) ctx.log().note(g, me, ID + ": OT-14 completion of " + missing + (out == null ? ": unknown" : out ? ": flies home" : ": none flies home"));
+        return out;
+    }
+
+    /** OT-14's search on the copy {@code c}: the next missing deck's cards one by one into the Hand, {@code depth} decks deep. */
+    private Boolean completes(GameState c, int me, String bernal, int depth, int[] budget) {
+        Player cp = c.players.get(me);
+        List<String> missing = missingChain(c, cp, cp.hand, cp.hand.indexOf(bernal));
+        if (missing.isEmpty()) {
+            budget[0]--;
+            return kit.bundle(c, me) != null;
+        }
+        if (depth <= 0) return false;
+        List<String> deck = c.decks.get(missing.get(0));
+        if (deck == null) return false;
+        for (String id : new java.util.LinkedHashSet<>(deck)) {
+            if (budget[0] <= 0) return false;
+            cp.hand.add(id);
+            try {
+                if (Boolean.TRUE.equals(completes(c, me, bernal, depth - 1, budget))) return true;
+            } finally {
+                cp.hand.remove(cp.hand.size() - 1);
+            }
+        }
+        return false;
+    }
+
     /** The Hand indices of {@link #partialBoostAsks}'s boost (the Bernal and the supports the Aquas pay for, the cheapest first), or null. */
     private List<Integer> partialBoost(GameState g, int me, List<Integer> parts) {
         Player p = g.players.get(me);
@@ -530,15 +590,17 @@ public final class HomeBernalGoal implements Goal {
                 String surplus = opFree && !Operations.canBid(g, me) ? surplusCard(g, p) : null;
                 if (surplus != null) out.add(Asks.sale(this, params, surplus, "under the academia limit: a card the Bernal does not need"));
                 List<Integer> parts = supportsAndBernal(g, p);
-                // OT-14 (opening.bundleFirst): no Bernal goes up before a bundle of it flies home (stage 3) - at the academia limit the room
-                // for the next research comes from a sale. The partial boosts of stage 2 (rounds f1 j1 k2 h3 pA pB rA rB): 12 seats, the Home
-                // Bernal in Y25.6 on average, 6 of them written off at LEO ("no radiator lets the Bernal at LEO fly (Mass 14)", "no free Home
-                // Orbit reachable from 90") and boosted again, Home in Y27-Y38 (pA-s17380 P0, pA-s34030 P0, pA-s58945 P1 boosted three times);
-                // the 47 partial boosts of stage 3 (a flying bundle known) anchored in Y15.4.
-                if (params.opening.bundleFirst) {
-                    if (opFree && !Operations.canBid(g, me) && surplus == null && parts.size() >= Contracts.patentHand(p)) {
+                // OT-14 (opening.bundleFirst): no Bernal goes up in stage 2 when no completion of its missing chain from the decks' cards
+                // flies home - at the academia limit the room for the next research comes from a sale. The partial boosts of stage 2 (rounds
+                // f1 j1 k2 h3 pA pB rA rB): 12 seats, the Home Bernal in Y25.6 on average, 6 of them written off at LEO ("no radiator lets the
+                // Bernal at LEO fly (Mass 14)", "no free Home Orbit reachable from 90") and boosted again, Home in Y27-Y38 (pA-s17380 P0,
+                // pA-s34030 P0, pA-s58945 P1 boosted three times); the 47 partial boosts of stage 3 (a flying bundle known) anchored in Y15.4.
+                // A ban of every stage-2 boost (b545b556) left sB-s94417 P0 with no Home by Y40 and 68 Aquas: its L4 Antimatter Factory
+                // needs more supports than the Hand holds under the limit, the boost is its only way up (j1-s94417 P0 anchored in Y18 so).
+                if (params.opening.bundleFirst && opFree && !Operations.canBid(g, me) && Boolean.FALSE.equals(completionFlies(g, me))) {
+                    if (surplus == null) {
                         String least = leastNeeded(g, p, parts);
-                        if (least != null) out.add(Asks.sale(this, params, least, "room for the next research: no bundle of the Bernal flies yet"));
+                        if (least != null) out.add(Asks.sale(this, params, least, "room for the next research: no completion of the Bernal's bundle flies home"));
                     }
                     break;
                 }
