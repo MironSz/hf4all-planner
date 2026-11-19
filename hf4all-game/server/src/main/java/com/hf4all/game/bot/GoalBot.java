@@ -113,6 +113,10 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
     private ProjectPlan project;
     private final java.util.Map<String, Integer> projectTried = new java.util.HashMap<>();
     private String projectBroken;
+    /** DP-05: the committed plan set aside for one Turn of the second Bernal's step, resumed after it while its rest still plays (null: none). */
+    private ProjectPlan dirtsideSetAside;
+    /** DP-05: the committed projects the second Bernal's waiting step may set aside - the Factory ones, never the GW / TW, the ship's trip or a contract. */
+    private static final java.util.Set<String> SET_ASIDE = java.util.Set.of("factory", "factory-up");
 
     /** FW-07: a project's plan - the planner's plan of the project's goals alone, to the project's end - and the Turn of it next. */
     static final class ProjectPlan {
@@ -694,6 +698,27 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 project = null;
             }
         }
+        if (project == null && dirtsideSetAside != null) {
+            // DP-05: the plan set aside for the second Bernal's step - resumed; the checks below play its rest from the real position
+            project = dirtsideSetAside;
+            dirtsideSetAside = null;
+            log.note(g, pi, "project " + project.id + ": resumed after the second Bernal's step (DP-05), at its Turn " + (project.turn + 1) + " of " + project.plan.turns().size());
+            if (project.done.test(g) || !com.hf4all.game.bot.goals.ProjectDefs.applies(project.id, g, pi, goals, params) || project.turn >= project.plan.turns().size()) {
+                log.note(g, pi, "project " + project.id + ": done or no longer applies - not resumed");
+                project = null;
+            }
+        }
+        if (project != null && dirtsideSetsAside(g)) {
+            // DP-05: the second Bernal waited dirtside.pathSetAside Turns with no Operation of its own - this Turn is its step's
+            ProjectPlan was = project;
+            project = null;
+            ProjectPlan step = buildProject(g, List.of("dirtside"), "dirtside");
+            if (step != null) {
+                log.note(g, pi, "project " + was.id + ": set aside for one Turn (DP-05) - the second Bernal waited " + dirtsideCardWait + " Turns at \"" + dirtsideWaitStage + "\" with no Operation of its own");
+                dirtsideSetAside = was;
+                project = step;
+            } else project = was;
+        }
         if (project != null && !"contract".equals(project.id) && params.contractPlans.enabled && params.contractPlans.first
                 && com.hf4all.game.bot.goals.ContractGoal.held(g, pi, params) != null) {
             // CT-01: a contract won while another plan runs - the contract's plan first (its deadline), the other planned again after it
@@ -729,6 +754,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             }
             project = buildProject(g, order, projectBroken);
             projectBroken = null;
+            if (project != null && !"dirtside".equals(project.id)) dirtsideSetAside = null; // DP-05: another plan took over - the one set aside is stale
         }
         if (project == null) return null;
         if (params.idle.waitReplan && project.plan.turns().get(project.turn).macroActions().isEmpty()) {
@@ -1020,6 +1046,16 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             return left.contains("card") || params.dirtside.pathBuilt && com.hf4all.game.bot.goals.DirtsidePath.beforeTrip(left);
         }
         return false;
+    }
+
+    /**
+     * DP-05 ({@code dirtside.pathSetAside}): the committed plan (a Factory one) gives this Turn to the second Bernal's step - its way before
+     * the trip waited that many Turns with no Operation of its own, the project applies and its carrier is in sight.
+     */
+    private boolean dirtsideSetsAside(GameState g) {
+        if (params.dirtside.pathSetAside <= 0 || !params.dirtside.pathEnabled || !params.dirtside.pathBuilt || dirtsideSetAside != null) return false;
+        if (!SET_ASIDE.contains(project.id) || dirtsideCardWait < params.dirtside.pathSetAside || !dirtsideBeforeTrip(g)) return false;
+        return com.hf4all.game.bot.goals.ProjectDefs.applies("dirtside", g, pi, goals, params) && !dirtsideWaitsForCarrier(g, dirtsideGoal());
     }
 
     private com.hf4all.game.bot.goals.DirtsideBernalGoal dirtsideGoal() {

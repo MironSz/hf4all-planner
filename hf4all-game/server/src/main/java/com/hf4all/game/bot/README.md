@@ -369,6 +369,12 @@ the merged master (24 seats) anchored no second Bernal. With the switch on:
     transfer, before `good-rocket[fuel=2]` is asked), and the lean carrier tries that set first. Rounds d4 / d5: nine seats read "no
     carrier in sight" for up to 29 Turns with such an engine parked at their Home Bernal (probe d4-s99457 Y66 P0: De Laval Nozzle with
     Bubble Membrane and D-T Fusion Tokamak, 2 fuel per Burn, net 6).
+  - *A Factory plan set aside for one Turn* (DP-05, `dirtside.pathSetAside`, 0 = off): after that many Turns of the way before the trip
+    (card, construction, supports) with no Operation of its own, a committed `factory` / `factory-up` plan gives one Turn to the second
+    Bernal's step (`GoalBot.dirtsideSetsAside`) and is resumed after it - its rest played again from the real position, planned anew
+    if it no longer plays. GW / TW, ship-trip and contract plans are never set aside. Round d6: seven second Bernals built, none
+    anchored; the supports waited up to 22 Turns while every Turn's Operation went to a committed plan (refuels, ET production,
+    industrializations).
 
 **The second Bernal anchored (change 170).** An anchored second Bernal is the goal's own (`DirtsideBernalGoal.anchoredSecond`): its distance is
 the Lab promotion left, not all the stages again (loop g26-s87247 P1 Y76: the anchoring read as a loss, 2 -> 5, and was never chosen). A second
