@@ -31,12 +31,37 @@ class GwMaroonedTest {
     @BeforeAll
     static void data() { TestSupport.data(); }
 
-    private static GameState load() throws Exception {
-        GameState g = Json.read(new String(GwMaroonedTest.class.getClassLoader().getResourceAsStream("fixtures/gt24-s50028-y54.json").readAllBytes(),
+    private static GameState load() throws Exception { return load("fixtures/gt24-s50028-y54.json"); }
+
+    private static GameState load(String name) throws Exception {
+        GameState g = Json.read(new String(GwMaroonedTest.class.getClassLoader().getResourceAsStream(name).readAllBytes(),
                 StandardCharsets.UTF_8), GameState.class);
         g.pending = null;
         g.current = 0;
+        if (g.turn != null) { g.turn.op = null; g.turn.moved = false; }
         return g;
+    }
+
+    /**
+     * GT-24b: r24-s50028 Y72 (the GT-24 replay) - after the water refuel on Ganymede the Rocket holds 18 water steps, the Mini-Mag Orion burns
+     * only isotopes: no engine flies it (shipOf null), so marooned() read false, the GW model "ETA 6.0 ... full path: priority" (the iso
+     * Factory's leg an estimate) and FW-13 kept it from stuck-ship for 16 years.
+     */
+    @Test
+    void theEnginelessGwRocketIsMaroonedTooAndParks() throws Exception {
+        GameState g = load("fixtures/gt24b-s50028-y72.json");
+        BotParams off = params(false);
+        Setup s0 = setup(off);
+        Stack r = g.players.get(0).stacks.rocket;
+        assertTrue(RocketKit.shipOf(g, 0, "rocket", s0.planner().context()) == null, "no engine flies the water tank");
+        assertTrue(s0.gw().eta(g, 0).open() && s0.gw().eta(g, 0).full(), "off: the way read open and whole: " + s0.gw().eta(g, 0).line());
+        assertFalse(StuckShipGoal.stuck(g, 0, s0.planner().context(), "rocket", off), "off: FW-13 waits");
+        BotParams on = params(true);
+        Setup s = setup(on);
+        assertTrue(StuckShipGoal.gwEngineless(g, 0, s.planner().context(), r, on), "the Operational GW with no engine on its tank");
+        assertFalse(s.gw().eta(g, 0).open(), "on: the GW project closed: " + s.gw().eta(g, 0).line());
+        assertTrue(StuckShipGoal.stuck(g, 0, s.planner().context(), "rocket", on), "on: stuck");
+        assertTrue(s.stuck().variants(g, 0).stream().anyMatch(v -> "outpost".equals(v.kind())), "the GW parked as an Outpost: " + s.stuck().variants(g, 0));
     }
 
     private record Setup(GoalPlanner planner, GwRocketGoal gw, StuckShipGoal stuck) {}
@@ -109,6 +134,7 @@ class GwMaroonedTest {
         Set<Integer> held = s.planner().context().reservedUids(g, 0);
         assertFalse(held.contains(gwUid(r)), "the GW goal holds none of its cards: " + held);
         assertTrue(s.stuck().variants(g, 0).stream().anyMatch(v -> "write-off".equals(v.kind())), "stuck-ship prices the write-off: " + s.stuck().variants(g, 0));
+        assertTrue(s.stuck().variants(g, 0).stream().anyMatch(v -> "outpost".equals(v.kind())), "GT-24b: and the park as an Outpost: " + s.stuck().variants(g, 0));
         MacroAction a = WriteOff.action(g, 0, "rocket", s.stuck(), "stuck", true, null, held);
         assertNotNull(a, "the write-off of the whole Rocket");
         @SuppressWarnings("unchecked") List<String> ids = (List<String>) a.evidence().get(GoalPlanner.EV_DISCARDS);

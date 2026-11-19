@@ -348,7 +348,9 @@ public final class StuckShipGoal implements Goal {
         Player p = g.players.get(me);
         Stack s = p.stacks.rocket;
         if (s == null || s.cards.isEmpty() || s.cards.stream().noneMatch(com.hf4all.game.engine.Isotope::isGw) || !FreighterGoal.factories(g, me).contains(s.node)) return null;
-        if (s.cards.stream().anyMatch(c -> c.crew != null) || RocketKit.shipOf(g, me, "rocket", ctx) != null) return null;
+        if (s.cards.stream().anyMatch(c -> c.crew != null)) return null;
+        // GT-24b: a marooned GW Rocket that still has an engine parks too (the GW kept in space, the Rocket slot free) - not only an engineless one
+        if (RocketKit.shipOf(g, me, "rocket", ctx) != null && !(ctx != null && gwMarooned(g, me, ctx, s, ctx.params()))) return null;
         String slot = p.stacks.out1 == null ? "out1" : p.stacks.out2 == null ? "out2" : null;
         if (slot == null || ctx == null) return slot;
         return gwFixHere(g, me, ctx, s.node) ? null : slot;
@@ -361,7 +363,19 @@ public final class StuckShipGoal implements Goal {
     public static boolean gwMarooned(GameState g, int me, GoalContext ctx, Stack s, BotParams params) {
         if (params == null || !params.projects.gw.maroonedFree || ctx == null || s == null || s != g.players.get(me).stacks.rocket) return false;
         if (s.cards.stream().noneMatch(com.hf4all.game.engine.Isotope::isGw)) return false;
-        return marooned(g, me, ctx, s) && !gwFixHere(g, me, ctx, s.node);
+        return (marooned(g, me, ctx, s) || gwEngineless(g, me, ctx, s, params)) && !gwFixHere(g, me, ctx, s.node);
+    }
+
+    /**
+     * GT-24b ({@code projects.gw.maroonedFree}): our Operational GW's Rocket without the Crew that no engine flies on its tank (the GW burns only
+     * isotopes, F4: a water refuel takes its last engine) on a Site away from the Bank and our iso Factories, where no refuel gives isotopes.
+     */
+    public static boolean gwEngineless(GameState g, int me, GoalContext ctx, Stack s, BotParams params) {
+        if (params == null || !params.projects.gw.maroonedFree || ctx == null || s == null || s != g.players.get(me).stacks.rocket) return false;
+        if (s.cards.stream().noneMatch(com.hf4all.game.engine.Isotope::isGw) || s.cards.stream().anyMatch(c -> c.crew != null)) return false;
+        com.hf4all.game.data.GameMap.Node n = GameData.get().map.node(s.node);
+        if (n == null || !n.isSite() || StateOps.bankNode(g.players.get(me)).equals(s.node) || GwRocketGoal.isoFactories(g, me).contains(s.node)) return false;
+        return GwRocketGoal.operational(g, me) && RocketKit.shipOf(g, me, "rocket", ctx) == null;
     }
 
     /** A support of the Rocket's GW the GW goal ET-produces at our Factory on {@code node} (the wait of change 136). */

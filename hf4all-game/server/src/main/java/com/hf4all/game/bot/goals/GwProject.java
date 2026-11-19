@@ -319,6 +319,10 @@ public final class GwProject {
                     1 + rest.lead()); // GT-22: the assembly needs no card either
         }
         if (("rocket".equals(key) || hand != null) && StuckShipGoal.marooned(g, me, ctx, r)) return closed("the Rocket is marooned");
+        // GT-24b: an Operational GW in a Rocket no engine flies on its tank (water: the GW burns isotopes, F4) away from the Bank and our iso
+        // Factories is marooned too - marooned() reads only a ship that flies. r24-s50028 P0 Y56: the water refuel on Ganymede took the GW's
+        // last engine, the model read the way open again ("ETA 6.0 ... full path"), the refuel scored +0.2 and the Rocket stood 16 years more.
+        if ("rocket".equals(key) && StuckShipGoal.gwEngineless(g, me, ctx, r, params)) return closed("the Rocket is marooned (no engine flies it)");
         boolean mine = g.current == me;
         int opShift = mine && g.turn.op == null ? 0 : 1;
         int moveShift = mine && !g.turn.moved ? 0 : 1;
@@ -467,6 +471,7 @@ public final class GwProject {
                     GwRocketGoal.Trip trip = gw.tripTo(g, me, iso);
                     leg = trip == null ? FactoryNetworkGoal.FLIGHT_TURNS : trip.route() == null ? 0 : trip.route().turns;
                     if (trip != null) at = trip.site();
+                    else if (params.projects.gw.maroonedFree) full = false; // GT-24b: no route seen - an estimate, not the whole way (FW-13's wait)
                 }
                 t += stop(leg, fts) + (first ? (leg > 0 ? moveShift : opShift) : 0);
                 why.append(String.format(Locale.ROOT, "%sisotopes: leg %.0f + %d refuel(s)", first ? "" : "; ", leg, fts));
