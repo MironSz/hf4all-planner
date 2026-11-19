@@ -77,6 +77,19 @@ public final class NextFactory {
         // the stop's own short way hid. k1-s53020 P0 Y32-Y44: the kit at Lagrange #369 after a missed prospect, "land on Eichsfeldia to
         // refuel (out 1 Turns)" ETA 5.0, "fly the factory kit to Eichsfeldia" eta:next-factory -0.287 against "nothing" -0.096 for 13 years.
         if (params.opening.etaStop && stage == 3 && a.detail().startsWith(FactoryNetworkGoal.STOP)) tail = FactoryNetworkGoal.FLIGHT_TURNS + a.refuelTurns() + tries + 1;
+        // IP-06 (idle.homePriced): the kit's way home, then the next Factory's ETA read at the Bank with the kit aboard (a Turn per leg Turn)
+        if (params.idle.homePriced && stage == 3 && depth < 3 && a.detail().startsWith(FactoryNetworkGoal.COMES_HOME)) {
+            FactoryNetworkGoal.HomeView hv = net.comesHomeView(g, me);
+            if (hv != null) {
+                try {
+                    Eta on = compute(net, hv.at(), me, params, cur, ctx, depth + 1);
+                    double go = (moveFree ? 0 : 1) + Math.ceil(hv.turns());
+                    return new Eta(go + on.turns(), on.ops(), go, go + on.depart(), on.tail(), stage, String.format(Locale.ROOT, "[home in %.0f, then %s]", hv.turns(), on.why()));
+                } catch (RuntimeException e) {
+                    // the reading at the Bank fails: the estimate as before
+                }
+            }
+        }
         if (stage == 3) {
             // The kit waits for a ship (FactoryNetworkGoal.WAITS): the Rocket away comes home first, then the kit departs (the g82 Y50 gap:
             // "fly the Crew home" read the next Factory's ETA as unchanged, so the GW project's leg to its maker won the Turn).
@@ -249,6 +262,9 @@ public final class NextFactory {
         if (r == null || ctx == null || r.node.equals(StateOps.bankNode(p)) || FactoryNetworkGoal.kitAboard(g, me)) return new Home(false, 0, 0, "home");
         if (net.deadView(g, me) != null) {
             double w = WriteOff.cost(g, me, "rocket", cur, params) / cur.turns(1);
+            // IP-07 (idle.etaStranded): the dead Rocket holds the slot until it is written off - its write-off's Turns are in the ETA, so the
+            // write-off is a step (j2-s63980 P0 Y55-Y66: "dead (write-off 3.6 Turns)" read as 0, the write-off gained the ETA nothing)
+            if (params.idle.etaStranded) return new Home(true, 0, w, String.format(Locale.ROOT, "dead (write-off %.1f Turns, counted)", w));
             return new Home(false, 0, 0, String.format(Locale.ROOT, "dead (write-off %.1f Turns)", w)); // the slot freed by a write-off: the kit flies on a new Rocket
         }
         if (g.current != me) return new Home(true, 0, FactoryNetworkGoal.FLIGHT_TURNS, "away (estimate)");
@@ -275,6 +291,10 @@ public final class NextFactory {
             if (d != null) return new Home(true, 1 + d.cards() + d.refuels(), d.turns(), "Crew alone: drop " + d.cards() + ", " + d.refuels() + " refuel(s), then " + d.turns());
         }
         double w = WriteOff.cost(g, me, "rocket", cur, params) / cur.turns(1);
+        // IP-07 (idle.etaStranded, SU-01): the stranded Rocket's write-off Turns counted - read as 0, every step that gives it a real way out
+        // (the Crew left as an Outpost, a Colony that takes the Colonist, the Crew alone home) raised the ETA. s1-s85818 P1 Y25-Y38: ETA 8
+        // "no way home (write-off 6.9 Turns)", the Colony at our Mars Factory read 12.4 (the Crew alone home in 4.4), eta:next-factory -0.49.
+        if (params.idle.etaStranded) return new Home(true, 0, w, String.format(Locale.ROOT, "no way home (write-off %.1f Turns, counted)", w));
         return new Home(false, 0, 0, String.format(Locale.ROOT, "no way home (write-off %.1f Turns)", w));
     }
 
