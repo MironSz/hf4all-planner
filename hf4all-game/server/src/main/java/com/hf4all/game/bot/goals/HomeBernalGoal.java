@@ -403,8 +403,18 @@ public final class HomeBernalGoal implements Goal {
         List<Integer> chosen = partialBoost(g, me, parts);
         if (chosen == null) return List.of();
         List<String> ids = cardIds(p, chosen);
-        return List.of(Asks.transport(this, params, TransportGoal.args("bernal", BernalStack.freeFigures(p).get(0), "home-orbit", null), TransportGoal.Plan.boost(ids, "bernal", null, 0, null),
+        return List.of(Asks.transport(this, params, TransportGoal.args("bernal", BernalStack.freeFigures(p).get(0), "home-orbit", null), TransportGoal.Plan.boost(ids, "bernal", null, 0, flightCheck()),
                 "boost the Bernal with " + (chosen.size() - 1) + " of its supports " + ids + " for " + quote(g, me, chosen) + " Aquas: the academia limit bars the next research, the rest follows at LEO"));
+    }
+
+    /**
+     * OT-14: the check of a Bernal boost from the Hand before a bundle flies (a partial boost, the Bernal with all its cards) at its execution -
+     * a stored plan made in the planner's simulations, where no completion is searched, still meets the real Turn's verdict (round v1:
+     * v1-s17380 P0 Y7 "none flies home", yet the boost went up and was written off at LEO as before). Null with opening.bundleFirst off.
+     */
+    private BoostLeaf.Plan flightCheck() {
+        if (!params.opening.bundleFirst) return null;
+        return new BoostLeaf.Plan((gg, pi) -> Boolean.FALSE.equals(completionFlies(gg, pi)) ? "no completion of the Bernal's bundle flies home (OT-14)" : null);
     }
 
     /** OT-14: the kit.bundle readings a completion search may spend before it gives up (unknown: the boost as before). */
@@ -444,15 +454,17 @@ public final class HomeBernalGoal implements Goal {
         return out;
     }
 
-    /** OT-14's search on the copy {@code c}: the next missing deck's cards one by one into the Hand, {@code depth} decks deep. */
+    /**
+     * OT-14's search on the copy {@code c}: a flying bundle of the Hand as it is, else the next missing deck's cards one by one into the Hand,
+     * {@code depth} decks deep. The bundle is read at every step: the missing chain can still name a deck the bundles fly without (the probe
+     * of the Hand M2B170 CG110 CX084 CD103 CD093: with any of 7 of the 10 radiators the bundles fly, the chain still read "missing [generator]").
+     */
     private Boolean completes(GameState c, int me, String bernal, int depth, int[] budget) {
         Player cp = c.players.get(me);
+        budget[0]--;
+        if (kit.bundle(c, me) != null) return true;
         List<String> missing = missingChain(c, cp, cp.hand, cp.hand.indexOf(bernal));
-        if (missing.isEmpty()) {
-            budget[0]--;
-            return kit.bundle(c, me) != null;
-        }
-        if (depth <= 0) return false;
+        if (depth <= 0 || missing.isEmpty()) return false;
         List<String> deck = c.decks.get(missing.get(0));
         if (deck == null) return false;
         for (String id : new java.util.LinkedHashSet<>(deck)) {
@@ -609,7 +621,7 @@ public final class HomeBernalGoal implements Goal {
                     int cost = quote(g, me, parts);
                     out.add(Asks.aquas(this, params, cost, g.year, "the Bernal's cards out of the Hand"));
                     if (p.aquas >= cost) out.add(Asks.transport(this, params, TransportGoal.args("bernal", BernalStack.freeFigures(p).get(0), "home-orbit", null),
-                            TransportGoal.Plan.boost(cardIds(p, parts), "bernal", null, 0, null), "boost the Bernal and its supports " + cardIds(p, parts) + ": the academia limit bars the next research"));
+                            TransportGoal.Plan.boost(cardIds(p, parts), "bernal", null, 0, flightCheck()), "boost the Bernal and its supports " + cardIds(p, parts) + ": the academia limit bars the next research"));
                     else if (surplus == null && cost - p.aquas >= params.homeBernal.sellForRoomShort) {
                         // Saving 1 Aqua a Turn for that boost took 10 years (seed 7 P0 Y4-Y13): the least needed card goes for the room instead.
                         String least = leastNeeded(g, p, parts);
