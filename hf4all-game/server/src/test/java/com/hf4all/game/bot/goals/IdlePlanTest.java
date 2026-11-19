@@ -4,6 +4,7 @@ import com.hf4all.game.TestSupport;
 import com.hf4all.game.bot.BotParams;
 import com.hf4all.game.bot.Boost;
 import com.hf4all.game.bot.Currency;
+import com.hf4all.game.bot.Features;
 import com.hf4all.game.bot.Goal;
 import com.hf4all.game.bot.GoalPlanner;
 import com.hf4all.game.bot.InProcessRoutePlanner;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.function.ToDoubleFunction;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -230,5 +232,33 @@ class IdlePlanTest {
         double o = NextFactory.eta(bot(base()).net(), s, me2, base(), cur, bot(base()).planner().context()).turns();
         double n = NextFactory.eta(bot(p).net(), s, me2, p, cur, bot(p).planner().context()).turns();
         assertTrue(n > o + 1, "on: the stranded Rocket's write-off counted: " + o + " -> " + n);
+    }
+    /**
+     * IP-09 (IP-B02): j3-s63980 P0 Y69 (idle-plan/runs/j3-s63980-to69/state-final.json, the replay of merged/runs/j2-s63980 on 50b7a7a1)
+     * - the kit ship (Hall Effect, Tungsten Resistojet, Flywheel Compulsator, Foamglass Sintering) in open space before a red Event Roll; in
+     * the replay it flew on to Lagrange #209 and CME 6 took it all. Flown this Turn (Turn.moved) and on: the next Factory's potential is the
+     * expected value over the flare - later than the flat reading, alike flown there or standing there; off: the flat reading.
+     */
+    @Test
+    void theKitShipsExposedEndIsPricedOverTheFlare() {
+        int me = 0;
+        GameState g = fixture("j3-s63980-y69.json", me);
+        assertTrue(Features.flareNextYear(g), "a red Event Roll comes");
+        GameState flown = Sim.copy(g);
+        flown.turn.moved = true;
+
+        BotParams off = base();
+        Bot b = bot(off);
+        ToDoubleFunction<GameState> pot = s -> NextFactory.potential(b.net().eta(s, me), s, me, off);
+        assertEquals(pot.applyAsDouble(flown), b.planner().flareExpected(flown, me, "t", pot), 1e-9, "off: the flat reading");
+
+        BotParams on = base();
+        on.idle.etaFlare = true;
+        Bot o = bot(on);
+        ToDoubleFunction<GameState> potOn = s -> NextFactory.potential(o.net().eta(s, me), s, me, on);
+        double flat = potOn.applyAsDouble(flown), expected = o.planner().flareExpected(flown, me, "t", potOn);
+        assertTrue(expected > flat + 0.5, "on: the flare's loss of the kit ship in the potential: " + flat + " -> " + expected);
+        double standFlat = potOn.applyAsDouble(g), standExp = o.planner().flareExpected(g, me, "t", potOn);
+        assertTrue(standExp > standFlat + 0.5, "standing there: the same exposure: " + standFlat + " -> " + standExp);
     }
 }

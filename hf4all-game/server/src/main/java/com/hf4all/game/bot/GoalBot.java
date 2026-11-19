@@ -775,6 +775,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         GoalPlanner.TurnPlan next = project.plan.turns().get(project.turn++);
         plan = null; // the free planner plans anew once the project is done
         List<MacroAction> out = new ArrayList<>(next.macroActions());
+        if (params.idle.etaFlare) out = shelteredStep(g, out);
         GoalPlanner.Scored best = null;
         for (GoalPlanner.Scored sc : next.actions()) { scoredOf.put(sc.action(), sc); if (best == null || sc.score() > best.score()) best = sc; }
         lastGoal = best == null ? null : best.action().source();
@@ -784,6 +785,47 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             List<MacroAction> before = fillerBefore(g, out);
             if (!before.isEmpty()) { before.addAll(out); out = before; }
             out.addAll(filler(g, out));
+        }
+        return out;
+    }
+
+    /** The label suffix of a flight's flare-shelter variant ({@code FlightLeaf}). */
+    private static final String FLARE_SHELTER = ", this Turn to the flare shelter ";
+
+    /**
+     * IP-09 (IP-B02, {@code idle.etaFlare}): a committed Turn that ends a stack of ours in open space before a red Event Roll flies its flight's
+     * flare-shelter variant instead when the free planner scores that variant above the committed flight (the plan's rest is played again from
+     * the shelter next Turn, {@link #restFrom}). j3-s63980 P0 Y69 (replay f9-s63980-y66, the flag's ETA part on): the free planner 0.154 for
+     * "..., this Turn to the flare shelter Radiation Belt #36" against -0.076, the factory plan committed Y66 flew 71 -> 209, CME 6 took the ship.
+     */
+    private List<MacroAction> shelteredStep(GameState g, List<MacroAction> committed) {
+        if (committed.isEmpty() || !Features.flareNextYear(g)) return committed;
+        Simulator sim = new Simulator(g, pi, params);
+        sim.setDecider(pv -> outOfTurn.decide(sim.state(), pi, pv, this, new ArrayList<>()));
+        if (dryRun(sim, pi, committed) != null || GoalPlanner.flareLost(sim.state(), pi, 6).isEmpty()) return committed;
+        GoalPlanner.Plan fp = planner.plan(g, pi, goals, lastGoal, 1);
+        if (fp.turns().isEmpty()) return committed;
+        List<MacroAction> out = new ArrayList<>(committed);
+        for (int k = 0; k < out.size(); k++) {
+            String own = out.get(k).label();
+            GoalPlanner.Scored mine = null, shelter = null;
+            for (GoalPlanner.Decision d : fp.turns().get(0).decisions())
+                for (GoalPlanner.Scored c : d.candidates()) {
+                    String l = c.action().label();
+                    if (l.equals(own) && (mine == null || c.score() > mine.score())) mine = c;
+                    if (l.startsWith(own + FLARE_SHELTER) && (shelter == null || c.score() > shelter.score())) shelter = c;
+                }
+            if (mine == null || shelter == null || shelter.score() <= mine.score()) continue;
+            List<MacroAction> trial = new ArrayList<>(out);
+            trial.set(k, shelter.action());
+            Simulator t = new Simulator(g, pi, params);
+            t.setDecider(pv -> outOfTurn.decide(t.state(), pi, pv, this, new ArrayList<>()));
+            String why = dryRun(t, pi, trial);
+            if (why != null) { log.note(g, pi, "project " + project.id + ": " + shelter.action().label() + " not played (" + why + ")"); continue; }
+            log.note(g, pi, String.format(java.util.Locale.ROOT, "project %s: %s ends the Turn flare-exposed - %s instead (%.3f against %.3f)",
+                    project.id, own, shelter.action().label(), shelter.score(), mine.score()));
+            out = trial;
+            scoredOf.put(shelter.action(), shelter);
         }
         return out;
     }
