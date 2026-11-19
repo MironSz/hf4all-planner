@@ -700,7 +700,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             }
             if ("factory".equals(id) && params.projects.commit.typeSlack >= 0) {
                 GoalPlanner.Plan typed = byTypePlan(g, id, p, done);
-                if (typed == p && params.projects.commit.newTypeSlack >= 0) typed = byNewType(g, id, p, done); // OT-15
+                if (typed == p && newTypeSlack(g) >= 0) typed = byNewType(g, id, p, done); // OT-15, OT-16
                 if (typed != p) p = pruned(g, typed, done, id);
             }
             if ("factory".equals(id) && params.projects.commit.riskSites > 1) {
@@ -1126,6 +1126,9 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         }
         double e1 = expectedTurns(g, first, n1), ek = expectedTurns(g, pk, nk);
         double slack = params.projects.commit.typeSlack;
+        // OT-15b: a first plan to a type we own gives the type plan's Site the slack a type we lack has (x2-s43147 P0 Y62: Hertha, M, E 14.0 vs
+        // Ceres, C, E 6.0 "too far" under typeSlack 6; OT-15's own plan went to Phaethon, H, and stranded the Rocket - a third C Factory came)
+        if (newTypeSlack(g) > slack && com.hf4all.game.bot.goals.FactoryNetworkGoal.ownsFactory(g, pi, map.node(n1).spec) != null) slack = newTypeSlack(g);
         for (Goal x : goals) if (x instanceof com.hf4all.game.bot.goals.FactoryNetworkGoal n) slack *= n.firstSiteShare(g, pi); // OT-05: the first Factory's type weighs less
         boolean dome = params.projects.commit.typeSlackGwDome > 0 && want.equals(gwDomeType(g)); // GT-17: the Factory that brings the TW
         if (dome) slack += params.projects.commit.typeSlackGwDome;
@@ -1182,7 +1185,8 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         try {
             com.hf4all.game.bot.goals.FactoryNetworkGoal.EXCLUDED.set(other);
             planner.clearMemo();
-            pk = planner.planProject(g, pi, com.hf4all.game.bot.goals.ProjectDefs.goalsOf(id, goals), com.hf4all.game.bot.goals.ProjectDefs.strategic(id), horizonOf(id), done);
+            int horizon = params.projects.commit.newTypeHorizon > 0 ? params.projects.commit.newTypeHorizon : horizonOf(id); // OT-15b
+            pk = planner.planProject(g, pi, com.hf4all.game.bot.goals.ProjectDefs.goalsOf(id, goals), com.hf4all.game.bot.goals.ProjectDefs.strategic(id), horizon, done);
         } finally {
             com.hf4all.game.bot.goals.FactoryNetworkGoal.EXCLUDED.remove();
             planner.clearMemo();
@@ -1194,13 +1198,23 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             return first;
         }
         double e1 = expectedTurns(g, first, n1), ek = expectedTurns(g, pk, nk);
-        boolean take = ek <= e1 + params.projects.commit.newTypeSlack;
+        boolean take = ek <= e1 + newTypeSlack(g);
         String why = null;
         if (take && strandedAtEnd(g, pk) && !strandedAtEnd(g, first)) { take = false; why = "the Rocket stranded at its end, the first kept"; }
         if (take && breaksGw(g, pk)) { take = false; why = "our Operational GW not Operational at its end, the first kept"; }
         log.note(g, pi, String.format(java.util.Locale.ROOT, "project %s: %s (%s) is a type of ours - %s (%s) E %.1f vs E %.1f: %s", id, map.name(n1), t1, map.name(nk), tk, ek, e1,
                 why != null ? why : take ? "the new type's Site taken" : "too far, the first kept"));
         return take ? pk : first;
+    }
+
+    /**
+     * OT-15 / OT-16: the slack a plan to a type we lack has over a first plan to a type we own - newTypeSlack, or fewTypesSlack while our
+     * Factories have fewer than factoryNetwork.fewTypes types (the user's rule of 2026-11-19), the larger; -1 when both are off.
+     */
+    private int newTypeSlack(GameState g) {
+        int s = params.projects.commit.newTypeSlack;
+        if (params.projects.commit.fewTypesSlack > s && com.hf4all.game.bot.goals.FactoryNetworkGoal.ownedTypes(g, pi) < params.factoryNetwork.fewTypes) s = params.projects.commit.fewTypesSlack;
+        return s;
     }
 
     /** OT-15: the spectral types of our Factories. */
