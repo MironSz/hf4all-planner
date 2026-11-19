@@ -273,6 +273,7 @@ public final class GoalPlanner {
         if (decider != null) sim.setDecider(pv -> decider.apply(sim.state(), pv));
         Map<String, Double> initial = distances(sim.state(), me, goals);
         PlanPruning pruning = new PlanPruning(params.planner, me);
+        pruning.gwCycleDiscard = params.projects.gw.freeDiscard; // GT-21
         pruning.turnStart(sim.state(), 0, initial);
         List<TurnPlan> turns = new ArrayList<>();
         String stopped = null;
@@ -368,14 +369,23 @@ public final class GoalPlanner {
             Profile.add(Profile.TRIALS, 1);
             int hits = sim.hardViolations().size();
             int rolls = sim.risks().size();
+            String belt;
             if (!apply(sim, a)) {
                 String why = sim.lastRefusal(); // the engine's reason in the log (2026-11-08: a kit flight to Titan refused for 6 years with no reason shown)
                 scored.add(new Scored(a, Double.NEGATIVE_INFINITY, Map.of(why == null ? "refused" : "refused (" + (why.length() > 160 ? why.substring(0, 160) : why) + ")", 0.0)));
             } else if (sim.hardViolations().size() > hits) { // it carried on past a hard invariant (a landing below the liftoff reserve)
                 String v = sim.hardViolations().get(sim.hardViolations().size() - 1); // which one, in the log (2026-11-08)
                 scored.add(new Scored(a, Double.NEGATIVE_INFINITY, Map.of("invariant (" + (v.length() > 160 ? v.substring(0, 160) : v) + ")", 0.0)));
+            } else if ((belt = beltTakesGw(a, frozen, me, sim.risks(), rolls)) != null) { // GT-15
+                scored.add(new Scored(a, Double.NEGATIVE_INFINITY, Map.of("a Belt Roll may take what our Operational GW needs (" + belt + ")", 0.0)));
             } else {
                 Scored s = score(a, frozen, sim.state(), me, active, imps, distBefore, pBefore, sim.pSuccess(), pBefore * restSuccess(sim.risks(), rolls), standing);
+                double gwRisk = beltGwRisk(frozen, sim.state(), me, sim.risks(), rolls, active, imps); // GT-15b
+                if (gwRisk > 0) {
+                    Map<String, Double> c = new LinkedHashMap<>(s.contributions());
+                    c.put("risk:gw", -gwRisk);
+                    s = new Scored(s.action(), s.score() - gwRisk, c);
+                }
                 if (stallFrom != null) s = stallPush(s, stallFrom, ProgressWatch.Marks.of(sim.state(), me), stall, maxImportance(imps));
                 String why = pruning.pruned(sim.state(), lastDistAfter, turn); // mechanisms 1 and 3
                 if (why != null) { Profile.add(Profile.PRUNED, 1); s = new Scored(a, Double.NEGATIVE_INFINITY, Map.of(why, 0.0)); }
@@ -555,6 +565,72 @@ public final class GoalPlanner {
         } catch (IllegalStateException e) {
             return false;
         }
+    }
+
+    /**
+     * GT-15 ({@code projects.gw.beltGuardPlan} with {@code beltGuard} and {@code planner.rocketBeltRisk}): the trial's first Belt Roll (its
+     * rolls from index {@code from} on) that may take what our Operational GW / TW needs in {@code before}, or null - always null for an
+     * action that serves the GW (gw-rocket, promotions) and while a gw* / tw project's plan is built.
+     */
+    private String beltTakesGw(MacroAction a, GameState before, int me, List<SimHooks.RiskEntry> risks, int from) {
+        BotParams.Projects.Gw gw = params.projects.gw;
+        if (!gw.beltGuardPlan || gw.beltGuard <= 0 || !params.planner.rocketBeltRisk || risks.size() <= from) return null;
+        Set<String> serves = a.servedIds();
+        if (serves.contains(com.hf4all.game.bot.goals.GwRocketGoal.ID) || serves.contains(com.hf4all.game.bot.goals.PromotionsGoal.ID)) return null;
+        Set<String> only = projectMode ? Importances.OWN_ONLY.get() : null;
+        if (only != null && only.contains(com.hf4all.game.bot.goals.GwRocketGoal.ID)) return null;
+        return com.hf4all.game.bot.goals.GwRocketGoal.beltTakes(before, me, risks, from, gw.beltGuard);
+    }
+
+    /**
+     * GT-15b ({@code projects.gw.beltStake} with {@code planner.rocketBeltRisk}): what the trial's Belt Rolls (its rolls from index
+     * {@code from} on) put at stake of our Operational GW / TW - beltStake x P(one of them fails) x what the needed cards they may take are
+     * worth to the GW where it stands before the action: the GW project's term (eta:gw) from the position without them back to the position,
+     * or gw-rocket's importance x the rise of its distance (projects off). The planner's risk term prices only the gains of the goals
+     * an action serves; a failed roll that ablates the working GW's support costs the GW's own goal. bg3-s94417-y54 (GT-15's skip):
+     * P1's Rocket at Kalpana Bernal, every flight out crossing Radiation Belt #93 - no flight for four years. 0: off.
+     */
+    private double beltGwRisk(GameState before, GameState after, int me, List<SimHooks.RiskEntry> risks, int from, List<Goal> active, Importances imps) {
+        double w = params.projects.gw.beltStake;
+        if (w <= 0 || !params.planner.rocketBeltRisk || risks.size() <= from) return 0;
+        Goal gw = null;
+        for (Goal g : active) if (com.hf4all.game.bot.goals.GwRocketGoal.ID.equals(g.id())) gw = g;
+        if (gw == null) return 0;
+        Set<String> needed = com.hf4all.game.bot.goals.GwRocketGoal.neededNames(before, me);
+        if (needed.isEmpty()) return 0;
+        Set<String> hit = new java.util.HashSet<>();
+        double ok = 1;
+        for (int i = from; i < risks.size(); i++) {
+            SimHooks.RiskEntry r = risks.get(i);
+            if (r.label() == null || !r.label().startsWith("Belt Roll") || r.what() == null || r.pFail() <= 0) continue;
+            boolean takes = false;
+            for (String name : r.what().split(", ")) if (needed.contains(name)) { hit.add(name); takes = true; }
+            if (takes) ok *= 1 - r.pFail();
+        }
+        if (hit.isEmpty()) return 0;
+        // What losing those cards costs the GW, read where the trial ends and where it starts, the larger: at the start the Bernal beside it
+        // may refit the GW at once (dbg8-s94417-y54 Y54 at Kalpana: 0.0), at the end it may stand in the belt itself, where the GW reads the
+        // same with or without them (dbg6 Y55, the flight 91 -> 95: 0.0).
+        double stake = Math.max(cardsWorth(after, me, hit, gw, active, imps), cardsWorth(before, me, hit, gw, active, imps));
+        return w * (1 - ok) * stake;
+    }
+
+    /**
+     * GT-15b: what the cards named {@code hit} are worth to our GW in {@code s} - with the projects on, the GW project's term (FW-02 eta:gw)
+     * from {@code s} without them back to {@code s} (a GW done has no cost of delay: dbg7 read 0.0 the other way; gw-rocket's distance is 0.0
+     * either way once it is Operational: dbg5), else gw-rocket's importance x the rise of its distance without them.
+     */
+    private double cardsWorth(GameState s, int me, Set<String> hit, Goal gw, List<Goal> active, Importances imps) {
+        String key = com.hf4all.game.bot.goals.GwRocketGoal.gwStack(s, me);
+        if (key == null) return 0;
+        GameState lost = com.hf4all.game.bot.Sim.copy(s);
+        Player p = lost.players.get(me);
+        p.stacks.get(key).cards.removeIf(c -> c.crew == null && hit.contains(com.hf4all.game.engine.Cards.stats(c).name));
+        StateOps.syncFuelDry(p, key);
+        double rise = Currency.capped(gw.distance(lost, me)) - Currency.capped(gw.distance(s, me));
+        double worth = Math.max(0, imps.values().getOrDefault(gw.id(), 0.0) * rise);
+        if (params.projects.enabled) worth = Math.max(worth, projectTerms(lost, s, me, active, imps.values()).getOrDefault(PROJECT_GW, 0.0));
+        return worth;
     }
 
     /** The goals' distances after the last scored trial ({@link #score}), for the pruning. */

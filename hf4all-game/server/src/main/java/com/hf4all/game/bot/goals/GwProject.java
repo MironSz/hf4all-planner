@@ -38,9 +38,12 @@ public final class GwProject {
 
     /** The ETA, or a closed gate ({@code open} false) with the reason. {@code turnsLeft}: the Turns of ours to the game's end. */
     /** {@code card}: the Turns of {@code turns} spent getting the GW card (its research or the deck's cycle) - no Rocket needed (FW-23). */
-    public record Eta(boolean open, double turns, int turnsLeft, boolean full, boolean tw, String release, String why, double card) {
+    public record Eta(boolean open, double turns, int turnsLeft, boolean full, boolean tw, String release, String why, double card, double lead) {
         public Eta(boolean open, double turns, int turnsLeft, boolean full, boolean tw, String release, String why) {
-            this(open, turns, turnsLeft, full, tw, release, why, 0);
+            this(open, turns, turnsLeft, full, tw, release, why, 0, 0);
+        }
+        public Eta(boolean open, double turns, int turnsLeft, boolean full, boolean tw, String release, String why, double card) {
+            this(open, turns, turnsLeft, full, tw, release, why, card, 0);
         }
 
         public String line() {
@@ -81,6 +84,7 @@ public final class GwProject {
         // FW-20b: a top the simulation hides (the card under one just researched) is a card of the deck's make-up - the cycle's reading, not
         // a closed project. g113 P0 (FW-21 round, Y64): each cycle step read eta:gw -4.67 (the way closed after it), a freighter's research won.
         if (!com.hf4all.game.model.SimHooks.visible(g, d.get(0))) return cycleFirst(gw, g, me, params, ctx, d);
+        if (GwRocketGoal.domeSkipsTop(g, me, params, ctx)) return cycleFirst(gw, g, me, params, ctx, d); // GT-16: a top we cannot promote
         // FW-25: the top researched is one compute keeps - our Factory's, or the one the kit flies to (FW-20c); plannedTop's other reading
         // (a type the plan heads for) is a card compute sells, the way then a research of it and a cycle after.
         if (!GoodRocketGoal.gwUsable(g, me) && !kitOnItsWay(g, me, ctx, d.get(0))) return cycleFirst(gw, g, me, params, ctx, d);
@@ -94,9 +98,19 @@ public final class GwProject {
         Eta rest = compute(gw, c, me, params, ctx);
         if (!rest.open()) return rest;
         double card = (opNow ? 0 : 1) + room;
-        double t = rest.turns() + card;
+        double t = rest.turns() + card - overlap(params, card, rest);
         return new Eta(true, t, rest.turnsLeft(), false, rest.tw(), rest.release(), "[research " + GameData.get().cards.def(top).front().name + " first"
                 + (room > 0 ? ", " + room + " Hand card(s) sold before it" : "") + "] " + rest.why(), card);
+    }
+
+    /**
+     * GT-22 ({@code projects.gw.cardOverlap}; IP-B01 from idle-plan): the Turns the way after the card needs no card for (its lead: a new
+     * Rocket's assembly, the Rocket's flight to the maker) run while the card is researched or the deck cycled - the larger of the two
+     * counts, not their sum. j2-s63980 P0 Y55-Y66: a dead crewless Rocket parked on the maker at Lutetia, "write off the rocket" eta:gw
+     * -0.19..-0.49 every Turn (after it "a new Rocket at the Bank 1" + the trip, added to the deck cycle's 3.5 researches). Off: 0.
+     */
+    static double overlap(BotParams params, double card, Eta rest) {
+        return params.projects.gw.cardOverlap ? Math.min(Math.max(0, card), Math.max(0, rest.lead())) : 0;
     }
 
     /**
@@ -108,7 +122,9 @@ public final class GwProject {
     private static Eta cycleFirst(GwRocketGoal gw, GameState g, int me, BotParams params, GoalContext ctx, List<String> d) {
         String first = null;
         int m = 0;
+        boolean dome = GwRocketGoal.domePref(g, me, params, ctx); // GT-16: only the cards we make and promote
         for (String id : d) {
+            if (dome && !GwRocketGoal.madeAndDome(g, me, ctx, id)) continue;
             // FW-25: a card the cycle aims at is one {@link #compute} keeps in the Hand - made by a Factory of ours, or by the one the kit flies
             // to (FW-20c). The type plan's types counted as well, but compute sells such a card: the way read a cycle to it, then a second
             // cycle (and the Hand's sales twice) to the next. g112 P0 (FW-24 round, Y60): our D Factory at Icarion, an M card of the type plan
@@ -133,7 +149,7 @@ public final class GwProject {
         if (!rest.open()) return rest;
         double room = handRoom(g, me, cycles);
         double card = (opNow ? 0 : 1) + Math.max(0, cycles - 1) + room;
-        double t = rest.turns() + card;
+        double t = rest.turns() + card - overlap(params, card, rest); // GT-22
         return new Eta(true, t, rest.turnsLeft(), false, rest.tw(), rest.release(),
                 String.format(Locale.ROOT, "[cycle the GW deck: %.1f researches expected, %d of %d cards made by us%s] ", cycles, m, d.size(),
                         room > 0 ? String.format(Locale.ROOT, ", %.1f Hand card(s) sold on the way", room) : "") + rest.why(), card);
@@ -217,12 +233,28 @@ public final class GwProject {
         // ("no maker Factory of ours") on the copy, eta:gw -4.67 - a freighter's research won, no GW card all game.
         // FW-20c: "made by us later" only when the kit is on its way to a Site of the card's type (the made stage's own test) - the type plan
         // turns to the type of a GW card drawn into the Hand (g113 P0 Y64: Mini-Mag Orion, M), so its types kept the drawn card and closed the way.
-        if (key == null && GwRocketGoal.makers(g, me, hand).isEmpty() && !kitOnItsWay(g, me, ctx, hand)) {
+        // GT-16: with the dome preference, a Hand GW we make but cannot promote is the cycle's card to sell too.
+        boolean dome = key == null && GwRocketGoal.domePref(g, me, params, ctx);
+        if (key == null && (GwRocketGoal.makers(g, me, hand).isEmpty() && !kitOnItsWay(g, me, ctx, hand) || dome && !GwRocketGoal.madeAndDome(g, me, ctx, hand))) {
             GameState c = com.hf4all.game.bot.Sim.copy(g);
-            c.players.get(me).hand.removeIf(id -> Isotope.DECK.equals(GameData.get().cards.deckOf(id)) && GwRocketGoal.makers(c, me, id).isEmpty()
-                    && !kitOnItsWay(c, me, ctx, id));
-            if (GwRocketGoal.gwInHand(c, me) == null) return researchFirst(gw, c, me, params, ctx);
-            return compute(gw, c, me, params, ctx);
+            c.players.get(me).hand.removeIf(id -> Isotope.DECK.equals(GameData.get().cards.deckOf(id)) && (GwRocketGoal.makers(c, me, id).isEmpty()
+                    && !kitOnItsWay(c, me, ctx, id) || dome && !GwRocketGoal.madeAndDome(c, me, ctx, id)));
+            // GT-20: a card that holds the one GW slot (1A4) bars the research until it is sold - the sale takes this Turn's Operation, or a
+            // Turn of its own once this Turn's is spent. om2-s84234-y60 P0: read as sold for free, the sale itself scored eta:gw -0.13..-0.33;
+            // om5: with the Operation counted only while free, another use of it read the same as the sale, which came in Y68 (P1 took
+            // the Dipole in Y66).
+            double saleTurn = 0;
+            // GT-21: with the free discard (G6) the card goes at no Operation, the research in the same Turn
+            if (params.projects.gw.ownMakerFirst && !params.projects.gw.freeDiscard && com.hf4all.game.engine.Operations.limitBlock(g.players.get(me), Isotope.DECK) != null) {
+                if (c.turn != null && g.current == me && g.turn.op == null) c.turn.op = "sell";
+                else saleTurn = 1;
+            }
+            // GT-20: the card sold is read as gone, not back in its deck: a GW sold goes to the bottom, which the cycle's make-up formula
+            // would count as one more random card - fd1-s89581-y60 P1 Y61-Y66: with it every cycle step (the researched card back in the
+            // deck) read eta:gw -0.30..-0.55 and the deck was never cycled. The sale's own urgency comes from the Turn counted above.
+            Eta e = GwRocketGoal.gwInHand(c, me) == null ? researchFirst(gw, c, me, params, ctx) : compute(gw, c, me, params, ctx);
+            if (saleTurn <= 0 || !e.open()) return e;
+            return new Eta(true, e.turns() + saleTurn, e.turnsLeft(), e.full(), e.tw(), e.release(), "[the GW slot's card sold first, a Turn] " + e.why(), e.card() + saleTurn);
         }
         if (ctx == null) return closed("no Rocket");
         int turnsLeft = Currency.yearsLeft(g); // a Turn of ours a year
@@ -263,7 +295,8 @@ public final class GwProject {
             cp.stacks.rocket = Stack.at(StateOps.bankNode(cp));
             Eta rest = compute(gw, c, me, params, ctx);
             if (!rest.open()) return rest;
-            return new Eta(true, 1 + rest.turns(), turnsLeft, false, rest.tw(), rest.release(), "[a new Rocket at the Bank 1] " + rest.why(), rest.card());
+            return new Eta(true, 1 + rest.turns(), turnsLeft, false, rest.tw(), rest.release(), "[a new Rocket at the Bank 1] " + rest.why(), rest.card(),
+                    1 + rest.lead()); // GT-22: the assembly needs no card either
         }
         if (("rocket".equals(key) || hand != null) && StuckShipGoal.marooned(g, me, ctx, r)) return closed("the Rocket is marooned");
         boolean mine = g.current == me;
@@ -422,7 +455,8 @@ public final class GwProject {
         if (twBarNote != null) why.append(why.length() > 1 ? "; " : "").append("no TW yet: ").append(twBarNote);
         why.append("]");
         if (turnsLeft - t < params.projects.gw.useTurns) return closed(String.format(Locale.ROOT, "ETA %.1f + %d use Turns past the end (%d left) %s", t, params.projects.gw.useTurns, turnsLeft, why));
-        return new Eta(true, t, turnsLeft, full, twTarget, at, why.toString());
+        // GT-22: the flight to the maker needs no card - the lead the card's research or the deck's cycle may run alongside
+        return new Eta(true, t, turnsLeft, full, twTarget, at, why.toString(), 0, Math.max(0, madeLeg));
     }
 
     /** The way from the made GW to an Operational TW: the leg to the promotion place, the promotion, the Purple-Side's supports. {@code bar}: GT-01, why there is none now. */
@@ -478,13 +512,17 @@ public final class GwProject {
         if (dome == null) return null;
         String place = PromotionsGoal.ownPlace(g, me, dome);
         if (place == null) place = PromotionsGoal.promotionPlace(g, me, dome);
-        boolean found = false;
+        boolean found = false, parade = false;
         if (place == null) {
             List<String> df = PromotionsGoal.domeFactories(g, me, dome);
             boolean crew = p.stacks.rocket != null && p.stacks.rocket.cards.stream().anyMatch(c -> c.crew != null);
             if (df.isEmpty() || !crew) return null;
             place = df.get(0);
             found = true;
+            // GT-23: a Crew with a glory chit founds no Colony (ColonyLeaf: a Tragedy) - its parade at the Bank comes first, there and back.
+            // g2-s18973 P0 Y55-Y81 (idle-plan): the Crew with the Jupiter chit aboard on our Hyperion Factory, "ETA 1.0 Turns to an
+            // Operational TW (found the Colony)" 20+ years, every tw plan "no concrete plan".
+            parade = gw.twParade() && p.stacks.rocket.cards.stream().anyMatch(c -> c.crew != null && c.glory != null);
         }
         if (gw.twContract()) { // GT-01: Module 4 bars the promotion (no gold-side / Exodus contract of ours yet) - no TW path now
             String bar = twBar(g, me, card, place);
@@ -510,6 +548,7 @@ public final class GwProject {
             if (trip == null) { leg = FactoryNetworkGoal.FLIGHT_TURNS; full = false; }
             else leg = trip.route() == null ? 0 : trip.route().turns;
         }
+        if (parade) { leg += 2 * FactoryNetworkGoal.FLIGHT_TURNS; full = false; } // GT-23: to the Bank and back, an estimate
         // The promotion (an Operation), then what the Purple-Side lacks there and the supports of ours that bring it.
         Stack rk = cp.stacks.rocket;
         for (int i = 0; i < rk.cards.size(); i++) if (com.hf4all.game.engine.Isotope.isGw(rk.cards.get(i))) rk.cards.set(i, CardInst.patent(rk.cards.get(i).id, "p", 728512));
@@ -527,7 +566,7 @@ public final class GwProject {
         }
         double turns = stop(leg, 1) + (short_ > 0 ? stop(supLeg, short_) : 0);
         return new Tw(turns, leg, full, place, String.format(Locale.ROOT, "TW: to %s %.0f%s%s + promote 1; %d Purple-Side support(s)%s, leg %.0f",
-                GameData.get().map.name(place), leg, found ? " (found the Colony)" : "", full ? "" : " (estimate)", short_, short_ > 0 && supLeg == FactoryNetworkGoal.FLIGHT_TURNS && !full ? " none of ours" : "", supLeg));
+                GameData.get().map.name(place), leg, found ? (parade ? " (found the Colony after the Crew's parade at the Bank)" : " (found the Colony)") : "", full ? "" : " (estimate)", short_, short_ > 0 && supLeg == FactoryNetworkGoal.FLIGHT_TURNS && !full ? " none of ours" : "", supLeg));
     }
 
     /** The supports a lack reads as: an unsupported GW lacks {@code lack - 10} reasons, a supported one only therms (a radiator: one). */
