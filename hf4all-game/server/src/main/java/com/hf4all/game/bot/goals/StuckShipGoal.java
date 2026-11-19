@@ -185,7 +185,8 @@ public final class StuckShipGoal implements Goal {
         // Y68-Y84: the Operational TW Dusty Plasma (gw-rocket left []), a non-Operational VASIMR and two radiators on our Factory at Enceladus,
         // no route home on any fuel; read never stuck, the Rocket slot stayed held, the kit in the Hand "waited for a ship" 16 years, 25 -> 85 Aquas.
         if ("rocket".equals(key) && s.cards.stream().anyMatch(com.hf4all.game.engine.Isotope::isGw) && FreighterGoal.factories(g, me).contains(s.node)
-                && gwParkSlot(g, me, ctx) == null && !(crewMarooned(g, me, ctx, s, params) && !gwFixHere(g, me, ctx, s.node))) return false;
+                && gwParkSlot(g, me, ctx) == null && !(crewMarooned(g, me, ctx, s, params) && !gwFixHere(g, me, ctx, s.node))
+                && !gwMarooned(g, me, ctx, s, params)) return false;
         // FW-13 (the framework's long plans, 2026-11-14): the GW Rocket whose GW model sees the whole way to Operational (GwProject: no estimate in it,
         // the refuels, the flight to the support, its making) waits for nothing it lacks - the way is the plan. Scenario 2 Y52: the GW in the Rocket
         // on our Ganymede Factory, the reactor at our Io Factory six refuels and a flight away; crewMarooned (no way home) wrote it off, Dumbo and the
@@ -351,6 +352,16 @@ public final class StuckShipGoal implements Goal {
         String slot = p.stacks.out1 == null ? "out1" : p.stacks.out2 == null ? "out2" : null;
         if (slot == null || ctx == null) return slot;
         return gwFixHere(g, me, ctx, s.node) ? null : slot;
+    }
+
+    /**
+     * GT-24 ({@code projects.gw.maroonedFree}): our GW Rocket without the Crew, marooned ({@link #marooned}: no way home on any fuel, after
+     * the refuels there) on a Site where the GW goal makes nothing of its GW ({@link #gwFixHere}) - it waits there for nothing.
+     */
+    public static boolean gwMarooned(GameState g, int me, GoalContext ctx, Stack s, BotParams params) {
+        if (params == null || !params.projects.gw.maroonedFree || ctx == null || s == null || s != g.players.get(me).stacks.rocket) return false;
+        if (s.cards.stream().noneMatch(com.hf4all.game.engine.Isotope::isGw)) return false;
+        return marooned(g, me, ctx, s) && !gwFixHere(g, me, ctx, s.node);
     }
 
     /** A support of the Rocket's GW the GW goal ET-produces at our Factory on {@code node} (the wait of change 136). */

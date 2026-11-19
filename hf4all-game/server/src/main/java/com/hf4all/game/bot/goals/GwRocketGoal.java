@@ -1166,6 +1166,8 @@ public final class GwRocketGoal implements Goal {
         String key = gwStack(g, me);
         String hand = key == null ? gwInHand(g, me) : null;
         if (key == null && hand == null) return Set.of();
+        // GT-24: the marooned GW Rocket waits for nothing - its stages are lost already (change 165), its cards are stuck-ship's write-off
+        if ("rocket".equals(key) && StuckShipGoal.gwMarooned(g, me, ctx, p.stacks.rocket, params)) return Set.of();
         Map<Object, Object> m = ctx == null ? null : ctx.memo();
         Object mk = List.of("gwHeldUids", RocketKit.stateKey(g, me), List.copyOf(p.hand));
         if (m != null && m.get(mk) instanceof Set<?> v) { @SuppressWarnings("unchecked") Set<Integer> sv = (Set<Integer>) v; return sv; }

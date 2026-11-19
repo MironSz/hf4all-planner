@@ -948,6 +948,16 @@ public final class BotParams {
              */
             public boolean twParade = false;
             /**
+             * GT-24 (gw-to-tw): the GW Rocket without the Crew marooned on our Factory (no way home on any fuel, after the refuels there:
+             * StuckShipGoal.marooned) where nothing of its GW is made is stuck like any other Rocket (no change-136 wait), and the GW goal
+             * holds none of its cards (its made, operational and isotopes stages are lost already, change 165): stuck-ship's write-off sends
+             * them to the Hand, the Rocket slot is free and the GW is made again at its maker, the iso Factory. k7-s50028 P0 Y49-Y84: the
+             * Operational Mini-Mag Orion flew the kit to Ganymede: Uruk Sulcus (V, no isotopes of ours) on its last isotopes, 35 years
+             * "GW project closed: the Rocket is marooned", the kit in the Hand "no ship" - 8 seats of the last rounds 18-46 years so.
+             * Off: the GW Rocket on our Factory waits there.
+             */
+            public boolean maroonedFree = false;
+            /**
              * GT-14 (gw-to-tw): the mandatory isotope refuel (change 154) waits while the engine offers our GW's promotion where it stands
              * and the TW would not be dead there ({@code PromoteLeaf.promotable}): the promotion takes this Turn's Operation, the refuel the
              * next. nb-s94417-y48 P1: on its D Colony at Friederike with the promotion offered in Y48, three refuels (Y48-Y50) went first, the
