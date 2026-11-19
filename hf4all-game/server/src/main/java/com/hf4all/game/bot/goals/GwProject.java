@@ -89,12 +89,12 @@ public final class GwProject {
         // (a type the plan heads for) is a card compute sells, the way then a research of it and a cycle after.
         if (!GoodRocketGoal.gwUsable(g, me) && !kitOnItsWay(g, me, ctx, d.get(0))) return cycleFirst(gw, g, me, params, ctx, d);
         String top = d.get(0);
-        GameState c = com.hf4all.game.bot.Sim.copy(g);
+        GameState c = viewCopy(g, params);
         c.decks.get(Isotope.DECK).remove(0);
         c.players.get(me).hand.add(top);
         boolean opNow = g.current == me && g.turn.op == null;
         if (c.turn != null && opNow) c.turn.op = "research"; // the research takes this Turn's Operation
-        int room = handRoom(g, me, 1); // FW-24: with a full Hand this Turn's Operation is a sale, the research later
+        int room = handRoom(g, me, 1, params, ctx); // FW-24: with a full Hand this Turn's Operation is a sale, the research later
         Eta rest = compute(gw, c, me, params, ctx);
         if (!rest.open()) return rest;
         double card = (opNow ? 0 : 1) + room;
@@ -140,14 +140,14 @@ public final class GwProject {
         // the free Operations of the factory plan went to a freighter's research and boosts; no GW card till Y83).
         boolean topKnown = com.hf4all.game.model.SimHooks.visible(g, d.get(0));
         double cycles = !topKnown ? (d.size() + 1.0) / (m + 1.0) : d.get(0).equals(first) ? 1.0 : 1.0 + d.size() / (m + 1.0);
-        GameState c = com.hf4all.game.bot.Sim.copy(g);
+        GameState c = viewCopy(g, params);
         c.decks.get(Isotope.DECK).remove(first);
         c.players.get(me).hand.add(first);
         boolean opNow = g.current == me && g.turn.op == null;
         if (c.turn != null && opNow) c.turn.op = "research";
         Eta rest = compute(gw, c, me, params, ctx);
         if (!rest.open()) return rest;
-        double room = handRoom(g, me, cycles);
+        double room = handRoom(g, me, cycles, params, ctx);
         double card = (opNow ? 0 : 1) + Math.max(0, cycles - 1) + room;
         double t = rest.turns() + card - overlap(params, card, rest); // GT-22
         return new Eta(true, t, rest.turnsLeft(), false, rest.tw(), rest.release(),
@@ -162,10 +162,29 @@ public final class GwProject {
      * boost of a spare card was no step of it. g114 P1 (FW-20c round, Y53-Y61): "cycle the GW deck" ETA 11.5 for nine years with 4-7 Hand
      * cards, 2-3 researches blocked each Turn, the GW card made Y83.
      */
-    static int handRoom(GameState g, int me, double researches) {
+    static int handRoom(GameState g, int me, double researches) { return handRoom(g, me, researches, null, null); }
+
+    /**
+     * GT-25 ({@code projects.gw.cycleRoom}): the room by the free Discard (G6) - the misses, their bonus supports (I2g) and the spare cards go
+     * at no Operation, only a Hand card a goal holds ({@code GoalContext.reservedCards}) must leave by a sale or a boost before the last research.
+     */
+    static int handRoom(GameState g, int me, double researches, BotParams params, GoalContext ctx) {
         com.hf4all.game.model.Player p = g.players.get(me);
         if (com.hf4all.game.engine.StateOps.academiaExempt(g, p)) return 0;
+        if (params != null && params.projects.gw.cycleRoom) {
+            java.util.Set<String> held = ctx == null ? java.util.Set.of() : ctx.reservedCards(g, me);
+            int n = 0;
+            for (String id : p.hand) if (!com.hf4all.game.engine.Contracts.isContract(id) && held.contains(id)) n++;
+            return Math.max(0, n + 1 - 4);
+        }
         return (int) Math.ceil(Math.max(0, com.hf4all.game.engine.Contracts.patentHand(p) + researches - 4) - 1e-9);
+    }
+
+    /** GT-25: a copy that keeps the simulation's view ({@code g.sim}: the tops seen at its start) - Sim.copy drops it, every card face up. */
+    static GameState viewCopy(GameState g, BotParams params) {
+        GameState c = com.hf4all.game.bot.Sim.copy(g);
+        if (params != null && params.projects.gw.cycleRoom) c.sim = g.sim; // only priced, never played
+        return c;
     }
 
     /**
@@ -236,7 +255,7 @@ public final class GwProject {
         // GT-16: with the dome preference, a Hand GW we make but cannot promote is the cycle's card to sell too.
         boolean dome = key == null && GwRocketGoal.domePref(g, me, params, ctx);
         if (key == null && (GwRocketGoal.makers(g, me, hand).isEmpty() && !kitOnItsWay(g, me, ctx, hand) || dome && !GwRocketGoal.madeAndDome(g, me, ctx, hand))) {
-            GameState c = com.hf4all.game.bot.Sim.copy(g);
+            GameState c = viewCopy(g, params);
             c.players.get(me).hand.removeIf(id -> Isotope.DECK.equals(GameData.get().cards.deckOf(id)) && (GwRocketGoal.makers(c, me, id).isEmpty()
                     && !kitOnItsWay(c, me, ctx, id) || dome && !GwRocketGoal.madeAndDome(c, me, ctx, id)));
             // GT-20: a card that holds the one GW slot (1A4) bars the research until it is sold - the sale takes this Turn's Operation, or a
@@ -245,7 +264,8 @@ public final class GwProject {
             // the Dipole in Y66).
             double saleTurn = 0;
             // GT-21: with the free discard (G6) the card goes at no Operation, the research in the same Turn
-            if (params.projects.gw.ownMakerFirst && !params.projects.gw.freeDiscard && com.hf4all.game.engine.Operations.limitBlock(g.players.get(me), Isotope.DECK) != null) {
+            if (params.projects.gw.ownMakerFirst && !params.projects.gw.freeDiscard && !params.projects.gw.cycleRoom
+                    && com.hf4all.game.engine.Operations.limitBlock(g.players.get(me), Isotope.DECK) != null) {
                 if (c.turn != null && g.current == me && g.turn.op == null) c.turn.op = "sell";
                 else saleTurn = 1;
             }

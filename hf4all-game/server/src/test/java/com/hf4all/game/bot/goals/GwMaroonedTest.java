@@ -52,8 +52,14 @@ class GwMaroonedTest {
         return new Setup(planner, gw, stuck);
     }
 
-    /** The game's own params: bot-params.json with the k7 round's keys over it (fixtures/gt24-k7-params.json). */
     private static BotParams params(boolean on) throws Exception {
+        BotParams params = k7Params();
+        params.projects.gw.maroonedFree = on;
+        return params;
+    }
+
+    /** The game's own params: bot-params.json with the k7 round's keys over it (fixtures/gt24-k7-params.json). */
+    static BotParams k7Params() throws Exception {
         com.google.gson.JsonObject base;
         try (var in = BotParams.class.getResourceAsStream("/bot/bot-params.json")) {
             base = com.google.gson.JsonParser.parseString(new String(in.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
@@ -61,9 +67,7 @@ class GwMaroonedTest {
         com.google.gson.JsonObject over = com.google.gson.JsonParser.parseString(new String(GwMaroonedTest.class.getClassLoader()
                 .getResourceAsStream("fixtures/gt24-k7-params.json").readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
         merge(base, over);
-        BotParams params = BotParams.parse(base.toString());
-        params.projects.gw.maroonedFree = on;
-        return params;
+        return BotParams.parse(base.toString());
     }
 
     private static void merge(com.google.gson.JsonObject into, com.google.gson.JsonObject from) {

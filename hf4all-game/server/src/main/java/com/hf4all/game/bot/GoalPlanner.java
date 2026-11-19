@@ -273,7 +273,8 @@ public final class GoalPlanner {
         if (decider != null) sim.setDecider(pv -> decider.apply(sim.state(), pv));
         Map<String, Double> initial = distances(sim.state(), me, goals);
         PlanPruning pruning = new PlanPruning(params.planner, me);
-        pruning.gwCycleDiscard = params.projects.gw.freeDiscard; // GT-21
+        pruning.gwCycleDiscard = params.projects.gw.freeDiscard || params.projects.gw.cycleRoom; // GT-21, GT-25
+        pruning.gwCycleRoom = params.projects.gw.cycleRoom; // GT-25
         pruning.turnStart(sim.state(), 0, initial);
         List<TurnPlan> turns = new ArrayList<>();
         String stopped = null;

@@ -1012,6 +1012,17 @@ public final class BotParams {
              */
             public boolean freeDiscard = false;
             /**
+             * GT-25 (gw-to-tw): the GW deck's cycle at its real price. A research of a GW brings its bonus supports (I2g: a generator, a reactor,
+             * a radiator) and the academia limit (I2a) bars the next research at 4 patents - the miss and the supports leave by the free Discard
+             * (G6), so the Hand's room for the cycle costs a Turn only for a card a goal holds; GwRocketGoal asks the free discard of a spare
+             * card while the limit bars the GW research, the GW miss goes the same way (as freeDiscard), and the GW model's copies keep the
+             * simulation's view (no peek at the card under a researched top: Sim.copy dropped g.sim, the sale branch read it face up).
+             * k7-s87596 P1 Y49-Y61: "cycle the GW deck (research Spheromak ... to sell)" eta:gw -0.069 against fundraise -0.028 (the 2 bonus
+             * supports in the Hand read as 2 sales, the card under read as a known miss), one research in 13 years, every free Operation a sale;
+             * the Dense Plasma made Y67. Off: the room as sales, the copies without the view.
+             */
+            public boolean cycleRoom = false;
+            /**
              * GT-22 (gw-to-tw; IP-B01 from idle-plan): the GW model runs the Turns before the card is ours (its research, the deck's cycle) and
              * the Turns of the way that need no card (a new Rocket's assembly, the flight to the maker) side by side - the larger counts, not
              * their sum (GwProject.overlap). j2-s63980 P0 Y55-Y66: the write-off of a dead Rocket parked on the maker read eta:gw -0.19..-0.49
