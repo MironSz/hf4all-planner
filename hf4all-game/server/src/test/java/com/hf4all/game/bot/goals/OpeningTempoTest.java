@@ -518,6 +518,15 @@ class OpeningTempoTest {
         int need = a.site().tanks() + hazards * com.hf4all.game.engine.Actions.finaoCost(g1, g1.players.get(me));
         assertEquals(String.valueOf(need + p.economy.reserveAquas), hold.get(0).params().get("amount"), hold.get(0).note());
         assertFalse(com.hf4all.game.bot.goals.leaf.AquasLeaf.SOFT.equals(hold.get(0).params().get("hold")), "a hard hold: no boost for room spends it");
+        // after this Turn's leg the Operation still comes, and each decision reads the asks afresh: the hold stays (the k1-s31844 replay of
+        // a65cfdea kept the Bennu plan - the room boost came after the Y36 leg, when the flight ask was no longer made)
+        GameState moved = fixture(name, me);
+        moved.turn.moved = true;
+        assertEquals(3, on.net.assess(moved, me).stage(), on.net.assess(moved, me).detail());
+        List<Boost> after = holds(on, moved, me);
+        assertEquals(1, after.size(), "OT-17: the hold after the Rocket's leg too");
+        assertEquals(hold.get(0).params().get("amount"), after.get(0).params().get("amount"));
+        assertTrue(holds(plain, moved, me).isEmpty(), "as before none");
     }
 
     /** The factory network's Aquas asks for the kit's flight (OT-17). */

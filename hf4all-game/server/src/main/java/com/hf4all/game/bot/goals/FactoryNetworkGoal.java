@@ -2089,6 +2089,16 @@ public final class FactoryNetworkGoal implements Goal {
         return tries <= 1 || plan == null ? 0 : cur.turns(params.factoryNetwork.missTrips * (tries - 1) * Math.max(1, plan.turns));
     }
 
+    /**
+     * OT-17 ({@code opening.kitFinaoHold}): the kit's flight to its Site holds its tanks and FINAO in the purse - a hard ask, as the flight
+     * after an unload has - so no boost for room in the Hand ({@code AquasLeaf.free}) leaves its next leg short (w2-s31844 P1 Y36-Y37).
+     */
+    private void holdKitFlight(List<Boost> out, GameState g, int me, Player p, Assessment a) {
+        if (!params.opening.kitFinaoHold || a.site() == null || a.site().out() == null) return;
+        int need = a.site().tanks() + a.site().out().hazards * Actions.finaoCost(g, p);
+        if (need > 0) out.add(Asks.aquas(this, params, need + params.economy.reserveAquas, g.year, need + " Aquas of tanks and FINAO for the kit's flight"));
+    }
+
     /** Heliocentric zones from one of our Factories of the same type at which a new Factory costs no {@link #duplicatePenalty} any more. */
     static final int DUPLICATE_ZONES = 3;
 
@@ -2692,7 +2702,12 @@ public final class FactoryNetworkGoal implements Goal {
                 LeoCards leo = a.site().leo();
                 if (leo != null) out.add(Asks.factoryKit(this, params, wantedType(g, me) == null ? "any" : wantedType(g, me), "the factory kit's cards in LEO"));
                 if (leo != null && leo.toLeo() == null) break; // the Rocket stands in LEO: the cards aboard, the kit goal's to ask
-                if (StateOps.hasMoved(g, "rocket") || a.site().out() == null) break;
+                if (StateOps.hasMoved(g, "rocket") || a.site().out() == null) {
+                    // OT-17: after this Turn's leg the Operation still comes - each decision reads the asks afresh, and the hold of the
+                    // flight ask below is gone once the Rocket has moved (w2-s31844 P1: the room boost after the Y36 leg)
+                    if (a.site().out() != null) holdKitFlight(out, g, me, p, a);
+                    break;
+                }
                 Set<Integer> uids = new HashSet<>(a.site().cargo());
                 for (GoodRocketGoal.Owned o : a.kit().cards()) if (o.card().uid != null) uids.add(o.card().uid);
                 boolean leaveCrew = !a.site().crewAboard();
@@ -2713,10 +2728,7 @@ public final class FactoryNetworkGoal implements Goal {
                 }
                 FlightLeaf.Plan plan = FlightLeaf.Plan.of(a.site().out(), a.site().tanks(), x -> x.uid != null && uids.contains(x.uid)).leaving(leaveCrew);
                 out.add(Asks.transport(this, params, TransportGoal.args("kit", "rocket", a.site().node(), null), TransportGoal.Plan.flight(plan), "fly the factory kit to " + GameData.get().map.name(a.site().node()) + (leaveCrew ? " without the Crew" : "")));
-                if (params.opening.kitFinaoHold) { // OT-17: the flight's tanks and FINAO held, as after the unload above
-                    int need = a.site().tanks() + a.site().out().hazards * Actions.finaoCost(g, p);
-                    if (need > 0) out.add(Asks.aquas(this, params, need + params.economy.reserveAquas, g.year, need + " Aquas of tanks and FINAO for the kit's flight"));
-                }
+                holdKitFlight(out, g, me, p, a); // OT-17
                 // Change 186: the Colonist at the Bank is in the kit's cargo ({@link #riderAtBank}). The separate ask for the Industrialist's flight
                 // (spec section 5.2) never flew it: the flight leaf takes the first plan it is given (the kit's, without it), and its transport read the
                 // Rocket's arrival as the Industrialist's (572 such boosts in 29 loop games, the Industrialist never left the Home Bernal).
