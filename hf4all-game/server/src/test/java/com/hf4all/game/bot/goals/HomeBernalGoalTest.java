@@ -246,7 +246,7 @@ class HomeBernalGoalTest {
         for (Boost x : goal.boosts(g, me, ctx)) assertFalse(x.note() != null && x.note().startsWith("room for the next research"), "with the Aquas the cards go up instead: " + x);
         assertTrue(goal.boosts(g, me, ctx).stream().anyMatch(x -> TransportGoal.NAME.equals(x.to())), "off: the Bernal goes up before a bundle of it flies");
 
-        // OT-14 (opening.bundleFirst): no Bernal goes up in stage 2, Aquas or not - the least needed card is sold for room
+        // OT-14 (opening.bundleFirst): with the decks as they are, the boost goes up exactly when some completion of the chain flies home
         BotParams on = BotParams.defaults();
         on.opening.bundleFirst = true;
         HomeBernalGoal first = new HomeBernalGoal(on);
@@ -254,12 +254,25 @@ class HomeBernalGoalTest {
         Goals.registerFactories(planner, on);
         planner.begin(List.of(first));
         g.turn = Turn.fresh();
-        List<Boost> held = first.boosts(g, me, planner.context());
+        Boolean flies = first.completionFlies(g, me, List.copyOf(p.hand)); // the whole Hand is the Bernal's: all of it would go up
+        boolean boosts = first.boosts(g, me, planner.context()).stream().anyMatch(x -> TransportGoal.NAME.equals(x.to()));
+        assertEquals(!Boolean.FALSE.equals(flies), boosts, "on: the boost follows the completion holding the cards that go up (" + flies + ")");
+        // no radiator left in the game's deck: no completion flies - no boost, the least needed card is sold for room
+        g.decks.get("radiator").clear();
+        HomeBernalGoal empty = new HomeBernalGoal(on);
+        planner = new GoalPlanner(on, new InProcessRoutePlanner(on), null, null);
+        Goals.registerFactories(planner, on);
+        planner.begin(List.of(empty));
+        g.turn = Turn.fresh();
+        assertEquals(Boolean.FALSE, empty.completionFlies(g, me, List.copyOf(p.hand)), "no radiator to complete it");
+        first = empty;
+        List<Boost> held = empty.boosts(g, me, planner.context());
         assertTrue(held.stream().noneMatch(x -> TransportGoal.NAME.equals(x.to())), "on: no boost of the Bernal in stage 2: " + held);
+        // the room comes from a sale of a named Hand card (the surplus one, or the least needed one), never the Bernal
         Boost room = null;
-        for (Boost x : held) if (DiscardCardLeaf.NAME.equals(x.to()) && x.note() != null && x.note().startsWith("room for the next research")) room = x;
+        for (Boost x : held) if (DiscardCardLeaf.NAME.equals(x.to()) && p.hand.contains(x.params().get("card"))) room = x;
         assertNotNull(room, "on: a sale for room: " + held);
-        assertEquals(first.leastNeeded(g, p, parts), room.params().get("card"));
+        assertNotEquals(p.hand.get(bi), room.params().get("card"), "never the Bernal");
     }
 
     /** A Bernal at LEO ready to fly, with no Aquas for its tanks, asks for the money instead of nothing (seed 7 P0 Y21-Y29: nine idle years). */
