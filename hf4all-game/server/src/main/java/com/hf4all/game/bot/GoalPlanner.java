@@ -747,7 +747,8 @@ public final class GoalPlanner {
         boolean gwHolds = both && eb.full() && eb.turns() > 0 && eb.turns() <= params.projects.gw.maxHoldTurns; // a GW done holds nothing
         if (net != null) {
             double i = imp.get(net.id());
-            double pb = netPotential(net, gw, before, me, gwHolds), pa = netPotential(net, gw, after, me, gwHolds);
+            final com.hf4all.game.bot.goals.FactoryNetworkGoal fn = net; final com.hf4all.game.bot.goals.GwRocketGoal fg = gw; final boolean holds = gwHolds;
+            double pb = flareExpected(before, me, "net" + holds, s -> netPotential(fn, fg, s, me, holds)), pa = flareExpected(after, me, "net" + holds, s -> netPotential(fn, fg, s, me, holds));
             // FW-07b: a Factory built by this step gains the whole ETA it had left, whatever the next one's ETA - with ETA - turnsPerFactory x
             // Factories a build read as a loss once the next Factory was more than turnsPerFactory + 1 Turns off, and the committed plan (g84
             // P0 Y49, the kit on Unitas) fundraised 5 Turns before it industrialized (the base industrialized at once).
@@ -758,7 +759,8 @@ public final class GoalPlanner {
         }
         if (eb != null) {
             double i = imp.get(gw.id());
-            double pb = gwPotential(net, gw, before, me, both && !gwHolds), pa = gwPotential(net, gw, after, me, both && !gwHolds);
+            final com.hf4all.game.bot.goals.FactoryNetworkGoal fn = net; final com.hf4all.game.bot.goals.GwRocketGoal fg = gw; final boolean behind = both && !gwHolds;
+            double pb = flareExpected(before, me, "gw" + behind, s -> gwPotential(fn, fg, s, me, behind)), pa = flareExpected(after, me, "gw" + behind, s -> gwPotential(fn, fg, s, me, behind));
             double cod = com.hf4all.game.bot.goals.GwProject.costOfDelay(eb, i, params, currency, before, me);
             // The user's rule of 2026-11-12: the whole way to an Operational GW/TW seen, it has priority - it holds the Rocket (above) and a
             // Turn of it is worth at least projects.gw.priorityFactor x a Turn of the next Factory.
@@ -792,6 +794,92 @@ public final class GoalPlanner {
                 GameState rel = com.hf4all.game.bot.goals.GwProject.releasedAt(com.hf4all.game.bot.goals.GwProject.completed(s, me), me, e.release());
                 System.err.println("FWDBG    rel@" + e.release() + " net " + net.eta(rel, me).line() + " pot " + com.hf4all.game.bot.goals.NextFactory.potential(net.eta(rel, me), rel, me, params));
             }
+        }
+    }
+
+    /**
+     * IP-09 (IP-B02, {@code idle.etaFlare}): a project's potential in {@code s} as its expected value over this year's Solar Flare - each
+     * stack of ours in open space before a red Event Roll (flown this Turn or standing: both ends of an action are read alike, so an action
+     * that moves nothing changes nothing and a leg gains or pays the change of exposure) loses, per CME severity (d6 + the zone's flare
+     * modifier - the shield, as {@code Events.solarFlare}), the cards that roll fails; the potential of that copy weighted by the flare chance
+     * ({@code RoutePrice.FLARE_CHANCE}) and 1/6 per severity; {@code tag} names {@code pot} in the memo. Read deterministically, the shelter detour paid its Turns in the ETA terms while
+     * the exposed leg kept its ETA: j3-s63980-y66 P0 Y69 (replay of j2-s63980 on 50b7a7a1) "fly the factory kit to Mercury" -0.113 against
+     * "..., this Turn to the flare shelter Radiation Belt #36" -0.173 (eta:next-factory -0.342); CME 6 took the whole kit ship at Lagrange #209,
+     * no Factory by Y78. Off: {@code pot(s)}.
+     */
+    public double flareExpected(GameState s, int me, String tag, java.util.function.ToDoubleFunction<GameState> pot) {
+        double p0 = pot.applyAsDouble(s);
+        if (!params.idle.etaFlare || !Features.flareNextYear(s)) return p0;
+        Player p = s.players.get(me);
+        Map<List<String>, Double> seen = new HashMap<>();
+        double sum = 0;
+        for (int sev = 1; sev <= 6; sev++) {
+            List<String> lost = flareLost(s, me, sev);
+            if (lost.isEmpty()) { sum += p0; continue; }
+            Double v = seen.get(lost);
+            if (v == null) {
+                Object mk = List.of("flareExpected", tag, com.hf4all.game.bot.goals.RocketKit.stateKey(s, me), p.hand.hashCode(), lost);
+                v = (Double) ctx.memo().get(mk);
+                if (v == null) {
+                    GameState c = flaredCopy(s, me, lost);
+                    v = c == null ? p0 : pot.applyAsDouble(c);
+                    ctx.memo().put(mk, v);
+                }
+                seen.put(lost, v);
+            }
+            sum += v;
+        }
+        if (seen.isEmpty()) return p0;
+        double fc = com.hf4all.game.bot.goals.RoutePrice.FLARE_CHANCE;
+        return (1 - fc) * p0 + fc * sum / 6;
+    }
+
+    /**
+     * IP-09: the cards ("stack:index", high to low per stack) a Solar Flare of CME severity {@code sev} would take from our stacks in open space
+     * in {@code s} - the rule of {@code Events.solarFlare} (the zone's flare modifier, the shield, an Operational flare-immune card; the Freighter
+     * stack left out); empty under Golden Apples.
+     */
+    public static List<String> flareLost(GameState s, int me, int sev) {
+        Player p = s.players.get(me);
+        List<String> lost = new ArrayList<>();
+        if (com.hf4all.game.engine.Futures.has(s, p, "ignoreFlares")) return lost;
+        int shield = com.hf4all.game.engine.Contracts.shieldedBy(s, p);
+        var data = com.hf4all.game.data.GameData.get();
+        for (String k : StateOps.STACKS) {
+            if (k.equals(com.hf4all.game.engine.FreighterStack.KEY)) continue;
+            Stack st = p.stacks.get(k);
+            if (st == null || st.cards.isEmpty()) continue;
+            String node = StateOps.stackNode(p, k);
+            if (node == null || com.hf4all.game.bot.goals.FlareShelter.sheltered(p, node)) continue;
+            var n = data.map.node(node);
+            if (n == null) continue;
+            int eff = sev + data.rules.zone(n.z).flare() - shield;
+            var an = com.hf4all.game.engine.Cards.analyze(st.cards, n.z);
+            for (int i = st.cards.size() - 1; i >= 0; i--) {
+                var cs = com.hf4all.game.engine.Cards.stats(st.cards.get(i));
+                if (cs.ab("flareImmune") && com.hf4all.game.engine.Cards.operational(an, i)) continue;
+                if (cs.radOr0() < eff) lost.add(k + ":" + i);
+            }
+        }
+        return lost;
+    }
+
+    /** IP-09: a copy of {@code s} with the cards {@code lost} ("stack:index") decommissioned by a Solar Flare; null when the engine refuses. */
+    static GameState flaredCopy(GameState s, int me, List<String> lost) {
+        try {
+            GameState c = Sim.copy(s);
+            for (String l : lost) {
+                int at = l.lastIndexOf(':');
+                String k = l.substring(0, at);
+                int i = Integer.parseInt(l.substring(at + 1));
+                Stack st = c.players.get(me).stacks.get(k);
+                if (st == null || i >= st.cards.size()) continue;
+                com.hf4all.game.engine.Actions.decommission(c, me, k, i, com.hf4all.game.engine.Actions.Decom.of(true, false, "solar flare"));
+            }
+            StateOps.cleanupStacks(c, c.players.get(me));
+            return c;
+        } catch (RuntimeException e) {
+            return null;
         }
     }
 
