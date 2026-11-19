@@ -502,7 +502,7 @@ public final class FactoryNetworkGoal implements Goal {
     }
 
     /** A Factory of ours of type {@code type} (any when null), or null. */
-    static String ownsFactory(GameState g, int me, String type) {
+    public static String ownsFactory(GameState g, int me, String type) {
         for (String id : StateOps.siteIds(g)) {
             Site s = g.sites.get(id);
             if (s == null || !s.factory || s.claim == null || s.claim != me) continue;
