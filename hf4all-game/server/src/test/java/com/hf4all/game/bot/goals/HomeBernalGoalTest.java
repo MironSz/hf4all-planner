@@ -254,9 +254,9 @@ class HomeBernalGoalTest {
         Goals.registerFactories(planner, on);
         planner.begin(List.of(first));
         g.turn = Turn.fresh();
-        Boolean flies = first.completionFlies(g, me);
+        Boolean flies = first.completionFlies(g, me, List.copyOf(p.hand)); // the whole Hand is the Bernal's: all of it would go up
         boolean boosts = first.boosts(g, me, planner.context()).stream().anyMatch(x -> TransportGoal.NAME.equals(x.to()));
-        assertEquals(!Boolean.FALSE.equals(flies), boosts, "on: the boost follows the completion (" + flies + ")");
+        assertEquals(!Boolean.FALSE.equals(flies), boosts, "on: the boost follows the completion holding the cards that go up (" + flies + ")");
         // no radiator left in the game's deck: no completion flies - no boost, the least needed card is sold for room
         g.decks.get("radiator").clear();
         HomeBernalGoal empty = new HomeBernalGoal(on);
@@ -264,7 +264,7 @@ class HomeBernalGoalTest {
         Goals.registerFactories(planner, on);
         planner.begin(List.of(empty));
         g.turn = Turn.fresh();
-        assertEquals(Boolean.FALSE, empty.completionFlies(g, me), "no radiator to complete it");
+        assertEquals(Boolean.FALSE, empty.completionFlies(g, me, List.copyOf(p.hand)), "no radiator to complete it");
         first = empty;
         List<Boost> held = empty.boosts(g, me, planner.context());
         assertTrue(held.stream().noneMatch(x -> TransportGoal.NAME.equals(x.to())), "on: no boost of the Bernal in stage 2: " + held);
