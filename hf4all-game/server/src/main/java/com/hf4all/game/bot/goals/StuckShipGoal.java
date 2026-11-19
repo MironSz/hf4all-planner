@@ -184,8 +184,12 @@ public final class StuckShipGoal implements Goal {
         // whose GW has nothing made here waits for nothing and holds the Rocket slot the next kit needs. Seed 54290 (loop g94, 4e692a9) P0
         // Y68-Y84: the Operational TW Dusty Plasma (gw-rocket left []), a non-Operational VASIMR and two radiators on our Factory at Enceladus,
         // no route home on any fuel; read never stuck, the Rocket slot stayed held, the kit in the Hand "waited for a ship" 16 years, 25 -> 85 Aquas.
+        // IP-10 (idle.gwMarooned): nor the crewless GW Rocket marooned there (marooned: no way home on any fuel) whose GW has nothing made here -
+        // the GW goal reads its GW lost (change 165, GwProject "the Rocket is marooned"); shielded, it held the slot and no write-off was asked.
+        // j3-s46365 P1 Y51-Y78: the GW Rocket (net 12, 0 fuel) on our Factory at Titan: Kraken Mare, the kit "waits for a ship" 27 years.
         if ("rocket".equals(key) && s.cards.stream().anyMatch(com.hf4all.game.engine.Isotope::isGw) && FreighterGoal.factories(g, me).contains(s.node)
-                && gwParkSlot(g, me, ctx) == null && !(crewMarooned(g, me, ctx, s, params) && !gwFixHere(g, me, ctx, s.node))) return false;
+                && gwParkSlot(g, me, ctx) == null && !(crewMarooned(g, me, ctx, s, params) && !gwFixHere(g, me, ctx, s.node))
+                && !(params.idle.gwMarooned && marooned(g, me, ctx, s) && !gwFixHere(g, me, ctx, s.node))) return false;
         // FW-13 (the framework's long plans, 2026-11-14): the GW Rocket whose GW model sees the whole way to Operational (GwProject: no estimate in it,
         // the refuels, the flight to the support, its making) waits for nothing it lacks - the way is the plan. Scenario 2 Y52: the GW in the Rocket
         // on our Ganymede Factory, the reactor at our Io Factory six refuels and a flight away; crewMarooned (no way home) wrote it off, Dumbo and the

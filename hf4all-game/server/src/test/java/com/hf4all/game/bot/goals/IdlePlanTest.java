@@ -20,6 +20,7 @@ import java.util.function.ToDoubleFunction;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -260,5 +261,23 @@ class IdlePlanTest {
         assertTrue(expected > flat + 0.5, "on: the flare's loss of the kit ship in the potential: " + flat + " -> " + expected);
         double standFlat = potOn.applyAsDouble(g), standExp = o.planner().flareExpected(g, me, "t", potOn);
         assertTrue(standExp > standFlat + 0.5, "standing there: the same exposure: " + standFlat + " -> " + standExp);
+    }
+    /**
+     * IP-10: j3-s46365 P1 Y54 (merged/runs/j3-s46365/state-y54.json) - the crewless GW Rocket on our Factory at Titan: Kraken Mare with an
+     * empty tank, no way home on any fuel (only water FTs there, the Mini-Mag Orion burns isotopes: marooned with idle.homeBest, the refuels
+     * played; the GW goal: "GW project closed: the Rocket is marooned"); the kit waited for a ship Y51-Y78. Off: the GW Rocket on our Factory
+     * waits for its supports (change 136) - not stuck, no dead-Rocket view, no write-off asked. On: its write-off view.
+     */
+    @Test
+    void theMaroonedGwRocketOnOurFactoryHoldsTheSlotNoMore() {
+        int me = 1;
+        GameState g = fixture("j3-s46365-y54.json", me);
+        BotParams off = base();
+        off.idle.homeBest = true;
+        assertNull(bot(off).net().deadView(g, me), "off: shielded as waiting for its supports");
+        BotParams p = base();
+        p.idle.homeBest = true;
+        p.idle.gwMarooned = true;
+        assertNotNull(bot(p).net().deadView(g, me), "on: the marooned GW Rocket's write-off frees the slot");
     }
 }
