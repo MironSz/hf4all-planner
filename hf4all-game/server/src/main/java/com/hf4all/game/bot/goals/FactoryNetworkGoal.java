@@ -1343,6 +1343,7 @@ public final class FactoryNetworkGoal implements Goal {
         double base = crewAboard ? 0 : cur.vp(params.factoryNetwork.crewBonus);
         double price = cur.turns(RoutePrice.of(g, me, ctx, ship, params).withStake(kitStake()).turns(rest)) + after; // change 335: the flight under way too
         price += duplicatePenalty(g, me, hub && odds.best() != null ? odds.best() : rest.end);
+        if (!ownClaim) price += newTypeRisk(g, me, hub && odds.best() != null ? odds.best() : rest.end, odds.tries()); // OT-18
         return new SiteChoice(rest.end, base + price, rest, null, 0, ownClaim ? 0 : odds.tries(), odds.price(cur, params.factoryNetwork.prospectStake), crewAboard, Set.of());
     }
 
@@ -2068,7 +2069,7 @@ public final class FactoryNetworkGoal implements Goal {
             if (Double.isInfinite(priceBack) && Double.isInfinite(priceOneWay)) continue;
             boolean returns = priceBack <= priceOneWay;
             double tries = ownClaims.contains(c.node()) ? 0 : odds.tries();
-            out.add(new SiteChoice(c.node(), Math.min(priceBack, priceOneWay) + duplicatePenalty(g, me, landOn.id), c.plan(), returns ? back : null, returns ? withBack : oneWay, tries, odds.price(cur, stake), kitShip.crewAboard(), kitShip.cargo(), leo));
+            out.add(new SiteChoice(c.node(), Math.min(priceBack, priceOneWay) + duplicatePenalty(g, me, landOn.id) + newTypeRisk(g, me, landOn.id, tries), c.plan(), returns ? back : null, returns ? withBack : oneWay, tries, odds.price(cur, stake), kitShip.crewAboard(), kitShip.cargo(), leo));
         }
         return out;
     }
@@ -2114,6 +2115,18 @@ public final class FactoryNetworkGoal implements Goal {
         if (params.factoryNetwork.fewTypesPenalty > 0 && ownsFactory(g, me, n.spec) != null && ownedTypes(g, me) < params.factoryNetwork.fewTypes)
             pen = Math.max(pen, params.factoryNetwork.fewTypesPenalty);
         return cur.vp(pen);
+    }
+
+    /**
+     * OT-18 ({@code factoryNetwork.fewTypesByChance}): a Site of a type we lack, while {@link #duplicatePenalty}'s fewTypesPenalty applies,
+     * costs {@code (1 - p)} of that penalty, {@code p} the claim chance of its {@code tries} - its gain over a type we own is {@code p x} the
+     * penalty (a sure Site the whole penalty, a comet at p 0.17 a sixth of it). 0 for our Claim or a Site that cannot fail.
+     */
+    double newTypeRisk(GameState g, int me, String node, double tries) {
+        if (!params.factoryNetwork.fewTypesByChance || params.factoryNetwork.fewTypesPenalty <= 0 || tries <= 1 + 1e-9) return 0;
+        GameMap.Node n = node == null ? null : GameData.get().map.node(node);
+        if (n == null || n.spec == null || !TypePlan.TYPES.contains(n.spec) || ownsFactory(g, me, n.spec) != null || ownedTypes(g, me) >= params.factoryNetwork.fewTypes) return 0;
+        return cur.vp(params.factoryNetwork.fewTypesPenalty) * (1 - claimChance(tries));
     }
 
     /** OT-16: the number of different spectral types of our Factories. */
