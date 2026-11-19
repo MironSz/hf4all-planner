@@ -55,4 +55,43 @@ class DuplicateTypeTest {
         assertEquals(0, goal.duplicatePenalty(g, me, other), 1e-9, "another type");
         assertNotNull(one != null ? one : three, "the map has a Site of the type a zone or three away");
     }
+
+    /**
+     * OT-16 (the user's rule of 2026-11-19): while our Factories have fewer than fewTypes types, a Site of a type we own costs fewTypesPenalty
+     * whatever the zone (x2-s43147 P0: C C C V, "a very bad game"); with fewTypes types the zone rule as before.
+     */
+    @Test
+    void aTypeWeOwnCostsTheBigPenaltyUntilWeOwnFourTypes() {
+        GameState g = FactoryNetworkGoalTest.home();
+        int me = g.current;
+        GameMap map = GameData.get().map;
+        String icarion = map.sites().stream().filter(n -> "Icarion".equals(map.name(n.id))).map(n -> n.id).findFirst().orElseThrow();
+        String spec = map.node(icarion).spec;
+        BotParams on = BotParams.defaults();
+        on.factoryNetwork.fewTypesPenalty = 10;
+        FactoryNetworkGoal goal = new FactoryNetworkGoal(on);
+        Currency cur = new Currency(on);
+        String three = siteAt(g, icarion, spec, 3);
+        String other = map.sites().stream().filter(n -> n.spec != null && !spec.equals(n.spec)).map(n -> n.id).findFirst().orElseThrow();
+        Site s = StateOps.site(g, icarion);
+        s.claim = me;
+        s.factory = true;
+        assertEquals(1, FactoryNetworkGoal.ownedTypes(g, me));
+        String one = siteAt(g, icarion, spec, 1);
+        if (one != null) assertEquals(cur.vp(10), goal.duplicatePenalty(g, me, one), 1e-9, "one zone away: the big penalty over the zone rule's");
+        if (three != null) assertEquals(cur.vp(10), goal.duplicatePenalty(g, me, three), 1e-9, "three zones away: the big penalty all the same");
+        assertNotNull(one != null ? one : three, "a Site of the type a zone or three away");
+        assertEquals(0, goal.duplicatePenalty(g, me, other), 1e-9, "a type we lack: none");
+        // three more types of ours: the zone rule as before
+        java.util.Set<String> types = new java.util.HashSet<>(java.util.List.of(spec));
+        for (GameMap.Node n : map.sites()) {
+            if (types.size() >= 4 || n.spec == null || types.contains(n.spec) || !TypePlan.TYPES.contains(n.spec)) continue;
+            Site t = StateOps.site(g, n.id);
+            t.claim = me;
+            t.factory = true;
+            types.add(n.spec);
+        }
+        assertEquals(4, FactoryNetworkGoal.ownedTypes(g, me));
+        if (three != null) assertEquals(0, goal.duplicatePenalty(g, me, three), 1e-9, "four types: three zones away none again");
+    }
 }
