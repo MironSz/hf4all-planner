@@ -1008,8 +1008,22 @@ public final class FactoryNetworkGoal implements Goal {
             return new Assessment(3, cur.turns(2) + estFlight + tail + cubeExtra(g, me, 3) + rocketHome(g, me), WAITS + " (" + typeText + ")", kit, null);
         Assessment forClaim = refuelForClaim(g, me, kit, s, typeText); // before the way home, and before a Site in reach: our Claim needs only the fuel
         if (forClaim != null) return forClaim;
-        if (s == null && kitComesHome(g, me)) // no Site from here, but the way home is there: the Bank's fuel opens the map again
-            return new Assessment(3, cur.turns(2) + estFlight + tail + cubeExtra(g, me, 3), COMES_HOME + " (" + typeText + ")", kit, null);
+        if (s == null && kitComesHome(g, me)) { // no Site from here, but the way home is there: the Bank's fuel opens the map again
+            Assessment flat = new Assessment(3, cur.turns(2) + estFlight + tail + cubeExtra(g, me, 3), COMES_HOME + " (" + typeText + ")", kit, null);
+            if (!params.idle.homePriced) return flat;
+            // IP-06 (idle.homePriced): the way home priced as the flight there plus the network's reading at the Bank with the kit aboard, and
+            // the refuel where it stands priced beside it - the cheaper is the reading. j1-s53921 replay on master 41303652 (r4, Y56-Y65): the
+            // GW Rocket promoted at our iso Factory on Badenia with the kit aboard and 3 fuel; the flat COMES_HOME read cheaper than the Bank's
+            // reading after the flight, "the factory kit home" scored -0.22 (eta:next-factory -0.135) and the Rocket stood there 10 years.
+            HomeView hv = comesHomeView(g, me);
+            Assessment best = flat;
+            if (hv != null) {
+                Assessment there = assessNow(hv.at(), me);
+                best = new Assessment(3, cur.turns(hv.turns()) + there.price(), COMES_HOME + " (" + typeText + ", home in " + String.format(java.util.Locale.ROOT, "%.0f", hv.turns()) + ", then " + there.detail() + ")", kit, null);
+            }
+            Assessment refuel = refuelFirst(g, me, kit, type, estFlight + tail + cubeExtra(g, me, 3), typeText);
+            return refuel != null && refuel.price() < best.price() ? refuel : best;
+        }
         if (s == null) { // no way on and no way home on this fuel: a Site that refuels the kit opens the map again, a Busted one too (I6.5)
             Assessment refuel = refuelFirst(g, me, kit, type, estFlight + tail + cubeExtra(g, me, 3), typeText);
             if (refuel != null) return refuel;
@@ -1365,6 +1379,31 @@ public final class FactoryNetworkGoal implements Goal {
     }
 
     /** The kit aboard the Rocket, away from the Bank, with a way home for the whole stack. */
+    /** IP-06: the Rocket with the kit at the Bank after its way home ({@code turns} the route's price in Turns, {@code at} the copy there). */
+    record HomeView(double turns, GameState at) {}
+
+    /** IP-06 ({@code idle.homePriced}): the kit's way home of {@link #kitComesHome} played on a copy (the Rocket at the Bank, the route's fuel spent); null without one. */
+    HomeView comesHomeView(GameState g, int me) {
+        if (!kitComesHome(g, me)) return null;
+        Map<Object, Object> m = memo();
+        Object mk = List.of("comesHomeView", RocketKit.stateKey(g, me), g.cyclePos);
+        if (m != null && m.containsKey(mk)) { Object v = m.get(mk); return v instanceof HomeView h ? h : null; }
+        HomeView out = null;
+        RocketKit.Ship ship = RocketKit.shipOf(g, me, "rocket", ctx);
+        RoutePlan home = ship == null ? null : RocketKit.returnHome(g, me, ctx, ship);
+        if (home != null) {
+            GameState c = com.hf4all.game.bot.Sim.copy(g);
+            c.sim = g.sim; // only priced, never played
+            Stack cr = c.players.get(me).stacks.rocket;
+            cr.node = StateOps.bankNode(c.players.get(me));
+            int empty = cr.fuel.wet - com.hf4all.game.engine.FuelTrack.fuelSteps(cr.fuel);
+            cr.fuel.wet = Math.min(com.hf4all.game.engine.FuelTrack.MAX_STEP, empty + Math.max(0, home.fuelLeft));
+            out = new HomeView(RoutePrice.of(g, me, ctx, ship, params).turns(home), c);
+        }
+        if (m != null) m.put(mk, out == null ? "none" : out);
+        return out;
+    }
+
     private boolean kitComesHome(GameState g, int me) {
         Player p = g.players.get(me);
         if (p.stacks.rocket == null || StateOps.atBank(p, p.stacks.rocket.node) || !kitAboard(g, me)) return false;
