@@ -1343,6 +1343,7 @@ public final class FactoryNetworkGoal implements Goal {
         double base = crewAboard ? 0 : cur.vp(params.factoryNetwork.crewBonus);
         double price = cur.turns(RoutePrice.of(g, me, ctx, ship, params).withStake(kitStake()).turns(rest)) + after; // change 335: the flight under way too
         price += duplicatePenalty(g, me, hub && odds.best() != null ? odds.best() : rest.end);
+        if (!ownClaim) price += newTypeRisk(g, me, hub && odds.best() != null ? odds.best() : rest.end, odds.tries()); // OT-18
         return new SiteChoice(rest.end, base + price, rest, null, 0, ownClaim ? 0 : odds.tries(), odds.price(cur, params.factoryNetwork.prospectStake), crewAboard, Set.of());
     }
 
@@ -2068,7 +2069,7 @@ public final class FactoryNetworkGoal implements Goal {
             if (Double.isInfinite(priceBack) && Double.isInfinite(priceOneWay)) continue;
             boolean returns = priceBack <= priceOneWay;
             double tries = ownClaims.contains(c.node()) ? 0 : odds.tries();
-            out.add(new SiteChoice(c.node(), Math.min(priceBack, priceOneWay) + duplicatePenalty(g, me, landOn.id), c.plan(), returns ? back : null, returns ? withBack : oneWay, tries, odds.price(cur, stake), kitShip.crewAboard(), kitShip.cargo(), leo));
+            out.add(new SiteChoice(c.node(), Math.min(priceBack, priceOneWay) + duplicatePenalty(g, me, landOn.id) + newTypeRisk(g, me, landOn.id, tries), c.plan(), returns ? back : null, returns ? withBack : oneWay, tries, odds.price(cur, stake), kitShip.crewAboard(), kitShip.cargo(), leo));
         }
         return out;
     }
@@ -2086,6 +2087,16 @@ public final class FactoryNetworkGoal implements Goal {
 
     double missPrice(double tries, RoutePlan plan) {
         return tries <= 1 || plan == null ? 0 : cur.turns(params.factoryNetwork.missTrips * (tries - 1) * Math.max(1, plan.turns));
+    }
+
+    /**
+     * OT-17 ({@code opening.kitFinaoHold}): the kit's flight to its Site holds its tanks and FINAO in the purse - a hard ask, as the flight
+     * after an unload has - so no boost for room in the Hand ({@code AquasLeaf.free}) leaves its next leg short (w2-s31844 P1 Y36-Y37).
+     */
+    private void holdKitFlight(List<Boost> out, GameState g, int me, Player p, Assessment a) {
+        if (!params.opening.kitFinaoHold || a.site() == null || a.site().out() == null) return;
+        int need = a.site().tanks() + a.site().out().hazards * Actions.finaoCost(g, p);
+        if (need > 0) out.add(Asks.aquas(this, params, need + params.economy.reserveAquas, g.year, need + " Aquas of tanks and FINAO for the kit's flight"));
     }
 
     /** Heliocentric zones from one of our Factories of the same type at which a new Factory costs no {@link #duplicatePenalty} any more. */
@@ -2114,6 +2125,18 @@ public final class FactoryNetworkGoal implements Goal {
         if (params.factoryNetwork.fewTypesPenalty > 0 && ownsFactory(g, me, n.spec) != null && ownedTypes(g, me) < params.factoryNetwork.fewTypes)
             pen = Math.max(pen, params.factoryNetwork.fewTypesPenalty);
         return cur.vp(pen);
+    }
+
+    /**
+     * OT-18 ({@code factoryNetwork.fewTypesByChance}): a Site of a type we lack, while {@link #duplicatePenalty}'s fewTypesPenalty applies,
+     * costs {@code (1 - p)} of that penalty, {@code p} the claim chance of its {@code tries} - its gain over a type we own is {@code p x} the
+     * penalty (a sure Site the whole penalty, a comet at p 0.17 a sixth of it). 0 for our Claim or a Site that cannot fail.
+     */
+    double newTypeRisk(GameState g, int me, String node, double tries) {
+        if (!params.factoryNetwork.fewTypesByChance || params.factoryNetwork.fewTypesPenalty <= 0 || tries <= 1 + 1e-9) return 0;
+        GameMap.Node n = node == null ? null : GameData.get().map.node(node);
+        if (n == null || n.spec == null || !TypePlan.TYPES.contains(n.spec) || ownsFactory(g, me, n.spec) != null || ownedTypes(g, me) >= params.factoryNetwork.fewTypes) return 0;
+        return cur.vp(params.factoryNetwork.fewTypesPenalty) * (1 - claimChance(tries));
     }
 
     /** OT-16: the number of different spectral types of our Factories. */
@@ -2679,7 +2702,12 @@ public final class FactoryNetworkGoal implements Goal {
                 LeoCards leo = a.site().leo();
                 if (leo != null) out.add(Asks.factoryKit(this, params, wantedType(g, me) == null ? "any" : wantedType(g, me), "the factory kit's cards in LEO"));
                 if (leo != null && leo.toLeo() == null) break; // the Rocket stands in LEO: the cards aboard, the kit goal's to ask
-                if (StateOps.hasMoved(g, "rocket") || a.site().out() == null) break;
+                if (StateOps.hasMoved(g, "rocket") || a.site().out() == null) {
+                    // OT-17: after this Turn's leg the Operation still comes - each decision reads the asks afresh, and the hold of the
+                    // flight ask below is gone once the Rocket has moved (w2-s31844 P1: the room boost after the Y36 leg)
+                    if (a.site().out() != null) holdKitFlight(out, g, me, p, a);
+                    break;
+                }
                 Set<Integer> uids = new HashSet<>(a.site().cargo());
                 for (GoodRocketGoal.Owned o : a.kit().cards()) if (o.card().uid != null) uids.add(o.card().uid);
                 boolean leaveCrew = !a.site().crewAboard();
@@ -2700,6 +2728,7 @@ public final class FactoryNetworkGoal implements Goal {
                 }
                 FlightLeaf.Plan plan = FlightLeaf.Plan.of(a.site().out(), a.site().tanks(), x -> x.uid != null && uids.contains(x.uid)).leaving(leaveCrew);
                 out.add(Asks.transport(this, params, TransportGoal.args("kit", "rocket", a.site().node(), null), TransportGoal.Plan.flight(plan), "fly the factory kit to " + GameData.get().map.name(a.site().node()) + (leaveCrew ? " without the Crew" : "")));
+                holdKitFlight(out, g, me, p, a); // OT-17
                 // Change 186: the Colonist at the Bank is in the kit's cargo ({@link #riderAtBank}). The separate ask for the Industrialist's flight
                 // (spec section 5.2) never flew it: the flight leaf takes the first plan it is given (the kit's, without it), and its transport read the
                 // Rocket's arrival as the Industrialist's (572 such boosts in 29 loop games, the Industrialist never left the Home Bernal).

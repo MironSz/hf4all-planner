@@ -94,4 +94,38 @@ class DuplicateTypeTest {
         assertEquals(4, FactoryNetworkGoal.ownedTypes(g, me));
         if (three != null) assertEquals(0, goal.duplicatePenalty(g, me, three), 1e-9, "four types: three zones away none again");
     }
+
+    /**
+     * OT-18 (the hub's ask of 2026-11-19, z1-s57778 P1: a V laser and two D comets at p 0.17 Bust against a sure C): with fewTypesByChance a
+     * Site of a type we lack costs (1 - p) of fewTypesPenalty, p = 1 / tries - so it gains only p x the penalty over a type we own.
+     */
+    @Test
+    void aTypeWeLackGainsThePenaltyTimesItsClaimChance() {
+        GameState g = FactoryNetworkGoalTest.home();
+        int me = g.current;
+        GameMap map = GameData.get().map;
+        String icarion = map.sites().stream().filter(n -> "Icarion".equals(map.name(n.id))).map(n -> n.id).findFirst().orElseThrow();
+        String spec = map.node(icarion).spec;
+        String other = map.sites().stream().filter(n -> n.spec != null && !spec.equals(n.spec) && TypePlan.TYPES.contains(n.spec)).map(n -> n.id).findFirst().orElseThrow();
+        Site s = StateOps.site(g, icarion);
+        s.claim = me;
+        s.factory = true;
+        BotParams off = BotParams.defaults();
+        off.factoryNetwork.fewTypesPenalty = 10;
+        assertEquals(0, new FactoryNetworkGoal(off).newTypeRisk(g, me, other, 6), 1e-9, "the switch off: none");
+        BotParams on = BotParams.defaults();
+        on.factoryNetwork.fewTypesPenalty = 10;
+        on.factoryNetwork.fewTypesByChance = true;
+        FactoryNetworkGoal goal = new FactoryNetworkGoal(on);
+        Currency cur = new Currency(on);
+        assertEquals(cur.vp(10) * (1 - 1 / 6.0), goal.newTypeRisk(g, me, other, 6), 1e-9, "p 1/6: five sixths of the penalty");
+        assertEquals(0, goal.newTypeRisk(g, me, other, 1), 1e-9, "a sure Site: none - it gains the whole penalty");
+        assertEquals(0, goal.newTypeRisk(g, me, other, 0), 1e-9, "our Claim: none");
+        assertEquals(0, goal.newTypeRisk(g, me, icarion, 6), 1e-9, "a type we own: the duplicate penalty's, not this");
+        // the gain over a duplicate: penalty minus this risk = p x the penalty
+        assertEquals(cur.vp(10) / 6.0, goal.duplicatePenalty(g, me, siteAt(g, icarion, spec, 1) != null ? siteAt(g, icarion, spec, 1) : siteAt(g, icarion, spec, 3)) - goal.newTypeRisk(g, me, other, 6), 1e-9);
+        BotParams noPen = BotParams.defaults();
+        noPen.factoryNetwork.fewTypesByChance = true;
+        assertEquals(0, new FactoryNetworkGoal(noPen).newTypeRisk(g, me, other, 6), 1e-9, "no fewTypesPenalty: none");
+    }
 }

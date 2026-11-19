@@ -1170,7 +1170,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         double slack = params.projects.commit.typeSlack;
         // OT-15b: a first plan to a type we own gives the type plan's Site the slack a type we lack has (x2-s43147 P0 Y62: Hertha, M, E 14.0 vs
         // Ceres, C, E 6.0 "too far" under typeSlack 6; OT-15's own plan went to Phaethon, H, and stranded the Rocket - a third C Factory came)
-        if (newTypeSlack(g) > slack && com.hf4all.game.bot.goals.FactoryNetworkGoal.ownsFactory(g, pi, map.node(n1).spec) != null) slack = newTypeSlack(g);
+        if (newTypeSlack(g, nk) > slack && com.hf4all.game.bot.goals.FactoryNetworkGoal.ownsFactory(g, pi, map.node(n1).spec) != null) slack = newTypeSlack(g, nk);
         for (Goal x : goals) if (x instanceof com.hf4all.game.bot.goals.FactoryNetworkGoal n) slack *= n.firstSiteShare(g, pi); // OT-05: the first Factory's type weighs less
         boolean dome = params.projects.commit.typeSlackGwDome > 0 && want.equals(gwDomeType(g)); // GT-17: the Factory that brings the TW
         if (dome) slack += params.projects.commit.typeSlackGwDome;
@@ -1240,7 +1240,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             return first;
         }
         double e1 = expectedTurns(g, first, n1), ek = expectedTurns(g, pk, nk);
-        boolean take = ek <= e1 + newTypeSlack(g);
+        boolean take = ek <= e1 + newTypeSlack(g, nk);
         String why = null;
         if (take && strandedAtEnd(g, pk) && !strandedAtEnd(g, first)) { take = false; why = "the Rocket stranded at its end, the first kept"; }
         if (take && breaksGw(g, pk)) { take = false; why = "our Operational GW not Operational at its end, the first kept"; }
@@ -1257,6 +1257,16 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         int s = params.projects.commit.newTypeSlack;
         if (params.projects.commit.fewTypesSlack > s && com.hf4all.game.bot.goals.FactoryNetworkGoal.ownedTypes(g, pi) < params.factoryNetwork.fewTypes) s = params.projects.commit.fewTypesSlack;
         return s;
+    }
+
+    /**
+     * OT-18 ({@code factoryNetwork.fewTypesByChance}): {@link #newTypeSlack(GameState)} for the plan whose Factory is made at {@code nk},
+     * times that Site's claim chance - a sure Site has the whole slack, a comet at p 0.17 a sixth of it (z1-s57778 P1 Y42-Y51).
+     */
+    private double newTypeSlack(GameState g, String nk) {
+        int s = newTypeSlack(g);
+        if (s <= 0 || !params.factoryNetwork.fewTypesByChance) return s;
+        return s * com.hf4all.game.bot.goals.FactoryNetworkGoal.claimChanceAt(g, pi, nk);
     }
 
     /** OT-15: the spectral types of our Factories. */

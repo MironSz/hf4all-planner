@@ -407,6 +407,13 @@ public final class BotParams {
         public double fewTypesPenalty = 0;
         /** OT-16: the number of different Factory types below which {@link #fewTypesPenalty} applies. */
         public int fewTypes = 4;
+        /**
+         * OT-18 (the hub's ask of 2026-11-19): while {@link #fewTypesPenalty} applies, a Site of a type we lack costs {@code (1 - p)} of it in
+         * the rank ({@code p} its claim chance, 1 / tries), so it gains only {@code p x} the penalty over a type we own, and the plan to a type
+         * we lack has its slack ({@code projects.commit.newTypeSlack} / {@code fewTypesSlack}) times its Site's claim chance. z1-s57778 P1
+         * Y37-Y55: a V laser and two D comets at p 0.17 all Bust against Hygiea (C, Size 5), the Operational GW of Y48 lost.
+         */
+        public boolean fewTypesByChance = false;
         /** VP-equivalent of the prospect's value Q in the rank of a Site: {@code vp(prospectStake x (1 - Q))} ({@code goals.ProspectOdds}). */
         public double prospectStake = 2.0;
         /**
@@ -762,6 +769,13 @@ public final class BotParams {
          * Bernal with all its cards nor with a part of them goes up: the room for the next research comes from the sale of its least needed card.
          */
         public boolean bundleFirst = false;
+        /**
+         * OT-17: the kit's flight to its Site holds its tanks and FINAO in the purse (a hard ask, as the flight after an unload does): no boost
+         * leaves the next leg's FINAO short. w2/f7-s31844 P1 Y34: the plan's room-in-the-Hand boost in Y36 left 1 Aqua, the Y37 leg 72 -> Mars:
+         * Arsia Mons caves was refused ("FINAO ... is not in the purse 1") and the plan flew the kit to Bennu (p 0.17, Bust Y39); the first
+         * Factory came in Y55, where the Y37 flight (made from a dump of Y37) industrialized Arsia Mons the same Turn.
+         */
+        public boolean kitFinaoHold = false;
     }
 
     /**

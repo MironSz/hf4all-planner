@@ -487,4 +487,53 @@ class OpeningTempoTest {
         List<GoalPlanner.Scored> now = candidates(on, g1, me);
         assertTrue(labelled(now, "research Tungsten Resistojet for the factory kit") != null, "its research is asked as a card: " + now.stream().map(x -> x.action().label()).toList());
     }
+
+    /* ---------------------------------------------------------------- OT-17 */
+
+    /**
+     * w2-s31844 Y36, P1: the kit aboard the Rocket at the Home Bernal, "fly the kit to Mars: Arsia Mons caves (C, Size 10, out 2 Turns, 0
+     * tanks)", a sure Claim, the route with a hazard at Space 337. The plan of Y34 boosted cards for room in the Hand in Y36, and its Y37 leg
+     * to Arsia Mons was refused - "FINAO for the leg 72 -> 341 (1 hazards x 4) is not in the purse 1" - so it flew the kit to Bennu (p 0.17,
+     * Bust in Y39) and the first Factory came in Y55. With OT-17 the flight holds its FINAO in the purse, as the flight after an unload does.
+     */
+    @Test
+    void theKitsFlightHoldsItsFinaoInThePurse() {
+        int me = 1;
+        String name = "ot-s31844-y36.json";
+        Bot plain = bot(base());
+        GameState g = fixture(name, me);
+        FactoryNetworkGoal.Assessment a = plain.net.assess(g, me);
+        assertEquals(3, a.stage(), a.detail());
+        assertEquals("Mars: Arsia Mons caves", com.hf4all.game.data.GameData.get().map.name(a.site().node()), a.detail());
+        int hazards = a.site().out().hazards;
+        assertTrue(hazards > 0, "the route to Arsia Mons has a hazard on it");
+        assertTrue(holds(plain, g, me).isEmpty(), "as before the flight holds no Aquas");
+
+        BotParams p = base();
+        p.opening.kitFinaoHold = true;
+        Bot on = bot(p);
+        GameState g1 = fixture(name, me);
+        List<Boost> hold = holds(on, g1, me);
+        assertEquals(1, hold.size(), "OT-17: one hold for the flight");
+        int need = a.site().tanks() + hazards * com.hf4all.game.engine.Actions.finaoCost(g1, g1.players.get(me));
+        assertEquals(String.valueOf(need + p.economy.reserveAquas), hold.get(0).params().get("amount"), hold.get(0).note());
+        assertFalse(com.hf4all.game.bot.goals.leaf.AquasLeaf.SOFT.equals(hold.get(0).params().get("hold")), "a hard hold: no boost for room spends it");
+        // after this Turn's leg the Operation still comes, and each decision reads the asks afresh: the hold stays (the k1-s31844 replay of
+        // a65cfdea kept the Bennu plan - the room boost came after the Y36 leg, when the flight ask was no longer made)
+        GameState moved = fixture(name, me);
+        moved.turn.moved = true;
+        assertEquals(3, on.net.assess(moved, me).stage(), on.net.assess(moved, me).detail());
+        List<Boost> after = holds(on, moved, me);
+        assertEquals(1, after.size(), "OT-17: the hold after the Rocket's leg too");
+        assertEquals(hold.get(0).params().get("amount"), after.get(0).params().get("amount"));
+        assertTrue(holds(plain, moved, me).isEmpty(), "as before none");
+    }
+
+    /** The factory network's Aquas asks for the kit's flight (OT-17). */
+    private static List<Boost> holds(Bot b, GameState g, int me) {
+        List<Boost> out = new ArrayList<>();
+        for (Boost x : b.net.boosts(g, me, b.planner.context()))
+            if (com.hf4all.game.bot.goals.leaf.AquasLeaf.NAME.equals(x.to()) && x.note() != null && x.note().endsWith("FINAO for the kit's flight")) out.add(x);
+        return out;
+    }
 }
