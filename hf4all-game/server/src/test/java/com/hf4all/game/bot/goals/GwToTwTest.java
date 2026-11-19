@@ -511,6 +511,15 @@ class GwToTwTest {
         assertEquals(off.factoryNetwork.planGwDeck + 3, TypePlan.gwValue(g, 0, on).get("V"), 1e-9, "our S Factory promotes it");
         g.year = 60; // 24 years left: too late for the pair
         assertEquals(TypePlan.gwValue(g, 0, off), TypePlan.gwValue(g, 0, on));
+        // GT-19b: no Factory of ours makes any deck card - every maker type pulled (the S Factory makes neither Plasma D nor the Dipole V)
+        g.year = 40;
+        BotParams need = BotParams.defaults();
+        need.factoryNetwork.planGwNeed = 4;
+        java.util.Map<String, Double> n = TypePlan.gwValue(g, 0, need);
+        assertEquals(off.factoryNetwork.planGwDeck + 4, n.get("D"), 1e-9, "Dense Plasma's maker");
+        assertEquals(off.factoryNetwork.planGwDeck + 4, n.get("V"), 1e-9, "the Dipole's maker");
+        factory(g, siteOf("V")); // a Factory of ours makes the Dipole: the project is open, no need pull
+        assertEquals(off.factoryNetwork.planGwDeck, TypePlan.gwValue(g, 0, need).get("D"), 1e-9);
     }
     /* ---------------------------------------------------------------- GT-20: a deck card our Factory makes before a Hand card only the plan makes */
 

@@ -220,6 +220,14 @@ public final class TypePlan {
                 if (pairs && dome != null && (dome.equals(t) || FactoryNetworkGoal.ownsFactory(g, me, dome) != null)) pair.merge(t, params.factoryNetwork.planGwPair, Math::max);
             }
             for (var e : pair.entrySet()) out.merge(e.getKey(), e.getValue(), Double::sum);
+            // GT-19b: no Factory of ours makes any card of the GW deck (the GW project closed) - every type that makes one is pulled
+            boolean need = params.factoryNetwork.planGwNeed > 0 && com.hf4all.game.bot.Currency.yearsLeft(g) >= params.factoryNetwork.planGwPairYears;
+            if (need) for (String id : g.decks.getOrDefault(Isotope.DECK, List.of())) { String t = blackSpec(id); if (t != null && FactoryNetworkGoal.ownsFactory(g, me, t) != null) need = false; }
+            if (need) {
+                java.util.Set<String> makers = new java.util.HashSet<>();
+                for (String id : g.decks.getOrDefault(Isotope.DECK, List.of())) { String t = blackSpec(id); if (t != null) makers.add(t); }
+                for (String t : makers) out.merge(t, params.factoryNetwork.planGwNeed, Double::sum);
+            }
             return out;
         }
         for (CardInst c : ours) {
