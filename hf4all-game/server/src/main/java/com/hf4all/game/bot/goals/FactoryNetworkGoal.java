@@ -2119,7 +2119,7 @@ public final class FactoryNetworkGoal implements Goal {
     double duplicatePenalty(GameState g, int me, String node) {
         GameMap map = GameData.get().map;
         GameMap.Node n = node == null ? null : map.node(node);
-        if (n == null || n.spec == null || params.factoryNetwork.duplicateTypePenalty <= 0) return 0;
+        if (n == null || n.spec == null || (params.factoryNetwork.duplicateTypePenalty <= 0 && params.factoryNetwork.fewTypesPenalty <= 0)) return 0;
         com.hf4all.game.data.Rules rules = GameData.get().rules;
         int z = rules.zoneIndex(map.zoneOf(node));
         double share = 0;
@@ -2128,7 +2128,19 @@ public final class FactoryNetworkGoal implements Goal {
             int d = Math.abs(rules.zoneIndex(map.zoneOf(f)) - z);
             share = Math.max(share, Math.max(0, 1 - d / (double) DUPLICATE_ZONES));
         }
-        return cur.vp(params.factoryNetwork.duplicateTypePenalty * share);
+        double pen = params.factoryNetwork.duplicateTypePenalty * share;
+        // OT-16 (the user's rule of 2026-11-19): a type we own costs fewTypesPenalty, whatever the zone, until our Factories have fewTypes types
+        // (x2-s43147 P0: C C C V, "a very bad game" - the repeated Factories make no new Black-Sides)
+        if (params.factoryNetwork.fewTypesPenalty > 0 && ownsFactory(g, me, n.spec) != null && ownedTypes(g, me) < params.factoryNetwork.fewTypes)
+            pen = Math.max(pen, params.factoryNetwork.fewTypesPenalty);
+        return cur.vp(pen);
+    }
+
+    /** OT-16: the number of different spectral types of our Factories. */
+    public static int ownedTypes(GameState g, int me) {
+        int n = 0;
+        for (String t : TypePlan.TYPES) if (ownsFactory(g, me, t) != null) n++;
+        return n;
     }
 
     /**
