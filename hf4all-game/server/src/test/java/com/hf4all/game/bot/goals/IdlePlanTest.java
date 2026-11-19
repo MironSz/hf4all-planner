@@ -172,4 +172,63 @@ class IdlePlanTest {
         assertTrue(netDistance(after, me, false) > netDistance(g, me, false), "off: the refuel reads as a loss");
         assertTrue(netDistance(after, me, true) < netDistance(g, me, true), "on: the refuel brings the next Factory nearer");
     }
+
+    /**
+     * IP-06: j1-s53921 replayed on master 41303652 to Y66 (loop-games/idle-plan/runs/r4-ip4-s53921-y54/state-final.json) - the Rocket with the
+     * GW promoted at our iso Factory on Badenia, the kit aboard, 3 fuel; "no Site from here: the kit flies home" ten years. Off: the network
+     * reads the flight home as a loss (the flat estimate here cheaper than its reading at the Bank). On: the reading here is the way home
+     * plus the Bank's reading (or the refuel, if cheaper), so the flight home is no loss.
+     */
+    @Test
+    void theKitsWayHomeIsPricedAsTheBanksReading() {
+        int me = 0;
+        GameState g = fixture("j1-s53921-r4-y66.json", me);
+        Bot off = bot(base());
+        assertTrue(off.net().assess(g, me).detail().startsWith(FactoryNetworkGoal.COMES_HOME), "off: " + off.net().assess(g, me).detail());
+        FactoryNetworkGoal.HomeView hv = off.net().comesHomeView(g, me);
+        assertNotNull(hv, "a way home");
+        assertTrue(bot(base()).net().distance(hv.at(), me) > off.net().distance(g, me), "off: the flight home reads as a loss");
+
+        BotParams p = base();
+        p.idle.homePriced = true;
+        Bot on = bot(p);
+        String d = on.net().assess(g, me).detail();
+        double here = on.net().distance(g, me), home = bot(p).net().distance(hv.at(), me);
+        // the reading is a step: the refuel at our iso Factory where it is cheaper (this state), else the way home priced at the Bank's reading
+        if (d.startsWith(FactoryNetworkGoal.REFUELS) || d.startsWith(FactoryNetworkGoal.STOP)) assertTrue(d.contains("Badenia"), "on: " + d);
+        else assertTrue(d.contains("home in") && home <= here + 1e-9, "on: the flight home is no loss: " + here + " -> " + home + " (" + d + ")");
+    }
+
+    /**
+     * IP-07 (SU-01): the next Factory's ETA counts the write-off of a Rocket that holds the slot. j2-s63980 P0 Y60 (loop-games/merged/runs/
+     * j2-s63980/state-y60.json): the crewless Rocket dead (net 0, 0 fuel) at our Factory on Lutetia, the kit complete and paid. Off: the
+     * write-off leaves the ETA as it was (8 Turns before and after: no step). On: the write-off brings the next Factory nearer.
+     * s1-s85818 P1 Y30 (ship-upgrades/runs/s1-s85818/state-y30.json): the Crew's Rocket stuck on our Mars Factory - on, its write-off Turns
+     * are in the ETA.
+     */
+    @Test
+    void theStuckRocketsWriteOffIsInTheNextFactorysEta() {
+        int me = 0;
+        GameState g = fixture("j2-s63980-y60.json", me);
+        Bot off = bot(base());
+        GameState freed = off.net().deadView(g, me);
+        assertNotNull(freed, "the dead Rocket holds the slot");
+        Currency cur = new Currency(base());
+        double before = NextFactory.eta(off.net(), g, me, base(), cur, off.planner().context()).turns();
+        double after = NextFactory.eta(bot(base()).net(), freed, me, base(), cur, bot(base()).planner().context()).turns();
+        assertEquals(before, after, 1e-9, "off: the write-off no step of the ETA");
+
+        BotParams p = base();
+        p.idle.etaStranded = true;
+        Bot on = bot(p);
+        double b2 = NextFactory.eta(on.net(), g, me, p, cur, on.planner().context()).turns();
+        double a2 = NextFactory.eta(bot(p).net(), freed, me, p, cur, bot(p).planner().context()).turns();
+        assertTrue(a2 < b2, "on: the write-off brings the next Factory nearer: " + b2 + " -> " + a2);
+
+        int me2 = 1;
+        GameState s = fixture("s1-s85818-y30.json", me2);
+        double o = NextFactory.eta(bot(base()).net(), s, me2, base(), cur, bot(base()).planner().context()).turns();
+        double n = NextFactory.eta(bot(p).net(), s, me2, p, cur, bot(p).planner().context()).turns();
+        assertTrue(n > o + 1, "on: the stranded Rocket's write-off counted: " + o + " -> " + n);
+    }
 }

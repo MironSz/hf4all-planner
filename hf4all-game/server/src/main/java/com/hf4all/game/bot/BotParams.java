@@ -785,6 +785,18 @@ public final class BotParams {
          * then 3"; after a water refuel "home in 6", so every refuel read as a loss and the Crew's GW Rocket stood there 44 years.
          */
         public boolean homeBest = false;
+        /**
+         * IP-06: "no Site from here: the kit flies home" priced as the way home plus the network's reading at the Bank with the kit aboard (and
+         * its ETA likewise), the refuel where the Rocket stands priced beside it - the cheaper is the reading. j1-s53921 (replay on 41303652):
+         * the GW Rocket promoted at our iso Factory with the kit aboard read the flat estimate, the flight home scored -0.22, 10 idle years.
+         */
+        public boolean homePriced = false;
+        /**
+         * IP-07 (SU-01, the dead Rocket on a Factory): the next Factory's ETA counts the write-off Turns of a stranded or dead Rocket that holds
+         * the slot (the network prices them already) - read as 0, a write-off, an Outpost or a Colony that frees the Crew raised the ETA and
+         * was not taken: s1-s85818 P1 Y25-Y38, j2-s63980 P0 Y55-Y66 (kit paid, dead Rocket at Lutetia, 33 idle Turns in j2).
+         */
+        public boolean etaStranded = false;
     }
 
     public static final class Projects {
