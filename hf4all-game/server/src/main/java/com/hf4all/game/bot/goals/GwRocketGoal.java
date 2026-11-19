@@ -1258,7 +1258,11 @@ public final class GwRocketGoal implements Goal {
         String hand = gwInHand(g, me), key = gwStack(g, me);
         if (key == null && (hand == null || toSell(g, me, hand))) { // change 317: a GW researched to sell - the cycle goes on
             if (sellBlocks(g, me, hand)) { // GT-20: the card to sell holds the one GW slot (1A4) - room for one a Factory of ours makes
-                out.add(Asks.sale(this, params, hand, "sell " + GameData.get().cards.def(hand).front().name + ": no Factory of ours makes it, room for a GW one does"));
+                String name = GameData.get().cards.def(hand).front().name;
+                if (params.projects.gw.freeDiscard) // GT-21: to the bottom of the GW deck as a free action (G6), the research in the same Turn
+                    out.add(Asks.to(this, params, com.hf4all.game.bot.goals.leaf.DiscardCardLeaf.NAME, Map.of("card", hand, "free", "yes"),
+                            "no Factory of ours makes " + name + ", room for a GW one does"));
+                else out.add(Asks.sale(this, params, hand, "sell " + name + ": no Factory of ours makes it, room for a GW one does"));
                 return out;
             }
             boolean skipTop = domeSkipsTop(g, me, params, ctx); // GT-16: a top we make but cannot promote, a card further down we can

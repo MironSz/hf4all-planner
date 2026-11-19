@@ -538,7 +538,41 @@ class GwToTwTest {
         assertTrue(b.sellBlocks(g, 0, sphero), "Spheromak holds the one GW slot (1A4)");
         assertTrue(b.active(g, 0), "the goal stays awake to sell it");
         assertTrue(b.boosts(g, 0, cb).stream().anyMatch(x -> x.note() != null && x.note().startsWith("sell Spheromak")), "its sale is asked");
+        BotParams free = BotParams.defaults(); // GT-21: the free discard (G6) instead of the sale
+        free.projects.gw.ownMakerFirst = true;
+        free.projects.gw.freeDiscard = true;
+        GwRocketGoal f = new GwRocketGoal(free);
+        GoalContext cf = ctx(free, f);
+        assertTrue(f.boosts(g, 0, cf).stream().anyMatch(x -> com.hf4all.game.bot.goals.leaf.DiscardCardLeaf.NAME.equals(x.to()) && "yes".equals(x.params().get("free"))),
+                "the discard to the deck's bottom, a free action");
+        com.hf4all.game.bot.goals.leaf.DiscardCardLeaf leaf = new com.hf4all.game.bot.goals.leaf.DiscardCardLeaf(java.util.Map.of("card", sphero, "free", "yes"), free);
+        g.turn.op = "research"; // with this Turn's Operation spent too
+        assertTrue(leaf.propose(g, 0, cf).stream().anyMatch(m -> m.label().startsWith("discard Spheromak")), "G6: a free action");
+        g.turn.op = null;
         v.factory = false; // no deck card a Factory of ours makes: the plan's card is kept
         assertFalse(b.toSell(g, 0, sphero));
+    }
+    /* ---------------------------------------------------------------- GT-22: the card's Turns and the card-free lead side by side */
+
+    /** IP-B01 (j2-s63980 P0): the deck cycled while the Rocket could fly to the maker - the larger of the two, not their sum. */
+    @Test
+    void theDeckCycleAndTheFlightToTheMakerRunSideBySide() {
+        BotParams on = BotParams.defaults();
+        on.projects.gw.cardOverlap = true;
+        BotParams off = BotParams.defaults();
+        String sphero = "M1W161", dipole = "M1W158";
+        GameState g = game(true);
+        for (List<String> d : g.decks.values()) { d.remove(sphero); d.remove(dipole); }
+        g.decks.put(com.hf4all.game.engine.Isotope.DECK, new ArrayList<>(List.of(sphero, dipole)));
+        for (Player p : g.players) p.hand.removeIf(id -> com.hf4all.game.engine.Isotope.DECK.equals(GameData.get().cards.deckOf(id)));
+        factory(g, siteOf("V"));
+        GwRocketGoal a = new GwRocketGoal(off), b = new GwRocketGoal(on);
+        ctx(off, a);
+        ctx(on, b);
+        GwProject.Eta ea = a.eta(g, 0), eb = b.eta(g, 0);
+        assertTrue(ea.open() && eb.open(), ea.line() + " | " + eb.line());
+        assertTrue(ea.line().contains("cycle the GW deck"), ea.line());
+        assertTrue(eb.turns() < ea.turns() - 1e-9, "the flight to the V Factory runs while the deck is cycled: " + ea.turns() + " -> " + eb.turns());
+        assertTrue(eb.turns() >= ea.turns() - ea.card() - 1e-9, "the overlap is at most the card's Turns: " + ea.card());
     }
 }

@@ -38,9 +38,12 @@ public final class GwProject {
 
     /** The ETA, or a closed gate ({@code open} false) with the reason. {@code turnsLeft}: the Turns of ours to the game's end. */
     /** {@code card}: the Turns of {@code turns} spent getting the GW card (its research or the deck's cycle) - no Rocket needed (FW-23). */
-    public record Eta(boolean open, double turns, int turnsLeft, boolean full, boolean tw, String release, String why, double card) {
+    public record Eta(boolean open, double turns, int turnsLeft, boolean full, boolean tw, String release, String why, double card, double lead) {
         public Eta(boolean open, double turns, int turnsLeft, boolean full, boolean tw, String release, String why) {
-            this(open, turns, turnsLeft, full, tw, release, why, 0);
+            this(open, turns, turnsLeft, full, tw, release, why, 0, 0);
+        }
+        public Eta(boolean open, double turns, int turnsLeft, boolean full, boolean tw, String release, String why, double card) {
+            this(open, turns, turnsLeft, full, tw, release, why, card, 0);
         }
 
         public String line() {
@@ -95,9 +98,19 @@ public final class GwProject {
         Eta rest = compute(gw, c, me, params, ctx);
         if (!rest.open()) return rest;
         double card = (opNow ? 0 : 1) + room;
-        double t = rest.turns() + card;
+        double t = rest.turns() + card - overlap(params, card, rest);
         return new Eta(true, t, rest.turnsLeft(), false, rest.tw(), rest.release(), "[research " + GameData.get().cards.def(top).front().name + " first"
                 + (room > 0 ? ", " + room + " Hand card(s) sold before it" : "") + "] " + rest.why(), card);
+    }
+
+    /**
+     * GT-22 ({@code projects.gw.cardOverlap}; IP-B01 from idle-plan): the Turns the way after the card needs no card for (its lead: a new
+     * Rocket's assembly, the Rocket's flight to the maker) run while the card is researched or the deck cycled - the larger of the two
+     * counts, not their sum. j2-s63980 P0 Y55-Y66: a dead crewless Rocket parked on the maker at Lutetia, "write off the rocket" eta:gw
+     * -0.19..-0.49 every Turn (after it "a new Rocket at the Bank 1" + the trip, added to the deck cycle's 3.5 researches). Off: 0.
+     */
+    static double overlap(BotParams params, double card, Eta rest) {
+        return params.projects.gw.cardOverlap ? Math.min(Math.max(0, card), Math.max(0, rest.lead())) : 0;
     }
 
     /**
@@ -136,7 +149,7 @@ public final class GwProject {
         if (!rest.open()) return rest;
         double room = handRoom(g, me, cycles);
         double card = (opNow ? 0 : 1) + Math.max(0, cycles - 1) + room;
-        double t = rest.turns() + card;
+        double t = rest.turns() + card - overlap(params, card, rest); // GT-22
         return new Eta(true, t, rest.turnsLeft(), false, rest.tw(), rest.release(),
                 String.format(Locale.ROOT, "[cycle the GW deck: %.1f researches expected, %d of %d cards made by us%s] ", cycles, m, d.size(),
                         room > 0 ? String.format(Locale.ROOT, ", %.1f Hand card(s) sold on the way", room) : "") + rest.why(), card);
@@ -231,7 +244,8 @@ public final class GwProject {
             // om5: with the Operation counted only while free, another use of it read the same as the sale, which came in Y68 (P1 took
             // the Dipole in Y66).
             double saleTurn = 0;
-            if (params.projects.gw.ownMakerFirst && com.hf4all.game.engine.Operations.limitBlock(g.players.get(me), Isotope.DECK) != null) {
+            // GT-21: with the free discard (G6) the card goes at no Operation, the research in the same Turn
+            if (params.projects.gw.ownMakerFirst && !params.projects.gw.freeDiscard && com.hf4all.game.engine.Operations.limitBlock(g.players.get(me), Isotope.DECK) != null) {
                 if (c.turn != null && g.current == me && g.turn.op == null) c.turn.op = "sell";
                 else saleTurn = 1;
             }
@@ -282,7 +296,8 @@ public final class GwProject {
             cp.stacks.rocket = Stack.at(StateOps.bankNode(cp));
             Eta rest = compute(gw, c, me, params, ctx);
             if (!rest.open()) return rest;
-            return new Eta(true, 1 + rest.turns(), turnsLeft, false, rest.tw(), rest.release(), "[a new Rocket at the Bank 1] " + rest.why(), rest.card());
+            return new Eta(true, 1 + rest.turns(), turnsLeft, false, rest.tw(), rest.release(), "[a new Rocket at the Bank 1] " + rest.why(), rest.card(),
+                    1 + rest.lead()); // GT-22: the assembly needs no card either
         }
         if (("rocket".equals(key) || hand != null) && StuckShipGoal.marooned(g, me, ctx, r)) return closed("the Rocket is marooned");
         boolean mine = g.current == me;
@@ -441,7 +456,8 @@ public final class GwProject {
         if (twBarNote != null) why.append(why.length() > 1 ? "; " : "").append("no TW yet: ").append(twBarNote);
         why.append("]");
         if (turnsLeft - t < params.projects.gw.useTurns) return closed(String.format(Locale.ROOT, "ETA %.1f + %d use Turns past the end (%d left) %s", t, params.projects.gw.useTurns, turnsLeft, why));
-        return new Eta(true, t, turnsLeft, full, twTarget, at, why.toString());
+        // GT-22: the flight to the maker needs no card - the lead the card's research or the deck's cycle may run alongside
+        return new Eta(true, t, turnsLeft, full, twTarget, at, why.toString(), 0, Math.max(0, madeLeg));
     }
 
     /** The way from the made GW to an Operational TW: the leg to the promotion place, the promotion, the Purple-Side's supports. {@code bar}: GT-01, why there is none now. */

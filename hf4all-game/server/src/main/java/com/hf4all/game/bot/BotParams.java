@@ -940,6 +940,19 @@ public final class BotParams {
              * the Dipole gone from the top in Y66, no GW all game. Off: the type plan's type keeps the card.
              */
             public boolean ownMakerFirst = false;
+            /**
+             * GT-21 (gw-to-tw, with {@code ownMakerFirst}): the Hand GW that holds the one GW slot (1A4) goes to the bottom of the GW deck as a
+             * free action (G6, Discard; the Core rules' tip at I2a), not as a sale (I3, an Operation): the research in the same Turn, the GW
+             * model counting no Operation for it. om5/om6-s84234-y60: the sale took a Turn of its own. Off: the sale.
+             */
+            public boolean freeDiscard = false;
+            /**
+             * GT-22 (gw-to-tw; IP-B01 from idle-plan): the GW model runs the Turns before the card is ours (its research, the deck's cycle) and
+             * the Turns of the way that need no card (a new Rocket's assembly, the flight to the maker) side by side - the larger counts, not
+             * their sum (GwProject.overlap). j2-s63980 P0 Y55-Y66: the write-off of a dead Rocket parked on the maker read eta:gw -0.19..-0.49
+             * every Turn while the deck was cycled. Off: the sum.
+             */
+            public boolean cardOverlap = false;
         }
     }
 
