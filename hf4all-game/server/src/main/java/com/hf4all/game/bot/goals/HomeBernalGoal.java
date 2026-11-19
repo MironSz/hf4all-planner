@@ -354,6 +354,7 @@ public final class HomeBernalGoal implements Goal {
                 double flight = r == null ? cur.turns(FLIGHT_TURNS) : cur.turns(r.plan().turns) + r.risk();
                 return new Assessment(3, cur.turns(1) + cur.fullAquas(Math.max(0, need - p.aquas - spare)) + flight + cur.aquas(Math.max(0, fm - params.economy.reserveAquas)) + anchor, /* the tanks are spent in stage 4 too */ "boost " + b.names() + " for " + b.cost() + " + " + fm + " fuel money, have " + p.aquas + wait, null, null);
             }
+            if (params.opening.bundleFirst && g.sim == null) prewarmCompletions(g, me); // OT-14: the verdicts before the planner's simulations ask
             List<String> missing = BernalKit.bestBundle(g, me, memo()) != null ? List.of("generator") /* every flyable set rejected by its route */ : missingChain(g, p, p.hand, bi);
             String deck = missing.get(0);
             int est = quote(g, me, supportsAndBernal(g, p)) + SUPPORT_COST * missing.size();
@@ -416,6 +417,20 @@ public final class HomeBernalGoal implements Goal {
     private BoostLeaf.Plan flightCheck(List<String> going) {
         if (!params.opening.bundleFirst) return null;
         return new BoostLeaf.Plan((gg, pi) -> Boolean.FALSE.equals(completionFlies(gg, pi, going)) ? "no flying bundle of the Bernal holds " + going + " (OT-14)" : null);
+    }
+
+    /**
+     * OT-14: the stage-2 boosts' verdicts read on the real position, before the planner plans (its simulations never search; they read these by
+     * the same Hand). Round v3 (49415e58): the verdicts said "none flies home" for the three write-off seats, yet only after the plan - the
+     * planner's simulations had read none and planned the boost, which went up (v3-s34030 P0 Y8, v3-s17380 P0 Y7).
+     */
+    private void prewarmCompletions(GameState g, int me) {
+        Player p = g.players.get(me);
+        if (g.turn == null || g.turn.op != null || Operations.canBid(g, me) || BernalStack.freeFigures(p).isEmpty()) return;
+        List<Integer> parts = supportsAndBernal(g, p);
+        List<Integer> chosen = partialBoost(g, me, parts);
+        if (chosen != null) completionFlies(g, me, cardIds(p, chosen));
+        if (parts.size() >= 4) completionFlies(g, me, cardIds(p, parts));
     }
 
     /** OT-14: in place of a boost no completion flies home - the sale of the Bernal's least needed card for the next research's room. */
