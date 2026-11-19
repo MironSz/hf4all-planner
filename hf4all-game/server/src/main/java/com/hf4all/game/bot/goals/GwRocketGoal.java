@@ -74,7 +74,8 @@ public final class GwRocketGoal implements Goal {
     @Override public String id() { return ID; }
     @Override public int layer() { return STRATEGIC; }
     @Override public void begin(GoalContext ctx) { this.ctx = ctx; }
-    @Override public Set<String> boostsTo() { return Set.of(FactoryNetworkGoal.ID, GoodRocketGoal.NAME, SupportChainGoal.NAME, EtProduceLeaf.NAME, FlightLeaf.NAME, RefuelLeaf.NAME, BoostLeaf.NAME, TransferLeaf.NAME, com.hf4all.game.bot.goals.leaf.AcquireCardLeaf.NAME, com.hf4all.game.bot.goals.leaf.ShipSwapLeaf.NAME); }
+    @Override public Set<String> boostsTo() { return Set.of(FactoryNetworkGoal.ID, GoodRocketGoal.NAME, SupportChainGoal.NAME, EtProduceLeaf.NAME, FlightLeaf.NAME, RefuelLeaf.NAME, BoostLeaf.NAME, TransferLeaf.NAME, com.hf4all.game.bot.goals.leaf.AcquireCardLeaf.NAME, com.hf4all.game.bot.goals.leaf.ShipSwapLeaf.NAME,
+            com.hf4all.game.bot.goals.leaf.DiscardCardLeaf.NAME); } // GT-20: the sale of a Hand GW that holds the one GW slot
 
     /* ---------------------------------------------------------------- the card */
 
@@ -161,7 +162,16 @@ public final class GwRocketGoal implements Goal {
         if (hand != null && !toSell(g, me, hand)) return !makers(g, me, hand).isEmpty() || plannedFor(g, me, hand) || factoryType(g, me) != null
                 || (params.projects.gw.enabled && planTypes(g, me).contains(blackSpec(hand))); // FW-16
         return (GoodRocketGoal.gwUsable(g, me) || gwReachable(g, me) || plannedTop(g, me) || reachableFor(g, plannedTypes(g, me)) || factoryType(g, me) != null)
-                && com.hf4all.game.bot.goals.leaf.AcquireCardLeaf.available(g, me, Isotope.DECK);
+                && (com.hf4all.game.bot.goals.leaf.AcquireCardLeaf.available(g, me, Isotope.DECK) || sellBlocks(g, me, hand));
+    }
+
+    /**
+     * GT-20 ({@code projects.gw.ownMakerFirst}): the Hand GW {@code hand} is the cycle's card to sell and it holds the one GW/TW card a player
+     * may own (1A4), so the GW deck is closed to us until it is sold - the goal asks its sale (as change 149 does for a Bernal). om1-s84234-y60
+     * P0: Spheromak read to sell, the deck blocked, the goal inactive Y60-Y69 and the sale a "spare" one at 0.000; Levitated Dipole went to P1.
+     */
+    boolean sellBlocks(GameState g, int me, String hand) {
+        return params.projects.gw.ownMakerFirst && hand != null && toSell(g, me, hand) && Operations.limitBlock(g.players.get(me), Isotope.DECK) != null;
     }
 
     /**
@@ -1247,6 +1257,10 @@ public final class GwRocketGoal implements Goal {
         Player p = g.players.get(me);
         String hand = gwInHand(g, me), key = gwStack(g, me);
         if (key == null && (hand == null || toSell(g, me, hand))) { // change 317: a GW researched to sell - the cycle goes on
+            if (sellBlocks(g, me, hand)) { // GT-20: the card to sell holds the one GW slot (1A4) - room for one a Factory of ours makes
+                out.add(Asks.sale(this, params, hand, "sell " + GameData.get().cards.def(hand).front().name + ": no Factory of ours makes it, room for a GW one does"));
+                return out;
+            }
             boolean skipTop = domeSkipsTop(g, me, params, ctx); // GT-16: a top we make but cannot promote, a card further down we can
             if (!skipTop && GoodRocketGoal.gwUsable(g, me)) out.add(Asks.to(this, params, GoodRocketGoal.NAME, Map.of("gw", "yes"), "a GW thruster"));
             else if (skipTop) {

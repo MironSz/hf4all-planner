@@ -526,14 +526,18 @@ class GwToTwTest {
         g.decks.put(com.hf4all.game.engine.Isotope.DECK, new ArrayList<>(List.of(dipole)));
         g.players.get(0).hand.add(sphero);
         Site v = factory(g, siteOf("V"));
+        if (g.players.get(0).stacks.rocket == null) g.players.get(0).stacks.rocket = Stack.at(siteOf("V")); // the goal needs a Rocket
         Site h = StateOps.site(g, siteOf("H"));
         h.claim = 0; // our H Claim: the plan heads for H
         GwRocketGoal a = new GwRocketGoal(off), b = new GwRocketGoal(on);
         ctx(off, a);
-        ctx(on, b);
+        GoalContext cb = ctx(on, b);
         assertTrue(a.planTypes(g, 0).contains("H"), "the plan makes Spheromak");
         assertFalse(a.toSell(g, 0, sphero), "off: the plan's type keeps it");
         assertTrue(b.toSell(g, 0, sphero), "on: our V Factory makes the Dipole of the deck");
+        assertTrue(b.sellBlocks(g, 0, sphero), "Spheromak holds the one GW slot (1A4)");
+        assertTrue(b.active(g, 0), "the goal stays awake to sell it");
+        assertTrue(b.boosts(g, 0, cb).stream().anyMatch(x -> x.note() != null && x.note().startsWith("sell Spheromak")), "its sale is asked");
         v.factory = false; // no deck card a Factory of ours makes: the plan's card is kept
         assertFalse(b.toSell(g, 0, sphero));
     }

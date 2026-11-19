@@ -226,8 +226,22 @@ public final class GwProject {
             GameState c = com.hf4all.game.bot.Sim.copy(g);
             c.players.get(me).hand.removeIf(id -> Isotope.DECK.equals(GameData.get().cards.deckOf(id)) && (GwRocketGoal.makers(c, me, id).isEmpty()
                     && !kitOnItsWay(c, me, ctx, id) || dome && !GwRocketGoal.madeAndDome(c, me, ctx, id)));
-            if (GwRocketGoal.gwInHand(c, me) == null) return researchFirst(gw, c, me, params, ctx);
-            return compute(gw, c, me, params, ctx);
+            // GT-20: a card that holds the one GW slot (1A4) bars the research until it is sold - the sale takes this Turn's Operation, or a
+            // Turn of its own once this Turn's is spent. om2-s84234-y60 P0: read as sold for free, the sale itself scored eta:gw -0.13..-0.33;
+            // om5: with the Operation counted only while free, another use of it read the same as the sale, which came in Y68 (P1 took
+            // the Dipole in Y66).
+            double saleTurn = 0;
+            if (params.projects.gw.ownMakerFirst && com.hf4all.game.engine.Operations.limitBlock(g.players.get(me), Isotope.DECK) != null) {
+                if (c.turn != null && g.current == me && g.turn.op == null) c.turn.op = "sell";
+                else saleTurn = 1;
+            }
+            // GT-20: a GW sold goes back to its deck - the cycle's reading counts it as after the sale (om4-s84234-y60: "2 of 6" before,
+            // "2 of 7" and one Hand sale more after, the sale read 1.3 Turns worse).
+            if (params.projects.gw.ownMakerFirst && c.decks.get(Isotope.DECK) != null)
+                for (String id : g.players.get(me).hand) if (!c.players.get(me).hand.contains(id) && Isotope.DECK.equals(GameData.get().cards.deckOf(id))) c.decks.get(Isotope.DECK).add(id);
+            Eta e = GwRocketGoal.gwInHand(c, me) == null ? researchFirst(gw, c, me, params, ctx) : compute(gw, c, me, params, ctx);
+            if (saleTurn <= 0 || !e.open()) return e;
+            return new Eta(true, e.turns() + saleTurn, e.turnsLeft(), e.full(), e.tw(), e.release(), "[the GW slot's card sold first, a Turn] " + e.why(), e.card() + saleTurn);
         }
         if (ctx == null) return closed("no Rocket");
         int turnsLeft = Currency.yearsLeft(g); // a Turn of ours a year
