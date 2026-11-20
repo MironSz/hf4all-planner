@@ -468,7 +468,9 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                     steps = dirtsideSteps(sim.state());
                     if (steps.isEmpty()) { why = "the second Bernal's asks propose no step"; continue; }
                 }
+                boolean dp07 = out.stream().anyMatch(m -> !b.contains(m) && !moneyOnly(m));
                 for (MacroAction a : steps) {
+                    if (dp07 && churnStep(a)) { why = a.label() + ": a cycle or a sale, not the Operation of another goal's action (DP-07)"; continue; }
                     Simulator trial = new Simulator(sim.state(), pi, params);
                     trial.setDecider(pv -> outOfTurn.decide(trial.state(), pi, pv, this, new ArrayList<>()));
                     w = dryRun(trial, pi, List.of(a));
@@ -537,11 +539,31 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         return com.hf4all.game.bot.goals.leaf.AquasLeaf.FUNDRAISE.equals(l) || l.startsWith("sell hand ") && l.endsWith(", spare)") || l.startsWith("research ") && l.contains(" to sell");
     }
 
-    /** DP-07: an action for our GW / TW or the contract - the second Bernal's step never takes its Operation (the user's rule of 2026-11-17). */
+    /**
+     * DP-07: an action for our GW / TW or the contract - the second Bernal's step never takes its Operation (the user's rule of 2026-11-17) -
+     * nor for the Factories, their kit and the Rocket's upgrades, which the second Bernal comes after. Round d9-s84815 P0 Y40: "sell hand 0 ...
+     * instead of ET-produce Nanobot into the Rocket: a better factory kit".
+     */
     static boolean keepsOperation(MacroAction a) {
         java.util.Set<String> ids = a.servedIds();
-        return ids.contains(com.hf4all.game.bot.goals.GwRocketGoal.ID) || ids.stream().anyMatch(id -> id.startsWith("contract"))
-                || a.label().contains(" GW ") || a.label().contains("GW thruster") || a.label().contains(" TW");
+        String l = a.label();
+        return ids.contains(com.hf4all.game.bot.goals.GwRocketGoal.ID) || ids.stream().anyMatch(id -> id.startsWith("contract") || FACTORY_SIDE.contains(id))
+                || l.contains(" GW ") || l.contains("GW thruster") || l.contains(" TW") || l.contains("factory kit") || l.contains("ET-produce")
+                || l.contains("Factory");
+    }
+
+    /** DP-07b: the goals whose actions the second Bernal comes after - the Factories and the Rocket's upgrades. */
+    private static final java.util.Set<String> FACTORY_SIDE = java.util.Set.of("factory-network", "good-rocket", "strong-engine", "lander-engine",
+            "cruise-engine", "saturn-factories", "rocket-pickup", "freighter", "colonies");
+
+    /**
+     * DP-07b: a step of the second Bernal's that only turns the decks over - a deck cycled, a Bernal no Factory of ours promotes, a spare card
+     * sold for the Hand's room. It takes a spare Operation, never another goal's action's: round d9-s95556 P1 Y47-Y60, nine Operations of
+     * "research a Bernal to sell / sell it" instead of a boost to the Home Bernal, the Bernal built at Y83.
+     */
+    static boolean churnStep(MacroAction a) {
+        String l = a.label();
+        return l.startsWith("sell ") || l.contains("cycle") || l.contains("no Factory of ours promotes") || l.contains(" to sell");
     }
 
     /**
