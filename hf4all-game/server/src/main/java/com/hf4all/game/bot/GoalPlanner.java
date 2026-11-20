@@ -430,6 +430,31 @@ public final class GoalPlanner {
         return out;
     }
 
+    /**
+     * DP-03: the proposals in position {@code g} that work for goal {@code id} - those of the leaves it boosts and of the goals between
+     * (the action's served goals and every goal above them in this position's DAG, {@link Importances#withSources}), in the DAG's order,
+     * and the money leaf's Fundraise (a Turn's free Operation while the way waits for Aquas). Nothing is scored: a plan builder takes the
+     * first that plays ({@code DirtsidePath.build}).
+     */
+    public List<MacroAction> proposalsFor(GameState g, int me, List<Goal> goals, String id) {
+        boolean thaw = Currency.frozen() == null;
+        if (thaw) Currency.freeze(purse(g, me));
+        try {
+            List<Goal> listed = new ArrayList<>();
+            for (Goal goal : goals) if (goal.active(g, me)) listed.add(goal);
+            Importances imps = propagate(g, me, listed, null);
+            List<MacroAction> out = new ArrayList<>();
+            for (Goal goal : imps.goals()) {
+                List<MacroAction> mine = proposalsOf(goal, g, me);
+                for (int i = 0; i < mine.size() && i < params.goals.maxProposals; i++)
+                    if (isFundraise(mine.get(i)) || imps.withSources(mine.get(i).servedIds()).contains(id)) out.add(mine.get(i));
+            }
+            return out;
+        } finally {
+            if (thaw) Currency.freeze(null);
+        }
+    }
+
     /** A goal's proposals: only the leaves of the DAG propose (BOT-KONCEPCJA-3, section 1); any other that does is a bug. */
     private List<MacroAction> proposalsOf(Goal goal, GameState g, int me) {
         List<MacroAction> mine = goal.propose(g, me, ctx);

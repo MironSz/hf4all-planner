@@ -1819,7 +1819,7 @@ public final class FactoryNetworkGoal implements Goal {
 
     /** Every Site priced on every ship ({@link #kitShips}), the cheapest ship for each Site, best first. */
     private List<SiteChoice> priceSites(GameState g, int me, FactoryKitGoal.Kit kit, String type, int pending) {
-        Map<String, Double> want = siteMap(g, me, type);
+        Map<String, Double> domeWant = siteMap(g, me, type);
         Map<String, SiteChoice> cheapest = new java.util.LinkedHashMap<>();
         Map<String, SiteChoice> recalled = new java.util.HashMap<>(), fetched = new java.util.HashMap<>(); // the two ways to the kit's cards in LEO, for the log
         List<KitShip> ships = new ArrayList<>(kitShips(g, me, kit, ctx));
@@ -1829,7 +1829,7 @@ public final class FactoryNetworkGoal implements Goal {
         for (KitShip ship : ships) {
             if (ship.crewAboard()) crewed = true; else crewless = true;
             if (skip && !ship.crewAboard() && crewedPriced) continue; // change 226: a crewed ship priced a Site
-            List<SiteChoice> priced = priceShip(g, me, kit, ship, want, pending);
+            List<SiteChoice> priced = priceShip(g, me, kit, ship, domeWant, pending);
             if (ship.crewAboard() && !priced.isEmpty()) crewedPriced = true;
             for (SiteChoice c : priced) {
                 cheapest.merge(c.node(), c, cheaper);
@@ -1841,6 +1841,7 @@ public final class FactoryNetworkGoal implements Goal {
         // while we hold the baton still prospects it ({@link #assessNow}, stage 4).
         cheapest.keySet().removeIf(Operations::isLuna);
         List<SiteChoice> out = new ArrayList<>(cheapest.values());
+        Map<String, Double> want = withinDomeWindow(g, me, type, domeWant, out);
         boolean bothKinds = crewed && crewless;
         double top = 1e-9;
         for (SiteChoice c : out) top = Math.max(top, wantOf(want, c.node()) * claimChance(c.tries()));
@@ -1856,6 +1857,25 @@ public final class FactoryNetworkGoal implements Goal {
             ctx.log().note(g, me, ID + ": the kit's cards in LEO, to " + GameData.get().map.name(first.node()) + ": recall " + (r == null ? "no" : String.format(java.util.Locale.ROOT, "%.2f (%d Aquas)", r.score(), r.leo().aquas()))
                     + ", fetch " + (f == null ? "no" : String.format(java.util.Locale.ROOT, "%.2f (%d Turns to LEO, %d tanks)", f.score(), f.leo().toLeo() == null ? 0 : f.leo().toLeo().turns, f.tanks())));
         }
+        return out;
+    }
+
+    /**
+     * DP-02 (the user's rule of 2026-11-18: a Bernal dome's Site is wanted for the next Factory only where that Factory is feasible within a
+     * sensible window of time): the site map's pull to such a Site ({@code dirtside.pathSiteWant}) counts only for a priced Site whose price -
+     * the trip's Turns, the prospect, the misses - is within {@code dirtside.pathSiteTurns} Turns of the cheapest priced Site's; every other
+     * Site keeps its plain want. Round d1 (the pull on every Site, from our first Factory on): 2.6 Factories per seat against 3.2 in the
+     * paired base games, most of the loss in seats where the second Bernal's path did nothing.
+     */
+    private Map<String, Double> withinDomeWindow(GameState g, int me, String type, Map<String, Double> domeWant, List<SiteChoice> priced) {
+        if (!params.dirtside.pathEnabled || params.dirtside.pathSiteWant <= 0 || params.dirtside.pathSiteTurns < 0 || priced.isEmpty()) return domeWant;
+        Map<String, Double> plain = siteMap(g, me, type, false);
+        if (plain.equals(domeWant)) return domeWant;
+        double best = Double.MAX_VALUE;
+        for (SiteChoice c : priced) best = Math.min(best, c.score() + c.prospect() + misses(c));
+        Map<String, Double> out = new java.util.LinkedHashMap<>(plain);
+        for (SiteChoice c : priced)
+            if (c.score() + c.prospect() + misses(c) <= best + cur.turns(params.dirtside.pathSiteTurns) + 1e-9) out.put(c.node(), wantOf(domeWant, c.node()));
         return out;
     }
 
@@ -2219,12 +2239,19 @@ public final class FactoryNetworkGoal implements Goal {
     public Map<String, Double> siteMap(GameState g, int me) { return siteMap(g, me, wantedType(g, me)); }
 
     /** The site map with {@code type} as the wanted type (null: none). */
-    public Map<String, Double> siteMap(GameState g, int me, String type) {
+    public Map<String, Double> siteMap(GameState g, int me, String type) { return siteMap(g, me, type, true); }
+
+    /** {@link #siteMap(GameState, int, String)}; {@code dome} false: without DP-02's pull to a Bernal dome's Site (the plain want, {@link #priceSites}). */
+    Map<String, Double> siteMap(GameState g, int me, String type, boolean dome) {
         Player p = g.players.get(me);
         Map<Object, Object> m = memo();
         StringBuilder others = new StringBuilder();
         for (Player q : g.players) if (q.idx != me) for (String k : StateOps.STACKS) if (q.stacks.get(k) != null) others.append(StateOps.stackNode(q, k)).append(',');
-        Object mk = List.of("siteMap", me, String.valueOf(type) + "/" + gwTypeAsked, claimsSignature(g), List.copyOf(p.hand), Json.write(p.stacks).hashCode(), others.toString(), g.firstPlayer, String.valueOf(p.powersat), powersatAsked, saturnAsked, Sungrazer.factoryLasts(g));
+        // DP-02: the second Bernal's pull to a Site of a Bernal's dome reads the Bernal deck and the years left (dirtside.pathEnabled)
+        DirtsideBernalGoal dirt = null;
+        if (dome && params.dirtside.pathEnabled && params.dirtside.pathSiteWant > 0 && ctx != null) for (Goal goal : ctx.goals()) if (goal instanceof DirtsideBernalGoal d) dirt = d;
+        Object mk = List.of("siteMap", me, String.valueOf(type) + "/" + gwTypeAsked, claimsSignature(g), List.copyOf(p.hand), Json.write(p.stacks).hashCode(), others.toString(), g.firstPlayer, String.valueOf(p.powersat), powersatAsked, saturnAsked, Sungrazer.factoryLasts(g),
+                dirt == null ? "" : g.year + "/" + g.decks.getOrDefault("bernal", List.of()));
         if (m != null && m.containsKey(mk)) {
             @SuppressWarnings("unchecked") Map<String, Double> hit = (Map<String, Double>) m.get(mk);
             return hit;
@@ -2264,6 +2291,7 @@ public final class FactoryNetworkGoal implements Goal {
             if (pushEngine && n.push) v *= 1 + w.wPushSite;
             if (n.spec != null && !planOwns) v *= 1 + kitPull.getOrDefault(n.spec, 0.0);
             if (saturnAsked) v *= 1 + SaturnFactoriesGoal.siteBonus(g, me, n.id); // change 113
+            if (dirt != null) v *= 1 + params.dirtside.pathSiteWant * DirtsidePath.siteShare(dirt, g, me, n, params); // DP-02
             if (rivalNear(g, me, n.id)) v /= 1 + w.wCompetition;
             rows.add(Map.entry(n.id, v));
         }

@@ -318,6 +318,64 @@ refineries 0.2-1.8 (alone with an ET ability ~1.7), thrusters 0.2-1.2, generator
 
 ### Behaviours across the goals
 
+**The second Bernal's path (DP-01 / DP-02, `dirtside.pathEnabled`, off by default; the user's order of 2026-11-17).** Rounds m1 and m2 of
+the merged master (24 seats) anchored no second Bernal. With the switch on:
+- *Anchorages by the glossary's Adjacent* (`DirtsideBernalGoal.anchorSpaces`): every Space a Factory of ours is Adjacent to as the engine reads
+  the Dirtsides (`GameMap.adjacentSites`: through lander burns, crash hazards and decorative points). The goal read only the Factory's own
+  neighbours - 67 of the 188 Sites had an anchorage (182 have one), none of the 10 Atmospheric Sites; 22 of the 24 seats had a Mars Factory.
+- *The Lab stage without implants* (`labStage`): `promoted` is pursued in a Module 4 game played with `noPromotionImplants` (never under
+  Module 4 before); with Module 4's augmentations project `dirtside` ends with the anchoring (`endsAnchored`).
+- *After the first Factories*: a second Bernal not begun waits for `dirtside.pathMinFactories` (2) Factories of ours; projects `dirtside` /
+  `dirtside-up` no longer need the promotions goal active (it is only with a Black-Side Module 1 card or a Colonist on the map), and `dirtside`
+  does not start while a GW of ours is on its way to Operational (`ProjectDefs.gwOnItsWay`).
+- *The card step* (`DirtsidePath`): the Bernal deck's top researched when a Factory of ours promotes it, the deck cycled (researched to sell)
+  while at least `pathCycleShare` of the cards under the top do, a Hand Bernal no Factory promotes sold when it bars the research (2A7c), a
+  spare card sold for the Hand's room (I2a). It takes the Turn's Operation where the Turn's actions leave it unused or spend it on money
+  alone - a plain Fundraise, a spare card's sale, a research to sell (`GoalBot.withDirtsideCard`; the committed plan's rest must still
+  play); after `pathCardWait` Turns with the card still not ours it is committed as project `dirtside`'s first step (one action, planned
+  anew after it). Not started with fewer than `pathCardYearsLeft` years left.
+- *The Site of the next Factories* (DP-02, its own switch `dirtside.pathSiteWant` > 0): the site map's factor `1 + pathSiteWant x share` for
+  a Site of a Bernal's dome with a free anchorage beside it - share 1 for a Bernal card in our Hand no Factory of ours promotes, else the
+  share of the deck's Bernals of the Site's dome; 0 before our first Factory and while our Factories already give the deck a way. The
+  pull counts only for a priced Site within `dirtside.pathSiteTurns` (3) Turns of the cheapest priced Site's price (the user's rule of
+  2026-11-18: only where the Factory is feasible in a sensible window; round d1 with the pull everywhere: 2.6 Factories per seat
+  against 3.2 in the paired base games).
+- *The way after the card* (DP-03, its own switch `dirtside.pathBuilt`): built from the goal's own asks, never searched for by the greedy
+  planner (replay a5-s16148: built Y52 / Y57, "no concrete plan to its end" at every try of 1-130 s, never anchored). A step is a proposal
+  working for the second Bernal (`GoalPlanner.proposalsFor`: its asks down to their leaves) that is no money action; the first that plays
+  is taken.
+  - *Before the trip* (the construction, the supports): one step at a time, as the card - beside the Turn's actions or instead of a
+    money-only one (`GoalBot.withDirtsideCard`), and after `pathCardWait` Turns at the stage as a committed one-Turn plan (the next one
+    after half the wait again). No plan waits for the boosts' Aquas with the Rocket held (replay a7-s16148-y58 P0: one 17-Turn plan from
+    the supports to the anchoring, "fly the factory kit left out" every Turn, two Factories against five).
+  - *The trip* (the Rocket to the second Bernal, the lean carrier's parking, the loading, the flight, the unloading, the anchoring): one
+    committed plan built on a simulator (`DirtsidePath.build`, a Fundraise in a Turn's free Operation, pruned as every plan), of
+    `dirtside.pathTripTurns` Turns at most - a longer one is tried again later. It must leave the carrier a way home: where the Rocket
+    would stand at the anchorage with no route to the Bank on the fuel left, the trip is built again with 3, 6, 10 tanks more loaded at the
+    Bank, and not taken when none does (game c1-s94188 P1: anchored Y59, promoted Y60, "rocket no way home" for the 24 years left). A
+    trip under way (the Bernal aboard) is not dropped for a GW on its way.
+  - The project ends with the anchoring (the Lab promotion is project `dirtside-up`'s). A support the second Bernal lacks on its
+    anchorage is researched by the goal's own count - its stack and the Home Bernal's spares - where `support-chain` counted every support
+    we own and read "supported". The lean carrier may fly on a robonaut's engine, keeps the supports its own engine needs, and the
+    unloading leaves them aboard (probe from a5b-s16148 Y58: the Nuclear Drill ran on the Bernal's generator and stood dead at the anchorage).
+  - *A carrier in sight* (`DirtsideBernalGoal.carrierInSight`): the supports - and the card as a committed step - wait until the Rocket
+    as it is, whole or as a lean set of its cards, would lift the second Bernal on an engine of its own of at most 2 fuel per Burn (net
+    thrust 1 or more on the Home Bernal's Space; no route searched). Replay a8-s16148-y58: both seats supported it (Y65, Y74), neither
+    Rocket could lift it. The Hand support it takes next is held (`reservedCards`, never a spare sale) and the lightest such card is
+    boosted (the stack is the carrier's Cargo).
+  - *The carrier from the Home Bernal* (DP-04, its own switch `dirtside.pathHomeCarrier`): the carrier is looked for in the Rocket's and
+    the Home Bernal's cards together (`DirtsideBernalGoal.homeCarrier`: the Crew, one thruster or card with a thrust triangle, at most
+    three supports, fewest Home cards first); the Rocket standing with the second Bernal takes those cards from the Home Bernal (a
+    transfer, before `good-rocket[fuel=2]` is asked), and the lean carrier tries that set first. Rounds d4 / d5: nine seats read "no
+    carrier in sight" for up to 29 Turns with such an engine parked at their Home Bernal (probe d4-s99457 Y66 P0: De Laval Nozzle with
+    Bubble Membrane and D-T Fusion Tokamak, 2 fuel per Burn, net 6).
+  - *A Factory plan set aside for one Turn* (DP-05, `dirtside.pathSetAside`, 0 = off): after that many Turns of the way before the trip
+    (card, construction, supports) with no Operation of its own, a committed `factory` / `factory-up` plan gives one Turn to the second
+    Bernal's step (`GoalBot.dirtsideSetsAside`) and is resumed after it - its rest played again from the real position, planned anew
+    if it no longer plays. GW / TW, ship-trip and contract plans are never set aside. Round d6: seven second Bernals built, none
+    anchored; the supports waited up to 22 Turns while every Turn's Operation went to a committed plan (refuels, ET production,
+    industrializations).
+
 **The second Bernal anchored (change 170).** An anchored second Bernal is the goal's own (`DirtsideBernalGoal.anchoredSecond`): its distance is
 the Lab promotion left, not all the stages again (loop g26-s87247 P1 Y76: the anchoring read as a loss, 2 -> 5, and was never chosen). A second
 Bernal standing on one of its anchorages is never stuck (`StuckShipGoal`: g26 P1 Y77 wrote it off the Turn after its unloading).
