@@ -414,6 +414,14 @@ public final class BotParams {
          * Y37-Y55: a V laser and two D comets at p 0.17 all Bust against Hygiea (C, Size 5), the Operational GW of Y48 lost.
          */
         public boolean fewTypesByChance = false;
+        /**
+         * OT-22: the kit aboard on a Site of a type we own while {@link #fewTypesPenalty} applies is prospected (or industrialized, our Claim)
+         * there only when the Site rank would choose that Site - else the network's stage is the flight to the rank's Site. The "kit on a
+         * Site" stages skipped the rank and its penalty: j4-s73278 P0 Y45 (C V owned), the kit on its way to Europa: Conamara chaos (S) stopped
+         * at the flare shelter Churyumov-Gerasimenko (C), its free prospect (p 0.17) and the industrialization made C C V; and the plan to a
+         * type we lack (OT-15, the type plan's S) found the same stop - "no plan to a type we lack within the horizon".
+         */
+        public boolean strayStopRanked = false;
         /** VP-equivalent of the prospect's value Q in the rank of a Site: {@code vp(prospectStake x (1 - Q))} ({@code goals.ProspectOdds}). */
         public double prospectStake = 2.0;
         /**
@@ -863,6 +871,13 @@ public final class BotParams {
          * and turned to Hertha, then to Oljato (p 0.17, Bust Y33); the first Factory came in Y37 on Mars: Hellas Basin.
          */
         public boolean fountainDry = false;
+        /**
+         * OT-23: at stage -1 the research of the support the Bernal at LEO lacks, barred by the academia limit (4 patents in the Hand), asks for
+         * the sale that opens it, and its price counts a Turn per card to sell - else the goal asked only for the barred research. j5-s89026 P1
+         * Y8-Y30: the Bernal at LEO a generator short, the Hand 5 patents ("1 researches blocked"), Fundraise every Turn Y11-Y29, written off
+         * Y30, rebuilt, anchored Y34; first Factory Y48.
+         */
+        public boolean leoRoomSale = false;
     }
 
     /**
@@ -993,6 +1008,19 @@ public final class BotParams {
              * {@code factoryNetwork.fewTypes} types, when larger than newTypeSlack (-1: off).
              */
             public int fewTypesSlack = -1;
+            /**
+             * OT-21: in the expected-ETA choice the plan with no prospect (a sure Site) is not weighed against a first plan to a type we lack
+             * when it builds a type of ours and our Factories have fewer than {@code factoryNetwork.fewTypes} types - the FW-10d rule (another
+             * type is another plan) for the sure Site too. j4-s13736 P1 Y37: OT-15 took Lutetia (M, E 11.5) over Hygiea (C, our Claim, E 1.0),
+             * then "by expected ETA, the plan with no prospect | Lutetia ... E 8.1 | (no prospect) ... E 1.0" built Hygiea: C C at Y37, C C C M.
+             */
+            public boolean etaKeepsNewType = false;
+            /**
+             * OT-21b: etaKeepsNewType keeps the plan to a type we lack only while its Claim chance is at least this. t3-s16635 P1 Y42: Karin C
+             * (S, p 0.17) kept over the sure Eichsfeldia (C), Busted Y48, Eichsfeldia built Y51 all the same (j4 Y50) - on a Bust the
+             * fallback is the same duplicate, later.
+             */
+            public double etaKeepsMinChance = 0.3;
             /** After a failed build, a project is tried again only after this many of our Turns. */
             public int retryTurns = 3;
             /** The rest of a committed Turn goes to the other goals when the plan's later Turns still validate after it. */

@@ -945,18 +945,18 @@ public final class FactoryNetworkGoal implements Goal {
         String typeText = type == null ? "any type" : "type " + type;
         // The kit aboard the Rocket on a Site - or, with a laser, on any Space with Sites in reach.
         Stack rocket = p.stacks.rocket;
-        if (rocket != null && !StateOps.atBank(p, rocket.node)) {
+        if (rocket != null && !StateOps.atBank(p, rocket.node) && !RANKED_ONLY.get()) {
             FactoryKitGoal.Kit aboard = FactoryKitGoal.kitIn(g, me, rocket, map.zoneOf(rocket.node));
             if (aboard != null) {
                 Site site = g.sites.get(rocket.node);
                 if (map.isSite(rocket.node) && site != null && site.claim != null && site.claim == me && !site.factory)
-                    return new Assessment(5, industrializeShare(g, me, rocket.node) + cubeExtra(g, me, 1), "industrialize " + map.name(rocket.node), aboard, null);
+                    return strayStop(g, me, rocket.node, new Assessment(5, industrializeShare(g, me, rocket.node) + cubeExtra(g, me, 1), "industrialize " + map.name(rocket.node), aboard, null));
                 ProspectOdds.Reading odds = hereNow(g, me, rocket, aboard);
                 if (hubNow(g, me, rocket, aboard, odds)) // the laser: every Site in reach in one Operation
                     return new Assessment(4, prospectShare(g, me, rocket.node, odds.tries()) + (map.isSite(rocket.node) ? 0 : hubLanding(g, me, odds)) + industrializeRides(g, me) + cubeExtra(g, me, 2),
                             "prospect " + odds.targets().size() + " Sites from " + map.name(rocket.node) + " with the laser", aboard, null);
                 if (map.isSite(rocket.node) && odds.targets().contains(rocket.node))
-                    return new Assessment(4, prospectShare(g, me, rocket.node, odds.tries()) + industrializeRides(g, me) + cubeExtra(g, me, 2), "prospect " + map.name(rocket.node), aboard, null);
+                    return strayStop(g, me, rocket.node, new Assessment(4, prospectShare(g, me, rocket.node, odds.tries()) + industrializeRides(g, me) + cubeExtra(g, me, 2), "prospect " + map.name(rocket.node), aboard, null));
             }
         }
         FactoryKitGoal.Kit kit = flyingKit(g, me);
@@ -995,6 +995,34 @@ public final class FactoryNetworkGoal implements Goal {
         }
         Assessment made = madeKit(g, me);
         return made != null && made.price() < boosted.price() ? made : boosted;
+    }
+
+    /** OT-22: {@link #assessNow} read without its "kit aboard on a Site" stages (the Site rank's reading, {@link #strayStop}). */
+    private static final ThreadLocal<Boolean> RANKED_ONLY = ThreadLocal.withInitial(() -> false);
+
+    /**
+     * OT-22 ({@code factoryNetwork.strayStopRanked}): {@code here}, the stage of the kit aboard on Site {@code node} (prospect it, or
+     * industrialize our Claim), unless the Site is of a type we own while {@code fewTypesPenalty} applies and the Site rank's reading - the
+     * flight under way, else the best Site - flies the kit on to a Site of a type we lack: then that reading. A stop on the way (a flare
+     * shelter, a hub) is no target of its own.
+     */
+    private Assessment strayStop(GameState g, int me, String node, Assessment here) {
+        BotParams.FactoryNetwork f = params.factoryNetwork;
+        if (!f.strayStopRanked || f.fewTypesPenalty <= 0 || ownedTypes(g, me) >= f.fewTypes) return here;
+        GameMap map = GameData.get().map;
+        String spec = map.node(node) == null ? null : map.node(node).spec;
+        if (spec == null || ownsFactory(g, me, spec) == null) return here;
+        Assessment ranked;
+        RANKED_ONLY.set(true);
+        try {
+            ranked = assessNow(g, me);
+        } finally {
+            RANKED_ONLY.set(false);
+        }
+        if (ranked == null || ranked.stage() != 3 || ranked.site() == null || node.equals(ranked.site().node())) return here;
+        GameMap.Node to = map.node(ranked.site().node());
+        if (to == null || to.spec == null || ownsFactory(g, me, to.spec) != null) return here; // another Site of a type of ours: this one as before
+        return ranked;
     }
 
     /** The kit on the map: in LEO, at the Bank or aboard the Rocket (the stage-3 reading of {@link #assessNow}). */

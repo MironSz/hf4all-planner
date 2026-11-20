@@ -613,6 +613,49 @@ class OpeningTempoTest {
         assertTrue(RocketKit.tanksFor(now.dry(), now.dry(), 8) > RocketKit.tanksFor(was.dry(), was.dry(), 8), "more tanks for the same 8 fuel steps");
     }
 
+    /* ---------------------------------------------------------------- OT-22 */
+
+    /**
+     * j4-s73278 P0 Y45 (Factories C, V): the kit on its way to Europa: Conamara chaos (S) stopped at the flare shelter Churyumov-Gerasimenko (C);
+     * "kit aboard on a Site" read the stop as the next stage - its free prospect (p 0.17) and the industrialization made a second C. With OT-22
+     * a Site of a type of ours is no target of its own while the big penalty applies: the network's stage is the flight on to the rank's Site.
+     */
+    @Test
+    void aStopOnASiteOfATypeOfOursIsNoTargetBeforeFourTypes() {
+        int me = 0;
+        String cg = "1058";
+        var map = com.hf4all.game.data.GameData.get().map;
+        assertEquals("C", map.node(cg).spec);
+        BotParams p = base();
+        p.factoryNetwork.fewTypesPenalty = 10;
+        GameState g = atShelter(me, cg);
+        assertEquals(2, FactoryNetworkGoal.ownedTypes(g, me));
+        assertTrue(FactoryNetworkGoal.ownsFactory(g, me, "C") != null);
+        FactoryNetworkGoal.Assessment was = bot(p).net.assess(g, me);
+        assertEquals(4, was.stage(), was.detail());
+        assertEquals("prospect " + map.name(cg), was.detail(), "as before: the stop is prospected");
+
+        BotParams q = base();
+        q.factoryNetwork.fewTypesPenalty = 10;
+        q.factoryNetwork.strayStopRanked = true;
+        FactoryNetworkGoal.Assessment now = bot(q).net.assess(atShelter(me, cg), me);
+        assertEquals(3, now.stage(), now.detail());
+        assertTrue(now.site() != null && !cg.equals(now.site().node()), now.detail());
+        String to = map.node(now.site().node()).spec;
+        assertTrue(to != null && FactoryNetworkGoal.ownsFactory(g, me, to) == null, "OT-22: on to a type we lack: " + now.detail());
+
+        BotParams r = base(); // the flag alone, no big penalty: as before
+        r.factoryNetwork.strayStopRanked = true;
+        assertEquals(4, bot(r).net.assess(atShelter(me, cg), me).stage());
+    }
+
+    /** j4-s73278 at the start of Y45 with P0's Rocket (the kit aboard) moved to {@code node}, where the Turn's leg ended. */
+    private static GameState atShelter(int me, String node) {
+        GameState g = fixture("ot-s73278-y45.json", me);
+        g.players.get(me).stacks.rocket.node = node;
+        return g;
+    }
+
     /** j3-s46365 at the start of Y27 with the Lyman Alpha Trap (CX085) of P0's Hand boosted into the Home Bernal, as the Turn's first Operation did. */
     private static GameState afterY27Boost(int me) {
         GameState g = fixture("ot-s46365-y27.json", me);
@@ -630,5 +673,97 @@ class OpeningTempoTest {
         StateOps.syncFuelDry(q, "kalpana");
         q.hand.add("CG109");
         return g;
+    }
+
+    /* ---------------------------------------------------------------- OT-23 */
+
+    /**
+     * j5-s89026 P1 Y12: the Bernal (M2B170, CD092, CX082) at LEO a generator short since Y6, five patents in the Hand - the academia limit bars
+     * the research ("1 researches blocked"). The goal asked only for the barred research: Fundraise every Turn Y11-Y29, the stack written off in
+     * Y30, Home Y34, first Factory Y48. With OT-23 the research's price counts the sales it waits for, and a sale is asked.
+     */
+    @Test
+    void theBernalAtLeoAsksForTheRoomOfItsResearch() {
+        int me = 1;
+        String name = "ot-s89026-y12.json";
+        GameState g = fixture(name, me);
+        assertEquals(5, com.hf4all.game.engine.Contracts.patentHand(g.players.get(me)));
+        assertFalse(com.hf4all.game.engine.Operations.canBid(g, me), "the academia limit bars the research");
+        Bot plain = bot(leo());
+        HomeBernalGoal.Assessment was = home(plain).assess(g, me);
+        assertEquals(-1, was.stage(), was.detail());
+        assertEquals("research a generator for the Bernal at LEO", was.detail(), "as before");
+        assertFalse(home(plain).boosts(g, me, plain.planner.context()).stream().anyMatch(x -> com.hf4all.game.bot.goals.leaf.DiscardCardLeaf.NAME.equals(x.to())),
+                "as before no sale is asked");
+
+        BotParams p = leo();
+        p.opening.leoRoomSale = true;
+        Bot on = bot(p);
+        GameState g1 = fixture(name, me);
+        HomeBernalGoal.Assessment now = home(on).assess(g1, me);
+        assertEquals(-1, now.stage(), now.detail());
+        assertTrue(now.detail().contains("2 sale(s) for the academia limit first"), now.detail());
+        assertTrue(now.price() > was.price() + 1e-9, "the sales cost Turns: " + now.price() + " vs " + was.price());
+        List<String> sold = saleAsks(home(on), on, g1, me);
+        assertEquals(1, sold.size(), "OT-23: a sale opens the research: " + sold);
+        assertTrue(g1.players.get(me).hand.contains(sold.get(0)), "a card of the Hand by name: " + sold);
+        // o1-s89026 Y11: Magnetocaloric Refrigerator (a radiator the stack needs) was asked and scored home-bernal -0.37; the card asked is
+        // one whose sale is a stage done
+        assertEquals("generator", com.hf4all.game.data.GameData.get().cards.deckOf(sold.get(0)), "a generator OT-19 does not take, not a radiator: " + sold);
+        assertTrue(home(on).distance(g1, me) > home(plain).distance(fixture(name, me), me) + 1e-9, "the two sales are stages of their own");
+        GameState g3 = fixture(name, me);
+        g3.players.get(me).hand.remove(sold.get(0));
+        assertTrue(home(on).distance(g3, me) < home(on).distance(g1, me) - 1e-9, "the sale asked is a stage done");
+        GameState g4 = fixture(name, me);
+        g4.players.get(me).hand.remove("CD099");
+        assertTrue(home(on).distance(g4, me) > home(on).distance(g3, me) + 1e-9, "Magnetocaloric Refrigerator's sale gains less");
+        // one sale less to go: the price falls - the plan's gain of the sale
+        GameState g2 = fixture(name, me);
+        g2.players.get(me).hand.remove(0);
+        HomeBernalGoal.Assessment one = home(on).assess(g2, me);
+        assertTrue(one.detail().contains("1 sale(s)") && one.price() < now.price() - 1e-9, one.detail() + " " + one.price());
+        // under the limit: as before
+        g2.players.get(me).hand.remove(0);
+        assertTrue(com.hf4all.game.engine.Operations.canBid(g2, me));
+        HomeBernalGoal.Assessment free = home(on).assess(g2, me);
+        assertEquals("research a generator for the Bernal at LEO", free.detail());
+        assertEquals(home(plain).assess(g2, me).price(), free.price(), 1e-9);
+    }
+
+    /** The loop games' Bernal at LEO: OT-19 (opening.homeSupportReaches, a hub flag) on - no generator of the Hand takes it home, the deck is researched. */
+    private static BotParams leo() {
+        BotParams p = base();
+        p.opening.homeSupportReaches = true;
+        return p;
+    }
+
+    private static List<String> saleAsks(HomeBernalGoal h, Bot b, GameState g, int me) {
+        List<String> out = new ArrayList<>();
+        for (Boost x : h.boosts(g, me, b.planner.context())) if (com.hf4all.game.bot.goals.leaf.DiscardCardLeaf.NAME.equals(x.to())) out.add(x.params().get("card"));
+        return out;
+    }
+
+    /**
+     * GT-29 (gw-to-tw k10-s52292 P1 Y12): L3 Lofstrom Loop alone at LEO a generator short, the Hand Solar Stirling, Steel / Pb-Bi Pumped Loop
+     * (a radiator), Radioisotope Stirling, Marx Capacitor Bank and Rankine Solar Dynamic - the academia limit bars the research, Fundraise
+     * Y9-Y70, no Factory. The one sale the game tried was the radiator. With OT-23 the sale asked is a card the Bernal does not need.
+     */
+    @Test
+    void theBernalAtLeoSellsACardItDoesNotNeed() {
+        int me = 1;
+        String name = "ot-s52292-y12.json";
+        BotParams p = leo();
+        p.opening.leoRoomSale = true;
+        Bot on = bot(p);
+        GameState g = fixture(name, me);
+        HomeBernalGoal.Assessment a = home(on).assess(g, me);
+        assertEquals(-1, a.stage(), a.detail());
+        assertTrue(a.detail().startsWith("research a generator for the Bernal at LEO") && a.detail().contains("2 sale(s)"), a.detail());
+        List<String> sold = saleAsks(home(on), on, g, me);
+        assertEquals(1, sold.size(), sold.toString());
+        assertTrue(g.players.get(me).hand.contains(sold.get(0)), sold.toString());
+        assertEquals("generator", com.hf4all.game.data.GameData.get().cards.deckOf(sold.get(0)), "one of the four generators, not the radiator: " + sold);
+        Bot off = bot(leo());
+        assertTrue(saleAsks(home(off), off, fixture(name, me), me).isEmpty(), "off: no sale asked");
     }
 }
