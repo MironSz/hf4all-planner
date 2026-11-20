@@ -37,6 +37,7 @@ import com.hf4all.game.model.Stack;
 import com.hf4all.game.util.Json;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -333,7 +334,7 @@ public final class HomeBernalGoal implements Goal {
             String deck = deadOnArrival ? "radiator" : missingInStack(g, p, s);
             if (!StateOps.atBank(p, s.node)) return ferryAssessment(g, me, s, key, deck, anchor);
             int hi = homeSupportInHand(g, me, deck, key);
-            Heavy heavy = heavySupport(g, me, deck, key, hi);
+            Heavy heavy = supportVerdict(g, me, deck, key, hi);
             if (heavy == Heavy.NONE) return new Assessment(-1, rebuild(g, me, key), "no " + deck + " lets the Bernal at LEO fly (Mass " + StateOps.cargoMass(p, key) + "): write-off", null, key);
             if (heavy == Heavy.RESEARCH) hi = -1;
             if (hi >= 0 && tooWeakWith(g, me, key, p.hand.get(hi)))
@@ -746,7 +747,7 @@ public final class HomeBernalGoal implements Goal {
                     out.add(Asks.writeOff(this, params, a.key(), false, a.detail()));
                 } else {
                     int hi = bs != null && StateOps.atBank(p, bs.node) ? homeSupportInHand(g, me, d, a.key()) : supportInHand(g, p, d, bs);
-                    if (bs != null && StateOps.atBank(p, bs.node) && heavySupport(g, me, d, a.key(), hi) == Heavy.RESEARCH) hi = -1; // change 124: a lighter one
+                    if (bs != null && StateOps.atBank(p, bs.node) && supportVerdict(g, me, d, a.key(), hi) == Heavy.RESEARCH) hi = -1; // change 124: a lighter one (OT-19: one that reaches home)
                     boolean away = bs != null && !StateOps.atBank(p, bs.node);
                     boolean underway = ferried(g, me, d, bs) != null;
                     Stack r = p.stacks.rocket;
@@ -1425,6 +1426,37 @@ public final class HomeBernalGoal implements Goal {
         return out;
     }
 
+    /** {@link #heavySupport}, and with {@code opening.homeSupportReaches} (OT-19) {@link #reachVerdict} for a support that is no case of weight. */
+    Heavy supportVerdict(GameState g, int me, String deck, String key, int hi) {
+        Heavy h = heavySupport(g, me, deck, key, hi);
+        if (h != Heavy.FINE || hi < 0 || !params.opening.homeSupportReaches) return h;
+        return reachVerdict(g, me, deck, key, g.players.get(me).hand.get(hi));
+    }
+
+    /** OT-19: the verdicts of {@link #reachVerdict}, made on the real game and read in the planner's simulations of the same stack. */
+    private final Map<Object, Heavy> reachCache = new HashMap<>();
+
+    /**
+     * OT-19 ({@code opening.homeSupportReaches}, OPN-07): RESEARCH when Bernal Stack {@code key} at the Bank reaches no free Home Orbit with the
+     * Hand's support {@code id} aboard and some other card of {@code deck} takes it there; FINE otherwise (no card of the deck does better). The
+     * route searches run on the real game only (a simulation of the same stack reads the verdict, FINE before one is made), as OT-14's do.
+     * j3-s55997 P0 Y11: Photon Tether Rectenna into Tourism Cycler + Rubbia at LEO, "no free Home Orbit reachable", anchored Y26.
+     */
+    Heavy reachVerdict(GameState g, int me, String deck, String key, String id) {
+        Player p = g.players.get(me);
+        Stack s = p.stacks.get(key);
+        if (s == null || id == null || !StateOps.atBank(p, s.node)) return Heavy.FINE;
+        Object k = List.of(me, key, Json.write(s), deck, id);
+        Heavy h = reachCache.get(k);
+        if (h != null || g.sim != null) return h == null ? Heavy.FINE : h;
+        h = Heavy.FINE;
+        if (!reachesHome(g, me, key, null, id))
+            for (CardDb.CardDef d : GameData.get().cards.deck(deck)) if (d.id != null && !d.id.equals(id) && reachesHome(g, me, key, null, d.id)) { h = Heavy.RESEARCH; break; }
+        if (reachCache.size() > 500) reachCache.clear();
+        reachCache.put(k, h);
+        return h;
+    }
+
     /** Does Bernal Stack {@code key} fly (Operational, net thrust at least {@code minNetThrust}) with card {@code inId} added? */
     private boolean fliesWith(GameState g, int me, String key, String inId) {
         GameState c = Sim.copy(g);
@@ -1438,7 +1470,7 @@ public final class HomeBernalGoal implements Goal {
     }
 
     /** Does stack {@code key}, with the support {@code outUid} out (null: none) and the Hand card {@code inId} in, reach a free Home Orbit? */
-    private boolean reachesHome(GameState g, int me, String key, Integer outUid, String inId) {
+    boolean reachesHome(GameState g, int me, String key, Integer outUid, String inId) {
         GameState c = Sim.copy(g);
         Player q = c.players.get(me);
         Stack cs = q.stacks.get(key);

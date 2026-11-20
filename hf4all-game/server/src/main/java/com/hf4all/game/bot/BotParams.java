@@ -834,6 +834,13 @@ public final class BotParams {
          * Factory came in Y55, where the Y37 flight (made from a dump of Y37) industrialized Arsia Mons the same Turn.
          */
         public boolean kitFinaoHold = false;
+        /**
+         * OT-19 (OPN-07): at stage -1 a support of the Hand goes into the Bernal at LEO only when the stack then reaches a free Home Orbit, while a
+         * card of its deck does - else the deck is researched (change 124 for every deck, read by the way home, not by the thrust alone).
+         * j3-s55997 P0 Y11: Photon Tether Rectenna boosted into Tourism Cycler + Rubbia ("net 1 empty, net 0 at weight class Tug with 8 tanks:
+         * no free Home Orbit in reach"), written off Y15, rebuilt with it Y18, Solar Stirling Y22, anchored Y26.
+         */
+        public boolean homeSupportReaches = false;
     }
 
     /**
