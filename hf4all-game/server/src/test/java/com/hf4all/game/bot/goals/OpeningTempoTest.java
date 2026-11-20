@@ -577,6 +577,51 @@ class OpeningTempoTest {
         assertTrue(on.assess(g2, me).detail().startsWith("boost a generator into the Bernal at LEO"), on.assess(g2, me).detail());
     }
 
+    /* ---------------------------------------------------------------- OT-20 */
+
+    /**
+     * j3-s46365 P0 Y27: the factory kit in the Home Bernal at #80 - Malcolm, Cat Fusion Z-pinch Torch, Li Heatsink Fountain (heavy, Mass 3; light
+     * Mass 2), Supercritical Drying and the Lyman Alpha Trap the Turn's boost put there. The plan read the Rocket it assembles at Dry Mass 7 (the
+     * fountain on its light side) and loaded 4 tanks for the 8 fuel steps to Mars: north pole; the engine's Rocket was Dry Mass 8 with 7 steps.
+     * With OT-20 the assembled Rocket weighs what the engine makes of it.
+     */
+    @Test
+    void theAssembledKitWeighsAnUnusedFountainHeavy() {
+        int me = 0;
+        GameState g = afterY27Boost(me);
+        java.util.Set<String> kit = java.util.Set.of("M2C183", "CB057", "CD102", "CF079", "CX085");
+        java.util.function.Predicate<com.hf4all.game.model.CardInst> want = c -> kit.contains(c.id);
+
+        GameState real = afterY27Boost(me);
+        List<Integer> idx = new ArrayList<>();
+        List<com.hf4all.game.model.CardInst> k = real.players.get(me).stacks.get("kalpana").cards;
+        for (int i = 0; i < k.size(); i++) if (k.get(i).crew != null || kit.contains(k.get(i).id)) idx.add(i);
+        com.hf4all.game.api.Rpc.call(real, "actions.transfer", com.google.gson.JsonParser.parseString("[\"kalpana\", \"rocket\", " + idx + ", 0, 0]").getAsJsonArray());
+        int dry = real.players.get(me).stacks.rocket.fuel.dry;
+        assertEquals(8, dry, "the engine's Rocket: the fountain flies heavy");
+
+        Bot off = bot(base());
+        RocketKit.Ship was = RocketKit.assembled(g, me, want, false, off.planner.context());
+        assertEquals(dry - 1, was.dry(), "as before: the fountain read on its light side");
+
+        BotParams p = base();
+        p.opening.fountainDry = true;
+        Bot on = bot(p);
+        RocketKit.Ship now = RocketKit.assembled(afterY27Boost(me), me, want, false, on.planner.context());
+        assertEquals(dry, now.dry(), "OT-20: the Dry Mass the engine gives it");
+        assertEquals(was.engine().spec(), now.engine().spec(), "the same engine");
+        assertTrue(RocketKit.tanksFor(now.dry(), now.dry(), 8) > RocketKit.tanksFor(was.dry(), was.dry(), 8), "more tanks for the same 8 fuel steps");
+    }
+
+    /** j3-s46365 at the start of Y27 with the Lyman Alpha Trap (CX085) of P0's Hand boosted into the Home Bernal, as the Turn's first Operation did. */
+    private static GameState afterY27Boost(int me) {
+        GameState g = fixture("ot-s46365-y27.json", me);
+        com.hf4all.game.model.Player q = g.players.get(me);
+        q.hand.remove("CX085");
+        q.stacks.get("kalpana").cards.add(com.hf4all.game.model.CardInst.patent("CX085", "w", 1025));
+        return g;
+    }
+
     /** j3-s55997 at Y12 with the Rectenna the Y11 boost put into the Bernal back in P0's Hand. */
     private static GameState beforeY11Boost(int me) {
         GameState g = fixture("ot-s55997-y12.json", me);
