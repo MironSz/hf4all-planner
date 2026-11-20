@@ -971,6 +971,13 @@ public final class BotParams {
              * {@code factoryNetwork.fewTypes} types, when larger than newTypeSlack (-1: off).
              */
             public int fewTypesSlack = -1;
+            /**
+             * OT-21: in the expected-ETA choice the plan with no prospect (a sure Site) is not weighed against a first plan to a type we lack
+             * when it builds a type of ours and our Factories have fewer than {@code factoryNetwork.fewTypes} types - the FW-10d rule (another
+             * type is another plan) for the sure Site too. j4-s13736 P1 Y37: OT-15 took Lutetia (M, E 11.5) over Hygiea (C, our Claim, E 1.0),
+             * then "by expected ETA, the plan with no prospect | Lutetia ... E 8.1 | (no prospect) ... E 1.0" built Hygiea: C C at Y37, C C C M.
+             */
+            public boolean etaKeepsNewType = false;
             /** After a failed build, a project is tried again only after this many of our Turns. */
             public int retryTurns = 3;
             /** The rest of a committed Turn goes to the other goals when the plan's later Turns still validate after it. */

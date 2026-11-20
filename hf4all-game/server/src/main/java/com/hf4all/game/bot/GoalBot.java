@@ -1411,6 +1411,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 GoalPlanner.Plan pk = planner.planProject(g, pi, com.hf4all.game.bot.goals.ProjectDefs.goalsOf(id, goals), com.hf4all.game.bot.goals.ProjectDefs.strategic(id), horizonOf(id), done);
                 if (!GoalPlanner.PROJECT_DONE.equals(pk.stopped()) || pk.turns().isEmpty()) break;
                 String sk = prospectNode(g, pk);
+                if (sk == null && sureDuplicate(g, s1, pk)) break; // OT-21
                 if (sk == null || ex.contains(sk)) { if (sk == null) { plans.add(pk); sites.add(null); } break; } // a plan with no prospect (a sure Site) ends the list
                 ex.add(sk);
                 // FW-10d: only a Site of the same spectral type is the same Factory sooner or later - another type is another plan (the type plan's
@@ -1460,6 +1461,30 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             com.hf4all.game.bot.goals.FactoryNetworkGoal.EXCLUDED.remove();
             planner.clearMemo();
         }
+    }
+
+    /**
+     * OT-21 ({@code projects.commit.etaKeepsNewType}): the plan with no prospect {@code pk} builds a type of ours while the first plan prospects
+     * {@code s1}, of a type we lack, and our Factories have fewer than factoryNetwork.fewTypes types - not weighed (logged).
+     */
+    private boolean sureDuplicate(GameState g, String s1, GoalPlanner.Plan pk) {
+        if (!params.projects.commit.etaKeepsNewType) return false;
+        String nk = factoryNode(g, pk);
+        if (!sureDuplicate(g, pi, s1, nk, params)) return false;
+        var map = com.hf4all.game.data.GameData.get().map;
+        log.note(g, pi, "project factory: the plan with no prospect builds on " + map.name(nk) + " (" + map.node(nk).spec + "), a type of ours - not weighed against "
+                + map.name(s1) + " (" + map.node(s1).spec + ")");
+        return true;
+    }
+
+    /** OT-21: is a Factory on {@code nk} a type of ours while {@code s1} is of a type we lack, our Factories fewer than factoryNetwork.fewTypes types (the flag on)? */
+    static boolean sureDuplicate(GameState g, int me, String s1, String nk, BotParams params) {
+        if (!params.projects.commit.etaKeepsNewType || s1 == null || nk == null) return false;
+        var map = com.hf4all.game.data.GameData.get().map;
+        String t1 = map.node(s1) == null ? null : map.node(s1).spec, tk = map.node(nk) == null ? null : map.node(nk).spec;
+        if (t1 == null || tk == null || t1.equals(tk)) return false;
+        java.util.Set<String> owned = ownedTypes(g, me);
+        return owned.size() < params.factoryNetwork.fewTypes && !owned.contains(t1) && owned.contains(tk);
     }
 
     /** SQ-03: the Turns a Factory of type {@code st} costs against the type plan's {@code pt} (projects.commit.typeTurns a point short). */
