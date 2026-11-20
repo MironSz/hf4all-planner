@@ -613,6 +613,49 @@ class OpeningTempoTest {
         assertTrue(RocketKit.tanksFor(now.dry(), now.dry(), 8) > RocketKit.tanksFor(was.dry(), was.dry(), 8), "more tanks for the same 8 fuel steps");
     }
 
+    /* ---------------------------------------------------------------- OT-22 */
+
+    /**
+     * j4-s73278 P0 Y45 (Factories C, V): the kit on its way to Europa: Conamara chaos (S) stopped at the flare shelter Churyumov-Gerasimenko (C);
+     * "kit aboard on a Site" read the stop as the next stage - its free prospect (p 0.17) and the industrialization made a second C. With OT-22
+     * a Site of a type of ours is no target of its own while the big penalty applies: the network's stage is the flight on to the rank's Site.
+     */
+    @Test
+    void aStopOnASiteOfATypeOfOursIsNoTargetBeforeFourTypes() {
+        int me = 0;
+        String cg = "1058";
+        var map = com.hf4all.game.data.GameData.get().map;
+        assertEquals("C", map.node(cg).spec);
+        BotParams p = base();
+        p.factoryNetwork.fewTypesPenalty = 10;
+        GameState g = atShelter(me, cg);
+        assertEquals(2, FactoryNetworkGoal.ownedTypes(g, me));
+        assertTrue(FactoryNetworkGoal.ownsFactory(g, me, "C") != null);
+        FactoryNetworkGoal.Assessment was = bot(p).net.assess(g, me);
+        assertEquals(4, was.stage(), was.detail());
+        assertEquals("prospect " + map.name(cg), was.detail(), "as before: the stop is prospected");
+
+        BotParams q = base();
+        q.factoryNetwork.fewTypesPenalty = 10;
+        q.factoryNetwork.strayStopRanked = true;
+        FactoryNetworkGoal.Assessment now = bot(q).net.assess(atShelter(me, cg), me);
+        assertEquals(3, now.stage(), now.detail());
+        assertTrue(now.site() != null && !cg.equals(now.site().node()), now.detail());
+        String to = map.node(now.site().node()).spec;
+        assertTrue(to != null && FactoryNetworkGoal.ownsFactory(g, me, to) == null, "OT-22: on to a type we lack: " + now.detail());
+
+        BotParams r = base(); // the flag alone, no big penalty: as before
+        r.factoryNetwork.strayStopRanked = true;
+        assertEquals(4, bot(r).net.assess(atShelter(me, cg), me).stage());
+    }
+
+    /** j4-s73278 at the start of Y45 with P0's Rocket (the kit aboard) moved to {@code node}, where the Turn's leg ended. */
+    private static GameState atShelter(int me, String node) {
+        GameState g = fixture("ot-s73278-y45.json", me);
+        g.players.get(me).stacks.rocket.node = node;
+        return g;
+    }
+
     /** j3-s46365 at the start of Y27 with the Lyman Alpha Trap (CX085) of P0's Hand boosted into the Home Bernal, as the Turn's first Operation did. */
     private static GameState afterY27Boost(int me) {
         GameState g = fixture("ot-s46365-y27.json", me);

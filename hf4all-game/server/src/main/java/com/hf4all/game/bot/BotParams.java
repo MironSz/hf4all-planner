@@ -414,6 +414,14 @@ public final class BotParams {
          * Y37-Y55: a V laser and two D comets at p 0.17 all Bust against Hygiea (C, Size 5), the Operational GW of Y48 lost.
          */
         public boolean fewTypesByChance = false;
+        /**
+         * OT-22: the kit aboard on a Site of a type we own while {@link #fewTypesPenalty} applies is prospected (or industrialized, our Claim)
+         * there only when the Site rank would choose that Site - else the network's stage is the flight to the rank's Site. The "kit on a
+         * Site" stages skipped the rank and its penalty: j4-s73278 P0 Y45 (C V owned), the kit on its way to Europa: Conamara chaos (S) stopped
+         * at the flare shelter Churyumov-Gerasimenko (C), its free prospect (p 0.17) and the industrialization made C C V; and the plan to a
+         * type we lack (OT-15, the type plan's S) found the same stop - "no plan to a type we lack within the horizon".
+         */
+        public boolean strayStopRanked = false;
         /** VP-equivalent of the prospect's value Q in the rank of a Site: {@code vp(prospectStake x (1 - Q))} ({@code goals.ProspectOdds}). */
         public double prospectStake = 2.0;
         /**
