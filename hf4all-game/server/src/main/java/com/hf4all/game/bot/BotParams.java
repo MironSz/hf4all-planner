@@ -929,6 +929,14 @@ public final class BotParams {
          * (the GW goal already reads that GW lost, change 165). j3-s46365 P1 Y51-Y78: net 12, 0 fuel on Titan: Kraken Mare, 27 idle years.
          */
         public boolean gwMarooned = false;
+        /**
+         * IP-11: the support chain of a GW in a stack away from the Bank ({@code SupportChainGoal}) counts a Hand support only on a Black-Side a
+         * Factory of ours makes (a White-Side is boosted at the Bank only), and a missing support deck whose top does not help is read past it:
+         * the first card at depth k that does is k cycles ({@code rocketCatalog.cycleTurns} each) more, the cycle asked HIGH. j4-s73278 P0
+         * Y56-Y77: the Amat-catalyzed Fission-fusion made in the Rocket on Europa: Conamara chaos, the Hand's White Ti / K Heat Pipe "satisfied"
+         * its radiator, nothing asked the radiator deck down to Li Heatsink Fountain (depth 7 -> 2), 20 idle years; Operational Y81.
+         */
+        public boolean gwChainReach = false;
     }
 
     public static final class Projects {
