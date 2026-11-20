@@ -15,6 +15,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 import java.util.function.ToDoubleFunction;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -279,5 +280,33 @@ class IdlePlanTest {
         p.idle.homeBest = true;
         p.idle.gwMarooned = true;
         assertNotNull(bot(p).net().deadView(g, me), "on: the marooned GW Rocket's write-off frees the slot");
+    }
+
+    /**
+     * IP-11: j4-s73278 P0 Y60 - the Amat-catalyzed Fission-fusion in the Rocket on Europa; the White radiators (the Hand's Ti / K Heat Pipe, the
+     * deck's top Dielectric X-ray Window) do not come aboard there, nor Microtube Array at depth 3 (its Black-Side Marangoni Flow is made at
+     * our C Factories, not on Europa); the first that does is Li Heatsink Fountain at depth 5 (Thermochemical Heatsink Fountain, S, Europa:
+     * 6 Therms before its first use, with the Hand's Lyman Alpha Trap made there as Free Radical Hydrogen Trap - j4's Operational GW of Y81).
+     */
+    @Test
+    void theAwayGwsChainCountsOnlyWhatComesAboardAndCyclesTowardIt() {
+        int me = 0;
+        GameState g = fixture("j4-s73278-y60.json", me);
+        Map<String, String> gw = Map.of("card", "M1W157");
+        SupportChainGoal off = new SupportChainGoal(gw, base());
+        assertTrue(off.satisfies(g, me, gw), "off: the Hand's White Ti / K Heat Pipe satisfies the radiator");
+        BotParams p = base();
+        p.idle.gwChainReach = true;
+        SupportChainGoal on = new SupportChainGoal(gw, p);
+        assertFalse(on.satisfies(g, me, gw), "on: a White-Side in the Hand does not come aboard on Europa");
+        assertTrue(on.distance(g, me) > off.distance(g, me) + 1e-9, "on: the radiator deck's cycles counted");
+        List<Boost> asks = on.boosts(g, me, null);
+        assertTrue(asks.stream().anyMatch(b -> b.note() != null && b.note().contains("Li Heatsink Fountain lies at depth 5") && b.strength() == Boost.Strength.HIGH), "on: " + on.status(g, me) + " " + asks);
+        // in the planner's simulation only the deck tops are visible: the deck's order is read all the same (RocketCatalog's rule)
+        g.sim = new com.hf4all.game.model.SimHooks();
+        g.sim.visible.addAll(com.hf4all.game.bot.Simulator.visibleTops(g));
+        List<Boost> sim = on.boosts(g, me, null);
+        assertTrue(sim.stream().anyMatch(b -> b.note() != null && b.note().contains("Li Heatsink Fountain lies at depth 5")), "on, in a simulation: " + sim);
+        assertTrue(on.distance(g, me) > off.distance(g, me) + 1e-9, "on, in a simulation: the cycles counted");
     }
 }
