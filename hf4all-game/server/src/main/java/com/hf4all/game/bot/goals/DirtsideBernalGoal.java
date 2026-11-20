@@ -509,7 +509,7 @@ public final class DirtsideBernalGoal implements Goal {
         List<CardInst> keep = leanKeep(g, me, s.cards);
         if (keep != null) {
             StringBuilder k = new StringBuilder();
-            for (CardInst c : keep) k.append(k.length() == 0 ? "" : ", ").append(GameData.get().cards.def(c.id).front().name);
+            for (CardInst c : keep) k.append(k.length() == 0 ? "" : ", ").append(c.isCrew() ? "Crew" : GameData.get().cards.def(c.id).front().name);
             b.append("]; lean carrier [").append(k);
         }
         return "; no carrier, Rocket+Bernal engines [" + b + "]";

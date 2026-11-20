@@ -89,12 +89,12 @@ public final class GwProject {
         // (a type the plan heads for) is a card compute sells, the way then a research of it and a cycle after.
         if (!GoodRocketGoal.gwUsable(g, me) && !kitOnItsWay(g, me, ctx, d.get(0))) return cycleFirst(gw, g, me, params, ctx, d);
         String top = d.get(0);
-        GameState c = com.hf4all.game.bot.Sim.copy(g);
+        GameState c = viewCopy(g, params);
         c.decks.get(Isotope.DECK).remove(0);
         c.players.get(me).hand.add(top);
         boolean opNow = g.current == me && g.turn.op == null;
         if (c.turn != null && opNow) c.turn.op = "research"; // the research takes this Turn's Operation
-        int room = handRoom(g, me, 1); // FW-24: with a full Hand this Turn's Operation is a sale, the research later
+        int room = handRoom(g, me, 1, params, ctx); // FW-24: with a full Hand this Turn's Operation is a sale, the research later
         Eta rest = compute(gw, c, me, params, ctx);
         if (!rest.open()) return rest;
         double card = (opNow ? 0 : 1) + room;
@@ -140,14 +140,14 @@ public final class GwProject {
         // the free Operations of the factory plan went to a freighter's research and boosts; no GW card till Y83).
         boolean topKnown = com.hf4all.game.model.SimHooks.visible(g, d.get(0));
         double cycles = !topKnown ? (d.size() + 1.0) / (m + 1.0) : d.get(0).equals(first) ? 1.0 : 1.0 + d.size() / (m + 1.0);
-        GameState c = com.hf4all.game.bot.Sim.copy(g);
+        GameState c = viewCopy(g, params);
         c.decks.get(Isotope.DECK).remove(first);
         c.players.get(me).hand.add(first);
         boolean opNow = g.current == me && g.turn.op == null;
         if (c.turn != null && opNow) c.turn.op = "research";
         Eta rest = compute(gw, c, me, params, ctx);
         if (!rest.open()) return rest;
-        double room = handRoom(g, me, cycles);
+        double room = handRoom(g, me, cycles, params, ctx);
         double card = (opNow ? 0 : 1) + Math.max(0, cycles - 1) + room;
         double t = rest.turns() + card - overlap(params, card, rest); // GT-22
         return new Eta(true, t, rest.turnsLeft(), false, rest.tw(), rest.release(),
@@ -162,10 +162,29 @@ public final class GwProject {
      * boost of a spare card was no step of it. g114 P1 (FW-20c round, Y53-Y61): "cycle the GW deck" ETA 11.5 for nine years with 4-7 Hand
      * cards, 2-3 researches blocked each Turn, the GW card made Y83.
      */
-    static int handRoom(GameState g, int me, double researches) {
+    static int handRoom(GameState g, int me, double researches) { return handRoom(g, me, researches, null, null); }
+
+    /**
+     * GT-25 ({@code projects.gw.cycleRoom}): the room by the free Discard (G6) - the misses, their bonus supports (I2g) and the spare cards go
+     * at no Operation, only a Hand card a goal holds ({@code GoalContext.reservedCards}) must leave by a sale or a boost before the last research.
+     */
+    static int handRoom(GameState g, int me, double researches, BotParams params, GoalContext ctx) {
         com.hf4all.game.model.Player p = g.players.get(me);
         if (com.hf4all.game.engine.StateOps.academiaExempt(g, p)) return 0;
+        if (params != null && params.projects.gw.cycleRoom) {
+            java.util.Set<String> held = ctx == null ? java.util.Set.of() : ctx.reservedCards(g, me);
+            int n = 0;
+            for (String id : p.hand) if (!com.hf4all.game.engine.Contracts.isContract(id) && held.contains(id)) n++;
+            return Math.max(0, n + 1 - 4);
+        }
         return (int) Math.ceil(Math.max(0, com.hf4all.game.engine.Contracts.patentHand(p) + researches - 4) - 1e-9);
+    }
+
+    /** GT-25: a copy that keeps the simulation's view ({@code g.sim}: the tops seen at its start) - Sim.copy drops it, every card face up. */
+    static GameState viewCopy(GameState g, BotParams params) {
+        GameState c = com.hf4all.game.bot.Sim.copy(g);
+        if (params != null && params.projects.gw.cycleRoom) c.sim = g.sim; // only priced, never played
+        return c;
     }
 
     /**
@@ -236,7 +255,7 @@ public final class GwProject {
         // GT-16: with the dome preference, a Hand GW we make but cannot promote is the cycle's card to sell too.
         boolean dome = key == null && GwRocketGoal.domePref(g, me, params, ctx);
         if (key == null && (GwRocketGoal.makers(g, me, hand).isEmpty() && !kitOnItsWay(g, me, ctx, hand) || dome && !GwRocketGoal.madeAndDome(g, me, ctx, hand))) {
-            GameState c = com.hf4all.game.bot.Sim.copy(g);
+            GameState c = viewCopy(g, params);
             c.players.get(me).hand.removeIf(id -> Isotope.DECK.equals(GameData.get().cards.deckOf(id)) && (GwRocketGoal.makers(c, me, id).isEmpty()
                     && !kitOnItsWay(c, me, ctx, id) || dome && !GwRocketGoal.madeAndDome(c, me, ctx, id)));
             // GT-20: a card that holds the one GW slot (1A4) bars the research until it is sold - the sale takes this Turn's Operation, or a
@@ -245,7 +264,8 @@ public final class GwProject {
             // the Dipole in Y66).
             double saleTurn = 0;
             // GT-21: with the free discard (G6) the card goes at no Operation, the research in the same Turn
-            if (params.projects.gw.ownMakerFirst && !params.projects.gw.freeDiscard && com.hf4all.game.engine.Operations.limitBlock(g.players.get(me), Isotope.DECK) != null) {
+            if (params.projects.gw.ownMakerFirst && !params.projects.gw.freeDiscard && !params.projects.gw.cycleRoom
+                    && com.hf4all.game.engine.Operations.limitBlock(g.players.get(me), Isotope.DECK) != null) {
                 if (c.turn != null && g.current == me && g.turn.op == null) c.turn.op = "sell";
                 else saleTurn = 1;
             }
@@ -299,6 +319,16 @@ public final class GwProject {
                     1 + rest.lead()); // GT-22: the assembly needs no card either
         }
         if (("rocket".equals(key) || hand != null) && StuckShipGoal.marooned(g, me, ctx, r)) return closed("the Rocket is marooned");
+        // GT-24b: an Operational GW in a Rocket no engine flies on its tank (water: the GW burns isotopes, F4) away from the Bank and our iso
+        // Factories is marooned too - marooned() reads only a ship that flies. r24-s50028 P0 Y56: the water refuel on Ganymede took the GW's
+        // last engine, the model read the way open again ("ETA 6.0 ... full path"), the refuel scored +0.2 and the Rocket stood 16 years more.
+        if ("rocket".equals(key) && StuckShipGoal.gwEngineless(g, me, ctx, r, params)) return closed("the Rocket is marooned (no engine flies it)");
+        // GT-24c (IP-B04 from idle-plan): the Crew's Rocket no fuel takes home (StuckShipGoal.crewMarooned, the Crew alone too) away from our iso
+        // Factories flies its GW nowhere either - marooned() reads only a crewless one. j3-s87426 P0 Y60-Y72: the Crew, the Operational Mini-Mag
+        // Orion and water FTs on our Factory at Mercury: North pole, "ETA 6.0 ... full path: priority [isotopes: leg 4 + 3 refuel(s)]" 12 years,
+        // FW-13 kept the Rocket from stuck-ship, the kit waited 11 years.
+        if ("rocket".equals(key) && params.projects.gw.maroonedFree && !GwRocketGoal.isoFactories(g, me).contains(r.node)
+                && StuckShipGoal.crewMarooned(g, me, ctx, r, params) && !twHere(gw, g, me, key, ctx, r.node)) return closed("the Crew's Rocket is marooned");
         boolean mine = g.current == me;
         int opShift = mine && g.turn.op == null ? 0 : 1;
         int moveShift = mine && !g.turn.moved ? 0 : 1;
@@ -363,6 +393,7 @@ public final class GwProject {
         }
         // operational (the GW's own supports; a promoted TW's too - its stack read on the Purple-Side)
         if (!twTarget && left.contains("operational")) {
+            String chainNote = null; // GT-28
             int short_;
             double leg;
             if (key == null) {
@@ -415,10 +446,43 @@ public final class GwProject {
                     if (trip == null) full = false; else at = trip.site();
                     }
                 } else leg = 0;
+                // GT-28 (projects.gw.chainSupports): the support made here may need one of its own (a reactor that needs a radiator) - the
+                // rest of the chain after it, from where its fixes are. j4-s73278 P0 Y56-Y78: Amat-catalyzed on our S Factory at Europa, the
+                // Hand's Lyman Alpha Trap made there (Free Radical Hydrogen Trap, 1 Therm) read "1 support, leg 0, ETA 3, full path"; made, it
+                // read "1 support, leg 4, ETA 6" - the production scored eta:gw below a fundraise for 22 years, the GW Operational Y81.
+                if (params.projects.gw.chainSupports && short_ > 0 && leg == 0 && !fx.isEmpty()) {
+                    GwRocketGoal.Fix here = null;
+                    for (GwRocketGoal.Fix f : fx) if (("et".equals(f.kind()) || "transfer".equals(f.kind())) && gw.isHere(g, me, key, f)) { here = f; break; }
+                    if (here != null) {
+                        GameState c = com.hf4all.game.bot.Sim.copy(g);
+                        Stack cs = c.players.get(me).stacks.get(key);
+                        if ("et".equals(here.kind())) { c.players.get(me).hand.remove(here.card()); cs.cards.add(CardInst.patent(here.card(), "b", 728530)); }
+                        else {
+                            Stack from = c.players.get(me).stacks.get(here.from());
+                            for (int i = from.cards.size() - 1; i >= 0; i--) if (here.uids().contains(from.cards.get(i).uid)) cs.cards.add(from.cards.remove(i));
+                        }
+                        int rest = supports(GwRocketGoal.lack(cs.cards, GameData.get().map.zoneOf(cs.node)));
+                        if (rest > 0) {
+                            List<GwRocketGoal.Fix> fx2 = gw.fixes(c, me, key);
+                            double leg2;
+                            if (fx2.isEmpty()) { leg2 = FactoryNetworkGoal.FLIGHT_TURNS; full = false; }
+                            else if (fx2.stream().anyMatch(f -> gw.isHere(c, me, key, f))) leg2 = 0;
+                            else if (!"rocket".equals(key)) { leg2 = FactoryNetworkGoal.FLIGHT_TURNS; full = false; }
+                            else {
+                                GwRocketGoal.Trip trip = gw.tripTo(c, me, GwRocketGoal.fixPlaces(c, me, fx2));
+                                leg2 = trip == null ? FactoryNetworkGoal.FLIGHT_TURNS : trip.route() == null ? 0 : trip.route().turns;
+                                if (trip == null) full = false; else at = trip.site();
+                            }
+                            t += stop(leg2, rest);
+                            chainNote = String.format(Locale.ROOT, "; the support's own: %d support(s), leg %.0f", rest, leg2);
+                        }
+                    }
+                }
             }
             if (short_ > 0) {
                 t += stop(leg, short_) + (first ? (leg > 0 ? moveShift : opShift) : 0);
                 why.append(String.format(Locale.ROOT, "%soperational: %d support(s), leg %.0f", first ? "" : "; ", short_, leg));
+                if (chainNote != null) why.append(chainNote);
                 first = false;
             }
         }
@@ -443,10 +507,12 @@ public final class GwProject {
             int fts = gs == null ? params.gwRocket.isotopes : (int) Math.ceil(Math.max(0, GwRocketGoal.isotopeTarget(g, gs) - com.hf4all.game.bot.FuelPump.isotopes(gs)));
             if (fts > 0 && !iso.isEmpty()) {
                 double leg = preMade || iso.contains(at) ? 0 : FactoryNetworkGoal.FLIGHT_TURNS; // at the iso Factory already (the maker): no leg
-                if ("rocket".equals(key) && left.size() == 1) { // only the isotopes left: the real trip
+                // GT-24c (IP-B04): also with no stage left - GT-02's burnt-out GW away from its iso Factory (the stage reads done, the refuel is due)
+                if ("rocket".equals(key) && (left.size() == 1 || params.projects.gw.maroonedFree && left.isEmpty())) { // only the isotopes left: the real trip
                     GwRocketGoal.Trip trip = gw.tripTo(g, me, iso);
                     leg = trip == null ? FactoryNetworkGoal.FLIGHT_TURNS : trip.route() == null ? 0 : trip.route().turns;
                     if (trip != null) at = trip.site();
+                    else if (params.projects.gw.maroonedFree) full = false; // GT-24b: no route seen - an estimate, not the whole way (FW-13's wait)
                 }
                 t += stop(leg, fts) + (first ? (leg > 0 ? moveShift : opShift) : 0);
                 why.append(String.format(Locale.ROOT, "%sisotopes: leg %.0f + %d refuel(s)", first ? "" : "; ", leg, fts));
@@ -457,6 +523,13 @@ public final class GwProject {
         if (turnsLeft - t < params.projects.gw.useTurns) return closed(String.format(Locale.ROOT, "ETA %.1f + %d use Turns past the end (%d left) %s", t, params.projects.gw.useTurns, turnsLeft, why));
         // GT-22: the flight to the maker needs no card - the lead the card's research or the deck's cycle may run alongside
         return new Eta(true, t, turnsLeft, full, twTarget, at, why.toString(), 0, Math.max(0, madeLeg));
+    }
+
+    /** GT-24c: the GW's TW is promoted where the Rocket stands (its place is here, no contract bar) - a marooned Rocket's GW still has that way. */
+    private static boolean twHere(GwRocketGoal gw, GameState g, int me, String key, GoalContext ctx, String node) {
+        if (GwRocketGoal.promotedTw(g, me)) return false;
+        Tw tw = twPlan(gw, g, me, null, key, ctx);
+        return tw != null && tw.bar() == null && node.equals(tw.place());
     }
 
     /** The way from the made GW to an Operational TW: the leg to the promotion place, the promotion, the Purple-Side's supports. {@code bar}: GT-01, why there is none now. */

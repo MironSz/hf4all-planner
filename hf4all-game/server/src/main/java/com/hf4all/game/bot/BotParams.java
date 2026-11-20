@@ -1064,6 +1064,16 @@ public final class BotParams {
              */
             public boolean twParade = false;
             /**
+             * GT-24 (gw-to-tw): the GW Rocket without the Crew marooned on our Factory (no way home on any fuel, after the refuels there:
+             * StuckShipGoal.marooned) where nothing of its GW is made is stuck like any other Rocket (no change-136 wait), and the GW goal
+             * holds none of its cards (its made, operational and isotopes stages are lost already, change 165): stuck-ship's write-off sends
+             * them to the Hand, the Rocket slot is free and the GW is made again at its maker, the iso Factory. k7-s50028 P0 Y49-Y84: the
+             * Operational Mini-Mag Orion flew the kit to Ganymede: Uruk Sulcus (V, no isotopes of ours) on its last isotopes, 35 years
+             * "GW project closed: the Rocket is marooned", the kit in the Hand "no ship" - 8 seats of the last rounds 18-46 years so.
+             * Off: the GW Rocket on our Factory waits there.
+             */
+            public boolean maroonedFree = false;
+            /**
              * GT-14 (gw-to-tw): the mandatory isotope refuel (change 154) waits while the engine offers our GW's promotion where it stands
              * and the TW would not be dead there ({@code PromoteLeaf.promotable}): the promotion takes this Turn's Operation, the refuel the
              * next. nb-s94417-y48 P1: on its D Colony at Friederike with the promotion offered in Y48, three refuels (Y48-Y50) went first, the
@@ -1117,6 +1127,25 @@ public final class BotParams {
              * model counting no Operation for it. om5/om6-s84234-y60: the sale took a Turn of its own. Off: the sale.
              */
             public boolean freeDiscard = false;
+            /**
+             * GT-25 (gw-to-tw): the GW deck's cycle at its real price. A research of a GW brings its bonus supports (I2g: a generator, a reactor,
+             * a radiator) and the academia limit (I2a) bars the next research at 4 patents - the miss and the supports leave by the free Discard
+             * (G6), so the Hand's room for the cycle costs a Turn only for a card a goal holds; GwRocketGoal asks the free discard of a spare
+             * card while the limit bars the GW research, the GW miss goes the same way (as freeDiscard), and the GW model's copies keep the
+             * simulation's view (no peek at the card under a researched top: Sim.copy dropped g.sim, the sale branch read it face up).
+             * k7-s87596 P1 Y49-Y61: "cycle the GW deck (research Spheromak ... to sell)" eta:gw -0.069 against fundraise -0.028 (the 2 bonus
+             * supports in the Hand read as 2 sales, the card under read as a known miss), one research in 13 years, every free Operation a sale;
+             * the Dense Plasma made Y67. Off: the room as sales, the copies without the view.
+             */
+            public boolean cycleRoom = false;
+            /**
+             * GT-28 (gw-to-tw): the GW model's operational stage counts the support chain - a support made or moved into the GW's stack where it
+             * stands may need one of its own (a reactor that needs a radiator); the rest of the chain is priced from where its fixes are, so
+             * making the first card reads as progress. j4-s73278 P0 Y56-Y78: Amat-catalyzed on our S Factory at Europa, the Hand's Lyman Alpha
+             * Trap made there (Free Radical Hydrogen Trap, 1 Therm): "1 support, leg 0, ETA 3, full path" before, "ETA 6" after - the
+             * production scored below a fundraise for 22 years, the GW Operational Y81. Off: the stack's own lack only.
+             */
+            public boolean chainSupports = false;
             /**
              * GT-22 (gw-to-tw; IP-B01 from idle-plan): the GW model runs the Turns before the card is ours (its research, the deck's cycle) and
              * the Turns of the way that need no card (a new Rocket's assembly, the flight to the maker) side by side - the larger counts, not
