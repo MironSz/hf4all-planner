@@ -1125,6 +1125,14 @@ public final class BotParams {
              */
             public boolean cycleRoom = false;
             /**
+             * GT-28 (gw-to-tw): the GW model's operational stage counts the support chain - a support made or moved into the GW's stack where it
+             * stands may need one of its own (a reactor that needs a radiator); the rest of the chain is priced from where its fixes are, so
+             * making the first card reads as progress. j4-s73278 P0 Y56-Y78: Amat-catalyzed on our S Factory at Europa, the Hand's Lyman Alpha
+             * Trap made there (Free Radical Hydrogen Trap, 1 Therm): "1 support, leg 0, ETA 3, full path" before, "ETA 6" after - the
+             * production scored below a fundraise for 22 years, the GW Operational Y81. Off: the stack's own lack only.
+             */
+            public boolean chainSupports = false;
+            /**
              * GT-22 (gw-to-tw; IP-B01 from idle-plan): the GW model runs the Turns before the card is ours (its research, the deck's cycle) and
              * the Turns of the way that need no card (a new Rocket's assembly, the flight to the maker) side by side - the larger counts, not
              * their sum (GwProject.overlap). j2-s63980 P0 Y55-Y66: the write-off of a dead Rocket parked on the maker read eta:gw -0.19..-0.49

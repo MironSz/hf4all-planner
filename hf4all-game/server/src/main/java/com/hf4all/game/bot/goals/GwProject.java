@@ -393,6 +393,7 @@ public final class GwProject {
         }
         // operational (the GW's own supports; a promoted TW's too - its stack read on the Purple-Side)
         if (!twTarget && left.contains("operational")) {
+            String chainNote = null; // GT-28
             int short_;
             double leg;
             if (key == null) {
@@ -445,10 +446,43 @@ public final class GwProject {
                     if (trip == null) full = false; else at = trip.site();
                     }
                 } else leg = 0;
+                // GT-28 (projects.gw.chainSupports): the support made here may need one of its own (a reactor that needs a radiator) - the
+                // rest of the chain after it, from where its fixes are. j4-s73278 P0 Y56-Y78: Amat-catalyzed on our S Factory at Europa, the
+                // Hand's Lyman Alpha Trap made there (Free Radical Hydrogen Trap, 1 Therm) read "1 support, leg 0, ETA 3, full path"; made, it
+                // read "1 support, leg 4, ETA 6" - the production scored eta:gw below a fundraise for 22 years, the GW Operational Y81.
+                if (params.projects.gw.chainSupports && short_ > 0 && leg == 0 && !fx.isEmpty()) {
+                    GwRocketGoal.Fix here = null;
+                    for (GwRocketGoal.Fix f : fx) if (("et".equals(f.kind()) || "transfer".equals(f.kind())) && gw.isHere(g, me, key, f)) { here = f; break; }
+                    if (here != null) {
+                        GameState c = com.hf4all.game.bot.Sim.copy(g);
+                        Stack cs = c.players.get(me).stacks.get(key);
+                        if ("et".equals(here.kind())) { c.players.get(me).hand.remove(here.card()); cs.cards.add(CardInst.patent(here.card(), "b", 728530)); }
+                        else {
+                            Stack from = c.players.get(me).stacks.get(here.from());
+                            for (int i = from.cards.size() - 1; i >= 0; i--) if (here.uids().contains(from.cards.get(i).uid)) cs.cards.add(from.cards.remove(i));
+                        }
+                        int rest = supports(GwRocketGoal.lack(cs.cards, GameData.get().map.zoneOf(cs.node)));
+                        if (rest > 0) {
+                            List<GwRocketGoal.Fix> fx2 = gw.fixes(c, me, key);
+                            double leg2;
+                            if (fx2.isEmpty()) { leg2 = FactoryNetworkGoal.FLIGHT_TURNS; full = false; }
+                            else if (fx2.stream().anyMatch(f -> gw.isHere(c, me, key, f))) leg2 = 0;
+                            else if (!"rocket".equals(key)) { leg2 = FactoryNetworkGoal.FLIGHT_TURNS; full = false; }
+                            else {
+                                GwRocketGoal.Trip trip = gw.tripTo(c, me, GwRocketGoal.fixPlaces(c, me, fx2));
+                                leg2 = trip == null ? FactoryNetworkGoal.FLIGHT_TURNS : trip.route() == null ? 0 : trip.route().turns;
+                                if (trip == null) full = false; else at = trip.site();
+                            }
+                            t += stop(leg2, rest);
+                            chainNote = String.format(Locale.ROOT, "; the support's own: %d support(s), leg %.0f", rest, leg2);
+                        }
+                    }
+                }
             }
             if (short_ > 0) {
                 t += stop(leg, short_) + (first ? (leg > 0 ? moveShift : opShift) : 0);
                 why.append(String.format(Locale.ROOT, "%soperational: %d support(s), leg %.0f", first ? "" : "; ", short_, leg));
+                if (chainNote != null) why.append(chainNote);
                 first = false;
             }
         }
