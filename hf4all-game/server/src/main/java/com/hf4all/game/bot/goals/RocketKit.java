@@ -451,8 +451,33 @@ public final class RocketKit {
             options = enginesOf(g, me, cards, !leaveCrew);
             if (m != null) m.put(mk, options);
         }
+        options = fountainsHeavy(options, cards, ctx); // OT-20
         Ship ship = shipAt(bank, options, r == null ? null : r.fuel, r == null ? 0 : r.isoFtsOr0());
         return ship == null ? null : ship.carrying(cards); // change 232
+    }
+
+    /**
+     * OT-20 ({@code opening.fountainDry}): the thrust options of a hypothetical Rocket of {@code cards} with the Dry Mass the engine gives it.
+     * {@link #enginesOn} reads every heatsink fountain after its first use ({@link FactoryKitGoal#afterFirstUse}, 1 Therm), which is its
+     * light side - a Mass lighter too, while the card flies heavy until a burn needs its cooling. The options as they are with the flag off.
+     */
+    public static List<EngineInfo> fountainsHeavy(List<EngineInfo> options, List<CardInst> cards, GoalContext ctx) {
+        if (options.isEmpty() || ctx == null || ctx.params() == null || !ctx.params().opening.fountainDry) return options;
+        int more = unusedFountainMass(cards);
+        if (more <= 0) return options;
+        List<EngineInfo> out = new ArrayList<>(options.size());
+        for (EngineInfo e : options) out.add(new EngineInfo(e.engine(), e.net(), e.fuelPerBurn(), Math.min(FuelTrack.MAX_MASS, e.dry() + more)));
+        return out;
+    }
+
+    /** OT-20: the Mass the unused heatsink fountains among {@code cards} weigh over their light side. */
+    static int unusedFountainMass(List<CardInst> cards) {
+        int more = 0;
+        for (CardInst c : cards) {
+            CardInst light = FactoryKitGoal.afterFirstUse(c);
+            if (light != c) more += Math.max(0, com.hf4all.game.engine.Cards.stats(c).massOr0() - com.hf4all.game.engine.Cards.stats(light).massOr0());
+        }
+        return more;
     }
 
     /** The cards other than Crews the Rocket would hold at the Bank node: its own and those {@code want} accepts from the stacks there (see {@link #assemble(GameOps, Predicate, boolean)}). */

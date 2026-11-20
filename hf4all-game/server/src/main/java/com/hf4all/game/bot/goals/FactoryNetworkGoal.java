@@ -2583,7 +2583,7 @@ public final class FactoryNetworkGoal implements Goal {
             @SuppressWarnings("unchecked") List<RocketKit.EngineInfo> hit = (List<RocketKit.EngineInfo>) m.get(mk);
             return hit;
         }
-        List<RocketKit.EngineInfo> out = RocketKit.enginesOf(g, me, cards, crew);
+        List<RocketKit.EngineInfo> out = RocketKit.fountainsHeavy(RocketKit.enginesOf(g, me, cards, crew), cards, ctx); // OT-20
         if (m != null) m.put(mk, out);
         return out;
     }
