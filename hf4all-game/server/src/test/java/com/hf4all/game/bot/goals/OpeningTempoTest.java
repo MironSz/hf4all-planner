@@ -707,6 +707,16 @@ class OpeningTempoTest {
         List<String> sold = saleAsks(home(on), on, g1, me);
         assertEquals(1, sold.size(), "OT-23: a sale opens the research: " + sold);
         assertTrue(g1.players.get(me).hand.contains(sold.get(0)), "a card of the Hand by name: " + sold);
+        // o1-s89026 Y11: Magnetocaloric Refrigerator (a radiator the stack needs) was asked and scored home-bernal -0.37; the card asked is
+        // one whose sale is a stage done
+        assertEquals("generator", com.hf4all.game.data.GameData.get().cards.deckOf(sold.get(0)), "a generator OT-19 does not take, not a radiator: " + sold);
+        assertTrue(home(on).distance(g1, me) > home(plain).distance(fixture(name, me), me) + 1e-9, "the two sales are stages of their own");
+        GameState g3 = fixture(name, me);
+        g3.players.get(me).hand.remove(sold.get(0));
+        assertTrue(home(on).distance(g3, me) < home(on).distance(g1, me) - 1e-9, "the sale asked is a stage done");
+        GameState g4 = fixture(name, me);
+        g4.players.get(me).hand.remove("CD099");
+        assertTrue(home(on).distance(g4, me) > home(on).distance(g3, me) + 1e-9, "Magnetocaloric Refrigerator's sale gains less");
         // one sale less to go: the price falls - the plan's gain of the sale
         GameState g2 = fixture(name, me);
         g2.players.get(me).hand.remove(0);

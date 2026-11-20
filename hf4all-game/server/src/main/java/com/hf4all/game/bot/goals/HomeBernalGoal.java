@@ -198,6 +198,10 @@ public final class HomeBernalGoal implements Goal {
                 // scored -0.002 and lost to 13 Fundraises of +1; the Home anchored in Y30).
                 if (at != null && StateOps.atBank(p, at.node) && ("radiator".equals(d) || "reactor".equals(d) || "generator".equals(d)) && supportInHand(g, p, d, at) < 0)
                     left.add(0, "kit");
+                // OT-23: each sale the barred research waits for is a stage of its own - else a sale for its room changed no stage and lost to
+                // Fundraise (j5-s89026 P1 Y11-Y23 with the price counting the sales)
+                if (at != null && a.detail().startsWith("research a ") && a.detail().contains("for the Bernal at LEO"))
+                    for (int k = leoRoomSales(g, me); k > 0; k--) left.add(0, "kit");
                 // Change 334 (expansion-22, HUB-19): a Hand support that needs supports of its own (a reactor's radiator) is one stage more than
                 // the stages after its boost - read on a copy with it aboard - so its boost is a stage done. Seed 98276 (loop g104) P1 Y7-Y51: the
                 // Bernal at LEO a reactor short, Supercritical Water Fission in the Hand; aboard, the stack still needed a radiator nobody held, so
@@ -298,30 +302,37 @@ public final class HomeBernalGoal implements Goal {
     }
 
     /**
-     * OT-23 (GT-29): the Hand card whose sale leaves the Bernal Stack {@code s} as near to Operational - the missing chain of its cards and the
-     * Hand's read as one Hand ({@link #missingChain}) unchanged - the least valued of them; null when every card counts. gw-to-tw k10-s52292
-     * P1 Y9-Y70: Lofstrom Loop alone at LEO, four generators and the Steel / Pb-Bi radiator in the Hand, the one sale tried was the radiator.
+     * OT-23 (GT-29): the Hand card to sell for the room of the research of {@code deck}: the least valued Hand card of that deck (the goal
+     * researches it because it turned those down for the stack), else the one this goal reads best on a copy - a stage fewer ({@link #distance}:
+     * the room, no support short more), then the lowest price, then the least valued card; null when no sale gains a stage. gw-to-tw k10-s52292 P1 Y9-Y70: Lofstrom Loop alone at LEO, four generators
+     * and the Steel / Pb-Bi radiator in the Hand, the one sale tried was the radiator; o1-s89026 P1 Y11: Magnetocaloric Refrigerator, "surplus"
+     * by the missing chain, scored home-bernal -0.37 (a support short more).
      */
-    String leoSurplus(GameState g, int me, Stack s) {
+    String leoSurplus(GameState g, int me, Stack s, String deck) {
         Player p = g.players.get(me);
-        int si = BernalStack.indexOfCard(s.cards);
-        if (si < 0) return null;
-        String bernal = s.cards.get(si).id;
-        List<String> all = new ArrayList<>();
-        for (CardInst c : s.cards) if (c.crew == null) all.add(c.id);
-        int inStack = all.size();
-        all.addAll(p.hand);
-        List<String> now = missingChain(g, p, all, all.indexOf(bernal));
+        if (BernalStack.indexOfCard(s.cards) < 0) return null;
+        // the Hand's cards of the deck researched are the ones this goal already turned down for the stack: the least valued goes first
+        String rejected = null;
+        double rejectedValue = Double.MAX_VALUE;
+        for (String id : p.hand) {
+            if (Contracts.isContract(id) || Operations.freeMarketBlock(GameData.get().cards.def(id)) != null || !deck.equals(GameData.get().cards.deckOf(id))) continue;
+            double value = ctx != null ? ctx.cardValue(g, me, id) : cardValue(g, me, id);
+            if (value < rejectedValue) { rejected = id; rejectedValue = value; }
+        }
+        if (rejected != null) return rejected;
+        double now = distance(g, me);
         String best = null;
-        double bestValue = Double.MAX_VALUE;
+        double bestDist = Double.MAX_VALUE, bestPrice = Double.MAX_VALUE, bestValue = Double.MAX_VALUE;
         for (int i = 0; i < p.hand.size(); i++) {
             String id = p.hand.get(i);
             if (Contracts.isContract(id) || Operations.freeMarketBlock(GameData.get().cards.def(id)) != null) continue;
-            List<String> h = new ArrayList<>(all);
-            h.remove(inStack + i);
-            if (!missingChain(g, p, h, h.indexOf(bernal)).equals(now)) continue;
+            GameState c = Sim.copy(g);
+            c.players.get(me).hand.remove(i);
+            double dist = distance(c, me), price = assess(c, me).price();
+            if (dist > now - 1e-9) continue; // a sale of a card it needs adds the stage the room took off: no gain
             double value = ctx != null ? ctx.cardValue(g, me, id) : cardValue(g, me, id);
-            if (value < bestValue) { best = id; bestValue = value; }
+            boolean better = dist < bestDist - 1e-9 || (dist < bestDist + 1e-9 && (price < bestPrice - 1e-9 || (price < bestPrice + 1e-9 && value < bestValue)));
+            if (better) { best = id; bestDist = dist; bestPrice = price; bestValue = value; }
         }
         return best;
     }
@@ -813,8 +824,8 @@ public final class HomeBernalGoal implements Goal {
                     else if (hi < 0 && at < 0) {
                         if (AcquireCardLeaf.available(g, me, d)) out.add(Asks.research(this, params, d, false, "research a " + d + " for the Bernal"));
                         if (opFree && !away && leoRoomSales(g, me) > 0) { // OT-23
-                            String spare = bs == null ? null : leoSurplus(g, me, bs), why = "under the academia limit: room for the Bernal's " + d + " research";
-                            out.add(spare != null ? Asks.sale(this, params, spare, why) : Asks.sale(this, params, why));
+                            String spare = bs == null ? null : leoSurplus(g, me, bs, d);
+                            if (spare != null) out.add(Asks.sale(this, params, spare, "under the academia limit: room for the Bernal's " + d + " research"));
                         }
                     }
                 }
