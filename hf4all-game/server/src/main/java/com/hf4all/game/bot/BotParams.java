@@ -783,6 +783,14 @@ public final class BotParams {
          * no free Home Orbit in reach"), written off Y15, rebuilt with it Y18, Solar Stirling Y22, anchored Y26.
          */
         public boolean homeSupportReaches = false;
+        /**
+         * OT-20: the Rocket a plan assembles at the Bank (and the network's kit ship) weighs an unused heatsink fountain on its heavy side -
+         * its Therms are still counted after the first use (1, the user's rule of 2026-11-06), but the card flies heavy until a burn needs
+         * its cooling. j3-s46365 P0 Y27: the kit with Li Heatsink Fountain (heavy Mass 3, light 2) read Dry Mass 7, the plan loaded 4 tanks
+         * for the 8 fuel steps to Mars: north pole; the Rocket was Dry Mass 8 and held 7. In the plan's own rollout it stopped at #303
+         * and turned to Hertha, then to Oljato (p 0.17, Bust Y33); the first Factory came in Y37 on Mars: Hellas Basin.
+         */
+        public boolean fountainDry = false;
     }
 
     /**
