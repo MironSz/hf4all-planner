@@ -108,4 +108,23 @@ class DirtsideLeanCarrierTest {
         assertTrue(props.get(0).run(sim), "it runs: " + props.get(0).label());
         return sim.state();
     }
+
+    /** Hub HUB-23: j5-s89026 Y73 / j5-s30888 Y76 - the lean carrier DP-04 finds holds the Crew, which has no card def; the status note threw and ended both games. */
+    @Test
+    void theStatusNoteNamesACrewInTheLeanCarrier() throws Exception {
+        GameState g = Json.read(new String(DirtsideLeanCarrierTest.class.getClassLoader().getResourceAsStream("fixtures/j5-s89026-y73.json").readAllBytes(),
+                StandardCharsets.UTF_8), GameState.class);
+        BotParams hp = BotParams.parse(PARAMS.toJson());
+        hp.dirtside.pathEnabled = true;
+        hp.dirtside.pathBuilt = true;
+        hp.dirtside.pathHomeCarrier = true;
+        DirtsideBernalGoal goal = new DirtsideBernalGoal(hp);
+        GoalPlanner planner = new GoalPlanner(hp, new InProcessRoutePlanner(hp), null, null);
+        Goals.registerFactories(planner, hp);
+        planner.begin(List.of(goal));
+        goal.begin(planner.context());
+        String st = goal.status(g, 0);
+        assertNotNull(st);
+        assertTrue(st.contains("Crew"), st);
+    }
 }
