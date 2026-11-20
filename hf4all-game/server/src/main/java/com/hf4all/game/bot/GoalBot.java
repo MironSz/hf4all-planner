@@ -441,6 +441,15 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             b.remove(m);
             bases.add(b);
         }
+        // DP-07: after dirtside.pathFillerWait Turns, also without each action that is not the committed plan's own (nor the GW's / TW's / contract's)
+        boolean fillerWait = params.dirtside.pathFillerWait > 0 && dirtsideCardWait + 1 >= params.dirtside.pathFillerWait && turnOwn != null;
+        if (fillerWait)
+            for (MacroAction m : out) {
+                if (moneyOnly(m) || m.isNothing() || turnOwn.contains(m) || keepsOperation(m)) continue;
+                List<MacroAction> b = new ArrayList<>(out);
+                b.remove(m);
+                bases.add(b);
+            }
         String why = "the Operation is used";
         try {
             if (!card) planner.begin(dirtsideGoals()); // the asks' leaves are read from the project's DAG (the last plan may have been another's)
@@ -468,7 +477,9 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                     List<MacroAction> with = new ArrayList<>(b);
                     with.add(a);
                     scoredOf.put(a, new GoalPlanner.Scored(a, 0, java.util.Map.of()));
-                    log.note(g, pi, "dirtside path: " + a.label() + (b == out ? " (beside the Turn's actions)" : " instead of " + labels(out.stream().filter(m -> !b.contains(m)).toList())));
+                    List<MacroAction> gone = out.stream().filter(m -> !b.contains(m)).toList();
+                    log.note(g, pi, "dirtside path: " + a.label() + (b == out ? " (beside the Turn's actions)" : " instead of " + labels(gone)
+                            + (gone.stream().anyMatch(m -> !moneyOnly(m)) ? " (DP-07: " + (dirtsideCardWait + 1) + " Turns at the stage)" : "")));
                     cardTurn(g);
                     return with;
                 }
@@ -526,11 +537,25 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         return com.hf4all.game.bot.goals.leaf.AquasLeaf.FUNDRAISE.equals(l) || l.startsWith("sell hand ") && l.endsWith(", spare)") || l.startsWith("research ") && l.contains(" to sell");
     }
 
+    /** DP-07: an action for our GW / TW or the contract - the second Bernal's step never takes its Operation (the user's rule of 2026-11-17). */
+    static boolean keepsOperation(MacroAction a) {
+        java.util.Set<String> ids = a.servedIds();
+        return ids.contains(com.hf4all.game.bot.goals.GwRocketGoal.ID) || ids.stream().anyMatch(id -> id.startsWith("contract"))
+                || a.label().contains(" GW ") || a.label().contains("GW thruster") || a.label().contains(" TW");
+    }
+
+    /**
+     * DP-07: this Turn's actions that are the committed plan's own (the filler's and the free plan's are not) - the actions a step of the
+     * second Bernal never takes the Operation of ({@link #withDirtsideCard}); null when every action is (a contract's opening).
+     */
+    private java.util.Set<MacroAction> turnOwn;
+
     private List<MacroAction> turnActionsPlanned() {
         GameState g = channel.state();
+        turnOwn = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         if (params.projects.enabled && params.projects.commit.enabled) {
             List<MacroAction> open = contractOpenFirst(g); // GT-05
-            if (open != null) return open;
+            if (open != null) { turnOwn = null; return open; }
             List<MacroAction> pa = projectTurn(g);
             if (pa != null) return pa;
         }
@@ -781,6 +806,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         plan = null; // the free planner plans anew once the project is done
         List<MacroAction> out = new ArrayList<>(next.macroActions());
         if (params.idle.etaFlare) out = shelteredStep(g, out);
+        if (turnOwn != null) turnOwn.addAll(out);
         GoalPlanner.Scored best = null;
         for (GoalPlanner.Scored sc : next.actions()) { scoredOf.put(sc.action(), sc); if (best == null || sc.score() > best.score()) best = sc; }
         lastGoal = best == null ? null : best.action().source();
