@@ -555,6 +555,12 @@ public final class BotParams {
          * The GW / TW projects, the ship's trip and a contract are never set aside.
          */
         public int pathSetAside = 0;
+        /**
+         * DP-06 (needs {@code pathEnabled} and {@code pathBuilt}): the way before the trip short of the Aquas for its paid step (the
+         * construction, a support's boost - {@code DirtsideBernalGoal.aquasShort}) takes the Fundraise as its step (round d7: 64369 P0
+         * read "no step" for 7 Turns with the generator's boost asked and 5 Aquas held).
+         */
+        public boolean pathFundraise = false;
     }
 
     /** Futures (1D): Epic Hazard Operations for the printed VP, nothing early, everything late. */

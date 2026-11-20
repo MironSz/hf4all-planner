@@ -375,6 +375,10 @@ the merged master (24 seats) anchored no second Bernal. With the switch on:
     if it no longer plays. GW / TW, ship-trip and contract plans are never set aside. Round d6: seven second Bernals built, none
     anchored; the supports waited up to 22 Turns while every Turn's Operation went to a committed plan (refuels, ET production,
     industrializations).
+  - *The Fundraise for the way's paid step* (DP-06, `dirtside.pathFundraise`): before the trip, with no step proposed and the way's
+    cheapest paid step (the construction, a support's boost into it) short of Aquas (`DirtsideBernalGoal.aquasShort`), the money
+    leaf's Fundraise is the way's step - beside the Turn, committed, or on a Turn set aside (DP-05). Round d7-s64369 P0 Y54-Y60: the
+    generator's boost asked with 5 Aquas held, "no step" for 7 Turns.
 
 **The second Bernal anchored (change 170).** An anchored second Bernal is the goal's own (`DirtsideBernalGoal.anchoredSecond`): its distance is
 the Lab promotion left, not all the stages again (loop g26-s87247 P1 Y76: the anchoring read as a loss, 2 -> 5, and was never chosen). A second

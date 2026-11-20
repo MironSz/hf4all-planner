@@ -627,6 +627,21 @@ public final class DirtsideBernalGoal implements Goal {
     }
 
     /**
+     * DP-06 ({@code dirtside.pathFundraise}): the Aquas the second Bernal's cheapest paid step now (its construction, a support's boost
+     * into it) lacks; 0 when no such step is asked or one is paid for. Game d7-s64369 P0 Y54-Y60: "boost a generator into the second
+     * Bernal" asked with 5 Aquas held, its leaf proposed nothing, the way read "no step" for 7 Turns.
+     */
+    public int aquasShort(GameState g, int me) {
+        int need = Integer.MAX_VALUE;
+        for (Boost b : asks(g, me)) {
+            if (BuildBernalLeaf.NAME.equals(b.to())) need = Math.min(need, BernalStack.BUILD_COST);
+            else if (BoostLeaf.NAME.equals(b.to())) need = Math.min(need, BoostLeaf.need(g, me, b.params()));
+        }
+        if (need == Integer.MAX_VALUE || need >= Integer.MAX_VALUE / 2) return 0;
+        return Math.max(0, need - g.players.get(me).aquas);
+    }
+
+    /**
      * DP-03: could the Rocket as it is carry the second Bernal - with {@code cargo} (the second Bernal's stack, else a Bernal card of the
      * Hand or the deck's top) aboard on the Home Bernal's Space, whole or as some lean set of its cards, does an engine of its own of at
      * most {@link #CARRIER_FUEL} fuel per Burn have a net thrust of 1 or more? No route is searched: the Rocket may be anywhere now. The

@@ -486,8 +486,13 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
      * its asks down to their leaves), none of them for money; the first that plays is taken.
      */
     private List<MacroAction> dirtsideSteps(GameState s) {
-        List<MacroAction> out = new ArrayList<>();
-        for (MacroAction a : planner.proposalsFor(s, pi, dirtsideGoals(), com.hf4all.game.bot.goals.DirtsideBernalGoal.ID)) if (com.hf4all.game.bot.goals.DirtsidePath.isStep(a)) out.add(a);
+        List<MacroAction> out = new ArrayList<>(), raise = new ArrayList<>();
+        for (MacroAction a : planner.proposalsFor(s, pi, dirtsideGoals(), com.hf4all.game.bot.goals.DirtsideBernalGoal.ID)) {
+            if (com.hf4all.game.bot.goals.DirtsidePath.isStep(a)) out.add(a);
+            else if (GoalPlanner.fundraise(a)) raise.add(a);
+        }
+        // DP-06 (dirtside.pathFundraise): the way's paid step short of Aquas - the Fundraise is its step
+        if (out.isEmpty() && !raise.isEmpty() && params.dirtside.pathFundraise && dirtsideGoal() != null && dirtsideGoal().aquasShort(s, pi) > 0) out.add(raise.get(0));
         return out;
     }
 
