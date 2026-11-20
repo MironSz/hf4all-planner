@@ -323,6 +323,12 @@ public final class GwProject {
         // Factories is marooned too - marooned() reads only a ship that flies. r24-s50028 P0 Y56: the water refuel on Ganymede took the GW's
         // last engine, the model read the way open again ("ETA 6.0 ... full path"), the refuel scored +0.2 and the Rocket stood 16 years more.
         if ("rocket".equals(key) && StuckShipGoal.gwEngineless(g, me, ctx, r, params)) return closed("the Rocket is marooned (no engine flies it)");
+        // GT-24c (IP-B04 from idle-plan): the Crew's Rocket no fuel takes home (StuckShipGoal.crewMarooned, the Crew alone too) away from our iso
+        // Factories flies its GW nowhere either - marooned() reads only a crewless one. j3-s87426 P0 Y60-Y72: the Crew, the Operational Mini-Mag
+        // Orion and water FTs on our Factory at Mercury: North pole, "ETA 6.0 ... full path: priority [isotopes: leg 4 + 3 refuel(s)]" 12 years,
+        // FW-13 kept the Rocket from stuck-ship, the kit waited 11 years.
+        if ("rocket".equals(key) && params.projects.gw.maroonedFree && !GwRocketGoal.isoFactories(g, me).contains(r.node)
+                && StuckShipGoal.crewMarooned(g, me, ctx, r, params) && !twHere(gw, g, me, key, ctx, r.node)) return closed("the Crew's Rocket is marooned");
         boolean mine = g.current == me;
         int opShift = mine && g.turn.op == null ? 0 : 1;
         int moveShift = mine && !g.turn.moved ? 0 : 1;
@@ -467,7 +473,8 @@ public final class GwProject {
             int fts = gs == null ? params.gwRocket.isotopes : (int) Math.ceil(Math.max(0, GwRocketGoal.isotopeTarget(g, gs) - com.hf4all.game.bot.FuelPump.isotopes(gs)));
             if (fts > 0 && !iso.isEmpty()) {
                 double leg = preMade || iso.contains(at) ? 0 : FactoryNetworkGoal.FLIGHT_TURNS; // at the iso Factory already (the maker): no leg
-                if ("rocket".equals(key) && left.size() == 1) { // only the isotopes left: the real trip
+                // GT-24c (IP-B04): also with no stage left - GT-02's burnt-out GW away from its iso Factory (the stage reads done, the refuel is due)
+                if ("rocket".equals(key) && (left.size() == 1 || params.projects.gw.maroonedFree && left.isEmpty())) { // only the isotopes left: the real trip
                     GwRocketGoal.Trip trip = gw.tripTo(g, me, iso);
                     leg = trip == null ? FactoryNetworkGoal.FLIGHT_TURNS : trip.route() == null ? 0 : trip.route().turns;
                     if (trip != null) at = trip.site();
@@ -482,6 +489,13 @@ public final class GwProject {
         if (turnsLeft - t < params.projects.gw.useTurns) return closed(String.format(Locale.ROOT, "ETA %.1f + %d use Turns past the end (%d left) %s", t, params.projects.gw.useTurns, turnsLeft, why));
         // GT-22: the flight to the maker needs no card - the lead the card's research or the deck's cycle may run alongside
         return new Eta(true, t, turnsLeft, full, twTarget, at, why.toString(), 0, Math.max(0, madeLeg));
+    }
+
+    /** GT-24c: the GW's TW is promoted where the Rocket stands (its place is here, no contract bar) - a marooned Rocket's GW still has that way. */
+    private static boolean twHere(GwRocketGoal gw, GameState g, int me, String key, GoalContext ctx, String node) {
+        if (GwRocketGoal.promotedTw(g, me)) return false;
+        Tw tw = twPlan(gw, g, me, null, key, ctx);
+        return tw != null && tw.bar() == null && node.equals(tw.place());
     }
 
     /** The way from the made GW to an Operational TW: the leg to the promotion place, the promotion, the Purple-Side's supports. {@code bar}: GT-01, why there is none now. */

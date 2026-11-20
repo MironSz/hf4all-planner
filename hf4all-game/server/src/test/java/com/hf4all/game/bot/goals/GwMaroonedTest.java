@@ -47,6 +47,26 @@ class GwMaroonedTest {
      * only isotopes: no engine flies it (shipOf null), so marooned() read false, the GW model "ETA 6.0 ... full path: priority" (the iso
      * Factory's leg an estimate) and FW-13 kept it from stuck-ship for 16 years.
      */
+    /**
+     * GT-24c (IP-B04 from idle-plan): j3-s87426 P0 Y66 - the Crew's Rocket with the Operational Mini-Mag Orion on our Factory at Mercury:
+     * North pole (#345), an empty isotope tank and water FTs, no way home (crewMarooned), no route to our iso Factory (#429): the GW model
+     * read "full path: priority [isotopes: leg 4 + 3 refuel(s)]" (the isotopes stage done, GT-02's refuel due) and FW-13 kept it from stuck.
+     */
+    @Test
+    void theCrewsMaroonedGwRocketClosesTheGwAndIsStuck() throws Exception {
+        GameState g = load("fixtures/gt24c-j3-s87426-y66.json");
+        BotParams off = params(false);
+        Setup s0 = setup(off);
+        Stack r = g.players.get(0).stacks.rocket;
+        assertTrue(StuckShipGoal.crewMarooned(g, 0, s0.planner().context(), r, off), "the Crew's Rocket has no way home");
+        assertTrue(s0.gw().eta(g, 0).full(), "off: the full path read: " + s0.gw().eta(g, 0).line());
+        assertFalse(StuckShipGoal.stuck(g, 0, s0.planner().context(), "rocket", off), "off: FW-13 shields it");
+        BotParams on = params(true);
+        Setup s = setup(on);
+        assertFalse(s.gw().eta(g, 0).open() && s.gw().eta(g, 0).full(), "on: no full path: " + s.gw().eta(g, 0).line());
+        assertTrue(StuckShipGoal.stuck(g, 0, s.planner().context(), "rocket", on), "on: stuck (change 199's Outpost for the Crew)");
+    }
+
     @Test
     void theEnginelessGwRocketIsMaroonedTooAndParks() throws Exception {
         GameState g = load("fixtures/gt24b-s50028-y72.json");

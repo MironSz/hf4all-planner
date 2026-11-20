@@ -1256,6 +1256,19 @@ public final class GwRocketGoal implements Goal {
         return GameData.get().cards.def(cardId).b != null && helps(cards, CardInst.patent(cardId, "b", 728512), zone, now);
     }
 
+    /** GT-25b: the Hand card of least value to our goals that no goal holds (not a contract, not a Bernal card), or null. */
+    private String leastValued(GameState g, int me) {
+        Set<String> held = ctx.reservedCards(g, me);
+        String best = null;
+        double bv = Double.POSITIVE_INFINITY;
+        for (String id : g.players.get(me).hand) {
+            if (com.hf4all.game.bot.goals.leaf.AquasLeaf.neverSpare(id) || held.contains(id) || Isotope.DECK.equals(GameData.get().cards.deckOf(id))) continue;
+            double v = ctx.cardValue(g, me, id);
+            if (v < bv) { bv = v; best = id; }
+        }
+        return best;
+    }
+
     /** GT-25: the academia limit (I2a: no research with 4+ patents in the Hand) bars a research now. */
     static boolean academiaBars(GameState g, int me) {
         Player p = g.players.get(me);
@@ -1292,9 +1305,16 @@ public final class GwRocketGoal implements Goal {
                         "cycle the GW deck (research " + GameData.get().cards.def(top).front().name + " to sell) toward a GW our Factory makes"));
             }
             // GT-25: the academia limit (I2a) bars the GW deck's research - a spare card (a miss's bonus support) to the bottom of its deck for free (G6)
-            if (params.projects.gw.cycleRoom && !out.isEmpty() && academiaBars(g, me))
-                out.add(Asks.to(this, params, com.hf4all.game.bot.goals.leaf.DiscardCardLeaf.NAME,
-                        Map.of("card", com.hf4all.game.bot.goals.leaf.DiscardCardLeaf.SPARE, "free", "yes"), "room in the Hand for the GW deck's research (I2a)"));
+            // GT-25b: with no spare card (every Hand card valued by some goal) the least valued one no goal holds, as many as the limit needs -
+            // the planner weighs its value against the cycle. k8-s65808 P0 Y56-Y76: 5 patents, none spare, "3 researches blocked", one GW research.
+            if (params.projects.gw.cycleRoom && !out.isEmpty() && academiaBars(g, me)) {
+                int n = com.hf4all.game.engine.Contracts.patentHand(p) - 3;
+                String card = ctx == null || !com.hf4all.game.bot.goals.leaf.AquasLeaf.spareCards(g, me, ctx).isEmpty()
+                        ? com.hf4all.game.bot.goals.leaf.DiscardCardLeaf.SPARE : leastValued(g, me);
+                if (card != null)
+                    out.add(Asks.to(this, params, com.hf4all.game.bot.goals.leaf.DiscardCardLeaf.NAME,
+                            Map.of("card", card, "free", "yes", "n", String.valueOf(Math.max(1, n))), "room in the Hand for the GW deck's research (I2a)"));
+            }
             String type = factoryType(g, me); // change 160: no Factory of ours of a GW type yet - ask the network for one
             if (type != null) out.add(factoryAsk(type, "a Factory of type " + type + " where a GW thruster is made"));
             return out;
