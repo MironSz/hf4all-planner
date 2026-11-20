@@ -857,6 +857,13 @@ public final class BotParams {
          * and turned to Hertha, then to Oljato (p 0.17, Bust Y33); the first Factory came in Y37 on Mars: Hellas Basin.
          */
         public boolean fountainDry = false;
+        /**
+         * OT-23: at stage -1 the research of the support the Bernal at LEO lacks, barred by the academia limit (4 patents in the Hand), asks for
+         * the sale that opens it, and its price counts a Turn per card to sell - else the goal asked only for the barred research. j5-s89026 P1
+         * Y8-Y30: the Bernal at LEO a generator short, the Hand 5 patents ("1 researches blocked"), Fundraise every Turn Y11-Y29, written off
+         * Y30, rebuilt, anchored Y34; first Factory Y48.
+         */
+        public boolean leoRoomSale = false;
     }
 
     /**

@@ -288,6 +288,44 @@ public final class HomeBernalGoal implements Goal {
         return cur.turns(1) + cur.aquas(params.research.assumedCost) + (BernalKit.uselessTop(g, p, deck) ? cur.turns(1) : 0);
     }
 
+    /**
+     * OT-23 ({@code opening.leoRoomSale}): the sales the research of the Bernal at LEO's support waits for - the patents above the academia limit
+     * (I2a: research from fewer than 4), 0 when it may bid or the flag is off.
+     */
+    int leoRoomSales(GameState g, int me) {
+        if (!params.opening.leoRoomSale || Operations.canBid(g, me)) return 0;
+        return Math.max(0, Contracts.patentHand(g.players.get(me)) - 3);
+    }
+
+    /**
+     * OT-23 (GT-29): the Hand card whose sale leaves the Bernal Stack {@code s} as near to Operational - the missing chain of its cards and the
+     * Hand's read as one Hand ({@link #missingChain}) unchanged - the least valued of them; null when every card counts. gw-to-tw k10-s52292
+     * P1 Y9-Y70: Lofstrom Loop alone at LEO, four generators and the Steel / Pb-Bi radiator in the Hand, the one sale tried was the radiator.
+     */
+    String leoSurplus(GameState g, int me, Stack s) {
+        Player p = g.players.get(me);
+        int si = BernalStack.indexOfCard(s.cards);
+        if (si < 0) return null;
+        String bernal = s.cards.get(si).id;
+        List<String> all = new ArrayList<>();
+        for (CardInst c : s.cards) if (c.crew == null) all.add(c.id);
+        int inStack = all.size();
+        all.addAll(p.hand);
+        List<String> now = missingChain(g, p, all, all.indexOf(bernal));
+        String best = null;
+        double bestValue = Double.MAX_VALUE;
+        for (int i = 0; i < p.hand.size(); i++) {
+            String id = p.hand.get(i);
+            if (Contracts.isContract(id) || Operations.freeMarketBlock(GameData.get().cards.def(id)) != null) continue;
+            List<String> h = new ArrayList<>(all);
+            h.remove(inStack + i);
+            if (!missingChain(g, p, h, h.indexOf(bernal)).equals(now)) continue;
+            double value = ctx != null ? ctx.cardValue(g, me, id) : cardValue(g, me, id);
+            if (value < bestValue) { best = id; bestValue = value; }
+        }
+        return best;
+    }
+
     /** The position read stage by stage. */
     public Assessment assess(GameState g, int me) {
         Player p = g.players.get(me);
@@ -340,7 +378,9 @@ public final class HomeBernalGoal implements Goal {
             if (hi >= 0 && tooWeakWith(g, me, key, p.hand.get(hi)))
                 return new Assessment(-1, rebuild(g, me, key), "too weak to fly even with the " + deck + " aboard, nothing to shed: write-off", null, key);
             if (hi >= 0) return new Assessment(-1, boostShare(p, quote(g, me, List.of(hi))) + fly + anchor, "boost a " + deck + " into the Bernal at LEO", deck, key);
-            return new Assessment(-1, researchShare(g, p, deck) + boostShare(p, SUPPORT_COST) + fly + anchor, "research a " + deck + " for the Bernal at LEO", deck, key);
+            int sales = leoRoomSales(g, me);
+            return new Assessment(-1, researchShare(g, p, deck) + cur.turns(sales) + boostShare(p, SUPPORT_COST) + fly + anchor, "research a " + deck + " for the Bernal at LEO"
+                    + (sales > 0 ? " (" + sales + " sale(s) for the academia limit first)" : ""), deck, key);
         }
         int bi = BernalKit.handIndex(p, "bernal");
         if (bi >= 0) {
@@ -770,7 +810,13 @@ public final class HomeBernalGoal implements Goal {
                             if (opFree) out.add(Asks.sale(this, params, "money for the Bernal's " + d + " boost")); // opening-01, as the flight tanks
                         }
                     }
-                    else if (hi < 0 && at < 0 && AcquireCardLeaf.available(g, me, d)) out.add(Asks.research(this, params, d, false, "research a " + d + " for the Bernal"));
+                    else if (hi < 0 && at < 0) {
+                        if (AcquireCardLeaf.available(g, me, d)) out.add(Asks.research(this, params, d, false, "research a " + d + " for the Bernal"));
+                        if (opFree && !away && leoRoomSales(g, me) > 0) { // OT-23
+                            String spare = bs == null ? null : leoSurplus(g, me, bs), why = "under the academia limit: room for the Bernal's " + d + " research";
+                            out.add(spare != null ? Asks.sale(this, params, spare, why) : Asks.sale(this, params, why));
+                        }
+                    }
                 }
             }
             case 5 -> {
