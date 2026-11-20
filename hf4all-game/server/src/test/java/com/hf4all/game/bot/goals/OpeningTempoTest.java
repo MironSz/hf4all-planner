@@ -536,4 +536,54 @@ class OpeningTempoTest {
             if (com.hf4all.game.bot.goals.leaf.AquasLeaf.NAME.equals(x.to()) && x.note() != null && x.note().endsWith("FINAO for the kit's flight")) out.add(x);
         return out;
     }
+
+    /* ---------------------------------------------------------------- OT-19 */
+
+    /**
+     * j3-s55997 P0 Y11 (OPN-07): Tourism Cycler and Rubbia Thin Film Fission Hohlraum at LEO, a generator short, P1's Home Bernal on Lagrange
+     * Burn #91 since Y9. The game boosted Photon Tether Rectenna (CG109) into the Bernal - "net 1 empty, net 0 at weight class Tug with 8
+     * tanks: no free Home Orbit in reach" (#80 free, out of its reach) - wrote the stack off in Y15, rebuilt it with the same generator and
+     * anchored only in Y26. The position is the Y12 dump with the Rectenna back in the Hand. With OT-19 no generator of the Hand that reaches no
+     * free Home Orbit goes up while another of the deck does: the deck is researched.
+     */
+    @Test
+    void aSupportThatReachesNoFreeHomeOrbitIsNotBoostedIntoTheBernalAtLeo() {
+        int me = 0;
+        GameState g = beforeY11Boost(me);
+        HomeBernalGoal plain = home(bot(base()));
+        HomeBernalGoal.Assessment was = plain.assess(g, me);
+        assertEquals(-1, was.stage(), was.detail());
+        assertTrue(was.detail().startsWith("boost a generator into the Bernal at LEO"), "as before a generator goes up: " + was.detail());
+        String key = was.key();
+        List<String> home = new ArrayList<>();
+        for (com.hf4all.game.data.CardDb.CardDef d : com.hf4all.game.data.GameData.get().cards.deck("generator"))
+            if (d.id != null && plain.reachesHome(g, me, key, null, d.id)) home.add(d.id);
+        assertFalse(plain.reachesHome(g, me, key, null, "CG109"), "the Rectenna reaches no free Home Orbit");
+        assertFalse(home.isEmpty(), "some generator of the deck takes the Bernal home");
+
+        BotParams p = base();
+        p.opening.homeSupportReaches = true;
+        HomeBernalGoal on = home(bot(p));
+        GameState g1 = beforeY11Boost(me);
+        int hi = on.homeSupportInHand(g1, me, "generator", key);
+        assertTrue(hi >= 0 && !home.contains(g1.players.get(me).hand.get(hi)), "no generator of the Hand takes it home: " + g1.players.get(me).hand + " vs " + home);
+        assertEquals(HomeBernalGoal.Heavy.RESEARCH, on.reachVerdict(g1, me, "generator", key, g1.players.get(me).hand.get(hi)));
+        HomeBernalGoal.Assessment now = on.assess(g1, me);
+        assertTrue(now.detail().startsWith("research a generator for the Bernal at LEO"), "OT-19: the deck is researched: " + now.detail());
+        // one that takes it home in the Hand is boosted as before
+        GameState g2 = beforeY11Boost(me);
+        g2.players.get(me).hand.add(home.get(0));
+        for (List<String> d : g2.decks.values()) d.remove(home.get(0));
+        assertTrue(on.assess(g2, me).detail().startsWith("boost a generator into the Bernal at LEO"), on.assess(g2, me).detail());
+    }
+
+    /** j3-s55997 at Y12 with the Rectenna the Y11 boost put into the Bernal back in P0's Hand. */
+    private static GameState beforeY11Boost(int me) {
+        GameState g = fixture("ot-s55997-y12.json", me);
+        com.hf4all.game.model.Player q = g.players.get(me);
+        q.stacks.get("kalpana").cards.removeIf(x -> "CG109".equals(x.id));
+        StateOps.syncFuelDry(q, "kalpana");
+        q.hand.add("CG109");
+        return g;
+    }
 }
