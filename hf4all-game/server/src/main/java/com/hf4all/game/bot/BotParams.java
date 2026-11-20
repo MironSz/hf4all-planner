@@ -1001,6 +1001,12 @@ public final class BotParams {
              * then "by expected ETA, the plan with no prospect | Lutetia ... E 8.1 | (no prospect) ... E 1.0" built Hygiea: C C at Y37, C C C M.
              */
             public boolean etaKeepsNewType = false;
+            /**
+             * OT-21b: etaKeepsNewType keeps the plan to a type we lack only while its Claim chance is at least this. t3-s16635 P1 Y42: Karin C
+             * (S, p 0.17) kept over the sure Eichsfeldia (C), Busted Y48, Eichsfeldia built Y51 all the same (j4 Y50) - on a Bust the
+             * fallback is the same duplicate, later.
+             */
+            public double etaKeepsMinChance = 0.3;
             /** After a failed build, a project is tried again only after this many of our Turns. */
             public int retryTurns = 3;
             /** The rest of a committed Turn goes to the other goals when the plan's later Turns still validate after it. */

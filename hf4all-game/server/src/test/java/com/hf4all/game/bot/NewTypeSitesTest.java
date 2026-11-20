@@ -71,6 +71,16 @@ class NewTypeSitesTest {
         assertFalse(GoalBot.sureDuplicate(g, me, lutetia, hertha, on), "a sure Site of the first plan's type is weighed");
         assertFalse(GoalBot.sureDuplicate(g, me, lutetia, vesta, on), "a sure Site of another type we lack is weighed");
         assertFalse(GoalBot.sureDuplicate(g, me, hygiea, elara, on), "a first plan to a type of ours: nothing to keep");
+        // OT-21b: a Size-1 Site of a type we lack (Deimos, D, p 1/6) is a gamble whose Bust falls back on the same duplicate - weighed as before
+        String deimos = "261";
+        assertEquals("D", map.node(deimos).spec);
+        assertTrue(com.hf4all.game.bot.goals.FactoryNetworkGoal.claimChanceAt(g, me, lutetia) >= on.projects.commit.etaKeepsMinChance, "Lutetia's chance is kept");
+        assertTrue(com.hf4all.game.bot.goals.FactoryNetworkGoal.claimChanceAt(g, me, deimos) < on.projects.commit.etaKeepsMinChance, "Deimos' is not");
+        assertFalse(GoalBot.sureDuplicate(g, me, deimos, hygiea, on), "OT-21b: a 1-in-6 Claim is weighed against the sure duplicate");
+        BotParams any = BotParams.defaults();
+        any.projects.commit.etaKeepsNewType = true;
+        any.projects.commit.etaKeepsMinChance = 0;
+        assertTrue(GoalBot.sureDuplicate(g, me, deimos, hygiea, any), "with no minimum chance it is kept");
         for (String t : List.of("V", "S", "D")) {
             for (var nd : map.nodes().values()) if (nd.isSite() && t.equals(nd.spec) && StateOps.site(g, nd.id).claim == null) {
                 StateOps.site(g, nd.id).claim = me;

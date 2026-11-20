@@ -1477,14 +1477,18 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         return true;
     }
 
-    /** OT-21: is a Factory on {@code nk} a type of ours while {@code s1} is of a type we lack, our Factories fewer than factoryNetwork.fewTypes types (the flag on)? */
+    /**
+     * OT-21: is a Factory on {@code nk} a type of ours while {@code s1} is of a type we lack, our Factories fewer than factoryNetwork.fewTypes types
+     * (the flag on), and (OT-21b) the Claim chance at {@code s1} at least projects.commit.etaKeepsMinChance?
+     */
     static boolean sureDuplicate(GameState g, int me, String s1, String nk, BotParams params) {
         if (!params.projects.commit.etaKeepsNewType || s1 == null || nk == null) return false;
         var map = com.hf4all.game.data.GameData.get().map;
         String t1 = map.node(s1) == null ? null : map.node(s1).spec, tk = map.node(nk) == null ? null : map.node(nk).spec;
         if (t1 == null || tk == null || t1.equals(tk)) return false;
         java.util.Set<String> owned = ownedTypes(g, me);
-        return owned.size() < params.factoryNetwork.fewTypes && !owned.contains(t1) && owned.contains(tk);
+        return owned.size() < params.factoryNetwork.fewTypes && !owned.contains(t1) && owned.contains(tk)
+                && com.hf4all.game.bot.goals.FactoryNetworkGoal.claimChanceAt(g, me, s1) >= params.projects.commit.etaKeepsMinChance - 1e-9; // OT-21b
     }
 
     /** SQ-03: the Turns a Factory of type {@code st} costs against the type plan's {@code pt} (projects.commit.typeTurns a point short). */
