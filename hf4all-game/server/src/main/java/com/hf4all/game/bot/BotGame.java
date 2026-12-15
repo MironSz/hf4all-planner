@@ -86,7 +86,14 @@ public final class BotGame {
 
     /** {@link #play(Config, List, DecisionLog, int, long, int, BotFactory)} from a state already under way (game data loaded): new bots, with no memory of the game so far. */
     public static Result resume(GameState g, List<BotParams> params, DecisionLog log, int maxActs, long deadlineMillis, int untilYear, BotFactory factory) {
+        return resume(g, params, log, maxActs, deadlineMillis, untilYear, factory, null);
+    }
+
+    /** {@link #resume(GameState, List, DecisionLog, int, long, int, BotFactory)} watched by {@code observer} (the history recorder; null: none). */
+    public static Result resume(GameState g, List<BotParams> params, DecisionLog log, int maxActs, long deadlineMillis, int untilYear, BotFactory factory, GameObserver observer) {
         InProcessChannel channel = new InProcessChannel(g);
+        channel.observe(observer);
+        if (observer != null) observer.started(g);
         List<BotPlayer> bots = new ArrayList<>();
         for (int i = 0; i < g.players.size(); i++) {
             BotParams bp = params.get(Math.min(i, params.size() - 1));
@@ -95,7 +102,9 @@ public final class BotGame {
         long t0 = System.currentTimeMillis();
         int acts = 0;
         int idle = 0;
-        while (channel.state().gameOver == null && channel.state().year < untilYear && acts < maxActs && System.currentTimeMillis() < deadlineMillis) {
+        String error = null;
+        try {
+          while (channel.state().gameOver == null && channel.state().year < untilYear && acts < maxActs && System.currentTimeMillis() < deadlineMillis) {
             GameState s = channel.state();
             int seat = s.pending != null ? Pendings.seat(s) : s.current;
             int before = channel.commands();
@@ -112,6 +121,12 @@ public final class BotGame {
                             + (now.move != null ? " move at " + now.move.node : "") + " op=" + now.turn.op);
                 }
             } else idle = 0;
+          }
+        } catch (RuntimeException e) {
+            error = e.toString();
+            throw e;
+        } finally {
+            if (observer != null) observer.finished(channel.state(), error);
         }
         GameState end = channel.state();
         log.result(end);

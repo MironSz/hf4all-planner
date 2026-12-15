@@ -348,6 +348,7 @@ public final class Futures {
             for (int i : idxs) if (i < r.cards.size()) Actions.decommission(c.g, c.p.idx, "rocket", i, Actions.Decom.of(true, false, "future"));
             StateOps.cleanupStacks(c.g, c.p);
             Site s = c.g.sites.get(node);
+            if (s.factory) GameEvents.factoryLost(c.g, node, "future");
             s.factory = false;
             s.colony = false;
             s.big = null;

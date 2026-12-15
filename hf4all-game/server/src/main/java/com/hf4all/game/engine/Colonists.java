@@ -667,6 +667,7 @@ public final class Colonists {
         check(uid != null, "You need " + (profession.equals("industrialist") ? "an Industrialist" : "a Prospector") + " Colonist Colocated that has not used its free action this Turn (2C1).");
         if (g.turn.colonistFree == null) g.turn.colonistFree = new ArrayList<>();
         g.turn.colonistFree.add(uid);
+        GameEvents.emit(g, "ColonistFreeAction", p.idx).put("profession", profession).put("what", what).put("node", node).put("uid", uid);
         Dice.log(g, p.name + "'s " + Cards.stats(find(p, uid).card()).name + " (" + profession + ") performs " + what + " as a free action (2C1).", p.idx, null);
     }
 

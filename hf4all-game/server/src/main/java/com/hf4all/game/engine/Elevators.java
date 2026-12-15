@@ -222,6 +222,7 @@ public final class Elevators {
     private static void loseUnit(GameState g, Player p, Unit u) {
         if (u.key.startsWith("factory:")) {
             Site s = g.sites.get(u.node);
+            GameEvents.factoryLost(g, u.node, "epic hazard");
             s.factory = false;
             String spec = map().node(u.node).spec;
             Dice.log(g, p.name + "'s Factory cube on " + map().name(u.node) + " is discarded: the " + spec + " stock price is now " + StateOps.stockPrice(g, spec) + ".", p.idx, "bad");

@@ -45,6 +45,7 @@ public final class Operations {
 
     static void done(GameState g, String id) {
         g.turn.op = id;
+        GameEvents.emit(g, "Op", g.current).put("op", id);
         g.turn.opDetail = null;
         if ("freeMarket".equals(id)) {
             Player p = g.players.get(g.current);
@@ -670,6 +671,7 @@ public final class Operations {
         check(p.aquas >= cost, "Boosting costs " + cost + " Aquas; you have " + p.aquas + ".");
         p.aquas -= cost;
         List<String> names = new ArrayList<>();
+        List<String> boosted = new ArrayList<>();
         List<BoostItem> sorted = new ArrayList<>(items);
         sorted.sort((a, b) -> b.handIdx - a.handIdx);
         boolean hasBernal = false;
@@ -688,10 +690,12 @@ public final class Operations {
             if ("radiator".equals(deck)) inst.orient = "light".equals(it.orient) ? "light" : "heavy";
             boolean joins = bs != null && ("bernal".equals(deck) || "generator".equals(deck) || "reactor".equals(deck) || "radiator".equals(deck));
             (joins ? bs : dest).cards.add(inst);
+            boosted.add(id);
             names.add(Contracts.isContract(id) ? Contracts.name(g, id) : cards().def(id).front().name);
         }
         if (bs != null) StateOps.syncFuelDry(p, fig);
         if (toHome) StateOps.syncFuelDry(p, homeKey);
+        GameEvents.emit(g, "Boost", p.idx).put("cards", boosted).put("cost", cost).put("figure", fig).put("toHome", toHome ? Boolean.TRUE : null);
         Dice.log(g, p.name + " boosts " + String.join(", ", names) + (toHome ? " to the Home Bernal" : " to LEO") + " for " + cost + " Aquas" + (toHome ? " (double cost, 2B3e)" : "") + (launch ? " (Launch Contracts: a free action)" : "") + ".");
         if (launch) return; // 4G3c: a free action, no Operation and no Launch Fees for NASA
         for (Player o : g.players) {
@@ -1492,6 +1496,7 @@ public final class Operations {
         boolean refLost = s2 == null || s2.cards.stream().noneMatch(c -> c.uid != null && c.uid == refUid);
         if (s2 == null || robLost || refLost) {
             Dice.log(g, "The Glitch destroyed the equipment: industrialization fails.", null, "bad");
+            GameEvents.emit(g, "Industrialize", p.idx).put("site", opt.node).put("spec", map().node(opt.node).spec).put("free", free).put("ok", false);
             StateOps.cleanupStacks(g, p);
             return;
         }
@@ -1512,6 +1517,8 @@ public final class Operations {
         }
         GameMap.Node N = map().node(opt.node);
         String spec = N.spec;
+        GameEvents.emit(g, "Industrialize", p.idx).put("site", opt.node).put("spec", spec).put("free", free).put("ok", true);
+        GameEvents.emit(g, "FactoryBuilt", p.idx).put("site", opt.node).put("spec", spec).put("how", "industrialize");
         Dice.log(g, p.name + " builds a Factory on " + map().name(opt.node) + " (" + spec + " stock price now " + StateOps.stockPrice(g, spec) + ").", null, "good");
         // POWER GIRDLE (non-atmospheric Size 8+) / IONOSAT (Atmospheric): permanent Powersat privilege.
         String ps = refStats.abString("powersatOnIndustrialize");
@@ -1674,6 +1681,8 @@ public final class Operations {
         p.stacks.get(target).cards.add(inst);
         StateOps.syncFuelDry(p, target);
         Dice.log(g, p.name + " ET-produces " + Cards.stats(inst).name + " (Black-Side) on " + map().name(node) + ".", null, "good");
+        GameEvents.emit(g, "EtProduce", p.idx).put("site", node).put("spec", map().node(node).spec).put("card", inst.id).put("deck", cards().deckOf(inst.id))
+                .put("side", inst.side).put("uid", inst.uid).put("stack", target).put("owner", opt.owner).put("extra", extraIds.isEmpty() ? null : extraIds);
         for (String xid : extraIds) { // 2C1d: one extra card per engineer
             int hi = p.hand.indexOf(xid);
             if (hi < 0) continue;

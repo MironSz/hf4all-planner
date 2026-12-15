@@ -177,6 +177,7 @@ public final class StateOps {
         g.current = pi;
         g.turn = Turn.fresh();
         g.turnNo++;
+        GameEvents.emit(g, "TurnStart", pi);
         Colonists.recordBeo(g); // Module 4 (4C2a): who owns a BEO Colony since this Turn began
         if (hasModule(g, "m2")) Colonists.refill(g, g.players.get(pi));
         Augmentations.turnStart(g, g.players.get(pi)); // Module 4 (4C5c): a child that came of age

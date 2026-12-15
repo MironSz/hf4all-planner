@@ -485,6 +485,7 @@ public final class Movement {
         m.coastOnly = pl.coastOnly;
         if (pl.pushed) m.pushed = true;
         g.move = m;
+        GameEvents.flight(g, p, ck, pl.uid, pl.net, 0, false);
         Dice.log(g, p.name + " moves " + (cube ? "a " : "the Freighter Stack (") + pl.name + (cube ? "" : ")") + ": net thrust " + pl.net + (pl.pushed ? ", pushed by a Powersat" : "") +
                 ", " + pl.burnLimit + " burn" + (pl.burnLimit == 1 ? "" : "s") + (pl.pivots > 0 ? ", " + pl.pivots + " Bonus Pivot" + (pl.pivots == 1 ? "" : "s") : "") + ", no Fuel (1B4).");
         g.diceLocked = false;
@@ -567,6 +568,7 @@ public final class Movement {
         // Only a negotiated push (N4a) is remembered; a Powersat of the player's own is re-checked.
         if (pl.pushed && opts != null && opts.push && !StateOps.hasPowersat(g, p)) m.pushed = true;
         g.move = m;
+        GameEvents.flight(g, p, ck, m.thrusterUid, pl.net, pl.fuelCons, afterburn);
         Dice.log(g, p.name + " activates " + pl.name + (afterburn ? " with afterburn" : "") + ": net thrust " + pl.net +
                 ", fuel " + Fmt.num(pl.fuelCons) + "/burn" + (pl.chainNames.isEmpty() ? "" : " (supports: " + String.join(", ", pl.chainNames) + ")") + ".");
         // Project Valkyrie: when activated, Colocated cards (all the player's stacks on the
@@ -1372,6 +1374,7 @@ public final class Movement {
         Stack r = craftStack(p, m);
         int steps = MoveRules.spentSteps(Fractions.of(m.spent));
         if (r != null && steps > 0 && r.fuel != null) FuelTrack.burn(r.fuel, Math.min(steps, FuelTrack.fuelSteps(r.fuel)));
+        GameEvents.burn(g, p, m, r, steps, false);
         StateOps.markMoved(g, craftKey(m));
         Contracts.afterMove(g, p, craftKey(m), m.node); // Atmospheric Iso-Refinery
         if (m.path.size() > 1) StateOps.markCardsMoved(g, p, craftKey(m)); // H1b: these cards have moved (Module 1)
@@ -1393,6 +1396,7 @@ public final class Movement {
 
     /** The moving craft was destroyed mid-move. */
     static void abort(GameState g) {
+        GameEvents.burn(g, me(g), g.move, craftStack(me(g), g.move), MoveRules.spentSteps(Fractions.of(g.move.spent)), true);
         StateOps.markMoved(g, craftKey(g.move));
         g.move = null;
     }

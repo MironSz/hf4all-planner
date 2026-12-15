@@ -93,6 +93,11 @@ public final class GameState {
      * of the state JSON or save files.
      */
     public transient List<Boom> booms;
+    /**
+     * Typed events of the command being executed ({@code engine.GameEvents}), set by a recorder before the command and taken after it; null when
+     * nothing records - always on a copy. Transient: never part of the state JSON.
+     */
+    public transient List<java.util.Map<String, Object>> events;
 
     /**
      * One lost card: whose, from which stack, where, and why ("hazard", "solar flare"...); {@code inst} is a copy of the card as it was
