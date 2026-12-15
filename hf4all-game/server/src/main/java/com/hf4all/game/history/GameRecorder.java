@@ -42,6 +42,7 @@ import java.util.zip.GZIPOutputStream;
  * <li>{@code turns/<turnNo>.json.gz}: the full state when each Turn began (id {@code <gameId>:<turnNo>}), {@code turns/final.json.gz} the end;</li>
  * <li>{@code trace.jsonl.gz}: every accepted command {@code {i, turnNo, year, pending, seat, fn, args}} (the position it was sent in), so the
  * state after any command is a Turn snapshot plus that Turn's commands;</li>
+ * <li>{@code stats.json}: {@link GameStats} of the events, written at the end.</li>
  * </ul>
  * Bot-side events: {@code Gw} - the gw-rocket goal's own stages ({@link GwRocketGoal}: made = a GW/TW card in space, operational, isotopes) and
  * the TW, checked when each Turn begins and emitted when one changes (once at the start with {@code initial}); {@code Ship} - each seat's Rocket
@@ -164,6 +165,8 @@ public final class GameRecorder implements GameObserver {
         end.addProperty("millis", System.currentTimeMillis() - t0);
         end.addProperty("error", error);
         writeMeta(g, end);
+        GameStats stats = GameStats.of(HistoryStore.readEvents(dir.resolve(HistoryStore.EVENTS)), meta);
+        writeString(dir.resolve(HistoryStore.STATS), Json.write(stats.toJson()));
     }
 
     /* ------------------------------------------------------------------ the bot side */

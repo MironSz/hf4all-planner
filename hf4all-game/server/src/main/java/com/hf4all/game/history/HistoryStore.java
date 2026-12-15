@@ -208,6 +208,13 @@ public final class HistoryStore {
         return out;
     }
 
+    /** The game's stats: {@code stats.json} as written at its end, or computed from the events now ({@code recompute}, or a game still running). */
+    public JsonElement stats(String game, boolean recompute) {
+        Path d = gameDir(game);
+        if (!recompute && Files.isRegularFile(d.resolve(STATS))) return JsonParser.parseString(read(d.resolve(STATS)));
+        return GameStats.of(readEvents(d.resolve(EVENTS)), meta(d)).toJson();
+    }
+
     /* ------------------------------------------------------------------ files */
 
     static String read(Path f) {

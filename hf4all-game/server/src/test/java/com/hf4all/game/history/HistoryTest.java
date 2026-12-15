@@ -117,6 +117,11 @@ class HistoryTest {
         assertNotNull(meta.getAsJsonArray("seats").get(0).getAsJsonObject().get("paramsHash").getAsString());
         assertEquals("hist-s" + SEED + ":0", meta.getAsJsonObject("start").get("stateId").getAsString());
         assertEquals(UNTIL, meta.getAsJsonObject("end").get("year").getAsInt());
+        JsonObject stats = JsonParser.parseString(Files.readString(dir.resolve(HistoryStore.STATS))).getAsJsonObject();
+        assertEquals(2, stats.getAsJsonArray("seats").size());
+        for (String k : List.of("factories", "gw", "dirtside", "flights", "ship", "blackSides", "crewBurns", "colonistFree", "fundraise", "contracts", "ops"))
+            assertTrue(stats.getAsJsonArray("seats").get(0).getAsJsonObject().has(k), k);
+        assertEquals(2, HistoryCli.table(stats).size());
         assertFalse(Files.exists(dir.resolve(HistoryStore.TRACE_PLAIN)), "the trace is gzipped at the end");
     }
 }

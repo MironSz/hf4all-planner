@@ -47,7 +47,7 @@ public final class GameServer {
         }
         Filter log = new RequestLogFilter();
         GameService games = new GameService(store, root);
-        server.createContext("/api/", new ApiHandler(games, this::stopLater)).getFilters().add(log);
+        server.createContext("/api/", new ApiHandler(games, this::stopLater, java.nio.file.Path.of(System.getProperty("game.history", saves.resolve("history").toString())))).getFilters().add(log);
         // The Fuel Strip table of the browser, from the planner's FuelStrip (via FuelTrack).
         byte[] fuelRules = utf8("window.HF_FUEL_RULES = " + Json.write(FuelTrack.clientRules()) + ";\n");
         server.createContext("/data/fuelrules.js", ex -> {
