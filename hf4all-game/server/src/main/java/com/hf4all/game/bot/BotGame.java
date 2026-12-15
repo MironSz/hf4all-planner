@@ -143,8 +143,21 @@ public final class BotGame {
         BotParams params = args.length > 2 ? BotParams.load(Path.of(args[2])) : BotParams.defaults();
         DecisionLog log = new DecisionLog(false);
         // The v3 GoalBot (the goal DAG of Goals.standard) by default, also as -Dbot.kind=goal; -Dbot.kind=stage1 plays the stage-1 Bot.
-        BotFactory factory = "stage1".equalsIgnoreCase(System.getProperty("bot.kind", "goal")) ? Bot::new : GoalBot::new;
-        Result r = play(Config.standard(seed), List.of(params), log, 200_000, factory);
+        boolean stage1 = "stage1".equalsIgnoreCase(System.getProperty("bot.kind", "goal"));
+        BotFactory factory = stage1 ? Bot::new : GoalBot::new;
+        // -Dhistory.dir=DIR records the game's history there (history.GameRecorder; -Dhistory.id, default the directory's name, is its gameId).
+        GameObserver rec = null;
+        if (System.getProperty("history.dir") != null) {
+            Path dir = Path.of(System.getProperty("history.dir"));
+            rec = com.hf4all.game.history.GameRecorder.of(dir, System.getProperty("history.id", dir.toAbsolutePath().getFileName().toString()), seed,
+                    stage1 ? "stage1" : "goal", params, args.length > 2 ? args[2] : null, null);
+        }
+        GameData.load(Main.gameRoot());
+        Config cfg = Config.standard(seed);
+        List<StateOps.PlayerConfig> ps = new ArrayList<>();
+        for (String c : cfg.crews()) ps.add(new StateOps.PlayerConfig(null, c, 0));
+        GameState g0 = StateOps.newGame(cfg.seed(), cfg.cycles(), ps, cfg.modules(), false, cfg.futures(), null, cfg.noPadExplosion(), cfg.noIsobank(), cfg.noPromotionImplants());
+        Result r = resume(g0, List.of(params), log, 200_000, Long.MAX_VALUE, Integer.MAX_VALUE, factory, rec);
         log.writeTo(out);
         System.out.println("seed " + seed + ": " + r.commands() + " commands in " + r.millis() + " ms; log " + out.toAbsolutePath());
         for (Score s : r.scores()) System.out.println("  P" + s.player + " " + r.state().players.get(s.player).name + ": " + s.total + " VP");

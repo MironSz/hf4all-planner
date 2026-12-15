@@ -119,7 +119,7 @@ public final class GwRocketGoal implements Goal {
     }
 
     /** The GW's stack holds isotopes: isotope Fuel in its tank, or isotope FTs as cargo. */
-    static boolean fuelled(GameState g, int me) {
+    public static boolean fuelled(GameState g, int me) {
         String k = gwStack(g, me);
         if (k == null) return false;
         Stack s = g.players.get(me).stacks.get(k);
@@ -707,7 +707,7 @@ public final class GwRocketGoal implements Goal {
     }
 
     /** Our GW in space is promoted: its Purple-Side TW (change 257). */
-    static boolean promotedTw(GameState g, int me) {
+    public static boolean promotedTw(GameState g, int me) {
         String k = gwStack(g, me);
         if (k == null) return false;
         for (CardInst c : g.players.get(me).stacks.get(k).cards) if (Isotope.isGw(c) && "p".equals(c.side)) return true;
@@ -970,7 +970,7 @@ public final class GwRocketGoal implements Goal {
 
     /* ---------------------------------------------------------------- change 318: the GW made into an Outpost, taken over by the Rocket */
 
-    static boolean isOutpost(String key) { return key != null && key.startsWith("out"); }
+    public static boolean isOutpost(String key) { return key != null && key.startsWith("out"); }
 
     /**
      * Change 318 (gw-tw-17; the Factory -> made-GW gap, median 4.5 years in rounds 20-31): the maker at which to ET-produce the Hand GW into a new

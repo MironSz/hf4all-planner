@@ -20,6 +20,8 @@ import java.util.*;
  * every 6 years (state-yNN.json) for ResumeGame, so a replay can start near the year of a bug.
  *
  * {@code -Dloop.until=Y} stops at the start of year Y (the log and report written as at the end).
+ * The game's history (history.GameRecorder: meta.json, events.jsonl, turns/T.json.gz, trace.jsonl.gz, stats.json) goes into the same directory,
+ * gameId = its name; {@code -Dhistory=false} plays without it. Query it with history.HistoryCli.
  *
  * Run from hf4all-game/server after mvn compile:
  *   java -cp target/classes:$HOME/.m2/repository/com/google/code/gson/gson/2.11.0/gson-2.11.0.jar tools-loop/LoopGame.java SEED OUTDIR [params.json]
@@ -42,6 +44,12 @@ public class LoopGame {
         DecisionLog log = new DecisionLog(false);
         List<BotPlayer> bots = new ArrayList<>();
         for (int i = 0; i < g0.players.size(); i++) bots.add(new GoalBot(i, params, new InProcessRoutePlanner(params), log));
+        // The game history (history.GameRecorder): meta.json, events.jsonl, a state per Turn, the command trace, stats.json - in the output directory,
+        // gameId = its name; -Dhistory=false plays without it.
+        com.hf4all.game.history.GameRecorder rec = Boolean.parseBoolean(System.getProperty("history", "true"))
+                ? com.hf4all.game.history.GameRecorder.of(dir, dir.toAbsolutePath().getFileName().toString(), seed, "goal", params, a.length > 2 ? a[2] : null, null) : null;
+        channel.observe(rec);
+        if (rec != null) rec.started(g0);
         PrintWriter rep = new PrintWriter(Files.newBufferedWriter(dir.resolve("report.txt")), true);
         rep.println("seed " + seed + " twoSeats (" + g0.config.cycles + " cycles, " + String.join(" ", modules) + ", futures" + (m4 ? ", noIsobank, noPromotionImplants" : "") + ")");
         int lastYear = -1, acts = 0, idle = 0;
@@ -76,6 +84,7 @@ public class LoopGame {
             if (end.gameOver != null) for (Score sc : end.gameOver.scores) rep.println("FINAL P" + sc.player + " " + sc.total + " VP " + Json.write(sc));
             rep.close();
             Files.writeString(dir.resolve("state-final.json"), Json.write(end));
+            if (rec != null) rec.finished(end, error);
         }
     }
 
