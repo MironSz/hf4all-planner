@@ -22,8 +22,8 @@ public final class InProcessRoutePlanner implements RoutePlanner {
 
     private static volatile boolean configured;
 
-    private static final int MAX_SHARED_ENTRIES = 2_000;
-    private static final int MAX_SHARED_NODES = 500_000;
+    private static final int MAX_SHARED_ENTRIES = 8_000;
+    private static final int MAX_SHARED_NODES = 2_500_000;
 
     /** Clears the process-wide shared route caches (e.g., between games in multi-seed benchmarks). */
     public static void clearSharedCache() {

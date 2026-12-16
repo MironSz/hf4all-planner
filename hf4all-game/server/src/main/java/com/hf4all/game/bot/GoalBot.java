@@ -615,7 +615,9 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             }
             log.note(g, pi, (why.startsWith(INVARIANT) ? "stored plan dropped: " : "plan invalidated: ") + why);
         }
-        plan = planner.plan(g, pi, goals, lastGoal);
+        plan = (!params.contractPlans.builtTwOnly && Currency.yearsLeft(g) <= 2)
+                ? planner.plan(g, pi, goals, lastGoal, 1)
+                : planner.plan(g, pi, goals, lastGoal);
         planActive = activeIds(g);
         planEngines = engines(g);
         planAquas = g.players.get(pi).aquas;
@@ -930,6 +932,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 shipDone = null;
                 p = builtShipPlan(g, id);
                 if (p != null) done = shipDone; // the chosen set's end (one card or more)
+                else if (!params.contractPlans.builtTwOnly) continue;
             }
             // DP-01: the second Bernal's card is the dirtside project's first step, built from the deck (DirtsidePath), then planned anew
             if ("dirtside".equals(id) && params.dirtside.pathEnabled) {
@@ -961,9 +964,10 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 if (p == null) continue;
                 log.note(g, pi, "project dirtside-up: the plan built from the second Bernal's asks");
             }
-            if (p == null && "contract".equals(id) && builtFor(g, g.players.get(pi).contract) && !params.contractPlans.builtTwOnly && g.players.get(pi).stacks.rocket != null) {
-                GoalPlanner.Plan built = builtContractPlan(g, done, horizonOf(id));
+            if (p == null && "contract".equals(id) && builtFor(g, g.players.get(pi).contract) && !params.contractPlans.builtTwOnly) {
+                GoalPlanner.Plan built = g.players.get(pi).stacks.rocket != null ? builtContractPlan(g, done, horizonOf(id)) : null;
                 if (built != null) { log.note(g, pi, "project contract: the plan built from the contract"); p = built; }
+                else continue;
             }
             if (p == null && !params.contractPlans.builtTwOnly && ((id.startsWith("gw") && !"gw-card".equals(id)) || ("tw".equals(id) && params.projects.gw.twBuilt))) {
                 GoalPlanner.Plan built = builtGwPlan(g, id, done);

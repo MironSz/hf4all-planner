@@ -59,7 +59,7 @@ public final class HybridBot implements BotPlayer {
         // Multi-turn DAG lookahead (kept at 2 for speed alongside committed Projects) & 5-turn route search
         p.planner.horizon = 2;
         p.planner.maxTurns = 5;
-        p.planner.routeCacheNodes = 300_000;
+        p.planner.routeCacheNodes = 1_500_000;
 
         // Module 4 Contracts (noIsobank + noPromotionImplants)
         p.contractPlans.enabled = true;
