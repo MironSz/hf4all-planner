@@ -111,7 +111,13 @@ public final class PromotionsGoal implements Goal {
     }
 
     /** The share of the card's promotion still open: 1 less {@link #STEP_SHARE} per step done (change 112). */
-    static double shareLeft(GameState g, int me, CardInst card) {
+    static double shareLeft(GameState g, int me, CardInst card) { return shareLeft(g, me, card, false); }
+
+    /**
+     * {@code barAware} (GT-01, {@code projects.gw.twContract}): while Module 4 bars the promotion of a GW (4C7e: no gold-side or Exodus
+     * contract of ours yet) the card standing at the place is no step done - the Rocket is not held there (m2-s73784 P1: Y57-Y84 at Hektor).
+     */
+    static double shareLeft(GameState g, int me, CardInst card, boolean barAware) {
         CardDb.Dome dome = Promotion.domeOf(card);
         double left = 1;
         if (dome == null) return left;
@@ -126,7 +132,8 @@ public final class PromotionsGoal implements Goal {
         // on Karin B 1 Turn away; the flight there gained the goal nothing until a Colony stood, scored +0.003 against the Crew's way home, and the
         // Colony and the TW came in Y74 with the endgame's Colonies.
         boolean founder = at != null && place == null && domeFactories(g, me, dome).contains(at) && crewAt(g, me, at);
-        if (at != null && (at.equals(place) || founder)) left -= STEP_SHARE;
+        boolean barred = barAware && com.hf4all.game.engine.Isotope.isGw(card) && GwProject.twBar(g, me, card, place != null ? place : at) != null;
+        if (at != null && (at.equals(place) || founder) && !barred) left -= STEP_SHARE;
         else if (card.uid != null && !com.hf4all.game.engine.Isotope.isGw(card) && place != null && inRocket(g.players.get(me), card.uid)) left -= 0.10;
         return left;
     }
@@ -200,7 +207,7 @@ public final class PromotionsGoal implements Goal {
         double d = 0;
         for (CardInst c : promotable(g, me)) {
             boolean gw = com.hf4all.game.engine.Isotope.isGw(c); // change 257: a GW's TW counts its supports too
-            d += cur.vp(valueOf(c) * (gw ? (1 - TW_SUPPORT_SHARE) * shareLeft(g, me, c) + TW_SUPPORT_SHARE * supportShare(g, me, c) : shareLeft(g, me, c)));
+            d += cur.vp(valueOf(c) * (gw ? (1 - TW_SUPPORT_SHARE) * shareLeft(g, me, c, params.projects.gw.twContract) + TW_SUPPORT_SHARE * supportShare(g, me, c) : shareLeft(g, me, c)));
         }
         for (CardInst c : idleTws(g, me)) d += cur.vp(params.promotions.twValue * TW_SUPPORT_SHARE * supportShare(g, me, c));
         return d;
@@ -416,6 +423,8 @@ public final class PromotionsGoal implements Goal {
         }
         if (dome == null) return out;
         if (place != null) {
+            // GT-01: no flight to the promotion place while Module 4 bars the promotion (4C7e) - the Rocket has the contract to fly first
+            if (params.projects.gw.twContract && GwProject.twBar(g, me, card, place) != null) return out;
             if (inRocket && !place.equals(p.stacks.rocket.node))
                 out.add(Asks.transport(this, params, TransportGoal.args("promote", "rocket", place, null), null, "fly the Rocket with the GW to " + com.hf4all.game.data.GameData.get().map.name(place) + " to promote it to " + name));
             return out;

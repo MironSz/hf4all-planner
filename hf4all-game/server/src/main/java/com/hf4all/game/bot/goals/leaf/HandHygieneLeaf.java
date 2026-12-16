@@ -64,7 +64,8 @@ public final class HandHygieneLeaf extends Leaf {
 
     @Override public double manualScore(GameState before, GameState after, MacroAction a, int me) {
         if (a.evidence() == null || !(a.evidence().get(EV_QUOTE) instanceof Integer quote)) return 0;
-        return params.handHygiene.boostBonus * Math.min(incoming.size(), params.handHygiene.collectorsCounted) - cur.aquas(quote);
+        double bonus = params.handHygiene.boostBonus * (params.projects.enabled ? params.projects.hygieneShare : 1); // FW-01
+        return bonus * Math.min(incoming.size(), params.handHygiene.collectorsCounted) - cur.aquas(quote);
     }
 
     @Override public String status(GameState g, int me) {
@@ -79,7 +80,8 @@ public final class HandHygieneLeaf extends Leaf {
         if (!opFree(g, me) || !active(g, me)) return out;
         boolean home = BernalStack.hasHome(p);
         List<String> keep = new ArrayList<>(keepers(g, me, ctx));
-        if (keep.isEmpty() && !home && AquasLeaf.spareCards(g, me, ctx).isEmpty()) keep.addAll(valued(g, me, ctx));
+        boolean sellFirst = ctx != null && ctx.params() != null && ctx.params().opening.sellForRoom; // OT-03: nothing goes up to LEO for room before the Home Bernal
+        if (keep.isEmpty() && !home && !sellFirst && AquasLeaf.spareCards(g, me, ctx).isEmpty()) keep.addAll(valued(g, me, ctx));
         keep.sort(Comparator.comparingInt(id -> quote(g, me, List.of(id), home)));
         // As many of the planned cards as the purse pays for, at once (the user's rule, 2026-11-04: a boost is room for the researches to come,
         // not one card at a time); the cheapest first, so the largest affordable set is a prefix.
@@ -88,12 +90,21 @@ public final class HandHygieneLeaf extends Leaf {
         while (n > 0 && quote(g, me, keep.subList(0, n), home) > purse) n--;
         List<String> ids = new ArrayList<>(keep.subList(0, n));
         Set<String> made = home ? union(etMade(g, me), kitBoostAsked(g, me, ctx)) : etMade(g, me);
+        // OT-03: no free rider to LEO before the Home Bernal either (m1-s60918 P0: Rock Splitter, Mass 0, in LEO from Y7), nor while the first
+        // kit waits at home and a spare card's sale makes the room (the boost of a Mass 0 card is an Operation that raises no Aquas)
+        boolean spareFirst = sellFirst && home && com.hf4all.game.bot.goals.FactoryNetworkGoal.firstKitWaits(g, me, ctx) && !AquasLeaf.spareCards(g, me, ctx).isEmpty();
+        if ((home || !sellFirst) && !spareFirst)
         for (String id : freeRiders(g, me, home)) if (!ids.contains(id) && !made.contains(id)) ids.add(id); // every card of Mass 0 goes up with them: it costs nothing (the user's rule, 2026-11-04)
         if (!ids.isEmpty()) addBoost(out, g, me, ids, home, purse);
         // Change 94: no boost the purse pays for, no spare card, and a research the Home or a goal needs waits behind the limit: the least valued
         // card is sold (seed 91 P0 Y10-Y18, 2026-11-08: 4 valued patents, 0 Aquas, "research a reactor for the Bernal" barred for 8 years while
         // Fundraise paid 1 Aqua a Turn; the Home Bernal anchored in Y48). The planner weighs the card's loss against the room and the money.
-        if (out.isEmpty() && !incoming.isEmpty() && AquasLeaf.spareCards(g, me, ctx).isEmpty()) {
+        // OT-03: while the first factory kit waits at home that sale is offered beside the boost too - the planner weighs the card's loss and
+        // its 3 Aquas against the boost's double cost. f1-s82717 P0 Y19-Y30: "missing [robonaut, refinery]" with four supports in the Hand, each
+        // counted on by a kit that had no robonaut yet (so none spare); the boost for room read eta:next-factory -0.466 (its Aquas are the
+        // kit's), a Fundraise 0.000 won eleven Turns and the robonaut was researched in Y30 with 29 Aquas in the Bank.
+        boolean saleToo = sellFirst && home && !out.isEmpty() && com.hf4all.game.bot.goals.FactoryNetworkGoal.firstKitWaits(g, me, ctx);
+        if ((out.isEmpty() || saleToo) && !incoming.isEmpty() && AquasLeaf.spareCards(g, me, ctx).isEmpty()) {
             int least = AquasLeaf.leastValued(g, me, ctx, false); // change 281: never a held card
             if (least >= 0 && !AquasLeaf.budgetCutsShield(g, me, List.of(), least)) // change 233: Budget Cuts take it instead of a kept card
                 out.add(MacroAction.of("sell hand " + least + " (" + GameData.get().cards.def(p.hand.get(least)).front().name + ", least valued: research barred)", this,
@@ -116,16 +127,35 @@ public final class HandHygieneLeaf extends Leaf {
         Set<String> planned = plannedKits(g, me, ctx);
         Set<String> made = etMade(g, me);
         if (home) made = union(made, kitBoostAsked(g, me, ctx));
+        made = union(made, shipUpgrade(g, me, ctx)); // SQ-06: the ship's Black-Side set at our Factory stays in the Hand
+        // OT-03 (opening-tempo; opening-05's change 293, never merged): while the first factory kit waits at home no card goes up for room when a
+        // spare card's sale makes it (the free riders of Mass 0 still do): the boost to the Home Bernal costs double (2B3e) and takes the purse
+        // the kit's boost and tanks wait for, the sale feeds it. m1 + m2, 23 seats: 2.1 such boosts a seat between the anchoring and the first
+        // Factory. With every Hand card valued the boost stays (no sale is wanted and the research would stay barred, I2a).
+        boolean sellFirst = ctx != null && ctx.params() != null && ctx.params().opening.sellForRoom;
+        boolean firstKit = home && sellFirst && com.hf4all.game.bot.goals.FactoryNetworkGoal.firstKitWaits(g, me, ctx) && !AquasLeaf.spareCards(g, me, ctx).isEmpty();
         for (String id : p.hand) {
             if (AquasLeaf.neverSpare(id) || made.contains(id)) continue;
             if (bernalWaits && List.of("bernal", "generator", "reactor", "radiator").contains(GameData.get().cards.deckOf(id))) continue;
-            if (!home) { if (planned.contains(id)) out.add(id); continue; }
+            // OT-03: before the Home Bernal no card goes up for room either - it lands in LEO, where the Bank no longer is once the Bernal anchors
+            // elsewhere (m1-s60918 P0: Rock Splitter boosted to LEO in Y7 "for room", the Home anchored at 80 in Y18; from Y25 the kit read
+            // "recall the kit's cards from LEO and boost them", its recall came in Y32 and the first Factory in Y41).
+            if (!home) { if (planned.contains(id) && !sellFirst) out.add(id); continue; }
+            if (firstKit) continue;
             // Opening-01: with a Home only a card some goal values or a chosen kit counts goes up. Every card of a factory-kit deck went (a spare
             // generator too), at double the Mass to the Home, instead of its sale for 3: seed 139 P0 Y31 of the replay from Y12 boosted a spare Rankine
             // MHD for room (0.138 against its sale 0.055) while the factory kit waited for its 12 Aquas.
             if (planned.contains(id) || (ctx != null && ctx.cardValue(g, me, id) > 0)) out.add(id);
         }
         return out;
+    }
+
+    /** SQ-06 (ship-upgrade-review-01, p. 5): the Hand cards of the ship's best Black-Side set at a Factory of ours ({@code RocketPickupGoal#upgradeHandCards}). */
+    static Set<String> shipUpgrade(GameState g, int me, GoalContext ctx) {
+        if (ctx == null) return Set.of();
+        for (com.hf4all.game.bot.Goal x : ctx.goals())
+            if (x instanceof com.hf4all.game.bot.goals.RocketPickupGoal rp && rp.active(g, me)) return rp.upgradeHandCards(g, me);
+        return Set.of();
     }
 
     private static Set<String> union(Set<String> a, Set<String> b) {

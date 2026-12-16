@@ -356,17 +356,36 @@ public final class GoalContext {
 
     public void setGoals(List<Goal> goals) { this.goals = List.copyOf(goals); }
 
+    /**
+     * FW-29c: all the bot's goals, whose holds ({@link #reservedCards}, {@link #reservedUids}) stand also while a plan of a few of them is
+     * built (a committed project's plan, {@code GoalPlanner.planProject}: {@link #goals} is the project's goals then). g108 fw29b P0 Y49:
+     * the factory project's plan sold the Levitated Dipole "spare" - GwRocketGoal, which holds it, was not among the factory's goals.
+     */
+    private List<Goal> holders;
+
+    public void setHolders(List<Goal> holders) { this.holders = holders == null ? null : List.copyOf(holders); }
+
+    /** The goals of the plan and every goal of the bot ({@link #setHolders}). */
+    public List<Goal> allGoals() { return holding(); }
+
+    private List<Goal> holding() {
+        if (holders == null) return goals;
+        List<Goal> out = new java.util.ArrayList<>(goals);
+        for (Goal h : holders) if (!out.contains(h)) out.add(h);
+        return out;
+    }
+
     /** The Hand cards some goal of the bot holds ({@link Goal#reservedCards}, change 260): never spare. */
     public java.util.Set<String> reservedCards(GameState g, int me) {
         java.util.Set<String> out = new java.util.HashSet<>();
-        for (Goal goal : goals) out.addAll(goal.reservedCards(g, me));
+        for (Goal goal : holding()) out.addAll(goal.reservedCards(g, me));
         return out;
     }
 
     /** The stack cards (uids) some goal of the bot holds ({@link Goal#reservedUids}, change 265): no write-off takes them. */
     public java.util.Set<Integer> reservedUids(GameState g, int me) {
         java.util.Set<Integer> out = new java.util.HashSet<>();
-        for (Goal goal : goals) out.addAll(goal.reservedUids(g, me));
+        for (Goal goal : holding()) out.addAll(goal.reservedUids(g, me));
         return out;
     }
 

@@ -379,6 +379,12 @@ public final class BernalStack {
         s.fuel = null;
         s.engines = null;
         s.glitch = false; // an Anchored Bernal is Human: immune to glitches (2B3f)
+        if (GameEvents.on(g)) {
+            int bi = -1;
+            for (int i = 0; i < s.cards.size(); i++) if (isBernalCard(s.cards.get(i))) { bi = i; break; }
+            GameEvents.emit(g, "Anchor", p.idx).put("bernal", key).put("card", bi < 0 ? null : s.cards.get(bi).id).put("node", s.node).put("homeOrbit", isHomeOrbit(s.node))
+                    .put("first", !Boolean.TRUE.equals(p.homeSeen) && isHomeOrbit(s.node)).put("free", free);
+        }
         Dice.log(g, p.name + " anchors the " + figureName(key) + " Bernal at " + map().name(s.node) + (o.decommission.isEmpty() ? "" : " (decommissioning " + String.join(", ", o.decommission) + ")") + ": a Colony dome stands on it.", p.idx, "good");
         if (isHomeOrbit(s.node)) homeAnchored(g, p, key);
         else {
@@ -448,6 +454,7 @@ public final class BernalStack {
     private static void unanchorNow(GameState g, Player p, String key, int dirtTanks, String why, List<Integer> discard) {
         Stack s = p.stacks.get(key);
         boolean home = isHomeOrbit(s.node);
+        GameEvents.emit(g, "Unanchor", p.idx).put("bernal", key).put("node", s.node).put("why", why.isBlank() ? null : why.strip());
         List<Dirtside> ds = dirtsidesOf(g, p.idx, key);
         boolean isobankBernal = Isobank.isIsobankBernal(g, p, key);
         Isobank.onUnanchored(g, p, key, ds); // 4D2h: the isobank moves to a Dirtside

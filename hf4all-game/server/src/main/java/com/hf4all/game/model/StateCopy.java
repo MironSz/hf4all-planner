@@ -94,6 +94,8 @@ public final class StateCopy {
         d.quickStart = s.quickStart;
         d.futures = s.futures;
         d.noPadExplosion = s.noPadExplosion;
+        d.noIsobank = s.noIsobank;
+        d.noPromotionImplants = s.noPromotionImplants;
         return d;
     }
 

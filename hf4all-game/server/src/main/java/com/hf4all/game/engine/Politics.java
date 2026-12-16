@@ -480,6 +480,7 @@ public final class Politics {
         boolean directive = lawInForce(g, p.idx, "honor");
         Operations.done(g, "fundraise");
         p.aquas += income;
+        GameEvents.emit(g, "Fundraise", p.idx).put("income", income).put("elect", elect).put("partner", partner);
         Dice.log(g, p.name + " fundraises: +" + income + " Aqua" + (income == 1 ? "" : "s") + (directive ? " (Paleoconservative Directive: one per glory chit)" : "") + ".");
         if (elect != null) {
             addDelegate(g, p.idx, elect);

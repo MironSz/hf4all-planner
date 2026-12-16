@@ -17,6 +17,7 @@ import com.hf4all.game.model.SimHooks;
 import com.hf4all.game.model.Stack;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -67,11 +68,17 @@ public final class SupportChainGoal extends Capability {
     }
 
     /** The support deck the card still lacks with these supports ({@code card} first in the analysis), or null when it is supported. */
-    static String missing(CardInst card, List<CardInst> supports, String zone) {
+    static String missing(CardInst card, List<CardInst> supports, String zone) { return missing(card, supports, zone, true); }
+
+    /**
+     * {@link #missing(CardInst, List, String)}; {@code firstUse} false (IP-11, a GW away from the Bank): the stack as it stands, as
+     * {@link GwRocketGoal#lack} judges Operational - a heatsink before its first use.
+     */
+    static String missing(CardInst card, List<CardInst> supports, String zone, boolean firstUse) {
         List<CardInst> cards = new ArrayList<>();
         cards.add(card);
         cards.addAll(supports);
-        Cards.Analysis an = Cards.analyze(FactoryKitGoal.afterFirstUse(cards), zone);
+        Cards.Analysis an = Cards.analyze(firstUse ? FactoryKitGoal.afterFirstUse(cards) : cards, zone);
         if (an.supported[0]) return Cards.chainTherms(an, Cards.chain(an, 0, null)) > an.therms ? "radiator" : null;
         String why = String.join(" ", an.reasons.get(0));
         CardDb db = GameData.get().cards;
@@ -144,50 +151,139 @@ public final class SupportChainGoal extends Capability {
         return CardInst.patent(card(), GameData.get().cards.def(card()).w == null ? "b" : "w", 729999);
     }
 
+    /**
+     * IP-11 (idle.gwChainReach): the subject is a GW in a stack of ours away from the Bank - its Hand supports come aboard only ET-produced
+     * on their Black-Side at a Factory of ours on the stack's own node (a White-Side is boosted at the Bank only; an ET product lands at its
+     * Factory). The stack's node, null when not away.
+     */
+    private String away(GameState g, int me) {
+        if (!params.idle.gwChainReach || arg("side", null) != null || card() == null) return null;
+        Player p = g.players.get(me);
+        for (String k : StateOps.STACKS) {
+            Stack s = p.stacks.get(k);
+            if (s != null) for (CardInst c : s.cards) if (card().equals(c.id))
+                return com.hf4all.game.engine.Isotope.isGw(c) && !s.node.equals(StateOps.bankNode(p)) ? s.node : null;
+        }
+        return null;
+    }
+
+    /** IP-11: card {@code id}'s Black-Side is made by a Factory of ours at {@code node}. */
+    static boolean madeAt(GameState g, int me, String id, String node) {
+        return GameData.get().cards.def(id).b != null && GwRocketGoal.makers(g, me, id).contains(node);
+    }
+
+    /** The supports this chain counts ({@link #ownedSupports}); IP-11: away from the Bank, a Hand card only on a Black-Side we make. */
+    private List<CardInst> owned(GameState g, int me) {
+        List<CardInst> own = ownedSupports(g, me, card());
+        String node = away(g, me);
+        if (node == null) return own;
+        Player p = g.players.get(me);
+        Set<CardInst> here = new HashSet<>(); // stack cards come aboard only from stacks on the GW's node
+        for (String k : StateOps.STACKS) {
+            Stack s = p.stacks.get(k);
+            if (s != null && node.equals(s.node)) here.addAll(s.cards);
+        }
+        List<CardInst> out = new ArrayList<>();
+        for (CardInst c : own) {
+            boolean hand = "w".equals(c.side) && c.uid != null && c.uid >= 720000 && c.uid < 720000 + p.hand.size();
+            if (!hand) { if (here.contains(c)) out.add(c); }
+            else if (madeAt(g, me, c.id, node)) out.add(CardInst.patent(c.id, "b", c.uid));
+        }
+        return out;
+    }
+
+    /** {@link #plus}; IP-11 away from the Bank (at {@code node}): only the Black-Side made there, null when it is not (a White-Side is boosted at the Bank). */
+    static List<CardInst> reach(GameState g, int me, CardInst subject, List<CardInst> own, String id, int uid, String zone, String node) {
+        if (node == null) return plus(g, me, subject, own, id, uid, zone);
+        if (!madeAt(g, me, id, node)) return null;
+        List<CardInst> b = new ArrayList<>(own);
+        b.add(CardInst.patent(id, "b", uid));
+        return b;
+    }
+
+    /**
+     * IP-11: the depth of the first card of deck {@code d} that ends {@code d}'s lack ({@link #reach}), -1 with none - the whole order, as
+     * {@link RocketCatalog} reads it (the user's rule of 2026-11-06: the bot sees every deck's order; a simulation's visible set holds only the tops).
+     */
+    private static int helpsAt(GameState g, int me, CardInst subject, List<CardInst> own, String d, String zone, String node) {
+        List<String> deck = g.decks.get(d);
+        if (deck == null) return -1;
+        for (int i = 0; i < deck.size(); i++) {
+            String id = deck.get(i);
+            List<CardInst> w = reach(g, me, subject, own, id, 726000 + i, zone, node);
+            if (w != null && !d.equals(missing(subject, w, zone, false))) return i;
+        }
+        return -1;
+    }
+
     private static String zone(GameState g, int me) { return GameData.get().map.zoneOf(StateOps.bankNode(g.players.get(me))); }
+
+    /** The zone the chain works in: the Bank's; IP-11 away from the Bank, the GW stack's own. */
+    private String zoneOf(GameState g, int me) {
+        String node = away(g, me);
+        return node == null ? zone(g, me) : GameData.get().map.zoneOf(node);
+    }
 
     @Override public boolean satisfies(GameState g, int me, Map<String, String> p) {
         SupportChainGoal other = p.get("card") == null || p.get("card").equals(card()) ? this : new SupportChainGoal(p, params);
         CardInst subj = other.subject(g, me);
-        return missing(subj, fielded(g, me, subj, ownedSupports(g, me, other.card()), zone(g, me)), zone(g, me)) == null;
+        String zone = other.zoneOf(g, me);
+        return missing(subj, fielded(g, me, subj, other.owned(g, me), zone), zone, other.away(g, me) == null) == null;
     }
 
     @Override public double distance(GameState g, int me) {
         CardInst c = subject(g, me);
-        String zone = zone(g, me);
-        List<CardInst> h = new ArrayList<>(fielded(g, me, c, ownedSupports(g, me, card()), zone));
-        int n = 0;
+        String zone = zoneOf(g, me);
+        List<CardInst> h = new ArrayList<>(fielded(g, me, c, owned(g, me), zone));
+        String away = away(g, me);
+        int n = 0, cycles = 0;
         for (int k = 0; k < 3; k++) {
-            String d = missing(c, h, zone);
+            String d = missing(c, h, zone, away == null);
             if (d == null) break;
             n++;
             List<String> deck = g.decks.get(d);
-            if (deck == null || deck.isEmpty() || !SimHooks.visible(g, deck.get(0))) break;
-            h = plus(g, me, c, h, deck.get(0), 728000 + k, zone);
+            if (deck == null || deck.isEmpty() || away == null && !SimHooks.visible(g, deck.get(0))) break;
+            int at = away != null ? helpsAt(g, me, c, h, d, zone, away) : 0; // IP-11: past a useless top to the first card that helps
+            if (at < 0) break;
+            cycles += at;
+            List<CardInst> nh = reach(g, me, c, h, deck.get(at), 728000 + k, zone, away);
+            if (nh == null) break;
+            h = nh;
         }
-        return n * cur.card(1, params.research.assumedCost);
+        return n * cur.card(1, params.research.assumedCost) + cur.turns(cycles * params.rocketCatalog.cycleTurns);
     }
 
     @Override public String status(GameState g, int me) {
         CardInst subj = subject(g, me);
-        String d = missing(subj, fielded(g, me, subj, ownedSupports(g, me, card()), zone(g, me)), zone(g, me));
+        String zone = zoneOf(g, me);
+        String d = missing(subj, fielded(g, me, subj, owned(g, me), zone), zone, away(g, me) == null);
         return d == null ? "supported" : "missing a " + d;
     }
 
     @Override public List<Boost> boosts(GameState g, int me, GoalContext c) {
         List<Boost> out = new ArrayList<>();
         CardInst subject = subject(g, me);
-        String zone = zone(g, me);
-        List<CardInst> own = fielded(g, me, subject, ownedSupports(g, me, card()), zone);
-        String d = missing(subject, own, zone);
+        String zone = zoneOf(g, me);
+        List<CardInst> own = fielded(g, me, subject, owned(g, me), zone);
+        boolean firstUse = away(g, me) == null;
+        String d = missing(subject, own, zone, firstUse);
         if (d == null) return out;
         List<String> deck = g.decks.get(d);
         String top = deck == null || deck.isEmpty() ? null : deck.get(0);
         boolean helps = false;
-        if (top != null && SimHooks.visible(g, top)) {
-            helps = !d.equals(missing(subject, plus(g, me, subject, own, top, 727000, zone), zone));
+        if (top != null && (SimHooks.visible(g, top) || away(g, me) != null)) {
+            List<CardInst> w = reach(g, me, subject, own, top, 727000, zone, away(g, me));
+            helps = w != null && !d.equals(missing(subject, w, zone, firstUse));
         }
         String name = GameData.get().cards.def(card()).front().name;
+        if (!helps && top != null && away(g, me) != null) { // IP-11: the deck cycled toward the first card that helps, asked HIGH
+            int at = helpsAt(g, me, subject, own, d, zone, away(g, me));
+            if (at > 0) {
+                out.add(ask(AcquireCardLeaf.NAME, Map.of("deck", d, "cycle", "yes"), Boost.Strength.HIGH, "cycle the " + d + " deck for " + name + ": "
+                        + GameData.get().cards.def(deck.get(at)).front().name + " lies at depth " + at));
+                return out;
+            }
+        }
         if (helps) out.add(ask(AcquireCardLeaf.NAME, Map.of("deck", d, "card", top), Boost.Strength.HIGH, "research a " + d + " for " + name));
         else out.add(ask(AcquireCardLeaf.NAME, Map.of("deck", d, "cycle", "yes"), Boost.Strength.LOW, "cycle the " + d + " deck for " + name));
         return out;

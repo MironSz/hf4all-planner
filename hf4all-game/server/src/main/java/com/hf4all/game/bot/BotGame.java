@@ -30,7 +30,13 @@ public final class BotGame {
      * The game's setup. The standard test game: 7 cycles, Modules 0-2 and Futures (1D), no Pad Explosions ({@code noPadExplosion}); no Module 4 (contracts, the isobank and
      * Isotope monetization are not modelled by the bots, decided 2026-10-28).
      */
-    public record Config(long seed, int cycles, List<String> crews, List<String> modules, boolean futures, boolean noPadExplosion) {
+    public record Config(long seed, int cycles, List<String> crews, List<String> modules, boolean futures, boolean noPadExplosion, boolean noIsobank, boolean noPromotionImplants) {
+        /** A game with the isobank whenever Module 4 is in play ({@code noIsobank}: Module 4 without the isobank, {@code GameState.Config.noIsobank}). */
+        public Config(long seed, int cycles, List<String> crews, List<String> modules, boolean futures, boolean noPadExplosion) { this(seed, cycles, crews, modules, futures, noPadExplosion, false, false); }
+
+        /** {@code noPromotionImplants}: Module 4 Promotions need no augmentations ({@code GameState.Config.noPromotionImplants}). */
+        public Config(long seed, int cycles, List<String> crews, List<String> modules, boolean futures, boolean noPadExplosion, boolean noIsobank) { this(seed, cycles, crews, modules, futures, noPadExplosion, noIsobank, false); }
+
         /** A test game without Pad Explosions (the house rule of the bots' training games, decided 2026-11-04). */
         public Config(long seed, int cycles, List<String> crews, List<String> modules, boolean futures) { this(seed, cycles, crews, modules, futures, true); }
 
@@ -74,13 +80,20 @@ public final class BotGame {
         GameData.load(Main.gameRoot());
         List<StateOps.PlayerConfig> ps = new ArrayList<>();
         for (String c : cfg.crews()) ps.add(new StateOps.PlayerConfig(null, c, 0));
-        GameState g = StateOps.newGame(cfg.seed(), cfg.cycles(), ps, cfg.modules(), false, cfg.futures(), null, cfg.noPadExplosion());
+        GameState g = StateOps.newGame(cfg.seed(), cfg.cycles(), ps, cfg.modules(), false, cfg.futures(), null, cfg.noPadExplosion(), cfg.noIsobank(), cfg.noPromotionImplants());
         return resume(g, params, log, maxActs, deadlineMillis, untilYear, factory);
     }
 
     /** {@link #play(Config, List, DecisionLog, int, long, int, BotFactory)} from a state already under way (game data loaded): new bots, with no memory of the game so far. */
     public static Result resume(GameState g, List<BotParams> params, DecisionLog log, int maxActs, long deadlineMillis, int untilYear, BotFactory factory) {
+        return resume(g, params, log, maxActs, deadlineMillis, untilYear, factory, null);
+    }
+
+    /** {@link #resume(GameState, List, DecisionLog, int, long, int, BotFactory)} watched by {@code observer} (the history recorder; null: none). */
+    public static Result resume(GameState g, List<BotParams> params, DecisionLog log, int maxActs, long deadlineMillis, int untilYear, BotFactory factory, GameObserver observer) {
         InProcessChannel channel = new InProcessChannel(g);
+        channel.observe(observer);
+        if (observer != null) observer.started(g);
         List<BotPlayer> bots = new ArrayList<>();
         for (int i = 0; i < g.players.size(); i++) {
             BotParams bp = params.get(Math.min(i, params.size() - 1));
@@ -89,7 +102,9 @@ public final class BotGame {
         long t0 = System.currentTimeMillis();
         int acts = 0;
         int idle = 0;
-        while (channel.state().gameOver == null && channel.state().year < untilYear && acts < maxActs && System.currentTimeMillis() < deadlineMillis) {
+        String error = null;
+        try {
+          while (channel.state().gameOver == null && channel.state().year < untilYear && acts < maxActs && System.currentTimeMillis() < deadlineMillis) {
             GameState s = channel.state();
             int seat = s.pending != null ? Pendings.seat(s) : s.current;
             int before = channel.commands();
@@ -106,6 +121,12 @@ public final class BotGame {
                             + (now.move != null ? " move at " + now.move.node : "") + " op=" + now.turn.op);
                 }
             } else idle = 0;
+          }
+        } catch (RuntimeException e) {
+            error = e.toString();
+            throw e;
+        } finally {
+            if (observer != null) observer.finished(channel.state(), error);
         }
         GameState end = channel.state();
         log.result(end);
@@ -121,14 +142,26 @@ public final class BotGame {
         Path out = Path.of(args.length > 1 ? args[1] : "target/bot-game-" + seed + ".log");
         BotParams params = args.length > 2 ? BotParams.load(Path.of(args[2])) : BotParams.defaults();
         DecisionLog log = new DecisionLog(false);
-        // The v3 GoalBot by default (-Dbot.kind=goal); -Dbot.kind=hybrid plays HybridBot, -Dbot.kind=stage1 plays the stage-1 Bot.
+        // The v3 GoalBot (the goal DAG of Goals.standard) by default (-Dbot.kind=goal); -Dbot.kind=hybrid plays HybridBot, -Dbot.kind=stage1 plays the stage-1 Bot.
         String kind = System.getProperty("bot.kind", BotKinds.GOAL);
         BotFactory factory = switch (kind.toLowerCase(java.util.Locale.ROOT)) {
             case BotKinds.STAGE1 -> Bot::new;
             case BotKinds.HYBRID -> HybridBot::new;
             default -> GoalBot::new;
         };
-        Result r = play(Config.standard(seed), List.of(params), log, 200_000, factory);
+        // -Dhistory.dir=DIR records the game's history there (history.GameRecorder; -Dhistory.id, default the directory's name, is its gameId).
+        GameObserver rec = null;
+        if (System.getProperty("history.dir") != null) {
+            Path dir = Path.of(System.getProperty("history.dir"));
+            rec = com.hf4all.game.history.GameRecorder.of(dir, System.getProperty("history.id", dir.toAbsolutePath().getFileName().toString()), seed,
+                    kind.toLowerCase(java.util.Locale.ROOT), params, args.length > 2 ? args[2] : null, null);
+        }
+        GameData.load(Main.gameRoot());
+        Config cfg = Config.standard(seed);
+        List<StateOps.PlayerConfig> ps = new ArrayList<>();
+        for (String c : cfg.crews()) ps.add(new StateOps.PlayerConfig(null, c, 0));
+        GameState g0 = StateOps.newGame(cfg.seed(), cfg.cycles(), ps, cfg.modules(), false, cfg.futures(), null, cfg.noPadExplosion(), cfg.noIsobank(), cfg.noPromotionImplants());
+        Result r = resume(g0, List.of(params), log, 200_000, Long.MAX_VALUE, Integer.MAX_VALUE, factory, rec);
         log.writeTo(out);
         System.out.println("seed " + seed + ": " + r.commands() + " commands in " + r.millis() + " ms; log " + out.toAbsolutePath());
         for (Score s : r.scores()) System.out.println("  P" + s.player + " " + r.state().players.get(s.player).name + ": " + s.total + " VP");

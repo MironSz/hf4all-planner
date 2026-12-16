@@ -170,6 +170,17 @@ public final class HomeRoutes {
                         if (refused == null) refused = "home flight to " + orbit + " via a belt refused: Bernal card loss p=" + String.format(java.util.Locale.ROOT, "%.2f", pBernal);
                         continue;
                     }
+                    // OT-06 (opening.beltCalm): in the red season a Bernal whose first leg crosses a belt now waits for the season to turn when the
+                    // Belt Roll takes a card less often then (+2 to the roll in red, at most four years). f1-s82717 P1: "fly 90 -> 80, belt loss
+                    // p=0.17" in Y17-Y18 with the tanks' Aquas short, flown in the red Y20 at p=0.50, the reactor lost at 93, the Home Bernal anchored
+                    // in Y38 after 17 years of a ferry without the Crew; m1-s83469 P1 Y35 (p=0.67 against 1.00 the years before): no Home Bernal at all.
+                    if (flying && now != null && params.opening.beltCalm && "red".equalsIgnoreCase(StateOps.season(g))) {
+                        double red = BeltRisk.pFail(s.cards, now, null), calm = BeltRisk.pFailCalm(g, p, s.cards, r, firstLegNet(r, eng, crew));
+                        if (red > calm + 1e-9) {
+                            if (refused == null) refused = String.format(java.util.Locale.ROOT, "home flight to %s waits for the red season to end: belt loss p=%.2f now, %.2f after", orbit, red, calm);
+                            continue;
+                        }
+                    }
                     double risk = pLoss <= 0 ? 0 : params.planner.riskWeight * expectedLoss(g, me, key, r, now);
                     RoutePlan.Leg leg = r.movingLegs().isEmpty() ? null : r.movingLegs().get(0);
                     int need = Math.max(1, r.fuelSpent + (leg != null && leg.afterburn() ? eng.abSteps() : 0));

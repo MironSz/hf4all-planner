@@ -200,9 +200,16 @@ public final class Importances {
         }
     }
 
+    /**
+     * FW-07: while a project plan is built, only these goals have an importance of their own; the others weigh only what the project's
+     * goals ask of them (the boosts). Null: every goal its own.
+     */
+    static final ThreadLocal<java.util.Set<String>> OWN_ONLY = new ThreadLocal<>();
+
     /** The importance of one goal from its own formula and what arrived ({@code share}: the cap as a share of the strongest source). */
     private static Entry entry(GameState g, int me, Goal goal, Incoming in, double share) {
-        double own = Math.max(0, goal.importance(g, me));
+        java.util.Set<String> only = OWN_ONLY.get();
+        double own = only != null && !only.contains(goal.id()) ? 0 : Math.max(0, goal.importance(g, me));
         double total = own;
         Map<String, Double> split = new LinkedHashMap<>();
         boolean capped = false;

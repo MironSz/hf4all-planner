@@ -1,0 +1,86 @@
+{
+ "_doc": "GT-24 test: the k7 round params (loop-games/gw-to-tw/k7.json) over bot-params.json - the keys that differ",
+ "contractPlans": {
+  "built": true,
+  "enabled": true,
+  "openFirstVp": 8,
+  "reviewEveryYearsTw": 2,
+  "reviewFirstVp": 2.0,
+  "reviewTwShare": 0.5,
+  "twTurnVp": 0.5,
+  "twUnlockVp": 10
+ },
+ "economy": {
+  "blackSaleKeepsHeld": true
+ },
+ "factoryNetwork": {
+  "fewTypesPenalty": 10.0,
+  "kitKeepsGw": true,
+  "planDirtsideDome": 1.5,
+  "planOrdinal": true,
+  "upgradePull": 0.25
+ },
+ "freighter": {
+  "minYearsLeft": 20
+ },
+ "goodRocket": {
+  "upBlackMinNet": 3,
+  "upBlackShare": 0.1,
+  "upFadeByUse": true,
+  "upHereMinVp": 0.25,
+  "upKitWaitTurns": 3,
+  "upSingleShare": 0.5
+ },
+ "hand": {
+  "cutsKeepPlanned": true
+ },
+ "idle": {
+  "etaMade": true,
+  "etaStranded": true,
+  "homeBest": true,
+  "kitShipShared": true,
+  "waitReplan": true
+ },
+ "opening": {
+  "beltCalm": true,
+  "bundleFirst": true,
+  "contractAfterFactory": true,
+  "contractAfterHome": true,
+  "cutsResearch": true,
+  "etaMoney": true,
+  "etaRoom": true,
+  "etaStop": true,
+  "firstKitShare": 0.0,
+  "firstMissTurns": 40.0,
+  "firstSiteTypeShare": 0.25,
+  "kitInParts": true,
+  "kitOtherTop": true,
+  "kitSubset": true,
+  "sellForRoom": true
+ },
+ "projects": {
+  "aquasPerOp": 1.5,
+  "commit": {
+   "enabled": true,
+   "fewTypesSlack": 20,
+   "idleGate": true,
+   "newTypeHorizon": 20,
+   "newTypeSlack": 10,
+   "typeTurns": 0.5
+  },
+  "enabled": true,
+  "gw": {
+   "cardOverlap": true,
+   "enabled": true,
+   "ownMakerFirst": true,
+   "promoteFirst": true,
+   "shelterFirst": true,
+   "tripFuel": true,
+   "twBuilt": true,
+   "twContract": true,
+   "twParade": true
+  },
+  "turnsPerFactory": 12,
+  "weight": 1.0
+ }
+}

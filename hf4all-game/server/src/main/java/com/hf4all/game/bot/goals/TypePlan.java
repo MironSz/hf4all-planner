@@ -61,6 +61,10 @@ public final class TypePlan {
         BotParams.FactoryNetwork fp = params.factoryNetwork;
         Map<String, Double> gains = new LinkedHashMap<>();
         if (ctx != null) for (Goal goal : ctx.goals()) if (goal instanceof GoodRocketGoal rg && rg.params().isEmpty()) gains = rg.blackUpgradeGains(g, me);
+        // SQ-03: with the ship quality per flying Turn (goodRocket.qPerTurn) the ship's gain is a Turn's - scaled to the horizon's VP by
+        // planShipGainScale, against the cards' flat upgradeGain (the D scenario: Re Solar Moth 3/4 -> Colliding Beam 3/0.1 read 0.8 and lost
+        // to four small M Black-Sides at 5 each).
+        if (fp.planShipGainScale != 1) { Map<String, Double> sc = new LinkedHashMap<>(); for (var e : gains.entrySet()) sc.put(e.getKey(), e.getValue() * fp.planShipGainScale); gains = sc; }
         Map<String, Double> kitPull = FactoryKitGoal.blackTypePull(g, me, ctx, fp.kitBlackTypeBonus);
         Map<String, Integer> ownCards = new LinkedHashMap<>(), deckCards = new LinkedHashMap<>();
         Map<String, Double> upgrade = new LinkedHashMap<>();
@@ -73,16 +77,65 @@ public final class TypePlan {
         for (String deck : DECKS) for (String id : g.decks.getOrDefault(deck, List.of())) { String t = blackSpec(id); if (t != null) deckCards.merge(t, 1, Integer::sum); }
         Map<String, Double> ease = ease(g, me, ctx, params);
         Map<String, Double> gw = gwValue(g, me, params, ease);
+        // FW-09: our second Bernal's dome type, while no Factory of ours of it (its anchoring that promotes it needs one) - the Factory that comes
+        // first for the Dirtside project (the user's model of 2026-11-13: the Factory built before, or as part of it).
+        String dirtDome = null;
+        if (fp.planDirtsideDome > 0 && ctx != null)
+            for (Goal goal : ctx.goals()) if (goal instanceof DirtsideBernalGoal d && d.active(g, me)) {
+                com.hf4all.game.data.CardDb.Dome dome = d.secondDome(g, me);
+                if (dome != null && "spectral".equals(dome.k) && dome.spec != null && FactoryNetworkGoal.ownsFactory(g, me, dome.spec) == null) dirtDome = dome.spec;
+            }
+        String gwDome = gwDomeNeed(g, me, params); // GT-11
         Map<String, Double> out = new LinkedHashMap<>();
+        StringBuilder why = new StringBuilder();
         for (String t : TYPES) {
             if (!ease.containsKey(t)) continue;
             double s = -fp.planSiteCost * (1 - ease.get(t));
-            if (FactoryNetworkGoal.ownsFactory(g, me, t) == null)
-                s += gains.getOrDefault(t, 0.0) + kitPull.getOrDefault(t, 0.0) + fp.planCardWeight * ownCards.getOrDefault(t, 0) + upgrade.getOrDefault(t, 0.0) + fp.planDeckWeight * deckCards.getOrDefault(t, 0) + gw.getOrDefault(t, 0.0);
+            if (FactoryNetworkGoal.ownsFactory(g, me, t) == null) {
+                double up = gains.getOrDefault(t, 0.0) + kitPull.getOrDefault(t, 0.0) + fp.planCardWeight * ownCards.getOrDefault(t, 0) + upgrade.getOrDefault(t, 0.0) + fp.planDeckWeight * deckCards.getOrDefault(t, 0);
+                double gwPart = gw.getOrDefault(t, 0.0);
+                // FW-08 (the user's rule of thumb, 2026-11-13): the first Factory (or the first two) serves the Rocket's and the kit's upgrades,
+                // the later ones the Operational GW (its maker, supports, dome) - each part weighed by the Factory's ordinal.
+                if (fp.planOrdinal) {
+                    boolean early = FactoryNetworkGoal.factories(g, me) < fp.planUpgradeFactories;
+                    up *= early ? 1.0 : fp.planUpgradeLate;
+                    gwPart *= early ? fp.planGwEarly : fp.planGwLate;
+                }
+                s += up + gwPart + (t.equals(dirtDome) ? fp.planDirtsideDome : 0) + (t.equals(gwDome) ? fp.planGwDomeOp : 0);
+                why.append(String.format(java.util.Locale.ROOT, " %s: site %.1f ship %.1f kit %.1f own %d upgrade %.1f deck %d gw %.1f%s;", t, -fp.planSiteCost * (1 - ease.get(t)),
+                        gains.getOrDefault(t, 0.0), kitPull.getOrDefault(t, 0.0), ownCards.getOrDefault(t, 0), upgrade.getOrDefault(t, 0.0), deckCards.getOrDefault(t, 0), gwPart,
+                        t.equals(gwDome) ? String.format(java.util.Locale.ROOT, " gw-dome %.1f", fp.planGwDomeOp) : ""));
+            }
             out.put(t, s);
         }
-        if (m != null) m.put(mk, out);
+        if (m != null) { m.put(mk, out); m.put(List.of("typePlanWhy", mk), why.toString()); }
+        LAST_WHY.set(why.toString());
         return out;
+    }
+
+    /**
+     * GT-11: the spectral type of our GW's promotion dome while the GW is in space on its Black-Side, no Factory of ours is of that type and
+     * {@code planGwDomeOpYears} or more years are left; null otherwise (or with {@code planGwDomeOp} off).
+     */
+    static String gwDomeNeed(GameState g, int me, BotParams params) {
+        if (params.factoryNetwork.planGwDomeOp <= 0 || com.hf4all.game.bot.Currency.yearsLeft(g) < params.factoryNetwork.planGwDomeOpYears) return null;
+        CardInst gw = GwRocketGoal.gwCard(g, me);
+        if (gw == null || !"b".equals(gw.side)) return null;
+        CardDb.Dome dome = Promotion.domeOf(gw);
+        if (dome == null || !"spectral".equals(dome.k) || dome.spec == null || !TYPES.contains(dome.spec)) return null;
+        return FactoryNetworkGoal.ownsFactory(g, me, dome.spec) == null ? dome.spec : null;
+    }
+
+    /** The parts of the last {@link #scores} computed on this thread (for the log). */
+    static final ThreadLocal<String> LAST_WHY = new ThreadLocal<>();
+
+    /** The parts of each type's score for this position, for the log ("" before {@link #scores} ran). */
+    public static String why(GameState g, int me, GoalContext ctx, BotParams params) {
+        scores(g, me, ctx, params);
+        Map<Object, Object> m = ctx == null ? null : ctx.memo();
+        Object mk = List.of("typePlan", me, RocketKit.stateKey(g, me), List.copyOf(g.players.get(me).hand), FactoryNetworkGoal.claimsSignature(g), deckSignature(g));
+        Object w = m == null ? null : m.get(List.of("typePlanWhy", mk));
+        return w != null ? (String) w : String.valueOf(LAST_WHY.get());
     }
 
     /** The plan's type: the best score, the previous plan kept unless another beats it by planMargin; null with no open Site. */
@@ -115,6 +168,17 @@ public final class TypePlan {
         return out;
     }
 
+    /**
+     * SQ-02 (the user's order of 2026-11-13): our cards (the Hand, our stacks off their Black-Side) that a Factory of {@code type} makes on their
+     * Black-Side - the upgrades a Factory of that type brings within reach.
+     */
+    public static int upgradeable(GameState g, int me, String type) {
+        if (type == null) return 0;
+        int n = 0;
+        for (String id : ownedIds(g, me)) if (type.equals(blackSpec(id))) n++;
+        return n;
+    }
+
     /** The spectral type of a card's Black-Side, or null (none, or no type). */
     static String blackSpec(String id) {
         CardDb.CardDef def = GameData.get().cards.def(id);
@@ -144,7 +208,26 @@ public final class TypePlan {
         }
         for (String k : StateOps.STACKS) { Stack s = p.stacks.get(k); if (s != null) for (CardInst c : s.cards) if (Isotope.isGw(c) && !Promotion.isPromoted(c)) ours.add(c); }
         if (ours.isEmpty()) {
-            for (String id : g.decks.getOrDefault(Isotope.DECK, List.of())) { String t = blackSpec(id); if (t != null) out.merge(t, params.factoryNetwork.planGwDeck, Double::sum); }
+            Map<String, Double> pair = new LinkedHashMap<>();
+            boolean pairs = params.factoryNetwork.planGwPair > 0 && com.hf4all.game.bot.Currency.yearsLeft(g) >= params.factoryNetwork.planGwPairYears;
+            for (String id : g.decks.getOrDefault(Isotope.DECK, List.of())) {
+                String t = blackSpec(id);
+                if (t == null) continue;
+                out.merge(t, params.factoryNetwork.planGwDeck, Double::sum);
+                // GT-19: a Factory of T makes this card and it is promoted there or at a Factory of ours - the GW and its TW from one new type
+                CardDb.CardSide b = GameData.get().cards.def(id).b;
+                String dome = b != null && b.dome != null && "spectral".equals(b.dome.k) ? b.dome.spec : null;
+                if (pairs && dome != null && (dome.equals(t) || FactoryNetworkGoal.ownsFactory(g, me, dome) != null)) pair.merge(t, params.factoryNetwork.planGwPair, Math::max);
+            }
+            for (var e : pair.entrySet()) out.merge(e.getKey(), e.getValue(), Double::sum);
+            // GT-19b: no Factory of ours makes any card of the GW deck (the GW project closed) - every type that makes one is pulled
+            boolean need = params.factoryNetwork.planGwNeed > 0 && com.hf4all.game.bot.Currency.yearsLeft(g) >= params.factoryNetwork.planGwPairYears;
+            if (need) for (String id : g.decks.getOrDefault(Isotope.DECK, List.of())) { String t = blackSpec(id); if (t != null && FactoryNetworkGoal.ownsFactory(g, me, t) != null) need = false; }
+            if (need) {
+                java.util.Set<String> makers = new java.util.HashSet<>();
+                for (String id : g.decks.getOrDefault(Isotope.DECK, List.of())) { String t = blackSpec(id); if (t != null) makers.add(t); }
+                for (String t : makers) out.merge(t, params.factoryNetwork.planGwNeed, Double::sum);
+            }
             return out;
         }
         for (CardInst c : ours) {

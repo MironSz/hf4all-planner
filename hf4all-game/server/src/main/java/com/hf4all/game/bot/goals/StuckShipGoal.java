@@ -184,8 +184,18 @@ public final class StuckShipGoal implements Goal {
         // whose GW has nothing made here waits for nothing and holds the Rocket slot the next kit needs. Seed 54290 (loop g94, 4e692a9) P0
         // Y68-Y84: the Operational TW Dusty Plasma (gw-rocket left []), a non-Operational VASIMR and two radiators on our Factory at Enceladus,
         // no route home on any fuel; read never stuck, the Rocket slot stayed held, the kit in the Hand "waited for a ship" 16 years, 25 -> 85 Aquas.
+        // IP-10 (idle.gwMarooned): nor the crewless GW Rocket marooned there (marooned: no way home on any fuel) whose GW has nothing made here -
+        // the GW goal reads its GW lost (change 165, GwProject "the Rocket is marooned"); shielded, it held the slot and no write-off was asked.
+        // j3-s46365 P1 Y51-Y78: the GW Rocket (net 12, 0 fuel) on our Factory at Titan: Kraken Mare, the kit "waits for a ship" 27 years.
         if ("rocket".equals(key) && s.cards.stream().anyMatch(com.hf4all.game.engine.Isotope::isGw) && FreighterGoal.factories(g, me).contains(s.node)
-                && gwParkSlot(g, me, ctx) == null && !(crewMarooned(g, me, ctx, s, params) && !gwFixHere(g, me, ctx, s.node))) return false;
+                && gwParkSlot(g, me, ctx) == null && !(crewMarooned(g, me, ctx, s, params) && !gwFixHere(g, me, ctx, s.node))
+                && !gwMarooned(g, me, ctx, s, params) // GT-24 (projects.gw.maroonedFree)
+                && !(params.idle.gwMarooned && marooned(g, me, ctx, s) && !gwFixHere(g, me, ctx, s.node))) return false; // IP-10
+        // FW-13 (the framework's long plans, 2026-11-14): the GW Rocket whose GW model sees the whole way to Operational (GwProject: no estimate in it,
+        // the refuels, the flight to the support, its making) waits for nothing it lacks - the way is the plan. Scenario 2 Y52: the GW in the Rocket
+        // on our Ganymede Factory, the reactor at our Io Factory six refuels and a flight away; crewMarooned (no way home) wrote it off, Dumbo and the
+        // heat pipe to the Hand, the GW never Operational.
+        if ("rocket".equals(key) && params.projects.gw.enabled && s.cards.stream().anyMatch(com.hf4all.game.engine.Isotope::isGw) && gwWayOpen(g, me, ctx)) return false;
         // A Rocket with no engine left, away from the Bank, is stuck even on our Factory: no refuel flies it, and the Rocket slot is
         // lost to the kits at the Bank (seed 61 P1 Y46: the kit's supports industrialized, the Crew home with the Colony, 36 idle years).
         boolean dead = "rocket".equals(key) && !StateOps.bankNode(p).equals(s.node) && RocketKit.shipOf(g, me, key, ctx) == null;
@@ -248,6 +258,17 @@ public final class StuckShipGoal implements Goal {
      * (change 98). Nor while the Crew alone, the cargo dropped to the Hand, has a way home (change 167, {@link CrewHomeGoal#dropped}: played
      * on a copy, the Crew's own Fuel Strip - the whole ship's wet step under-reads it). Memoised per position.
      */
+    /** FW-13: our GW goal's model sees the whole way to an Operational GW ({@link GwProject.Eta#full}). */
+    private static boolean gwWayOpen(GameState g, int me, GoalContext ctx) {
+        if (ctx == null) return false;
+        for (com.hf4all.game.bot.Goal goal : ctx.goals())
+            if (goal instanceof GwRocketGoal gw) {
+                GwProject.Eta e = gw.eta(g, me);
+                return e != null && e.open() && e.full() && e.turns() > 0;
+            }
+        return false;
+    }
+
     static boolean crewMarooned(GameState g, int me, GoalContext ctx, Stack s, BotParams params) {
         Player p = g.players.get(me);
         if (ctx == null || !helpPoint(g, me, s.node) || StateOps.bankNode(p).equals(s.node) || s.cards.stream().noneMatch(c -> c.crew != null)) return false;
@@ -331,10 +352,34 @@ public final class StuckShipGoal implements Goal {
         Player p = g.players.get(me);
         Stack s = p.stacks.rocket;
         if (s == null || s.cards.isEmpty() || s.cards.stream().noneMatch(com.hf4all.game.engine.Isotope::isGw) || !FreighterGoal.factories(g, me).contains(s.node)) return null;
-        if (s.cards.stream().anyMatch(c -> c.crew != null) || RocketKit.shipOf(g, me, "rocket", ctx) != null) return null;
+        if (s.cards.stream().anyMatch(c -> c.crew != null)) return null;
+        // GT-24b: a marooned GW Rocket that still has an engine parks too (the GW kept in space, the Rocket slot free) - not only an engineless one
+        if (RocketKit.shipOf(g, me, "rocket", ctx) != null && !(ctx != null && gwMarooned(g, me, ctx, s, ctx.params()))) return null;
         String slot = p.stacks.out1 == null ? "out1" : p.stacks.out2 == null ? "out2" : null;
         if (slot == null || ctx == null) return slot;
         return gwFixHere(g, me, ctx, s.node) ? null : slot;
+    }
+
+    /**
+     * GT-24 ({@code projects.gw.maroonedFree}): our GW Rocket without the Crew, marooned ({@link #marooned}: no way home on any fuel, after
+     * the refuels there) on a Site where the GW goal makes nothing of its GW ({@link #gwFixHere}) - it waits there for nothing.
+     */
+    public static boolean gwMarooned(GameState g, int me, GoalContext ctx, Stack s, BotParams params) {
+        if (params == null || !params.projects.gw.maroonedFree || ctx == null || s == null || s != g.players.get(me).stacks.rocket) return false;
+        if (s.cards.stream().noneMatch(com.hf4all.game.engine.Isotope::isGw)) return false;
+        return (marooned(g, me, ctx, s) || gwEngineless(g, me, ctx, s, params)) && !gwFixHere(g, me, ctx, s.node);
+    }
+
+    /**
+     * GT-24b ({@code projects.gw.maroonedFree}): our Operational GW's Rocket without the Crew that no engine flies on its tank (the GW burns only
+     * isotopes, F4: a water refuel takes its last engine) on a Site away from the Bank and our iso Factories, where no refuel gives isotopes.
+     */
+    public static boolean gwEngineless(GameState g, int me, GoalContext ctx, Stack s, BotParams params) {
+        if (params == null || !params.projects.gw.maroonedFree || ctx == null || s == null || s != g.players.get(me).stacks.rocket) return false;
+        if (s.cards.stream().noneMatch(com.hf4all.game.engine.Isotope::isGw) || s.cards.stream().anyMatch(c -> c.crew != null)) return false;
+        com.hf4all.game.data.GameMap.Node n = GameData.get().map.node(s.node);
+        if (n == null || !n.isSite() || StateOps.bankNode(g.players.get(me)).equals(s.node) || GwRocketGoal.isoFactories(g, me).contains(s.node)) return false;
+        return GwRocketGoal.operational(g, me) && RocketKit.shipOf(g, me, "rocket", ctx) == null;
     }
 
     /** A support of the Rocket's GW the GW goal ET-produces at our Factory on {@code node} (the wait of change 136). */
@@ -893,6 +938,8 @@ public final class StuckShipGoal implements Goal {
                     purse + " Aquas of tanks, FTs and FINAO for the relief ship"));
         }
         int mass = v.fts();
+        // FW-12 guard (framework, 2026-11-16): a relief card with no card definition crashed the game (g108 fw27b Y47 P0, NPE in Cards.sideStats);
+        // its Mass is skipped here - the root cause (where such an id enters the variant's cards) is the hub's (bugs.txt FW-12).
         for (String id : v.cards()) if (GameData.get().cards.def(id) != null) mass += Cards.massOf(CardInst.patent(id, "w", 0));
         out.add(Boost.of(from, GoodRocketGoal.NAME, Map.of("mass", String.valueOf(mass)), Boost.Strength.LOW, "a relief ship for " + mass + " Mass"));
         return out;

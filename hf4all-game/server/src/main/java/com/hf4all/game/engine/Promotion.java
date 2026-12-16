@@ -230,6 +230,8 @@ public final class Promotion {
         if (o.key.equals("rocket")) StateOps.syncRocketDry(p); // the Purple-Side has its own Mass
         CardStats to = Cards.stats(c);
         boolean bernal = BernalStack.isBernalCard(c);
+        GameEvents.emit(g, "Promote", p.idx).put("card", c.id).put("uid", c.uid).put("deck", GameEvents.deck(c.id)).put("from", from).put("to", to.name).put("cardKind", to.kind)
+                .put("kind", bernal ? "bernal" : "TW Thruster".equals(to.kind) ? "tw" : "other").put("site", o.node).put("stack", o.key).put("free", free);
         Dice.log(g, p.name + " promotes " + from + " to its Purple-Side " + to.name + " (" + to.kind + ") at the " + o.why + " on " + map().name(o.node) + (bernal ? " (2A3b: it is a Lab now and supports 2 Colonists)" : " (1A5)") + ".", null, "good");
         StateOps.cleanupStacks(g, p); // exomigration for a promoted Bernal' 2nd Colonist, ability sync
     }

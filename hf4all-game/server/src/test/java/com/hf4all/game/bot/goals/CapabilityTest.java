@@ -192,6 +192,37 @@ class CapabilityTest {
         assertTrue(plain.propose(g, me, ctx).isEmpty(), "a card to keep still waits for the roll");
     }
 
+    /**
+     * OT-13 (opening.cutsResearch): before our first Factory a research right before Budget Cuts is not barred - the cut takes one card of our
+     * choice, so with cards in the Hand the research leaves one more after it (h3-s96047 P1 Y27, Y29: "missing [refinery]", a Fundraise each).
+     */
+    @Test
+    void beforeTheFirstFactoryAResearchIsNotBarredByTheHandBeforeBudgetCuts() {
+        GoalContext ctx = planner().context();
+        GameState g = HomeBernalGoalTest.game();
+        int me = g.current;
+        Player p = g.players.get(me);
+        int pos = -1;
+        for (int c = 0; c < 12 && pos < 0; c++) { g.cyclePos = c; if (AcquireCardLeaf.turnsBeforeBudgetCuts(g) == 0) pos = c; }
+        assertTrue(pos >= 0, "a year right before a yellow Event Roll");
+        p.hand.removeIf(id -> !"bernal".equals(GameData.get().cards.deckOf(id)) && com.hf4all.game.engine.Contracts.patentHand(p) > 0);
+        while (com.hf4all.game.engine.Contracts.patentHand(p) < 2) p.hand.add(g.decks.get("reactor").remove(g.decks.get("reactor").size() - 1));
+        BotParams on = BotParams.defaults();
+        on.opening.cutsResearch = true;
+        AcquireCardLeaf off = bound(new AcquireCardLeaf(Map.of("deck", "refinery"), PARAMS), null, g, me, ctx);
+        assertTrue(off.propose(g, me, ctx).isEmpty(), "off: the research waits for the roll");
+        AcquireCardLeaf free = bound(new AcquireCardLeaf(Map.of("deck", "refinery"), on), null, g, me, ctx);
+        assertEquals(1, free.propose(g, me, ctx).size(), "on, no Factory of ours: the research is proposed");
+        // the research to sell too (rounds w1 + j2: 27 of the Home Bernal's 36 stage-3 Fundraises in the yellow season, 2-3 cards in the Hand)
+        assertTrue(AcquireCardLeaf.saleResearches(g, me, PARAMS).isEmpty(), "off: no research to sell before the roll");
+        assertFalse(AcquireCardLeaf.saleResearches(g, me, on).isEmpty(), "on, no Factory of ours: a research to sell");
+        String site = "1148"; // Titan: Kraken Mare
+        StateOps.site(g, site).claim = me;
+        StateOps.site(g, site).factory = true;
+        assertTrue(free.propose(g, me, ctx).isEmpty(), "on, with a Factory: the limit as before");
+        assertTrue(AcquireCardLeaf.saleResearches(g, me, on).isEmpty(), "on, with a Factory: no research to sell before the roll");
+    }
+
     @Test
     void aGoodRocketInstanceIsSatisfiedByTheCrewsEngine() {
         GoalContext ctx = planner().context();

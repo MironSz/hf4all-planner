@@ -87,6 +87,8 @@ public final class DirtsideBernalGoal implements Goal {
         if (anchoredSecond(p) != null && BernalKit.bernalStack(p) == null && !aboard(p)) return !stagesLeft(g, me).isEmpty(); // change 170: its Lab promotion
         if (anchorages(g, me).isEmpty()) return false;
         if (BernalKit.bernalStack(p) != null || aboard(p) || buriedInHome(p)) return true;
+        // DP-01 (the user's order of goals, 2026-11-17): a second Bernal not begun yet waits for the first Factories
+        if (params.dirtside.pathEnabled && FactoryNetworkGoal.factories(g, me) < params.dirtside.pathMinFactories) return false;
         if (BernalStack.freeFigures(p).isEmpty()) return false;
         boolean card = handIndex(g, me) >= 0 || (g.decks.get("bernal") != null && !g.decks.get("bernal").isEmpty() && (Operations.limitBlock(p, "bernal") == null || uselessHand(g, me) >= 0));
         return card;
@@ -136,7 +138,7 @@ public final class DirtsideBernalGoal implements Goal {
         for (BernalStack.Dirtside d : BernalStack.dirtsides(g)) taken.add(d.site());
         List<Anchorage> out = new ArrayList<>();
         java.util.Set<String> seen = new java.util.HashSet<>();
-        for (String f : ours) for (String n : map.adj(f)) {
+        for (String f : ours) for (String n : params.dirtside.pathEnabled ? anchorSpaces(f) : map.adj(f)) {
             if (!seen.add(n) || !isLegalAnchorage(g, map, n)) continue;
             int hyd = 0;
             for (String site : map.adjacentSites(n)) {
@@ -208,6 +210,48 @@ public final class DirtsideBernalGoal implements Goal {
     }
 
     /**
+     * DP-01: the Spaces Site {@code site} is Adjacent to where a Bernal may anchor (2A5a: no Site, no lander burn, no Hazard, a Space a move
+     * may end on, no Home Orbit) - "Adjacent" as the glossary and {@link BernalStack#dirtsides} read it, through lander burns, crash hazards
+     * and decorative points ({@link GameMap#adjacentSites}). Before, the goal read only the Factory's own neighbours: 67 of the 188 Sites had
+     * an anchorage (182 have one), none of the 10 Atmospheric Sites and 1 of the 18 Submarine ones - rounds m1 and m2 (24 seats): 22 seats had
+     * a Mars Factory (Atmospheric, three Bernals of that dome), the goal was active in 10 and read "cycle the deck" past L1 Climate Control.
+     */
+    public static List<String> anchorSpaces(String site) {
+        GameMap map = GameData.get().map;
+        Map<String, List<String>> all = ANCHOR_SPACES;
+        if (all == null || ANCHOR_MAP != map) {
+            all = new java.util.HashMap<>();
+            for (GameMap.Node N : map.nodes().values()) {
+                if (N.isSite() || N.land > 0 || N.haz != null || "radhaz".equals(N.t) || "decorative".equals(N.t) || BernalStack.isHomeOrbit(N.id) || !map.canStop(N.id)) continue;
+                for (String s : map.adjacentSites(N.id)) all.computeIfAbsent(s, k -> new ArrayList<>()).add(N.id);
+            }
+            for (List<String> l : all.values()) java.util.Collections.sort(l);
+            ANCHOR_MAP = map;
+            ANCHOR_SPACES = all;
+        }
+        return all.getOrDefault(site, List.of());
+    }
+
+    private static volatile Map<String, List<String>> ANCHOR_SPACES;
+    private static volatile GameMap ANCHOR_MAP;
+
+    /**
+     * DP-01: is the Lab promotion (the stage {@code promoted}) pursued in this game? Not under Module 4 with its augmentations (4C7e: Colonists
+     * with 3 different ones present - not pursued); under Module 4 played without promotion implants ({@code config.noPromotionImplants}) only
+     * with {@code dirtside.pathEnabled} (before, never under Module 4: rounds m1 and m2 could not promote a second Bernal at all).
+     */
+    public boolean labStage(GameState g) {
+        if (!StateOps.hasModule(g, "m4")) return true;
+        return params.dirtside.pathEnabled && com.hf4all.game.engine.Augmentations.noPromotionImplants(g);
+    }
+
+    /**
+     * DP-01: project {@code dirtside} ends with the anchoring in this game - the path on and no Lab stage to pursue ({@link #labStage}), or
+     * (DP-03, {@code dirtside.pathBuilt}) always: the Lab promotion is project {@code dirtside-up}'s.
+     */
+    public boolean endsAnchored(GameState g) { return params.dirtside.pathEnabled && (params.dirtside.pathBuilt || !labStage(g)); }
+
+    /**
      * The domes the second Bernal may have: its own once we hold a second Bernal we can promote ({@link #secondDome}), none for a stack or
      * a Rocket's Bernal that cannot be promoted, else those of the Bernal cards still in the deck (its make-up is known, not its order).
      * A Hand Bernal that no Factory of ours promotes counts for nothing (the user's rule, 2026-11-09: a top Bernal that matches a Factory of
@@ -238,7 +282,7 @@ public final class DirtsideBernalGoal implements Goal {
     }
 
     /** The Hand index of a Bernal card a Factory of ours would promote at one of its anchorages ({@link #promotable}), or -1. */
-    int handIndex(GameState g, int me) {
+    public int handIndex(GameState g, int me) {
         Player p = g.players.get(me);
         for (int i = 0; i < p.hand.size(); i++) {
             String id = p.hand.get(i);
@@ -272,12 +316,21 @@ public final class DirtsideBernalGoal implements Goal {
         return false;
     }
 
+    /**
+     * DP-03: tanks the flight with the second Bernal loads at the Bank on top of the way out's - the carrier's way back. Set by the trip's
+     * builder ({@code GoalBot.builtDirtsidePlan}) while it builds, 0 otherwise. Game d1-s94188 P1: anchored Y59 and promoted Y60, the Rocket
+     * stood at the anchorage with "no way home" for the 24 years left and the factory kit waited for a ship.
+     */
+    private int spareTanks;
+
+    public void spareTanks(int n) { spareTanks = Math.max(0, n); }
+
     /** The coarse stages of the distance, in order ({@code dirtside.stageValue}); {@code promoted} (change 170): the Lab promotion (2A5e, 2A3b). */
     public static final List<String> STAGES = List.of("card", "built", "supported", "aboard", "atAnchorage", "anchored", "promoted");
 
-    /** The stages from {@code stage} on; without {@code promoted} under Module 4 (its augmentations, 4C7e, are not pursued). */
-    private static List<String> from(GameState g, String stage) {
-        return STAGES.subList(STAGES.indexOf(stage), STAGES.size() - (StateOps.hasModule(g, "m4") ? 1 : 0));
+    /** The stages from {@code stage} on; without {@code promoted} where the Lab promotion is not pursued ({@link #labStage}: Module 4's augmentations, 4C7e). */
+    private List<String> from(GameState g, String stage) {
+        return STAGES.subList(STAGES.indexOf(stage), STAGES.size() - (labStage(g) ? 0 : 1));
     }
 
     /**
@@ -295,11 +348,11 @@ public final class DirtsideBernalGoal implements Goal {
     }
 
     /** Our Factories Adjacent to the anchored second Bernal {@code s} whose Site matches its dome (a Colony there promotes it, 2A3b); none once promoted, none with Module 4. */
-    static List<String> promotionSites(GameState g, int me, Stack s) {
+    List<String> promotionSites(GameState g, int me, Stack s) {
         List<String> out = new ArrayList<>();
         int bi = s == null ? -1 : BernalStack.indexOfCard(s.cards);
-        // Module 4 (4C7e: Colonists with 3 augmentations present) is not pursued: no promotion stage there
-        if (bi < 0 || "p".equals(s.cards.get(bi).side) || StateOps.hasModule(g, "m4")) return out;
+        // Module 4 (4C7e: Colonists with 3 augmentations present) is not pursued: no promotion stage there (labStage)
+        if (bi < 0 || "p".equals(s.cards.get(bi).side) || !labStage(g)) return out;
         com.hf4all.game.data.CardDb.Dome dome = com.hf4all.game.engine.Cards.stats(s.cards.get(bi)).dome;
         GameMap map = GameData.get().map;
         for (String x : map.adjacentSites(s.node)) {
@@ -563,7 +616,7 @@ public final class DirtsideBernalGoal implements Goal {
         List<CardInst> keep = leanKeep(g, me, s.cards);
         if (keep != null) {
             StringBuilder k = new StringBuilder();
-            for (CardInst c : keep) k.append(k.length() == 0 ? "" : ", ").append(GameData.get().cards.def(c.id).front().name);
+            for (CardInst c : keep) k.append(k.length() == 0 ? "" : ", ").append(c.isCrew() ? "Crew" : GameData.get().cards.def(c.id).front().name);
             b.append("]; lean carrier [").append(k);
         }
         return "; no carrier, Rocket+Bernal engines [" + b + "]";
@@ -704,30 +757,226 @@ public final class DirtsideBernalGoal implements Goal {
         List<CardInst> best = null;
         List<CardInst> all = new ArrayList<>(own);
         all.addAll(bern);
-        if (carry(g, me, carrier(g, me, own, bern, true), all) == null) {
+        boolean heavy = carry(g, me, carrier(g, me, own, bern, true), all) == null;
+        if (heavy) {
+            // DP-04: the home carrier's set first, once its cards are all aboard (a Rocket of more than 12 cards leaves the masks short)
+            List<CardInst> known = knownCarrier(g, me, own, bern, r.node);
+            if (known != null) {
+                List<CardInst> with = new ArrayList<>(known);
+                with.addAll(bern);
+                if (carry(g, me, carrier(g, me, known, bern, false), with) != null) best = known;
+            }
+        }
+        if (best == null && heavy) {
             CardDb db = GameData.get().cards;
             List<CardInst> cs = own;
             int n = Math.min(cs.size(), 12), tried = 0;
             List<Integer> masks = new ArrayList<>();
             for (int m = 1; m < (1 << n) - (r.allFts() > 0 ? 0 : 1); m++) masks.add(m); // the whole Rocket too when only its FTs are parked
             masks.sort(java.util.Comparator.comparingInt(Integer::bitCount));
-            for (int m : masks) {
-                List<CardInst> keep = new ArrayList<>();
-                boolean thruster = false;
-                for (int i = 0; i < n; i++) if ((m & (1 << i)) != 0) {
-                    keep.add(cs.get(i));
-                    thruster |= "thruster".equals(db.deckOf(cs.get(i).id));
+            // DP-03: first a set that flies on its own once the Bernal is unloaded (its engine's supports its own, not the Bernal's: probe
+            // from a5b-s16148 Y58, P0 - the Nuclear Drill kept alone ran on the Bernal's generator and stood dead at the anchorage)
+            boolean built = params.dirtside.pathEnabled && params.dirtside.pathBuilt;
+            for (int pass = built ? 0 : 1; pass < 2 && best == null; pass++) {
+                tried = 0;
+                for (int m : masks) {
+                    List<CardInst> keep = new ArrayList<>();
+                    boolean thruster = false;
+                    for (int i = 0; i < n; i++) if ((m & (1 << i)) != 0) {
+                        keep.add(cs.get(i));
+                        thruster |= "thruster".equals(db.deckOf(cs.get(i).id)) || built && thrusts(cs.get(i));
+                    }
+                    if (!thruster) continue;
+                    if (pass == 0 && RocketKit.enginesOfExactly(g, me, keep, r.node).stream().noneMatch(e -> e.net() >= 1 && e.fuelPerBurn() <= CARRIER_FUEL + 1e-9)) continue;
+                    if (++tried > LEAN_MAX_SETS) break;
+                    List<CardInst> with = new ArrayList<>(keep);
+                    with.addAll(bern);
+                    if (carry(g, me, carrier(g, me, keep, bern, false), with) != null) { best = keep; break; }
                 }
-                if (!thruster) continue;
-                if (++tried > LEAN_MAX_SETS) break;
-                List<CardInst> with = new ArrayList<>(keep);
-                with.addAll(bern);
-                if (carry(g, me, carrier(g, me, keep, bern, false), with) != null) { best = keep; break; }
             }
         }
         if (memo != null) memo.put(mk, best == null ? List.of() : best);
         return best;
     }
+
+    /**
+     * DP-06 ({@code dirtside.pathFundraise}): the Aquas the second Bernal's cheapest paid step now (its construction, a support's boost
+     * into it) lacks; 0 when no such step is asked or one is paid for. Game d7-s64369 P0 Y54-Y60: "boost a generator into the second
+     * Bernal" asked with 5 Aquas held, its leaf proposed nothing, the way read "no step" for 7 Turns.
+     */
+    public int aquasShort(GameState g, int me) {
+        int need = Integer.MAX_VALUE;
+        for (Boost b : asks(g, me)) {
+            if (BuildBernalLeaf.NAME.equals(b.to())) need = Math.min(need, BernalStack.BUILD_COST);
+            else if (BoostLeaf.NAME.equals(b.to())) need = Math.min(need, BoostLeaf.need(g, me, b.params()));
+        }
+        if (need == Integer.MAX_VALUE || need >= Integer.MAX_VALUE / 2) return 0;
+        return Math.max(0, need - g.players.get(me).aquas);
+    }
+
+    /**
+     * DP-03: could the Rocket as it is carry the second Bernal - with {@code cargo} (the second Bernal's stack, else a Bernal card of the
+     * Hand or the deck's top) aboard on the Home Bernal's Space, whole or as some lean set of its cards, does an engine of its own of at
+     * most {@link #CARRIER_FUEL} fuel per Burn have a net thrust of 1 or more? No route is searched: the Rocket may be anywhere now. The
+     * supports are boosted (their Aquas, their Operations) only with such a carrier in sight - replay a8-s16148-y58: both seats supported
+     * the second Bernal (Y65, Y74) and no Rocket of theirs could lift it (Ponderomotive VASIMR net -1; the Crew's engine alone).
+     */
+    public boolean carrierInSight(GameState g, int me) {
+        Player p = g.players.get(me);
+        if (aboard(p)) return true;
+        Stack r = p.stacks.rocket, s = BernalKit.bernalStack(p);
+        String node = s != null ? s.node : BernalStack.homeNode(p);
+        if (r == null || node == null) return false;
+        List<CardInst> cargo;
+        if (s != null) cargo = s.cards;
+        else {
+            int hi = handIndex(g, me);
+            List<String> deck = g.decks.get("bernal");
+            String id = hi >= 0 ? p.hand.get(hi) : deck == null || deck.isEmpty() ? null : deck.get(0);
+            if (id == null) return false;
+            cargo = List.of(CardInst.patent(id, "w", 726002));
+        }
+        Map<Object, Object> memo = ctx == null ? null : ctx.memo();
+        String hk = BernalStack.homeKey(p);
+        Object mk = List.of("dirtsideCarrierInSight", me, com.hf4all.game.util.Json.write(r), cargo.stream().map(c -> c.id + c.side).toList(), node, g.cyclePos,
+                params.dirtside.pathHomeCarrier && hk != null ? com.hf4all.game.util.Json.write(p.stacks.get(hk)) : ""); // DP-04: the Home Bernal's cards count too
+        if (memo != null && memo.get(mk) instanceof Boolean b) return b;
+        boolean ok = thrifty(g, me, r.cards, cargo, node, r.ftsOr0(), r.isoFtsOr0());
+        if (!ok) {
+            CardDb db = GameData.get().cards;
+            int n = Math.min(r.cards.size(), 12), tried = 0;
+            List<Integer> masks = new ArrayList<>();
+            for (int m = 1; m < (1 << n); m++) masks.add(m);
+            masks.sort(java.util.Comparator.comparingInt(Integer::bitCount));
+            for (int m : masks) {
+                List<CardInst> keep = new ArrayList<>();
+                boolean thruster = false;
+                for (int i = 0; i < n; i++) if ((m & (1 << i)) != 0) {
+                    keep.add(r.cards.get(i));
+                    thruster |= "thruster".equals(db.deckOf(r.cards.get(i).id)) || thrusts(r.cards.get(i));
+                }
+                if (!thruster) continue;
+                if (++tried > LEAN_MAX_SETS) break;
+                if (thrifty(g, me, keep, cargo, node, 0, 0)) { ok = true; break; }
+            }
+        }
+        if (!ok && homeCarrier(g, me, cargo, node) != null) ok = true; // DP-04: with the Home Bernal's cards
+        if (memo != null) memo.put(mk, ok);
+        return ok;
+    }
+
+    /** {@link #carrierInSight}: {@code own} with {@code cargo} aboard on {@code node} flies on an engine of its own of at most {@link #CARRIER_FUEL} fuel per Burn. */
+    private static boolean thrifty(GameState g, int me, List<CardInst> own, List<CardInst> cargo, String node, int fts, int isoFts) {
+        List<CardInst> cards = new ArrayList<>(own);
+        cards.addAll(cargo);
+        for (RocketKit.EngineInfo e : RocketKit.enginesOfExactly(g, me, cards, node, fts, isoFts)) {
+            int i = e.engine().idx();
+            if (e.fuelPerBurn() <= CARRIER_FUEL + 1e-9 && e.net() >= 1 && !(i >= 0 && i < cards.size() && BernalStack.isBernalCard(cards.get(i)))) return true;
+        }
+        return false;
+    }
+
+    /**
+     * DP-03: a card of another deck with a thrust triangle of its own (a robonaut: the Nuclear Drill, 2 fuel per Burn) - a lean carrier's
+     * engine too. Replay a5b-s16148 P0 (probe from Y58): the Rocket with the second Bernal and its three supports was past the 32 limit,
+     * the lean sets were tried only around a card of the thruster deck (the Calypso sail, net 0) and none carried it.
+     */
+    private static boolean thrusts(CardInst c) {
+        return c.crew == null && !BernalStack.isBernalCard(c) && com.hf4all.game.engine.Cards.stats(c).thrust != null;
+    }
+
+    /** DP-04: the supports {@link #homeCarrier} adds to a thruster at most, and the engine sets it tries at most. */
+    static final int HOME_CARRIER_SUPPORTS = 3, HOME_CARRIER_MAX_SETS = 800;
+
+    /**
+     * DP-04 ({@code dirtside.pathHomeCarrier}): the fewest cards of the Rocket and of the Home Bernal standing on {@code node} - the Crew,
+     * one thruster (or a card with a thrust triangle of its own) and at most {@link #HOME_CARRIER_SUPPORTS} supports - whose engine of at
+     * most {@link #CARRIER_FUEL} fuel per Burn lifts {@code cargo} with a net thrust of 1 or more; null without the Crew aboard, without the
+     * Home Bernal there, or without such a set. No route is searched, as {@link #carrierInSight}. Round d4 / d5: nine seats read "no
+     * carrier in sight" for up to 29 Turns with such an engine parked at their Home Bernal (probe on d4-s99457 Y66 P0: De Laval Nozzle with
+     * Bubble Membrane and D-T Fusion Tokamak at the Home Bernal, 2 fuel per Burn, net 6; d4-s79951 Y54 P0: Ponderomotive VASIMR with
+     * H2-O2 Fuel Cell and Marx Capacitor Bank, 1 fuel per Burn, net 1) - the carrier was looked for in the Rocket's cards alone.
+     */
+    List<CardInst> homeCarrier(GameState g, int me, List<CardInst> cargo, String node) {
+        if (!params.dirtside.pathHomeCarrier || !params.dirtside.pathEnabled || !params.dirtside.pathBuilt) return null;
+        Player p = g.players.get(me);
+        Stack r = p.stacks.rocket;
+        String home = BernalStack.homeKey(p);
+        Stack hs = home == null ? null : p.stacks.get(home);
+        if (r == null || hs == null || node == null || !node.equals(hs.node)) return null;
+        CardInst crew = null;
+        for (CardInst c : r.cards) if (c.crew != null) crew = c;
+        if (crew == null) return null;
+        Map<Object, Object> memo = ctx == null ? null : ctx.memo();
+        Object mk = List.of("dirtsideHomeCarrier", me, com.hf4all.game.util.Json.write(r), com.hf4all.game.util.Json.write(hs), cargo.stream().map(c -> c.id + c.side).toList(), node, g.cyclePos);
+        if (memo != null && memo.containsKey(mk)) return unbox(memo.get(mk));
+        CardDb db = GameData.get().cards;
+        List<CardInst> thr = new ArrayList<>(), sup = new ArrayList<>();
+        List<CardInst> pool = new ArrayList<>();
+        for (CardInst c : r.cards) if (c.crew == null) pool.add(c);
+        for (CardInst c : hs.cards) if (c.crew == null && c.uid != null && !BernalStack.isBernalCard(c)) pool.add(c);
+        for (CardInst c : pool) {
+            if ("thruster".equals(db.deckOf(c.id)) || thrusts(c)) thr.add(c);
+            else if (SupportChainGoal.SUPPORTS.contains(db.deckOf(c.id))) sup.add(c);
+        }
+        List<CardInst> best = null;
+        int tried = 0;
+        for (int k = 0; k <= HOME_CARRIER_SUPPORTS && best == null && tried < HOME_CARRIER_MAX_SETS; k++) {
+            for (CardInst t : thr) {
+                for (List<CardInst> s : subsets(sup, k)) {
+                    if (++tried > HOME_CARRIER_MAX_SETS) break;
+                    List<CardInst> set = new ArrayList<>();
+                    set.add(crew);
+                    set.add(t);
+                    set.addAll(s);
+                    if (thrifty(g, me, set, cargo, node, 0, 0) && (best == null || fromHome(set, hs) < fromHome(best, hs))) best = set;
+                }
+            }
+        }
+        if (memo != null) memo.put(mk, best == null ? List.of() : best);
+        return best;
+    }
+
+    /** DP-04: {@link #homeCarrier}'s set as {@code own}'s own cards when all of them are among {@code own}; null otherwise. */
+    private List<CardInst> knownCarrier(GameState g, int me, List<CardInst> own, List<CardInst> cargo, String node) {
+        List<CardInst> set = homeCarrier(g, me, cargo, node);
+        if (set == null) return null;
+        List<CardInst> out = new ArrayList<>();
+        for (CardInst c : set) {
+            CardInst m = null;
+            for (CardInst o : own) if (c.crew != null ? o.crew != null : c.uid != null && c.uid.equals(o.uid)) m = o;
+            if (m == null) return null;
+            out.add(m);
+        }
+        return out;
+    }
+
+    /** DP-04: the uids of {@link #homeCarrier}'s cards that stand in the Home Bernal (to go into the Rocket); null when none. */
+    List<Integer> homeFetch(GameState g, int me, List<CardInst> cargo, String node) {
+        List<CardInst> set = homeCarrier(g, me, cargo, node);
+        Player p = g.players.get(me);
+        String home = BernalStack.homeKey(p);
+        if (set == null || home == null) return null;
+        java.util.Set<Integer> there = uids(p.stacks.get(home).cards);
+        List<Integer> out = new ArrayList<>();
+        for (CardInst c : set) if (c.uid != null && there.contains(c.uid)) out.add(c.uid);
+        return out.isEmpty() ? null : out;
+    }
+
+    /** The uids of {@code cs} (a memoised set may hold the cards of another copy of the state: compared by uid, never by instance). */
+    private static java.util.Set<Integer> uids(List<CardInst> cs) {
+        java.util.Set<Integer> out = new java.util.HashSet<>();
+        for (CardInst c : cs) if (c.uid != null) out.add(c.uid);
+        return out;
+    }
+
+    private static int fromHome(List<CardInst> set, Stack hs) {
+        java.util.Set<Integer> there = uids(hs.cards);
+        int n = 0;
+        for (CardInst c : set) if (c.uid != null && there.contains(c.uid)) n++;
+        return n;
+    }
+
 
     private static List<CardInst> unbox(Object o) {
         @SuppressWarnings("unchecked") List<CardInst> l = (List<CardInst>) o;
@@ -821,20 +1070,35 @@ public final class DirtsideBernalGoal implements Goal {
         CardInst bern = r.cards.get(bi);
         List<CardInst> best = null;
         int bestKit = Integer.MAX_VALUE;
-        for (int n = 0; n <= Math.min(4, sup.size()) && best == null; n++) {
+        // DP-03: a set that leaves the Rocket an engine first (of any size up to 4) - the fewest supports took the Rocket's own reactor and
+        // left it the Bernal's (probe from a5b-s16148 Y58, P0: Nuclear Drill + Project Orion at the anchorage, no engine, the Crew at home)
+        boolean keepFlying = params.dirtside.pathEnabled && params.dirtside.pathBuilt;
+        boolean bestFlies = false;
+        for (int n = 0; n <= Math.min(4, sup.size()) && (best == null || keepFlying && !bestFlies); n++) {
             for (List<CardInst> set : subsets(sup, n)) {
                 List<CardInst> with = new ArrayList<>(set);
                 with.add(0, bern);
                 if (!operationalAt(with, node)) continue;
                 int k = 0;
                 for (CardInst c : set) if (kit.contains(c.id)) k++;
-                if (k < bestKit) { best = with; bestKit = k; }
+                boolean flies = keepFlying && fliesWithout(g, me, r, with, node);
+                if (best == null || (flies && !bestFlies) || (flies == bestFlies && with.size() == best.size() && k < bestKit)) { best = with; bestKit = k; bestFlies = flies; }
             }
         }
         if (best == null) return null;
         List<Integer> out = new ArrayList<>();
         for (CardInst c : best) out.add(c.uid);
         return out;
+    }
+
+    /** DP-03: does the Rocket {@code r} keep a carrier's engine (net thrust 1 or more, at most {@link #CARRIER_FUEL} fuel per Burn) on {@code node} once {@code gone} of its cards are unloaded? */
+    private static boolean fliesWithout(GameState g, int me, Stack r, List<CardInst> gone, String node) {
+        List<CardInst> rest = new ArrayList<>(r.cards);
+        rest.removeAll(gone);
+        if (rest.stream().allMatch(c -> c.crew != null)) return true; // nothing of the Rocket's left to strand
+        // the carrier's own engine (at most CARRIER_FUEL fuel per Burn), not the Crew's 8 fuel per Burn
+        for (RocketKit.EngineInfo e : RocketKit.enginesOfExactly(g, me, rest, node, r.ftsOr0(), r.isoFtsOr0())) if (e.net() >= 1 && e.fuelPerBurn() <= CARRIER_FUEL + 1e-9) return true;
+        return false;
     }
 
     private static List<List<CardInst>> subsets(List<CardInst> from, int n) {
@@ -888,6 +1152,7 @@ public final class DirtsideBernalGoal implements Goal {
                 RoutePlan rp = carry(g, me, ship, r.cards);
                 if (rp != null) {
                     int tanks = ship.atBank() && rp.fuelSpent > ship.fuelSteps() ? RocketKit.tanksFor(ship.dry(), ship.wetMass(), rp.fuelSpent) : 0;
+                    if (ship.atBank()) tanks += spareTanks; // DP-03: the way back's fuel
                     out.add(Asks.transport(this, params, TransportGoal.args("bernal", "rocket", rp.end, null), TransportGoal.Plan.flight(asItStands(g, me, rp, tanks)),
                             "fly the second Bernal in the Rocket toward " + map.name(rp.end)));
                 } else {
@@ -900,9 +1165,12 @@ public final class DirtsideBernalGoal implements Goal {
                     List<CardInst> keep = hs != null && hs.node.equals(r.node) && !bern.isEmpty() ? leanKeep(g, me, own, bern) : null;
                     List<Integer> park = new ArrayList<>();
                     if (keep != null) for (CardInst c : own) if (!keep.contains(c) && c.uid != null) park.add(c.uid);
+                    List<Integer> fetch = keep == null && hs != null && hs.node.equals(r.node) && !bern.isEmpty() ? homeFetch(g, me, bern, r.node) : null;
                     if (keep != null && (!park.isEmpty() || r.allFts() > 0))
                         out.add(Asks.transferWithAllFts(this, params, "rocket", home, park,
                                 "park the Rocket's other cards and its FTs at the Home Bernal: a lean carrier for the second Bernal aboard"));
+                    else if (fetch != null) // DP-04: the carrier's engine from the Home Bernal
+                        out.add(Asks.transfer(this, params, home, "rocket", fetch, "take the carrier's cards from the Home Bernal into the Rocket for the second Bernal aboard"));
                     else out.add(thrifty());
                 }
             }
@@ -959,29 +1227,35 @@ public final class DirtsideBernalGoal implements Goal {
                                     "Aquas to boost a " + d + " into the second Bernal"));
                     }
                     boosted = true;
-                    break;
                 }
                 if (!boosted && lack != null) {
-                    List<String> deck = g.decks.get(lack);
-                    String top = (deck != null && !deck.isEmpty()) ? deck.get(0) : null;
-                    boolean helps = false;
-                    if (top != null && com.hf4all.game.model.SimHooks.visible(g, top)) {
-                        List<CardInst> plus = new ArrayList<>(sup);
-                        plus.add(CardInst.patent(top, "w", 727000));
-                        List<CardInst> withPlus = new ArrayList<>();
-                        withPlus.add(bern);
-                        withPlus.addAll(plus);
-                        boolean gapHelps = "radiator".equals(lack) && SupportChainGoal.gap(withPlus, zone) < gapBefore;
-                        helps = !lack.equals(SupportChainGoal.missing(bern, plus, zone)) || gapHelps;
+                    if (params.dirtside.pathEnabled && params.dirtside.pathBuilt) {
+                        out.add(Asks.supportChain(this, params, bern.id, "the second Bernal's " + lack));
+                        Boost own = supportResearch(g, me, bern, sup, zone, lack);
+                        if (own != null) out.add(own);
+                    } else {
+                        List<String> deck = g.decks.get(lack);
+                        String top = (deck != null && !deck.isEmpty()) ? deck.get(0) : null;
+                        boolean helps = false;
+                        if (top != null && com.hf4all.game.model.SimHooks.visible(g, top)) {
+                            List<CardInst> plus = new ArrayList<>(sup);
+                            plus.add(CardInst.patent(top, "w", 727000));
+                            List<CardInst> withPlus = new ArrayList<>();
+                            withPlus.add(bern);
+                            withPlus.addAll(plus);
+                            boolean gapHelps = "radiator".equals(lack) && SupportChainGoal.gap(withPlus, zone) < gapBefore;
+                            helps = !lack.equals(SupportChainGoal.missing(bern, plus, zone)) || gapHelps;
+                        }
+                        if (helps) out.add(Asks.to(this, params, AcquireCardLeaf.NAME, Map.of("deck", lack, "card", top), "research a " + lack + " for the second Bernal"));
+                        else out.add(Asks.to(this, params, AcquireCardLeaf.NAME, Map.of("deck", lack, "cycle", "yes"), "cycle the " + lack + " deck for the second Bernal"));
                     }
-                    if (helps) out.add(Asks.to(this, params, AcquireCardLeaf.NAME, Map.of("deck", lack, "card", top), "research a " + lack + " for the second Bernal"));
-                    else out.add(Asks.to(this, params, AcquireCardLeaf.NAME, Map.of("deck", lack, "cycle", "yes"), "cycle the " + lack + " deck for the second Bernal"));
                 }
             } else if (r != null && r.node.equals(s.node)) {
                 RocketKit.Ship ship = carrier(g, me, s.cards);
                 List<CardInst> all = new ArrayList<>(r.cards);
                 all.addAll(s.cards);
                 List<CardInst> keep;
+                List<Integer> fetch;
                 if (carry(g, me, ship, all) != null) {
                     List<Integer> uids = new ArrayList<>();
                     for (CardInst c : s.cards) if (c.uid != null) uids.add(c.uid);
@@ -992,7 +1266,9 @@ public final class DirtsideBernalGoal implements Goal {
                     if (!park.isEmpty() || r.allFts() > 0)
                         out.add(Asks.transferWithAllFts(this, params, "rocket", home, park,
                                 "park the Rocket's other cards and its FTs at the Home Bernal: a lean carrier for the second Bernal"));
-                } else out.add(thrifty());
+                } else if (atHome && (fetch = homeFetch(g, me, s.cards, s.node)) != null) // DP-04: the carrier's engine from the Home Bernal
+                    out.add(Asks.transfer(this, params, home, "rocket", fetch, "take the carrier's cards from the Home Bernal into the Rocket for the second Bernal"));
+                else out.add(thrifty());
             } else if (r != null && !StateOps.hasMoved(g, "rocket")) {
                 out.add(Asks.transport(this, params, TransportGoal.args("bernal-pickup", "rocket", s.node, null), TransportGoal.Plan.flight(null),
                         "the Rocket to the second Bernal at " + map.name(s.node)));
@@ -1044,6 +1320,86 @@ public final class DirtsideBernalGoal implements Goal {
         if (loc != null && !site.equals(loc.node()) && p.stacks.rocket != null && !StateOps.hasMoved(g, "rocket"))
             out.add(Asks.transport(this, params, TransportGoal.args("crew", "rocket", site, null), null, "fly the Crew to " + map.name(site) + " for the Colony that promotes the second Bernal"));
         return out;
+    }
+
+    /**
+     * The Hand support boosted next into the second Bernal: one that lowers what it lacks on its anchorage ({@code lack}; a generator only a
+     * good one) - the first such card, or (DP-03, {@code dirtside.pathBuilt}) the lightest: the stack is the carrier's Cargo (replay
+     * a7-s16148-y58 P0: Project Orion boosted as the reactor, the Rocket with the second Bernal aboard was past the 32 limit). Null with none.
+     */
+    private String handSupport(GameState g, Player p, CardInst bern, List<CardInst> sup, String zone, String lack) {
+        CardDb db = GameData.get().cards;
+        boolean lightest = params.dirtside.pathEnabled && params.dirtside.pathBuilt;
+        String best = null;
+        for (String id : p.hand) {
+            if (Contracts.isContract(id)) continue;
+            String d = db.deckOf(id);
+            if (!SupportChainGoal.SUPPORTS.contains(d) || ("generator".equals(d) && !BernalKit.goodGenerator(g, p, id))) continue;
+            List<CardInst> plus = new ArrayList<>(sup);
+            plus.add(CardInst.patent(id, "w", 726000));
+            if (lack.equals(SupportChainGoal.missing(bern, plus, zone))) continue;
+            if (!lightest) return id;
+            if (best == null || com.hf4all.game.engine.Cards.sideStats(id, "w").massOr0() < com.hf4all.game.engine.Cards.sideStats(best, "w").massOr0()) best = id;
+        }
+        return best;
+    }
+
+    /**
+     * DP-03: the Hand support the second Bernal takes next ({@link #handSupport}) is held - never a spare card to sell. Replay a8-s16148-y58
+     * P0: Project Orion, the reactor in the Hand at Y58, was gone by Y67 and a reactor was researched anew (supported Y74).
+     */
+    @Override public java.util.Set<String> reservedCards(GameState g, int me) {
+        if (!params.dirtside.pathEnabled || !params.dirtside.pathBuilt) return java.util.Set.of();
+        Player p = g.players.get(me);
+        Stack s = BernalKit.bernalStack(p);
+        String home = BernalStack.homeKey(p);
+        Stack hs = home == null ? null : p.stacks.get(home);
+        if (s == null || hs == null || !hs.node.equals(s.node) || p.hand.isEmpty()) return java.util.Set.of(); // the cheap part first: asked at every decision
+        Map<Object, Object> memo = ctx == null ? null : ctx.memo();
+        Object mk = List.of("dirtsideReserved", me, List.copyOf(p.hand), com.hf4all.game.util.Json.write(s), com.hf4all.game.util.Json.write(hs), FactoryNetworkGoal.claimsSignature(g));
+        if (memo != null && memo.get(mk) instanceof java.util.Set<?> hit) { @SuppressWarnings("unchecked") java.util.Set<String> h = (java.util.Set<String>) hit; return h; }
+        java.util.Set<String> out = reserved(g, me, p, s, hs);
+        if (memo != null) memo.put(mk, out);
+        return out;
+    }
+
+    private java.util.Set<String> reserved(GameState g, int me, Player p, Stack s, Stack hs) {
+        List<Anchorage> as = active(g, me) ? anchorages(g, me) : List.of();
+        if (as.isEmpty() || operationalOnAnAnchorage(g, me, s.cards)) return java.util.Set.of();
+        List<CardInst> with = new ArrayList<>(s.cards);
+        with.addAll(homeSpares(g, me, hs));
+        String zone = GameData.get().map.zoneOf(as.get(0).node());
+        CardInst bern = s.cards.get(BernalStack.indexOfCard(s.cards));
+        List<CardInst> sup = new ArrayList<>();
+        for (CardInst c : with) if (c != bern) sup.add(c);
+        String lack = SupportChainGoal.missing(bern, sup, zone);
+        String hand = lack == null ? null : handSupport(g, p, bern, sup, zone, lack);
+        return hand == null ? java.util.Set.of() : java.util.Set.of(hand);
+    }
+
+    /**
+     * DP-03: the research of the support deck the second Bernal lacks on its anchorage by its own count ({@code sup}: its stack, the Home
+     * Bernal's spares) - the deck's top when it lowers what is lacking (or is not visible), else the deck cycled; the useless Hand cards
+     * discarded with it where the academia limit bars the research. {@code support-chain} counts every support we own in the Bank's zone
+     * (the Home Bernal's own, the Rocket's): it read "supported" and asked for nothing (contracts a1-on-s66680 P1 Y66: the Bernal card
+     * alone in its stack, the only ask "the second Bernal's generator", no research among the candidates for 19 Turns).
+     */
+    private Boost supportResearch(GameState g, int me, CardInst bern, List<CardInst> sup, String zone, String lack) {
+        List<String> deck = g.decks.get(lack);
+        if (deck == null || deck.isEmpty()) return null;
+        String top = deck.get(0);
+        boolean helps = !com.hf4all.game.model.SimHooks.visible(g, top);
+        if (!helps && (!"generator".equals(lack) || BernalKit.goodGenerator(g, g.players.get(me), top))) {
+            List<CardInst> plus = new ArrayList<>(sup);
+            plus.add(CardInst.patent(top, "w", 726001));
+            helps = !lack.equals(SupportChainGoal.missing(bern, plus, zone));
+        }
+        Map<String, String> m = new java.util.LinkedHashMap<>();
+        m.put("deck", lack);
+        if (!helps) m.put("cycle", "yes");
+        m.put(AcquireCardLeaf.CLEAR, "yes");
+        String name = GameData.get().cards.def(top).front().name;
+        return Asks.to(this, params, AcquireCardLeaf.NAME, m, helps ? "research " + name + ": the second Bernal's " + lack : "cycle the " + lack + " deck past " + name + ": the second Bernal's " + lack);
     }
 
     /** The ask for a Rocket engine of at most {@link #CARRIER_FUEL} fuel per Burn to carry the second Bernal. */

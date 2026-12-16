@@ -86,6 +86,7 @@ public final class Events {
     /** The rest of D2 after the seniority threshold: the new year, its first Turn and the event of the space the cube stands on. */
     static void continueYear(GameState g) {
         g.year++;
+        GameEvents.emit(g, "YearStart", null);
         Contracts.yearAdvanced(g); // Module 4: the Sunspot Cube left a year: timepieces flip to deadbeat (4A6a)
         g.yearFirst = null; // a 1st Player who changed during the last year leads from now on (D, 2B4c)
         StateOps.beginTurn(g, g.firstPlayer);
@@ -115,6 +116,7 @@ public final class Events {
         Site site = g.sites.get(id);
         if (site != null && (site.factory || site.colony)) {
             Dice.log(g, "The kreutz sungrazer passes perihelion: its Factory is lost (the Claim stays).", null, "bad");
+            if (site.factory) GameEvents.factoryLost(g, id, "kreutz");
             site.factory = false;
             site.colony = false;
             site.big = null;
@@ -502,6 +504,7 @@ public final class Events {
         g.gameOver.scores = scores;
         for (Score s : ranked) g.gameOver.ranking.add(s.player);
         g.gameOver.result = Starship.solitaireResult(g);
+        GameEvents.emit(g, "GameOver", null).put("scores", scores).put("ranking", g.gameOver.ranking);
         Dice.log(g, "The last Seniority Disk is gone: the game ends. " + g.players.get(ranked.get(0).player).name + " wins with " + ranked.get(0).total + " VP!", null, "system");
     }
 }

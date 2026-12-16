@@ -134,10 +134,18 @@ public final class AcquireCardLeaf extends Leaf {
         // "cycle the GW deck" scored 0.08 against the refuel's 0.05 each year, yet three spare patents in the Hand barred it until Y66).
         // The GW deck only: for every deck (fix133, seed 131) the reactor deck was cycled for the Home Bernal in Y2 instead of a sale, the
         // opening went another way and P0's Bernal stood at LEO from Y10 to Y58 (17 VP against 48).
-        if (cycle && saleResearches(g, me, params, !com.hf4all.game.engine.Isotope.DECK.equals(deck)).stream().noneMatch(r -> r.deck().equals(deck))) return out;
+        // OT-04 (opening-tempo): with a Home Bernal the cycle of any deck is free of that limit too (opening.etaMoney). The cycled cards are
+        // spare: Budget Cuts take one of them instead of a kit card. m1-s95390 P0 Y25-Y36, three kit cards in the Hand: "cycle the reactor
+        // deck" was no candidate in 8 of 11 Turns (3 patents + 2 cards - the Turns before the yellow Event Roll > 1), the reactor came in Y36.
+        boolean anyDeck = com.hf4all.game.engine.Isotope.DECK.equals(deck) || (params.opening.etaMoney && com.hf4all.game.engine.BernalStack.hasHome(g.players.get(me)));
+        if (cycle && saleResearches(g, me, params, !anyDeck).stream().noneMatch(r -> r.deck().equals(deck))) return out;
         // The hand limit before Budget Cuts (WNIOSKI 12, v2's hand hygiene as a filter): no research right before the yellow Event
         // Roll that leaves more patents in the Hand than hand.maxCardsYellowEven.
-        if (!cycle && turnsBeforeBudgetCuts(g) == 0 && Contracts.patentHand(g.players.get(me)) + 1 + bonusCards(g, top) > params.hand.maxCardsYellowEven && !shieldsABernal(g, me)) return out;
+        // OT-13 (opening.cutsResearch, before our first Factory): not the research - Budget Cuts take one card of our choice, so with a card in the
+        // Hand or a bonus support coming the research leaves one card more after them (h3-s96047 P1 Y27 and Y29, "missing [refinery]" with
+        // 30-34 Aquas and two cards in the Hand: a Fundraise each time, the refinery researched in Y30).
+        boolean cutsFree = params.opening.cutsResearch && com.hf4all.game.bot.goals.FactoryNetworkGoal.factories(g, me) == 0;
+        if (!cycle && !cutsFree && turnsBeforeBudgetCuts(g) == 0 && Contracts.patentHand(g.players.get(me)) + 1 + bonusCards(g, top) > params.hand.maxCardsYellowEven && !shieldsABernal(g, me)) return out;
         String name = GameData.get().cards.def(top).front().name;
         out.add(research(this, deck, label(cycle ? "cycle the " + deck + " deck (research " + name + " to sell)" : "research " + name)));
         return tagAll(out);
@@ -272,6 +280,10 @@ public final class AcquireCardLeaf extends Leaf {
         List<SaleResearch> out = new ArrayList<>();
         Player p = g.players.get(me);
         CardDb db = GameData.get().cards;
+        // OT-13 (opening.cutsResearch, before our first Factory): no Hand limit before Budget Cuts here either - the cut takes one card of our
+        // choice, and a researched spare is that card (hand.cutsKeepPlanned keeps the Bernal's bundle). Rounds w1 + j2: 36 Fundraises in the Home
+        // Bernal's stage 3 (the bundle known, 7 Aquas short on average), 27 of them in the yellow season with 2-3 cards in the Hand.
+        if (params.opening.cutsResearch && com.hf4all.game.bot.goals.FactoryNetworkGoal.factories(g, me) == 0) budgetCuts = false;
         for (String d : StateOps.patentDecks(g)) {
             List<String> deck = g.decks.get(d);
             if (deck == null || deck.isEmpty() || Operations.bidBlock(g, me, d) != null) continue;

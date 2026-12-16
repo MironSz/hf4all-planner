@@ -84,6 +84,23 @@ public final class BoostLeaf extends Leaf {
         return idxs == null ? 0 : cur.aquas(quote(g, me, idxs)) + cur.turns(1);
     }
 
+    /**
+     * DP-06: what a boost leaf of these parameters ({@code cards}, {@code to}, {@code reserve}) would need in the purse now - the
+     * quote and its reserve; a huge number when a card is not in the Hand or the quote fails.
+     */
+    public static int need(GameState g, int me, Map<String, String> params) {
+        List<Integer> idxs = handIdxs(g.players.get(me), Arrays.asList(params.getOrDefault("cards", "").split(",")));
+        if (idxs == null) return Integer.MAX_VALUE / 2;
+        try {
+            GameState c = Sim.asCurrent(g, me);
+            List<Operations.BoostItem> items = new ArrayList<>();
+            for (int i : idxs) items.add(new Operations.BoostItem(i, null));
+            return Operations.boostQuote(c, items, "home".equals(params.getOrDefault("to", "leo")), null) + Integer.parseInt(params.getOrDefault("reserve", "0"));
+        } catch (RuntimeException e) {
+            return Integer.MAX_VALUE / 2;
+        }
+    }
+
     /** What boosting the Hand cards costs now (memoised by the cards). */
     private int quote(GameState g, int me, List<Integer> idxs) {
         boolean home = "home".equals(arg("to", "leo"));

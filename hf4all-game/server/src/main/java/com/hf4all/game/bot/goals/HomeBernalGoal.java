@@ -37,6 +37,7 @@ import com.hf4all.game.model.Stack;
 import com.hf4all.game.util.Json;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -197,6 +198,10 @@ public final class HomeBernalGoal implements Goal {
                 // scored -0.002 and lost to 13 Fundraises of +1; the Home anchored in Y30).
                 if (at != null && StateOps.atBank(p, at.node) && ("radiator".equals(d) || "reactor".equals(d) || "generator".equals(d)) && supportInHand(g, p, d, at) < 0)
                     left.add(0, "kit");
+                // OT-23: each sale the barred research waits for is a stage of its own - else a sale for its room changed no stage and lost to
+                // Fundraise (j5-s89026 P1 Y11-Y23 with the price counting the sales)
+                if (at != null && a.detail().startsWith("research a ") && a.detail().contains("for the Bernal at LEO"))
+                    for (int k = leoRoomSales(g, me); k > 0; k--) left.add(0, "kit");
                 // Change 334 (expansion-22, HUB-19): a Hand support that needs supports of its own (a reactor's radiator) is one stage more than
                 // the stages after its boost - read on a copy with it aboard - so its boost is a stage done. Seed 98276 (loop g104) P1 Y7-Y51: the
                 // Bernal at LEO a reactor short, Supercritical Water Fission in the Hand; aboard, the stack still needed a radiator nobody held, so
@@ -287,6 +292,51 @@ public final class HomeBernalGoal implements Goal {
         return cur.turns(1) + cur.aquas(params.research.assumedCost) + (BernalKit.uselessTop(g, p, deck) ? cur.turns(1) : 0);
     }
 
+    /**
+     * OT-23 ({@code opening.leoRoomSale}): the sales the research of the Bernal at LEO's support waits for - the patents above the academia limit
+     * (I2a: research from fewer than 4), 0 when it may bid or the flag is off.
+     */
+    int leoRoomSales(GameState g, int me) {
+        if (!params.opening.leoRoomSale || Operations.canBid(g, me)) return 0;
+        return Math.max(0, Contracts.patentHand(g.players.get(me)) - 3);
+    }
+
+    /**
+     * OT-23 (GT-29): the Hand card to sell for the room of the research of {@code deck}: the least valued Hand card of that deck (the goal
+     * researches it because it turned those down for the stack), else the one this goal reads best on a copy - a stage fewer ({@link #distance}:
+     * the room, no support short more), then the lowest price, then the least valued card; null when no sale gains a stage. gw-to-tw k10-s52292 P1 Y9-Y70: Lofstrom Loop alone at LEO, four generators
+     * and the Steel / Pb-Bi radiator in the Hand, the one sale tried was the radiator; o1-s89026 P1 Y11: Magnetocaloric Refrigerator, "surplus"
+     * by the missing chain, scored home-bernal -0.37 (a support short more).
+     */
+    String leoSurplus(GameState g, int me, Stack s, String deck) {
+        Player p = g.players.get(me);
+        if (BernalStack.indexOfCard(s.cards) < 0) return null;
+        // the Hand's cards of the deck researched are the ones this goal already turned down for the stack: the least valued goes first
+        String rejected = null;
+        double rejectedValue = Double.MAX_VALUE;
+        for (String id : p.hand) {
+            if (Contracts.isContract(id) || Operations.freeMarketBlock(GameData.get().cards.def(id)) != null || !deck.equals(GameData.get().cards.deckOf(id))) continue;
+            double value = ctx != null ? ctx.cardValue(g, me, id) : cardValue(g, me, id);
+            if (value < rejectedValue) { rejected = id; rejectedValue = value; }
+        }
+        if (rejected != null) return rejected;
+        double now = distance(g, me);
+        String best = null;
+        double bestDist = Double.MAX_VALUE, bestPrice = Double.MAX_VALUE, bestValue = Double.MAX_VALUE;
+        for (int i = 0; i < p.hand.size(); i++) {
+            String id = p.hand.get(i);
+            if (Contracts.isContract(id) || Operations.freeMarketBlock(GameData.get().cards.def(id)) != null) continue;
+            GameState c = Sim.copy(g);
+            c.players.get(me).hand.remove(i);
+            double dist = distance(c, me), price = assess(c, me).price();
+            if (dist > now - 1e-9) continue; // a sale of a card it needs adds the stage the room took off: no gain
+            double value = ctx != null ? ctx.cardValue(g, me, id) : cardValue(g, me, id);
+            boolean better = dist < bestDist - 1e-9 || (dist < bestDist + 1e-9 && (price < bestPrice - 1e-9 || (price < bestPrice + 1e-9 && value < bestValue)));
+            if (better) { best = id; bestDist = dist; bestPrice = price; bestValue = value; }
+        }
+        return best;
+    }
+
     /** The position read stage by stage. */
     public Assessment assess(GameState g, int me) {
         Player p = g.players.get(me);
@@ -333,13 +383,15 @@ public final class HomeBernalGoal implements Goal {
             String deck = deadOnArrival ? "radiator" : missingInStack(g, p, s);
             if (!StateOps.atBank(p, s.node)) return ferryAssessment(g, me, s, key, deck, anchor);
             int hi = homeSupportInHand(g, me, deck, key);
-            Heavy heavy = heavySupport(g, me, deck, key, hi);
+            Heavy heavy = supportVerdict(g, me, deck, key, hi);
             if (heavy == Heavy.NONE) return new Assessment(-1, rebuild(g, me, key), "no " + deck + " lets the Bernal at LEO fly (Mass " + StateOps.cargoMass(p, key) + "): write-off", null, key);
             if (heavy == Heavy.RESEARCH) hi = -1;
             if (hi >= 0 && tooWeakWith(g, me, key, p.hand.get(hi)))
                 return new Assessment(-1, rebuild(g, me, key), "too weak to fly even with the " + deck + " aboard, nothing to shed: write-off", null, key);
             if (hi >= 0) return new Assessment(-1, boostShare(p, quote(g, me, List.of(hi))) + fly + anchor, "boost a " + deck + " into the Bernal at LEO", deck, key);
-            return new Assessment(-1, researchShare(g, p, deck) + boostShare(p, SUPPORT_COST) + fly + anchor, "research a " + deck + " for the Bernal at LEO", deck, key);
+            int sales = leoRoomSales(g, me);
+            return new Assessment(-1, researchShare(g, p, deck) + cur.turns(sales) + boostShare(p, SUPPORT_COST) + fly + anchor, "research a " + deck + " for the Bernal at LEO"
+                    + (sales > 0 ? " (" + sales + " sale(s) for the academia limit first)" : ""), deck, key);
         }
         int bi = BernalKit.handIndex(p, "bernal");
         if (bi >= 0) {
@@ -354,6 +406,7 @@ public final class HomeBernalGoal implements Goal {
                 double flight = r == null ? cur.turns(FLIGHT_TURNS) : cur.turns(r.plan().turns) + r.risk();
                 return new Assessment(3, cur.turns(1) + cur.fullAquas(Math.max(0, need - p.aquas - spare)) + flight + cur.aquas(Math.max(0, fm - params.economy.reserveAquas)) + anchor, /* the tanks are spent in stage 4 too */ "boost " + b.names() + " for " + b.cost() + " + " + fm + " fuel money, have " + p.aquas + wait, null, null);
             }
+            if (params.opening.bundleFirst && g.sim == null) prewarmCompletions(g, me); // OT-14: the verdicts before the planner's simulations ask
             List<String> missing = BernalKit.bestBundle(g, me, memo()) != null ? List.of("generator") /* every flyable set rejected by its route */ : missingChain(g, p, p.hand, bi);
             String deck = missing.get(0);
             int est = quote(g, me, supportsAndBernal(g, p)) + SUPPORT_COST * missing.size();
@@ -403,8 +456,109 @@ public final class HomeBernalGoal implements Goal {
         List<Integer> chosen = partialBoost(g, me, parts);
         if (chosen == null) return List.of();
         List<String> ids = cardIds(p, chosen);
-        return List.of(Asks.transport(this, params, TransportGoal.args("bernal", BernalStack.freeFigures(p).get(0), "home-orbit", null), TransportGoal.Plan.boost(ids, "bernal", null, 0, null),
+        if (params.opening.bundleFirst && Boolean.FALSE.equals(completionFlies(g, me, ids))) return roomSale(g, me, parts); // OT-14
+        return List.of(Asks.transport(this, params, TransportGoal.args("bernal", BernalStack.freeFigures(p).get(0), "home-orbit", null), TransportGoal.Plan.boost(ids, "bernal", null, 0, flightCheck(ids)),
                 "boost the Bernal with " + (chosen.size() - 1) + " of its supports " + ids + " for " + quote(g, me, chosen) + " Aquas: the academia limit bars the next research, the rest follows at LEO"));
+    }
+
+    /**
+     * OT-14: the check of a Bernal boost from the Hand before a bundle flies (a partial boost, the Bernal with all its cards) at its execution -
+     * a stored plan made in the planner's simulations, where no completion is searched, still meets the real Turn's verdict (round v1:
+     * v1-s17380 P0 Y7 "none flies home", yet the boost went up and was written off at LEO as before). Null with opening.bundleFirst off.
+     */
+    private BoostLeaf.Plan flightCheck(List<String> going) {
+        if (!params.opening.bundleFirst) return null;
+        return new BoostLeaf.Plan((gg, pi) -> Boolean.FALSE.equals(completionFlies(gg, pi, going)) ? "no flying bundle of the Bernal holds " + going + " (OT-14)" : null);
+    }
+
+    /**
+     * OT-14: the stage-2 boosts' verdicts read on the real position, before the planner plans (its simulations never search; they read these by
+     * the same Hand). Round v3 (49415e58): the verdicts said "none flies home" for the three write-off seats, yet only after the plan - the
+     * planner's simulations had read none and planned the boost, which went up (v3-s34030 P0 Y8, v3-s17380 P0 Y7).
+     */
+    private void prewarmCompletions(GameState g, int me) {
+        Player p = g.players.get(me);
+        if (g.turn == null || g.turn.op != null || Operations.canBid(g, me) || BernalStack.freeFigures(p).isEmpty()) return;
+        List<Integer> parts = supportsAndBernal(g, p);
+        List<Integer> chosen = partialBoost(g, me, parts);
+        if (chosen != null) completionFlies(g, me, cardIds(p, chosen));
+        if (parts.size() >= 4) completionFlies(g, me, cardIds(p, parts));
+    }
+
+    /** OT-14: in place of a boost no completion flies home - the sale of the Bernal's least needed card for the next research's room. */
+    private List<Boost> roomSale(GameState g, int me, List<Integer> parts) {
+        Player p = g.players.get(me);
+        String least = surplusCard(g, p) == null ? leastNeeded(g, p, parts) : null;
+        return least == null ? List.of() : List.of(Asks.sale(this, params, least, "room for the next research: no flying bundle of the Bernal holds the cards that would go up"));
+    }
+
+    /** OT-14: the kit.bundle readings a completion search may spend before it gives up (unknown: the boost as before). */
+    static final int COMPLETION_BUDGET = 300;
+
+    /** OT-14: the verdicts of the real Turns, by the position they read (the planner's simulations reuse them, never search). */
+    private final Map<Object, Boolean> completions = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * OT-14: does some completion of the Hand Bernal's missing chain - one card per missing deck after another, from the cards still in those
+     * decks - make a bundle that flies home ({@link BernalKitGoal#bundle}, its route to a free Home Orbit included)? TRUE when one does, FALSE
+     * when none does, null when the search stops at {@link #COMPLETION_BUDGET} readings or the chain is longer than two (the boost as before).
+     * Searched on the real Turn only; a simulation reads the real Turn's verdict for the same Hand, else null.
+     */
+    Boolean completionFlies(GameState g, int me, List<String> going) {
+        Player p = g.players.get(me);
+        int bi = BernalKit.handIndex(p, "bernal");
+        if (bi < 0 || BernalStack.freeFigures(p).isEmpty()) return null;
+        StringBuilder taken = new StringBuilder();
+        for (String o : params.homeBernal.homeOrbits) if (HomeRoutes.taken(g, o, me)) taken.append(o).append(',');
+        Object key = List.of("ot14", me, List.copyOf(p.hand), List.copyOf(going), BernalStack.freeFigures(p), taken.toString());
+        if (completions.containsKey(key)) return completions.get(key);
+        if (g.sim != null) return null;
+        List<String> missing = missingChain(g, p, p.hand, bi);
+        Boolean out;
+        if (missing.isEmpty()) out = true;
+        else if (missing.size() > 2) out = null;
+        else {
+            GameState c = Sim.asCurrent(g, me);
+            int[] budget = {COMPLETION_BUDGET};
+            out = completes(c, me, c.players.get(me).hand.get(bi), going, 2, budget);
+            if (out == Boolean.FALSE && budget[0] <= 0) out = null;
+        }
+        if (completions.size() > 500) completions.clear();
+        if (out != null) completions.put(key, out);
+        if (ctx != null && ctx.log() != null) ctx.log().note(g, me, ID + ": OT-14 completion of " + missing + " holding " + going + (out == null ? ": unknown" : out ? ": flies home" : ": none flies home"));
+        return out;
+    }
+
+    /**
+     * OT-14's search on the copy {@code c}: a flying bundle of the Hand as it is, else the next missing deck's cards one by one into the Hand,
+     * {@code depth} decks deep. The bundle is read at every step: the missing chain can still name a deck the bundles fly without (the probe
+     * of the Hand M2B170 CG110 CX084 CD103 CD093: with any of 7 of the 10 radiators the bundles fly, the chain still read "missing [generator]").
+     */
+    private Boolean completes(GameState c, int me, String bernal, List<String> going, int depth, int[] budget) {
+        Player cp = c.players.get(me);
+        budget[0]--;
+        for (BernalKit.Bundle b : BernalKit.bundles(c, me)) {
+            List<String> ids = new ArrayList<>();
+            for (int i : b.handIdxs()) ids.add(cp.hand.get(i));
+            if (!ids.containsAll(going)) continue;
+            budget[0]--;
+            if (kit.route(c, me, b) != null) return true;
+            if (budget[0] <= 0) return false;
+        }
+        List<String> missing = missingChain(c, cp, cp.hand, cp.hand.indexOf(bernal));
+        if (depth <= 0 || missing.isEmpty()) return false;
+        List<String> deck = c.decks.get(missing.get(0));
+        if (deck == null) return false;
+        for (String id : new java.util.LinkedHashSet<>(deck)) {
+            if (budget[0] <= 0) return false;
+            cp.hand.add(id);
+            try {
+                if (Boolean.TRUE.equals(completes(c, me, bernal, going, depth - 1, budget))) return true;
+            } finally {
+                cp.hand.remove(cp.hand.size() - 1);
+            }
+        }
+        return false;
     }
 
     /** The Hand indices of {@link #partialBoostAsks}'s boost (the Bernal and the supports the Aquas pay for, the cheapest first), or null. */
@@ -530,12 +684,21 @@ public final class HomeBernalGoal implements Goal {
                 String surplus = opFree && !Operations.canBid(g, me) ? surplusCard(g, p) : null;
                 if (surplus != null) out.add(Asks.sale(this, params, surplus, "under the academia limit: a card the Bernal does not need"));
                 List<Integer> parts = supportsAndBernal(g, p);
+                // OT-14 (opening.bundleFirst): no Bernal goes up in stage 2 when no completion of its missing chain from the decks' cards
+                // flies home - at the academia limit the room for the next research comes from a sale. The partial boosts of stage 2 (rounds
+                // f1 j1 k2 h3 pA pB rA rB): 12 seats, the Home Bernal in Y25.6 on average, 6 of them written off at LEO ("no radiator lets the
+                // Bernal at LEO fly (Mass 14)", "no free Home Orbit reachable from 90") and boosted again, Home in Y27-Y38 (pA-s17380 P0,
+                // pA-s34030 P0, pA-s58945 P1 boosted three times); the 47 partial boosts of stage 3 (a flying bundle known) anchored in Y15.4.
+                // A ban of every stage-2 boost (b545b556) left sB-s94417 P0 with no Home by Y40 and 68 Aquas: its L4 Antimatter Factory
+                // needs more supports than the Hand holds under the limit, the boost is its only way up (j1-s94417 P0 anchored in Y18 so).
                 if (opFree && !Operations.canBid(g, me) && parts.size() >= 4 && !BernalStack.freeFigures(p).isEmpty()) {
                     // The Bernal's own cards fill the Hand: no sale opens the research (I2a), so they go up and the rest follows into the stack at LEO (seed 7 P0 Y7-Y27, seed 11 P1 Y9-Y41).
                     int cost = quote(g, me, parts);
                     out.add(Asks.aquas(this, params, cost, g.year, "the Bernal's cards out of the Hand"));
-                    if (p.aquas >= cost) out.add(Asks.transport(this, params, TransportGoal.args("bernal", BernalStack.freeFigures(p).get(0), "home-orbit", null),
-                            TransportGoal.Plan.boost(cardIds(p, parts), "bernal", null, 0, null), "boost the Bernal and its supports " + cardIds(p, parts) + ": the academia limit bars the next research"));
+                    boolean grounded = params.opening.bundleFirst && Boolean.FALSE.equals(completionFlies(g, me, cardIds(p, parts))); // OT-14
+                    if (grounded) out.addAll(roomSale(g, me, parts));
+                    else if (p.aquas >= cost) out.add(Asks.transport(this, params, TransportGoal.args("bernal", BernalStack.freeFigures(p).get(0), "home-orbit", null),
+                            TransportGoal.Plan.boost(cardIds(p, parts), "bernal", null, 0, flightCheck(cardIds(p, parts))), "boost the Bernal and its supports " + cardIds(p, parts) + ": the academia limit bars the next research"));
                     else if (surplus == null && cost - p.aquas >= params.homeBernal.sellForRoomShort) {
                         // Saving 1 Aqua a Turn for that boost took 10 years (seed 7 P0 Y4-Y13): the least needed card goes for the room instead.
                         String least = leastNeeded(g, p, parts);
@@ -591,6 +754,12 @@ public final class HomeBernalGoal implements Goal {
                     // Ready to fly but short of the tanks' money: the flight asks come back empty (no affordable route) and the goal would otherwise
                     // ask for nothing at all - its importance serving no one while the purse goes to engines (seed 7 P0 Y21-Y29, 2026-11-04: a Bernal
                     // at LEO with 0-5 Aquas for nine years, the plan researching and boosting thrusters). The Aquas ask carries the demand instead.
+                    // OT-06: waiting at the Bank for the red season to end, the tanks' Aquas are gathered meanwhile
+                    if (flights.isEmpty() && a.detail().startsWith("waiting") && a.detail().contains("red season") && StateOps.atBank(p, p.stacks.get(a.key()).node)
+                            && p.aquas < FLIGHT_TANKS + params.economy.reserveAquas) {
+                        out.add(Asks.aquas(this, params, FLIGHT_TANKS + params.economy.reserveAquas, g.year, "the Home Bernal's flight tanks once the red season ends"));
+                        if (opFree) out.add(Asks.sale(this, params, "money for the Bernal's flight tanks"));
+                    }
                     if (flights.isEmpty() && a.detail().startsWith("fly ")) {
                         Engines.Handle eng = routes.bestEngine(g, me, a.key());
                         HomeRoutes.HomeRoute r = eng == null ? null : routes.homeRoute(g, me, a.key(), eng);
@@ -629,7 +798,7 @@ public final class HomeBernalGoal implements Goal {
                     out.add(Asks.writeOff(this, params, a.key(), false, a.detail()));
                 } else {
                     int hi = bs != null && StateOps.atBank(p, bs.node) ? homeSupportInHand(g, me, d, a.key()) : supportInHand(g, p, d, bs);
-                    if (bs != null && StateOps.atBank(p, bs.node) && heavySupport(g, me, d, a.key(), hi) == Heavy.RESEARCH) hi = -1; // change 124: a lighter one
+                    if (bs != null && StateOps.atBank(p, bs.node) && supportVerdict(g, me, d, a.key(), hi) == Heavy.RESEARCH) hi = -1; // change 124: a lighter one (OT-19: one that reaches home)
                     boolean away = bs != null && !StateOps.atBank(p, bs.node);
                     boolean underway = ferried(g, me, d, bs) != null;
                     Stack r = p.stacks.rocket;
@@ -652,7 +821,13 @@ public final class HomeBernalGoal implements Goal {
                             if (opFree) out.add(Asks.sale(this, params, "money for the Bernal's " + d + " boost")); // opening-01, as the flight tanks
                         }
                     }
-                    else if (hi < 0 && at < 0 && AcquireCardLeaf.available(g, me, d)) out.add(Asks.research(this, params, d, false, "research a " + d + " for the Bernal"));
+                    else if (hi < 0 && at < 0) {
+                        if (AcquireCardLeaf.available(g, me, d)) out.add(Asks.research(this, params, d, false, "research a " + d + " for the Bernal"));
+                        if (opFree && !away && leoRoomSales(g, me) > 0) { // OT-23
+                            String spare = bs == null ? null : leoSurplus(g, me, bs, d);
+                            if (spare != null) out.add(Asks.sale(this, params, spare, "under the academia limit: room for the Bernal's " + d + " research"));
+                        }
+                    }
                 }
             }
             case 5 -> {
@@ -1308,6 +1483,37 @@ public final class HomeBernalGoal implements Goal {
         return out;
     }
 
+    /** {@link #heavySupport}, and with {@code opening.homeSupportReaches} (OT-19) {@link #reachVerdict} for a support that is no case of weight. */
+    Heavy supportVerdict(GameState g, int me, String deck, String key, int hi) {
+        Heavy h = heavySupport(g, me, deck, key, hi);
+        if (h != Heavy.FINE || hi < 0 || !params.opening.homeSupportReaches) return h;
+        return reachVerdict(g, me, deck, key, g.players.get(me).hand.get(hi));
+    }
+
+    /** OT-19: the verdicts of {@link #reachVerdict}, made on the real game and read in the planner's simulations of the same stack. */
+    private final Map<Object, Heavy> reachCache = new HashMap<>();
+
+    /**
+     * OT-19 ({@code opening.homeSupportReaches}, OPN-07): RESEARCH when Bernal Stack {@code key} at the Bank reaches no free Home Orbit with the
+     * Hand's support {@code id} aboard and some other card of {@code deck} takes it there; FINE otherwise (no card of the deck does better). The
+     * route searches run on the real game only (a simulation of the same stack reads the verdict, FINE before one is made), as OT-14's do.
+     * j3-s55997 P0 Y11: Photon Tether Rectenna into Tourism Cycler + Rubbia at LEO, "no free Home Orbit reachable", anchored Y26.
+     */
+    Heavy reachVerdict(GameState g, int me, String deck, String key, String id) {
+        Player p = g.players.get(me);
+        Stack s = p.stacks.get(key);
+        if (s == null || id == null || !StateOps.atBank(p, s.node)) return Heavy.FINE;
+        Object k = List.of(me, key, Json.write(s), deck, id);
+        Heavy h = reachCache.get(k);
+        if (h != null || g.sim != null) return h == null ? Heavy.FINE : h;
+        h = Heavy.FINE;
+        if (!reachesHome(g, me, key, null, id))
+            for (CardDb.CardDef d : GameData.get().cards.deck(deck)) if (d.id != null && !d.id.equals(id) && reachesHome(g, me, key, null, d.id)) { h = Heavy.RESEARCH; break; }
+        if (reachCache.size() > 500) reachCache.clear();
+        reachCache.put(k, h);
+        return h;
+    }
+
     /** Does Bernal Stack {@code key} fly (Operational, net thrust at least {@code minNetThrust}) with card {@code inId} added? */
     private boolean fliesWith(GameState g, int me, String key, String inId) {
         GameState c = Sim.copy(g);
@@ -1321,7 +1527,7 @@ public final class HomeBernalGoal implements Goal {
     }
 
     /** Does stack {@code key}, with the support {@code outUid} out (null: none) and the Hand card {@code inId} in, reach a free Home Orbit? */
-    private boolean reachesHome(GameState g, int me, String key, Integer outUid, String inId) {
+    boolean reachesHome(GameState g, int me, String key, Integer outUid, String inId) {
         GameState c = Sim.copy(g);
         Player q = c.players.get(me);
         Stack cs = q.stacks.get(key);

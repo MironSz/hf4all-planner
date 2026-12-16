@@ -136,7 +136,9 @@ public final class FactoryKitGoal extends Capability {
         if (!kit.complete()) {
             String d = kit.missing().isEmpty() ? null : kit.missing().get(0);
             if (d == null || !AcquireCardLeaf.available(g, me, d)) return out;
-            if ("robonaut".equals(d)) {
+            // OT-12: the robonaut on top of its deck planned beside one we own is asked as a card (the robonaut goal is met by the owned one)
+            boolean otherTop = kit.cards().stream().anyMatch(o -> o.card().uid != null && o.card().uid >= 720000 && o.card().uid < 730000);
+            if ("robonaut".equals(d) && !otherTop) {
                 out.add(ask(RobonautGoal.NAME, Map.of("isru", "99"), Boost.Strength.HIGH, "a robonaut for the factory kit"));
                 return out;
             }
@@ -665,10 +667,26 @@ public final class FactoryKitGoal extends Capability {
             tops.add(deck == null || deck.isEmpty() || !SimHooks.visible(g, deck.get(0)) ? "-" : deck.get(0));
         }
         Set<Integer> engine = engineSupports(g, me);
-        Object mk = List.of("factoryKit", me, sig, tops, new java.util.TreeSet<>(engine));
+        // GT-03: the working GW/TW's generators and reactors are no kit cards (the kit's own support is researched instead)
+        Set<Integer> gwKept = params(ctx).factoryNetwork.kitKeepsGw ? gwKept(g, me) : Set.of();
+        if (!gwKept.isEmpty()) {
+            List<GoodRocketGoal.Owned> rest = new ArrayList<>();
+            for (GoodRocketGoal.Owned o : own) if (o.handIdx() >= 0 || o.card().uid == null || !gwKept.contains(o.card().uid)) rest.add(o);
+            own = rest;
+        }
+        Object mk = List.of("factoryKit", me, sig, tops, new java.util.TreeSet<>(engine), new java.util.TreeSet<>(gwKept));
         Map<Object, Object> m = ctx == null ? null : ctx.memo();
         if (m != null && m.containsKey(mk)) return (Kit) m.get(mk);
-        Kit k = planKit(g, me, own, engine, ctx);
+        boolean was = SUBSETS.get(), other = OTHER_TOP.get();
+        SUBSETS.set(params(ctx).opening.kitSubset);
+        OTHER_TOP.set(params(ctx).opening.kitOtherTop && FactoryNetworkGoal.factories(g, me) == 0);
+        Kit k;
+        try {
+            k = planKit(g, me, own, engine, ctx);
+        } finally {
+            SUBSETS.set(was);
+            OTHER_TOP.set(other);
+        }
         if (m != null) m.put(mk, k);
         return k;
     }
@@ -794,6 +812,34 @@ public final class FactoryKitGoal extends Capability {
                     String dj = an.st.get(j).deck;
                     if (j != i && ("generator".equals(dj) || "reactor".equals(dj)) && s.cards.get(j).uid != null) out.add(s.cards.get(j).uid);
                 }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * GT-03: the generators and reactors (uids) our GW/TW's stack cannot lose without the GW being further from Operational
+     * ({@link GwRocketGoal#lack}) - its own chain ({@link #gwChain}) and what its radiators run on. r3-s73047 P1 Y54-Y69: the
+     * Amat-catalyzed Fission-fusion works on the Penning Trap and 2 Therms of the Magnetocaloric Refrigerator, a radiator that needs an
+     * electric generator; the kit took that generator (Cascade Photovoltaic, no card of the GW's own chain) and FW-21 refused its plan six times.
+     */
+    public static Set<Integer> gwKept(GameState g, int me) {
+        Set<Integer> out = new HashSet<>(gwChain(g, me));
+        Player p = g.players.get(me);
+        CardDb db = GameData.get().cards;
+        for (String k : StateOps.STACKS) {
+            Stack s = p.stacks.get(k);
+            if (s == null || s.cards.stream().noneMatch(com.hf4all.game.engine.Isotope::isGw)) continue;
+            String zone = GameData.get().map.zoneOf(s.node);
+            int base = GwRocketGoal.lack(s.cards, zone);
+            if (base == Integer.MAX_VALUE) continue;
+            for (CardInst c : s.cards) {
+                if (c.crew != null || c.uid == null) continue;
+                String d = db.deckOf(c.id);
+                if (!"generator".equals(d) && !"reactor".equals(d)) continue;
+                List<CardInst> rest = new ArrayList<>(s.cards);
+                rest.remove(c);
+                if (GwRocketGoal.lack(rest, zone) > base) out.add(c.uid);
             }
         }
         return out;
@@ -978,12 +1024,47 @@ public final class FactoryKitGoal extends Capability {
                 + cur.aquas(quote(g, me, kit, CARD_COST * later, ctx)) + quality(kit, cur, params);
     }
 
+    /** OT-12: set while the planned kit is read with {@code opening.kitOtherTop} on ({@link #kit}). */
+    private static final ThreadLocal<Boolean> OTHER_TOP = ThreadLocal.withInitial(() -> false);
+
+    /** The researches a planned kit still takes (a cycle one more); no kit in sight: beyond any. */
+    private static int researches(Kit k) { return k.missing().size() + (k.cycle() ? 1 : 0) + (k.cards().isEmpty() ? 100 : 0); }
+
     private static Kit planKitFrom(GameState g, int me, List<GoodRocketGoal.Owned> own) {
         String zone = GameData.get().map.zoneOf(StateOps.bankNode(g.players.get(me)));
         Kit best = pair(g, me, own, zone);
         if (best != null) return best;
-        List<GoodRocketGoal.Owned> h = new ArrayList<>(own);
-        List<String> missing = new ArrayList<>();
+        Kit plan = fromTops(g, me, new ArrayList<>(own), new ArrayList<>(), zone);
+        if (!OTHER_TOP.get()) return plan;
+        // OT-12 (opening-tempo, opening.kitOtherTop): the kit of the owned robonaut (refinery) was the only one planned - its missing supports
+        // read from the deck tops, a useless top cycled - while the robonaut (refinery) on top of its own deck made a kit with fewer researches.
+        // k1-s32352 P0 Y19-Y38: Free Electron Laser, "missing [generator, reactor] (cycle a useless top)" for twenty years, the reactor and
+        // generator decks cycled seven times with 20-48 Aquas in the Bank; the game j1 of the same seed researched Tungsten Resistojet "to
+        // sell" in Y20, its kit read "missing [refinery]" at once and the first Factory stood in Y25. P1 of that replay: Nuclear Drill,
+        // "missing [refinery, reactor] (cycle a useless top)" Y15-Y45. The other deck's top is planned when its kit takes fewer researches.
+        int cost = researches(plan);
+        int k = 0;
+        for (String d : List.of("robonaut", "refinery")) {
+            k++;
+            if (cost < 2) break;
+            if (own.stream().noneMatch(o -> d.equals(o.deck()))) continue; // none owned: the plan above took that top
+            List<String> deck = g.decks.get(d);
+            if (deck == null || deck.isEmpty() || !SimHooks.visible(g, deck.get(0))) continue;
+            String top = deck.get(0);
+            if (own.stream().anyMatch(o -> o.card().id.equals(top))) continue;
+            List<GoodRocketGoal.Owned> h = new ArrayList<>();
+            h.add(new GoodRocketGoal.Owned(CardInst.patent(top, "w", 720000 + k), 1100 + k, d)); // first: missingDeck reads the first card of a deck
+            h.addAll(own);
+            Kit kit = pair(g, me, h, zone);
+            Kit alt = kit != null ? new Kit(kit.cards(), false, List.of(d), false, kit.isru()) : fromTops(g, me, h, new ArrayList<>(List.of(d)), zone);
+            if (alt.cards().stream().noneMatch(o -> o.card().id.equals(top))) continue; // a kit without that top: the plan above
+            if (researches(alt) < cost) { plan = alt; cost = researches(alt); }
+        }
+        return plan;
+    }
+
+    /** The kit of the cards {@code h} with the visible deck tops its missing decks take, one after another ({@code missing}: the tops taken already). */
+    private static Kit fromTops(GameState g, int me, List<GoodRocketGoal.Owned> h, List<String> missing, String zone) {
         boolean cycle = false;
         for (int k = 0; k < 4; k++) {
             String d = missingDeck(h, zone);
@@ -1012,6 +1093,31 @@ public final class FactoryKitGoal extends Capability {
     }
 
     /** Every Operational robonaut + refinery pair with the supports it needs, best first ({@link #pair}'s order). */
+    /** OT-08: set while the planned kit is read with {@code opening.kitSubset} on ({@link #kit}). */
+    private static final ThreadLocal<Boolean> SUBSETS = ThreadLocal.withInitial(() -> false);
+
+    /**
+     * OT-08 (opening-tempo, {@code opening.kitSubset}): the pair with the largest part of the owned supports it works with, when it does not
+     * work with all of them - the kit's boost takes only the kit's cards, so a support that is itself unsupported (a generator short of a
+     * radiator) is left in the Hand. Without it one such card unmade a whole kit: the a1 probe of seed 60918 P1, Y21-Y29, "missing
+     * [refinery]" with Foamglass Sintering on the deck - with it the kit [Flywheel Tractor, Foamglass Sintering, Photon Tether Rectenna] is
+     * complete, with its bonus generator Catalyzed Fission Scintillator beside it the kit read "missing [radiator]", so the research of the
+     * kit's last card cost the next Factory three Turns (eta:next-factory -0.254 against a Fundraise's -0.085) and was not made until an
+     * Inspiration moved the decks (Y30). Null when no part of at most three supports left out works.
+     */
+    private static List<GoodRocketGoal.Owned> workingSubset(GoodRocketGoal.Owned r, GoodRocketGoal.Owned f, List<GoodRocketGoal.Owned> sups, String zone) {
+        int n = sups.size();
+        if (n == 0 || n > 10) return null;
+        for (int out = 1; out <= Math.min(3, n); out++)
+            for (int mask = 0; mask < (1 << n); mask++) {
+                if (Integer.bitCount(mask) != out) continue;
+                List<GoodRocketGoal.Owned> kit = new ArrayList<>(List.of(r, f));
+                for (int i = 0; i < n; i++) if ((mask & (1 << i)) == 0) kit.add(sups.get(i));
+                if (works(kit, zone)) return kit;
+            }
+        return null;
+    }
+
     private static List<Kit> pairs(GameState g, int me, List<GoodRocketGoal.Owned> own, String zone) {
         List<GoodRocketGoal.Owned> robos = own.stream().filter(o -> "robonaut".equals(o.deck())).toList();
         List<GoodRocketGoal.Owned> refs = own.stream().filter(o -> "refinery".equals(o.deck())).toList();
@@ -1020,7 +1126,10 @@ public final class FactoryKitGoal extends Capability {
         for (GoodRocketGoal.Owned r : robos) for (GoodRocketGoal.Owned f : refs) {
             List<GoodRocketGoal.Owned> kit = new ArrayList<>(List.of(r, f));
             kit.addAll(sups);
-            if (!works(kit, zone)) continue;
+            if (!works(kit, zone)) {
+                kit = SUBSETS.get() ? workingSubset(r, f, sups, zone) : null; // OT-08
+                if (kit == null) continue;
+            }
             for (GoodRocketGoal.Owned s : trimOrder(g, me, sups)) {
                 List<GoodRocketGoal.Owned> less = new ArrayList<>(kit);
                 less.remove(s);

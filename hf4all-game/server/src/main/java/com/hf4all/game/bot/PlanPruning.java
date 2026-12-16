@@ -159,6 +159,11 @@ public final class PlanPruning {
         this.me = me;
     }
 
+    /** GT-21 ({@code projects.gw.freeDiscard}): a GW researched and discarded to the bottom of its deck is the deck's cycle, not an undo. */
+    boolean gwCycleDiscard;
+    /** GT-25 ({@code projects.gw.cycleRoom}): any free discard (G6) of a card the plan researched is room for the GW deck's cycle, not an undo. */
+    boolean gwCycleRoom;
+
     /** No pruning at all (tests and callers outside a plan). */
     public static PlanPruning off(int me) {
         BotParams.Planner p = new BotParams.Planner();
@@ -240,7 +245,12 @@ public final class PlanPruning {
                 Integer t = boosted.get(String.valueOf(id));
                 if (t != null) return "skipped: undoes " + turnName(t) + " (takes back a card it boosted)";
                 t = bought.get(String.valueOf(id));
-                if (t != null && !aquas) return "skipped: undoes " + turnName(t) + " (sells a card it bought)";
+                // GT-21: the GW deck's cycle - a GW researched to go back to the bottom of its deck (G6), the next one researched after it.
+                // om9-s84234-y60 P0 Y61: Dense Plasma researched to cycle the deck, its free discard "skipped: undoes" every Turn to Y69.
+                boolean cycle = gwCycleDiscard && com.hf4all.game.engine.Isotope.DECK.equals(com.hf4all.game.data.GameData.get().cards.deckOf(String.valueOf(id)));
+                // GT-25: a GW research's bonus support (I2g) going back for free (G6) to make room for the next research is the cycle as well
+                if (gwCycleRoom && a.label() != null && a.label().contains("(G6, free)")) cycle = true;
+                if (t != null && !aquas && !cycle) return "skipped: undoes " + turnName(t) + " (sells a card it bought)";
             }
         }
         if (ev.get(GoalPlanner.EV_FLIGHT_STACK) instanceof String key && ev.get(GoalPlanner.EV_FLIGHT_TO) instanceof String to) {

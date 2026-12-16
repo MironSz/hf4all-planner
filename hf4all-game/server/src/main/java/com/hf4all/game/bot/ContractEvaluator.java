@@ -225,7 +225,7 @@ public final class ContractEvaluator {
     }
 
     /** Does a Stack standing at (and having entered) {@code node} meet the destination step? */
-    private static boolean meets(GameState sc, Player sp, ContractRec rec, Stack stack, Destinations.Step step, String node) {
+    public static boolean meets(GameState sc, Player sp, ContractRec rec, Stack stack, Destinations.Step step, String node) {
         GameMap map = GameData.get().map;
         GameMap.Node n = map.node(node);
         if (n == null || "decorative".equals(n.t) || !map.canStop(node)) return false;

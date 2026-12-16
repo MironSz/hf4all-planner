@@ -180,7 +180,7 @@ public final class RocketKit {
         Stack cs = c.players.get(me).stacks.get(key);
         if (cs.cards.stream().anyMatch(x -> x != FactoryKitGoal.afterFirstUse(x))) { // a fountain at its 1 Therm
             cs.cards.replaceAll(FactoryKitGoal::afterFirstUse);
-            StateOps.syncFuelDry(c.players.get(me), key);
+            syncDryJettison(c.players.get(me), key); // CT-08: a copy - Fuel jettisoned over Wet Mass 32 (a2-off-s80920 Y58 ended the game here)
         }
         withFuel(c, c.players.get(me), key, cs);
         Engines.Handle best = null;
@@ -451,8 +451,33 @@ public final class RocketKit {
             options = enginesOf(g, me, cards, !leaveCrew);
             if (m != null) m.put(mk, options);
         }
+        options = fountainsHeavy(options, cards, ctx); // OT-20
         Ship ship = shipAt(bank, options, r == null ? null : r.fuel, r == null ? 0 : r.isoFtsOr0());
         return ship == null ? null : ship.carrying(cards); // change 232
+    }
+
+    /**
+     * OT-20 ({@code opening.fountainDry}): the thrust options of a hypothetical Rocket of {@code cards} with the Dry Mass the engine gives it.
+     * {@link #enginesOn} reads every heatsink fountain after its first use ({@link FactoryKitGoal#afterFirstUse}, 1 Therm), which is its
+     * light side - a Mass lighter too, while the card flies heavy until a burn needs its cooling. The options as they are with the flag off.
+     */
+    public static List<EngineInfo> fountainsHeavy(List<EngineInfo> options, List<CardInst> cards, GoalContext ctx) {
+        if (options.isEmpty() || ctx == null || ctx.params() == null || !ctx.params().opening.fountainDry) return options;
+        int more = unusedFountainMass(cards);
+        if (more <= 0) return options;
+        List<EngineInfo> out = new ArrayList<>(options.size());
+        for (EngineInfo e : options) out.add(new EngineInfo(e.engine(), e.net(), e.fuelPerBurn(), Math.min(FuelTrack.MAX_MASS, e.dry() + more)));
+        return out;
+    }
+
+    /** OT-20: the Mass the unused heatsink fountains among {@code cards} weigh over their light side. */
+    static int unusedFountainMass(List<CardInst> cards) {
+        int more = 0;
+        for (CardInst c : cards) {
+            CardInst light = FactoryKitGoal.afterFirstUse(c);
+            if (light != c) more += Math.max(0, com.hf4all.game.engine.Cards.stats(c).massOr0() - com.hf4all.game.engine.Cards.stats(light).massOr0());
+        }
+        return more;
     }
 
     /** The cards other than Crews the Rocket would hold at the Bank node: its own and those {@code want} accepts from the stacks there (see {@link #assemble(GameOps, Predicate, boolean)}). */
@@ -485,6 +510,17 @@ public final class RocketKit {
         if (!stopsSafely(g, me, ship, r, params)) return false; // change 120: the landings on the way too
         com.hf4all.game.data.GameMap.Node n = com.hf4all.game.data.GameData.get().map.node(r.end);
         Player p = g.players.get(me);
+        // FW-06 (the user's rule of 2026-11-13): a stack with our GW/TW refuels only isotopes, only at a Factory of ours of the iso-standard
+        // (1C2; never water into its tank, F4d) - so its way back counts to any such Factory, not to any Factory of ours or the Bank. Away from
+        // one it keeps the fuel to fly the same way back (at least what this route spends). g82 FW-05 P1 Y59-Y84: the GW Rocket flew from the
+        // Bank to our D Factory Hygiea on its last isotopes and stood there with an empty tank to the end (the iso-standard M, Hertha).
+        // Only a ship that flies on its GW (every engine of it burns isotopes): a GW aboard that is not working yet, the ship flown on a water
+        // engine, refuels water anywhere (g87 FW-07 P0 Y48-Y51: the non-Operational GW in the Rocket barred every flight, stuck-ship wrote the
+        // Rocket off with the GW in it).
+        if (params.projects.gw.enabled && gwAboard(p, ship.key()) && ship.engines().stream().allMatch(h -> h.burnsIsotopes())) {
+            if (GwRocketGoal.isoFactories(g, me).contains(r.end)) return true;
+            return r.fuelLeft >= r.fuelSpent;
+        }
         if (n == null || !n.isSite() || n.size <= 0 || StateOps.atBank(p, r.end)) return true;
         com.hf4all.game.model.Site site = g.sites.get(r.end);
         if (site != null && site.factory && site.claim != null && site.claim == me) return true;
@@ -536,6 +572,12 @@ public final class RocketKit {
      * One landing with stack {@code s} on Site {@code node} needs no fuel kept for the liftoff: a powered liftoff burns none (H6a) and the stack
      * refuels there ({@code Operations.refuelsOn}), or the kit it holds builds its Factory on our Claim, which refuels it. Game L of 2026-11-04.
      */
+    /** FW-06: stack {@code key} holds our GW/TW thruster. */
+    static boolean gwAboard(Player p, String key) {
+        Stack s = key == null ? null : p.stacks.get(key);
+        return s != null && s.cards.stream().anyMatch(com.hf4all.game.engine.Isotope::isGw);
+    }
+
     public static boolean needsNoReserve(GameState g, Player p, Stack s, String node) {
         if (com.hf4all.game.engine.Operations.refuelsOn(g, p, s, node)) return true;
         com.hf4all.game.model.Site site = g.sites.get(node);
@@ -643,6 +685,39 @@ public final class RocketKit {
         return new Ship(key, s.node, e, dry, FuelTrack.fuelSteps(s.fuel), s.fuel != null ? s.fuel.wet : FuelTrack.massToStep(dry), bankNode(p, s.node) && !isotopeTank(s), engines, noAerobrake(s.cards));
     }
 
+    /**
+     * FW-17: the Rocket's Dry Mass synced on a hypothetical copy (cards put aboard by a model), Fuel jettisoned as far as the Wet Mass needs
+     * (G1f) - the engine's F3a refusal (Wet Mass past 32) escaped the GW model and ended the game (g84 FW-16 Y66: the Outpost's GW merged into
+     * a full-tanked Rocket in GwProject's fetch reading). Never throws for the Wet Mass.
+     */
+    /** CT-08: {@link #syncDryJettison(Player)} for any fuelled stack {@code key} of a copy. */
+    public static void syncDryJettison(Player p, String key) {
+        if ("rocket".equals(key)) { syncDryJettison(p); return; }
+        Stack r = p.stacks.get(key);
+        for (int k = 0; k < 64; k++) {
+            try {
+                StateOps.syncFuelDry(p, key);
+                return;
+            } catch (com.hf4all.game.engine.RuleError e) {
+                if (r == null || r.fuel == null || FuelTrack.fuelSteps(r.fuel) <= 0) throw e;
+                r.fuel.wet--; // one Fuel step jettisoned
+            }
+        }
+    }
+
+    public static void syncDryJettison(Player p) {
+        Stack r = p.stacks.rocket;
+        for (int k = 0; k < 64; k++) {
+            try {
+                StateOps.syncRocketDry(p);
+                return;
+            } catch (com.hf4all.game.engine.RuleError e) {
+                if (r == null || r.fuel == null || FuelTrack.fuelSteps(r.fuel) <= 0) throw e;
+                r.fuel.wet--; // one Fuel step jettisoned
+            }
+        }
+    }
+
     /** Is this engine of stack {@code s} a GW/TW thruster (it burns only isotopes)? */
     public static boolean isotopeEngine(Stack s, Engines.Handle h) {
         return s != null && h.idx() >= 0 && h.idx() < s.cards.size() && s.cards.get(h.idx()).crew == null && com.hf4all.game.engine.Isotope.isGw(s.cards.get(h.idx()));
@@ -734,6 +809,94 @@ public final class RocketKit {
     /** At most this many refuels ahead where a ship stands: a Strip holds about three Factory refuels. */
     static final int MAX_REFUELS = 4;
 
+    /**
+     * FW-13 (the framework's long plans, 2026-11-14): the refuels {@link #afterRefuels} looks ahead - with the projects' plans on, until the Strip
+     * is full (at most {@code MAX_REFUELS_PLANS}). Scenario 2 (the GW in the Rocket at our Ganymede Factory, its reactor only at our Io Factory):
+     * Io needs 22 water steps, the Rocket stood at 1 and an ISRU refuel there gives 3-4 FTs - six refuels; four read "no way", tripTo found no
+     * trip, the GW model no route, stuck-ship wrote the Rocket off (Dumbo to the Hand) and the GW never flew.
+     */
+    static final int MAX_REFUELS_PLANS = 8;
+
+    static int maxRefuels(com.hf4all.game.bot.BotParams params) { return params != null && params.projects.gw.enabled ? MAX_REFUELS_PLANS : MAX_REFUELS; }
+
+    /**
+     * IP-05 ({@code idle.homeBest}, GT-18): a copy of {@code g} (our Turn) with the Rocket's FT cargo poured into its Fuel Strip (G2a, a free
+     * action: water FTs into a water or empty tank, isotope FTs into an isotope or empty one); null when it carries none or none pours. A refuel
+     * on a Factory that keeps the water as FTs left the tank empty on paper: k1-s82478 P0 on Mercury: North pole read "1 refuel, then 3"
+     * before the refuel and "2 refuels, then 3" after it (7 water FTs aboard), so it never refuelled.
+     */
+    public static GameState ftsPoured(GameState g, int me) {
+        Stack r = g.players.get(me).stacks.rocket;
+        if (r == null || r.allFts() <= 0) return null;
+        GameState c = com.hf4all.game.bot.Sim.asCurrent(g, me);
+        boolean poured = false;
+        for (String grade : List.of("water", "isotope")) {
+            Stack cr = c.players.get(me).stacks.rocket;
+            int n = "water".equals(grade) ? cr.ftsOr0() : cr.isoFtsOr0();
+            if (n <= 0) continue;
+            try {
+                GameState t = com.hf4all.game.bot.Sim.copy(c);
+                com.hf4all.game.engine.Actions.ftToFuel(t, n, grade, "rocket");
+                c = t;
+                poured = true;
+            } catch (RuntimeException e) {
+                // the tank holds the other grade, or the Wet Mass limit: these FTs stay cargo
+            }
+        }
+        return poured ? c : null;
+    }
+
+    /**
+     * IP-05 ({@code idle.homeBest}, GT-18): {@link #afterRefuels} with each refuel played on a copy as the leaves play it - the option with the
+     * most FTs that adds Fuel ({@link #bestRefuel}), the FT cargo poured into the tank ({@link #ftsPoured}), the ship read again
+     * ({@link #shipOf}) - so the way after the refuels is the one the Rocket has once it refuelled. The arithmetic reading promised "1 refuel,
+     * then 3" on the empty tank at Mercury: North pole (k1-s82478 P0); the refuel played gave 7 water FTs and a 6-Turn way, so the refuel read
+     * as a loss against its own promise and was never taken (44 years). Memoised per position.
+     */
+    static Refuelled afterRefuelsPlayed(GameState g, int me, GoalContext ctx, List<String> to) {
+        Map<Object, Object> memo = ctx.memo();
+        Object mk = memo == null ? null : List.of("afterRefuelsPlayed", stateKey(g, me), g.cyclePos, List.copyOf(to));
+        if (memo != null && memo.containsKey(mk)) { Object v = memo.get(mk); return v instanceof Refuelled r ? r : null; }
+        Refuelled out = null;
+        GameState c = com.hf4all.game.bot.Sim.asCurrent(g, me);
+        try {
+            for (int n = 1, max = maxRefuels(ctx.params()); n <= max && out == null; n++) {
+                c.turn = com.hf4all.game.model.Turn.fresh();
+                c.move = null;
+                Stack t = c.players.get(me).stacks.rocket;
+                List<com.hf4all.game.engine.Operations.RefuelOpt> opts = com.hf4all.game.engine.Operations.refuelOptions(c);
+                int idx = -1;
+                for (int i = 0; i < opts.size(); i++) {
+                    com.hf4all.game.engine.Operations.RefuelOpt o = opts.get(i);
+                    if ("rocket".equals(o.key) && o.fts > 0 && gradeAfterRefuel(t, o) != null && (idx < 0 || o.fts > opts.get(idx).fts)) idx = i;
+                }
+                if (idx < 0) break;
+                int before = FuelTrack.fuelSteps(t.fuel) + t.allFts();
+                com.hf4all.game.engine.Operations.refuel(c, idx, "rocket", false, null);
+                GameState p = ftsPoured(c, me);
+                if (p != null) c = p;
+                Stack after = c.players.get(me).stacks.rocket;
+                if (FuelTrack.fuelSteps(after.fuel) + after.allFts() <= before) break; // the Strip is full
+                Ship ship = shipOf(c, me, "rocket", ctx);
+                if (ship == null) continue;
+                Routes rt = routes(ctx, ship, ship.node(), ship.fuelSteps(), c.cyclePos);
+                if (rt == null) continue;
+                RoutePrice price = RoutePrice.of(c, me, ctx, ship, ctx.params());
+                RoutePlan best = null;
+                for (String node : to) {
+                    var site = GameData.get().map.node(node);
+                    for (RoutePlan r : rt.all(node))
+                        if ((site == null || !site.isSite() || landingNet(ship, r, ctx.params()) > site.size) && (best == null || price.order().compare(r, best) < 0)) best = r;
+                }
+                if (best != null) out = new Refuelled(n, best);
+            }
+        } catch (RuntimeException e) {
+            out = null; // a refuel the engine refuses (past Wet Mass 32): no way on by refuels
+        }
+        if (memo != null) memo.put(mk, out == null ? "none" : out);
+        return out;
+    }
+
     /** The fewest refuels where a ship stands that find it a way on, and that way. */
     public record Refuelled(int refuels, RoutePlan route) {}
 
@@ -744,6 +907,7 @@ public final class RocketKit {
      */
     public static Refuelled afterRefuels(GameState g, int me, GoalContext ctx, Ship ship, List<String> to) {
         if (g.current != me) return null;
+        if (ctx != null && ctx.params() != null && ctx.params().idle.homeBest && "rocket".equals(ship.key())) return afterRefuelsPlayed(g, me, ctx, to);
         com.hf4all.game.engine.Operations.RefuelOpt opt = bestRefuel(g, me, ship.key());
         if (opt == null) return null;
         int fts = opt.fts;
@@ -751,7 +915,7 @@ public final class RocketKit {
         if (ship == null) return null;
         RoutePrice price = RoutePrice.of(g, me, ctx, ship, ctx.params());
         int last = ship.fuelSteps();
-        for (int n = 1; n <= MAX_REFUELS; n++) {
+        for (int n = 1, max = maxRefuels(ctx.params()); n <= max; n++) {
             int steps = stepsAfterRefuels(ship.fuelSteps(), ship.wetStep(), fts, n); // change 235: a refuel past Wet Mass 32 is refused
             if (steps <= last) return null; // the Strip is full
             last = steps;
@@ -761,11 +925,27 @@ public final class RocketKit {
             for (String node : to) { // the route's last engine has to land: seed 7 P0 Y65, 2 steps took a net 3 VASIMR to Size 6 Ceres on paper, "1 refuel" stayed the reading at every fuel and no refuel ever gained anything
                 var site = GameData.get().map.node(node);
                 for (RoutePlan r : rt.all(node))
-                    if ((site == null || !site.isSite() || ship.landing(r).net() > site.size) && (best == null || price.order().compare(r, best) < 0)) best = r;
+                    if ((site == null || !site.isSite() || landingNet(ship, r, ctx.params()) > site.size) && (best == null || price.order().compare(r, best) < 0)) best = r;
             }
             if (best != null) return new Refuelled(n, best);
         }
         return null;
+    }
+
+    /**
+     * The net thrust route {@code r}'s last engine lands with. FW-13b (projects on): at the Wet Mass of the landing (the fuel left then, its
+     * weight class), with the afterburn the leg plans - read at the mass now, the full tank's class cost a point. Scenario 2c Y52: Dumbo net 8
+     * on 26 steps, the route to Io (Size 9) afterburning down to its last steps was refused; the Rocket did land there with it (Y56).
+     */
+    static int landingNet(Ship ship, RoutePlan r, com.hf4all.game.bot.BotParams params) {
+        Engines.Handle h = ship.landing(r);
+        if (params == null || !params.projects.gw.enabled) return h.net();
+        List<RoutePlan.Leg> legs = r.movingLegs();
+        if (legs.isEmpty()) return h.net();
+        RoutePlan.Leg last = legs.get(legs.size() - 1);
+        int dryStep = FuelTrack.massToStep(ship.dry());
+        int classNow = FuelTrack.weightClass(ship.wetStep()).mod(), classThen = FuelTrack.weightClass(dryStep + Math.max(0, last.fuelAfter())).mod();
+        return h.net() - classNow + classThen + (last.afterburn() ? h.spec().afterburnThrustGain() : 0);
     }
 
     /**
@@ -824,7 +1004,10 @@ public final class RocketKit {
         for (String node : rt.reachable()) {
             var n = GameData.get().map.node(node);
             if (n == null || !n.isSite() || node.equals(ship.node()) || com.hf4all.game.engine.Operations.isLuna(node) || !com.hf4all.game.engine.Operations.refuelsOn(g, p, s, node)) continue;
-            for (RoutePlan c : rt.all(node)) if (ship.landing(c).net() > n.size && (best == null || price.order().compare(c, best) < 0)) best = c;
+            // IP-04 (idle.homeSafe): our Factory takes the landing as landsSafely reads it (the GW Rocket's isotope stop at our iso-standard Factory)
+            com.hf4all.game.model.Site site = g.sites.get(node);
+            boolean ours = ctx.params().idle.homeSafe && site != null && site.factory && site.claim != null && site.claim == me;
+            for (RoutePlan c : rt.all(node)) if ((ours || ship.landing(c).net() > n.size) && (best == null || price.order().compare(c, best) < 0)) best = c;
         }
         return best;
     }

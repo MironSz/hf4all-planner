@@ -64,6 +64,7 @@ public final class Simulator implements GameOps {
         this.g = copyFor(real, me);
         this.me = me;
         this.params = params;
+        this.g.sim.rocketBeltRisk = params.planner.rocketBeltRisk; // GT-10
         this.invariants = new Invariants(params);
         this.startYear = g.year;
         knownTops.addAll(visibleTops(g));
@@ -353,7 +354,9 @@ public final class Simulator implements GameOps {
     private static void beltRisk(GameState g, String label, Integer player) {
         MoveState m = g.move;
         Player p = g.players.get(player != null ? player : g.current);
-        Stack s = m != null && m.craft != null ? p.stacks.get(m.craft) : null;
+        // GT-10: the moving Rocket's craft key is null (Movement.craftKey) - its Belt Rolls read "no moving stack", risk 0 (m1-s73047: 200 of
+        // 206 Belt Rolls of the plans; r5-s73047 P0 Y57: four belts on the way home at P(all succeed) 1.000, the roll ablated the GW's radiator)
+        Stack s = m == null ? null : m.craft != null ? p.stacks.get(m.craft) : g.sim != null && g.sim.rocketBeltRisk ? com.hf4all.game.engine.Movement.craftStack(p, m) : null;
         if (s == null) { g.sim.risks.add(new SimHooks.RiskEntry(label, 0, "no moving stack")); return; }
         Season season = Season.valueOf(StateOps.season(g).toUpperCase(Locale.ROOT));
         int shield = Contracts.shieldedBy(g, p); // Shielded: -2 per copy (4B2f), as in Movement.step

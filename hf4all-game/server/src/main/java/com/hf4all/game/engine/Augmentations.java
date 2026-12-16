@@ -436,9 +436,20 @@ public final class Augmentations {
     /** What a Promotion of this card at {@code node} needs besides a Colony: {@code need} different augmentations, or a reason it cannot be done; null when nothing extra is asked (no Module 4). */
     public record PromoReq(int need, int have, String block) {}
 
-    /** 4C7e for the card {@code card} (Colonist: its own chits, Freighter 2, Bernal 3, GW thruster 4 and a gold-side or Exodus contract) in a stack at {@code node}. */
+    /** The Module 4 option "Promotions without implants" ({@code config.noPromotionImplants}): 4C7e asks for nothing - no augmentations, no contract for a GW thruster. */
+    public static boolean noPromotionImplants(GameState g) { return g.config != null && Boolean.TRUE.equals(g.config.noPromotionImplants); }
+
+    /**
+     * 4C7e for the card {@code card} (Colonist: its own chits, Freighter 2, Bernal 3, GW thruster 4 and a gold-side or Exodus contract) in a stack at {@code node}.
+     * With {@link #noPromotionImplants} nothing of 4C7e is asked: no augmentations ({@code need} 0) and no contract for a GW thruster either
+     * (user 2026-11-17: the contract is the Module 4 price of the TW exactly as the implants are - a game without the one is without the other).
+     */
     public static PromoReq promotionReq(GameState g, Player p, CardInst card, String node) {
         if (!on(g)) return null;
+        if (noPromotionImplants(g)) {
+            int have = Colonists.isColonist(card) ? (int) of(card).stream().map(Augmentations::shape).distinct().count() : distinctShapesAt(g, p, node);
+            return new PromoReq(0, have, null);
+        }
         if (Colonists.isColonist(card)) {
             int have = of(card).stream().map(Augmentations::shape).distinct().toArray().length;
             return new PromoReq(1, have, have >= 1 ? null : "A Colonist needs at least 1 augmentation chit to be Promoted (4C7e).");

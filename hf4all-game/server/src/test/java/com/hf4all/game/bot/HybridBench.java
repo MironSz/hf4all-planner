@@ -63,6 +63,9 @@ public final class HybridBench {
         long timeLimitSec = 1500;
         boolean writeLogFile = true;
         boolean quiet = false;
+        boolean withM4 = true;
+        boolean noIsobank = true;
+        boolean noPromotionImplants = true;
         List<Long> seeds = new ArrayList<>();
 
         for (int i = 0; i < args.length; i++) {
@@ -77,6 +80,7 @@ public final class HybridBench {
                 case "--seats" -> seatsCount = Integer.parseInt(args[++i]);
                 case "--until-year" -> untilYear = Integer.parseInt(args[++i]);
                 case "--time-limit" -> timeLimitSec = Long.parseLong(args[++i]);
+                case "--no-m4" -> { withM4 = false; noIsobank = false; noPromotionImplants = false; }
                 case "--no-log-file" -> writeLogFile = false;
                 case "--quiet" -> quiet = true;
                 default -> {
@@ -114,6 +118,10 @@ public final class HybridBench {
         int totalHomeLab = 0;
         int totalColPromo = 0;
         int totalFreeColActs = 0;
+        int totalContracts = 0;
+        int totalContractVp = 0;
+        int totalDefaults = 0;
+        int totalImplants = 0;
         int totalRefusals = 0;
         int totalHardViol = 0;
         int seedsWithTw = 0;
@@ -123,7 +131,8 @@ public final class HybridBench {
         for (long seed : seeds) {
             DecisionLog log = new DecisionLog(false);
             List<String> crews = seatsCount == 2 ? List.of("CW", "CY") : List.of("CW", "CY", "CP");
-            BotGame.Config cfg = new BotGame.Config(seed, cycles, crews, List.of("m0", "m1", "m2"), true);
+            List<String> mods = withM4 ? List.of("m0", "m1", "m2", "m4") : List.of("m0", "m1", "m2");
+            BotGame.Config cfg = new BotGame.Config(seed, cycles, crews, mods, true, true, noIsobank, noPromotionImplants);
             long deadline = timeLimitSec > 0 ? System.currentTimeMillis() + timeLimitSec * 1000L : Long.MAX_VALUE;
             BotGame.Result r = BotGame.play(cfg, List.of(params), log, 200_000, deadline, untilYear, factory);
             String logText;
@@ -145,6 +154,10 @@ public final class HybridBench {
             totalHomeLab += s.sumHomeLab;
             totalColPromo += s.sumColPromo;
             totalFreeColActs += s.sumFreeColActs;
+            totalContracts += s.sumContracts;
+            totalContractVp += s.sumContractVp;
+            totalDefaults += s.sumDefaults;
+            totalImplants += s.sumImplants;
             totalRefusals += s.refusals;
             totalHardViol += s.hardViol;
             if (s.sumOpTwIso > 0) seedsWithTw++;
@@ -157,6 +170,9 @@ public final class HybridBench {
             report.put("bot", botKind);
             report.put("cycles", cycles);
             report.put("seats", seatsCount);
+            report.put("withM4", withM4);
+            report.put("noIsobank", noIsobank);
+            report.put("noPromotionImplants", noPromotionImplants);
             report.put("untilYear", untilYear == Integer.MAX_VALUE ? null : untilYear);
             report.put("seeds", summaries);
             Files.writeString(jsonOut, Json.GSON.toJson(report), StandardCharsets.UTF_8);
@@ -164,10 +180,10 @@ public final class HybridBench {
 
         if (!quiet) {
             System.out.println(String.format(Locale.ROOT,
-                    "%n=== AGGREGATE (%d seeds) ===%n  seedsWithOpTW+iso=%d/%d (total=%d) | seedsWithDirtLab=%d/%d (dirtB=%d, dirtLab=%d, homeLab=%d)%n  colPromo=%d | freeColActs=%d | refusals=%d | hardViol=%d",
+                    "%n=== AGGREGATE (%d seeds) ===%n  seedsWithOpTW+iso=%d/%d (total=%d) | seedsWithDirtLab=%d/%d (dirtB=%d, dirtLab=%d, homeLab=%d)%n  colPromo=%d | freeColActs=%d | contracts=%d (netVP=%d, defaults=%d, implants=%d) | refusals=%d | hardViol=%d",
                     seeds.size(), seedsWithTw, seeds.size(), totalTwIso,
                     seedsWithDirtLab, seeds.size(), totalDirt, totalDirtLab, totalHomeLab,
-                    totalColPromo, totalFreeColActs, totalRefusals, totalHardViol));
+                    totalColPromo, totalFreeColActs, totalContracts, totalContractVp, totalDefaults, totalImplants, totalRefusals, totalHardViol));
         }
     }
 
@@ -186,12 +202,14 @@ public final class HybridBench {
             int homeB, int homeLab, int dirtB, int dirtLab, int dirtHyd,
             int colCount, int colPromo, int colonies, int freeColActs,
             int rocketBlk, int rocketPurp, int rocketDry, int rocketBestNet,
-            int factories, String specs, int etCnt, int promoCnt, int freighters) {}
+            int factories, String specs, int etCnt, int promoCnt, int freighters,
+            int contracts, int contractVp, int contractDefaults, int implants) {}
 
     private record SeedSummary(
             long seed, long ms, int cmds, int refusals, int hardViol, int softViol,
             boolean truncated, int elevators,
             int sumOpTwIso, int sumDirtB, int sumDirtLab, int sumHomeLab, int sumColPromo, int sumFreeColActs,
+            int sumContracts, int sumContractVp, int sumDefaults, int sumImplants,
             List<SeatKpi> seats) {}
 
     private static SeedSummary summarize(long seed, BotGame.Result r, DecisionLog log, String logText) {
@@ -240,20 +258,31 @@ public final class HybridBench {
         // Also count actual Engineer extra / free prospect / free industrialize from engine narrative lines if helpful:
         Map<Integer, Integer> vpMap = new HashMap<>();
         Map<Integer, Integer> colMap = new HashMap<>();
+        Map<Integer, Integer> conVpMap = new HashMap<>();
+        Map<Integer, Integer> defMap = new HashMap<>();
         for (Score s : r.scores()) {
             vpMap.put(s.player, s.total);
             colMap.put(s.player, s.colonies);
+            int netCon = (s.contracts == null ? 0 : s.contracts) + (s.unfulfilled == null ? 0 : s.unfulfilled) + (s.defaultChit == null ? 0 : s.defaultChit);
+            conVpMap.put(s.player, netCon);
+            int def = ((s.unfulfilled != null && s.unfulfilled < 0) || (s.defaultChit != null && s.defaultChit < 0)) ? 1 : 0;
+            defMap.put(s.player, def);
         }
         if (vpMap.isEmpty()) {
             for (int pi = 0; pi < nSeats; pi++) {
                 Score live = com.hf4all.game.engine.Events.score(g, pi);
                 vpMap.put(pi, live.total);
                 colMap.put(pi, live.colonies);
+                int netCon = (live.contracts == null ? 0 : live.contracts) + (live.unfulfilled == null ? 0 : live.unfulfilled) + (live.defaultChit == null ? 0 : live.defaultChit);
+                conVpMap.put(pi, netCon);
+                int def = ((live.unfulfilled != null && live.unfulfilled < 0) || (live.defaultChit != null && live.defaultChit < 0)) ? 1 : 0;
+                defMap.put(pi, def);
             }
         }
 
         List<SeatKpi> seats = new ArrayList<>();
         int sumOpTwIso = 0, sumDirtB = 0, sumDirtLab = 0, sumHomeLab = 0, sumColPromo = 0, sumFreeColActs = 0;
+        int sumContracts = 0, sumContractVp = 0, sumDefaults = 0, sumImplants = 0;
 
         for (int pi = 0; pi < nSeats; pi++) {
             Player p = g.players.get(pi);
@@ -336,13 +365,22 @@ public final class HybridBench {
                 if (coloniesCount == 0 && site.colony) coloniesCount++;
             }
 
+            int contracts = p.enterprises == null ? 0 : p.enterprises.size();
+            int contractVp = conVpMap.getOrDefault(pi, 0);
+            int contractDef = defMap.getOrDefault(pi, 0);
+            int implants = 0;
+            for (Colonists.Held ch : Colonists.inPlay(p)) {
+                implants += com.hf4all.game.engine.Augmentations.of(ch.card()).size();
+            }
+
             SeatKpi kpi = new SeatKpi(
                     pi, p.name, vpMap.getOrDefault(pi, 0), p.aquas,
                     opTw, opTwIso, opGw, gwInSpace,
                     homeB, homeLab, dirtB, dirtLab, dirtHyd,
                     Colonists.count(p), colPromo, coloniesCount, freeColActs[pi],
                     rocketBlk, rocketPurp, rocketDry, rocketBestNet,
-                    facts, String.join(",", specs), etCnt[pi], promoCnt[pi], freighters);
+                    facts, String.join(",", specs), etCnt[pi], promoCnt[pi], freighters,
+                    contracts, contractVp, contractDef, implants);
             seats.add(kpi);
             sumOpTwIso += opTwIso;
             sumDirtB += dirtB;
@@ -350,13 +388,18 @@ public final class HybridBench {
             sumHomeLab += homeLab;
             sumColPromo += colPromo;
             sumFreeColActs += freeColActs[pi];
+            sumContracts += contracts;
+            sumContractVp += contractVp;
+            sumDefaults += contractDef;
+            sumImplants += implants;
         }
 
         int elevators = g.elevators == null ? 0 : g.elevators.size();
         return new SeedSummary(
                 seed, r.millis(), r.commands(), log.refusals(), log.hardViolations(), log.softViolations(),
                 r.truncated(), elevators,
-                sumOpTwIso, sumDirtB, sumDirtLab, sumHomeLab, sumColPromo, sumFreeColActs, seats);
+                sumOpTwIso, sumDirtB, sumDirtLab, sumHomeLab, sumColPromo, sumFreeColActs,
+                sumContracts, sumContractVp, sumDefaults, sumImplants, seats);
     }
 
     private static void printSummary(SeedSummary s) {
@@ -365,13 +408,14 @@ public final class HybridBench {
                 s.seed, s.ms, s.cmds, s.refusals, s.hardViol, s.softViol, s.truncated, s.elevators));
         for (SeatKpi k : s.seats) {
             System.out.println(String.format(Locale.ROOT,
-                    "  P%d %-26s VP=%2d Aq=%2d | TW=%d(iso=%d) GW=%d(sp=%d) | Home=%d(Lab=%d) Dirt=%d(Lab=%d,Hyd=%d) | Col=%d(p=%d) Colonies=%d Free=%d | Rkt(B=%d,P=%d,Dry=%d,Net=%d) | Fact=%d[%s] ET=%d Promo=%d Fr=%d",
+                    "  P%d %-26s VP=%2d Aq=%2d | TW=%d(iso=%d) GW=%d(sp=%d) | Home=%d(Lab=%d) Dirt=%d(Lab=%d,Hyd=%d) | Col=%d(p=%d) Colonies=%d Free=%d | Rkt(B=%d,P=%d,Dry=%d,Net=%d) | Fact=%d[%s] ET=%d Promo=%d Fr=%d | Con=%d(%+dVP,def=%d,imp=%d)",
                     k.seat, k.name, k.vp, k.aquas,
                     k.opTw, k.opTwIso, k.opGw, k.gwInSpace,
                     k.homeB, k.homeLab, k.dirtB, k.dirtLab, k.dirtHyd,
                     k.colCount, k.colPromo, k.colonies, k.freeColActs,
                     k.rocketBlk, k.rocketPurp, k.rocketDry, k.rocketBestNet,
-                    k.factories, k.specs, k.etCnt, k.promoCnt, k.freighters));
+                    k.factories, k.specs, k.etCnt, k.promoCnt, k.freighters,
+                    k.contracts, k.contractVp, k.contractDefaults, k.implants));
         }
     }
 }

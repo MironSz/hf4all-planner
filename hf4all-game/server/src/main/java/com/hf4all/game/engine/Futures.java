@@ -348,6 +348,7 @@ public final class Futures {
             for (int i : idxs) if (i < r.cards.size()) Actions.decommission(c.g, c.p.idx, "rocket", i, Actions.Decom.of(true, false, "future"));
             StateOps.cleanupStacks(c.g, c.p);
             Site s = c.g.sites.get(node);
+            if (s.factory) GameEvents.factoryLost(c.g, node, "future");
             s.factory = false;
             s.colony = false;
             s.big = null;
@@ -688,7 +689,7 @@ public final class Futures {
         check(unit != null, "Choose a Human of yours at the Future's Space for the Epic Hazard.");
         if (finao) War.requireNoFinao(g);
         boolean uplift = ch.def.name().equals("uplift");
-        if (finao) check(Actions.finaoPurse(g, p, true) >= Actions.epicFinaoCost(g, p) + (uplift && !Isobank.on(g) ? 20 : 0) && (!uplift || p.aquas >= 20), "FINAO costs " + Actions.epicFinaoCost(g, p) + " " + Actions.finaoUnit(g) + "(s)" + (uplift ? " besides the 20 Aquas" : "") + ".");
+        if (finao) check(Actions.finaoPurse(g, p, true) >= Actions.epicFinaoCost(g, p) + (uplift && !Isobank.finaoInIsotopes(g) ? 20 : 0) && (!uplift || p.aquas >= 20), "FINAO costs " + Actions.epicFinaoCost(g, p) + " " + Actions.finaoUnit(g) + "(s)" + (uplift ? " besides the 20 Aquas" : "") + ".");
         final int uid = card.uid;
         Operations.done(g, "epicHazard");
         Dice.log(g, p.name + " attempts the " + ch.def.title() + " (Epic Hazard) with " + unit.name() + ".", p.idx, null);

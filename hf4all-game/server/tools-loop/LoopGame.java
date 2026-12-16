@@ -19,6 +19,10 @@ import java.util.*;
  * Bernals, the Rocket's cards with side and Operational flag, GW/TW cards, Black-Sides), state-final.json and a state dump
  * every 6 years (state-yNN.json) for ResumeGame, so a replay can start near the year of a bug.
  *
+ * {@code -Dloop.until=Y} stops at the start of year Y (the log and report written as at the end).
+ * The game's history (history.GameRecorder: meta.json, events.jsonl, turns/T.json.gz, trace.jsonl.gz, stats.json) goes into the same directory,
+ * gameId = its name; {@code -Dhistory=false} plays without it. Query it with history.HistoryCli.
+ *
  * Run from hf4all-game/server after mvn compile:
  *   java -cp target/classes:$HOME/.m2/repository/com/google/code/gson/gson/2.11.0/gson-2.11.0.jar tools-loop/LoopGame.java SEED OUTDIR [params.json]
  */
@@ -30,20 +34,30 @@ public class LoopGame {
         BotParams params = a.length > 2 ? BotParams.load(Path.of(a[2])) : BotParams.defaults();
         GameData.load(Main.gameRoot());
         BotGame.Config cfg = BotGame.Config.twoSeats(seed);
+        // Contracts session: -Dloop.m4=true plays m0+m1+m2+m4 with Futures, Module 4 without the isobank and Promotions without implants.
+        boolean m4 = Boolean.getBoolean("loop.m4");
+        List<String> modules = m4 ? List.of("m0", "m1", "m2", "m4") : cfg.modules();
         List<StateOps.PlayerConfig> ps = new ArrayList<>();
         for (String c : cfg.crews()) ps.add(new StateOps.PlayerConfig(null, c, 0));
-        GameState g0 = StateOps.newGame(cfg.seed(), cfg.cycles(), ps, cfg.modules(), false, cfg.futures(), null, cfg.noPadExplosion());
+        GameState g0 = StateOps.newGame(cfg.seed(), cfg.cycles(), ps, modules, false, cfg.futures(), null, cfg.noPadExplosion(), m4, m4);
         InProcessChannel channel = new InProcessChannel(g0);
         DecisionLog log = new DecisionLog(false);
         List<BotPlayer> bots = new ArrayList<>();
         for (int i = 0; i < g0.players.size(); i++) bots.add(new GoalBot(i, params, new InProcessRoutePlanner(params), log));
+        // The game history (history.GameRecorder): meta.json, events.jsonl, a state per Turn, the command trace, stats.json - in the output directory,
+        // gameId = its name; -Dhistory=false plays without it.
+        com.hf4all.game.history.GameRecorder rec = Boolean.parseBoolean(System.getProperty("history", "true"))
+                ? com.hf4all.game.history.GameRecorder.of(dir, dir.toAbsolutePath().getFileName().toString(), seed, "goal", params, a.length > 2 ? a[2] : null, null) : null;
+        channel.observe(rec);
+        if (rec != null) rec.started(g0);
         PrintWriter rep = new PrintWriter(Files.newBufferedWriter(dir.resolve("report.txt")), true);
-        rep.println("seed " + seed + " twoSeats (7 cycles, m0 m1 m2, futures)");
+        rep.println("seed " + seed + " twoSeats (" + g0.config.cycles + " cycles, " + String.join(" ", modules) + ", futures" + (m4 ? ", noIsobank, noPromotionImplants" : "") + ")");
         int lastYear = -1, acts = 0, idle = 0;
         long t0 = System.currentTimeMillis();
         String error = null;
+        int until = Integer.getInteger("loop.until", Integer.MAX_VALUE); // opening-tempo: -Dloop.until=Y stops the game at the start of year Y (short opening probes)
         try {
-            while (channel.state().gameOver == null && acts < 600_000) {
+            while (channel.state().gameOver == null && acts < 600_000 && channel.state().year < until) {
                 GameState s = channel.state();
                 if (s.year != lastYear && s.pending == null && s.move == null) {
                     lastYear = s.year;
@@ -70,6 +84,7 @@ public class LoopGame {
             if (end.gameOver != null) for (Score sc : end.gameOver.scores) rep.println("FINAL P" + sc.player + " " + sc.total + " VP " + Json.write(sc));
             rep.close();
             Files.writeString(dir.resolve("state-final.json"), Json.write(end));
+            if (rec != null) rec.finished(end, error);
         }
     }
 

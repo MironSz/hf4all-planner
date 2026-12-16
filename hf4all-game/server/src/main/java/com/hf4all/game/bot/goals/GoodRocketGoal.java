@@ -133,8 +133,109 @@ public class GoodRocketGoal implements Goal {
     /** The ship as this goal counts it. */
     double view(Kit k) { return own(k.cruise(), k.lander(), k.single()) + stepShare() * k.steps(); }
 
+    /**
+     * SQ-06 (ship-upgrade-review-01, p. 1-2): the whole ship's Q rate - cruise and landing per flying Turn - whichever rocket goal reads it
+     * (one decision for the ship, not a threshold per part: q5 Y56 P0, n-6Li at our new V Factory, the pickup saw it, ship-up never applied).
+     */
+    static double shipRate(Kit k) { return k.cruise() + k.lander(); }
+
+    /** The flying Turns left over Q's horizon from {@code g}'s year (Q's per-Turn rate to a sum); 1 when Q is a sum already. */
+    double flyingLeft(GameState g) {
+        BotParams.GoodRocket p = params.goodRocket;
+        if (!p.qModel || !p.qPerTurn) return 1;
+        int end = g.config.cycles * 12;
+        double f = 0;
+        for (int t = Math.max(0, g.year); t < Math.min(end, g.year + p.qHorizon); t++) f += t >= 12 ? p.qFlyShare : p.qFlyEarly;
+        return f;
+    }
+
+    /**
+     * SQ-06: what Black-Side set {@code b} is worth against the ship {@code now}, in VP over the horizon: the rate it saves x the flying Turns
+     * left, less an Operation's Turn per card after the first. The rate against a one-off threshold (significantDrop 0.5 a Turn, ~6.75 VP)
+     * let only an engine swap off fuel 4 through; fuel 2 -> 1 or a lighter support never counted (review p. 1).
+     */
+    double setWorth(GameState g, Kit now, BlackSide b) {
+        double w = (shipRate(now) - shipRate(b.kit())) * flyingLeft(g) - cur.turns(Math.max(0, b.flips().size() - 1));
+        double s = params.goodRocket.upSingleShare; // SU-01: the strong thrifty single engine it brings
+        if (s > 0) w += s * (now.single() - b.kit().single()) * flyingLeft(g);
+        return w;
+    }
+
+    /**
+     * SU-03: the share of Q's flying Turns an upgrade made now still serves - 1 while the whole horizon fits in the game, falling to 0 at
+     * its end; the clock's {@link #fade} with Q off.
+     */
+    final double useShare(GameState g) {
+        BotParams.GoodRocket p = params.goodRocket;
+        if (!p.qModel || !p.qPerTurn) return fade(g);
+        return Math.max(0, Math.min(1, flyingLeft(g) / Math.max(1e-9, p.qHorizon * p.qFlyShare)));
+    }
+
+    /**
+     * SU-03 ({@code goodRocket.upFadeByUse}): the rocket goals' fade - the clock's, or the use share while a Black-Side set worth making
+     * waits at a Factory of ours ({@link #upgradeWaits}) and {@code upMinYearsLeft} years are left.
+     */
+    final double fadeFor(GameState g, int me) {
+        double f = fade(g);
+        BotParams.GoodRocket p = params.goodRocket;
+        if (!p.upFadeByUse || yearsLeft(g) < p.upMinYearsLeft) return f;
+        double u = useShare(g);
+        return u > f && upgradeWaits(g, me) ? u : f;
+    }
+
+    /** SU-03: the years after the clock's window ({@code minYearsLeft}) in which the goals live for the Black-Side sets only. */
+    final boolean late(GameState g) { return params.goodRocket.upFadeByUse && yearsLeft(g) < params.goodRocket.minYearsLeft; }
+
+    /**
+     * SU-03: a Black-Side set of our cards worth making ({@link #worthMaking}) at a Factory of ours, from the ship we can fly - memoised per
+     * plan and year, not per position: it sets the goals' importance, which a plan does not re-read in every simulated position (keyed by the
+     * position it doubled the replay's time, r3s-f1-s67215: 2.5 h against 1.2 h).
+     */
+    final boolean upgradeWaits(GameState g, int me) {
+        Map<Object, Object> m = memo();
+        Object mk = List.of("upgradeWaits", me, g.year);
+        if (m != null && m.get(mk) instanceof Boolean v) return v;
+        boolean out = false;
+        Kit now = RocketKit.crew(g, me) == null ? null : bestKit(g, me, List.of());
+        if (now != null) for (BlackSide b : blackSides(g, me)) if (worthMaking(g, me, now, b) && makeable(g, me, b)) { out = true; break; }
+        if (m != null) m.put(mk, out);
+        return out;
+    }
+
+    /** SQ-06: set {@code b} is worth making ({@code goodRocket.upgradeMinVp}; SU-06 {@code upHereMinVp} where the Rocket already stands). */
+    boolean worthMaking(GameState g, int me, Kit now, BlackSide b) { return setWorth(g, now, b) >= minWorth(g, me, b); }
+
+    /** SU-06: the least worth of set {@code b} - {@code goodRocket.upHereMinVp} at the Factory where our Rocket stands (when set), else {@code upgradeMinVp}. */
+    double minWorth(GameState g, int me, BlackSide b) {
+        BotParams.GoodRocket p = params.goodRocket;
+        if (p.upHereMinVp < 0 || b.node() == null) return p.upgradeMinVp;
+        Stack r = g.players.get(me).stacks.rocket;
+        return r != null && b.node().equals(r.node) ? Math.min(p.upgradeMinVp, p.upHereMinVp) : p.upgradeMinVp;
+    }
+
     /** A ship with no engine as this goal counts it. */
-    private double noShip(GameState g) { return own(cruisePart(NO_ENGINE_FUEL, 0), landerPart(0, wantedNet(g)), singlePart(0, NO_ENGINE_FUEL)); }
+    private double noShip(GameState g) {
+        double w = wantedNet(g);
+        if (params.goodRocket.qModel) { double[] q = q(List.of(), 1); return own(q[0], q[1], singlePart(0, NO_ENGINE_FUEL)); }
+        return own(cruisePart(NO_ENGINE_FUEL, 0), landerPart(0, w), singlePart(0, NO_ENGINE_FUEL));
+    }
+
+    /* ---------------------------------------------------------------- the Q model (the user's formula of 2026-11-13, ShipQuality) */
+
+    /** The year and the game's length of the position last read ({@link #wantedNet}). */
+    private int qYear, qEnd = 84;
+
+    /** Q's {cruise, landing} parts for these thrust options (the Dry Mass of the first), from {@link #qYear}. */
+    private double[] q(List<RocketKit.EngineInfo> options, int dryIfNone) {
+        List<ShipQuality.Engine> es = new ArrayList<>();
+        int dry = dryIfNone;
+        for (RocketKit.EngineInfo e : options) { es.add(new ShipQuality.Engine(e.net(), e.fuelPerBurn())); dry = e.dry(); }
+        return ShipQuality.parts(es, dry, qYear, qEnd, params.goodRocket);
+    }
+
+    private double[] q(int net, double fuel, int dry) {
+        return ShipQuality.parts(List.of(new ShipQuality.Engine(net, fuel)), dry, qYear, qEnd, params.goodRocket);
+    }
 
     /** Layer 2 of the goal DAG (BOT-KONCEPCJA-3, section 3). */
     @Override public int layer() { return CAPABILITY; }
@@ -186,7 +287,9 @@ public class GoodRocketGoal implements Goal {
 
     @Override public boolean active(GameState g, int me) {
         if (!args.isEmpty()) return RocketKit.crew(g, me) != null;
-        if (yearsLeft(g) < params.goodRocket.minYearsLeft || RocketKit.crew(g, me) == null) return false;
+        if (RocketKit.crew(g, me) == null) return false;
+        if (yearsLeft(g) < params.goodRocket.minYearsLeft) // SU-03: late, only for a Black-Side set waiting at a Factory of ours
+            return late(g) && yearsLeft(g) >= params.goodRocket.upMinYearsLeft && !homeFirst(g, me) && upgradeWaits(g, me);
         if (homeFirst(g, me)) return false;
         for (String d : THRUSTERS) if (g.decks.get(d) != null && !g.decks.get(d).isEmpty()) return true;
         return false;
@@ -205,7 +308,23 @@ public class GoodRocketGoal implements Goal {
 
     @Override public double importance(GameState g, int me) {
         if (!args.isEmpty()) return 0;
-        return priority() * fade(g) * richFactor(g, me);
+        return priority() * fadeFor(g, me) * richFactor(g, me) * firstKitFactor(g, me);
+    }
+
+    /**
+     * OT-03 (opening-tempo, {@code opening.sellForRoom}): before our first Factory, with the Home Bernal anchored and no kit under way, a Hand
+     * card only the ship would use is spare - it is sold for the kit's boost and tanks, not boosted to the Home Bernal at double cost for room
+     * in the Hand. The ship is bettered on Black-Sides once a Factory stands (the user's rules of 2026-11-13/14). The a1 probe of seed 47360 P1,
+     * Y13-Y14: Hall Effect researched with its bonus generator (the next Factory's ETA read their sales as the kit's money), then both boosted
+     * "for room" for 4 Aquas with the kit 23 Aquas short.
+     */
+    final boolean kitBeforeShip(GameState g, int me) {
+        return params.opening.sellForRoom && com.hf4all.game.engine.BernalStack.hasHome(g.players.get(me)) && FactoryNetworkGoal.factories(g, me) == 0 && !FactoryNetworkGoal.kitOut(g, me);
+    }
+
+    /** OT-02 (opening-tempo): {@code opening.firstKitShare} while the first factory kit waits at home ({@link FactoryNetworkGoal#firstKitWaits}), else 1. */
+    final double firstKitFactor(GameState g, int me) {
+        return params.opening.firstKitShare < 1 && FactoryNetworkGoal.firstKitWaits(g, me, ctx) ? params.opening.firstKitShare : 1;
     }
 
     /** 1, falling linearly to 0 over {@code goodRocket.fadeYears} as the years left approach {@code goodRocket.minYearsLeft}. */
@@ -263,6 +382,8 @@ public class GoodRocketGoal implements Goal {
     /** The net thrust a good ship has by now: {@code goodRocket.targetNet} at the start of the game, {@code goodRocket.finalNet} at its end. */
     final double wantedNet(GameState g) {
         BotParams.GoodRocket r = params.goodRocket;
+        qYear = g.year; // the Q model reads the year of the position the targets are taken in
+        qEnd = g.config.cycles * 12;
         return r.targetNet + (r.finalNet - r.targetNet) * Math.min(1, g.year / (double) Math.max(1, g.config.cycles * 12));
     }
 
@@ -304,10 +425,16 @@ public class GoodRocketGoal implements Goal {
     @Override public String status(GameState g, int me) {
         Kit k = bestKit(g, me, List.of());
         if (k == null) return null;
-        String name = k.thrusterId() == null ? "the Crew's engine" : GameData.get().cards.def(k.thrusterId()).front().name;
         Target t = target(g, me);
-        return String.format(java.util.Locale.ROOT, "best ship %s net %d fuel/burn %.2f dry %d%s (%.2f); target %s (quality %.2f + steps %.2f, chance %.2f) (distance %.2f)", name, k.engine().net(), k.thrifty().fuelPerBurn(),
-                k.engine().dry(), k.inHand() ? ", kit in the Hand (boost " + k.boostCost() + ")" : "", view(k),
+        // The strongest engine's own fuel, and the thriftiest engine apart when it is another one (q10-s11485 Y60: "net 13 fuel/burn 0.50"
+        // read as one 13/0.5 engine - the Crew's 13/8 and n-6Li Microfission's 4/0.5); each by the name of the side it flies on (review p14:
+        // the White name showed for a Black-Side ship).
+        RocketKit.EngineInfo e = k.engine(), th = k.thrifty();
+        String name = k.thrusterId() == null ? "the Crew's engine" : e.engine().name();
+        String thrifty = th == null || th.engine().idx() == e.engine().idx() ? ""
+                : String.format(java.util.Locale.ROOT, ", thriftiest %s net %d fuel/burn %.2f", th.engine().name(), th.net(), th.fuelPerBurn());
+        return String.format(java.util.Locale.ROOT, "best ship %s net %d fuel/burn %.2f%s dry %d%s (%.2f); target %s (quality %.2f + steps %.2f, chance %.2f) (distance %.2f)", name, e.net(), e.fuelPerBurn(), thrifty,
+                e.dry(), k.inHand() ? ", kit in the Hand (boost " + k.boostCost() + ")" : "", view(k),
                 t == null ? "none" : t.text(), t == null ? 0 : t.quality(), t == null ? 0 : t.cost(), t == null ? 0 : t.p(), raw(g, me));
     }
 
@@ -563,6 +690,7 @@ public class GoodRocketGoal implements Goal {
     /** Both parts of the quality of a ship with these thrust options. */
     private double quality(GameState g, List<RocketKit.EngineInfo> options) {
         RocketKit.EngineInfo s = strongest(options), t = thriftiest(options);
+        if (params.goodRocket.qModel) { wantedNet(g); double[] q = q(options, 1); return q[0] + q[1]; }
         return (t == null ? cruisePart(NO_ENGINE_FUEL, 0) : cruisePart(t.fuelPerBurn(), t.dry())) + landerPart(s == null ? 0 : s.net(), wantedNet(g));
     }
 
@@ -582,6 +710,12 @@ public class GoodRocketGoal implements Goal {
         RocketKit.EngineInfo s = strongest(options), t = thriftiest(options);
         double cruise = t == null ? cruisePart(NO_ENGINE_FUEL, 0) : cruisePart(t.fuelPerBurn(), t.dry());
         double lander = landerPart(s == null ? 0 : s.net(), wantedNet(g));
+        if (params.goodRocket.qModel) { double[] q = q(options, 1); cruise = q[0]; lander = q[1]; } // Q: time + water, landing
+        if (params.goodRocket.upBlackShare > 0 && t != null && t.net() >= params.goodRocket.upBlackMinNet) { // SU-02 (SU-02b: not for a weak cruiser)
+            int nb = 0;
+            for (Owned o : kit) if ("b".equals(o.card().side)) nb++;
+            cruise *= Math.pow(1 - Math.min(1, params.goodRocket.upBlackShare), nb);
+        }
         if (kit.stream().anyMatch(o -> pushable(o.card())) && StateOps.hasPowersat(g, g.players.get(me))) { // the push bonus off the cruise, then off the landing
             double b = params.goodRocket.pushBonus, c = Math.min(cruise, b);
             cruise -= c;
@@ -643,6 +777,8 @@ public class GoodRocketGoal implements Goal {
     /** {@code 10 x} how much the card lowers the distance (a card of the best kit, in the Hand or on the map, or one that would improve it); 0 otherwise. */
     @Override public double cardValue(GameState g, int me, String cardId) {
         if (Contracts.isContract(cardId) || !active(g, me)) return 0;
+        if (kitBeforeShip(g, me)) return 0;
+        if (late(g)) return owned(g, me).stream().anyMatch(o -> o.card().id.equals(cardId)) ? ownCardValue(g, me, cardId) : 0; // SU-03: no research late
         return Math.max(ownCardValue(g, me, cardId), catalogValue(g, me, cardId));
     }
 
@@ -705,6 +841,7 @@ public class GoodRocketGoal implements Goal {
         Player p = g.players.get(me);
         Kit now = bestKit(g, me, List.of());
         if (now == null) return out;
+        if (late(g)) return blackSideAsks(g, me, now); // SU-03: late, the Black-Side sets only
         Target tg = target(g, me);
         if (tg != null && !tg.et() && tg.plan() == null) {
             if (tg.owned()) out.add(Asks.supportChain(this, params, tg.thrusterId(), "the support chain of the target ship " + tg.text()));
@@ -757,8 +894,8 @@ public class GoodRocketGoal implements Goal {
      */
     record BlackSide(String node, String card, String name, Kit kit, List<Owned> flips, double view) {}
 
-    /** At most this many cards remade at one Factory are tried together (every subset up to {@link #MAX_FLIPS} of the first ones). */
-    private static final int MAX_MAKEABLE = 6, MAX_FLIPS = 3;
+    /** At most this many cards remade at one Factory are tried together (every subset up to {@code goodRocket.maxFlips} of the first ones). */
+    private static final int MAX_MAKEABLE = 6;
 
     final List<BlackSide> blackSides(GameState g, int me) { return blackSides(g, me, List.of(), null); }
 
@@ -780,7 +917,7 @@ public class GoodRocketGoal implements Goal {
         List<Owned> own = flipBase(g, me, extraIds, withoutId);
         for (String site : sites) {
             List<Owned> makeable = new ArrayList<>();
-            for (Owned o : own) if (remakeable(g, me, o) && Operations.etMatches(g, p, site, o.card().id)) makeable.add(o);
+            for (Owned o : own) if ((remakeable(g, me, o) || loadableHere(g, me, o)) && Operations.etMatches(g, p, site, o.card().id)) makeable.add(o);
             out.addAll(flipSets(g, me, own, site, makeable));
         }
         return out;
@@ -819,12 +956,41 @@ public class GoodRocketGoal implements Goal {
         return r != null && o.card().uid != null && !com.hf4all.game.engine.Promotion.isPromoted(o.card()) && r.cards.contains(o.card());
     }
 
-    /** Every set of up to {@link #MAX_FLIPS} of the {@code makeable} cards remade at {@code site}, with the best ship that uses them all. */
+    /**
+     * SQ-04: a card the Rocket can carry to a Factory to be remade there: {@link #remakeable}, or a White-Side card of our LEO stack or an anchored
+     * Bernal (it goes aboard at the Bank before the flight). The D scenario, Y30: Re Solar Moth in the Home Bernal (no Rocket yet) read no D gain,
+     * and the type plan went for M on the Hand's Flywheel Compulsator.
+     */
+    private static boolean remakeableLater(GameState g, int me, Owned o) {
+        if (remakeable(g, me, o)) return true;
+        if (o.handIdx() >= 0 || GameData.get().cards.def(o.card().id).b == null || "b".equals(o.card().side) || o.card().uid == null
+                || com.hf4all.game.engine.Promotion.isPromoted(o.card())) return false;
+        Player p = g.players.get(me);
+        for (String k : List.of("leo", BernalStack.KALPANA, BernalStack.STANFORD)) {
+            Stack s = p.stacks.get(k);
+            if (s != null && s.cards.contains(o.card())) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Review p8: a White-Side card of our LEO stack or an anchored Bernal on the Rocket's own Space ({@link #remakeableLater}) - a free transfer
+     * takes it aboard ({@link ShipTripBuilder}), after which it is a Rocket card like any other. Only there: away from it the card is out of reach
+     * until the Rocket is back (the type plan counts it anyway, {@link #blackUpgradeGains}).
+     */
+    private static boolean loadableHere(GameState g, int me, Owned o) {
+        Stack r = g.players.get(me).stacks.rocket;
+        if (r == null || r.node == null || o.handIdx() >= 0 || r.cards.contains(o.card()) || !remakeableLater(g, me, o)) return false;
+        Stack s = ShipTripBuilder.holder(g, me, o.card().uid);
+        return s != null && r.node.equals(s.node);
+    }
+
+    /** Every set of up to {@code goodRocket.maxFlips} of the {@code makeable} cards remade at {@code site}, with the best ship that uses them all. */
     private List<BlackSide> flipSets(GameState g, int me, List<Owned> own, String site, List<Owned> makeable) {
         List<BlackSide> out = new ArrayList<>();
         List<Owned> m = makeable.size() > MAX_MAKEABLE ? makeable.subList(0, MAX_MAKEABLE) : makeable;
         for (int mask = 1; mask < 1 << m.size(); mask++) {
-            if (Integer.bitCount(mask) > MAX_FLIPS) continue;
+            if (Integer.bitCount(mask) > params.goodRocket.maxFlips) continue;
             List<Owned> flips = new ArrayList<>(), with = new ArrayList<>(own);
             Set<Integer> uids = new java.util.HashSet<>();
             for (int i = 0; i < m.size(); i++) {
@@ -837,15 +1003,33 @@ public class GoodRocketGoal implements Goal {
                 with.add(new Owned(CardInst.patent(o.card().id, "b", uid), -1, o.deck()));
             }
             Kit k = bestOf(g, me, with);
-            Set<Integer> used = new java.util.HashSet<>();
-            for (Owned o : k.cards()) if (o.card().uid != null) used.add(o.card().uid);
-            if (!used.containsAll(uids)) continue;
-            Owned main = flips.stream().filter(o -> THRUSTERS.contains(o.deck())).findFirst().orElse(flips.get(0));
-            List<String> names = new ArrayList<>();
-            for (Owned o : flips) names.add(Cards.sideStats(o.card().id, "b").name);
-            out.add(new BlackSide(site, main.card().id, String.join(" + ", names), k, flips, view(k) + cur.turns(flips.size() - 1)));
+            boolean all = usesAll(k, uids);
+            if (all) addSet(out, site, flips, k);
+            // Review p11: the set is also rated on the cards that fly - the Rocket's, the flips and the map's where the Rocket stands, no White-Side
+            // Hand card. The best kit of all may be the Hand's at the Bank (boosted) and leave the flips out, or take a White-Side Hand card,
+            // which the pickup and the ship-trip refuse; either way the set itself, which betters the ship the Crew flies, was lost.
+            if (!all || k.inHand()) {
+                List<Owned> fly = new ArrayList<>(with);
+                fly.removeIf(o -> o.handIdx() >= 0);
+                Kit kf = bestOf(g, me, fly);
+                if (kf != null && !kf.inHand() && usesAll(kf, uids)) addSet(out, site, flips, kf);
+            }
         }
         return out;
+    }
+
+    private static boolean usesAll(Kit k, Set<Integer> uids) {
+        if (k == null) return false;
+        Set<Integer> used = new java.util.HashSet<>();
+        for (Owned o : k.cards()) if (o.card().uid != null) used.add(o.card().uid);
+        return used.containsAll(uids);
+    }
+
+    private void addSet(List<BlackSide> out, String site, List<Owned> flips, Kit k) {
+        Owned main = flips.stream().filter(o -> THRUSTERS.contains(o.deck())).findFirst().orElse(flips.get(0));
+        List<String> names = new ArrayList<>();
+        for (Owned o : flips) names.add(Cards.sideStats(o.card().id, "b").name);
+        out.add(new BlackSide(site, main.card().id, String.join(" + ", names), k, flips, view(k) + cur.turns(flips.size() - 1)));
     }
 
     /** The best Black-Side ship's view ({@link #blackSides}), or null when no Factory of ours makes one. */
@@ -861,7 +1045,7 @@ public class GoodRocketGoal implements Goal {
      */
     public String blackUpgradeType(GameState g, int me) {
         String best = null;
-        double top = params.goodRocket.significantDrop;
+        double top = params.goodRocket.upgradeMinVp; // SQ-06
         for (Map.Entry<String, Double> e : blackUpgradeGains(g, me).entrySet())
             if (e.getValue() >= top) { top = e.getValue(); best = e.getKey(); }
         return best;
@@ -885,9 +1069,9 @@ public class GoodRocketGoal implements Goal {
             for (String type : List.of("C", "S", "M", "V", "D", "H")) {
                 if (FactoryNetworkGoal.ownsFactory(g, me, type) != null) continue;
                 List<Owned> makeable = new ArrayList<>();
-                for (Owned o : own) if (remakeable(g, me, o) && type.equals(Cards.sideStats(o.card().id, "b").spec)) makeable.add(o);
+                for (Owned o : own) if (remakeableLater(g, me, o) && type.equals(Cards.sideStats(o.card().id, "b").spec)) makeable.add(o);
                 double top = 0;
-                for (BlackSide b : flipSets(g, me, own, null, makeable)) top = Math.max(top, view(now) - b.view());
+                for (BlackSide b : flipSets(g, me, own, null, makeable)) top = Math.max(top, setWorth(g, now, b)); // SQ-06: VP over the horizon, the whole ship
                 if (top > 0) out.put(type, top);
             }
         }
@@ -899,13 +1083,31 @@ public class GoodRocketGoal implements Goal {
      * At the Factory where the Rocket stands, the best set of Black-Sides that betters the ship by {@code goodRocket.significantDrop}: one ET
      * production per card of it ({@link RocketPickupGoal} orders the flight there).
      */
+    /**
+     * SQ-04: the Rocket stands on a Factory of ours where a Black-Side set betters the ship by {@code goodRocket.significantDrop} (its
+     * {@link #blackSideAsks}). The D scenario Y39: on the new Hygiea Factory with Photon Heliogyro -> Electric Sail waiting (the cruise distance 1.37
+     * -> 0.39), the next Factory's committed plan took the Turn's Operation for a refuel and flew the Rocket off; the upgrade never came.
+     */
+    public boolean upgradeHere(GameState g, int me) {
+        Stack r = g.players.get(me).stacks.rocket;
+        if (r == null || r.cards.isEmpty()) return false;
+        com.hf4all.game.model.Site st = g.sites.get(r.node);
+        if (st == null || !st.factory || st.claim == null || st.claim != me) return false;
+        Kit now = bestKit(g, me, List.of());
+        return now != null && !blackSideAsks(g, me, now).isEmpty();
+    }
+
     private List<Boost> blackSideAsks(GameState g, int me, Kit now) {
         List<Boost> out = new ArrayList<>();
         Stack r = g.players.get(me).stacks.rocket;
         if (r == null || r.cards.isEmpty()) return out;
         BlackSide best = null;
-        for (BlackSide b : blackSides(g, me))
-            if (b.node().equals(r.node) && view(now) - b.view() >= params.goodRocket.significantDrop && (best == null || b.view() < best.view()) && fliesFrom(g, me, r, b) && makeable(g, me, b)) best = b;
+        double top = Double.NEGATIVE_INFINITY;
+        for (BlackSide b : blackSides(g, me)) {
+            if (!b.node().equals(r.node) || !worthMaking(g, me, now, b)) continue; // SQ-06: one decision for the whole ship, in VP
+            double w = setWorth(g, now, b);
+            if (w > top && fliesFrom(g, me, r, b) && makeable(g, me, b)) { best = b; top = w; }
+        }
         if (best == null) return out;
         for (Owned o : best.flips()) {
             String name = Cards.sideStats(o.card().id, "b").name;
@@ -935,6 +1137,13 @@ public class GoodRocketGoal implements Goal {
         }
         if (cards.isEmpty()) return false;
         for (RocketKit.EngineInfo e : RocketKit.enginesOfExactly(g, me, cards, r.node)) if (e.net() >= 1) return true;
+        // SQ-04: with the Crew aboard its engine flies the remade ship home (makeable, EXP-12, keeps a remake that strands the rest). The D
+        // scenario Y39: Photon Heliogyro -> Electric Sail at Hygiea, a sail with no thrust in the belt, was the cruise target and a pickup stop
+        // but never asked - the Crew's Rocket flew home past it.
+        List<CardInst> withCrew = new ArrayList<>(cards);
+        for (CardInst c : r.cards) if (c.crew != null) withCrew.add(c);
+        if (withCrew.size() > cards.size())
+            for (RocketKit.EngineInfo e : RocketKit.enginesOfExactly(g, me, withCrew, r.node)) if (e.net() >= 1) return true;
         return false;
     }
 
@@ -1093,6 +1302,10 @@ public class GoodRocketGoal implements Goal {
 
     /** What this goal counts of a ship on one engine, against {@code targetNet}. */
     double quality(RocketKit.EngineInfo e, double targetNet) {
+        if (params.goodRocket.qModel) {
+            double[] q = e == null ? q(List.of(), 1) : q(e.net(), e.fuelPerBurn(), e.dry());
+            return own(q[0], q[1], e == null ? singlePart(0, NO_ENGINE_FUEL) : singlePart(e.net(), e.fuelPerBurn()));
+        }
         if (e == null) return own(cruisePart(NO_ENGINE_FUEL, 0), landerPart(0, targetNet), singlePart(0, NO_ENGINE_FUEL));
         return own(cruisePart(e.fuelPerBurn(), e.dry()), landerPart(e.net(), targetNet), singlePart(e.net(), e.fuelPerBurn()));
     }
@@ -1101,6 +1314,7 @@ public class GoodRocketGoal implements Goal {
     double shipQuality(List<RocketKit.EngineInfo> options, double targetNet) {
         RocketKit.EngineInfo s = strongest(options), t = thriftiest(options);
         if (s == null) return quality((RocketKit.EngineInfo) null, targetNet);
+        if (params.goodRocket.qModel) { double[] q = q(options, 1); return own(q[0], q[1], singlePart(options)); }
         return own(cruisePart(t.fuelPerBurn(), t.dry()), landerPart(s.net(), targetNet), singlePart(options));
     }
 
@@ -1108,6 +1322,7 @@ public class GoodRocketGoal implements Goal {
     double estimated(CardDb.CardSide side, int dry, double targetNet) {
         if (side.thrust == null) return quality(null, targetNet);
         int net = (int) side.thrust.t + Engines.classMod(com.hf4all.game.engine.FuelTrack.weightClass(com.hf4all.game.engine.FuelTrack.massToStep(dry + 1)).name());
+        if (params.goodRocket.qModel) { double[] q = q(net, side.thrust.f, dry); return own(q[0], q[1], singlePart(net, side.thrust.f)); }
         return own(cruisePart(side.thrust.f, dry), landerPart(net, targetNet), singlePart(net, side.thrust.f));
     }
 
@@ -1119,14 +1334,14 @@ public class GoodRocketGoal implements Goal {
             List<String> deck = g.decks.get(d);
             tops.add(deck == null || deck.isEmpty() || !SimHooks.visible(g, deck.get(0)) ? "-" : deck.get(0));
         }
-        Object mk = List.of("rocketTargets", name(), RocketKit.stateKey(g, me), tops, askingFactory);
+        Object mk = List.of("rocketTargets", name(), RocketKit.stateKey(g, me), tops, askingFactory, late(g));
         Map<Object, Object> m = memo();
         if (m != null && m.containsKey(mk)) {
             @SuppressWarnings("unchecked") List<Target> hit = (List<Target>) m.get(mk);
             return hit;
         }
         List<Target> out = computeTargets(g, me);
-        out.addAll(RocketCatalog.targets(this, g, me, params)); // the ships of every reachable card, the whole decks in order
+        if (!late(g)) out.addAll(RocketCatalog.targets(this, g, me, params)); // the ships of every reachable card, the whole decks in order
         double now = nowView(g, me);
         out.sort(Comparator.comparingDouble((Target t) -> -t.gain(now)).thenComparingDouble(Target::distance)); // change 206: by the expected gain
         if (m != null) m.put(mk, out);
@@ -1142,6 +1357,7 @@ public class GoodRocketGoal implements Goal {
         List<String> td = g.decks.get("thruster");
         String top = td == null || td.isEmpty() || !SimHooks.visible(g, td.get(0)) ? null : td.get(0);
         if (top != null && Operations.bidBlock(g, me, "thruster") == null) thrusters.add(top);
+        if (late(g)) thrusters.clear(); // SU-03: late, the ET-production targets only
         for (String t : new java.util.LinkedHashSet<>(thrusters)) {
             boolean owned = own.stream().anyMatch(o -> o.card().id.equals(t));
             boolean isTop = t.equals(top) && !owned;
@@ -1152,7 +1368,7 @@ public class GoodRocketGoal implements Goal {
         // Electric Sail with no C Factory, 2.24 against 6.44 for the Crew's engine; P1 Y52-Y69: Mag Sail read 0.80 from its card alone, the real ship with it stayed at 1.80, never made.
         Kit now = bestKit(g, me, List.of());
         if (now != null) for (BlackSide b : blackSides(g, me)) {
-            if (view(now) - b.view() < params.goodRocket.significantDrop || !makeable(g, me, b)) continue;
+            if (!worthMaking(g, me, now, b) || !makeable(g, me, b)) continue; // SQ-06: the whole ship's worth in VP
             double q = b.view();
             // Change 160: the ET production there, and the way there from elsewhere - a Rocket that leaves the Factory with the Black-Sides
             // unmade loses the trip back (counted on every goal, GoalPlanner.leavesFactory), so the greedy planner no longer refuels and flies
@@ -1267,6 +1483,20 @@ public class GoodRocketGoal implements Goal {
         Target pick = keep(cur0, best, params.goodRocket.switchMargin, nowView(g, me)); // by the expected gain (change 206)
         if (g.sim == null) committed = pick.thrusterId(); // the commitment moves only on the real game
         return pick;
+    }
+
+    /**
+     * Budget Cuts ({@code hand.cutsKeepPlanned}): the card is in the ship this goal pursues - its thruster, support chain or the catalog plan's
+     * cards - read as {@link #target} picks it, without moving the commitment.
+     */
+    public boolean planned(GameState g, int me, String cardId) {
+        if (Contracts.isContract(cardId) || !active(g, me)) return false;
+        List<Target> all = targets(g, me);
+        if (all.isEmpty()) return false;
+        Target cur0 = null;
+        for (Target t : all) if (t.thrusterId().equals(committed) && !t.et()) { cur0 = t; break; }
+        Target pick = keep(cur0, all.get(0), params.goodRocket.switchMargin, nowView(g, me));
+        return cardId.equals(pick.thrusterId()) || pick.chain().contains(cardId) || (pick.plan() != null && pick.plan().uses(cardId));
     }
 
     /** The ids of the kit's cards (for the other goals). */

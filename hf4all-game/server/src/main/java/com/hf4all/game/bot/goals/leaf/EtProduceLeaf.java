@@ -128,6 +128,19 @@ public final class EtProduceLeaf extends Leaf {
      * the Crew's Rocket on our Factory at Dione gets home whole, with the kit's CF069 made into it only the Crew would: refused every Turn,
      * "make the kit at our Factory Dione (1 ET productions), then fly the kit to Iapetus (out 1 Turns)" to Y69, the Rocket idle and 64 Aquas left.
      */
+    /**
+     * FW-13 (the user's rule 10, 2026-11-12: the Crew is a card like any other, its way home a very small bonus, never a constraint): with the
+     * projects' plans on, the GW made into the Rocket, or a card made into the Rocket that carries our GW, is the GW plan's step, not cargo that
+     * strands the Crew. Scenario 2c Y51: the GW at our Ganymede Factory, refused because only the Crew alone would get home after it - the
+     * Rocket burned 13 steps on a hop and back, the GW made only at Y54.
+     */
+    private boolean gwPlanCard(GameState g, int me, String cardId) {
+        if (!params.projects.gw.enabled) return false;
+        if (com.hf4all.game.engine.Isotope.DECK.equals(GameData.get().cards.deckOf(cardId))) return true;
+        Stack r = g.players.get(me).stacks.rocket;
+        return r != null && r.cards.stream().anyMatch(com.hf4all.game.engine.Isotope::isGw);
+    }
+
     private static boolean kitCard(GameState g, int me, GoalContext ctx, String cardId) {
         if (ctx == null) return false;
         com.hf4all.game.bot.goals.FactoryKitGoal.Kit kit = com.hf4all.game.bot.goals.FactoryKitGoal.kit(g, me, ctx);
@@ -160,9 +173,21 @@ public final class EtProduceLeaf extends Leaf {
             // card lost (stages card+boosted+working again: a loss), never as the Freighter at work (2026-11-08, the miscount hunt).
             String into = arg("into", null);
             if (into == null) into = "freighter".equals(GameData.get().cards.deckOf(p.hand.get(hi))) && p.stacks.freighter == null ? com.hf4all.game.engine.FreighterStack.KEY : "new";
-            if ("rocket".equals(into) && !kitCard(g, me, ctx, p.hand.get(hi)) && strandsTheCrew(g, me, ctx, Cmd.of("ops.etProduce", site(), hi, into, null, null, extra))) return tagAll(out);
-            out.add(MacroAction.of(label("ET-produce " + name + " at " + GameData.get().map.name(site())) + (extra.isEmpty() ? "" : " (+" + extra.size() + " by the Engineers)"), this,
-                    Cmd.of("ops.etProduce", site(), hi, into, null, null, extra)));
+            if ("rocket".equals(into) && !kitCard(g, me, ctx, p.hand.get(hi)) && !gwPlanCard(g, me, p.hand.get(hi)) && strandsTheCrew(g, me, ctx, Cmd.of("ops.etProduce", site(), hi, into, null, null, extra))) return tagAll(out);
+            // SQ-08 (q9-s11485 Y55-Y57): the card is found by its id when the command runs - a committed plan's later Turn kept the Hand index
+            // of plan time, so a boost or sale before it shifted the index onto another card (refused "does not match the Factory's spectral type").
+            String cardId = p.hand.get(hi), at = site(), dest = into;
+            List<String> extraIds = new ArrayList<>();
+            for (int e : extra) extraIds.add(p.hand.get(e));
+            out.add(MacroAction.ofSteps(label("ET-produce " + name + " at " + GameData.get().map.name(at)) + (extra.isEmpty() ? "" : " (+" + extra.size() + " by the Engineers)"), this,
+                    List.of(s -> {
+                        List<String> h = s.players.get(me).hand;
+                        int i = h.indexOf(cardId);
+                        if (i < 0) return null;
+                        List<Integer> ex = new ArrayList<>();
+                        for (String e : extraIds) { int j = h.indexOf(e); if (j >= 0) ex.add(j); }
+                        return Cmd.of("ops.etProduce", at, i, dest, null, null, ex);
+                    })));
         }
         int d = delivery(g, me);
         if (d >= 0) out.add(MacroAction.of("deliver " + arg("card", null) + " to LEO", this, Cmd.of("ops.deliver", d)));

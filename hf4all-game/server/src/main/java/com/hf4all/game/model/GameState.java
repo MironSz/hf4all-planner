@@ -93,6 +93,11 @@ public final class GameState {
      * of the state JSON or save files.
      */
     public transient List<Boom> booms;
+    /**
+     * Typed events of the command being executed ({@code engine.GameEvents}), set by a recorder before the command and taken after it; null when
+     * nothing records - always on a copy. Transient: never part of the state JSON.
+     */
+    public transient List<java.util.Map<String, Object>> events;
 
     /**
      * One lost card: whose, from which stack, where, and why ("hazard", "solar flare"...); {@code inst} is a copy of the card as it was
@@ -113,6 +118,13 @@ public final class GameState {
         public Boolean futures;
         /** House rule for test games: an Event Roll of 4 (Pad Explosion / Space Debris, K2c) takes nothing. Null otherwise. */
         public Boolean noPadExplosion;
+        /**
+         * Module 4 played without the isobank (a variant of this engine): isotope monetization still happens, but no isobank is ever founded - no starship chit,
+         * no isobanker, no isovaults, no starship - and FINAO stays in Aquas. The contracts change as in full Module 4 (Exodus deck unlocked, gold flip), without the cards that refer to the isobank. Null otherwise.
+         */
+        public Boolean noIsobank;
+        /** Module 4 option: a Promotion to the Purple-Side needs no augmentations (implants) and a GW thruster no gold-side / Exodus contract - 4C7e's chit counts and its contract are waived; a Bernal's Dirtside Colony stays. Null otherwise. */
+        public Boolean noPromotionImplants;
     }
 
     public static final class GameOver {

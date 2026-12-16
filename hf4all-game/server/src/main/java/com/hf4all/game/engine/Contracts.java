@@ -40,6 +40,13 @@ public final class Contracts {
     public static final List<String> PAIRS = List.of("authority-equality", "honor-unity", "individuality-freedom");
     /** The id of the Exodus deck (locked until the isobank is founded, Part 5). */
     public static final String EXODUS = "exodus";
+
+    /**
+     * The contract cards taken out of a game without the isobank ({@code config.noIsobank}, the user's ruling: contracts that have to do with the isobank leave the game;
+     * a card goes with both its sides): Cyborg Transhumans, Spaceborn Political Rally and Refugees (destination "Isobank", Refugees also hits the isobanker) and the
+     * Exodus contract Rival Isobank.
+     */
+    public static final java.util.Set<String> NO_ISOBANK_OUT = java.util.Set.of("M4N247", "M4N249", "M4N250", "M4N254");
     /** The starting bid of a contract auction in years (4B3e). */
     public static final int START_BID = 10;
 
@@ -105,11 +112,11 @@ public final class Contracts {
         ContractsState cs = new ContractsState();
         for (String pair : PAIRS) {
             List<String> ids = new ArrayList<>();
-            for (CardDb.CardDef c : db().deck("contract")) if (pair.equals(c.pair)) ids.add(c.id);
+            for (CardDb.CardDef c : db().deck("contract")) if (pair.equals(c.pair) && !(Isobank.noIsobank(g) && NO_ISOBANK_OUT.contains(c.id))) ids.add(c.id);
             cs.decks.put(pair, Dice.shuffle(g, ids));
         }
         List<String> ex = new ArrayList<>();
-        for (CardDb.CardDef c : db().deck("exodus")) ex.add(c.id);
+        for (CardDb.CardDef c : db().deck("exodus")) if (!(Isobank.noIsobank(g) && NO_ISOBANK_OUT.contains(c.id))) ex.add(c.id);
         cs.decks.put(EXODUS, Dice.shuffle(g, ex));
         cs.exodusSides = new LinkedHashMap<>();
         for (String id : cs.decks.get(EXODUS)) cs.exodusSides.put(id, Dice.nextInt(g, 2) == 0 ? "f" : "r");
@@ -329,6 +336,7 @@ public final class Contracts {
         int fee = winner != init ? 1 : 0;
         w.aquas += cs.adv - fee;
         in.aquas += fee;
+        GameEvents.emit(g, "Contract", winner).put("what", "won").put("card", rec.id).put("name", cs.name).put("bid", low).put("deadline", rec.deadline).put("advance", cs.adv);
         Dice.log(g, w.name + " wins " + cs.name + " with a bid of " + low + " year" + (low == 1 ? "" : "s") + ": the timepiece goes to year " + rec.deadline + " and the " + cs.adv + " Aqua advance " +
                 (fee > 0 ? "is paid (1 of it to " + in.name + " as finder's fee)" : "is paid") + ".", winner, "good");
     }
@@ -367,6 +375,7 @@ public final class Contracts {
         CardDb.ContractSide cs = side(card.id, card.side);
         if (r != null && Boolean.TRUE.equals(cs.human) && !r.isDefault()) {
             r.defaulted = true;
+            GameEvents.emit(g, "Contract", p.idx).put("what", "default").put("card", r.id).put("why", "manned contract lost");
             Dice.log(g, p.name + "'s manned contract " + cs.name + " is lost: it is a default contract (in the Hand, never fulfilled; it keeps its Aquas).", p.idx, "bad");
         } else Dice.log(g, p.name + ": " + cs.name + " returns to the Hand (a second chance to boost it).", p.idx, null);
     }
@@ -399,6 +408,7 @@ public final class Contracts {
             ContractRec r = p.contract;
             if (r == null || r.isLate() || r.deadline >= g.year) continue;
             r.late = true;
+            GameEvents.emit(g, "Contract", pi).put("what", "late").put("card", r.id);
             Dice.log(g, p.name + "'s timepiece for " + side(r.id, r.side).name + " flips to its deadbeat side: the contract is late (late fee " + side(r.id, r.side).late + " a Turn).", pi, "bad");
             if (Politics.lawActive(g, Politics.CENTRIST)) {
                 r.insured = true;
@@ -511,6 +521,7 @@ public final class Contracts {
             StateOps.cleanupStacks(g, p);
         }
         r.defaulted = true;
+        GameEvents.emit(g, "Contract", p.idx).put("what", "default").put("card", r.id).put("why", why);
         Dice.log(g, p.name + " " + why + ": " + side(r.id, r.side).name + " is a default contract now (in the Hand, never fulfilled; its " + r.paid + " Aqua" + (r.paid == 1 ? "" : "s") + " stay on it).", p.idx, "bad");
         claimChit(g, p.idx, r.id, r.side);
     }
@@ -526,6 +537,7 @@ public final class Contracts {
         } else p.hand.remove(r.id);
         p.contract = null;
         discard(g, r.id);
+        GameEvents.emit(g, "Contract", p.idx).put("what", "paidOff").put("card", r.id);
         Dice.log(g, p.name + " has paid off " + side(r.id, r.side).name + ": the contract and its payments are discarded and the timepiece comes back.", p.idx, null);
         claimChit(g, p.idx, r.id, r.side);
     }
@@ -650,6 +662,7 @@ public final class Contracts {
         CardDb.ContractSide cs = side(r.id, r.side);
         p.stacks.get(key).cards.remove(idx);
         StateOps.syncFuelDry(p, key); // the card's Mass leaves the stack (F2b)
+        GameEvents.emit(g, "Contract", p.idx).put("what", "fulfilled").put("card", r.id).put("name", cs.name).put("vp", cs.vp).put("late", r.isLate());
         Dice.log(g, p.name + " fulfills " + cs.name + (r.isLate() ? " (late)" : "") + ": " + cs.vp + " VP, " + (cs.ability != null ? "Ability " + cs.ability + " " : "") +
                 "and the timepiece is back" + (r.paid > 0 ? "; the " + r.paid + " Aqua" + (r.paid == 1 ? "" : "s") + " of late fees are discarded" : "") + ".", p.idx, "good");
         p.contract = null;
@@ -694,7 +707,7 @@ public final class Contracts {
                     if (st == null || st.claim == null) continue;
                     int tokens = (st.factory && !Boolean.TRUE.equals(st.big) ? 1 : 0) + (st.colony ? 1 : 0);
                     if (tokens == 0) continue;
-                    if (st.factory && !Boolean.TRUE.equals(st.big)) st.factory = false;
+                    if (st.factory && !Boolean.TRUE.equals(st.big)) { GameEvents.factoryLost(g, id, "contract"); st.factory = false; }
                     st.colony = false;
                     g.players.get(st.claim).aquas += 8 * tokens;
                     Dice.log(g, "On " + GameData.get().map.name(id) + " " + tokens + " token" + (tokens == 1 ? " is" : "s are") + " discarded: " + g.players.get(st.claim).name + " receives " + 8 * tokens + " Aquas.", st.claim, null);

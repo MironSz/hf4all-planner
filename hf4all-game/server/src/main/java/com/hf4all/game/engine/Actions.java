@@ -131,13 +131,13 @@ public final class Actions {
     }
 
     /** The unit FINAO is paid in: Isotopes after isotope monetization (4D1c), else Aquas. */
-    public static String finaoUnit(GameState g) { return Isobank.on(g) ? "Isotope" : "Aqua"; }
+    public static String finaoUnit(GameState g) { return Isobank.finaoInIsotopes(g) ? "Isotope" : "Aqua"; }
 
     /** What the player can spend on FINAO: their Aquas, and with the jars augmentation (4C3) also the water FTs of their stacks anywhere. */
     public static int finaoPurse(GameState g, Player p) { return finaoPurse(g, p, false); }
 
     public static int finaoPurse(GameState g, Player p, boolean epic) {
-        if (Isobank.on(g)) return Isobank.finaoPurse(g, p, epic);
+        if (Isobank.finaoInIsotopes(g)) return Isobank.finaoPurse(g, p, epic);
         int n = p.aquas;
         if (Augmentations.ftsPayFinao(g, p)) for (String k : StateOps.STACKS) if (!k.equals("leo") && p.stacks.get(k) != null) n += StateOps.stackFts(p, k);
         return n;
@@ -147,7 +147,7 @@ public final class Actions {
     public static void payFinao(GameState g, Player p, int cost) { payFinao(g, p, cost, false); }
 
     public static void payFinao(GameState g, Player p, int cost, boolean epic) {
-        if (Isobank.on(g)) { Isobank.payFinao(g, p, cost, epic); return; }
+        if (Isobank.finaoInIsotopes(g)) { Isobank.payFinao(g, p, cost, epic); return; }
         int fromAquas = Math.min(cost, p.aquas);
         p.aquas -= fromAquas;
         int left = cost - fromAquas;
@@ -165,10 +165,10 @@ public final class Actions {
     }
 
     /** FINAO of an Epic Hazard Roll: Apex Algorithms (M4) halves it, dropping fractions. */
-    public static int epicFinaoCost(GameState g, Player p) { if (Isobank.on(g)) return 1; int c = finaoCost(g, p); return Colonists.has(g, p, "finaoEpicHalf") ? c / 2 : c; }
+    public static int epicFinaoCost(GameState g, Player p) { if (Isobank.finaoInIsotopes(g)) return 1; int c = finaoCost(g, p); return Colonists.has(g, p, "finaoEpicHalf") ? c / 2 : c; }
 
     public static int finaoCost(GameState g, Player p) {
-        int c = Isobank.on(g) ? 1 : Colonists.finao(g, p, StateOps.privilegeActive(g, p, "openSourceFinao") ? 3 : 4);
+        int c = Isobank.finaoInIsotopes(g) ? 1 : Colonists.finao(g, p, StateOps.privilegeActive(g, p, "openSourceFinao") ? 3 : 4);
         if (g.assembly != null && Boolean.TRUE.equals(g.assembly.intlAssist)) c = (c + 1) / 2; // International Assistance (solitaire Unity, 4G3f): half, rounded up
         return c;
     }
@@ -862,6 +862,7 @@ public final class Actions {
         check(!site.colony, "A colonized Factory is permanent (G6b).");
         check(!Boolean.TRUE.equals(site.big), "That Factory is your big cube (the Freighter Stack's figure): move it away or swap it (1B6c, 1B8).");
         check(BernalStack.dirtsides(g).stream().noneMatch(d -> d.site().equals(siteId)), "A Dirtside Factory can never be discarded (I7f, 2B).");
+        GameEvents.factoryLost(g, siteId, "discarded");
         site.factory = false;
         Dice.log(g, p.name + " discards the Factory cube on " + map().name(siteId) + " (G6a).");
     }

@@ -281,7 +281,7 @@ class DirtsideCargoTest {
         assertTrue(goal.active(after, me), "the goal stays for the promotion");
         assertTrue(goal.importance(after, me) > 0);
         after.pending = null; // the exomigration's Colonist choice (2A6), the out-of-turn decider's
-        List<String> sites = DirtsideBernalGoal.promotionSites(after, me, q.stacks.get(key));
+        List<String> sites = goal.promotionSites(after, me, q.stacks.get(key));
         assertFalse(sites.isEmpty());
         List<Boost> asks = goal.boosts(after, me, st.planner().context());
         assertTrue(asks.stream().anyMatch(b -> "colony".equals(b.to()) && sites.get(0).equals(b.params().get("site"))), "a Colony on the Dirtside of its dome: " + asks);

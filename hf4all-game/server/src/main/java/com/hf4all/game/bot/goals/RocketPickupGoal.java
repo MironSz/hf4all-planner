@@ -76,12 +76,15 @@ public final class RocketPickupGoal implements Goal {
         // A Factory making Black-Sides (the user's rule of 2026-11-06): from the Bank too, against the ship the Bank gives (the Hand boosted), the cards the Rocket flies included.
         double from = atBank ? Math.min(aboard.distance(), best.distance()) : aboard.distance();
         Map<String, Stop> factories = new java.util.LinkedHashMap<>(); // the best set per Factory: one route each
+        GoodRocketGoal.Kit fromKit = atBank && best.distance() < aboard.distance() ? best : aboard;
+        double flying = Math.max(1, ship.flyingLeft(g));
         for (GoodRocketGoal.BlackSide b : ship.blackSides(g, me)) {
             if (b.kit().inHand() || !ship.makeable(g, me, b)) continue; // a White-Side Hand card of that ship is boosted at the Bank first; change 271: a set the leaf refuses where the Rocket stands
-            double gain = from - b.kit().distance(); // the upgrade is the goal: its trip and ET Turns are the investment, weighed by the planner against the other goals
+            // SQ-06: the set's worth in VP over the horizon on the whole ship (review p. 1-2); the stop's gain a rate again, as the Bank's and LEO's
+            double worth = ship.setWorth(g, fromKit, b), gain = worth / flying;
             // The Factory where the Rocket stands is a stop too (change 160): one Turn away, its ET production. Left out, the Bank's farther
             // upgrade pulled the Rocket away past it (seed 131 P0 Y31: the flight home scored rocket-pickup +0.047 over Buckyball C60 at Mars).
-            if (gain >= margin && (!factories.containsKey(b.node()) || factories.get(b.node()).gain() < gain))
+            if (worth >= params.goodRocket.upgradeMinVp && (!factories.containsKey(b.node()) || factories.get(b.node()).gain() < gain))
                 factories.put(b.node(), new Stop(b.node(), gain, "the Factory for " + b.name(), b, null));
         }
         out.addAll(factories.values());
@@ -94,6 +97,77 @@ public final class RocketPickupGoal implements Goal {
 
     private static final String LEO = "the rocket kit's cards in LEO";
 
+    /** SU-04: the factory kit boosted and waiting on the map for the Rocket. */
+    public boolean kitWaits(GameState g, int me) { return FactoryKitGoal.kit(g, me, ctx).onMap(); }
+
+    /**
+     * SQ-05: a Factory of ours away from the Rocket where our cards make a Black-Side ship better by {@code goodRocket.significantDrop} - the
+     * {@code ship-trip} project's start. Seed 11485 q3 P0 Y44-Y47: Photon Heliogyro in the Hand made Electric Sail at our Arsia Mons Factory (the
+     * cruise distance 3.07 -> 1.08), the stop waited four years behind the committed Factory plan, which then boosted the card to the Home
+     * Bernal for room in the Hand - the upgrade was gone.
+     */
+    public boolean factoryStopAway(GameState g, int me) {
+        Stack r = g.players.get(me).stacks.rocket;
+        GoodRocketGoal.BlackSide b = bestFactorySet(g, me);
+        return r != null && b != null && !b.node().equals(r.node);
+    }
+
+    /** SQ-05: the Black-Side set of the best Factory stop (the most gain), the Factory where the Rocket stands included; null when none. */
+    public GoodRocketGoal.BlackSide bestFactorySet(GameState g, int me) {
+        List<GoodRocketGoal.BlackSide> all = factorySets(g, me);
+        return all.isEmpty() ? null : all.get(0);
+    }
+
+    /**
+     * SQ-05 (the user's word of 2026-11-14: a plan of one card or of more is one kind of plan): every Black-Side set at a Factory of ours that
+     * betters the ship by {@code goodRocket.significantDrop}, of one card or of several, the most gain first - the trip takes the first one
+     * its plan reaches within the horizon.
+     */
+    public List<GoodRocketGoal.BlackSide> factorySets(GameState g, int me) {
+        Map<Object, Object> memo = ctx == null ? null : ctx.memo();
+        Object mk = List.of("factorySets", me, RocketKit.stateKey(g, me), List.copyOf(g.players.get(me).hand), g.cyclePos);
+        if (memo != null && memo.containsKey(mk)) {
+            @SuppressWarnings("unchecked") List<GoodRocketGoal.BlackSide> hit = (List<GoodRocketGoal.BlackSide>) memo.get(mk);
+            return hit;
+        }
+        List<GoodRocketGoal.BlackSide> out = computeFactorySets(g, me);
+        if (memo != null) memo.put(mk, out);
+        return out;
+    }
+
+    /**
+     * SQ-06 (ship-upgrade-review-01, p. 5): the Hand cards of the best Black-Side set worth making at a Factory of ours - kept in the Hand
+     * (hand hygiene boosts no such card to the Bernal for room: q3 Y47 P0, Photon Heliogyro went to the Home Bernal for room while Electric
+     * Sail waited at our Arsia Mons Factory, and the upgrade was gone).
+     */
+    public java.util.Set<String> upgradeHandCards(GameState g, int me) {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        List<GoodRocketGoal.BlackSide> sets = factorySets(g, me);
+        if (!sets.isEmpty()) for (GoodRocketGoal.Owned o : sets.get(0).flips()) if (o.handIdx() >= 0) out.add(o.card().id);
+        return out;
+    }
+
+    private List<GoodRocketGoal.BlackSide> computeFactorySets(GameState g, int me) {
+        Player p = g.players.get(me);
+        Stack r = p.stacks.rocket;
+        if (r == null || FactoryNetworkGoal.kitAboard(g, me)) return List.of();
+        if (params.goodRocket.upKitWaitTurns <= 0 && FactoryKitGoal.kit(g, me, ctx).onMap()) return List.of(); // SU-04: a short trip while the kit waits
+        GoodRocketGoal.Kit aboard = ship.bestKitAboard(g, me), best = ship.bestKit(g, me, List.of());
+        if (aboard == null || best == null) return List.of();
+        boolean atBank = StateOps.bankNode(p).equals(r.node);
+        GoodRocketGoal.Kit fromKit = atBank && best.distance() < aboard.distance() ? best : aboard;
+        record Gain(GoodRocketGoal.BlackSide b, double gain) {}
+        List<Gain> out = new ArrayList<>();
+        for (GoodRocketGoal.BlackSide b : ship.blackSides(g, me)) {
+            if (b.kit().inHand() || !ship.makeable(g, me, b)) continue;
+            double worth = ship.setWorth(g, fromKit, b); // SQ-06: VP over the horizon, the whole ship (review p. 1-2, and the single part off)
+            if (worth >= ship.minWorth(g, me, b)) out.add(new Gain(b, worth)); // SU-06: the lower bar where the Rocket stands
+        }
+        out.sort(java.util.Comparator.comparingDouble(Gain::gain).reversed());
+        List<GoodRocketGoal.BlackSide> sets = new ArrayList<>();
+        for (Gain x : out) sets.add(x.b());
+        return sets;
+    }
     /** The uids of the LEO cards in the best kit of the Rocket's and LEO's cards ({@link GoodRocketGoal#bestKitWithLeo}). */
     private List<Integer> leoUids(GameState g, int me) {
         GoodRocketGoal.Kit k = ship.bestKitWithLeo(g, me);
@@ -126,7 +200,7 @@ public final class RocketPickupGoal implements Goal {
     @Override public double importance(GameState g, int me) {
         double gain = 0;
         for (Stop s : worth(g, me)) gain = Math.max(gain, s.gain());
-        return params.goodRocket.pickupPriority * ship.fade(g) * ship.richFactor(g, me) * Math.min(1, gain / Math.max(1e-9, params.goodRocket.pickupFullGain));
+        return params.goodRocket.pickupPriority * ship.fadeFor(g, me) * ship.richFactor(g, me) * ship.firstKitFactor(g, me) * Math.min(1, gain / Math.max(1e-9, params.goodRocket.pickupFullGain));
     }
 
     /** The way to {@code s}: the stored way home to the Bank, else the safest route (to a Factory: the search for that one target). */

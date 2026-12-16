@@ -41,7 +41,7 @@ class CrewlessFactoryTest {
     @BeforeAll
     static void data() { TestSupport.data(); }
 
-    private static final BotParams PARAMS = BotParams.defaults();
+    private static final BotParams PARAMS = BotParams.GoodRocket.legacyShip(BotParams.defaults()); // SQ-11: tests of the old ship view (no Q)
     static {
         PARAMS.factoryNetwork.maxFuelTanks = 24; // this fixture's Rocket reaches no Site on fewer
         PARAMS.factoryNetwork.colonistRides = false; // the Home Bernal's Colonist stays home: these are the Crew's ships (ColonistRidesTest has the Colonist's)

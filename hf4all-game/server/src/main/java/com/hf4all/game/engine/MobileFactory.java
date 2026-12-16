@@ -212,6 +212,7 @@ public final class MobileFactory {
         String spec = map().node(node).spec;
         s.factory = false;
         s.big = null;
+        GameEvents.emit(g, "FactoryLost", p.idx).put("site", node).put("spec", spec).put("why", "abandoned");
         Dice.log(g, p.name + " abandons the Factory on " + siteName(node) + " (1B6c): the " + spec + " Exploitation Track drops, the " + spec + " stock price is now " +
                 StateOps.stockPrice(g, spec) + ".", p.idx, null);
     }
@@ -221,6 +222,7 @@ public final class MobileFactory {
         String spec = map().node(node).spec;
         s.factory = true;
         s.big = bigCube ? Boolean.TRUE : null;
+        GameEvents.emit(g, "FactoryBuilt", p.idx).put("site", node).put("spec", spec).put("how", "mobile");
         Dice.log(g, p.name + "'s " + (bigCube ? "big cube" : "Mobile Factory") + " lands on top of their Claim on " + siteName(node) + ": a Factory is established (1B6c), the " +
                 spec + " stock price is now " + StateOps.stockPrice(g, spec) + ".", p.idx, "good");
     }

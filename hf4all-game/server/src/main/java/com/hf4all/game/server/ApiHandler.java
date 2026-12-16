@@ -44,6 +44,13 @@ import java.util.regex.Pattern;
  *   GET    /api/rpc                        every command and query: {name, kind, args, description} (the API reference, API.md)
  *   GET    /api/data/{cards|map|rules|fuelrules}     the static reference data of the browser client as JSON (card database, map, rule tables)
  *   POST   /api/stop                       (local requests only)
+ *
+ *   Game histories (history.HistoryStore under -Dgame.history, default &lt;saves&gt;/history: the loop's runs directory, say):
+ *   GET    /api/history/games                          the game ids
+ *   GET    /api/history/games/{G}/meta|stats|turns     meta.json, stats.json (?recompute=1: from the events now), the Turns with a snapshot
+ *   GET    /api/history/games/{G}/events?type=A,B&amp;seat=N&amp;from=Y&amp;to=Y   the events, filtered
+ *   GET    /api/history/states/{ID}                    a state: G:T (Turn T began), G:T.K (after K of its commands), G:final
+ *   GET    /api/history/states/{ID}/next|prev?cmd=1    {id} of the next / previous Turn (or command); null at an end
  * </pre>
  * Rule violations answer 422 {error} with the rule's message, stale versions 409.
  */
@@ -52,12 +59,19 @@ final class ApiHandler implements HttpHandler {
     private static final Logger LOG = Logger.getLogger(ApiHandler.class.getName());
     private static final Pattern GAME = Pattern.compile("^/api/games/([a-z0-9-]{1,40})(?:/(commands|undo|query|export|trace|rewinds|bots|bots/start|bots/stop|bots/leave))?/?$");
 
+    private static final Pattern HGAME = Pattern.compile("^/api/history/games/([A-Za-z0-9._-]{1,80})/(meta|stats|turns|events)/?$");
+    private static final Pattern HSTATE = Pattern.compile("^/api/history/states/([A-Za-z0-9._-]{1,80}:[0-9a-z.]+)(?:/(next|prev))?/?$");
+
     private final GameService games;
     private final Runnable stop;
+    private final com.hf4all.game.history.HistoryStore history;
 
-    ApiHandler(GameService games, Runnable stop) {
+    ApiHandler(GameService games, Runnable stop) { this(games, stop, null); }
+
+    ApiHandler(GameService games, Runnable stop, java.nio.file.Path historyRoot) {
         this.games = games;
         this.stop = stop;
+        this.history = historyRoot == null ? null : new com.hf4all.game.history.HistoryStore(historyRoot);
     }
 
     @Override
@@ -122,6 +136,7 @@ final class ApiHandler implements HttpHandler {
             json(ex, 201, games.importState(b.has("state") ? b.get("state") : b));
             return;
         }
+        if (path.startsWith("/api/history/") && method.equals("GET")) { history(ex, path); return; }
         Matcher m = GAME.matcher(path);
         if (m.matches()) {
             String id = m.group(1), action = m.group(2);
@@ -185,6 +200,66 @@ final class ApiHandler implements HttpHandler {
             }
         }
         error(ex, 404, "No such endpoint: " + method + " " + path);
+    }
+
+    /** The game history endpoints (read only). */
+    private void history(HttpExchange ex, String path) throws IOException {
+        if (history == null || !java.nio.file.Files.isDirectory(history.root())) { error(ex, 404, "No game history directory (-Dgame.history)."); return; }
+        java.util.Map<String, String> q = query(ex);
+        try {
+            if (path.equals("/api/history/games") || path.equals("/api/history/games/")) { json(ex, 200, Json.GSON.toJsonTree(history.games())); return; }
+            Matcher m = HGAME.matcher(path);
+            if (m.matches()) {
+                String g = m.group(1);
+                switch (m.group(2)) {
+                    case "meta" -> json(ex, 200, (JsonElement) history.meta(g));
+                    case "stats" -> json(ex, 200, history.stats(g, q.containsKey("recompute")));
+                    case "turns" -> json(ex, 200, Json.GSON.toJsonTree(history.turns(g)));
+                    default -> {
+                        java.util.Set<String> types = new java.util.LinkedHashSet<>();
+                        if (q.get("type") != null) for (String t : q.get("type").split(",")) if (!t.isBlank()) types.add(t.strip());
+                        var f = new com.hf4all.game.history.HistoryStore.Filter(types, intParam(q, "seat"), intParam(q, "from"), intParam(q, "to"));
+                        json(ex, 200, Json.GSON.toJsonTree(history.events(g, f)));
+                    }
+                }
+                return;
+            }
+            m = HSTATE.matcher(path);
+            if (m.matches()) {
+                String id = m.group(1);
+                if (m.group(2) == null) {
+                    StaticHandler.send(ex, 200, "application/json; charset=utf-8", GameServer.utf8(history.stateJson(id)));
+                    return;
+                }
+                boolean byCmd = q.containsKey("cmd") && !"0".equals(q.get("cmd"));
+                JsonObject o = new JsonObject();
+                o.addProperty("id", m.group(2).equals("next") ? history.next(id, byCmd) : history.prev(id, byCmd));
+                json(ex, 200, o);
+                return;
+            }
+        } catch (IllegalArgumentException e) {
+            error(ex, 404, e.getMessage());
+            return;
+        }
+        error(ex, 404, "No such endpoint: GET " + path);
+    }
+
+    private static java.util.Map<String, String> query(HttpExchange ex) {
+        java.util.Map<String, String> out = new java.util.HashMap<>();
+        String raw = ex.getRequestURI().getRawQuery();
+        if (raw == null) return out;
+        for (String kv : raw.split("&")) {
+            int i = kv.indexOf('=');
+            String k = java.net.URLDecoder.decode(i < 0 ? kv : kv.substring(0, i), StandardCharsets.UTF_8);
+            out.put(k, i < 0 ? "" : java.net.URLDecoder.decode(kv.substring(i + 1), StandardCharsets.UTF_8));
+        }
+        return out;
+    }
+
+    private static Integer intParam(java.util.Map<String, String> q, String k) {
+        String v = q.get(k);
+        if (v == null || v.isBlank()) return null;
+        try { return Integer.valueOf(v); } catch (NumberFormatException e) { throw new BadRequest(k + " must be a number."); }
     }
 
     private static final class BadRequest extends RuntimeException {
