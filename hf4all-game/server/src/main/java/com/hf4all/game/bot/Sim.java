@@ -3,8 +3,8 @@ package com.hf4all.game.bot;
 import com.hf4all.game.api.Rpc;
 import com.hf4all.game.engine.RuleError;
 import com.hf4all.game.model.GameState;
+import com.hf4all.game.model.StateCopy;
 import com.hf4all.game.model.Turn;
-import com.hf4all.game.util.Json;
 
 /**
  * Read-only helpers on copies of the game. A copy is used to ask the engine's validators and views for a player who is
@@ -15,7 +15,7 @@ public final class Sim {
 
     private Sim() {}
 
-    public static GameState copy(GameState g) { return Json.copy(g, GameState.class); }
+    public static GameState copy(GameState g) { return StateCopy.copy(g); }
 
     /** A copy in which {@code pi} is the current player with a fresh Turn, no move and no decision: the views then read for them. */
     public static GameState asCurrent(GameState g, int pi) {

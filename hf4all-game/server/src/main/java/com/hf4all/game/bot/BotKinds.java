@@ -11,10 +11,11 @@ public final class BotKinds {
 
     public static final String GOAL = "goal";
     public static final String STAGE1 = "stage1";
+    public static final String HYBRID = "hybrid";
 
     private BotKinds() {}
 
-    public static List<String> all() { return List.of(GOAL, STAGE1); }
+    public static List<String> all() { return List.of(GOAL, STAGE1, HYBRID); }
 
     public static boolean known(String kind) { return kind != null && all().contains(kind); }
 
@@ -24,6 +25,7 @@ public final class BotKinds {
         return switch (kind == null ? "" : kind) {
             case GOAL -> new GoalBot(seat, params, routes, log);
             case STAGE1 -> new Bot(seat, params, routes, log);
+            case HYBRID -> new HybridBot(seat, params, routes, log);
             default -> throw new IllegalArgumentException("Unknown bot kind \"" + kind + "\" (known: " + all() + ").");
         };
     }

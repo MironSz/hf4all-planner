@@ -94,7 +94,7 @@ public final class SupportChainGoal extends Capability {
     static boolean makeable(GameState g, int me, String id) { return !GwRocketGoal.makers(g, me, id).isEmpty(); }
 
     /** How far {@code cards} (the subject first) is from supported: 10 + the reasons while unsupported, else the Therms short. */
-    private static int gap(List<CardInst> cards, String zone) {
+    static int gap(List<CardInst> cards, String zone) {
         Cards.Analysis an = Cards.analyze(FactoryKitGoal.afterFirstUse(cards), zone);
         if (!an.supported[0]) return 10 + an.reasons.get(0).size();
         return Math.max(0, Cards.chainTherms(an, Cards.chain(an, 0, null)) - an.therms);

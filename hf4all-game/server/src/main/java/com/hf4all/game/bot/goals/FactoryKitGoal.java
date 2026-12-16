@@ -1085,7 +1085,7 @@ public final class FactoryKitGoal extends Capability {
         List<CardInst> ind = new ArrayList<>();
         for (CardInst c : cards) {
             if (!Cards.stats(c).ab("noIndustrialize")) { ind.add(c); continue; }
-            CardInst x = com.hf4all.game.util.Json.read(com.hf4all.game.util.Json.write(c), CardInst.class);
+            CardInst x = com.hf4all.game.model.StateCopy.copy(c);
             x.nonOp = true;
             ind.add(x);
         }
@@ -1099,7 +1099,7 @@ public final class FactoryKitGoal extends Capability {
      */
     public static CardInst afterFirstUse(CardInst c) {
         if (c.crew != null || c.isLight() || !Cards.stats(c).ab("fountain")) return c;
-        CardInst x = com.hf4all.game.util.Json.read(com.hf4all.game.util.Json.write(c), CardInst.class);
+        CardInst x = com.hf4all.game.model.StateCopy.copy(c);
         x.orient = "light";
         return x;
     }
@@ -1126,7 +1126,7 @@ public final class FactoryKitGoal extends Capability {
             st.claim = me;
             st.factory = false;
             Stack r = Stack.at(site);
-            for (GoodRocketGoal.Owned o : kit.cards()) r.cards.add(com.hf4all.game.util.Json.read(com.hf4all.game.util.Json.write(o.card()), CardInst.class));
+            for (GoodRocketGoal.Owned o : kit.cards()) r.cards.add(com.hf4all.game.model.StateCopy.copy(o.card()));
             p.stacks.rocket = r;
             for (Operations.IndustrializeOpt o : Operations.industrializeOptions(c)) if (o.node.equals(site) && !o.robos.isEmpty() && !o.refs.isEmpty()) return true;
             return false;

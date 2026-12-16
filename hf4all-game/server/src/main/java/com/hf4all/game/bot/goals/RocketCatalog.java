@@ -324,7 +324,7 @@ public final class RocketCatalog {
             decks.add(cs == null ? List.of() : List.copyOf(cs));
             decks.add(AcquireCardLeaf.available(g, me, d));
         }
-        return List.of(List.copyOf(p.hand), com.hf4all.game.util.Json.write(p.stacks), decks, makers(g, me));
+        return List.of(List.copyOf(p.hand), com.hf4all.game.model.StateCopy.fingerprint(p.stacks), decks, makers(g, me));
     }
 
     /** {@link #cards} memoised per position ({@link #position}). */

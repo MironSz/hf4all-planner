@@ -16,7 +16,7 @@ import com.hf4all.game.model.CardInst;
 import com.hf4all.game.model.GameState;
 import com.hf4all.game.model.Player;
 import com.hf4all.game.model.Stack;
-import com.hf4all.game.util.Json;
+import com.hf4all.game.model.StateCopy;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -174,7 +174,7 @@ public final class RocketKit {
         Stack s = g.players.get(me).stacks.get(key);
         if (s == null) return null;
         Map<Object, Object> m = ctx == null ? null : ctx.memo();
-        Object mk = List.of("rocketEngine", me, key, Json.write(s), g.cyclePos);
+        Object mk = List.of("rocketEngine", me, key, StateCopy.fingerprint(s), g.cyclePos);
         if (m != null && m.containsKey(mk)) return (Engines.Handle) m.get(mk);
         GameState c = Sim.asCurrent(g, me);
         Stack cs = c.players.get(me).stacks.get(key);
@@ -255,8 +255,8 @@ public final class RocketKit {
         List<EngineInfo> out = new ArrayList<>();
         if (withCrew && crew == null) return out;
         Stack r = Stack.at(StateOps.bankNode(p));
-        if (withCrew) r.cards.add(Json.copy(crew, CardInst.class));
-        for (CardInst x : cards) r.cards.add(FactoryKitGoal.afterFirstUse(Json.copy(x, CardInst.class)));
+        if (withCrew) r.cards.add(StateCopy.copy(crew));
+        for (CardInst x : cards) r.cards.add(FactoryKitGoal.afterFirstUse(StateCopy.copy(x)));
         if (r.cards.isEmpty()) return out;
         p.stacks.rocket = r;
         if (StateOps.cargoMass(p, "rocket") >= FuelTrack.MAX_MASS) return out; // no room on the Fuel Strip for the kit and a tank (F2a, F3a): nothing flies
@@ -301,7 +301,7 @@ public final class RocketKit {
         GameState c = Sim.asCurrent(g, me);
         Player p = c.players.get(me);
         Stack r = Stack.at(node);
-        for (CardInst x : cards) r.cards.add(FactoryKitGoal.afterFirstUse(Json.copy(x, CardInst.class)));
+        for (CardInst x : cards) r.cards.add(FactoryKitGoal.afterFirstUse(StateCopy.copy(x)));
         if (fts > 0) r.fts = fts;
         if (isoFts > 0) r.isoFts = isoFts;
         p.stacks.rocket = r;
@@ -403,7 +403,7 @@ public final class RocketKit {
      */
     public static Object stateKey(GameState g, int me) {
         Player p = g.players.get(me);
-        return List.of(g.year, g.turnNo, me, Json.write(p.stacks).hashCode(), p.aquas, String.valueOf(g.turn == null ? null : g.turn.op), g.move == null);
+        return List.of(g.year, g.turnNo, me, StateCopy.fingerprint(p.stacks).hashCode(), p.aquas, String.valueOf(g.turn == null ? null : g.turn.op), g.move == null);
     }
 
     private static Ship crewShipNow(GameState g, int me, GoalContext ctx) {
@@ -442,7 +442,7 @@ public final class RocketKit {
         List<CardInst> cards = assembledCards(g, me, want);
         if (r != null && (loc != null && "rocket".equals(loc.key())) != leaveCrew && cards.size() == r.cards.stream().filter(c -> c.crew == null).count()) return shipOf(g, me, "rocket", ctx); // nothing to assemble: the Rocket as it stands
         Map<Object, Object> m = ctx == null ? null : ctx.memo();
-        Object mk = List.of("assembledShip", me, bank, Json.write(cards), leaveCrew, g.cyclePos);
+        Object mk = List.of("assembledShip", me, bank, StateCopy.fingerprint(cards), leaveCrew, g.cyclePos);
         List<EngineInfo> options;
         if (m != null && m.containsKey(mk)) {
             @SuppressWarnings("unchecked") List<EngineInfo> hit = (List<EngineInfo>) m.get(mk);
@@ -652,7 +652,7 @@ public final class RocketKit {
     private static List<Engines.Handle> rocketEngines(GameState g, int me, GoalContext ctx, Engines.Handle strongest) {
         Stack s = g.players.get(me).stacks.rocket;
         Map<Object, Object> m = ctx == null ? null : ctx.memo();
-        Object mk = List.of("rocketEngines", me, Json.write(s), g.cyclePos);
+        Object mk = List.of("rocketEngines", me, StateCopy.fingerprint(s), g.cyclePos);
         if (m != null && m.containsKey(mk)) {
             @SuppressWarnings("unchecked") List<Engines.Handle> hit = (List<Engines.Handle>) m.get(mk);
             return hit;

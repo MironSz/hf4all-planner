@@ -4,6 +4,7 @@ import com.hf4all.game.bot.BotParams;
 import com.hf4all.game.bot.Goal;
 import com.hf4all.game.bot.GoalFactory;
 import com.hf4all.game.bot.GoalPlanner;
+import com.hf4all.game.bot.GoalRegistry;
 import com.hf4all.game.bot.goals.leaf.AcquireCardLeaf;
 import com.hf4all.game.bot.goals.leaf.AnchorLeaf;
 import com.hf4all.game.bot.goals.leaf.AquasLeaf;
@@ -71,8 +72,13 @@ public final class Goals {
      * the bot does it, tests too.
      */
     public static void registerFactories(GoalPlanner planner, BotParams params) {
-        for (GoalFactory f : leaves(params)) planner.registry().register(f);
-        for (GoalFactory f : capabilities(params)) planner.registry().register(f);
+        registerFactories(planner.registry(), params);
         planner.setHelpers(List.of(new GoodRocketGoal(params)));
+    }
+
+    /** Registers all leaf and capability factories onto {@code registry}. */
+    public static void registerFactories(GoalRegistry registry, BotParams params) {
+        for (GoalFactory f : leaves(params)) registry.register(f);
+        for (GoalFactory f : capabilities(params)) registry.register(f);
     }
 }

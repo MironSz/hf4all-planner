@@ -735,7 +735,7 @@ public final class HomeBernalGoal implements Goal {
         List<Integer> uids = new ArrayList<>();
         for (CardInst c : lost) uids.add(c.uid);
         StateOps.CrewLoc loc = RocketKit.crew(g, me);
-        Object mk = List.of("beltLoss", me, key, at, uids, com.hf4all.game.util.Json.write(s), List.copyOf(p.hand), p.aquas, String.valueOf(loc == null ? null : loc.key() + "@" + loc.node()), g.cyclePos);
+        Object mk = List.of("beltLoss", me, key, at, uids, com.hf4all.game.model.StateCopy.fingerprint(s), List.copyOf(p.hand), p.aquas, String.valueOf(loc == null ? null : loc.key() + "@" + loc.node()), g.cyclePos);
         Map<Object, Object> m = memo();
         if (m != null && m.get(mk) instanceof Double d) return d;
         double chit = 0;
@@ -777,7 +777,7 @@ public final class HomeBernalGoal implements Goal {
     FuelNeed fuelNeed(GameState g, int me, String key, Engines.Handle eng) {
         Player p = g.players.get(me);
         Stack s = p.stacks.get(key);
-        Object mk = List.of("fuelNeed", me, key, Json.write(s), g.cyclePos, String.valueOf(g.sites.size()));
+        Object mk = List.of("fuelNeed", me, key, com.hf4all.game.model.StateCopy.fingerprint(s), g.cyclePos, String.valueOf(g.sites.size()));
         Map<Object, Object> m = memo();
         if (m != null && m.containsKey(mk)) return m.get(mk) instanceof FuelNeed f ? f : null;
         FuelNeed out = null;
@@ -1241,7 +1241,7 @@ public final class HomeBernalGoal implements Goal {
         Stack s = p.stacks.get(key);
         if (s == null || !StateOps.atBank(p, s.node)) return null;
         Map<Object, Object> m = memo();
-        Object mk = List.of("homeSwap", me, key, com.hf4all.game.util.Json.write(s), List.copyOf(p.hand), g.cyclePos);
+        Object mk = List.of("homeSwap", me, key, com.hf4all.game.model.StateCopy.fingerprint(s), List.copyOf(p.hand), g.cyclePos);
         if (m != null && m.containsKey(mk)) return m.get(mk) instanceof Swap sw ? sw : null;
         Swap out = null;
         CardDb db = GameData.get().cards;
@@ -1300,7 +1300,7 @@ public final class HomeBernalGoal implements Goal {
         String id = p.hand.get(hi);
         if (!makesItFly(s, CardInst.patent(id, "w", 959501)) || fliesWith(g, me, key, id)) return Heavy.FINE;
         Map<Object, Object> m = memo();
-        Object mk = List.of("homeHeavy", me, key, Json.write(s), deck, g.cyclePos);
+        Object mk = List.of("homeHeavy", me, key, com.hf4all.game.model.StateCopy.fingerprint(s), deck, g.cyclePos);
         if (m != null && m.get(mk) instanceof Heavy h) return h;
         Heavy out = Heavy.NONE;
         for (CardDb.CardDef d : GameData.get().cards.deck(deck)) if (d.id != null && fliesWith(g, me, key, d.id)) { out = Heavy.RESEARCH; break; }
@@ -1345,7 +1345,7 @@ public final class HomeBernalGoal implements Goal {
         Stack s = g.players.get(me).stacks.get(key);
         if (s == null) return null;
         Map<Object, Object> m = memo();
-        Object mk = List.of("homeShed", me, key, Json.write(s), g.cyclePos);
+        Object mk = List.of("homeShed", me, key, com.hf4all.game.model.StateCopy.fingerprint(s), g.cyclePos);
         if (m != null && m.containsKey(mk)) return m.get(mk) instanceof List<?> l ? castInts(l) : null;
         List<Integer> out = null;
         GameState c = Sim.copy(g);

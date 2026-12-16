@@ -74,7 +74,7 @@ public final class HomeRoutes {
         Player p = g.players.get(me);
         Stack s = p.stacks.get(key);
         if (s == null) return null;
-        Object mk = List.of("engine", me, key, Json.write(s), g.cyclePos);
+        Object mk = List.of("engine", me, key, com.hf4all.game.model.StateCopy.fingerprint(s), g.cyclePos);
         Map<Object, Object> m = memo();
         if (m != null && m.containsKey(mk)) return (Engines.Handle) m.get(mk);
         GameState c = Sim.asCurrent(g, me);
@@ -104,7 +104,7 @@ public final class HomeRoutes {
         if (s == null || s.cards.stream().noneMatch(c -> c.crew != null)) return null;
         bestEngine(g, me, key);
         Map<Object, Object> m = memo();
-        Object v = m == null ? null : m.get(List.of("crewEngine", List.of("engine", me, key, Json.write(s), g.cyclePos)));
+        Object v = m == null ? null : m.get(List.of("crewEngine", List.of("engine", me, key, com.hf4all.game.model.StateCopy.fingerprint(s), g.cyclePos)));
         return v instanceof Engines.Handle h ? h : null;
     }
 

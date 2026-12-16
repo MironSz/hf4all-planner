@@ -14,6 +14,7 @@ import com.hf4all.game.model.MoveState;
 import com.hf4all.game.model.Player;
 import com.hf4all.game.model.SimHooks;
 import com.hf4all.game.model.Stack;
+import com.hf4all.game.model.StateCopy;
 import com.hf4all.game.util.Json;
 import com.hf4all.planner.model.Season;
 import com.hf4all.planner.rules.MoveRules;
@@ -128,22 +129,21 @@ public final class Simulator implements GameOps {
     @Override public void refuse(String why) { lastRefusal = why; }
 
     /** What {@link #snapshot} keeps: the copy, the risk record, the acquired cards and the Turn count. */
-    private record Snap(GameState state, List<SimHooks.RiskEntry> risks, List<String> acquired, int turns) {}
+    public record Snapshot(GameState state, List<SimHooks.RiskEntry> risks, List<String> acquired, int turns) {}
 
-    /** The whole simulation as text, to {@link #restore} after a trial (the planner tries every candidate this way). */
-    public String snapshot() {
+    /** An in-memory deep snapshot of the simulation, to {@link #restore} after a trial. */
+    public Snapshot snapshot() {
         long t0 = System.nanoTime();
-        String s = Json.GSON.toJson(new Snap(g, new ArrayList<>(g.sim.risks), new ArrayList<>(acquired), turns));
+        Snapshot s = new Snapshot(StateCopy.copy(g), new ArrayList<>(g.sim.risks), new ArrayList<>(acquired), turns);
         Profile.add(Profile.SNAPSHOT, System.nanoTime() - t0);
         return s;
     }
 
-    /** Back to a {@link #snapshot}; the hooks stay the same object. */
-    public void restore(String snapshot) {
+    /** Back to a {@link #snapshot}; the hooks stay the same object and {@code snapshot} stays reusable across trials. */
+    public void restore(Snapshot s) {
         long t0 = System.nanoTime();
-        Snap s = Json.GSON.fromJson(snapshot, Snap.class);
         SimHooks hooks = g.sim;
-        g = s.state();
+        g = StateCopy.copy(s.state());
         g.sim = hooks;
         hooks.risks.clear();
         hooks.risks.addAll(s.risks());
@@ -202,7 +202,7 @@ public final class Simulator implements GameOps {
     /** The command on the copy without the invariants (a frozen rival's). */
     private boolean run(Cmd c) {
         SimHooks hooks = g.sim;
-        String snap = Json.write(g);
+        GameState snap = StateCopy.copy(g);
         List<String> handBefore = new ArrayList<>(g.players.get(me).hand);
         int risksBefore = hooks.risks.size();
         try {
@@ -210,7 +210,7 @@ public final class Simulator implements GameOps {
             Movement.pruneEngines(g);
             lastRefusal = null;
         } catch (RuleError ex) {
-            g = Json.read(snap, GameState.class);
+            g = snap;
             g.sim = hooks;
             while (hooks.risks.size() > risksBefore) hooks.risks.remove(hooks.risks.size() - 1);
             lastRefusal = ex.getMessage();

@@ -76,7 +76,8 @@ public final class ColonistUse {
             case "prospector" -> rate = cp.prospectorPerYear;
             default -> rate = mean;
         }
-        return new Currency(params).turns(Math.max(0, now + (rate - mean) * yearsLeft));
+        double base = "p".equals(c.side) ? new Currency(params).vp(6.0) : 0.0;
+        return base + new Currency(params).turns(Math.max(0, now + (rate - mean) * yearsLeft));
     }
 
     /** A factory kit aboard our Rocket away from the Bank (its Factory is still to come). */

@@ -121,8 +121,13 @@ public final class BotGame {
         Path out = Path.of(args.length > 1 ? args[1] : "target/bot-game-" + seed + ".log");
         BotParams params = args.length > 2 ? BotParams.load(Path.of(args[2])) : BotParams.defaults();
         DecisionLog log = new DecisionLog(false);
-        // The v3 GoalBot (the goal DAG of Goals.standard) by default, also as -Dbot.kind=goal; -Dbot.kind=stage1 plays the stage-1 Bot.
-        BotFactory factory = "stage1".equalsIgnoreCase(System.getProperty("bot.kind", "goal")) ? Bot::new : GoalBot::new;
+        // The v3 GoalBot by default (-Dbot.kind=goal); -Dbot.kind=hybrid plays HybridBot, -Dbot.kind=stage1 plays the stage-1 Bot.
+        String kind = System.getProperty("bot.kind", BotKinds.GOAL);
+        BotFactory factory = switch (kind.toLowerCase(java.util.Locale.ROOT)) {
+            case BotKinds.STAGE1 -> Bot::new;
+            case BotKinds.HYBRID -> HybridBot::new;
+            default -> GoalBot::new;
+        };
         Result r = play(Config.standard(seed), List.of(params), log, 200_000, factory);
         log.writeTo(out);
         System.out.println("seed " + seed + ": " + r.commands() + " commands in " + r.millis() + " ms; log " + out.toAbsolutePath());

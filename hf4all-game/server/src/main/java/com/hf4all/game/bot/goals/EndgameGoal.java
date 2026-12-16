@@ -89,7 +89,13 @@ public final class EndgameGoal implements Goal {
         Player p = g.players.get(me);
         if (yearsLeft(g) > params.endgame.conversionYears || !BernalStack.hasHome(p) || BernalStack.freeFigures(p).isEmpty() || p.aquas < BernalStack.BUILD_COST) return null;
         int bi = BernalKit.handIndex(p, "bernal");
-        return bi < 0 ? null : p.hand.get(bi);
+        if (bi < 0) return null;
+        String id = p.hand.get(bi);
+        if (params.dirtside.value >= 8.0 && yearsLeft(g) > 2) {
+            DirtsideBernalGoal dg = new DirtsideBernalGoal(params);
+            if (!dg.anchorages(g, me).isEmpty() && !dg.promotable(g, me, id)) return null;
+        }
+        return id;
     }
 
     @Override public String status(GameState g, int me) {

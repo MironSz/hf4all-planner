@@ -56,12 +56,17 @@ public final class PromoteLeaf extends Leaf {
      */
     boolean deadTw(GameState g, int me, CardInst c) {
         if (c == null || c.uid == null || !com.hf4all.game.engine.Isotope.isGw(c) || !"b".equals(c.side)) return false;
-        if (g.config.cycles * 12 - g.year <= TW_ANYWAY_YEARS) return false;
+        boolean strict = params.promotions.twValue >= 12.0;
+        if (g.config.cycles * 12 - g.year <= (strict ? 1 : TW_ANYWAY_YEARS)) return false;
         Player p = g.players.get(me);
         Stack s = null;
         for (String k : StateOps.STACKS) { Stack x = p.stacks.get(k); if (x != null && x.cards.contains(c)) s = x; }
         if (s == null) return false;
         String zone = GameData.get().map.zoneOf(s.node);
+        List<CardInst> tw = new ArrayList<>(s.cards);
+        tw.set(tw.indexOf(c), CardInst.patent(c.id, "p", c.uid));
+        if (com.hf4all.game.bot.goals.GwRocketGoal.lack(tw, zone) == 0) return false; // the TW works there
+        if (strict) return true; // refuse promoting to a non-operational TW in Hybrid mode until supports are aboard
         if (com.hf4all.game.bot.goals.GwRocketGoal.lack(s.cards, zone) > 0) {
             // Change 321 (gw-tw-17, HUB-17): a GW that does not work yet still has something to lose when a support of ours makes it work
             // (support-chain[card, side=b]); only one no support of ours works either is promoted whatever its TW needs. Seed 98276 (loop g104)
@@ -70,9 +75,6 @@ public final class PromoteLeaf extends Leaf {
             com.hf4all.game.bot.goals.SupportChainGoal gwSide = new com.hf4all.game.bot.goals.SupportChainGoal(Map.of("card", c.id, "side", "b"), params);
             if (!gwSide.satisfies(g, me, Map.of("card", c.id, "side", "b"))) return false; // nothing of ours works it either: nothing to lose
         }
-        List<CardInst> tw = new ArrayList<>(s.cards);
-        tw.set(tw.indexOf(c), CardInst.patent(c.id, "p", c.uid));
-        if (com.hf4all.game.bot.goals.GwRocketGoal.lack(tw, zone) == 0) return false; // the TW works there
         com.hf4all.game.bot.goals.SupportChainGoal sc = new com.hf4all.game.bot.goals.SupportChainGoal(Map.of("card", c.id, "side", "p"), params);
         return !sc.satisfies(g, me, Map.of("card", c.id, "side", "p"));
     }

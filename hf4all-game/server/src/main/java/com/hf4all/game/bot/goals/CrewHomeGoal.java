@@ -178,7 +178,7 @@ public final class CrewHomeGoal implements Goal {
         if (m != null && m.containsKey(mk)) return (Dropped) m.get(mk);
         Dropped out = null;
         try {
-            GameState c = Json.read(Json.write(g), GameState.class);
+            GameState c = com.hf4all.game.model.StateCopy.copy(g);
             Stack cr = c.players.get(me).stacks.rocket;
             int cards = 0;
             for (int i = cr.cards.size() - 1; i >= 0; i--) if (cr.cards.get(i).crew == null) { Actions.voluntaryDecommission(c, "rocket", i); cards++; }

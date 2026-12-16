@@ -134,6 +134,10 @@ public final class GoalPlanner {
     private final GoalContext ctx;
     private final DecisionLog log;
     private BiFunction<GameState, Pendings.View, Cmd> decider;
+    private java.util.function.BiPredicate<GameState, String> goalFilter;
+    private java.util.function.BiFunction<GameState, Integer, Double> evalBonus;
+    private double evalWeight;
+    private boolean freePromotions;
     private final GoalRegistry registry;
     /** The goal DAG of the last {@link #begin} (null before: built from the goals at hand). */
     private BoostGraph graph;
@@ -203,6 +207,18 @@ public final class GoalPlanner {
     /** Who answers our own decisions inside the simulation (the bot's decision tables); null = the Simulator's default. */
     public void setDecider(BiFunction<GameState, Pendings.View, Cmd> decider) { this.decider = decider; }
 
+    /** Optional per-state goal activation filter (null = all active goals run). */
+    public void setGoalFilter(java.util.function.BiPredicate<GameState, String> goalFilter) { this.goalFilter = goalFilter; }
+
+    /** Optional heuristic state evaluation shaper {@code evalWeight * (eval(s') - eval(s))} added to action scores. */
+    public void setEvalBonus(java.util.function.BiFunction<GameState, Integer, Double> evalBonus, double evalWeight) {
+        this.evalBonus = evalBonus;
+        this.evalWeight = evalWeight;
+    }
+
+    /** Enables free Prospector promotions (2C1b) inside planning simulations. */
+    public void setFreePromotions(boolean on) { this.freePromotions = on; }
+
     public Currency currency() { return currency; }
 
     /** The Aquas the goals asked for at the start of the last plan: the demand is known only once they have been asked, and asking takes prices. */
@@ -247,6 +263,8 @@ public final class GoalPlanner {
             FreeActions.freeProspects(sim);
             FreeActions.isotopeFuel(sim);
             FreeActions.isotopeRefuel(sim);
+            FreeActions.gloryPickup(sim);
+            if (freePromotions || evalBonus != null) FreeActions.freePromotions(sim);
             if (sim.state().pending != null) sim.resolvePending();
             List<String> hand = sortedHand(sim.state(), me);
             for (int k = 0; k < MAX_ACTIONS_PER_TURN; k++) {
@@ -257,6 +275,8 @@ public final class GoalPlanner {
                 int mark = sim.executed().size();
                 Map<String, String> ownedBefore = PlanPruning.owned(sim.state(), me);
                 if (!apply(sim, d.chosen().action())) { stopped = "the chosen action " + d.chosen().action().label() + " failed on its re-run"; break; }
+                FreeActions.gloryPickup(sim);
+                if (freePromotions || evalBonus != null) FreeActions.freePromotions(sim);
                 pruning.applied(ownedBefore, PlanPruning.owned(sim.state(), me), t + 1);
                 for (java.util.Set<String> ds : sim.executed().subList(mark, sim.executed().size())) used.addAll(ds);
                 chosen.add(d.chosen());
@@ -288,7 +308,7 @@ public final class GoalPlanner {
     Decision decide(Simulator sim, int me, List<Goal> goals, Goal lastGoal, PlanPruning pruning, int turn) {
         GameState before = sim.state();
         List<Goal> listed = new ArrayList<>();
-        for (Goal g : goals) if (g.active(before, me)) listed.add(g);
+        for (Goal g : goals) if ((goalFilter == null || goalFilter.test(before, g.id())) && g.active(before, me)) listed.add(g);
         Importances imps = propagate(before, me, listed, lastGoal);
         List<Goal> active = imps.goals();
         Map<String, Double> imp = imps.values();
@@ -306,8 +326,9 @@ public final class GoalPlanner {
         boolean mayResearch = params.planner.neverWait && opFree && before.players.get(me).aquas >= params.aquas.reserveForResearch;
         double idle = opFree ? params.planner.idleTurns * currency.turns(1) * maxImportance(imps) : 0; // what "nothing" wastes: the free Operation's Turn
         scored.add(new Scored(MacroAction.NOTHING, -idle, Map.of()));
-        String snap = sim.snapshot();
+        Simulator.Snapshot snap = sim.snapshot();
         GameState frozen = Sim.copy(before); // a trial changes the live copy: the goals' hand scores compare with this one
+        double evalBefore = (evalBonus != null && evalWeight != 0.0) ? evalBonus.apply(frozen, me) : 0.0;
         // Change 253 (HUB-05): a stalled seat's first planned Turn pushes progress until one of its actions made some.
         ProgressWatch.Marks stallFrom = null;
         if (stall != null && turn == 0) {
@@ -333,6 +354,14 @@ public final class GoalPlanner {
             } else {
                 Scored s = score(a, frozen, sim.state(), me, active, imps, distBefore, pBefore, sim.pSuccess(), pBefore * restSuccess(sim.risks(), rolls), standing);
                 if (stallFrom != null) s = stallPush(s, stallFrom, ProgressWatch.Marks.of(sim.state(), me), stall, maxImportance(imps));
+                if (evalBonus != null && evalWeight != 0.0 && Double.isFinite(s.score())) {
+                    double dEval = evalWeight * (evalBonus.apply(sim.state(), me) - evalBefore);
+                    if (Math.abs(dEval) > 1e-9) {
+                        Map<String, Double> c = new LinkedHashMap<>(s.contributions());
+                        c.put("hybridEval", dEval);
+                        s = new Scored(s.action(), s.score() + dEval, c);
+                    }
+                }
                 String why = pruning.pruned(sim.state(), lastDistAfter, turn); // mechanisms 1 and 3
                 if (why != null) { Profile.add(Profile.PRUNED, 1); s = new Scored(a, Double.NEGATIVE_INFINITY, Map.of(why, 0.0)); }
                 scored.add(s);
@@ -399,7 +428,9 @@ public final class GoalPlanner {
 
     /** Some goal gains from the candidate. */
     private static boolean progress(Scored s) {
-        for (double c : s.contributions().values()) if (c > 0) return true;
+        for (Map.Entry<String, Double> e : s.contributions().entrySet()) {
+            if (!"hybridEval".equals(e.getKey()) && e.getValue() > 0) return true;
+        }
         return false;
     }
 
@@ -648,10 +679,13 @@ public final class GoalPlanner {
         return Importances.propagate(g, me, active, lastGoal, params.planner.continuationBonus, dag, registry, params.dag, ctx);
     }
 
-    private static Map<String, Double> distances(GameState g, int me, List<Goal> goals) {
+    private Map<String, Double> distances(GameState g, int me, List<Goal> goals) {
         long t0 = System.nanoTime();
         Map<String, Double> out = new LinkedHashMap<>();
-        for (Goal goal : goals) out.put(goal.id(), goal.distance(g, me));
+        for (Goal goal : goals) {
+            if (goalFilter != null && !goalFilter.test(g, goal.id())) out.put(goal.id(), 0.0);
+            else out.put(goal.id(), goal.distance(g, me));
+        }
         Profile.add(Profile.DISTANCES, System.nanoTime() - t0);
         return out;
     }

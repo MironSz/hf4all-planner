@@ -5,13 +5,22 @@ import com.hf4all.game.bot.BotParams;
 import com.hf4all.game.bot.Currency;
 import com.hf4all.game.bot.Goal;
 import com.hf4all.game.bot.GoalContext;
+import com.hf4all.game.bot.goals.leaf.BoostLeaf;
+import com.hf4all.game.bot.goals.leaf.EtProduceLeaf;
 import com.hf4all.game.bot.goals.leaf.PromoteLeaf;
 import com.hf4all.game.data.CardDb;
+import com.hf4all.game.data.GameData;
+import com.hf4all.game.engine.BernalStack;
+import com.hf4all.game.engine.Cards;
+import com.hf4all.game.engine.Contracts;
+import com.hf4all.game.engine.Isotope;
+import com.hf4all.game.engine.Operations;
 import com.hf4all.game.engine.Promotion;
 import com.hf4all.game.engine.StateOps;
 import com.hf4all.game.model.CardInst;
 import com.hf4all.game.model.GameState;
 import com.hf4all.game.model.Player;
+import com.hf4all.game.model.Site;
 import com.hf4all.game.model.Stack;
 
 import java.util.ArrayList;
@@ -51,7 +60,7 @@ public final class PromotionsGoal implements Goal {
 
     @Override public String id() { return ID; }
     @Override public int layer() { return STRATEGIC; }
-    @Override public Set<String> boostsTo() { return Set.of(PromoteLeaf.NAME, FactoryNetworkGoal.ID, TransportGoal.NAME, SupportChainGoal.NAME, com.hf4all.game.bot.goals.leaf.ColonyLeaf.NAME, com.hf4all.game.bot.goals.leaf.BoostLeaf.NAME); }
+    @Override public Set<String> boostsTo() { return Set.of(PromoteLeaf.NAME, FactoryNetworkGoal.ID, TransportGoal.NAME, SupportChainGoal.NAME, com.hf4all.game.bot.goals.leaf.ColonyLeaf.NAME, BoostLeaf.NAME, EtProduceLeaf.NAME, com.hf4all.game.bot.goals.leaf.TransferLeaf.NAME); }
 
     /** Our cards on the map with a dome to promote with. */
     static List<CardInst> promotable(GameState g, int me) {
@@ -118,6 +127,7 @@ public final class PromotionsGoal implements Goal {
         // Colony and the TW came in Y74 with the endgame's Colonies.
         boolean founder = at != null && place == null && domeFactories(g, me, dome).contains(at) && crewAt(g, me, at);
         if (at != null && (at.equals(place) || founder)) left -= STEP_SHARE;
+        else if (card.uid != null && !com.hf4all.game.engine.Isotope.isGw(card) && place != null && inRocket(g.players.get(me), card.uid)) left -= 0.10;
         return left;
     }
 
@@ -141,7 +151,7 @@ public final class PromotionsGoal implements Goal {
     static final double TW_SUPPORT_SHARE = 0.5;
 
     /** The share of the TW's Purple-Side supports still missing where {@code card} stands: what it lacks there over what it lacks alone (0 at work). */
-    static double supportShare(GameState g, int me, CardInst card) {
+    public static double supportShare(GameState g, int me, CardInst card) {
         Player p = g.players.get(me);
         String key = null;
         if (card.uid != null) for (String k : StateOps.STACKS) {
@@ -198,6 +208,52 @@ public final class PromotionsGoal implements Goal {
 
     @Override public String status(GameState g, int me) { return promotable(g, me).size() + " card(s) to promote"; }
 
+    /** Protects Hand supports needed by any GW's Purple-Side TW from being sold as spare cards. */
+    @Override public double cardValue(GameState g, int me, String cardId) {
+        if (Contracts.isContract(cardId) || !StateOps.hasModule(g, "m1") || !SupportChainGoal.SUPPORTS.contains(GameData.get().cards.deckOf(cardId))) return 0;
+        return twSupportHelps(g, me, cardId) ? cur.vp(params.promotions.twValue * TW_SUPPORT_SHARE) : 0;
+    }
+
+    @Override public Set<String> reservedCards(GameState g, int me) {
+        if (!StateOps.hasModule(g, "m1")) return Set.of();
+        Player p = g.players.get(me);
+        Set<String> out = new java.util.HashSet<>();
+        for (String id : p.hand) {
+            if (!Contracts.isContract(id) && SupportChainGoal.SUPPORTS.contains(GameData.get().cards.deckOf(id)) && twSupportHelps(g, me, id)) out.add(id);
+        }
+        return out;
+    }
+
+    private static boolean twSupportHelps(GameState g, int me, String cardId) {
+        Player p = g.players.get(me);
+        CardInst gw = null;
+        Stack host = null;
+        for (String k : StateOps.STACKS) {
+            Stack s = p.stacks.get(k);
+            if (s == null) continue;
+            for (CardInst c : s.cards) {
+                if (Isotope.isGw(c) && ("b".equals(c.side) || "p".equals(c.side))) { gw = c; host = s; break; }
+            }
+            if (gw != null) break;
+        }
+        if (gw == null || host == null) return false;
+        String zone = GameData.get().map.zoneOf(host.node);
+        CardInst tw = CardInst.patent(gw.id, "p", gw.uid != null ? gw.uid : 728508);
+        List<CardInst> asTw = new ArrayList<>();
+        for (CardInst c : host.cards) asTw.add(c == gw ? tw : c);
+        int now = GwRocketGoal.lack(asTw, zone);
+        if (now == 0 || now == Integer.MAX_VALUE) return false;
+        List<CardInst> wPlus = new ArrayList<>(asTw);
+        wPlus.add(CardInst.patent(cardId, "w", 728509));
+        if (GwRocketGoal.lack(wPlus, zone) < now) return true;
+        if (GameData.get().cards.def(cardId).b != null) {
+            List<CardInst> bPlus = new ArrayList<>(asTw);
+            bPlus.add(CardInst.patent(cardId, "b", 728510));
+            if (GwRocketGoal.lack(bPlus, zone) < now) return true;
+        }
+        return false;
+    }
+
     @Override public List<Boost> boosts(GameState g, int me, GoalContext c) {
         List<Boost> out = new ArrayList<>();
         if (g.current != me || g.move != null || g.pending != null) return out;
@@ -207,6 +263,8 @@ public final class PromotionsGoal implements Goal {
             if (o.owner != null || o.block != null) continue;
             CardInst card = p.stacks.get(o.key).cards.get(o.idx);
             if (card.uid == null) continue;
+            if (Isotope.isGw(card) && "b".equals(card.side) && params.promotions.twValue >= 12.0
+                    && g.config.cycles * 12 - g.year > 1 && supportShare(g, me, card) > 0) continue;
             offered.add(card.uid);
             out.add(Asks.to(this, params, PromoteLeaf.NAME, Map.of("card", String.valueOf(card.uid), "at", o.node), "promote " + o.why));
         }
@@ -217,14 +275,48 @@ public final class PromotionsGoal implements Goal {
                 out.addAll(twAsks(g, me, card, dome));
                 continue;
             }
-            // A Colony of the dome's type stands somewhere and the card rides in the Rocket: fly there (GwScenarioChecks, 2026-11-04: a VISTA in the
-            // Rocket at the Bank and an H Colony on Luna - ten years without a flight, the goal only asking for a Factory of the type).
-            String place = card.uid != null && inRocket(p, card.uid) ? promotionPlace(g, me, dome) : null;
-            if (place != null) out.add(Asks.transport(this, params, TransportGoal.args("promote", "rocket", place, null), null,
-                    "fly the Rocket with " + com.hf4all.game.engine.Cards.stats(card).name + " to " + com.hf4all.game.data.GameData.get().map.name(place) + " to promote it"));
-            else if (dome != null && dome.spec != null) out.add(Asks.to(this, params, FactoryNetworkGoal.ID, Map.of("type", dome.spec), "a Factory of the type to promote at"));
+            // Colonist / Freighter promotion: board Rocket when at same Space as a matching Colony, fly there, found Colony at bare Factory, or build Factory.
+            String place = promotionPlace(g, me, dome);
+            if (inRocket(p, card.uid)) {
+                if (place != null) {
+                    out.add(Asks.transport(this, params, TransportGoal.args("promote", "rocket", place, null), null,
+                            "fly the Rocket with " + com.hf4all.game.engine.Cards.stats(card).name + " to " + com.hf4all.game.data.GameData.get().map.name(place) + " to promote it"));
+                } else {
+                    List<String> bare = domeFactories(g, me, dome);
+                    if (!bare.isEmpty()) {
+                        String site = bare.get(0);
+                        out.add(Asks.colony(this, params, site, "a Colony at " + com.hf4all.game.data.GameData.get().map.name(site) + " to promote " + com.hf4all.game.engine.Cards.stats(card).name));
+                        StateOps.CrewLoc loc = RocketKit.crew(g, me);
+                        if (loc != null && !site.equals(loc.node()) && !StateOps.hasMoved(g, "rocket") && com.hf4all.game.bot.goals.leaf.ColonyLeaf.crewMayFound(g, me))
+                            out.add(Asks.transport(this, params, TransportGoal.args("crew", "rocket", site, null), null,
+                                    "fly the Crew to " + com.hf4all.game.data.GameData.get().map.name(site) + " to promote " + com.hf4all.game.engine.Cards.stats(card).name));
+                    } else if (dome != null && dome.spec != null) {
+                        out.add(Asks.to(this, params, FactoryNetworkGoal.ID, Map.of("type", dome.spec), "a Factory of the type to promote at"));
+                    }
+                }
+            } else {
+                String srcKey = stackKeyOf(p, card.uid);
+                if (place != null && p.stacks.rocket != null && srcKey != null
+                        && p.stacks.get(srcKey).node != null && p.stacks.get(srcKey).node.equals(p.stacks.rocket.node)) {
+                    out.add(Asks.transfer(this, params, srcKey, "rocket", List.of(card.uid),
+                            "board " + com.hf4all.game.engine.Cards.stats(card).name + " into the Rocket to promote it"));
+                } else if (place == null && dome != null && dome.spec != null) {
+                    out.add(Asks.to(this, params, FactoryNetworkGoal.ID, Map.of("type", dome.spec), "a Factory of the type to promote at"));
+                }
+            }
+        }
+        for (CardInst tw : idleTws(g, me)) {
+            out.addAll(twAsks(g, me, tw, null));
         }
         return out;
+    }
+
+    private static String stackKeyOf(Player p, int uid) {
+        for (String k : StateOps.STACKS) {
+            Stack s = p.stacks.get(k);
+            if (s != null) for (CardInst c : s.cards) if (c.uid != null && c.uid == uid) return k;
+        }
+        return null;
     }
 
     /**
@@ -240,15 +332,89 @@ public final class PromotionsGoal implements Goal {
         String place = ownPlace(g, me, dome);
         if (place == null) place = promotionPlace(g, me, dome);
         boolean inRocket = card.uid != null && inRocket(p, card.uid);
-        if (inRocket) { // change 228: the TW's Purple-Side supports from the Hand go along while the Rocket is at the Bank
+        if (inRocket) {
             List<String> bare0 = place == null ? domeFactories(g, me, dome) : List.of();
             String to = place != null ? place : bare0.isEmpty() ? null : bare0.get(0);
-            String zone = com.hf4all.game.data.GameData.get().map.zoneOf(to != null ? to : p.stacks.rocket.node);
-            for (String id : GwRocketGoal.twAlong(g, me, card, zone))
-                out.add(Asks.to(this, params, com.hf4all.game.bot.goals.leaf.BoostLeaf.NAME, com.hf4all.game.bot.goals.leaf.BoostLeaf.args(List.of(id),
-                        com.hf4all.game.engine.BernalStack.hasHome(p) ? "home" : "leo", "rocket"),
-                        "boost " + com.hf4all.game.data.GameData.get().cards.def(id).front().name + " into the rocket for the TW " + name));
+            String zone = GameData.get().map.zoneOf(to != null ? to : p.stacks.rocket.node);
+            boolean gotSupportHere = false;
+            if (supportShare(g, me, card) > 0) {
+                Stack r = p.stacks.rocket;
+                String rNode = r.node;
+                String rZone = GameData.get().map.zoneOf(rNode);
+                CardInst tw = CardInst.patent(card.id, "p", card.uid);
+                List<CardInst> asTw = new ArrayList<>();
+                for (CardInst c : r.cards) asTw.add(card.uid.equals(c.uid) ? tw : c);
+                int nowLack = GwRocketGoal.lack(asTw, rZone);
+                CardDb db = GameData.get().cards;
+                for (String k : StateOps.STACKS) {
+                    if ("rocket".equals(k)) continue;
+                    Stack o = p.stacks.get(k);
+                    if (o == null || !rNode.equals(o.node)) continue;
+                    Set<Integer> kept = GwRocketGoal.bernalChain(o);
+                    for (CardInst c : o.cards) {
+                        if (c.crew != null || c.uid == null || kept.contains(c.uid) || !SupportChainGoal.SUPPORTS.contains(db.deckOf(c.id))) continue;
+                        List<CardInst> plus = new ArrayList<>(asTw);
+                        plus.add(c);
+                        if (GwRocketGoal.lack(plus, rZone) < nowLack) {
+                            out.add(Asks.transfer(this, params, k, "rocket", List.of(c.uid), "transfer " + Cards.stats(c).name + " into the Rocket for the TW " + name));
+                            gotSupportHere = true;
+                        }
+                    }
+                }
+                Site rSite = g.sites.get(rNode);
+                if (rSite != null && rSite.factory && rSite.claim != null && rSite.claim == me) {
+                    for (String id : p.hand) {
+                        if (Contracts.isContract(id) || !SupportChainGoal.SUPPORTS.contains(db.deckOf(id)) || !Operations.etMatches(g, p, rNode, id)) continue;
+                        List<CardInst> plus = new ArrayList<>(asTw);
+                        plus.add(CardInst.patent(id, "b", 728505));
+                        if (GwRocketGoal.lack(plus, rZone) < nowLack) {
+                            out.add(Asks.to(this, params, EtProduceLeaf.NAME, Map.of("site", rNode, "card", id, "into", "rocket"),
+                                    "ET-produce " + Cards.sideStats(id, "b").name + " into the Rocket for the TW " + name));
+                            gotSupportHere = true;
+                        }
+                    }
+                }
+                if (!gotSupportHere && !StateOps.atBank(p, rNode) && !StateOps.hasMoved(g, "rocket")) {
+                    String bank = StateOps.bankNode(p);
+                    String bankZone = GameData.get().map.zoneOf(bank);
+                    int bankLack = GwRocketGoal.lack(asTw, bankZone);
+                    boolean bankHelps = false;
+                    for (String id : p.hand) {
+                        if (Contracts.isContract(id) || !SupportChainGoal.SUPPORTS.contains(db.deckOf(id))) continue;
+                        List<CardInst> plus = new ArrayList<>(asTw);
+                        plus.add(CardInst.patent(id, "w", 728506));
+                        if (GwRocketGoal.lack(plus, bankZone) < bankLack) { bankHelps = true; break; }
+                    }
+                    if (!bankHelps) {
+                        for (String k : StateOps.STACKS) {
+                            Stack o = p.stacks.get(k);
+                            if (o == null || "rocket".equals(k) || !bank.equals(StateOps.stackNode(p, k))) continue;
+                            Set<Integer> kept = GwRocketGoal.bernalChain(o);
+                            for (CardInst c : o.cards) {
+                                if (c.crew != null || c.uid == null || kept.contains(c.uid) || !SupportChainGoal.SUPPORTS.contains(db.deckOf(c.id))) continue;
+                                List<CardInst> plus = new ArrayList<>(asTw);
+                                plus.add(c);
+                                if (GwRocketGoal.lack(plus, bankZone) < bankLack) { bankHelps = true; break; }
+                            }
+                            if (bankHelps) break;
+                        }
+                    }
+                    if (bankHelps) {
+                        out.add(Asks.transport(this, params, TransportGoal.args("tw-support", "rocket", bank, null), null,
+                                "fly the Rocket to the Bank for the TW's supports"));
+                        return out;
+                    }
+                }
+            }
+            for (String id : GwRocketGoal.twAlong(g, me, card, zone)) {
+                out.add(Asks.to(this, params, BoostLeaf.NAME, BoostLeaf.args(List.of(id),
+                        BernalStack.hasHome(p) ? "home" : "leo", "rocket"),
+                        "boost " + GameData.get().cards.def(id).front().name + " into the rocket for the TW " + name));
+                gotSupportHere = true;
+            }
+            if (gotSupportHere && supportShare(g, me, card) > 0 && StateOps.atBank(p, p.stacks.rocket.node)) return out;
         }
+        if (dome == null) return out;
         if (place != null) {
             if (inRocket && !place.equals(p.stacks.rocket.node))
                 out.add(Asks.transport(this, params, TransportGoal.args("promote", "rocket", place, null), null, "fly the Rocket with the GW to " + com.hf4all.game.data.GameData.get().map.name(place) + " to promote it to " + name));
@@ -290,6 +456,15 @@ public final class PromotionsGoal implements Goal {
         for (String id : StateOps.siteIds(g)) {
             com.hf4all.game.model.Site s = g.sites.get(id);
             if (s != null && s.colony && s.claim != null && s.claim == me && Promotion.colonyKind(dome, com.hf4all.game.data.GameData.get().map.node(id)) != null) return id;
+        }
+        Player p = g.players.get(me);
+        for (String k : com.hf4all.game.engine.BernalStack.KEYS) {
+            Stack s = p.stacks.get(k);
+            if (com.hf4all.game.engine.BernalStack.isAnchored(s)) {
+                for (CardInst c : s.cards) {
+                    if (com.hf4all.game.engine.BernalStack.isBernalCard(c) && "p".equals(c.side)) return s.node;
+                }
+            }
         }
         return null;
     }

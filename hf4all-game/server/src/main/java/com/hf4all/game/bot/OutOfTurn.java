@@ -2,11 +2,17 @@ package com.hf4all.game.bot;
 
 import com.hf4all.game.api.Pendings;
 import com.hf4all.game.data.GameData;
+import com.hf4all.game.engine.BernalStack;
 import com.hf4all.game.engine.Contracts;
 import com.hf4all.game.engine.Events;
+import com.hf4all.game.engine.MobileFactory;
 import com.hf4all.game.engine.Politics;
+import com.hf4all.game.engine.StateOps;
+import com.hf4all.game.model.Assembly;
 import com.hf4all.game.model.GameState;
 import com.hf4all.game.model.Player;
+import com.hf4all.game.model.Site;
+import com.hf4all.game.model.Stack;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -19,8 +25,12 @@ import java.util.List;
 final class OutOfTurn {
 
     private final BotParams params;
+    private final AuctionValuator auctionValuator;
 
-    OutOfTurn(BotParams params) { this.params = params; }
+    OutOfTurn(BotParams params) {
+        this.params = params;
+        this.auctionValuator = new AuctionValuator(params);
+    }
 
     /** What the decision tables ask the bot that owns them: its goals' or projects' wishes (implemented by {@link Bot} and {@link GoalBot}). */
     interface Advisor {
@@ -77,12 +87,14 @@ final class OutOfTurn {
                 List<String> opts = strings(pv);
                 boolean glory = Politics.gloryChits(g, seat) > 0;
                 String own = Politics.factionIdeology(p);
-                String pick = null;
-                if (opts.contains(want) && !("honor".equals(want) && !glory)) pick = want;
-                else if (opts.contains(own) && !("honor".equals(own) && !glory)) pick = own;
-                else if (opts.contains(g.assembly.law) && !("honor".equals(g.assembly.law) && !glory)) pick = g.assembly.law;
-                else if (opts.contains("unity")) pick = "unity";
-                else { for (String o : opts) if (!"honor".equals(o) || glory) { pick = o; break; } }
+                String pick = PhaseManager.progress(g) >= 0.60 ? bestVpIdeology(g, seat, opts, !glory) : null;
+                if (pick == null) {
+                    if (opts.contains(want) && !("honor".equals(want) && !glory)) pick = want;
+                    else if (opts.contains(own) && !("honor".equals(own) && !glory)) pick = own;
+                    else if (opts.contains(g.assembly.law) && !("honor".equals(g.assembly.law) && !glory)) pick = g.assembly.law;
+                    else if (opts.contains("unity")) pick = "unity";
+                    else { for (String o : opts) if (!"honor".equals(o) || glory) { pick = o; break; } }
+                }
                 if (pick == null) pick = opts.get(0);
                 for (String o : opts) why.add(new DecisionLog.Candidate(o, o.equals(pick) ? 1 : 0, o.equals(want) ? "wanted (opens a contract deck)" : "honor".equals(o) && !glory ? "Paleoconservative: Fundraise pays nothing" : ""));
                 return Cmd.of(pv.cmd(), pick).labeled("move the Active Law");
@@ -90,7 +102,8 @@ final class OutOfTurn {
             case "politicsLegacy" -> {
                 String want = Politics.factionIdeology(p);
                 List<String> opts = strings(pv);
-                String pick = opts.contains(want) ? want : opts.get(0);
+                String pick = PhaseManager.progress(g) >= 0.60 ? bestVpIdeology(g, seat, opts, false) : null;
+                if (pick == null) pick = opts.contains(want) ? want : opts.get(0);
                 return Cmd.of(pv.cmd(), pick).labeled("legacy disk into the faction Ideology");
             }
             case "politicsRepresent" -> {
@@ -121,8 +134,17 @@ final class OutOfTurn {
                 String pick = opts.contains("thruster") ? "thruster" : opts.get(0);
                 return Cmd.of(pv.cmd(), pick).labeled("free research");
             }
-            case "politicsMartial", "starshipPassenger" -> { return Cmd.of(pv.cmd(), (Object) null).labeled("decline"); }
-            case "politicsInsure", "contractInsure", "colonistFreeze", "regimeChange", "contractSwap", "contractColonyTax", "contractChipjack" -> {
+            case "politicsMartial" -> {
+                String bestTarget = bestMartialTarget(g, seat, strings(pv));
+                if (bestTarget != null) return Cmd.of(pv.cmd(), bestTarget).labeled("martial law against the leader's delegate");
+                return Cmd.of(pv.cmd(), (Object) null).labeled("decline");
+            }
+            case "starshipPassenger" -> { return Cmd.of(pv.cmd(), (Object) null).labeled("decline"); }
+            case "politicsInsure" -> {
+                boolean insure = shouldInsurePadLoss(g, seat, pv, bot);
+                return Cmd.of(pv.cmd(), insure).labeled(insure ? "insure valuable pad-explosion loss" : "decline");
+            }
+            case "contractInsure", "colonistFreeze", "regimeChange", "contractSwap", "contractColonyTax", "contractChipjack" -> {
                 return Cmd.of(pv.cmd(), false).labeled("decline");
             }
             default -> {
@@ -138,6 +160,110 @@ final class OutOfTurn {
         return out;
     }
 
+    /** Picks the ideology from {@code opts} maximizing {@code myLawVp - maxRivalLawVp} without mutating state. */
+    private static String bestVpIdeology(GameState g, int seat, List<String> opts, boolean avoidHonorWithoutGlory) {
+        if (opts == null || opts.isEmpty() || g.assembly == null) return null;
+        int n = g.players.size();
+        int[] factories = new int[n], claims = new int[n], colonies = new int[n];
+        for (String id : StateOps.siteIds(g)) {
+            Site s = g.sites.get(id);
+            if (s == null || s.claim == null) continue;
+            int owner = s.claim;
+            claims[owner]++;
+            if (s.factory) factories[owner]++;
+            if (s.colony) colonies[owner]++;
+        }
+        String best = null;
+        int bestMargin = Integer.MIN_VALUE;
+        for (String id : opts) {
+            if (avoidHonorWithoutGlory && "honor".equals(id)) continue;
+            int myVp = lawVpFor(g, seat, id, factories[seat], claims[seat], colonies[seat]);
+            int maxRival = 0;
+            for (int pi = 0; pi < n; pi++) {
+                if (pi == seat) continue;
+                int rv = lawVpFor(g, pi, id, factories[pi], claims[pi], colonies[pi]);
+                if (rv > maxRival) maxRival = rv;
+            }
+            int margin = myVp - maxRival;
+            if (margin > bestMargin || (margin == bestMargin && id.equals(g.assembly.law))) {
+                bestMargin = margin;
+                best = id;
+            }
+        }
+        return best;
+    }
+
+    private static int lawVpFor(GameState g, int pi, String law, int factories, int claims, int colonies) {
+        Player p = g.players.get(pi);
+        return switch (law) {
+            case "freedom" -> factories + MobileFactory.tokenCubes(g, p);
+            case "honor" -> Politics.gloryChits(g, pi);
+            case "unity" -> Politics.withDelegate(g, pi).size();
+            case "authority" -> claims;
+            case "equality" -> {
+                int domes = colonies;
+                if (StateOps.hasModule(g, "m2")) {
+                    for (String bk : BernalStack.KEYS) if (BernalStack.isAnchored(p.stacks.get(bk))) domes++;
+                }
+                yield domes;
+            }
+            case "individuality" -> Politics.hazardLanderTokens(g, pi);
+            default -> 0;
+        };
+    }
+
+    /** Picks an opponent delegate ("ideology:player") targeting the highest-scoring rival. */
+    private static String bestMartialTarget(GameState g, int seat, List<String> opts) {
+        if (opts == null || opts.isEmpty()) return null;
+        int[] totals = new int[g.players.size()];
+        for (int i = 0; i < g.players.size(); i++) totals[i] = Events.score(g, i).total;
+        String best = null;
+        int bestScore = Integer.MIN_VALUE;
+        for (String opt : opts) {
+            int colon = opt.indexOf(':');
+            if (colon <= 0) continue;
+            String ideo = opt.substring(0, colon);
+            int rival = Integer.parseInt(opt.substring(colon + 1));
+            if (rival == seat || rival < 0 || rival >= totals.length) continue;
+            int priority = totals[rival] * 10
+                    + (g.assembly != null && ideo.equals(g.assembly.law) ? 3 : 0)
+                    + (ideo.equals(Politics.factionIdeology(g.players.get(rival))) ? 2 : 0);
+            if (priority > bestScore) {
+                bestScore = priority;
+                best = opt;
+            }
+        }
+        return best;
+    }
+
+    /** Insures a pad explosion loss when allowed and the lost card has Mass >= 2 or high strategic value. */
+    private static boolean shouldInsurePadLoss(GameState g, int seat, Pendings.View pv, Advisor bot) {
+        boolean canInsure = false;
+        for (List<Object> o : pv.options()) {
+            if (!o.isEmpty() && Boolean.TRUE.equals(o.get(0))) { canInsure = true; break; }
+        }
+        if (!canInsure) return false;
+        Player p = g.players.get(seat);
+        if (p.aquas < 2 && g.war == null) return false;
+        if (g.assembly == null || g.assembly.pad == null) return false;
+        for (Assembly.PadLoss loss : g.assembly.pad) {
+            if (loss.pi != seat) continue;
+            if (loss.mass >= 2) return true;
+            if (loss.ref != null) {
+                int colon = loss.ref.indexOf(':');
+                if (colon > 0) {
+                    String sk = loss.ref.substring(0, colon);
+                    int idx = Integer.parseInt(loss.ref.substring(colon + 1));
+                    Stack st = p.stacks.get(sk);
+                    if (st != null && idx >= 0 && idx < st.cards.size()) {
+                        if (bot.cardValue(g, st.cards.get(idx).id) >= 1.5) return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     /* ---------------------------------------------------------------- research auction (I2) */
 
     private Cmd researchAuction(GameState g, int seat, Pendings.View pv, Advisor bot, List<DecisionLog.Candidate> why) {
@@ -148,8 +274,8 @@ final class OutOfTurn {
             return Cmd.of(pv.cmd(), pick).labeled("tie: choose the winner");
         }
         boolean mine = a.initiator() == seat;
-        boolean wanted = bot.wantsCard(g, a.card(), a.deck());
-        int cap = bidCap(params, mine, com.hf4all.game.engine.BernalStack.hasHome(p(g, seat)), bot.freeAquas(g, seat), Currency.yearsLeft(g));
+        int cap = auctionValuator.maxBid(g, seat, a.card(), a.deck(), mine, bot);
+        boolean wanted = cap >= 0;
         Integer myBid = a.bids() == null ? null : a.bids().get(String.valueOf(seat));
         int high = a.best();
         why.add(new DecisionLog.Candidate(GameData.get().cards.def(a.card()).front().name, wanted ? 1 : 0, (mine ? "own" : "rival") + " auction, high " + high + ", cap " + cap));

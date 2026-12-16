@@ -86,7 +86,7 @@ public final class DirtsideBernalGoal implements Goal {
         if (!StateOps.hasModule(g, "m2") || !BernalStack.hasHome(p) || yearsLeft(g) < params.dirtside.minYearsLeft) return false;
         if (anchoredSecond(p) != null && BernalKit.bernalStack(p) == null && !aboard(p)) return !stagesLeft(g, me).isEmpty(); // change 170: its Lab promotion
         if (anchorages(g, me).isEmpty()) return false;
-        if (BernalKit.bernalStack(p) != null || aboard(p)) return true;
+        if (BernalKit.bernalStack(p) != null || aboard(p) || buriedInHome(p)) return true;
         if (BernalStack.freeFigures(p).isEmpty()) return false;
         boolean card = handIndex(g, me) >= 0 || (g.decks.get("bernal") != null && !g.decks.get("bernal").isEmpty() && (Operations.limitBlock(p, "bernal") == null || uselessHand(g, me) >= 0));
         return card;
@@ -137,10 +137,7 @@ public final class DirtsideBernalGoal implements Goal {
         List<Anchorage> out = new ArrayList<>();
         java.util.Set<String> seen = new java.util.HashSet<>();
         for (String f : ours) for (String n : map.adj(f)) {
-            if (!seen.add(n)) continue;
-            GameMap.Node N = map.node(n);
-            if (N == null || N.isSite() || N.land > 0 || N.haz != null || "radhaz".equals(N.t) || "decorative".equals(N.t) || BernalStack.isHomeOrbit(n)) continue;
-            if (anchoredHere(g, n)) continue;
+            if (!seen.add(n) || !isLegalAnchorage(g, map, n)) continue;
             int hyd = 0;
             for (String site : map.adjacentSites(n)) {
                 Site st = g.sites.get(site);
@@ -157,6 +154,57 @@ public final class DirtsideBernalGoal implements Goal {
         }
         out.sort((a, b) -> Integer.compare(b.hydration(), a.hydration()));
         return out;
+    }
+
+    private static boolean isLegalAnchorage(GameState g, GameMap map, String node) {
+        GameMap.Node n = map.node(node);
+        return n != null && !n.isSite() && n.land <= 0 && n.haz == null
+                && !"radhaz".equals(n.t) && !"decorative".equals(n.t)
+                && !BernalStack.isHomeOrbit(node) && !anchoredHere(g, node);
+    }
+
+    /** Bonus multiplier for {@link FactoryNetworkGoal} site scoring when a player has no promotable Dirtside anchorage yet. */
+    public static double siteAnchorageBonus(GameState g, int me, GameMap.Node n) {
+        Player p = g.players.get(me);
+        if (!StateOps.hasModule(g, "m2") || !BernalStack.hasHome(p) || anchoredSecond(p) != null
+                || n == null || !n.isSite() || Operations.isLuna(n.id) || n.water < 2) return 0.0;
+        List<CardDb.Dome> domes = new ArrayList<>();
+        Stack s = BernalKit.bernalStack(p);
+        if (s == null && aboard(p)) s = p.stacks.rocket;
+        if (s != null) {
+            int bi = BernalStack.indexOfCard(s.cards);
+            if (bi >= 0) {
+                var d = com.hf4all.game.engine.Cards.sideStats(s.cards.get(bi).id, "w").dome;
+                if (d != null) domes.add(d);
+            }
+        }
+        if (domes.isEmpty()) {
+            for (String id : p.hand) {
+                if (!Contracts.isContract(id) && "bernal".equals(GameData.get().cards.deckOf(id))) {
+                    var d = com.hf4all.game.engine.Cards.sideStats(id, "w").dome;
+                    if (d != null) domes.add(d);
+                }
+            }
+        }
+        if (domes.isEmpty()) {
+            List<String> deck = g.decks.get("bernal");
+            if (deck != null) for (String id : deck) {
+                var d = com.hf4all.game.engine.Cards.sideStats(id, "w").dome;
+                if (d != null) domes.add(d);
+            }
+        }
+        if (domes.isEmpty()) return 0.0;
+        GameMap map = GameData.get().map;
+        for (String siteId : StateOps.siteIds(g)) {
+            Site st = g.sites.get(siteId);
+            if (st == null || !st.factory || st.claim == null || st.claim != me || Operations.isLuna(siteId)) continue;
+            GameMap.Node sn = map.node(siteId);
+            if (sn == null || domes.stream().noneMatch(d -> com.hf4all.game.engine.Promotion.colonyKind(d, sn) != null)) continue;
+            for (String nb : map.adj(siteId)) if (isLegalAnchorage(g, map, nb)) return 0.0;
+        }
+        if (domes.stream().noneMatch(d -> com.hf4all.game.engine.Promotion.colonyKind(d, n) != null)) return 0.0;
+        for (String nb : map.adj(n.id)) if (isLegalAnchorage(g, map, nb)) return n.water >= 3 ? (2.5 + 1.5 * n.water) : 1.5;
+        return 0.0;
     }
 
     /**
@@ -278,10 +326,58 @@ public final class DirtsideBernalGoal implements Goal {
         double d = 0;
         List<String> left = stagesLeft(g, me);
         for (String stage : left) d += cur.vp(params.dirtside.stage(stage));
-        if (!left.isEmpty() && "aboard".equals(left.get(0)) && carrierReady(g, me, BernalKit.bernalStack(g.players.get(me))))
-            d -= CARRIER_READY_SHARE * cur.vp(params.dirtside.stage("aboard"));
+        Player p = g.players.get(me);
+        Stack s = BernalKit.bernalStack(p);
+        if (!left.isEmpty() && "supported".equals(left.get(0)) && s != null) {
+            int supCnt = 0;
+            for (CardInst c : s.cards) if (isSupport(c)) supCnt++;
+            d -= Math.min(2, supCnt) * 0.25 * cur.vp(params.dirtside.stage("supported"));
+        }
+        if (!left.isEmpty() && "aboard".equals(left.get(0))) {
+            double aboardVp = cur.vp(params.dirtside.stage("aboard"));
+            if (s != null && p.stacks.rocket != null) {
+                if (s.node.equals(p.stacks.rocket.node)) {
+                    d -= 0.35 * aboardVp;
+                    if (carrierReady(g, me, s)) d -= 0.35 * aboardVp;
+                } else {
+                    double turns = pickupTurns(g, me, s.node);
+                    if (Double.isFinite(turns) && turns < 6.0) d -= 0.35 * aboardVp * (1.0 - Math.min(1.0, turns / 6.0));
+                }
+            }
+        }
+        if (!left.isEmpty() && "atAnchorage".equals(left.get(0)) && aboard(p)) {
+            RoutePlan rp = carry(g, me, carrier(g, me, List.of()), p.stacks.rocket.cards);
+            if (rp != null) {
+                double atAnchVp = cur.vp(params.dirtside.stage("atAnchorage"));
+                d -= 0.50 * atAnchVp * (1.0 - Math.min(1.0, rp.turns / 6.0));
+            }
+        }
         if (priced(g, me, left)) d += flightPrice(g, me);
         return d;
+    }
+
+    /** Turns on the Rocket's current fuel from where it stands to {@code targetNode}, or +inf if unreachable or unable to carry the Bernal. */
+    private double pickupTurns(GameState g, int me, String targetNode) {
+        if (ctx == null || targetNode == null) return Double.POSITIVE_INFINITY;
+        Player p = g.players.get(me);
+        Stack r = p.stacks.rocket;
+        if (r == null) return Double.POSITIVE_INFINITY;
+        if (targetNode.equals(r.node)) return 0;
+        Stack s = BernalKit.bernalStack(p);
+        if (s == null || (carrier(g, me, r.cards, s.cards, false, s.node) == null && leanKeep(g, me, s.cards) == null))
+            return Double.POSITIVE_INFINITY;
+        Map<Object, Object> m = ctx.memo();
+        Object mk = List.of("dirtsidePickupTurns", me, RocketKit.stateKey(g, me), g.cyclePos, targetNode);
+        if (m != null && m.get(mk) instanceof Double hit) return hit;
+        double out = Double.POSITIVE_INFINITY;
+        RocketKit.Ship ship = RocketKit.shipOf(g, me, "rocket", ctx);
+        if (ship != null) {
+            Routes rt = RocketKit.routesTo(ctx, ship, ship.node(), ship.fuelSteps(), g.cyclePos, targetNode);
+            RoutePlan rp = rt == null ? null : rt.best(targetNode);
+            if (rp != null) out = rp.turns;
+        }
+        if (m != null) m.put(mk, out);
+        return out;
     }
 
     /** Change 330: is the flight's readiness priced in this position ({@link #flightPrice}: the stage before the flight, a carrier read)? */
@@ -332,7 +428,7 @@ public final class DirtsideBernalGoal implements Goal {
     }
 
     private static Object parkKey(GameState g, int me) {
-        return List.of("dirtsideParkFirst", me, com.hf4all.game.util.Json.write(g.players.get(me).stacks.rocket), g.cyclePos);
+        return List.of("dirtsideParkFirst", me, com.hf4all.game.model.StateCopy.fingerprint(g.players.get(me).stacks.rocket), g.cyclePos);
     }
 
     /** {@link #flightTanks}: not priced here / no carrier for the Bernal aboard. */
@@ -348,7 +444,7 @@ public final class DirtsideBernalGoal implements Goal {
         Stack r = p.stacks.rocket, s = BernalKit.bernalStack(p);
         if (r == null) return NA;
         Map<Object, Object> memo = ctx == null ? null : ctx.memo();
-        Object mk = List.of("dirtsideFlightTanks", me, com.hf4all.game.util.Json.write(r), s == null ? "" : com.hf4all.game.util.Json.write(s), p.aquas, g.cyclePos);
+        Object mk = List.of("dirtsideFlightTanks", me, com.hf4all.game.model.StateCopy.fingerprint(r), s == null ? "" : com.hf4all.game.model.StateCopy.fingerprint(s), p.aquas, g.cyclePos);
         if (memo != null && memo.get(mk) instanceof Integer i) return i;
         int out = NA;
         if (s == null && aboard(p)) {
@@ -402,6 +498,16 @@ public final class DirtsideBernalGoal implements Goal {
         return out;
     }
 
+    /** Whether a second Bernal card was unloaded into the Home Bernal stack. */
+    static boolean buriedInHome(Player p) {
+        String home = BernalStack.homeKey(p);
+        Stack hs = home == null ? null : p.stacks.get(home);
+        if (hs == null) return false;
+        int n = 0;
+        for (CardInst c : hs.cards) if (BernalStack.isBernalCard(c)) n++;
+        return n >= 2;
+    }
+
     /** Is a Bernal card aboard the Rocket (the second Bernal as its Cargo, 2B1b)? */
     static boolean aboard(Player p) { return p.stacks.rocket != null && BernalStack.holdsCard(p.stacks.rocket); }
 
@@ -413,6 +519,7 @@ public final class DirtsideBernalGoal implements Goal {
             if (aboard(p)) return from(g, "atAnchorage");
             Stack anchored = anchoredSecond(p);
             if (anchored != null) return promotionSites(g, me, anchored).isEmpty() ? List.of() : from(g, "promoted"); // change 170
+            if (buriedInHome(p)) return from(g, "supported");
             return from(g, handIndex(g, me) >= 0 ? "built" : "card");
         }
         String key = BernalKit.keyOf(p, s);
@@ -489,21 +596,87 @@ public final class DirtsideBernalGoal implements Goal {
         List<Integer> ex = new ArrayList<>(), mine = new ArrayList<>();
         for (CardInst c : extra) ex.add(c.uid);
         for (CardInst c : own) mine.add(c.uid);
-        Object mk = List.of("dirtsideCarrier", me, com.hf4all.game.util.Json.write(r), mine, ex, g.cyclePos, withFts, node);
+        Object mk = List.of("dirtsideCarrier", me, com.hf4all.game.model.StateCopy.fingerprint(r), mine, ex, g.cyclePos, withFts, node);
         if (memo != null && memo.containsKey(mk)) return (RocketKit.Ship) memo.get(mk);
+        RocketKit.Ship ship = carrierFor(g, me, own, extra, withFts ? r.ftsOr0() : 0, withFts ? r.isoFtsOr0() : 0, r.fuel, node);
+        if (memo != null) memo.put(mk, ship);
+        return ship;
+    }
+
+    /** Hypothetical carrier formed from {@code own} + {@code extra} at {@code node} without requiring an existing Rocket stack. */
+    private RocketKit.Ship carrierHypothetical(GameState g, int me, List<CardInst> own, List<CardInst> extra, String node) {
+        return carrierFor(g, me, own, extra, 0, 0, null, node);
+    }
+
+    private RocketKit.Ship carrierFor(GameState g, int me, List<CardInst> own, List<CardInst> extra, int fts, int isoFts, com.hf4all.game.model.Fuel fuel, String node) {
+        Player p = g.players.get(me);
         List<CardInst> cards = new ArrayList<>(own);
         cards.addAll(extra);
         List<RocketKit.EngineInfo> ok = new ArrayList<>();
-        for (RocketKit.EngineInfo e : RocketKit.enginesOfExactly(g, me, cards, node, withFts ? r.ftsOr0() : 0, withFts ? r.isoFtsOr0() : 0)) {
+        double maxFuel = params.dirtside.value >= 8.0 ? 3.0 : CARRIER_FUEL;
+        for (RocketKit.EngineInfo e : RocketKit.enginesOfExactly(g, me, cards, node, fts, isoFts)) {
             int i = e.engine().idx();
-            if (e.fuelPerBurn() > CARRIER_FUEL + 1e-9 || e.net() < 1 || (i >= 0 && i < cards.size() && BernalStack.isBernalCard(cards.get(i)))) continue;
+            if (e.fuelPerBurn() > maxFuel + 1e-9 || e.net() < 1 || (i >= 0 && i < cards.size() && BernalStack.isBernalCard(cards.get(i)))) continue;
             ok.add(e);
         }
-        RocketKit.Ship at = ok.isEmpty() ? null : RocketKit.shipAt(node, ok, r.fuel);
-        RocketKit.Ship ship = at == null ? null
+        RocketKit.Ship at = ok.isEmpty() ? null : RocketKit.shipAt(node, ok, fuel);
+        return at == null ? null
                 : new RocketKit.Ship("rocket", node, at.engine(), at.dry(), at.fuelSteps(), at.wetStep(), RocketKit.sellsFuel(p, node), at.engines());
-        if (memo != null) memo.put(mk, ship);
-        return ship;
+    }
+
+    /** Fewest thruster/support UIDs at Home Bernal that leave Home operational and can launch a carrier Rocket to an anchorage. */
+    private List<Integer> homeCarrierUids(GameState g, int me, Stack hs, List<CardInst> bern) {
+        if (hs == null || hs.cards.isEmpty()) return List.of();
+        Map<Object, Object> memo = ctx == null ? null : ctx.memo();
+        List<Integer> bUids = new ArrayList<>();
+        for (CardInst c : bern) bUids.add(c.uid);
+        Object mk = List.of("dirtsideHomeCarrier", me, com.hf4all.game.model.StateCopy.fingerprint(hs), bUids, g.cyclePos);
+        if (memo != null && memo.containsKey(mk)) {
+            @SuppressWarnings("unchecked") List<Integer> hit = (List<Integer>) memo.get(mk);
+            return hit;
+        }
+        CardDb db = GameData.get().cards;
+        List<CardInst> pool = new ArrayList<>();
+        for (CardInst c : hs.cards) {
+            if (c.uid == null || c.crew != null || BernalStack.isBernalCard(c)) continue;
+            String d = db.deckOf(c.id);
+            if ("thruster".equals(d) || SupportChainGoal.SUPPORTS.contains(d)) pool.add(c);
+        }
+        int n = Math.min(pool.size(), 12);
+        List<Integer> masks = new ArrayList<>();
+        for (int m = 1; m < (1 << n); m++) if (Integer.bitCount(m) <= 4) masks.add(m);
+        masks.sort(java.util.Comparator.comparingInt(Integer::bitCount));
+        boolean homeWorks = worksNow(hs.cards, hs.node);
+        List<Integer> found = List.of();
+        int tried = 0;
+        for (int m : masks) {
+            List<CardInst> keep = new ArrayList<>();
+            boolean thruster = false;
+            for (int i = 0; i < n; i++) if ((m & (1 << i)) != 0) {
+                CardInst c = pool.get(i);
+                keep.add(c);
+                thruster |= "thruster".equals(db.deckOf(c.id));
+            }
+            if (!thruster) continue;
+            if (++tried > LEAN_MAX_SETS) break;
+            if (homeWorks) {
+                List<CardInst> remaining = new ArrayList<>(hs.cards);
+                remaining.removeAll(keep);
+                if (!worksNow(remaining, hs.node)) continue;
+            }
+            RocketKit.Ship ship = carrierHypothetical(g, me, keep, bern, hs.node);
+            if (ship == null) continue;
+            List<CardInst> all = new ArrayList<>(keep);
+            all.addAll(bern);
+            if (carry(g, me, ship, all) != null) {
+                List<Integer> uids = new ArrayList<>(keep.size());
+                for (CardInst c : keep) uids.add(c.uid);
+                found = List.copyOf(uids);
+                break;
+            }
+        }
+        if (memo != null) memo.put(mk, found);
+        return found;
     }
 
     /**
@@ -526,7 +699,7 @@ public final class DirtsideBernalGoal implements Goal {
         List<Integer> ex = new ArrayList<>(), mine = new ArrayList<>();
         for (CardInst c : bern) ex.add(c.uid);
         for (CardInst c : own) mine.add(c.uid);
-        Object mk = List.of("dirtsideLeanKeep", me, com.hf4all.game.util.Json.write(r), mine, ex, g.cyclePos);
+        Object mk = List.of("dirtsideLeanKeep", me, com.hf4all.game.model.StateCopy.fingerprint(r), mine, ex, g.cyclePos);
         if (memo != null && memo.containsKey(mk)) return unbox(memo.get(mk));
         List<CardInst> best = null;
         List<CardInst> all = new ArrayList<>(own);
@@ -598,7 +771,8 @@ public final class DirtsideBernalGoal implements Goal {
             RoutePlan m = ctx.remembered("rocket", ship.node(), ship.fuelSteps(), g.cyclePos, a.node());
             if (m != null) return m;
         }
-        int fuel = ship.atBank() ? RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), 2 * params.homeBernal.maxFuelTanks) : ship.fuelSteps();
+        int maxTanks = params.dirtside.value >= 8.0 ? 16 : 2 * params.homeBernal.maxFuelTanks;
+        int fuel = ship.atBank() ? RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), maxTanks) : ship.fuelSteps();
         Routes rt = RocketKit.routes(ctx, ship, ship.node(), fuel, g.cyclePos);
         if (rt == null) return null;
         for (Anchorage a : anchorages(g, me)) {
@@ -680,7 +854,7 @@ public final class DirtsideBernalGoal implements Goal {
 
     @Override public java.util.Set<String> boostsTo() {
         return java.util.Set.of(BoostLeaf.NAME, TransportGoal.NAME, AcquireCardLeaf.NAME, AnchorLeaf.NAME, TransferLeaf.NAME, BuildBernalLeaf.NAME, GlitchRepairGoal.ID, GoodRocketGoal.NAME, com.hf4all.game.bot.goals.leaf.DiscardCardLeaf.NAME,
-                com.hf4all.game.bot.goals.leaf.PromoteLeaf.NAME, com.hf4all.game.bot.goals.leaf.ColonyLeaf.NAME, SupportChainGoal.NAME);
+                com.hf4all.game.bot.goals.leaf.PromoteLeaf.NAME, com.hf4all.game.bot.goals.leaf.ColonyLeaf.NAME, SupportChainGoal.NAME, com.hf4all.game.bot.goals.leaf.AquasLeaf.NAME);
     }
 
     /**
@@ -759,19 +933,50 @@ public final class DirtsideBernalGoal implements Goal {
                 List<CardInst> sup = new ArrayList<>();
                 for (CardInst c : with) if (c != bern) sup.add(c);
                 String lack = zone == null ? null : SupportChainGoal.missing(bern, sup, zone);
+                List<CardInst> withCard = new ArrayList<>();
+                withCard.add(bern);
+                withCard.addAll(sup);
+                int gapBefore = zone == null ? 0 : SupportChainGoal.gap(withCard, zone);
                 boolean boosted = false;
                 if (atHome && lack != null) for (String id : p.hand) {
                     if (Contracts.isContract(id)) continue;
                     String d = db.deckOf(id);
-                    if (!SupportChainGoal.SUPPORTS.contains(d) || ("generator".equals(d) && !BernalKit.goodGenerator(g, p, id))) continue;
+                    if (!SupportChainGoal.SUPPORTS.contains(d)) continue;
                     List<CardInst> plus = new ArrayList<>(sup);
                     plus.add(CardInst.patent(id, "w", 726000));
-                    if (lack.equals(SupportChainGoal.missing(bern, plus, zone))) continue;
+                    List<CardInst> withPlus = new ArrayList<>();
+                    withPlus.add(bern);
+                    withPlus.addAll(plus);
+                    boolean gapHelps = "radiator".equals(lack) && SupportChainGoal.gap(withPlus, zone) < gapBefore;
+                    if (lack.equals(SupportChainGoal.missing(bern, plus, zone)) && !gapHelps) continue;
                     out.add(Asks.boost(this, params, List.of(id), "home", key, 0, "boost a " + d + " into the second Bernal"));
+                    int handIdx = p.hand.indexOf(id);
+                    if (handIdx >= 0) {
+                        int cost = Operations.boostQuote(com.hf4all.game.bot.Sim.asCurrent(g, me),
+                                List.of(new Operations.BoostItem(handIdx, null)), BernalStack.hasHome(p), null);
+                        if (cost + params.economy.reserveAquas > p.aquas)
+                            out.add(Asks.aquas(this, params, cost + params.economy.reserveAquas, g.year,
+                                    "Aquas to boost a " + d + " into the second Bernal"));
+                    }
                     boosted = true;
                     break;
                 }
-                if (!boosted && lack != null) out.add(Asks.supportChain(this, params, bern.id, "the second Bernal's " + lack));
+                if (!boosted && lack != null) {
+                    List<String> deck = g.decks.get(lack);
+                    String top = (deck != null && !deck.isEmpty()) ? deck.get(0) : null;
+                    boolean helps = false;
+                    if (top != null && com.hf4all.game.model.SimHooks.visible(g, top)) {
+                        List<CardInst> plus = new ArrayList<>(sup);
+                        plus.add(CardInst.patent(top, "w", 727000));
+                        List<CardInst> withPlus = new ArrayList<>();
+                        withPlus.add(bern);
+                        withPlus.addAll(plus);
+                        boolean gapHelps = "radiator".equals(lack) && SupportChainGoal.gap(withPlus, zone) < gapBefore;
+                        helps = !lack.equals(SupportChainGoal.missing(bern, plus, zone)) || gapHelps;
+                    }
+                    if (helps) out.add(Asks.to(this, params, AcquireCardLeaf.NAME, Map.of("deck", lack, "card", top), "research a " + lack + " for the second Bernal"));
+                    else out.add(Asks.to(this, params, AcquireCardLeaf.NAME, Map.of("deck", lack, "cycle", "yes"), "cycle the " + lack + " deck for the second Bernal"));
+                }
             } else if (r != null && r.node.equals(s.node)) {
                 RocketKit.Ship ship = carrier(g, me, s.cards);
                 List<CardInst> all = new ArrayList<>(r.cards);
@@ -791,7 +996,11 @@ public final class DirtsideBernalGoal implements Goal {
             } else if (r != null && !StateOps.hasMoved(g, "rocket")) {
                 out.add(Asks.transport(this, params, TransportGoal.args("bernal-pickup", "rocket", s.node, null), TransportGoal.Plan.flight(null),
                         "the Rocket to the second Bernal at " + map.name(s.node)));
-            } else if (r == null) out.add(thrifty());
+            } else if (r == null) {
+                List<Integer> launch = atHome ? homeCarrierUids(g, me, hs, s.cards) : List.of();
+                if (!launch.isEmpty()) out.add(Asks.transfer(this, params, home, "rocket", launch, "launch a carrier Rocket from the Home Bernal for the second Bernal"));
+                else out.add(thrifty());
+            }
             return out;
         }
         int bi = handIndex(g, me);

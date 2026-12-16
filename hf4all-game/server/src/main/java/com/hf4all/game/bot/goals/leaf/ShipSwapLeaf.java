@@ -46,16 +46,22 @@ public final class ShipSwapLeaf extends Leaf {
         Player p = g.players.get(me);
         String key = out();
         Stack rocket = p.stacks.rocket, o = p.stacks.get(key);
-        if (rocket == null || o == null || !rocket.node.equals(o.node) || o.cards.stream().noneMatch(Isotope::isGw)) return out;
+        if (o == null || o.cards.stream().noneMatch(Isotope::isGw)) return out;
+        if (rocket != null && !rocket.node.equals(o.node)) return out;
         Set<Integer> kit = kitUids(g, me, ctx);
-        int n = carried(rocket, kit).size();
-        out.add(new MacroAction(label("the GW in " + key + " becomes the Rocket (" + n + " card(s) carried, the old engine left)"), this, ops -> {
-            RescueLeaf.fuelToFts(ops, "rocket");
-            Stack r = ops.state().players.get(ops.me()).stacks.rocket;
-            List<Integer> idxs = carried(r, kit);
-            if ((!idxs.isEmpty() || r.allFts() > 0)
-                    && !ops.exec(Cmd.of("actions.transfer", "rocket", key, idxs, r.ftsOr0(), r.isoFtsOr0()).labeled("the FTs and the cards but the old engine to the " + key))) return false;
-            if (!ops.exec(Cmd.of("actions.swapRocket", key).labeled(key + " with the GW is the Rocket, the old engine stays as " + key + " (G1e)"))) return false;
+        int n = rocket == null ? 0 : carried(rocket, kit).size();
+        String label = rocket == null
+                ? label("the GW in " + key + " becomes the Rocket")
+                : label("the GW in " + key + " becomes the Rocket (" + n + " card(s) carried, the old engine left)");
+        out.add(new MacroAction(label, this, ops -> {
+            if (ops.state().players.get(ops.me()).stacks.rocket != null) {
+                RescueLeaf.fuelToFts(ops, "rocket");
+                Stack r = ops.state().players.get(ops.me()).stacks.rocket;
+                List<Integer> idxs = carried(r, kit);
+                if ((!idxs.isEmpty() || r.allFts() > 0)
+                        && !ops.exec(Cmd.of("actions.transfer", "rocket", key, idxs, r.ftsOr0(), r.isoFtsOr0()).labeled("the FTs and the cards but the old engine to the " + key))) return false;
+            }
+            if (!ops.exec(Cmd.of("actions.swapRocket", key).labeled(key + " with the GW is the Rocket (G1e)"))) return false;
             Stack s = ops.state().players.get(ops.me()).stacks.rocket;
             int iso = s == null ? 0 : s.isoFtsOr0();
             if (iso > 0) ops.exec(Cmd.of("actions.ftToFuel", iso, "isotope", "rocket").labeled("the isotope FTs become the GW's Fuel"));

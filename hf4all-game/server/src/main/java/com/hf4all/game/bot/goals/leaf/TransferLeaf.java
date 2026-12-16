@@ -90,8 +90,9 @@ public final class TransferLeaf extends Leaf {
         String from = arg("from", null), to = arg("to", null);
         List<Integer> idxs = idxs(g, me);
         Stack src = p.stacks.get(from);
-        // 2B1: a Bernal card moved into a free Bernal Figure's slot creates its Bernal Stack there (the second Bernal unloaded from the Rocket)
-        boolean creates = p.stacks.get(to) == null && BernalStack.isKey(to) && src != null && idxs.stream().anyMatch(i -> BernalStack.isBernalCard(src.cards.get(i)));
+        // 2B1/E2c: a Bernal card into a free Bernal slot or any card into an empty Rocket slot creates that Stack here.
+        boolean creates = p.stacks.get(to) == null && src != null && !idxs.isEmpty()
+                && ("rocket".equals(to) || (BernalStack.isKey(to) && idxs.stream().anyMatch(i -> BernalStack.isBernalCard(src.cards.get(i)))));
         int[] f = fts(g, me);
         if (!ourTurn(g, me) || idxs.isEmpty() && f[0] + f[1] == 0 || (p.stacks.get(to) == null && !creates)) return out;
         String a = StateOps.stackNode(p, from), b = creates ? a : StateOps.stackNode(p, to);

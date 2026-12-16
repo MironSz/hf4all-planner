@@ -1610,7 +1610,7 @@ public final class FactoryNetworkGoal implements Goal {
         for (GoodRocketGoal.Owned o : kit.cards()) sig.add(o.card().id);
         StringBuilder others = new StringBuilder();
         for (Player q : g.players) if (q.idx != me) for (String k : StateOps.STACKS) if (q.stacks.get(k) != null) others.append(StateOps.stackNode(q, k)).append(',');
-        Object mk = List.of("factorySites", me, sig, Json.write(g.players.get(me).stacks).hashCode(), g.cyclePos, String.valueOf(type),
+        Object mk = List.of("factorySites", me, sig, com.hf4all.game.model.StateCopy.fingerprint(g.players.get(me).stacks).hashCode(), g.cyclePos, String.valueOf(type),
                 g.players.get(me).aquas, pending, claimsSignature(g), others.toString(), skipsCrewless(g, me));
         Map<Object, Object> m = memo();
         if (m != null && m.containsKey(mk)) {
@@ -1961,7 +1961,7 @@ public final class FactoryNetworkGoal implements Goal {
         Map<Object, Object> m = memo();
         StringBuilder others = new StringBuilder();
         for (Player q : g.players) if (q.idx != me) for (String k : StateOps.STACKS) if (q.stacks.get(k) != null) others.append(StateOps.stackNode(q, k)).append(',');
-        Object mk = List.of("siteMap", me, String.valueOf(type) + "/" + gwTypeAsked, claimsSignature(g), List.copyOf(p.hand), Json.write(p.stacks).hashCode(), others.toString(), g.firstPlayer, String.valueOf(p.powersat), powersatAsked, saturnAsked, Sungrazer.factoryLasts(g));
+        Object mk = List.of("siteMap", me, String.valueOf(type) + "/" + gwTypeAsked, claimsSignature(g), List.copyOf(p.hand), com.hf4all.game.model.StateCopy.fingerprint(p.stacks).hashCode(), others.toString(), g.firstPlayer, String.valueOf(p.powersat), powersatAsked, saturnAsked, Sungrazer.factoryLasts(g));
         if (m != null && m.containsKey(mk)) {
             @SuppressWarnings("unchecked") Map<String, Double> hit = (Map<String, Double>) m.get(mk);
             return hit;
@@ -1996,6 +1996,7 @@ public final class FactoryNetworkGoal implements Goal {
             if (pushEngine && n.push) v *= 1 + w.wPushSite;
             if (n.spec != null) v *= 1 + kitPull.getOrDefault(n.spec, 0.0);
             if (saturnAsked) v *= 1 + SaturnFactoriesGoal.siteBonus(g, me, n.id); // change 113
+            if (params.dirtside.value >= 8.0 && (gwTypeAsked == null || gwTypeAsked.equals(n.spec))) v *= 1 + DirtsideBernalGoal.siteAnchorageBonus(g, me, n);
             if (rivalNear(g, me, n.id)) v /= 1 + w.wCompetition;
             rows.add(Map.entry(n.id, v));
         }
@@ -2194,8 +2195,11 @@ public final class FactoryNetworkGoal implements Goal {
         Player p = g.players.get(me);
         Stack r = p.stacks.rocket;
         List<Integer> out = new ArrayList<>();
-        if (r == null || !r.node.equals(StateOps.bankNode(p))) return out;
-        for (CardInst c : r.cards) if (c.crew == null && c.uid != null && !uids.contains(c.uid)) out.add(c.uid);
+        if (r == null || !r.node.equals(StateOps.bankNode(p)) || BernalStack.holdsCard(r)) return out;
+        for (CardInst c : r.cards) {
+            if (c.crew != null || c.uid == null || BernalStack.isBernalCard(c) || uids.contains(c.uid)) continue;
+            out.add(c.uid);
+        }
         return out;
     }
 
@@ -2280,7 +2284,7 @@ public final class FactoryNetworkGoal implements Goal {
 
     /** The thrust options of the hypothetical Rocket (memoised per plan). */
     private static List<RocketKit.EngineInfo> enginesOf(GameState g, int me, List<CardInst> cards, boolean crew, GoalContext ctx) {
-        Object mk = List.of("kitEngines", me, Json.write(cards), crew, StateOps.bankNode(g.players.get(me)));
+        Object mk = List.of("kitEngines", me, com.hf4all.game.model.StateCopy.fingerprint(cards), crew, StateOps.bankNode(g.players.get(me)));
         Map<Object, Object> m = ctx == null ? null : ctx.memo();
         if (m != null && m.containsKey(mk)) {
             @SuppressWarnings("unchecked") List<RocketKit.EngineInfo> hit = (List<RocketKit.EngineInfo>) m.get(mk);
@@ -2401,7 +2405,7 @@ public final class FactoryNetworkGoal implements Goal {
                 LeoCards leo = a.site().leo();
                 if (leo != null) out.add(Asks.factoryKit(this, params, wantedType(g, me) == null ? "any" : wantedType(g, me), "the factory kit's cards in LEO"));
                 if (leo != null && leo.toLeo() == null) break; // the Rocket stands in LEO: the cards aboard, the kit goal's to ask
-                if (StateOps.hasMoved(g, "rocket") || a.site().out() == null) break;
+                if (StateOps.hasMoved(g, "rocket") || a.site().out() == null || (rocket != null && BernalStack.holdsCard(rocket))) break;
                 Set<Integer> uids = new HashSet<>(a.site().cargo());
                 for (GoodRocketGoal.Owned o : a.kit().cards()) if (o.card().uid != null) uids.add(o.card().uid);
                 boolean leaveCrew = !a.site().crewAboard();

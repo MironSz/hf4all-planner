@@ -82,7 +82,7 @@ public final class ProspectOdds {
      */
     static ProspectOdds planned(GameState g, int me, FactoryKitGoal.Kit kit, List<CardInst> aboard) {
         Player p = g.players.get(me);
-        Player probe = Json.copy(p, Player.class);
+        Player probe = com.hf4all.game.model.StateCopy.copy(p);
         Stack s = Stack.at(p.stacks.rocket == null ? StateOps.bankNode(p) : p.stacks.rocket.node);
         Set<Integer> seen = new HashSet<>();
         List<CardInst> all = new ArrayList<>();
@@ -101,8 +101,8 @@ public final class ProspectOdds {
      */
     static ProspectOdds now(GameState g, int me, Stack rocket, FactoryKitGoal.Kit kit) {
         Player p = g.players.get(me);
-        Player probe = Json.copy(p, Player.class);
-        Stack s = Json.copy(rocket, Stack.class);
+        Player probe = com.hf4all.game.model.StateCopy.copy(p);
+        Stack s = com.hf4all.game.model.StateCopy.copy(rocket);
         probe.stacks.rocket = s;
         return new ProspectOdds(g, me, probe, s, robonautOf(kit), g.firstPlayer == me);
     }

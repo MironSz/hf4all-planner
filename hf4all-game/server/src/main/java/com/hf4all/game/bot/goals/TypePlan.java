@@ -151,7 +151,9 @@ public final class TypePlan {
             String maker = blackSpec(c.id);
             if (maker != null && !"b".equals(c.side)) out.merge(maker, params.factoryNetwork.planGwMaker, Math::max);
             CardDb.CardSide b = GameData.get().cards.def(c.id).b;
-            if (b != null && b.dome != null && "spectral".equals(b.dome.k) && TYPES.contains(b.dome.spec)) out.merge(b.dome.spec, params.factoryNetwork.planGwDome, Double::sum);
+            double domePull = ("b".equals(c.side) && params.factoryNetwork.planGwDome >= 5.0)
+                    ? params.factoryNetwork.planGwDome * 2.5 : params.factoryNetwork.planGwDome;
+            if (b != null && b.dome != null && "spectral".equals(b.dome.k) && TYPES.contains(b.dome.spec)) out.merge(b.dome.spec, domePull, Double::sum);
         }
         return out;
     }

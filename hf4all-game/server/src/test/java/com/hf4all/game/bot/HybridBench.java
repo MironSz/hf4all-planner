@@ -1,0 +1,377 @@
+package com.hf4all.game.bot;
+
+import com.hf4all.game.Main;
+import com.hf4all.game.data.GameData;
+import com.hf4all.game.data.GameMap;
+import com.hf4all.game.data.Rules;
+import com.hf4all.game.engine.BernalStack;
+import com.hf4all.game.engine.CardStats;
+import com.hf4all.game.engine.Cards;
+import com.hf4all.game.engine.Colonists;
+import com.hf4all.game.engine.FreighterStack;
+import com.hf4all.game.engine.FuelTrack;
+import com.hf4all.game.engine.Isotope;
+import com.hf4all.game.engine.Promotion;
+import com.hf4all.game.engine.StateOps;
+import com.hf4all.game.model.CardInst;
+import com.hf4all.game.model.GameState;
+import com.hf4all.game.model.Player;
+import com.hf4all.game.model.Score;
+import com.hf4all.game.model.Site;
+import com.hf4all.game.model.Stack;
+import com.hf4all.game.util.Json;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Multi-seed KPI benchmark runner for {@link HybridBot}.
+ * Usage: {@code mvn -q -B test-compile exec:java -Dexec.classpathScope=test -Dexec.mainClass=com.hf4all.game.bot.HybridBench -Dexec.args="7 13 23 41"}
+ */
+public final class HybridBench {
+
+    private static final Pattern CMD_LINE = Pattern.compile("^\\s+Y\\d+\\s+t\\d+\\s+P\\d+\\s+P(\\d+)\\s+>\\s+(\\S+)\\s+(.*)$");
+
+    public static void main(String[] args) throws Exception {
+        GameData.load(Main.gameRoot());
+        if (args.length > 0 && "--info".equals(args[0])) {
+            printHomeOrbitDiagnostics();
+            return;
+        }
+
+        String botKind = "hybrid";
+        Path paramsFile = null;
+        Path jsonOut = null;
+        Path dumpDefaults = null;
+        Path normalizeIn = null;
+        Path normalizeOut = null;
+        int cycles = 7;
+        int seatsCount = 3;
+        int untilYear = Integer.MAX_VALUE;
+        long timeLimitSec = 1500;
+        boolean writeLogFile = true;
+        boolean quiet = false;
+        List<Long> seeds = new ArrayList<>();
+
+        for (int i = 0; i < args.length; i++) {
+            String a = args[i];
+            switch (a) {
+                case "--bot" -> botKind = args[++i];
+                case "--params" -> paramsFile = Path.of(args[++i]);
+                case "--json-out" -> jsonOut = Path.of(args[++i]);
+                case "--dump-defaults" -> dumpDefaults = Path.of(args[++i]);
+                case "--normalize" -> { normalizeIn = Path.of(args[++i]); normalizeOut = Path.of(args[++i]); }
+                case "--cycles" -> cycles = Integer.parseInt(args[++i]);
+                case "--seats" -> seatsCount = Integer.parseInt(args[++i]);
+                case "--until-year" -> untilYear = Integer.parseInt(args[++i]);
+                case "--time-limit" -> timeLimitSec = Long.parseLong(args[++i]);
+                case "--no-log-file" -> writeLogFile = false;
+                case "--quiet" -> quiet = true;
+                default -> {
+                    if (!a.startsWith("-")) seeds.add(Long.parseLong(a));
+                    else throw new IllegalArgumentException("Unknown option: " + a);
+                }
+            }
+        }
+
+        if (dumpDefaults != null) {
+            BotParams bp = "goal".equalsIgnoreCase(botKind) ? BotParams.defaults() : HybridBot.hybridDefaults();
+            if (dumpDefaults.getParent() != null) Files.createDirectories(dumpDefaults.getParent());
+            Files.writeString(dumpDefaults, Json.GSON.toJson(bp), StandardCharsets.UTF_8);
+            return;
+        }
+        if (normalizeIn != null && normalizeOut != null) {
+            BotParams bp = BotParams.load(normalizeIn);
+            if (normalizeOut.getParent() != null) Files.createDirectories(normalizeOut.getParent());
+            Files.writeString(normalizeOut, Json.GSON.toJson(bp), StandardCharsets.UTF_8);
+            return;
+        }
+
+        if (!quiet) printHomeOrbitDiagnostics();
+        if (seeds.isEmpty()) seeds = List.of(7L, 13L, 23L, 41L);
+
+        BotParams params = paramsFile != null ? BotParams.load(paramsFile) : BotParams.defaults();
+        boolean exactParams = paramsFile != null;
+        BotFactory factory = "goal".equalsIgnoreCase(botKind)
+                ? GoalBot::new
+                : (exactParams ? HybridBot::withExactParams : HybridBot::new);
+
+        int totalTwIso = 0;
+        int totalDirtLab = 0;
+        int totalDirt = 0;
+        int totalHomeLab = 0;
+        int totalColPromo = 0;
+        int totalFreeColActs = 0;
+        int totalRefusals = 0;
+        int totalHardViol = 0;
+        int seedsWithTw = 0;
+        int seedsWithDirtLab = 0;
+        List<SeedSummary> summaries = new ArrayList<>();
+
+        for (long seed : seeds) {
+            DecisionLog log = new DecisionLog(false);
+            List<String> crews = seatsCount == 2 ? List.of("CW", "CY") : List.of("CW", "CY", "CP");
+            BotGame.Config cfg = new BotGame.Config(seed, cycles, crews, List.of("m0", "m1", "m2"), true);
+            long deadline = timeLimitSec > 0 ? System.currentTimeMillis() + timeLimitSec * 1000L : Long.MAX_VALUE;
+            BotGame.Result r = BotGame.play(cfg, List.of(params), log, 200_000, deadline, untilYear, factory);
+            String logText;
+            if (writeLogFile) {
+                Path out = Path.of("target/bench-seed" + seed + ".log");
+                log.writeTo(out);
+                logText = Files.readString(out);
+            } else {
+                logText = String.join("\n", log.lines());
+            }
+
+            SeedSummary s = summarize(seed, r, log, logText);
+            summaries.add(s);
+            if (!quiet) printSummary(s);
+
+            totalTwIso += s.sumOpTwIso;
+            totalDirtLab += s.sumDirtLab;
+            totalDirt += s.sumDirtB;
+            totalHomeLab += s.sumHomeLab;
+            totalColPromo += s.sumColPromo;
+            totalFreeColActs += s.sumFreeColActs;
+            totalRefusals += s.refusals;
+            totalHardViol += s.hardViol;
+            if (s.sumOpTwIso > 0) seedsWithTw++;
+            if (s.sumDirtLab > 0) seedsWithDirtLab++;
+        }
+
+        if (jsonOut != null) {
+            if (jsonOut.getParent() != null) Files.createDirectories(jsonOut.getParent());
+            Map<String, Object> report = new java.util.LinkedHashMap<>();
+            report.put("bot", botKind);
+            report.put("cycles", cycles);
+            report.put("seats", seatsCount);
+            report.put("untilYear", untilYear == Integer.MAX_VALUE ? null : untilYear);
+            report.put("seeds", summaries);
+            Files.writeString(jsonOut, Json.GSON.toJson(report), StandardCharsets.UTF_8);
+        }
+
+        if (!quiet) {
+            System.out.println(String.format(Locale.ROOT,
+                    "%n=== AGGREGATE (%d seeds) ===%n  seedsWithOpTW+iso=%d/%d (total=%d) | seedsWithDirtLab=%d/%d (dirtB=%d, dirtLab=%d, homeLab=%d)%n  colPromo=%d | freeColActs=%d | refusals=%d | hardViol=%d",
+                    seeds.size(), seedsWithTw, seeds.size(), totalTwIso,
+                    seedsWithDirtLab, seeds.size(), totalDirt, totalDirtLab, totalHomeLab,
+                    totalColPromo, totalFreeColActs, totalRefusals, totalHardViol));
+        }
+    }
+
+    private static void printHomeOrbitDiagnostics() {
+        GameMap map = GameData.get().map;
+        System.out.println("=== HomeOrbit Adjacency Diagnostics ===");
+        for (Rules.HomeOrbit h : GameData.get().rules.homeOrbits) {
+            List<String> sites = map.adjacentSites(h.node());
+            System.out.println("  " + h.id() + " (" + h.name() + ") node=" + h.node() + " adjSites=" + sites);
+        }
+    }
+
+    private record SeatKpi(
+            int seat, String name, int vp, int aquas,
+            int opTw, int opTwIso, int opGw, int gwInSpace,
+            int homeB, int homeLab, int dirtB, int dirtLab, int dirtHyd,
+            int colCount, int colPromo, int colonies, int freeColActs,
+            int rocketBlk, int rocketPurp, int rocketDry, int rocketBestNet,
+            int factories, String specs, int etCnt, int promoCnt, int freighters) {}
+
+    private record SeedSummary(
+            long seed, long ms, int cmds, int refusals, int hardViol, int softViol,
+            boolean truncated, int elevators,
+            int sumOpTwIso, int sumDirtB, int sumDirtLab, int sumHomeLab, int sumColPromo, int sumFreeColActs,
+            List<SeatKpi> seats) {}
+
+    private static SeedSummary summarize(long seed, BotGame.Result r, DecisionLog log, String logText) {
+        GameState g = r.state();
+        GameMap map = GameData.get().map;
+        int nSeats = g.players.size();
+        int[] etCnt = new int[nSeats];
+        int[] promoCnt = new int[nSeats];
+        int[] freeColActs = new int[nSeats];
+
+        for (String line : logText.split("\n")) {
+            String trimmed = line.trim();
+            if (trimmed.startsWith("~ ") && trimmed.contains("as a free action (2C1).")) {
+                for (int pi = 0; pi < nSeats; pi++) {
+                    if (trimmed.startsWith("~ " + g.players.get(pi).name + "'s ")) {
+                        freeColActs[pi]++;
+                        break;
+                    }
+                }
+                continue;
+            }
+            Matcher m = CMD_LINE.matcher(line);
+            if (!m.matches()) continue;
+            int seat = Integer.parseInt(m.group(1));
+            if (seat < 0 || seat >= nSeats) continue;
+            String cmd = m.group(2);
+            String args = m.group(3);
+            if ("ops.etProduce".equals(cmd)) {
+                etCnt[seat]++;
+                // Check Engineer extra array [...] at end of etProduce args
+                int lb = args.lastIndexOf('[');
+                int rb = args.lastIndexOf(']');
+                if (lb >= 0 && rb > lb + 1) {
+                    String inner = args.substring(lb + 1, rb).trim();
+                    if (!inner.isEmpty()) {
+                        int extraCount = inner.split(",").length;
+                        etCnt[seat] += extraCount;
+                        freeColActs[seat] += extraCount;
+                    }
+                }
+            } else if ("ops.promote".equals(cmd)) {
+                promoCnt[seat]++;
+            }
+        }
+
+        // Also count actual Engineer extra / free prospect / free industrialize from engine narrative lines if helpful:
+        Map<Integer, Integer> vpMap = new HashMap<>();
+        Map<Integer, Integer> colMap = new HashMap<>();
+        for (Score s : r.scores()) {
+            vpMap.put(s.player, s.total);
+            colMap.put(s.player, s.colonies);
+        }
+        if (vpMap.isEmpty()) {
+            for (int pi = 0; pi < nSeats; pi++) {
+                Score live = com.hf4all.game.engine.Events.score(g, pi);
+                vpMap.put(pi, live.total);
+                colMap.put(pi, live.colonies);
+            }
+        }
+
+        List<SeatKpi> seats = new ArrayList<>();
+        int sumOpTwIso = 0, sumDirtB = 0, sumDirtLab = 0, sumHomeLab = 0, sumColPromo = 0, sumFreeColActs = 0;
+
+        for (int pi = 0; pi < nSeats; pi++) {
+            Player p = g.players.get(pi);
+            boolean pushed = StateOps.hasPowersat(g, p);
+            int opTw = 0, opTwIso = 0, opGw = 0, gwInSpace = 0;
+            int homeB = 0, homeLab = 0, dirtB = 0, dirtLab = 0, dirtHyd = 0;
+            int colPromo = 0;
+            int rocketBlk = 0, rocketPurp = 0, rocketDry = 0, rocketBestNet = 0;
+            int freighters = 0;
+
+            String homeKey = BernalStack.homeKey(p);
+            if (homeKey != null) {
+                homeB = 1;
+                Stack hs = p.stacks.get(homeKey);
+                int bi = BernalStack.indexOfCard(hs.cards);
+                if (bi >= 0 && Promotion.isPromoted(hs.cards.get(bi))) homeLab = 1;
+            }
+            for (String bk : BernalStack.KEYS) {
+                if (bk.equals(homeKey)) continue;
+                Stack bs = p.stacks.get(bk);
+                if (BernalStack.isAnchored(bs) && !BernalStack.isHomeOrbit(bs.node)) {
+                    dirtB++;
+                    int bi = BernalStack.indexOfCard(bs.cards);
+                    if (bi >= 0 && Promotion.isPromoted(bs.cards.get(bi))) dirtLab++;
+                    for (BernalStack.Dirtside d : BernalStack.dirtsidesOf(g, pi, bk)) {
+                        dirtHyd += map.node(d.site()).water;
+                    }
+                }
+            }
+
+            if (p.stacks.freighter != null) freighters++;
+            for (String key : StateOps.STACKS) {
+                Stack st = p.stacks.get(key);
+                if (st == null || "leo".equals(key)) continue;
+                String node = StateOps.stackNode(p, key);
+                String zone = map.zoneOf(node);
+                Cards.Analysis an = Cards.analyze(st.cards, zone, pushed);
+                int dryMass = Math.max(0, StateOps.cargoMass(p, key));
+                int wMod = dryMass == 0 ? 0 : FuelTrack.weightClass(FuelTrack.massToStep(dryMass)).mod();
+                boolean hasIso = FuelPump.isotopes(st) > 0 || FuelPump.freeGw(st);
+
+                if ("rocket".equals(key)) rocketDry = dryMass;
+
+                for (int i = 0; i < st.cards.size(); i++) {
+                    CardInst c = st.cards.get(i);
+                    if (c.crew != null) continue;
+                    if (Colonists.isColonist(c) && Colonists.isPromoted(c)) colPromo++;
+                    boolean op = Cards.operational(an, i);
+                    if (Isotope.isGw(c)) {
+                        gwInSpace++;
+                        if (op && Promotion.isPromoted(c)) {
+                            opTw++;
+                            if (hasIso) opTwIso++;
+                        } else if (op) {
+                            opGw++;
+                        }
+                    }
+                    if ("rocket".equals(key)) {
+                        if ("b".equals(c.side) && !Colonists.isColonist(c)) rocketBlk++;
+                        if ("p".equals(c.side) && !Colonists.isColonist(c)) rocketPurp++;
+                        CardStats cs = an.st.get(i);
+                        if (op && cs.thrust != null) {
+                            rocketBestNet = Math.max(rocketBestNet, cs.thrust.t + wMod);
+                        }
+                    }
+                }
+            }
+
+            int facts = 0;
+            Set<String> specs = new TreeSet<>();
+            int coloniesCount = colMap.getOrDefault(pi, 0);
+            for (String sid : StateOps.siteIds(g)) {
+                Site site = g.sites.get(sid);
+                if (site == null || site.claim == null || site.claim != pi) continue;
+                if (site.factory) {
+                    facts++;
+                    GameMap.Node n = map.node(sid);
+                    if (n != null && n.spec != null) specs.add(n.spec);
+                }
+                if (coloniesCount == 0 && site.colony) coloniesCount++;
+            }
+
+            SeatKpi kpi = new SeatKpi(
+                    pi, p.name, vpMap.getOrDefault(pi, 0), p.aquas,
+                    opTw, opTwIso, opGw, gwInSpace,
+                    homeB, homeLab, dirtB, dirtLab, dirtHyd,
+                    Colonists.count(p), colPromo, coloniesCount, freeColActs[pi],
+                    rocketBlk, rocketPurp, rocketDry, rocketBestNet,
+                    facts, String.join(",", specs), etCnt[pi], promoCnt[pi], freighters);
+            seats.add(kpi);
+            sumOpTwIso += opTwIso;
+            sumDirtB += dirtB;
+            sumDirtLab += dirtLab;
+            sumHomeLab += homeLab;
+            sumColPromo += colPromo;
+            sumFreeColActs += freeColActs[pi];
+        }
+
+        int elevators = g.elevators == null ? 0 : g.elevators.size();
+        return new SeedSummary(
+                seed, r.millis(), r.commands(), log.refusals(), log.hardViolations(), log.softViolations(),
+                r.truncated(), elevators,
+                sumOpTwIso, sumDirtB, sumDirtLab, sumHomeLab, sumColPromo, sumFreeColActs, seats);
+    }
+
+    private static void printSummary(SeedSummary s) {
+        System.out.println(String.format(Locale.ROOT,
+                "%n--- Seed %d | %dms | cmds=%d | ref=%d | hard=%d soft=%d | trunc=%s | elev=%d ---",
+                s.seed, s.ms, s.cmds, s.refusals, s.hardViol, s.softViol, s.truncated, s.elevators));
+        for (SeatKpi k : s.seats) {
+            System.out.println(String.format(Locale.ROOT,
+                    "  P%d %-26s VP=%2d Aq=%2d | TW=%d(iso=%d) GW=%d(sp=%d) | Home=%d(Lab=%d) Dirt=%d(Lab=%d,Hyd=%d) | Col=%d(p=%d) Colonies=%d Free=%d | Rkt(B=%d,P=%d,Dry=%d,Net=%d) | Fact=%d[%s] ET=%d Promo=%d Fr=%d",
+                    k.seat, k.name, k.vp, k.aquas,
+                    k.opTw, k.opTwIso, k.opGw, k.gwInSpace,
+                    k.homeB, k.homeLab, k.dirtB, k.dirtLab, k.dirtHyd,
+                    k.colCount, k.colPromo, k.colonies, k.freeColActs,
+                    k.rocketBlk, k.rocketPurp, k.rocketDry, k.rocketBestNet,
+                    k.factories, k.specs, k.etCnt, k.promoCnt, k.freighters));
+        }
+    }
+}

@@ -629,7 +629,7 @@ public final class StuckShipGoal implements Goal {
         // arrival): seed 83235 g78 P0 Y59 - the Rocket out on the kit's trip to Aegis moonlet (8 tanks) was read as the relief ship in flight
         // (reliefDue holds every other flight), turned to the Crew's Outpost at Lagrange #354, arrived with 1 fuel step, and was written off.
         Player p = g.players.get(me);
-        Stack there = Json.copy(p.stacks.rocket, Stack.class);
+        Stack there = com.hf4all.game.model.StateCopy.copy(p.stacks.rocket);
         there.node = node;
         if (there.fuel != null) there.fuel.wet = FuelTrack.massToStep(there.fuel.dry) + Math.max(0, r.fuelLeft);
         if (!mergedReachesHelp(g, me, p.stacks.get(out), there, node)) return null;
@@ -893,7 +893,7 @@ public final class StuckShipGoal implements Goal {
                     purse + " Aquas of tanks, FTs and FINAO for the relief ship"));
         }
         int mass = v.fts();
-        for (String id : v.cards()) mass += Cards.massOf(CardInst.patent(id, "w", 0));
+        for (String id : v.cards()) if (GameData.get().cards.def(id) != null) mass += Cards.massOf(CardInst.patent(id, "w", 0));
         out.add(Boost.of(from, GoodRocketGoal.NAME, Map.of("mass", String.valueOf(mass)), Boost.Strength.LOW, "a relief ship for " + mass + " Mass"));
         return out;
     }

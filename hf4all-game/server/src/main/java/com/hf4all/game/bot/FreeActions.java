@@ -131,6 +131,38 @@ public final class FreeActions {
     }
 
     /**
+     * 2C1b free Prospector promotions: promotes any eligible stack card using a Colocated Prospector's free action,
+     * skipping GW cards whose Purple-Side TW lacks operational supports. Returns promotions executed.
+     */
+    public static int freePromotions(GameOps ops) {
+        int n = 0;
+        for (int guard = 0; guard < 6; guard++) {
+            GameState g = ops.state();
+            int me = ops.me();
+            if (g.current != me || g.move != null || g.pending != null) return n;
+            Player p = g.players.get(me);
+            List<com.hf4all.game.engine.Promotion.Opt> opts = com.hf4all.game.engine.Promotion.options(g);
+            int picked = -1;
+            String label = null;
+            for (int i = 0; i < opts.size(); i++) {
+                com.hf4all.game.engine.Promotion.Opt o = opts.get(i);
+                if (o.owner != null || o.block != null) continue;
+                if (!com.hf4all.game.bot.goals.ColonistUse.freeProspector(g, me, o.node)) continue;
+                com.hf4all.game.model.CardInst card = p.stacks.get(o.key).cards.get(o.idx);
+                if (com.hf4all.game.engine.Isotope.isGw(card)
+                        && com.hf4all.game.bot.goals.PromotionsGoal.supportShare(g, me, card) > 0) continue;
+                picked = i;
+                label = "free Prospector promotion of " + GameData.get().cards.def(card.id).front().name + " at " + GameData.get().map.name(o.node);
+                break;
+            }
+            if (picked < 0) return n;
+            if (!ops.exec(Cmd.of("ops.promote", picked, null, true).labeled(label))) return n;
+            n++;
+        }
+        return n;
+    }
+
+    /**
      * The prospect option with the lowest (best) ISRU reading that targets Site {@code site}, or null: none, or Luna while we are
      * not the 1st Player (WNIOSKI 18).
      */

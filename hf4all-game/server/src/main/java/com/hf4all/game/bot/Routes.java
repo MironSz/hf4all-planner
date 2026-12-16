@@ -54,9 +54,9 @@ public final class Routes {
         this.status = response.status();
         this.maxFuel = Integer.MAX_VALUE;
         this.target = target;
-        this.shut = new HashMap<>();
+        this.shut = new java.util.concurrent.ConcurrentHashMap<>();
         this.noAero = false;
-        this.tainted = new HashMap<>();
+        this.tainted = new java.util.concurrent.ConcurrentHashMap<>();
         this.lazy = null;
         List<PathNode> order = new ArrayList<>();
         List<Integer> parents = new ArrayList<>();
@@ -238,7 +238,7 @@ public final class Routes {
      * {@link GoalContext#fuelBand}), each reading the fuel of that craft ({@link RoutePlan#withLessFuel}).
      */
     public Routes withFuel(int fuel) {
-        if (fuel >= query.fuelSteps()) return this;
+        if (fuel >= query.fuelSteps()) return maxFuel == Integer.MAX_VALUE ? this : new Routes(this, Integer.MAX_VALUE, noAero, null);
         if (lazy != null) throw new IllegalStateException("no fuel view of a lazy view: its re-searches are for the fuel asked");
         return new Routes(this, fuel, noAero, null);
     }

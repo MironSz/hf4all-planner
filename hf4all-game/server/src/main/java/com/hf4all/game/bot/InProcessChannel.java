@@ -5,7 +5,7 @@ import com.hf4all.game.api.Rpc;
 import com.hf4all.game.engine.Movement;
 import com.hf4all.game.engine.RuleError;
 import com.hf4all.game.model.GameState;
-import com.hf4all.game.util.Json;
+import com.hf4all.game.model.StateCopy;
 
 import java.util.Set;
 
@@ -33,14 +33,14 @@ public final class InProcessChannel implements GameChannel {
         if (seat != who) throw new IllegalStateException("Bot " + seat + " sends " + c.cmd() + " but it is seat " + who + "'s decision.");
         Rpc.Entry e = Rpc.get(c.cmd());
         if (e == null || e.kind() != Rpc.Kind.COMMAND) throw new IllegalStateException("Unknown command " + c.cmd());
-        String snap = Json.write(g);
+        GameState snap = StateCopy.copy(g);
         commands++;
         try {
             Rpc.call(g, c.cmd(), c.args());
             Movement.pruneEngines(g);
             return new Result(true, null);
         } catch (RuleError ex) {
-            g = Json.read(snap, GameState.class);
+            g = snap;
             return new Result(false, ex.getMessage());
         }
     }
