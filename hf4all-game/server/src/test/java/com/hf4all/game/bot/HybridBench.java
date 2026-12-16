@@ -184,6 +184,7 @@ public final class HybridBench {
                     seeds.size(), seedsWithTw, seeds.size(), totalTwIso,
                     seedsWithDirtLab, seeds.size(), totalDirt, totalDirtLab, totalHomeLab,
                     totalColPromo, totalFreeColActs, totalContracts, totalContractVp, totalDefaults, totalImplants, totalRefusals, totalHardViol));
+            if (RouteStats.ON) System.out.println("\n=== ROUTE STATS ===\n" + RouteStats.report());
         }
     }
 

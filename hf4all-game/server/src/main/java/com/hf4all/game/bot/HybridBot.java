@@ -38,8 +38,9 @@ public final class HybridBot implements BotPlayer {
 
     private HybridBot(int pi, BotParams baseParams, RoutePlanner routes, DecisionLog log, boolean applyHybridTune) {
         BotParams tuned = applyHybridTune ? tuneForHybrid(baseParams) : Normalizer.normalize(baseParams);
-        this.delegate = new GoalBot(pi, tuned, routes, log);
-        this.delegate.planner.setFreePromotions(true);
+        RoutePlanner effectiveRoutes = routes instanceof InProcessRoutePlanner ? new InProcessRoutePlanner(tuned) : routes;
+        this.delegate = new GoalBot(pi, tuned, effectiveRoutes, log);
+        this.delegate.setFreePromotions(true);
     }
 
     /**
@@ -49,35 +50,47 @@ public final class HybridBot implements BotPlayer {
     private static BotParams tuneForHybrid(BotParams base) {
         BotParams p = Json.copy(base, BotParams.class);
 
-        // Multi-turn DAG lookahead
-        p.planner.horizon = Math.max(p.planner.horizon, 3);
+        // Multi-turn DAG lookahead (kept at 3 for speed alongside committed Projects) & 5-turn route search
+        p.planner.horizon = 3;
+        p.planner.maxTurns = 5;
+        p.planner.routeCacheNodes = 3_000_000;
 
         // Module 4 Contracts (noIsobank + noPromotionImplants)
         p.contractPlans.enabled = true;
         p.contractPlans.built = true;
+        p.contractPlans.builtTwOnly = false;
         p.contractPlans.open = true;
         p.contractPlans.implants = true;
-        p.contractPlans.openFirstVp = 8.0;
+        p.contractPlans.horizon = 9;
+        p.contractPlans.minValueVp = 1.2;
+        p.contractPlans.openFirstVp = 2.2;
         p.contractPlans.reviewFirstVp = 2.0;
+        p.contractPlans.reviewEveryYears = 4;
         p.contractPlans.reviewEveryYearsTw = 2;
         p.contractPlans.reviewTwShare = 0.5;
+        p.contractPlans.revalueYears = 3;
         p.contractPlans.twTurnVp = 0.5;
         p.contractPlans.twUnlockVp = 10.0;
 
-        // Committed multi-turn Projects + GW->TW Project
+        // Committed multi-turn Projects (fast builder-backed projects only; plan(3) handles normal factory building)
         p.projects.enabled = true;
         p.projects.weight = 1.0;
         p.projects.turnsPerFactory = 12.0;
         p.projects.aquasPerOp = 1.5;
         p.projects.commit.enabled = true;
+        p.projects.commit.order = java.util.List.of("tw", "gw", "gw-op", "gw-made", "gw-card", "dirtside-up", "dirtside", "ship-trip");
+        p.projects.commit.horizon = 9;
+        p.projects.commit.riskSites = 1;
+        p.projects.commit.retryTurns = 4;
         p.projects.commit.idleGate = true;
-        p.projects.commit.newTypeSlack = 10;
-        p.projects.commit.newTypeHorizon = 20;
-        p.projects.commit.fewTypesSlack = 20;
+        p.projects.commit.newTypeSlack = 8;
+        p.projects.commit.newTypeHorizon = 10;
+        p.projects.commit.fewTypesSlack = 12;
         p.projects.commit.typeTurns = 0.5;
         p.projects.commit.typeSlackGwDome = 6;
 
         p.projects.gw.enabled = true;
+        p.projects.gw.useTurns = 2;
         p.projects.gw.cardOverlap = true;
         p.projects.gw.ownMakerFirst = true;
         p.projects.gw.promoteFirst = true;
@@ -119,6 +132,7 @@ public final class HybridBot implements BotPlayer {
         p.factoryNetwork.planDirtsideDome = 1.5;
         p.factoryNetwork.planOrdinal = true;
         p.factoryNetwork.upgradePull = 0.25;
+        p.factoryNetwork.upgradeMinCards = 99; // disable redundant slow factory-up project (factory + ship-up/ship-trip handle upgrades)
         p.factoryNetwork.planGwMaker = Math.max(p.factoryNetwork.planGwMaker, 8.0);
         p.factoryNetwork.planGwDome = Math.max(p.factoryNetwork.planGwDome, 10.0);
 

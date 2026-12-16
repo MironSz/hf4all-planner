@@ -576,7 +576,8 @@ public final class GwRocketGoal implements Goal {
                 double share = opShare(g, me); // change 259
                 String gk = gwStack(g, me);
                 if (isOutpost(gk)) {
-                    boolean canSelfSwap = operational(g, me) || RocketKit.shipOf(g, me, gk, ctx) != null;
+                    Stack os = g.players.get(me).stacks.get(gk);
+                    boolean canSelfSwap = operational(g, me) || (os != null && os.cards.stream().anyMatch(c -> c.crew != null));
                     double takeOver = g.players.get(me).stacks.rocket == null
                             ? (canSelfSwap ? cur.turns(1) : Double.POSITIVE_INFINITY)
                             : fetchTurns(g, me, gk);
@@ -1035,7 +1036,7 @@ public final class GwRocketGoal implements Goal {
         if (o == null) return out;
         String name = Cards.stats(gw).name;
         if (r == null) {
-            if (operational(g, me) || RocketKit.shipOf(g, me, key, ctx) != null)
+            if (operational(g, me) || o.cards.stream().anyMatch(c -> c.crew != null))
                 out.add(Asks.to(this, params, com.hf4all.game.bot.goals.leaf.ShipSwapLeaf.NAME, Map.of("out", key), "the GW in the " + key + " takes over the Rocket"));
             return out;
         }

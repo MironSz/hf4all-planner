@@ -81,7 +81,8 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
     final ContractEvaluator evaluator;
     final Invariants invariants;
     final OutOfTurn outOfTurn;
-    final GoalPlanner planner;
+    private final GoalPlanner planner;
+    private boolean freePromotions;
     final List<Goal> goals;
     private final RealOps ops = new RealOps();
     /** Change 253 (HUB-05): the seat's ledger of real Turns with and without progress, and the scored actions this Turn executed. */
@@ -231,6 +232,12 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         this.watch = new ProgressWatch(params.progress);
     }
 
+    /** Enables automatic free Colonist/Lab/TW promotions and glory pickups in real turns and project simulations (used by HybridBot). */
+    void setFreePromotions(boolean on) {
+        this.freePromotions = on;
+        this.planner.setFreePromotions(on);
+    }
+
     @Override public int seat() { return pi; }
 
     /** Plans made so far (a stored plan that keeps validating is not re-made). */
@@ -318,6 +325,10 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             FreeActions.freeProspects(ops);
             FreeActions.isotopeFuel(ops);
             FreeActions.isotopeRefuel(ops, params);
+            if (freePromotions) {
+                FreeActions.gloryPickup(ops);
+                FreeActions.freePromotions(ops);
+            }
             memo.stage = 1;
             if (channel.state().pending != null) return true;
         }
@@ -835,9 +846,21 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         for (MacroAction a : out) actedLastTurn.addAll(a.servedIds());
         log.note(g, pi, "project " + project.id + ": Turn " + project.turn + " of " + project.plan.turns().size() + " - " + labels(out));
         if (params.projects.commit.filler) {
-            List<MacroAction> before = fillerBefore(g, out);
-            if (!before.isEmpty()) { before.addAll(out); out = before; }
-            out.addAll(filler(g, out));
+            boolean skipBefore = false;
+            boolean skipAfter = false;
+            if (!params.contractPlans.builtTwOnly && !out.isEmpty()) {
+                Simulator chk = new Simulator(g, pi, params);
+                chk.setDecider(pv -> outOfTurn.decide(chk.state(), pi, pv, this, new ArrayList<>()));
+                if (dryRun(chk, pi, out) == null && chk.state().turn.op != null) {
+                    skipBefore = true;
+                    if (com.hf4all.game.engine.StateOps.hasMoved(chk.state(), "rocket")) skipAfter = true;
+                }
+            }
+            if (!skipBefore) {
+                List<MacroAction> before = fillerBefore(g, out);
+                if (!before.isEmpty()) { before.addAll(out); out = before; }
+            }
+            if (!skipAfter) out.addAll(filler(g, out));
         }
         return out;
     }
@@ -937,6 +960,14 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 p = builtDirtsidePlan(g, id, done);
                 if (p == null) continue;
                 log.note(g, pi, "project dirtside-up: the plan built from the second Bernal's asks");
+            }
+            if (p == null && "contract".equals(id) && builtFor(g, g.players.get(pi).contract) && !params.contractPlans.builtTwOnly && g.players.get(pi).stacks.rocket != null) {
+                GoalPlanner.Plan built = builtContractPlan(g, done, horizonOf(id));
+                if (built != null) { log.note(g, pi, "project contract: the plan built from the contract"); p = built; }
+            }
+            if (p == null && !params.contractPlans.builtTwOnly && ((id.startsWith("gw") && !"gw-card".equals(id)) || ("tw".equals(id) && params.projects.gw.twBuilt))) {
+                GoalPlanner.Plan built = builtGwPlan(g, id, done);
+                if (built != null) { log.note(g, pi, "project " + id + ": the plan built from the GW model"); p = built; }
             }
             if (p == null) p = planner.planProject(g, pi, com.hf4all.game.bot.goals.ProjectDefs.goalsOf(id, goals), com.hf4all.game.bot.goals.ProjectDefs.strategic(id), horizonOf(id), done);
             // GT-04: a contract project the greedy search found no plan for is built from the contract itself (ContractPlanBuilder)
@@ -1869,6 +1900,10 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         FreeActions.freeProspects(sim);
         FreeActions.isotopeFuel(sim);
         FreeActions.isotopeRefuel(sim, params);
+        if (freePromotions) {
+            FreeActions.gloryPickup(sim);
+            FreeActions.freePromotions(sim);
+        }
         if (sim.state().pending != null) sim.resolvePending();
     }
 
@@ -2310,15 +2345,25 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         com.hf4all.game.bot.goals.ContractGoal.AS_WON.set(true); // OT-01: planned as after the Home Bernal
         try {
             planner.clearMemo();
-            plan = planner.planProject(h, pi, com.hf4all.game.bot.goals.ProjectDefs.goalsOf("contract", goals), com.hf4all.game.bot.goals.ProjectDefs.strategic("contract"),
-                    Math.min(cp.horizon, maxYears), com.hf4all.game.bot.goals.ContractGoal.done(h, pi));
-            if (builtFor(g, rec) && (!GoalPlanner.PROJECT_DONE.equals(plan.stopped()) || plan.turns().isEmpty())) { // GT-04: built from the contract itself
-                GoalPlanner.Plan built = builtContractPlan(h, com.hf4all.game.bot.goals.ContractGoal.done(h, pi), Math.min(cp.horizon, maxYears));
-                if (built != null) {
+            int hLim = Math.min(cp.horizon, maxYears);
+            if (builtFor(g, rec) && !cp.builtTwOnly && hp.stacks.rocket != null) {
+                plan = builtContractPlan(h, com.hf4all.game.bot.goals.ContractGoal.done(h, pi), hLim);
+                if (plan != null) {
                     StringBuilder steps = new StringBuilder();
-                    for (GoalPlanner.TurnPlan tp : built.turns()) steps.append(" | ").append(labels(tp.macroActions()));
-                    log.note(g, pi, "contract " + cs.name + ": the search found no plan, built from the contract" + steps);
-                    plan = built;
+                    for (GoalPlanner.TurnPlan tp : plan.turns()) steps.append(" | ").append(labels(tp.macroActions()));
+                    log.note(g, pi, "contract " + cs.name + ": built from the contract" + steps);
+                }
+            } else {
+                plan = planner.planProject(h, pi, com.hf4all.game.bot.goals.ProjectDefs.goalsOf("contract", goals), com.hf4all.game.bot.goals.ProjectDefs.strategic("contract"),
+                        hLim, com.hf4all.game.bot.goals.ContractGoal.done(h, pi));
+                if (builtFor(g, rec) && (!GoalPlanner.PROJECT_DONE.equals(plan.stopped()) || plan.turns().isEmpty())) { // GT-04: built from the contract itself
+                    GoalPlanner.Plan built = builtContractPlan(h, com.hf4all.game.bot.goals.ContractGoal.done(h, pi), hLim);
+                    if (built != null) {
+                        StringBuilder steps = new StringBuilder();
+                        for (GoalPlanner.TurnPlan tp : built.turns()) steps.append(" | ").append(labels(tp.macroActions()));
+                        log.note(g, pi, "contract " + cs.name + ": the search found no plan, built from the contract" + steps);
+                        plan = built;
+                    }
                 }
             }
         } catch (RuntimeException e) {

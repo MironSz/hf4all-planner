@@ -853,14 +853,34 @@ public final class RocketKit {
      * then 3" on the empty tank at Mercury: North pole (k1-s82478 P0); the refuel played gave 7 water FTs and a 6-Turn way, so the refuel read
      * as a loss against its own promise and was never taken (44 years). Memoised per position.
      */
+    /** Routes to {@code to}: targeted {@link #routesTo} for a single endpoint (10x faster), else plain {@link #routes}. */
+    private static Routes routesFor(GoalContext ctx, Ship ship, int steps, int cyclePos, List<String> to) {
+        if (to.size() == 1) return routesTo(ctx, ship, ship.node(), steps, cyclePos, to.get(0));
+        return routes(ctx, ship, ship.node(), steps, cyclePos);
+    }
+
+    private static RoutePlan bestLanding(Ship ship, Routes rt, List<String> to, RoutePrice price, GoalContext ctx) {
+        if (rt == null) return null;
+        RoutePlan best = null;
+        for (String node : to) {
+            var site = GameData.get().map.node(node);
+            for (RoutePlan r : rt.all(node))
+                if ((site == null || !site.isSite() || landingNet(ship, r, ctx.params()) > site.size) && (best == null || price.order().compare(r, best) < 0)) best = r;
+        }
+        return best;
+    }
+
     static Refuelled afterRefuelsPlayed(GameState g, int me, GoalContext ctx, List<String> to) {
+        if (to.isEmpty()) return null;
         Map<Object, Object> memo = ctx.memo();
         Object mk = memo == null ? null : List.of("afterRefuelsPlayed", stateKey(g, me), g.cyclePos, List.copyOf(to));
         if (memo != null && memo.containsKey(mk)) { Object v = memo.get(mk); return v instanceof Refuelled r ? r : null; }
         Refuelled out = null;
         GameState c = com.hf4all.game.bot.Sim.asCurrent(g, me);
+        record Step(int n, GameState state, Ship ship) {}
+        List<Step> snaps = new ArrayList<>();
         try {
-            for (int n = 1, max = maxRefuels(ctx.params()); n <= max && out == null; n++) {
+            for (int n = 1, max = maxRefuels(ctx.params()); n <= max; n++) {
                 c.turn = com.hf4all.game.model.Turn.fresh();
                 c.move = null;
                 Stack t = c.players.get(me).stacks.rocket;
@@ -878,20 +898,33 @@ public final class RocketKit {
                 Stack after = c.players.get(me).stacks.rocket;
                 if (FuelTrack.fuelSteps(after.fuel) + after.allFts() <= before) break; // the Strip is full
                 Ship ship = shipOf(c, me, "rocket", ctx);
-                if (ship == null) continue;
-                Routes rt = routes(ctx, ship, ship.node(), ship.fuelSteps(), c.cyclePos);
-                if (rt == null) continue;
-                RoutePrice price = RoutePrice.of(c, me, ctx, ship, ctx.params());
-                RoutePlan best = null;
-                for (String node : to) {
-                    var site = GameData.get().map.node(node);
-                    for (RoutePlan r : rt.all(node))
-                        if ((site == null || !site.isSite() || landingNet(ship, r, ctx.params()) > site.size) && (best == null || price.order().compare(r, best) < 0)) best = r;
-                }
-                if (best != null) out = new Refuelled(n, best);
+                if (ship != null) snaps.add(new Step(n, com.hf4all.game.bot.Sim.copy(c), ship));
             }
         } catch (RuntimeException e) {
-            out = null; // a refuel the engine refuses (past Wet Mass 32): no way on by refuels
+            // a refuel the engine refuses (past Wet Mass 32): stop collecting further refuels
+        }
+        if (!snaps.isEmpty()) {
+            // Group consecutive snapshots by weight class (same net thrust -> reachability is monotone in fuelSteps).
+            // Probe highest-fuel step of each class first: populates fuelBand cache (earlier steps hit via withFuel) and skips unreachable classes in 1 search.
+            int idx = 0;
+            while (idx < snaps.size() && out == null) {
+                int wc = FuelTrack.weightClass(snaps.get(idx).ship().wetStep()).mod();
+                int end = idx;
+                while (end + 1 < snaps.size() && FuelTrack.weightClass(snaps.get(end + 1).ship().wetStep()).mod() == wc) end++;
+                Step top = snaps.get(end);
+                Routes topRt = routesFor(ctx, top.ship(), top.ship().fuelSteps(), top.state().cyclePos, to);
+                RoutePlan topBest = bestLanding(top.ship(), topRt, to, RoutePrice.of(top.state(), me, ctx, top.ship(), ctx.params()), ctx);
+                if (topBest != null) {
+                    for (int i = idx; i < end; i++) {
+                        Step st = snaps.get(i);
+                        Routes rt = routesFor(ctx, st.ship(), st.ship().fuelSteps(), st.state().cyclePos, to);
+                        RoutePlan best = bestLanding(st.ship(), rt, to, RoutePrice.of(st.state(), me, ctx, st.ship(), ctx.params()), ctx);
+                        if (best != null) { out = new Refuelled(st.n(), best); break; }
+                    }
+                    if (out == null) out = new Refuelled(top.n(), topBest);
+                }
+                idx = end + 1;
+            }
         }
         if (memo != null) memo.put(mk, out == null ? "none" : out);
         return out;
@@ -906,7 +939,7 @@ public final class RocketKit {
      * end of the game (seed 7 P1 Y50-Y84 on Fortuna, 2026-11-05).
      */
     public static Refuelled afterRefuels(GameState g, int me, GoalContext ctx, Ship ship, List<String> to) {
-        if (g.current != me) return null;
+        if (g.current != me || to.isEmpty()) return null;
         if (ctx != null && ctx.params() != null && ctx.params().idle.homeBest && "rocket".equals(ship.key())) return afterRefuelsPlayed(g, me, ctx, to);
         com.hf4all.game.engine.Operations.RefuelOpt opt = bestRefuel(g, me, ship.key());
         if (opt == null) return null;
@@ -915,19 +948,33 @@ public final class RocketKit {
         if (ship == null) return null;
         RoutePrice price = RoutePrice.of(g, me, ctx, ship, ctx.params());
         int last = ship.fuelSteps();
+        List<int[]> stepList = new ArrayList<>();
         for (int n = 1, max = maxRefuels(ctx.params()); n <= max; n++) {
             int steps = stepsAfterRefuels(ship.fuelSteps(), ship.wetStep(), fts, n); // change 235: a refuel past Wet Mass 32 is refused
-            if (steps <= last) return null; // the Strip is full
+            if (steps <= last) break; // the Strip is full
             last = steps;
-            Routes rt = routes(ctx, ship, ship.node(), steps, g.cyclePos);
-            if (rt == null) continue;
-            RoutePlan best = null;
-            for (String node : to) { // the route's last engine has to land: seed 7 P0 Y65, 2 steps took a net 3 VASIMR to Size 6 Ceres on paper, "1 refuel" stayed the reading at every fuel and no refuel ever gained anything
-                var site = GameData.get().map.node(node);
-                for (RoutePlan r : rt.all(node))
-                    if ((site == null || !site.isSite() || landingNet(ship, r, ctx.params()) > site.size) && (best == null || price.order().compare(r, best) < 0)) best = r;
+            stepList.add(new int[]{n, steps});
+        }
+        if (stepList.isEmpty()) return null;
+        int dryStep = FuelTrack.massToStep(Math.max(1, ship.dry()));
+        int idx = 0;
+        while (idx < stepList.size()) {
+            int wc = FuelTrack.weightClass(Math.min(FuelTrack.MAX_STEP, dryStep + stepList.get(idx)[1])).mod();
+            int end = idx;
+            while (end + 1 < stepList.size() && FuelTrack.weightClass(Math.min(FuelTrack.MAX_STEP, dryStep + stepList.get(end + 1)[1])).mod() == wc) end++;
+            int[] top = stepList.get(end);
+            Routes topRt = routesFor(ctx, ship, top[1], g.cyclePos, to);
+            RoutePlan topBest = bestLanding(ship, topRt, to, price, ctx);
+            if (topBest != null) {
+                for (int i = idx; i < end; i++) {
+                    int[] pair = stepList.get(i);
+                    Routes rt = routesFor(ctx, ship, pair[1], g.cyclePos, to);
+                    RoutePlan best = bestLanding(ship, rt, to, price, ctx);
+                    if (best != null) return new Refuelled(pair[0], best);
+                }
+                return new Refuelled(top[0], topBest);
             }
-            if (best != null) return new Refuelled(n, best);
+            idx = end + 1;
         }
         return null;
     }

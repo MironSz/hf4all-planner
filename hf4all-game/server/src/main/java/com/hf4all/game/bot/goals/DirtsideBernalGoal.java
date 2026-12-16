@@ -666,7 +666,7 @@ public final class DirtsideBernalGoal implements Goal {
         List<CardInst> cards = new ArrayList<>(own);
         cards.addAll(extra);
         List<RocketKit.EngineInfo> ok = new ArrayList<>();
-        double maxFuel = params.dirtside.value >= 8.0 ? 3.0 : CARRIER_FUEL;
+        double maxFuel = params.dirtside.value >= 8.0 ? 4.0 : CARRIER_FUEL;
         for (RocketKit.EngineInfo e : RocketKit.enginesOfExactly(g, me, cards, node, fts, isoFts)) {
             int i = e.engine().idx();
             if (e.fuelPerBurn() > maxFuel + 1e-9 || e.net() < 1 || (i >= 0 && i < cards.size() && BernalStack.isBernalCard(cards.get(i)))) continue;
@@ -1016,16 +1016,27 @@ public final class DirtsideBernalGoal implements Goal {
     /** The route of the carrier {@code ship} with {@code cargo} aboard to the richest anchorage it reaches (tanks loaded at the Bank), or null. */
     RoutePlan carry(GameState g, int me, RocketKit.Ship ship, List<CardInst> cargo) {
         if (ship == null) return null;
-        if (ctx != null) for (Anchorage a : anchorages(g, me)) { // the flight in progress continues on its route
+        List<Anchorage> ancs = anchorages(g, me);
+        if (ancs.isEmpty()) return null;
+        if (ctx != null) for (Anchorage a : ancs) { // the flight in progress continues on its route
             RoutePlan m = ctx.remembered("rocket", ship.node(), ship.fuelSteps(), g.cyclePos, a.node());
             if (m != null) return m;
         }
         int maxTanks = params.dirtside.value >= 8.0 ? 16 : 2 * params.homeBernal.maxFuelTanks;
         int fuel = ship.atBank() ? RocketKit.stepsAfter(ship.fuelSteps(), ship.wetStep(), maxTanks) : ship.fuelSteps();
+        var order = com.hf4all.game.bot.BeltRisk.riskAware(cargo, params);
+        if (ancs.size() <= 3) {
+            for (Anchorage a : ancs) {
+                Routes rt = RocketKit.routesTo(ctx, ship, ship.node(), fuel, g.cyclePos, a.node());
+                RoutePlan r = rt == null ? null : rt.best(a.node(), order);
+                if (r != null) return r;
+            }
+            return null;
+        }
         Routes rt = RocketKit.routes(ctx, ship, ship.node(), fuel, g.cyclePos);
         if (rt == null) return null;
-        for (Anchorage a : anchorages(g, me)) {
-            RoutePlan r = rt.best(a.node(), com.hf4all.game.bot.BeltRisk.riskAware(cargo, params));
+        for (Anchorage a : ancs) {
+            RoutePlan r = rt.best(a.node(), order);
             if (r != null) return r;
         }
         return null;
