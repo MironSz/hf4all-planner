@@ -202,10 +202,10 @@ public final class DirtsideBernalGoal implements Goal {
             if (st == null || !st.factory || st.claim == null || st.claim != me || Operations.isLuna(siteId)) continue;
             GameMap.Node sn = map.node(siteId);
             if (sn == null || domes.stream().noneMatch(d -> com.hf4all.game.engine.Promotion.colonyKind(d, sn) != null)) continue;
-            for (String nb : map.adj(siteId)) if (isLegalAnchorage(g, map, nb)) return 0.0;
+            for (String nb : anchorSpaces(siteId)) if (isLegalAnchorage(g, map, nb)) return 0.0;
         }
         if (domes.stream().noneMatch(d -> com.hf4all.game.engine.Promotion.colonyKind(d, n) != null)) return 0.0;
-        for (String nb : map.adj(n.id)) if (isLegalAnchorage(g, map, nb)) return n.water >= 3 ? (2.5 + 1.5 * n.water) : 1.5;
+        for (String nb : anchorSpaces(n.id)) if (isLegalAnchorage(g, map, nb)) return n.water >= 3 ? (2.5 + 1.5 * n.water) : 1.5;
         return 0.0;
     }
 

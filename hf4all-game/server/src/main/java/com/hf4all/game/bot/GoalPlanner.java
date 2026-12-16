@@ -370,7 +370,7 @@ public final class GoalPlanner {
         double idle = opFree ? params.planner.idleTurns * currency.turns(1) * maxImportance(imps) : 0; // what "nothing" wastes: the free Operation's Turn
         Simulator.Snapshot snap = sim.snapshot();
         GameState frozen = Sim.copy(before); // a trial changes the live copy: the goals' hand scores compare with this one
-        double evalBefore = (evalBonus != null && evalWeight != 0.0) ? evalBonus.apply(frozen, me) : 0.0;
+        double evalBefore = (!projectMode && evalBonus != null && evalWeight != 0.0) ? evalBonus.apply(frozen, me) : 0.0;
         Map<String, Double> nothingProjects = projectTermsOfNothing(frozen, me, active, imp);
         double nothingProject = 0;
         for (double v : nothingProjects.values()) nothingProject += v;
@@ -409,7 +409,7 @@ public final class GoalPlanner {
                     s = new Scored(s.action(), s.score() - gwRisk, c);
                 }
                 if (stallFrom != null) s = stallPush(s, stallFrom, ProgressWatch.Marks.of(sim.state(), me), stall, maxImportance(imps));
-                if (evalBonus != null && evalWeight != 0.0 && Double.isFinite(s.score())) {
+                if (!projectMode && evalBonus != null && evalWeight != 0.0 && Double.isFinite(s.score())) {
                     double dEval = evalWeight * (evalBonus.apply(sim.state(), me) - evalBefore);
                     if (Math.abs(dEval) > 1e-9) {
                         Map<String, Double> c = new LinkedHashMap<>(s.contributions());
@@ -954,17 +954,17 @@ public final class GoalPlanner {
     /** The GW's potential; behind the next Factory holding the Rocket: the Factory's Turns + the GW's ETA from the Site it releases the Rocket on. */
     private double gwPotential(com.hf4all.game.bot.goals.FactoryNetworkGoal net, com.hf4all.game.bot.goals.GwRocketGoal gw, GameState s, int me, boolean behindNet) {
         com.hf4all.game.bot.goals.GwProject.Eta e = gw.eta(s, me);
-        if (behindNet && e.open()) {
+        if (behindNet) {
             String at = com.hf4all.game.bot.goals.NextFactory.release(net, s, me);
             if (at != null) {
                 double f = net.eta(s, me).turns();
-                com.hf4all.game.bot.goals.GwProject.Eta later = gw.eta(com.hf4all.game.bot.goals.GwProject.releasedAt(s, me, at), me);
+                com.hf4all.game.bot.goals.GwProject.Eta later = gw.eta(com.hf4all.game.bot.goals.GwProject.releasedAtFactory(s, me, at), me);
                 if (Double.isFinite(f) && later.open()) {
                     // FW-23: the GW card's research / the deck's cycle needs no Rocket - it runs while the Factory holds it: the Rocket's part of
-                    // the way starts when both are done, max(f, card) + (later - its card). The Factory's Turns hide the card's only in part
-                    // (projects.gw.cardShare): the Operations they leave free are not sure. g113 P0 (FW-20b round, Y59-Y78): Factory plans in a row,
-                    // the deck's cycle priced ~0 against a freighter's research, no GW card all game.
-                    double c = e.card(), rocket = Math.max(0, later.turns() - later.card());
+                    // the way starts when both are done, max(f, card) + (later - its card). Evaluate from releasedAtFactory even if e is temporarily
+                    // closed mid-landing (e.g. Rocket landed on Claim with 0 fuel before industrializing next Turn).
+                    double c = e.open() ? e.card() : later.card();
+                    double rocket = Math.max(0, later.turns() - later.card());
                     double t = Math.max(f, c) + rocket + params.projects.gw.cardShare * Math.min(f, c);
                     return Math.min(t, params.projects.gw.capTurns);
                 }

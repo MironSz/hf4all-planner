@@ -2306,6 +2306,24 @@ public final class FactoryNetworkGoal implements Goal {
         }
         int net = 0;
         if (ctx != null) for (Goal goal : ctx.goals()) if (goal instanceof GoodRocketGoal rg && rg.params().isEmpty()) net = rg.bestNet(g, me);
+        Set<String> elevatorEnds = new HashSet<>();
+        if (StateOps.hasModule(g, "m1")) {
+            for (com.hf4all.game.data.Rules.Elevator e : com.hf4all.game.engine.Elevators.all()) {
+                if (e.module() == null && !com.hf4all.game.engine.Elevators.built(g, e.id())) {
+                    if (e.a() != null) elevatorEnds.add(e.a());
+                    if (e.b() != null) elevatorEnds.add(e.b());
+                }
+            }
+        }
+        List<CardDb.Dome> neededPromoDomes = new ArrayList<>();
+        if (StateOps.hasModule(g, "m1") || StateOps.hasModule(g, "m2")) {
+            for (CardInst pc : PromotionsGoal.promotable(g, me)) {
+                CardDb.Dome d = com.hf4all.game.engine.Promotion.domeOf(pc);
+                if (d != null && PromotionsGoal.ownPlace(g, me, d) == null && PromotionsGoal.domeFactories(g, me, d).isEmpty()) {
+                    neededPromoDomes.add(d);
+                }
+            }
+        }
         List<Map.Entry<String, Double>> rows = new ArrayList<>();
         for (GameMap.Node n : map.sites()) {
             Site site = g.sites.get(n.id);
@@ -2321,6 +2339,8 @@ public final class FactoryNetworkGoal implements Goal {
             if (saturnAsked) v *= 1 + SaturnFactoriesGoal.siteBonus(g, me, n.id); // change 113
             if (dirt != null) v *= 1 + params.dirtside.pathSiteWant * DirtsidePath.siteShare(dirt, g, me, n, params); // DP-02
             else if (params.dirtside.value >= 8.0 && (gwTypeAsked == null || gwTypeAsked.equals(n.spec))) v *= 1 + DirtsideBernalGoal.siteAnchorageBonus(g, me, n);
+            if (elevatorEnds.contains(n.id)) v *= 1.75;
+            if (!neededPromoDomes.isEmpty() && neededPromoDomes.stream().anyMatch(d -> com.hf4all.game.engine.Promotion.colonyKind(d, n) != null)) v *= 2.5;
             if (rivalNear(g, me, n.id)) v /= 1 + w.wCompetition;
             rows.add(Map.entry(n.id, v));
         }

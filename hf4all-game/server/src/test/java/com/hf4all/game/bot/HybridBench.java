@@ -129,6 +129,7 @@ public final class HybridBench {
         List<SeedSummary> summaries = new ArrayList<>();
 
         for (long seed : seeds) {
+            InProcessRoutePlanner.clearSharedCache();
             DecisionLog log = new DecisionLog(false);
             List<String> crews = seatsCount == 2 ? List.of("CW", "CY") : List.of("CW", "CY", "CP");
             List<String> mods = withM4 ? List.of("m0", "m1", "m2", "m4") : List.of("m0", "m1", "m2");

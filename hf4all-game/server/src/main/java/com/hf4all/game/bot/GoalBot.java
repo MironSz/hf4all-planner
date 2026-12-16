@@ -238,6 +238,11 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         this.planner.setFreePromotions(on);
     }
 
+    /** Wires a heuristic state evaluator shaper into the free planner ({@code evalWeight * (eval(s') - eval(s))}). */
+    void setEvalBonus(java.util.function.BiFunction<GameState, Integer, Double> evalBonus, double evalWeight) {
+        this.planner.setEvalBonus(evalBonus, evalWeight);
+    }
+
     @Override public int seat() { return pi; }
 
     /** Plans made so far (a stored plan that keeps validating is not re-made). */
@@ -846,21 +851,13 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         for (MacroAction a : out) actedLastTurn.addAll(a.servedIds());
         log.note(g, pi, "project " + project.id + ": Turn " + project.turn + " of " + project.plan.turns().size() + " - " + labels(out));
         if (params.projects.commit.filler) {
-            boolean skipBefore = false;
-            boolean skipAfter = false;
-            if (!params.contractPlans.builtTwOnly && !out.isEmpty()) {
-                Simulator chk = new Simulator(g, pi, params);
-                chk.setDecider(pv -> outOfTurn.decide(chk.state(), pi, pv, this, new ArrayList<>()));
-                if (dryRun(chk, pi, out) == null && chk.state().turn.op != null) {
-                    skipBefore = true;
-                    if (com.hf4all.game.engine.StateOps.hasMoved(chk.state(), "rocket")) skipAfter = true;
-                }
-            }
-            if (!skipBefore) {
+            if (!params.contractPlans.builtTwOnly) {
+                if (out.isEmpty()) out.addAll(filler(g, out));
+            } else {
                 List<MacroAction> before = fillerBefore(g, out);
                 if (!before.isEmpty()) { before.addAll(out); out = before; }
+                out.addAll(filler(g, out));
             }
-            if (!skipAfter) out.addAll(filler(g, out));
         }
         return out;
     }
@@ -2346,12 +2343,16 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         try {
             planner.clearMemo();
             int hLim = Math.min(cp.horizon, maxYears);
-            if (builtFor(g, rec) && !cp.builtTwOnly && hp.stacks.rocket != null) {
-                plan = builtContractPlan(h, com.hf4all.game.bot.goals.ContractGoal.done(h, pi), hLim);
-                if (plan != null) {
-                    StringBuilder steps = new StringBuilder();
-                    for (GoalPlanner.TurnPlan tp : plan.turns()) steps.append(" | ").append(labels(tp.macroActions()));
-                    log.note(g, pi, "contract " + cs.name + ": built from the contract" + steps);
+            if (builtFor(g, rec) && !cp.builtTwOnly) {
+                if (hp.stacks.rocket == null) {
+                    plan = null;
+                } else {
+                    plan = builtContractPlan(h, com.hf4all.game.bot.goals.ContractGoal.done(h, pi), hLim);
+                    if (plan != null) {
+                        StringBuilder steps = new StringBuilder();
+                        for (GoalPlanner.TurnPlan tp : plan.turns()) steps.append(" | ").append(labels(tp.macroActions()));
+                        log.note(g, pi, "contract " + cs.name + ": built from the contract" + steps);
+                    }
                 }
             } else {
                 plan = planner.planProject(h, pi, com.hf4all.game.bot.goals.ProjectDefs.goalsOf("contract", goals), com.hf4all.game.bot.goals.ProjectDefs.strategic("contract"),

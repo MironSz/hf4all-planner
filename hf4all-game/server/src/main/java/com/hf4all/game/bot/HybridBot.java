@@ -17,6 +17,10 @@ import com.hf4all.game.util.Json;
 public final class HybridBot implements BotPlayer {
 
     private final GoalBot delegate;
+    private final StateEvaluator stateEvaluator;
+
+    /** Weight of forward-looking heuristic {@code ΔEval} shaping in free planning. */
+    static final double EVAL_WEIGHT = 0.008;
 
     public HybridBot(int pi, BotParams params, RoutePlanner routes) {
         this(pi, params, routes, new DecisionLog());
@@ -41,6 +45,8 @@ public final class HybridBot implements BotPlayer {
         RoutePlanner effectiveRoutes = routes instanceof InProcessRoutePlanner ? new InProcessRoutePlanner(tuned) : routes;
         this.delegate = new GoalBot(pi, tuned, effectiveRoutes, log);
         this.delegate.setFreePromotions(true);
+        this.stateEvaluator = new StateEvaluator(tuned);
+        this.delegate.setEvalBonus(this.stateEvaluator::eval, EVAL_WEIGHT);
     }
 
     /**
@@ -53,7 +59,7 @@ public final class HybridBot implements BotPlayer {
         // Multi-turn DAG lookahead (kept at 3 for speed alongside committed Projects) & 5-turn route search
         p.planner.horizon = 3;
         p.planner.maxTurns = 5;
-        p.planner.routeCacheNodes = 3_000_000;
+        p.planner.routeCacheNodes = 300_000;
 
         // Module 4 Contracts (noIsobank + noPromotionImplants)
         p.contractPlans.enabled = true;
@@ -72,24 +78,24 @@ public final class HybridBot implements BotPlayer {
         p.contractPlans.twTurnVp = 0.5;
         p.contractPlans.twUnlockVp = 10.0;
 
-        // Committed multi-turn Projects (fast builder-backed projects only; plan(3) handles normal factory building)
+        // Committed multi-turn Projects (fast builder-backed projects + single-pass factory commit)
         p.projects.enabled = true;
         p.projects.weight = 1.0;
         p.projects.turnsPerFactory = 12.0;
         p.projects.aquasPerOp = 1.5;
         p.projects.commit.enabled = true;
-        p.projects.commit.order = java.util.List.of("tw", "gw", "gw-op", "gw-made", "gw-card", "dirtside-up", "dirtside", "ship-trip");
-        p.projects.commit.horizon = 9;
+        p.projects.commit.order = java.util.List.of("tw", "gw", "gw-op", "gw-made", "gw-card", "dirtside-up", "dirtside", "ship-trip", "factory");
+        p.projects.commit.horizon = 7;
         p.projects.commit.riskSites = 1;
-        p.projects.commit.retryTurns = 4;
+        p.projects.commit.retryTurns = 5;
         p.projects.commit.idleGate = true;
-        p.projects.commit.newTypeSlack = 8;
-        p.projects.commit.newTypeHorizon = 10;
-        p.projects.commit.fewTypesSlack = 12;
+        p.projects.commit.typeSlack = -1;
+        p.projects.commit.newTypeSlack = -1;
         p.projects.commit.typeTurns = 0.5;
         p.projects.commit.typeSlackGwDome = 6;
 
         p.projects.gw.enabled = true;
+        p.projects.gw.weight = 0.35;
         p.projects.gw.useTurns = 2;
         p.projects.gw.cardOverlap = true;
         p.projects.gw.ownMakerFirst = true;
@@ -106,9 +112,10 @@ public final class HybridBot implements BotPlayer {
         p.dirtside.pathHomeCarrier = true;
         p.dirtside.pathFundraise = true;
         p.dirtside.pathMinFactories = 2;
-        p.dirtside.pathSiteWant = 2.0;
-        p.dirtside.pathSetAside = 6;
-        p.dirtside.pathFillerWait = 4;
+        p.dirtside.pathSiteWant = 4.5;
+        p.dirtside.pathCardWait = 3;
+        p.dirtside.pathSetAside = 4;
+        p.dirtside.pathFillerWait = 3;
         p.dirtside.pathTripTurns = 12;
         p.dirtside.priority *= 1.50;
         p.dirtside.value = 10.0;

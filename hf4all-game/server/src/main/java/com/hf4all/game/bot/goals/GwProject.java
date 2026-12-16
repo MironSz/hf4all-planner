@@ -702,6 +702,21 @@ public final class GwProject {
         return c;
     }
 
+    /**
+     * Post-Factory release state for {@code behindNet}: places the Rocket at {@code node} and marks {@code node}
+     * as our completed Factory so the GW ETA sees the refuel and ET-production capability that finishing the Factory unlocks.
+     */
+    public static GameState releasedAtFactory(GameState g, int me, String node) {
+        GameState c = releasedAt(g, me, node);
+        if (node != null && GameData.get().map.node(node) != null && GameData.get().map.node(node).isSite()) {
+            com.hf4all.game.model.Site st = StateOps.site(c, node);
+            st.claim = me;
+            st.factory = true;
+            st.busted = false;
+        }
+        return c;
+    }
+
     /** The potential the planner compares: the ETA capped at {@code capTurns}; a closed gate reads as the cap. */
     public static double potential(Eta e, BotParams params) {
         return e.open() ? Math.min(e.turns(), params.projects.gw.capTurns) : params.projects.gw.capTurns;

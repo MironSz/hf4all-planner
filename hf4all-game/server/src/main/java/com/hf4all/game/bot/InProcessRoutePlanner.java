@@ -22,8 +22,17 @@ public final class InProcessRoutePlanner implements RoutePlanner {
 
     private static volatile boolean configured;
 
-    private static final int MAX_SHARED_ENTRIES = 8_000;
-    private static final int MAX_SHARED_NODES = 4_000_000;
+    private static final int MAX_SHARED_ENTRIES = 2_000;
+    private static final int MAX_SHARED_NODES = 500_000;
+
+    /** Clears the process-wide shared route caches (e.g., between games in multi-seed benchmarks). */
+    public static void clearSharedCache() {
+        synchronized (PLAIN_CACHE) {
+            PLAIN_CACHE.clear();
+            TARGET_CACHE.clear();
+            sharedNodes = 0;
+        }
+    }
 
     private record PlainKey(int maxTurns, String startNode, List<EngineSpec> engines, int dryMass, int fuelSteps, int normCyclePos) {}
     private record TargetKey(PlainKey base, String target) {}

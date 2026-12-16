@@ -45,20 +45,25 @@ public final class StateEvaluator {
         this.params = params;
     }
 
-    /** Heuristic evaluation of {@code g} from seat {@code me}'s perspective. */
+    /** Heuristic evaluation of {@code g} from seat {@code me}'s perspective (phase-aware VP + forward-looking engine potentials). */
     public double eval(GameState g, int me) {
         Player p = g.players.get(me);
         Score myScore = Events.score(g, me);
         int politicsVp = myScore.delegates + myScore.politics;
         int coreVp = myScore.total - politicsVp;
-        double engineScore = evalEngine(g, me, p, myScore);
+        double vpW = PhaseManager.vpWeight(g);
+        double engW = PhaseManager.engineWeight(g);
+
+        double vpTerm = (0.35 + 1.65 * vpW) * coreVp
+                + (1.20 * Math.max(0.0, vpW - 0.35)) * politicsVp;
+        double engineScore = (0.55 + 0.45 * engW) * evalEngine(g, me, p, myScore);
         MilestoneManager.Snapshot ms = MilestoneManager.evaluate(g, me);
         double milestoneShaping = (ms.homeBernal() ? 4.5 : 0.0)
                 + (ms.firstFactory() ? 5.0 : 0.0)
                 + (ms.stableEconomy() ? 1.5 : 0.0)
                 + (ms.lateTech() ? 2.0 : 0.0);
 
-        return 0.35 * coreVp + engineScore + milestoneShaping;
+        return vpTerm + engineScore + milestoneShaping;
     }
 
     private double evalEngine(GameState g, int me, Player p, Score myScore) {
@@ -85,20 +90,51 @@ public final class StateEvaluator {
             }
         }
 
-        // Pillar 4: Diverse factories, claims & Space Elevators
+        // Pillar 4: Diverse factories, claims, Space Elevators & Dirtside-promotable Factory readiness
         Set<String> uniqueSpecs = new HashSet<>();
         int connectedElevators = 0;
+        int unbuiltElevatorEnds = 0;
+        boolean hasPromotableDirtsideSite = false;
+        boolean needSecondBernal = hasHome && com.hf4all.game.bot.goals.DirtsideBernalGoal.anchoredSecond(p) == null;
+        List<CardDb.Dome> deckBernalDomes = null;
+        if (needSecondBernal && StateOps.hasModule(g, "m2")) {
+            deckBernalDomes = new ArrayList<>();
+            List<String> bDeck = g.decks.get("bernal");
+            if (bDeck != null) {
+                for (String bid : bDeck) {
+                    var ws = Cards.sideStats(bid, "w");
+                    if (ws != null && ws.dome != null) deckBernalDomes.add(ws.dome);
+                }
+            }
+        }
         for (String id : StateOps.siteIds(g)) {
             Site s = g.sites.get(id);
             if (s == null || s.claim == null || s.claim != me || !s.factory) continue;
             GameMap.Node n = map.node(id);
             if (n != null && n.spec != null) uniqueSpecs.add(n.spec);
-            if (Elevators.connected(g, id)) connectedElevators++;
+            if (Elevators.connected(g, id)) {
+                connectedElevators++;
+            } else if (StateOps.hasModule(g, "m1")) {
+                for (var e : Elevators.all()) {
+                    if (e.module() == null && !Elevators.built(g, e.id()) && (id.equals(e.a()) || id.equals(e.b()))) {
+                        unbuiltElevatorEnds++;
+                        break;
+                    }
+                }
+            }
+            if (needSecondBernal && !hasPromotableDirtsideSite && n != null && !Operations.isLuna(id)
+                    && deckBernalDomes != null && !com.hf4all.game.bot.goals.DirtsideBernalGoal.anchorSpaces(id).isEmpty()) {
+                for (CardDb.Dome d : deckBernalDomes) {
+                    if (Promotion.colonyKind(d, n) != null) { hasPromotableDirtsideSite = true; break; }
+                }
+            }
         }
         score += 7.0 * myScore.factories
                 + 5.5 * uniqueSpecs.size()
                 + 2.2 * myScore.claims
-                + 5.0 * connectedElevators;
+                + 7.0 * connectedElevators
+                + 2.8 * unbuiltElevatorEnds
+                + (hasPromotableDirtsideSite ? 4.0 : 0.0);
 
         MilestoneManager.Snapshot ms = MilestoneManager.evaluate(g, me);
         if (hasHome && ms.firstFactory()) {
@@ -243,6 +279,8 @@ public final class StateEvaluator {
                         activeColCount++;
                     }
                     if ("engineer".equals(st.profession) && (ownFactoryHere || bernalDirtsideHere)) score += 4.5;
+                    if ("miner".equals(st.profession) && (ownFactoryHere || bernalDirtsideHere)) score += 3.0;
+                    if ("prospector".equals(st.profession) && ("rocket".equals(key) || ownFactoryHere)) score += 2.0;
                     continue;
                 }
                 boolean op = Cards.operational(an, i);
@@ -374,16 +412,19 @@ public final class StateEvaluator {
             var views = Futures.views(g);
             if (views != null) {
                 for (Futures.View v : views) {
-                    if (!v.done && v.ok) score += 4.0;
+                    if (!v.done && v.ok) score += 6.0 + 1.2 * v.vp;
                 }
             }
         }
 
-        // Economy: modest Aqua utility so money converts into development
+        // Economy: modest Aqua utility so money converts into development; penalize endgame hoarding
         int yearsLeft = Currency.yearsLeft(g);
         Currency.Purse purse = Currency.purse(params, Math.max(0, p.aquas), hasHome, yearsLeft);
         double aquaUtil = p.aquas <= 0 ? 0.0 : purse.cost(p.aquas);
         score += Math.min(2.0, 0.14 * aquaUtil);
+        if (yearsLeft <= 12 && p.aquas > 15) {
+            score -= 0.08 * Math.min(40, p.aquas - 15);
+        }
 
         // Hand patent cards (keep light reserve)
         int patents = Contracts.patentHand(p);
@@ -480,7 +521,7 @@ public final class StateEvaluator {
             if (s == null || !s.factory || s.claim == null || s.claim != me) continue;
             if (!BernalStack.bernalsServing(g, me, sid).isEmpty()) continue;
             if (Promotion.colonyKind(dome, map.node(sid)) == null) continue;
-            for (String n : map.adj(sid)) {
+            for (String n : com.hf4all.game.bot.goals.DirtsideBernalGoal.anchorSpaces(sid)) {
                 if (isNodeValidDirtsideAnchorage(g, me, p, n, dome)) return true;
             }
         }

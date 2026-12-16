@@ -91,11 +91,21 @@ final class AuctionValuator {
 
         CardDb.CardDef def = GameData.get().cards.def(cardId);
         if (def == null) return bonus;
+        Set<String> needed = neededSupportTags(p);
         CardStats front = Cards.sideStats(cardId, def.frontKey());
         if (front != null && front.prov != null) {
-            Set<String> needed = neededSupportTags(p);
-            if (matchesSupport(front.prov.gen, needed)) bonus += 0.6;
-            if (matchesSupport(front.prov.reactor, needed)) bonus += 0.6;
+            if (matchesSupport(front.prov.gen, needed)) bonus += 0.8;
+            if (matchesSupport(front.prov.reactor, needed)) bonus += 0.8;
+        }
+        if (def.b != null) {
+            CardStats back = Cards.sideStats(cardId, "b");
+            if (back != null && back.prov != null) {
+                if (matchesSupport(back.prov.gen, needed)) bonus += 0.5;
+                if (matchesSupport(back.prov.reactor, needed)) bonus += 0.5;
+            }
+        }
+        if ("radiator".equals(deck) && needsRadiator(p)) {
+            bonus += 0.8;
         }
         return bonus;
     }
@@ -112,6 +122,12 @@ final class AuctionValuator {
             CardDb.CardDef d = GameData.get().cards.def(id);
             if (d == null) continue;
             addReqs(Cards.sideStats(id, d.frontKey()), needed);
+            if (d.b != null && ("gw".equals(GameData.get().cards.deckOf(id)) || "thruster".equals(GameData.get().cards.deckOf(id)))) {
+                addReqs(Cards.sideStats(id, "b"), needed);
+            }
+            if (d.p != null && "gw".equals(GameData.get().cards.deckOf(id))) {
+                addReqs(Cards.sideStats(id, "p"), needed);
+            }
         }
         for (String k : StateOps.STACKS) {
             Stack s = p.stacks.get(k);
@@ -119,9 +135,35 @@ final class AuctionValuator {
             for (CardInst c : s.cards) {
                 if (c.crew != null) continue;
                 addReqs(Cards.stats(c), needed);
+                if (com.hf4all.game.engine.Isotope.isGw(c) && "b".equals(c.side)) {
+                    addReqs(Cards.sideStats(c.id, "p"), needed);
+                }
             }
         }
         return needed;
+    }
+
+    private static boolean hasTherms(CardStats st) {
+        return st != null && st.req != null && st.req.therms != null && st.req.therms > 0;
+    }
+
+    private static boolean needsRadiator(Player p) {
+        for (String id : p.hand) {
+            CardDb.CardDef d = GameData.get().cards.def(id);
+            if (d == null) continue;
+            if (hasTherms(Cards.sideStats(id, d.frontKey()))) return true;
+            if ("gw".equals(GameData.get().cards.deckOf(id)) && d.p != null && hasTherms(Cards.sideStats(id, "p"))) return true;
+        }
+        for (String k : StateOps.STACKS) {
+            Stack s = p.stacks.get(k);
+            if (s == null) continue;
+            for (CardInst c : s.cards) {
+                if (c.crew != null) continue;
+                if (hasTherms(Cards.stats(c))) return true;
+                if (com.hf4all.game.engine.Isotope.isGw(c) && "b".equals(c.side) && hasTherms(Cards.sideStats(c.id, "p"))) return true;
+            }
+        }
+        return false;
     }
 
     private static int countOwnedDeck(Player p, String deck) {
