@@ -166,6 +166,22 @@ public final class GwPlanBuilder {
             if (moveFree) { MacroAction f = leg(leaf(new FlightLeaf(FlightLeaf.args("rocket", o.node, null), params), g, me, ctx), params); if (f != null) return f; }
             return opFree ? refuel(g, me, ctx, params, true) : null;
         }
+        if (!"rocket".equals(key)) {
+            Stack o = p.stacks.get(key);
+            if (o == null) return null;
+            if (o.node.equals(r.node)) {
+                CardInst gwCard = GwRocketGoal.gwCard(g, me);
+                if (gwCard != null && gwCard.uid != null) {
+                    MacroAction tr = first(leaf(new TransferLeaf(TransferLeaf.args(key, "rocket", List.of(gwCard.uid)), params), g, me, ctx));
+                    if (tr != null) return tr;
+                }
+                return null;
+            }
+            MacroAction t = toward(gw, g, me, ctx, params, gw.tripTo(g, me, List.of(o.node)), opFree, moveFree);
+            if (t != null) return t;
+            if (moveFree) { MacroAction f = leg(leaf(new FlightLeaf(FlightLeaf.args("rocket", o.node, null), params), g, me, ctx), params); if (f != null) return f; }
+            return opFree ? refuel(g, me, ctx, params, true) : null;
+        }
         if (!GwRocketGoal.operational(g, me)) {
             List<GwRocketGoal.Fix> fx = gw.fixes(g, me, key);
             for (GwRocketGoal.Fix f : fx) {

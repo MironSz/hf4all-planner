@@ -104,6 +104,7 @@ public final class WriteOff {
                     CardInst c = st.cards.get(i);
                     if (!mine.test(c) || BernalStack.isBernalCard(c) != bernal) continue;
                     if (ops.exec(Cmd.of("actions.voluntaryDecommission", key, i).labeled("write-off: decommission to the Hand"))) did = true;
+                    if (ops.state().pending != null) return did;
                 }
             }
             Player q = ops.state().players.get(me);

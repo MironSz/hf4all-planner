@@ -1291,7 +1291,11 @@ public final class DirtsideBernalGoal implements Goal {
             return out;
         }
         int bi = handIndex(g, me);
-        if (bi >= 0) out.add(Asks.to(this, params, BuildBernalLeaf.NAME, Map.of("card", p.hand.get(bi)), "construct the second Bernal at the Home Bernal"));
+        if (bi >= 0) {
+            out.add(Asks.to(this, params, BuildBernalLeaf.NAME, Map.of("card", p.hand.get(bi)), "construct the second Bernal at the Home Bernal"));
+            if (BernalStack.BUILD_COST + params.economy.reserveAquas > p.aquas)
+                out.add(Asks.aquas(this, params, BernalStack.BUILD_COST + params.economy.reserveAquas, g.year, "Aquas to construct the second Bernal"));
+        }
         else if (Operations.limitBlock(p, "bernal") != null && uselessHand(g, me) >= 0) { // change 149: the useless Hand Bernal goes to make room
             String id = p.hand.get(uselessHand(g, me));
             out.add(Asks.sale(this, params, id, "sell " + GameData.get().cards.def(id).front().name + ": no Factory of ours promotes it, room for one that does"));

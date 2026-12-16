@@ -914,7 +914,10 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
     private ProjectPlan buildProject(GameState g, List<String> order, String now) {
         for (String id : order) {
             Integer last = projectTried.get(id);
-            if (!id.equals(now) && last != null && g.year - last < params.projects.commit.retryTurns) continue;
+            int retry = (!params.contractPlans.builtTwOnly && ("tw".equals(id) || "gw".equals(id) || "gw-op".equals(id) || "gw-made".equals(id)
+                    || "dirtside-up".equals(id) || "dirtside".equals(id) || "ship-trip".equals(id) || "contract".equals(id)))
+                    ? 1 : params.projects.commit.retryTurns;
+            if (!id.equals(now) && last != null && g.year - last < retry) continue;
             if (!com.hf4all.game.bot.goals.ProjectDefs.applies(id, g, pi, goals, params)) continue;
             // DP-01: the card step is committed only once it found no spare Operation for dirtside.pathCardWait Turns (withDirtsideCard)
             if ("dirtside".equals(id) && params.dirtside.pathEnabled && dirtsideCardWait < params.dirtside.pathCardWait && dirtsideBeforeTrip(g)) continue;
@@ -965,6 +968,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             if (p == null && !params.contractPlans.builtTwOnly && ((id.startsWith("gw") && !"gw-card".equals(id)) || ("tw".equals(id) && params.projects.gw.twBuilt))) {
                 GoalPlanner.Plan built = builtGwPlan(g, id, done);
                 if (built != null) { log.note(g, pi, "project " + id + ": the plan built from the GW model"); p = built; }
+                else continue;
             }
             if (p == null) p = planner.planProject(g, pi, com.hf4all.game.bot.goals.ProjectDefs.goalsOf(id, goals), com.hf4all.game.bot.goals.ProjectDefs.strategic(id), horizonOf(id), done);
             // GT-04: a contract project the greedy search found no plan for is built from the contract itself (ContractPlanBuilder)
@@ -1008,7 +1012,8 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 log.note(g, pi, "project " + id + ": a roll of its plan may take what our Operational GW needs - not committed (" + belt + ")");
                 continue;
             }
-            if ("factory".equals(id) && params.projects.commit.typeSlack >= 0) {
+            if ("factory".equals(id) && (params.projects.commit.typeSlack >= 0
+                    || (!params.contractPlans.builtTwOnly && params.projects.commit.typeSlackGwDome > 0 && gwDomeType(g) != null))) {
                 GoalPlanner.Plan typed = byTypePlan(g, id, p, done);
                 if (typed == p && newTypeSlack(g) >= 0) typed = byNewType(g, id, p, done); // OT-15, OT-16
                 if (typed != p) p = pruned(g, typed, done, id);
@@ -1385,7 +1390,8 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         com.hf4all.game.model.Stack r = g.players.get(pi).stacks.rocket;
         boolean iso = r != null && "rocket".equals(com.hf4all.game.bot.goals.GwRocketGoal.gwStack(g, pi)) && com.hf4all.game.bot.goals.GwRocketGoal.operational(g, pi)
                 && !FuelPump.freeGw(r) && g.players.get(pi).isoStd != null;
-        for (int first : iso ? new int[] {0, 3, 6} : new int[] {0}) {
+        int[] isoTries = !params.contractPlans.builtTwOnly ? new int[] {0, 3} : new int[] {0, 3, 6};
+        for (int first : iso ? isoTries : new int[] {0}) {
             com.hf4all.game.bot.goals.ContractPlanBuilder.Diag diag = new com.hf4all.game.bot.goals.ContractPlanBuilder.Diag();
             diag.spare = com.hf4all.game.bot.goals.ContractPlanBuilder.RETURN_SPARE; // the way back's fuel first; without it when that Rocket does not fly the route
             GoalPlanner.Plan p = builtContractPlan(g, done, horizon, gw, cg, first, diag);
@@ -1623,7 +1629,7 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             return first;
         }
         double e1 = expectedTurns(g, first, n1), ek = expectedTurns(g, pk, nk);
-        double slack = params.projects.commit.typeSlack;
+        double slack = Math.max(0, params.projects.commit.typeSlack);
         // OT-15b: a first plan to a type we own gives the type plan's Site the slack a type we lack has (x2-s43147 P0 Y62: Hertha, M, E 14.0 vs
         // Ceres, C, E 6.0 "too far" under typeSlack 6; OT-15's own plan went to Phaethon, H, and stranded the Rocket - a third C Factory came)
         if (newTypeSlack(g, nk) > slack && com.hf4all.game.bot.goals.FactoryNetworkGoal.ownsFactory(g, pi, map.node(n1).spec) != null) slack = newTypeSlack(g, nk);
@@ -1838,6 +1844,8 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
     /** FW-09: the Turns project {@code id} may take (the second Bernal's whole way is longer). */
     private int horizonOf(String id) {
         if ("contract".equals(id)) return params.contractPlans.horizon;
+        if (!params.contractPlans.builtTwOnly && ("tw".equals(id) || (id.startsWith("gw") && !"gw-card".equals(id))))
+            return Math.max(14, params.projects.commit.horizon);
         return "dirtside".equals(id) ? params.projects.commit.horizonDirtside : "ship-up".equals(id) ? params.projects.commit.horizonShipUp
                 : "ship-trip".equals(id) ? params.projects.commit.horizonShipTrip : params.projects.commit.horizon;
     }
@@ -2412,7 +2420,8 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
             double value = cs.vp + cp.implantVp * kinds + advVp + whenVp - cp.defaultVp * pDef - c.turns(turns) + twVp;
             String why = String.format(java.util.Locale.ROOT, "plan %d Turns (%d ms), risky rolls %d, new implant kinds %d, adv %.2f + when %.2f VP, P(default) %.2f%s: value %.2f VP",
                     turns, plan.millis(), hazards, kinds, advVp, whenVp, pDef, twVp != 0 ? String.format(java.util.Locale.ROOT, ", unlocks our TW %+.2f", twVp) : "", value);
-            boolean ok = value > cp.minValueVp && turns + homeTurns <= maxYears;
+            boolean fitsGame = cp.builtTwOnly || turns + homeTurns + cp.slackYears + 2 <= Currency.yearsLeft(g);
+            boolean ok = value > cp.minValueVp && turns + homeTurns <= maxYears && fitsGame;
             if (!ok) return contractNo(id, side, why + " (needs > " + cp.minValueVp + ")");
             return new ContractEvaluator.Eval(id, side, cs.name, cs.vp, cs.adv, cs.mass == null ? 0 : cs.mass, cs.late, true, why, turns, turns, bid, hazards, 0, 0, 0, value,
                     List.of(), List.of(), null, 0, 0, null);

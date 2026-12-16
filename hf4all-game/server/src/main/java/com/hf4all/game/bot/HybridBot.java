@@ -56,8 +56,8 @@ public final class HybridBot implements BotPlayer {
     private static BotParams tuneForHybrid(BotParams base) {
         BotParams p = Json.copy(base, BotParams.class);
 
-        // Multi-turn DAG lookahead (kept at 3 for speed alongside committed Projects) & 5-turn route search
-        p.planner.horizon = 3;
+        // Multi-turn DAG lookahead (kept at 2 for speed alongside committed Projects) & 5-turn route search
+        p.planner.horizon = 2;
         p.planner.maxTurns = 5;
         p.planner.routeCacheNodes = 300_000;
 
@@ -67,14 +67,14 @@ public final class HybridBot implements BotPlayer {
         p.contractPlans.builtTwOnly = false;
         p.contractPlans.open = true;
         p.contractPlans.implants = true;
-        p.contractPlans.horizon = 9;
+        p.contractPlans.horizon = 6;
         p.contractPlans.minValueVp = 1.2;
         p.contractPlans.openFirstVp = 2.2;
         p.contractPlans.reviewFirstVp = 2.0;
-        p.contractPlans.reviewEveryYears = 4;
-        p.contractPlans.reviewEveryYearsTw = 2;
+        p.contractPlans.reviewEveryYears = 6;
+        p.contractPlans.reviewEveryYearsTw = 6;
         p.contractPlans.reviewTwShare = 0.5;
-        p.contractPlans.revalueYears = 3;
+        p.contractPlans.revalueYears = 6;
         p.contractPlans.twTurnVp = 0.5;
         p.contractPlans.twUnlockVp = 10.0;
 
@@ -85,9 +85,9 @@ public final class HybridBot implements BotPlayer {
         p.projects.aquasPerOp = 1.5;
         p.projects.commit.enabled = true;
         p.projects.commit.order = java.util.List.of("tw", "gw", "gw-op", "gw-made", "gw-card", "dirtside-up", "dirtside", "ship-trip", "factory");
-        p.projects.commit.horizon = 7;
+        p.projects.commit.horizon = 5;
         p.projects.commit.riskSites = 1;
-        p.projects.commit.retryTurns = 5;
+        p.projects.commit.retryTurns = 8;
         p.projects.commit.idleGate = true;
         p.projects.commit.typeSlack = -1;
         p.projects.commit.newTypeSlack = -1;
@@ -96,7 +96,7 @@ public final class HybridBot implements BotPlayer {
 
         p.projects.gw.enabled = true;
         p.projects.gw.weight = 0.35;
-        p.projects.gw.useTurns = 2;
+        p.projects.gw.useTurns = 0;
         p.projects.gw.cardOverlap = true;
         p.projects.gw.ownMakerFirst = true;
         p.projects.gw.promoteFirst = true;
@@ -105,6 +105,14 @@ public final class HybridBot implements BotPlayer {
         p.projects.gw.twBuilt = true;
         p.projects.gw.twContract = true;
         p.projects.gw.twParade = true;
+        p.projects.gw.domeFirst = true;
+        p.projects.gw.domeFirstYears = 20;
+        p.projects.gw.freeDiscard = true;
+        p.projects.gw.cycleRoom = true;
+        p.projects.gw.maroonedFree = true;
+        p.projects.gw.chainSupports = true;
+        p.projects.gw.beltGuard = 0.25;
+        p.projects.gw.beltStake = 2.0;
 
         // Dirtside Bernal Path (DP-01..DP-07) + front-loaded stage credit + Lab promotion under noPromotionImplants
         p.dirtside.pathEnabled = true;
@@ -112,11 +120,12 @@ public final class HybridBot implements BotPlayer {
         p.dirtside.pathHomeCarrier = true;
         p.dirtside.pathFundraise = true;
         p.dirtside.pathMinFactories = 2;
+        p.dirtside.pathCardYearsLeft = 10;
         p.dirtside.pathSiteWant = 4.5;
-        p.dirtside.pathCardWait = 3;
-        p.dirtside.pathSetAside = 4;
-        p.dirtside.pathFillerWait = 3;
-        p.dirtside.pathTripTurns = 12;
+        p.dirtside.pathCardWait = 2;
+        p.dirtside.pathSetAside = 2;
+        p.dirtside.pathFillerWait = 2;
+        p.dirtside.pathTripTurns = 16;
         p.dirtside.priority *= 1.50;
         p.dirtside.value = 10.0;
         p.dirtside.stageValue.put("card", 1.4);
@@ -142,6 +151,11 @@ public final class HybridBot implements BotPlayer {
         p.factoryNetwork.upgradeMinCards = 99; // disable redundant slow factory-up project (factory + ship-up/ship-trip handle upgrades)
         p.factoryNetwork.planGwMaker = Math.max(p.factoryNetwork.planGwMaker, 8.0);
         p.factoryNetwork.planGwDome = Math.max(p.factoryNetwork.planGwDome, 10.0);
+        p.factoryNetwork.planGwDomeOp = 14.0;
+        p.factoryNetwork.planGwDomeOpYears = 8;
+        p.factoryNetwork.planGwPair = 8.0;
+        p.factoryNetwork.planGwNeed = 8.0;
+        p.factoryNetwork.planGwPairYears = 20;
 
         p.goodRocket.upBlackMinNet = 3;
         p.goodRocket.upBlackShare = 0.1;
