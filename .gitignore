@@ -51,3 +51,7 @@ test_out.txt
 # Local-only archived experiments (not for VCS)
 archived/
 /loop-games/
+
+### Python / tuning scratch ###
+__pycache__/
+hf4all-game/server/tuning-hybrid*/tmp/

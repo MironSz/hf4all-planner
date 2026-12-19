@@ -392,7 +392,7 @@ class JavaBridge:
             "--bot",
             self.bot_kind,
             "--params",
-            str(params_path),
+            str(params_path.resolve()),
             "--cycles",
             str(cycles),
             "--seats",
@@ -636,14 +636,14 @@ class WeightTuner:
         self.bridge = bridge
         self.space = space
         self.weights = weights
-        self.out_dir = out_dir
+        self.out_dir = out_dir.resolve()
         self.out_dir.mkdir(parents=True, exist_ok=True)
         self.args = args
-        self.cache = EvalCache(out_dir / "cache.jsonl")
-        self.history_path = out_dir / "history.jsonl"
-        self.best_path = out_dir / "best_params.json"
-        self.leaderboard_path = out_dir / "leaderboard.md"
-        self.state_path = out_dir / "state.json"
+        self.cache = EvalCache(self.out_dir / "cache.jsonl")
+        self.history_path = self.out_dir / "history.jsonl"
+        self.best_path = self.out_dir / "best_params.json"
+        self.leaderboard_path = self.out_dir / "leaderboard.md"
+        self.state_path = self.out_dir / "state.json"
         self.start_time = time.monotonic()
         self.deadline = self.start_time + args.hours * 3600.0 if args.hours > 0 else float("inf")
         self.leaderboard: list[EvalResult] = []
@@ -734,6 +734,94 @@ class WeightTuner:
             self.leaderboard.sort(key=lambda x: x.score, reverse=True)
         self._print_eval_line(ev)
         return ev
+
+    def evaluate_batch(
+        self,
+        items: list[tuple[str, dict[str, Any]]],
+        seeds: list[int],
+        record_history: bool = True,
+    ) -> list[EvalResult]:
+        """Evaluate multiple (label, params) candidates across `seeds` sharing one parallel JVM pool."""
+        t0 = time.monotonic()
+        hashes: list[str] = [params_hash(p) for _, p in items]
+        seed_maps: list[dict[int, dict[str, Any]]] = [{} for _ in items]
+        hits_per_item: list[int] = [0 for _ in items]
+        jobs: list[tuple[int, int, Path, str]] = []  # (item_idx, seed, param_file, cache_key)
+        queued_keys: dict[str, list[tuple[int, int]]] = {}
+
+        for idx, (_lbl, params) in enumerate(items):
+            p_hash = hashes[idx]
+            param_file = self.out_dir / "tmp" / f"cand-{p_hash}.json"
+            wrote = False
+            for s in seeds:
+                ck = self.cache.make_key(p_hash, self.args.bot, self.args.cycles, self.args.seats, self.args.until_year, s)
+                cached = self.cache.get(ck)
+                if cached is not None:
+                    seed_maps[idx][s] = cached
+                    hits_per_item[idx] += 1
+                elif ck in queued_keys:
+                    queued_keys[ck].append((idx, s))
+                else:
+                    if not wrote:
+                        param_file.parent.mkdir(parents=True, exist_ok=True)
+                        param_file.write_text(json.dumps(params, indent=2), encoding="utf-8")
+                        wrote = True
+                    queued_keys[ck] = [(idx, s)]
+                    jobs.append((idx, s, param_file, ck))
+
+        if jobs:
+            workers = min(self.args.parallel, len(jobs))
+            with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as ex:
+                fut_map = {
+                    ex.submit(
+                        self.bridge.run_seed,
+                        pf,
+                        s,
+                        self.args.cycles,
+                        self.args.seats,
+                        self.args.time_limit,
+                        self.args.until_year,
+                    ): ck
+                    for (_idx, s, pf, ck) in jobs
+                }
+                for fut in concurrent.futures.as_completed(fut_map):
+                    ck = fut_map[fut]
+                    res = fut.result()
+                    if not res.get("error"):
+                        self.cache.put(ck, res)
+                    for i_idx, s_val in queued_keys[ck]:
+                        seed_maps[i_idx][s_val] = res
+
+        wall = time.monotonic() - t0
+        ignore_trunc = self.args.until_year is not None
+        out: list[EvalResult] = []
+        for idx, (lbl, params) in enumerate(items):
+            total_score = 0.0
+            agg_parts: dict[str, float] = {}
+            for s in seeds:
+                sc, pts = score_seed(seed_maps[idx][s], self.weights, ignore_trunc=ignore_trunc)
+                total_score += sc
+                for k, v in pts.items():
+                    agg_parts[k] = agg_parts.get(k, 0.0) + v
+            n = max(1, len(seeds))
+            ev = EvalResult(
+                p_hash=hashes[idx],
+                params=params,
+                seeds=list(seeds),
+                seed_results=seed_maps[idx],
+                score=round(total_score / n, 4),
+                breakdown={k: round(v / n, 3) for k, v in agg_parts.items()},
+                wall_sec=round(wall, 1),
+                cached_hits=hits_per_item[idx],
+                label=lbl,
+            )
+            if record_history:
+                self._append_history(ev)
+                self.leaderboard.append(ev)
+                self.leaderboard.sort(key=lambda x: x.score, reverse=True)
+            self._print_eval_line(ev)
+            out.append(ev)
+        return out
 
     def evaluate_two_stage(
         self,
@@ -990,24 +1078,45 @@ class WeightTuner:
             successes = 0
             tried = 0
 
+            offspring: list[tuple[str, dict[str, Any]]] = []
+            seen_hashes = {best.p_hash}
             for child_idx in range(1, lam + 1):
-                if self.should_stop():
-                    break
                 cand = self.mutate_es(best.params, keys, sigma, mutate_prob)
-                if params_hash(cand) == best.p_hash:
+                h = params_hash(cand)
+                if h in seen_hashes:
                     continue
-                tried += 1
-                ev = self.evaluate_two_stage(
-                    cand,
-                    screen_seeds,
-                    full_seeds,
-                    inc_screen,
-                    label=f"es-g{gen}-c{child_idx}",
-                )
-                if set(ev.seeds) == set(full_seeds) and ev.score > best.score:
-                    successes += 1
-                    if gen_best is None or ev.score > gen_best.score:
-                        gen_best = ev
+                seen_hashes.add(h)
+                offspring.append((f"es-g{gen}-c{child_idx}", cand))
+
+            tried = len(offspring)
+            if offspring:
+                two_stage = bool(screen_seeds) and set(screen_seeds) != set(full_seeds)
+                if two_stage:
+                    screen_evs = self.evaluate_batch(
+                        [(f"{lbl}[screen]", p) for lbl, p in offspring],
+                        screen_seeds,
+                        record_history=False,
+                    )
+                    to_confirm: list[tuple[str, dict[str, Any]]] = []
+                    for (lbl, p), sev in zip(offspring, screen_evs):
+                        if sev.score >= inc_screen - self.args.screen_margin:
+                            to_confirm.append((f"{lbl}[confirm]", p))
+                        else:
+                            self._append_history(sev)
+                    confirm_evs = (
+                        self.evaluate_batch(to_confirm, full_seeds, record_history=True)
+                        if to_confirm and not self.should_stop()
+                        else []
+                    )
+                    evals = confirm_evs
+                else:
+                    evals = self.evaluate_batch(offspring, full_seeds, record_history=True)
+
+                for ev in evals:
+                    if set(ev.seeds) == set(full_seeds) and ev.score > best.score:
+                        successes += 1
+                        if gen_best is None or ev.score > gen_best.score:
+                            gen_best = ev
 
             if tried > 0:
                 recent_successes.append(1 if successes > 0 else 0)
