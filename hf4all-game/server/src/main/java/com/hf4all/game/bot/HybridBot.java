@@ -50,6 +50,7 @@ public final class HybridBot implements BotPlayer {
         this.delegate.setEvalBonus(this.stateEvaluator::eval, EVAL_WEIGHT);
         this.homeLab = new HomeLab(pi, tuned, log);
         this.delegate.muteHomeBernal(this.homeLab::muting);
+        this.delegate.muteDirtsideBernal(this.homeLab::muting);
     }
 
     /**

@@ -523,6 +523,14 @@ public final class BotParams {
         public int maxStuckTurns = 4;
         /** Penalty in VP per Radiation Belt roll risked on a route (the supports are fragile). */
         public double beltCost = 1.0;
+        /** The Rocket may carry the Bernal as Cargo (2B1b), out and back; the Rocket is held by the trip meanwhile. */
+        public boolean cargo = true;
+        /** VP per Turn the Rocket is held by the trip (carrying the Bernal, or delivering its generator). */
+        public double rocketTurnCost = 0.6;
+        /** The return's generator may be ET-produced at the Bernal's Dirtside Factory straight into the Bernal Stack (2A7e). */
+        public boolean etRepower = true;
+        /** The return's generator may be boosted to LEO later and delivered by the Rocket. */
+        public boolean deliver = true;
     }
 
     public static final class Dirtside {

@@ -81,7 +81,13 @@ public final class DirtsideBernalGoal implements Goal {
 
     private static int yearsLeft(GameState g) { return g.config.cycles * 12 - g.year; }
 
+    private java.util.function.BooleanSupplier mute;
+
+    /** HomeLab: {@code m} true = the goal is inactive while the Home Bernal rides in the Rocket (null: never muted). */
+    public void mute(java.util.function.BooleanSupplier m) { this.mute = m; }
+
     @Override public boolean active(GameState g, int me) {
+        if (mute != null && mute.getAsBoolean()) return false;
         Player p = g.players.get(me);
         if (!StateOps.hasModule(g, "m2") || !BernalStack.hasHome(p) || yearsLeft(g) < params.dirtside.minYearsLeft) return false;
         if (anchoredSecond(p) != null && BernalKit.bernalStack(p) == null && !aboard(p)) return !stagesLeft(g, me).isEmpty(); // change 170: its Lab promotion

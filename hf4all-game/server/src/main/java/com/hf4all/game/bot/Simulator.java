@@ -181,6 +181,8 @@ public final class Simulator implements GameOps {
     @Override public boolean exec(Cmd c) {
         boolean ours = Pendings.seat(g) == me;
         if (ours) {
+            String held = StackHolds.veto(g, me, c);
+            if (held != null) { lastRefusal = held; return false; }
             for (Invariants.Violation v : invariants.check(g, me, c, c.evidence())) {
                 if (!v.hard()) continue;
                 lastRefusal = "invariant " + v.rule() + ": " + v.message();

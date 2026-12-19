@@ -489,7 +489,7 @@
   },
 
   "homeLab": {
-    "_doc": "The Home Bernal upgraded into a Lab (bot.HomeLab, off by default; HybridBot turns it on): unanchored with free dirt Fuel (2B6c), flown on its own triangle to a Space next to a Colony of ours of its dome type, anchored there and promoted (2A3b), then flown back to a Home Orbit (the promoted Home Bernal keeps its HOME Ability) or left as a Dirtside Bernal. Start when promoValue + colonistValue + max(return, stay) - trip cost >= minGain; trip cost = turnCost per Turn without a Home + aquaValue per Aqua of supports + beltCost per belt risked; stay = Dirtside hydration (+2 per Dirtside for Climate Control / Tourism Labs) + stayBias - (6 + homeYearValue x years left).",
+    "_doc": "The Home Bernal upgraded into a Lab (bot.HomeLab, off by default; HybridBot turns it on): unanchored with free dirt Fuel (2B6c), flown on its own triangle to a Space next to a Colony of ours of its dome type, anchored there and promoted (2A3b), then flown back to a Home Orbit (the promoted Home Bernal keeps its HOME Ability) or left as a Dirtside Bernal. Start when promoValue + colonistValue + max(return, stay) - trip cost >= minGain; trip cost = turnCost per Turn without a Home + aquaValue per Aqua of supports + beltCost per belt risked; stay = Dirtside hydration (+2 per Dirtside for Climate Control / Tourism Labs) + stayBias - (6 + homeYearValue x years left). cargo: the Rocket may carry the Bernal instead (rocketTurnCost per Turn it is held); the return's generator: a spare boosted at the start, ET-produced at the Dirtside into the Bernal Stack (etRepower) or boosted to LEO later and delivered by the Rocket (deliver).",
     "enabled": false,
     "minYearsLeft": 14,
     "maxTripTurns": 6,
@@ -502,7 +502,11 @@
     "minGain": 0.0,
     "maxExtraMass": 4,
     "maxStuckTurns": 4,
-    "beltCost": 1.0
+    "beltCost": 1.0,
+    "cargo": true,
+    "rocketTurnCost": 0.6,
+    "etRepower": true,
+    "deliver": true
   },
 
   "_tune": {
@@ -594,6 +598,7 @@
     "homeLab.maxExtraMass": {"min": 0, "max": 12, "scale": "int"},
     "homeLab.maxStuckTurns": {"min": 2, "max": 10, "scale": "int"},
     "homeLab.beltCost": {"min": 0.25, "max": 4, "scale": "log"},
+    "homeLab.rocketTurnCost": {"min": 0.15, "max": 2.4, "scale": "log"},
     "futures.priority": {"min": 0.1288, "max": 2.061, "scale": "log"},
     "futures.startYear": {"min": 5, "max": 72, "scale": "int"},
     "writeOff.felony": {"min": 0.05, "max": 0.8, "scale": "log"},

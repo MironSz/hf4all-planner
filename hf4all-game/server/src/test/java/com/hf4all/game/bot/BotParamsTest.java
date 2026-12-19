@@ -98,7 +98,7 @@ class BotParamsTest {
             "goodRocket.upSingleShare", "goodRocket.upBlackShare", "goodRocket.upHereMinVp",
             // home-lab: the trip's own VP prices and its start threshold (absolute VP, never rescaled with a group)
             "homeLab.promoValue", "homeLab.colonistValue", "homeLab.turnCost", "homeLab.homeYearValue", "homeLab.aquaValue",
-            "homeLab.stayBias", "homeLab.minGain", "homeLab.beltCost");
+            "homeLab.stayBias", "homeLab.minGain", "homeLab.beltCost", "homeLab.rocketTurnCost");
 
     /** Every weight of the parameters (a double, or a table of doubles) is in exactly one group of the Normalizer, or a listed non-weight. */
     @Test

@@ -40,6 +40,8 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
                 lastRefusal = "a decision of seat " + Pendings.seat(g) + " (" + g.pending.type + ") is open";
                 return false;
             }
+            String held = StackHolds.veto(g, pi, c);
+            if (held != null) { lastRefusal = held; return false; }
             boolean hard = false;
             for (Invariants.Violation v : invariants.check(g, pi, c, c.evidence())) {
                 log.violation(g, pi, v, c);
@@ -245,6 +247,11 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
 
     void muteHomeBernal(java.util.function.BooleanSupplier m) {
         for (Goal x : goals) if (x instanceof com.hf4all.game.bot.goals.HomeBernalGoal hb) hb.mute(m);
+    }
+
+    /** HomeLab: the second-Bernal goal stays out of the way while the Home Bernal rides in the Rocket (it would take it for its own). */
+    void muteDirtsideBernal(java.util.function.BooleanSupplier m) {
+        for (Goal x : goals) if (x instanceof com.hf4all.game.bot.goals.DirtsideBernalGoal d) d.mute(m);
     }
 
     /** Wires a heuristic state evaluator shaper into the free planner ({@code evalWeight * (eval(s') - eval(s))}). */
