@@ -95,7 +95,10 @@ class BotParamsTest {
             // opening-tempo: shares of an importance / of a rank bonus and a model constant of the next Factory's ETA
             "opening.firstKitShare", "opening.firstMissTurns", "opening.firstSiteTypeShare", "opening.researchCards",
             // ship-upgrades: shares of a Black-Side set's worth (the single engine) and of a ship's cruise cost (each Black-Side card)
-            "goodRocket.upSingleShare", "goodRocket.upBlackShare", "goodRocket.upHereMinVp");
+            "goodRocket.upSingleShare", "goodRocket.upBlackShare", "goodRocket.upHereMinVp",
+            // home-lab: the trip's own VP prices and its start threshold (absolute VP, never rescaled with a group)
+            "homeLab.promoValue", "homeLab.colonistValue", "homeLab.turnCost", "homeLab.homeYearValue", "homeLab.aquaValue",
+            "homeLab.stayBias", "homeLab.minGain", "homeLab.beltCost");
 
     /** Every weight of the parameters (a double, or a table of doubles) is in exactly one group of the Normalizer, or a listed non-weight. */
     @Test

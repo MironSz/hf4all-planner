@@ -40,6 +40,7 @@ public final class BotParams {
     public Glitch glitch = new Glitch();
     public WriteOffP writeOff = new WriteOffP();
     public Dirtside dirtside = new Dirtside();
+    public HomeLab homeLab = new HomeLab();
     public Aquas aquas = new Aquas();
     public FuturesP futures = new FuturesP();
     public CrewHome crewHome = new CrewHome();
@@ -490,6 +491,40 @@ public final class BotParams {
     }
 
     /** A second Bernal anchored next to our Factories for their hydration (WNIOSKI 9). */
+    /**
+     * The Home Bernal upgraded into a Lab ({@link HomeLab}, off by default; HybridBot turns it on): unanchored (2B6, with free dirt Fuel),
+     * flown on its own triangle to a Space next to a Colony of ours of its dome type, anchored there (its Dirtsides) and promoted (2A3b), then
+     * either flown back and anchored in a Home Orbit (the promoted Home Bernal keeps its HOME Ability, 2B3i) or left as a Dirtside Bernal.
+     * Values in VP: the start needs promoValue + colonistValue + max(return, stay) - the trip's cost >= minGain.
+     */
+    public static final class HomeLab {
+        public boolean enabled = false;
+        /** Start only with at least this many years left. */
+        public int minYearsLeft = 14;
+        /** The outbound (and the return) flight in at most this many Turns. */
+        public int maxTripTurns = 6;
+        /** VP of the promotion itself (the Lab, the promoted Ability). */
+        public double promoValue = 6.0;
+        /** VP of the promoted Bernal's second Colonist. */
+        public double colonistValue = 1.5;
+        /** VP lost per Turn without a Home Bernal (profit, faction privilege, HOME Ability). */
+        public double turnCost = 0.8;
+        /** VP per year left of a Home Bernal (its profit and privileges) against staying as a Dirtside Bernal. */
+        public double homeYearValue = 0.15;
+        /** VP per Aqua spent on the supports' boost. */
+        public double aquaValue = 0.15;
+        /** VP added to staying (positive: stays more often). */
+        public double stayBias = 0.0;
+        /** The least net gain in VP to start. */
+        public double minGain = 0.0;
+        /** The most Mass of other cards (not the Bernal, its supports, Crew or Colonists) the Home Bernal may hold to start. */
+        public int maxExtraMass = 4;
+        /** Turns without progress before the driver gives the Bernal back to the goals. */
+        public int maxStuckTurns = 4;
+        /** Penalty in VP per Radiation Belt roll risked on a route (the supports are fragile). */
+        public double beltCost = 1.0;
+    }
+
     public static final class Dirtside {
         /** The goal is active while at least this many years are left. */
         public int minYearsLeft = 4;

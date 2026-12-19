@@ -238,6 +238,15 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         this.planner.setFreePromotions(on);
     }
 
+    /** HomeLab: the commands of the bot's own Turn (invariants, logging), the route planner, and the Home Bernal goal's mute. */
+    GameOps realOps(GameChannel channel) { this.channel = channel; return ops; }
+
+    RoutePlanner routePlanner() { return routes; }
+
+    void muteHomeBernal(java.util.function.BooleanSupplier m) {
+        for (Goal x : goals) if (x instanceof com.hf4all.game.bot.goals.HomeBernalGoal hb) hb.mute(m);
+    }
+
     /** Wires a heuristic state evaluator shaper into the free planner ({@code evalWeight * (eval(s') - eval(s))}). */
     void setEvalBonus(java.util.function.BiFunction<GameState, Integer, Double> evalBonus, double evalWeight) {
         this.planner.setEvalBonus(evalBonus, evalWeight);

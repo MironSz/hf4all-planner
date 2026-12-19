@@ -53,7 +53,7 @@ class ParamSpaceTest {
         covered.addAll(space.gauges());
         assertEquals(tunable, covered, "the _tune section and its gauges cover exactly the tunable numeric keys");
         for (String g : space.gauges()) assertTrue(!space.keys().contains(g), g + ": a gauge is not searched");
-        assertEquals(235, space.keys().size()); // change 313: the seven factoryNetwork.plan* keys of the type plan; change 253: the six progress.* keys of the watchdog; change 176-177, 179: aquas.fadeYears, endShare, research.richBidShare, maxBidRich, factoryNetwork.minYearsFit; change 160: factoryNetwork.kitIsruValue, kitMassValue, goodRocket.etTripTurns; change 218: factoryNetwork.missTrips; change 189: the four colonies.*PerYear rates; change 206: rocketCatalog.pTop, pDeep, pGeneric; change 209: rocketCatalog.askDrop; change 170: dirtside.stageValue.promoted
+        assertEquals(247, space.keys().size()); // home-lab: the twelve homeLab.* keys; change 313: the seven factoryNetwork.plan* keys of the type plan; change 253: the six progress.* keys of the watchdog; change 176-177, 179: aquas.fadeYears, endShare, research.richBidShare, maxBidRich, factoryNetwork.minYearsFit; change 160: factoryNetwork.kitIsruValue, kitMassValue, goodRocket.etTripTurns; change 218: factoryNetwork.missTrips; change 189: the four colonies.*PerYear rates; change 206: rocketCatalog.pTop, pDeep, pGeneric; change 209: rocketCatalog.askDrop; change 170: dirtside.stageValue.promoted
         for (String k : space.keys()) {
             ParamSpace.Range r = space.range(k);
             double v = space.get(d, k);

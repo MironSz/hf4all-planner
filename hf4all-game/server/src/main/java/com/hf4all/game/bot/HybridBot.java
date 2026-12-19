@@ -18,6 +18,7 @@ public final class HybridBot implements BotPlayer {
 
     private final GoalBot delegate;
     private final StateEvaluator stateEvaluator;
+    private final HomeLab homeLab;
 
     /** Weight of forward-looking heuristic {@code ΔEval} shaping in free planning. */
     static final double EVAL_WEIGHT = 0.008;
@@ -47,6 +48,8 @@ public final class HybridBot implements BotPlayer {
         this.delegate.setFreePromotions(true);
         this.stateEvaluator = new StateEvaluator(tuned);
         this.delegate.setEvalBonus(this.stateEvaluator::eval, EVAL_WEIGHT);
+        this.homeLab = new HomeLab(pi, tuned, log);
+        this.delegate.muteHomeBernal(this.homeLab::muting);
     }
 
     /**
@@ -136,6 +139,9 @@ public final class HybridBot implements BotPlayer {
         p.dirtside.stageValue.put("anchored", 1.6);
         p.dirtside.stageValue.put("promoted", 1.6);
 
+        // The Home Bernal upgraded into a Lab (HomeLab): unanchored, flown to a Colony of its dome type, promoted, home again or a Dirtside
+        p.homeLab.enabled = true;
+
         // GW -> TW & Promotions (Colonists + TW)
         p.gwRocket.priority *= 1.35;
         p.promotions.priority *= 1.50;
@@ -201,5 +207,10 @@ public final class HybridBot implements BotPlayer {
 
     public GoalPlanner.Plan plan() { return delegate.plan(); }
 
-    @Override public boolean act(GameChannel channel) { return delegate.act(channel); }
+    @Override public boolean act(GameChannel channel) {
+        com.hf4all.game.model.GameState g = channel.state();
+        if (g.gameOver == null && g.pending == null && g.move == null && g.current == delegate.seat())
+            homeLab.turn(delegate.realOps(channel), delegate.routePlanner());
+        return delegate.act(channel);
+    }
 }

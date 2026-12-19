@@ -488,6 +488,23 @@
     "defaultStrength": "low"
   },
 
+  "homeLab": {
+    "_doc": "The Home Bernal upgraded into a Lab (bot.HomeLab, off by default; HybridBot turns it on): unanchored with free dirt Fuel (2B6c), flown on its own triangle to a Space next to a Colony of ours of its dome type, anchored there and promoted (2A3b), then flown back to a Home Orbit (the promoted Home Bernal keeps its HOME Ability) or left as a Dirtside Bernal. Start when promoValue + colonistValue + max(return, stay) - trip cost >= minGain; trip cost = turnCost per Turn without a Home + aquaValue per Aqua of supports + beltCost per belt risked; stay = Dirtside hydration (+2 per Dirtside for Climate Control / Tourism Labs) + stayBias - (6 + homeYearValue x years left).",
+    "enabled": false,
+    "minYearsLeft": 14,
+    "maxTripTurns": 6,
+    "promoValue": 6.0,
+    "colonistValue": 1.5,
+    "turnCost": 0.8,
+    "homeYearValue": 0.15,
+    "aquaValue": 0.15,
+    "stayBias": 0.0,
+    "minGain": 0.0,
+    "maxExtraMass": 4,
+    "maxStuckTurns": 4,
+    "beltCost": 1.0
+  },
+
   "_tune": {
     "_doc": "Search ranges of the tuning harness (bot.tune.ParamSpace), one per tunable numeric key (dotted, as in notTunable; the leaves of a stage table, of siteMap.wType and of dag.strength included): log = relative steps (weights, priorities, values, stage values and shares; min > 0), lin = absolute steps (probabilities, the decision constants, values that may be 0), int = counts and years (rounded). Every candidate is normalized (bot.Normalizer) after a step, so a weight moves in log space against the rest of its group; _gauges are the keys the normalization fixes (a step there only rescales the group), so they are not tuned. Ignored by BotParams (keys starting with _).",
     "_gauges": ["weights.vp", "dag.strength.high"],
@@ -565,6 +582,18 @@
     "dirtside.stageValue.atAnchorage": {"min": 0.25, "max": 4, "scale": "log"},
     "dirtside.stageValue.anchored": {"min": 0.5, "max": 8, "scale": "log"},
     "dirtside.stageValue.promoted": {"min": 0.375, "max": 6, "scale": "log"},
+    "homeLab.minYearsLeft": {"min": 6, "max": 30, "scale": "int"},
+    "homeLab.maxTripTurns": {"min": 2, "max": 12, "scale": "int"},
+    "homeLab.promoValue": {"min": 1.5, "max": 24, "scale": "log"},
+    "homeLab.colonistValue": {"min": 0.375, "max": 6, "scale": "log"},
+    "homeLab.turnCost": {"min": 0.2, "max": 3.2, "scale": "log"},
+    "homeLab.homeYearValue": {"min": 0.0875, "max": 1.4, "scale": "log"},
+    "homeLab.aquaValue": {"min": 0.0375, "max": 0.6, "scale": "log"},
+    "homeLab.stayBias": {"min": -10, "max": 10, "scale": "lin"},
+    "homeLab.minGain": {"min": -5, "max": 10, "scale": "lin"},
+    "homeLab.maxExtraMass": {"min": 0, "max": 12, "scale": "int"},
+    "homeLab.maxStuckTurns": {"min": 2, "max": 10, "scale": "int"},
+    "homeLab.beltCost": {"min": 0.25, "max": 4, "scale": "log"},
     "futures.priority": {"min": 0.1288, "max": 2.061, "scale": "log"},
     "futures.startYear": {"min": 5, "max": 72, "scale": "int"},
     "writeOff.felony": {"min": 0.05, "max": 0.8, "scale": "log"},

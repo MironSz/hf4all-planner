@@ -149,7 +149,14 @@ public final class HomeBernalGoal implements Goal {
     /** The bundle choice (the Bernal kit capability goal as a helper). */
     BernalKitGoal kit() { return kit; }
 
+    /** HomeLab: while the driver flies our unanchored Home Bernal to its Lab promotion and back, this goal stays out of its way. */
+    private java.util.function.BooleanSupplier mute;
+
+    /** HomeLab: {@code m} true = the goal is inactive (null: never muted). */
+    public void mute(java.util.function.BooleanSupplier m) { this.mute = m; }
+
     @Override public boolean active(GameState g, int me) {
+        if (mute != null && mute.getAsBoolean()) return false;
         Player p = g.players.get(me);
         return !BernalStack.hasHome(p) && StateOps.hasModule(g, "m2"); // never given up while no Home Bernal is anchored (the user's rule, 2026-11-04)
     }

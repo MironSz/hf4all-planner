@@ -74,6 +74,13 @@ DEV_PRESET_KEYS = [
     "promotions.priority",
     "promotions.value",
     "promotions.twValue",
+    "homeLab.promoValue",
+    "homeLab.turnCost",
+    "homeLab.homeYearValue",
+    "homeLab.stayBias",
+    "homeLab.minGain",
+    "homeLab.minYearsLeft",
+    "homeLab.maxTripTurns",
     "endgame.priority",
     "factoryNetwork.priority",
     "factoryNetwork.nextFactoryShare",
@@ -99,6 +106,7 @@ OBJECTIVE_PRESETS: dict[str, dict[str, float]] = {
         "gw_op_seat": 8.0,
         "gw_space_seat": 2.0,
         "home_bernal_seat": 4.0,
+        "home_lab_seat": 18.0,
         "dirt_bernal_seat": 14.0,
         "dirt_lab_seat": 22.0,
         "dirt_lab_seed_bonus": 20.0,
@@ -131,6 +139,7 @@ OBJECTIVE_PRESETS: dict[str, dict[str, float]] = {
         "gw_op_seat": 6.0,
         "gw_space_seat": 1.5,
         "home_bernal_seat": 3.0,
+        "home_lab_seat": 12.0,
         "dirt_bernal_seat": 10.0,
         "dirt_lab_seat": 16.0,
         "dirt_lab_seed_bonus": 15.0,
@@ -163,6 +172,7 @@ OBJECTIVE_PRESETS: dict[str, dict[str, float]] = {
         "gw_op_seat": 2.0,
         "gw_space_seat": 0.0,
         "home_bernal_seat": 2.0,
+        "home_lab_seat": 0.0,
         "dirt_bernal_seat": 3.0,
         "dirt_lab_seat": 5.0,
         "dirt_lab_seed_bonus": 0.0,
@@ -498,6 +508,7 @@ def score_seed(
             has_dirt_lab = True
         parts["bernal"] += (
             s.get("homeB", 0) * w["home_bernal_seat"]
+            + s.get("homeLab", 0) * w.get("home_lab_seat", 0.0)
             + s.get("dirtB", 0) * w["dirt_bernal_seat"]
             + dirt_lab * w["dirt_lab_seat"]
             + s.get("dirtHyd", 0) * w["dirt_hyd_point"]
