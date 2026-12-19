@@ -81,6 +81,7 @@ DEV_PRESET_KEYS = [
     "homeLab.minGain",
     "homeLab.minYearsLeft",
     "homeLab.maxTripTurns",
+    "homeLab.rocketTurnCost",
     "endgame.priority",
     "factoryNetwork.priority",
     "factoryNetwork.nextFactoryShare",
