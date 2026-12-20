@@ -311,6 +311,7 @@ class JavaBridge:
     """Handles Maven compile, classpath resolution, Java Normalizer calls, and HybridBench runs."""
 
     def __init__(self, bot_kind: str, xmx: str, skip_compile: bool = False) -> None:
+        self.history_root: Path | None = None
         self.bot_kind = bot_kind
         self.xmx = xmx
         self.cp = self._prepare_classpath(skip_compile)
@@ -414,8 +415,11 @@ class JavaBridge:
             "--quiet",
             "--json-out",
             str(out_path),
-            str(seed),
         ]
+        if self.history_root is not None:
+            # stats.json of every game (history.GameStats): read with scripts/tune_games.py
+            cmd += ["--history-dir", str(self.history_root / params_path.stem.replace("cand-", ""))]
+        cmd.append(str(seed))
         if until_year is not None:
             cmd.extend(["--until-year", str(until_year)])
         t0 = time.monotonic()
@@ -1282,6 +1286,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--max-gen", type=int, default=40, help="Max ES generations.")
     p.add_argument("--stall", type=int, default=6, help="Stop ES after N generations without improvement.")
     p.add_argument("--rng-seed", type=int, default=42)
+    p.add_argument("--no-history", action="store_true", help="Do not keep each game's events and stats.json under <out-dir>/games/<hash>/seed-<seed>.")
     p.add_argument("--skip-compile", action="store_true", help="Skip mvn test-compile.")
     p.add_argument("--dry-run", action="store_true", help="Print plan, search space, and exit without running games.")
     p.add_argument("--diff", type=Path, default=None, help="Compare a params JSON file against baseline defaults and exit.")
@@ -1347,6 +1352,8 @@ def main() -> int:
         return 0
 
     tuner = WeightTuner(bridge, space, weights, args.out_dir, args)
+    if not args.no_history:
+        bridge.history_root = tuner.out_dir / "games"
     tuner.log_seeds(full_seeds, screen_seeds)
 
     if args.method == "eval":

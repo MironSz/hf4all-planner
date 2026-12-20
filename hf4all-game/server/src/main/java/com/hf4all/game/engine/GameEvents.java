@@ -109,6 +109,7 @@ public final class GameEvents {
         double lander = 0;
         for (int i = 1; i < m.path.size(); i++) { var n = map.node(m.path.get(i)); if (n != null) lander += n.land; }
         emit(g, "Burn", p.idx).put("craft", m.craft == null ? "rocket" : m.craft).put("thruster", t == null ? null : t.id).put("crew", t == null ? null : t.isCrew())
+                .put("thrusterSide", t == null ? null : t.side).put("thrusterDeck", t == null ? null : deck(t.id))
                 .put("from", m.start).put("to", m.node).put("burns", m.burnsUsed).put("landerBurns", lander).put("fuelSteps", fuelSteps)
                 .put("landed", m.landed).put("liftoff", m.start != null && map.isSite(m.start)).put("lost", lost ? Boolean.TRUE : null);
     }

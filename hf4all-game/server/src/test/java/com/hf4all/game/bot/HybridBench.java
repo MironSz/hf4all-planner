@@ -67,6 +67,7 @@ public final class HybridBench {
         boolean noIsobank = true;
         boolean noPromotionImplants = true;
         List<Long> seeds = new ArrayList<>();
+        Path historyDir = null;
 
         for (int i = 0; i < args.length; i++) {
             String a = args[i];
@@ -83,6 +84,7 @@ public final class HybridBench {
                 case "--no-m4" -> { withM4 = false; noIsobank = false; noPromotionImplants = false; }
                 case "--no-log-file" -> writeLogFile = false;
                 case "--quiet" -> quiet = true;
+                case "--history-dir" -> historyDir = Path.of(args[++i]);
                 default -> {
                     if (!a.startsWith("-")) seeds.add(Long.parseLong(a));
                     else throw new IllegalArgumentException("Unknown option: " + a);
@@ -135,7 +137,24 @@ public final class HybridBench {
             List<String> mods = withM4 ? List.of("m0", "m1", "m2", "m4") : List.of("m0", "m1", "m2");
             BotGame.Config cfg = new BotGame.Config(seed, cycles, crews, mods, true, true, noIsobank, noPromotionImplants);
             long deadline = timeLimitSec > 0 ? System.currentTimeMillis() + timeLimitSec * 1000L : Long.MAX_VALUE;
-            BotGame.Result r = BotGame.play(cfg, List.of(params), log, 200_000, deadline, untilYear, factory);
+            BotGame.Result r;
+            if (historyDir == null) r = BotGame.play(cfg, List.of(params), log, 200_000, deadline, untilYear, factory);
+            else {
+                // --history-dir DIR: the game's events, meta and stats.json (history.GameStats) in DIR/seed-<seed>; the Turn snapshots are dropped.
+                Path dir = historyDir.resolve("seed-" + seed);
+                var rec = com.hf4all.game.history.GameRecorder.of(dir, dir.getFileName().toString(), seed, botKind.toLowerCase(Locale.ROOT), params,
+                        paramsFile == null ? null : paramsFile.toString(), null);
+                GameData.load(com.hf4all.game.Main.gameRoot());
+                List<com.hf4all.game.engine.StateOps.PlayerConfig> ps = new ArrayList<>();
+                for (String c : cfg.crews()) ps.add(new com.hf4all.game.engine.StateOps.PlayerConfig(null, c, 0));
+                var g0 = com.hf4all.game.engine.StateOps.newGame(cfg.seed(), cfg.cycles(), ps, cfg.modules(), false, cfg.futures(), null,
+                        cfg.noPadExplosion(), cfg.noIsobank(), cfg.noPromotionImplants());
+                r = BotGame.resume(g0, List.of(params), log, 200_000, deadline, untilYear, factory, rec);
+                Path turns = dir.resolve(com.hf4all.game.history.HistoryStore.TURNS);
+                if (Files.isDirectory(turns)) try (var w = Files.walk(turns)) {
+                    for (Path f : w.sorted(java.util.Comparator.reverseOrder()).toList()) Files.delete(f);
+                }
+            }
             String logText;
             if (writeLogFile) {
                 Path out = Path.of("target/bench-seed" + seed + ".log");
@@ -214,6 +233,17 @@ public final class HybridBench {
             int sumContracts, int sumContractVp, int sumDefaults, int sumImplants,
             List<SeatKpi> seats) {}
 
+    /** The size of an ops.etProduce command's 6th argument (the Engineers' extra productions), 0 when absent or unreadable. */
+    static int engineerExtras(String args) {
+        try {
+            // the first JSON value only: a decision line may end with "  (reason)"
+            var arr = com.google.gson.JsonParser.parseReader(new com.google.gson.stream.JsonReader(new java.io.StringReader(args.trim()))).getAsJsonArray();
+            return arr.size() > 5 && arr.get(5).isJsonArray() ? arr.get(5).getAsJsonArray().size() : 0;
+        } catch (RuntimeException e) {
+            return 0;
+        }
+    }
+
     private static SeedSummary summarize(long seed, BotGame.Result r, DecisionLog log, String logText) {
         GameState g = r.state();
         GameMap map = GameData.get().map;
@@ -241,17 +271,11 @@ public final class HybridBench {
             String args = m.group(3);
             if ("ops.etProduce".equals(cmd)) {
                 etCnt[seat]++;
-                // Check Engineer extra array [...] at end of etProduce args
-                int lb = args.lastIndexOf('[');
-                int rb = args.lastIndexOf(']');
-                if (lb >= 0 && rb > lb + 1) {
-                    String inner = args.substring(lb + 1, rb).trim();
-                    if (!inner.isEmpty()) {
-                        int extraCount = inner.split(",").length;
-                        etCnt[seat] += extraCount;
-                        freeColActs[seat] += extraCount;
-                    }
-                }
+                // The Engineers' extra productions: the 6th argument, an array of hand indexes (the old substring parse
+                // counted the closing bracket of "[]]" as one extra, so every ET counted twice and as a free action)
+                int extraCount = engineerExtras(args);
+                etCnt[seat] += extraCount;
+                freeColActs[seat] += extraCount;
             } else if ("ops.promote".equals(cmd)) {
                 promoCnt[seat]++;
             }

@@ -36,7 +36,8 @@ class GameStatsTest {
         e.add(ev(++s, 9, 17, 1, "FactoryBuilt", "\"site\":\"300\",\"spec\":\"S\",\"how\":\"industrialize\""));
         e.add(ev(++s, 12, 23, 0, "Burn", "\"crew\":true,\"burns\":3,\"landed\":true,\"landerBurns\":2.0"));
         e.add(ev(++s, 12, 23, 0, "Burn", "\"crew\":true,\"burns\":2,\"landed\":false,\"landerBurns\":0.0"));
-        e.add(ev(++s, 12, 23, 0, "Burn", "\"crew\":false,\"burns\":4,\"landed\":true,\"landerBurns\":0.0"));
+        e.add(ev(++s, 12, 23, 0, "Burn", "\"crew\":false,\"burns\":4,\"landed\":true,\"landerBurns\":0.0,\"fuelSteps\":6,\"thrusterDeck\":\"gw\",\"thrusterSide\":\"w\""));
+        e.add(ev(++s, 12, 24, 0, "Burn", "\"crew\":false,\"burns\":1,\"landed\":false,\"landerBurns\":0.0,\"fuelSteps\":2,\"thrusterDeck\":\"gw\",\"thrusterSide\":\"p\",\"craft\":\"gw\""));
         e.add(ev(++s, 13, 25, 0, "ColonistFreeAction", "\"profession\":\"prospector\",\"what\":\"a prospect\""));
         e.add(ev(++s, 13, 25, 0, "ColonistFreeAction", "\"profession\":\"industrialist\",\"what\":\"an industrialization\""));
         e.add(ev(++s, 14, 27, 0, "Fundraise", "\"income\":3"));
@@ -59,10 +60,15 @@ class GameStatsTest {
         JsonObject cb = p0.getAsJsonObject("crewBurns");
         assertEquals(3, cb.get("burnsLanding").getAsInt());
         assertEquals(2, cb.get("burnsNotLanding").getAsInt());
-        assertEquals(9, cb.get("allBurns").getAsInt());
-        assertEquals(1, p0.getAsJsonObject("colonistFree").get("turns").getAsInt());
-        assertEquals(2, p0.getAsJsonObject("colonistFree").get("actions").getAsInt());
+        assertEquals(10, cb.get("allBurns").getAsInt());
+        assertEquals(2, p0.getAsJsonObject("colonistFree").get("turns").getAsInt(), "Turn 25 and the Engineer's extra ET on Turn 39");
+        assertEquals(3, p0.getAsJsonObject("colonistFree").get("actions").getAsInt(), "a prospect, an industrialization, one extra ET");
         assertEquals(1, p0.getAsJsonObject("fundraise").get("turns").getAsInt());
+        JsonObject bu = p0.getAsJsonObject("burns");
+        assertEquals(4, bu.get("gwBurns").getAsInt(), "the white side of a gw-deck thruster");
+        assertEquals(1, bu.get("twBurns").getAsInt(), "the purple side");
+        assertEquals(10, bu.get("burns").getAsInt());
+        assertEquals(0.8, bu.get("fuelPerBurn").getAsDouble(), 1e-9, "8 Fuel steps over 10 Burns");
         JsonObject b = p0.getAsJsonObject("blackSides");
         assertEquals(2, b.get("madeFirstHalf").getAsInt());
         assertEquals(1, b.get("madeSecondHalf").getAsInt());

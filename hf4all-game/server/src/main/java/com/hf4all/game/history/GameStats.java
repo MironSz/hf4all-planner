@@ -42,7 +42,7 @@ public final class GameStats {
     /** Every stat, in the order of stats.json. */
     public static final List<Supplier<SeatStat>> STATS = List.of(
             Summary::new, Factories::new, Gw::new, Dirtside::new, Flights::new, Ships::new, BlackSides::new, CrewBurns::new,
-            ColonistFree::new, Fundraise::new, Contracts::new, Ops::new);
+            ColonistFree::new, Fundraise::new, Contracts::new, Ops::new, Burns::new);
 
     private final JsonObject json = new JsonObject();
 
@@ -455,13 +455,48 @@ public final class GameStats {
         }
     }
 
-    /** Turns in which a Colonist used its free action (2C1). */
+    /** Every move's Burns by thruster (GW: a gw-deck thruster on its white side, TW: on its purple side) and the Fuel steps they cost. */
+    static final class Burns implements SeatStat {
+        int moves, burns, fuelSteps, gwBurns, twBurns, gwFuel, twFuel;
+        public String name() { return "burns"; }
+        public void accept(JsonObject e, Ctx c) {
+            if (!"Burn".equals(type(e))) return;
+            int b = e.get("burns").getAsInt();
+            int f = e.has("fuelSteps") && !e.get("fuelSteps").isJsonNull() ? e.get("fuelSteps").getAsInt() : 0;
+            moves++;
+            burns += b;
+            fuelSteps += f;
+            if ("gw".equals(str(e, "thrusterDeck"))) {
+                if ("p".equals(str(e, "thrusterSide"))) { twBurns += b; twFuel += f; } else { gwBurns += b; gwFuel += f; }
+            }
+        }
+        public JsonElement result(Ctx c) {
+            JsonObject o = new JsonObject();
+            o.addProperty("moves", moves);
+            o.addProperty("burns", burns);
+            o.addProperty("fuelSteps", fuelSteps);
+            o.add("fuelPerBurn", burns == 0 ? JsonNull.INSTANCE : new com.google.gson.JsonPrimitive(Math.round(100.0 * fuelSteps / burns) / 100.0));
+            o.addProperty("gwBurns", gwBurns);
+            o.addProperty("gwFuelSteps", gwFuel);
+            o.addProperty("twBurns", twBurns);
+            o.addProperty("twFuelSteps", twFuel);
+            return o;
+        }
+    }
+
+    /** Turns in which a Colonist used its free action (2C1), and the free actions: Industrialists' and Prospectors', Engineers' extra ET. */
     static final class ColonistFree implements SeatStat {
         final Set<Integer> turns = new LinkedHashSet<>();
         final Map<String, Integer> byWhat = new TreeMap<>();
         int actions;
         public String name() { return "colonistFree"; }
         public void accept(JsonObject e, Ctx c) {
+            if ("EtProduce".equals(type(e))) {
+                // Engineers' extra ET productions (2C1): each one a free action
+                int x = e.has("extra") && e.get("extra").isJsonArray() ? e.getAsJsonArray("extra").size() : 0;
+                if (x > 0) { actions += x; turns.add(turn(e)); byWhat.merge("engineer: extra ET", x, Integer::sum); }
+                return;
+            }
             if (!"ColonistFreeAction".equals(type(e))) return;
             actions++;
             turns.add(turn(e));
