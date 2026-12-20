@@ -660,6 +660,8 @@ class WeightTuner:
         self.deadline = self.start_time + args.hours * 3600.0 if args.hours > 0 else float("inf")
         self.leaderboard: list[EvalResult] = []
         self.rng = random.Random(args.rng_seed)
+        self.phase = 1
+        self.used_seeds: set[int] = set()
 
     def time_left(self) -> float:
         return self.deadline - time.monotonic()
@@ -1079,11 +1081,21 @@ class WeightTuner:
 
         stalled = 0
         recent_successes: list[int] = []
+        reseed_sec = self.args.reseed_hours * 3600.0 if self.args.reseed_hours > 0 else 0.0
+        phase_start = time.monotonic()
 
         for gen in range(1, max_gen + 1):
             if self.should_stop():
                 print("[es] Stopping (budget/signal reached).", flush=True)
                 break
+            if reseed_sec and (time.monotonic() - phase_start >= reseed_sec or stalled >= stall_limit):
+                full_seeds, screen_seeds = self.new_seed_phase(full_seeds, len(screen_seeds), base_params)
+                best = self.evaluate(best.params, full_seeds, label=f"es-reseed{self.phase}")
+                self.update_best(best, base_params)
+                phase_start = time.monotonic()
+                stalled = 0
+                if self.should_stop():
+                    break
             print(f"\n--- ES Gen {gen}/{max_gen} | best J={best.score:.2f} | sigma={sigma:.3f} | left={self.time_left()/60:.1f}m ---", flush=True)
             inc_screen = self._sub_score(best, screen_seeds)
             gen_best: EvalResult | None = None
@@ -1148,12 +1160,33 @@ class WeightTuner:
             else:
                 stalled += 1
                 print(f"[es] Gen {gen}: no improvement (stall {stalled}/{stall_limit})", flush=True)
-                if stalled >= stall_limit:
+                if stalled >= stall_limit and reseed_sec:
+                    print("[es] Stall limit: new seeds early instead of stopping.", flush=True)
+                elif stalled >= stall_limit:
                     print("[es] Early stop due to stall limit.", flush=True)
                     break
 
-            self._save_state({"gen": gen, "sigma": sigma, "stalled": stalled, "best_hash": best.p_hash, "best_score": best.score})
+            self._save_state({"gen": gen, "phase": self.phase, "seeds": full_seeds, "screen_seeds": screen_seeds, "sigma": sigma,
+                              "stalled": stalled, "best_hash": best.p_hash, "best_score": best.score})
         return best
+
+    def log_seeds(self, full_seeds: list[int], screen_seeds: list[int]) -> None:
+        with (self.out_dir / "SEEDS.txt").open("a", encoding="utf-8") as f:
+            f.write(f"{time.strftime('%Y-%m-%d %H:%M')} phase {self.phase}: seeds={','.join(map(str, full_seeds))} "
+                    f"screen={','.join(map(str, screen_seeds))}\n")
+
+    def new_seed_phase(self, old: list[int], n_screen: int, base_params: dict[str, Any]) -> tuple[list[int], list[int]]:
+        """Archives this phase's leaderboard and draws fresh random seeds; scores of different seed sets are not compared."""
+        if self.leaderboard_path.exists():
+            self.leaderboard_path.replace(self.out_dir / f"leaderboard-phase{self.phase}.md")
+        self.leaderboard = []
+        self.used_seeds.update(old)
+        self.phase += 1
+        full = random_seeds(len(old), self.used_seeds)
+        screen = full[:n_screen]
+        self.log_seeds(full, screen)
+        print(f"\n=== NEW SEED PHASE {self.phase}: seeds={full} screen={screen} (the incumbent is re-evaluated) ===", flush=True)
+        return full, screen
 
     def _sub_score(self, ev: EvalResult, seeds: list[int]) -> float:
         ignore_trunc = self.args.until_year is not None
@@ -1177,7 +1210,24 @@ def format_diff(old: dict[str, Any], new: dict[str, Any], keys: list[str]) -> li
     return out or ["(no parameter differs from baseline)"]
 
 
+def random_seeds(n: int, avoid: set[int] | None = None) -> list[int]:
+    """n fresh random game seeds (never the old fixed 7,13,23,41 or any seed in avoid)."""
+    sysrng = random.SystemRandom()
+    taken = set(avoid or ()) | {7, 13, 23, 41}
+    out: list[int] = []
+    while len(out) < n:
+        s = sysrng.randint(10000, 99999)
+        if s not in taken:
+            taken.add(s)
+            out.append(s)
+    return out
+
+
 def parse_seeds(csv_str: str) -> list[int]:
+    """Comma-separated seeds, or 'random:N' for N fresh random seeds."""
+    csv_str = csv_str.strip()
+    if csv_str.startswith("random:"):
+        return random_seeds(int(csv_str.split(":", 1)[1]))
     return [int(x.strip()) for x in csv_str.split(",") if x.strip()]
 
 
@@ -1213,15 +1263,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--base-params", type=Path, default=None, help="Starting BotParams JSON (else bot defaults or resume best_params.json).")
     p.add_argument("--resume", action="store_true", help="Resume starting from <out-dir>/best_params.json if present.")
     p.add_argument("--out-dir", type=Path, default=SERVER_DIR / "tuning-hybrid")
-    p.add_argument("--seeds", type=str, default="7,13,23,41", help="Full evaluation seeds.")
-    p.add_argument("--screen-seeds", type=str, default="", help="Optional fast-reject seed subset before full evaluation.")
+    p.add_argument("--seeds", type=str, default="random:8", help="Full evaluation seeds: comma-separated, or random:N (default 8 fresh random seeds).")
+    p.add_argument("--screen-seeds", type=str, default="", help="Fast-reject seeds before full evaluation: comma-separated, or a count N = the first N full seeds (default: half).")
+    p.add_argument("--reseed-hours", type=float, default=0.0, help="ES: draw fresh random seeds every H hours (and on a stall instead of stopping); 0 = never.")
     p.add_argument("--screen-margin", type=float, default=8.0, help="Allowed J drop on screen-seeds before skipping full confirmation.")
     p.add_argument("--cycles", type=int, default=7, help="Game cycles (7 = full standard game).")
     p.add_argument("--seats", type=int, choices=[2, 3], default=3)
     p.add_argument("--until-year", type=int, default=None, help="Optional year cap for fast smoke tests.")
     p.add_argument("--parallel", type=int, default=4, help="Parallel JVM workers.")
     p.add_argument("--xmx", type=str, default="3g", help="JVM heap per worker.")
-    p.add_argument("--time-limit", type=int, default=1500, help="Per-game wall-clock limit in seconds.")
+    p.add_argument("--time-limit", type=int, default=3600, help="Per-game wall-clock limit in seconds.")
     p.add_argument("--hours", type=float, default=6.0, help="Total wall-clock budget in hours (0 = unlimited).")
     p.add_argument("--step", type=float, default=0.18, help="Step size in [0,1] encoded space for screen/ascent.")
     p.add_argument("--passes", type=int, default=2, help="Max passes for coordinate ascent.")
@@ -1266,7 +1317,13 @@ def main() -> int:
         return 2
 
     full_seeds = parse_seeds(args.seeds)
-    screen_seeds = parse_seeds(args.screen_seeds) if args.screen_seeds.strip() else list(full_seeds)
+    ss = args.screen_seeds.strip()
+    if ss.isdigit():
+        screen_seeds = full_seeds[: int(ss)]
+    elif ss:
+        screen_seeds = parse_seeds(ss)
+    else:
+        screen_seeds = full_seeds[: max(1, len(full_seeds) // 2)]
 
     weights = dict(OBJECTIVE_PRESETS[args.objective])
     if args.weights_json is not None:
@@ -1290,6 +1347,7 @@ def main() -> int:
         return 0
 
     tuner = WeightTuner(bridge, space, weights, args.out_dir, args)
+    tuner.log_seeds(full_seeds, screen_seeds)
 
     if args.method == "eval":
         ev = tuner.evaluate(base_params, full_seeds, label="eval")
