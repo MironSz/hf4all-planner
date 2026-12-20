@@ -199,7 +199,35 @@ public final class HybridBot implements BotPlayer {
         p.opening.kitSubset = true;
         p.opening.sellForRoom = true;
 
-        return Normalizer.normalize(p);
+        return Normalizer.normalize(applyTuned(p));
+    }
+
+    /** The bundled tuning result: {@value #TUNED} holds dotted keys set over the hand-set values above. */
+    static final String TUNED = "/bot/hybrid-tuned.json";
+
+    private static BotParams applyTuned(BotParams p) {
+        try (java.io.InputStream in = HybridBot.class.getResourceAsStream(TUNED)) {
+            if (in == null) return p;
+            com.google.gson.JsonObject over = com.google.gson.JsonParser
+                    .parseReader(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8))
+                    .getAsJsonObject().getAsJsonObject("params");
+            com.google.gson.JsonObject tree = Json.GSON.toJsonTree(p).getAsJsonObject();
+            for (var e : over.entrySet()) {
+                String[] path = e.getKey().split("\\.");
+                com.google.gson.JsonObject o = tree;
+                for (int i = 0; i < path.length - 1; i++) {
+                    if (!o.has(path[i]) || !o.get(path[i]).isJsonObject())
+                        throw new IllegalStateException(TUNED + ": no section for " + e.getKey());
+                    o = o.getAsJsonObject(path[i]);
+                }
+                String leaf = path[path.length - 1];
+                if (!o.has(leaf)) throw new IllegalStateException(TUNED + ": unknown key " + e.getKey());
+                o.add(leaf, e.getValue());
+            }
+            return Json.GSON.fromJson(tree, BotParams.class);
+        } catch (java.io.IOException ex) {
+            throw new java.io.UncheckedIOException(ex);
+        }
     }
 
     @Override public int seat() { return delegate.seat(); }
