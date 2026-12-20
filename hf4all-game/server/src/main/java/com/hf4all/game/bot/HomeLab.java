@@ -245,7 +245,19 @@ final class HomeLab {
     }
 
     /** A way to travel: the route, and for the Rocket the tanks loaded at the Bank first. */
-    private record Way(RoutePlan rp, boolean cargo, int tanks, double cost) {}
+    private record Way(RoutePlan rp, boolean cargo, int tanks, double cost, double pLoss) {}
+
+    /**
+     * The chance a Belt Roll on the way takes a card of stack {@code k} (the Bernal, its generator): the worse of the route's planned worst
+     * roll and its first leg flown in this year's season (the red penalty; net thrust 0, conservative). 85747 P2 Y43: the Bernal crossed
+     * Radiation Belt #93 in the red at net 1, the roll took its H2-O2 Fuel Cell, it reached Lagrange #894 unable to anchor (not Operational).
+     */
+    private static double beltLoss(GameState g, int pi, String k, RoutePlan rp) {
+        Player p = g.players.get(pi);
+        Stack s = p.stacks.get(k);
+        if (s == null || rp == null) return 0;
+        return Math.max(BeltRisk.pFailOfWorst(s.cards, rp.worstBelt), BeltRisk.pFailNow(g, p, s.cards, rp, 0));
+    }
 
     private void start(GameOps ops, RoutePlanner routes) {
         GameState g = ops.state();
@@ -295,6 +307,9 @@ final class HomeLab {
             // The way out: on its own triangle, or as the Rocket's Cargo.
             Way self = selfWay(g, routes, hk, outSet, t.node());
             Way cargo = rocketHere && hl.cargo ? cargoWay(g, routes, hk, outSet, t.node(), cost) : null;
+            double maxLoss = params.homeBernal.maxBeltLossP;
+            if (self != null && self.pLoss() > maxLoss) { notes.add(String.format(java.util.Locale.ROOT, "%s: own triangle belt loss p=%.2f", t.node(), self.pLoss())); self = null; }
+            if (cargo != null && cargo.pLoss() > maxLoss) { notes.add(String.format(java.util.Locale.ROOT, "%s: in the Rocket belt loss p=%.2f", t.node(), cargo.pLoss())); cargo = null; }
             Way way = self == null ? cargo : cargo == null || self.cost() <= cargo.cost() ? self : cargo;
             if (way == null) { notes.add(t.node() + ": no route"); continue; }
             double trip = way.cost() + cost * hl.aquaValue;
@@ -452,7 +467,7 @@ final class HomeLab {
         if (!sim.exec(Cmd.of("actions.unanchor", hk, BernalStack.maxDirtTanks(sp, hk)))) return null;
         RoutePlan rp = route(sim.state(), routes, hk, List.of(node), null);
         if (rp == null) return null;
-        return new Way(rp, false, 0, rp.turns * params.homeLab.turnCost + (rp.worstBelt > 0 ? params.homeLab.beltCost : 0));
+        return new Way(rp, false, 0, rp.turns * params.homeLab.turnCost + (rp.worstBelt > 0 ? params.homeLab.beltCost : 0), beltLoss(sim.state(), pi, hk, rp));
     }
 
     /** The Bernal as the Rocket's Cargo: the boost, the Rocket fuelled at the Bank (fewest tanks that find a route), the unanchoring, the loading. */
@@ -471,7 +486,7 @@ final class HomeLab {
             for (int i = 0; i < s.cards.size(); i++) if (s.cards.get(i).crew == null || !s.cards.get(i).crew.equals(sp.crew)) idxs.add(i);
             if (!sim.exec(Cmd.of("actions.transfer", hk, ROCKET, idxs, s.ftsOr0(), 0))) return null;
             RoutePlan rp = route(sim.state(), routes, ROCKET, List.of(node), null);
-            if (rp != null) return new Way(rp, true, tanks, rp.turns * (hl.turnCost + hl.rocketTurnCost) + tanks * hl.aquaValue + (rp.worstBelt > 0 ? hl.beltCost : 0));
+            if (rp != null) return new Way(rp, true, tanks, rp.turns * (hl.turnCost + hl.rocketTurnCost) + tanks * hl.aquaValue + (rp.worstBelt > 0 ? hl.beltCost : 0), beltLoss(sim.state(), pi, ROCKET, rp));
         }
         return null;
     }
