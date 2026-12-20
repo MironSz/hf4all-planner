@@ -59,8 +59,10 @@ public final class DirtsideBernalGoal implements Goal {
 
     /** An anchorage: the Space, the hydration of the Factories that would become its Dirtsides. */
     /** {@code promotes}: next to a Factory of ours whose Site matches the second Bernal's dome (a Colony there promotes it, 2A3b; change 149). */
-    public record Anchorage(String node, int hydration, boolean promotes) {
+    /** Q3 (docs/BOT-FUTURES-PLAN.md): {@code dirtsides} the Sites that would become its Dirtsides; {@code futureVp} the VP of a target Future whose Lab it gives. */
+    public record Anchorage(String node, int hydration, boolean promotes, List<String> dirtsides, double futureVp) {
         public Anchorage(String node, int hydration) { this(node, hydration, false); }
+        public Anchorage(String node, int hydration, boolean promotes) { this(node, hydration, promotes, List.of(), 0); }
     }
 
     private final BotParams params;
@@ -144,13 +146,16 @@ public final class DirtsideBernalGoal implements Goal {
         for (BernalStack.Dirtside d : BernalStack.dirtsides(g)) taken.add(d.site());
         List<Anchorage> out = new ArrayList<>();
         java.util.Set<String> seen = new java.util.HashSet<>();
+        List<FuturesGoal.Target> futures = FuturesGoal.candidates(g, me, params); // Q3: empty outside the Futures gates
         for (String f : ours) for (String n : params.dirtside.pathEnabled ? anchorSpaces(f) : map.adj(f)) {
             if (!seen.add(n) || !isLegalAnchorage(g, map, n)) continue;
             int hyd = 0;
+            List<String> dirt = new ArrayList<>();
             for (String site : map.adjacentSites(n)) {
                 Site st = g.sites.get(site);
                 if (st == null || !st.factory || taken.contains(site) || Operations.isLuna(site)) continue;
                 hyd += map.node(site).water;
+                dirt.add(site);
             }
             boolean nextToOurs = map.adjacentSites(n).stream().anyMatch(x -> ours.contains(x) && !taken.contains(x) && !Operations.isLuna(x));
             boolean promotes = map.adjacentSites(n).stream().anyMatch(x -> ours.contains(x) && !Operations.isLuna(x)
@@ -158,9 +163,11 @@ public final class DirtsideBernalGoal implements Goal {
             // Change 149 (the user's rules, 2026-11-09: "anchor it at the Factory matching its promotion condition"; "Dirtside Bernals are
             // anchored only where they can be promoted"): only a Space next to a Factory of ours whose Site matches the second Bernal's dome
             // (a Colony there promotes the Anchored Bernal, 2A3b) is an anchorage.
-            if (nextToOurs && promotes) out.add(new Anchorage(n, hyd, true));
+            if (nextToOurs && promotes) out.add(new Anchorage(n, hyd, true, List.copyOf(dirt), FuturesGoal.anchorageWant(futures, dirt)));
         }
-        out.sort((a, b) -> Integer.compare(b.hydration(), a.hydration()));
+        // Q3: a target Future's Lab pulls its anchorage up the order (futures.anchorageBonus hydration per 10 VP; 0 outside the Futures gates)
+        java.util.function.ToDoubleFunction<Anchorage> key = a -> a.hydration() + params.futures.anchorageBonus * a.futureVp() / 10.0;
+        out.sort((a, b) -> Double.compare(key.applyAsDouble(b), key.applyAsDouble(a)));
         return out;
     }
 

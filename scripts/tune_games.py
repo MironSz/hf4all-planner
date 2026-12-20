@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Every game of a tune_weights.py run, one row per seat (the user's table of 2026-12-20).
 
-usage: tune_games.py OUT_DIR [--csv FILE]
+usage: tune_games.py OUT_DIR [--csv FILE] [--futures]
+
+--futures: instead, every seat's Future cards at the end (OUT_DIR/games/*/seed-*/futures.json, HybridBench) with the requirements still
+unmet, and a count per Future: held, ready, done.
 
 Reads OUT_DIR/games/<hash>/seed-<seed>/stats.json (HybridBench --history-dir, history.GameStats) and the candidate labels of
 OUT_DIR/history.jsonl. Columns per seat: VP, the Factories held (types), all its Burns, Burns on a GW thruster and on a TW thruster (gw deck,
@@ -51,7 +54,32 @@ def rows(out: Path):
         yield game, out_seats
 
 
+def futures(out: Path) -> int:
+    files = sorted((out / "games").glob("*/seed-*/futures.json"), key=lambda p: p.stat().st_mtime)
+    if not files:
+        print(f"no futures.json under {out / 'games'}")
+        return 1
+    count = {}
+    for f in files:
+        d = json.loads(f.read_text(encoding="utf-8"))
+        print(f"{f.parent.parent.name} {f.parent.name} Y{d['year']}")
+        for s in d["seats"]:
+            for x in s["futures"]:
+                c = count.setdefault(x["future"], [0, 0, 0])
+                c[0] += 1
+                c[1] += bool(x["ok"])
+                c[2] += bool(x["done"])
+                state = "DONE" if x["done"] else "ready" if x["ok"] else f"{len(x['unmet'])} unmet"
+                print(f"  P{s['seat']} {x['future']:<30} {x['vp']:>2} VP {state:<9} {'; '.join(x['unmet'])}")
+    print(f"\n{len(files)} games\n{'Future':<30} held ready done")
+    for k, (h, r, d) in sorted(count.items(), key=lambda kv: -kv[1][0]):
+        print(f"{k:<30} {h:>4} {r:>5} {d:>4}")
+    return 0
+
+
 def main() -> int:
+    if "--futures" in sys.argv:
+        return futures(Path(sys.argv[1]))
     if len(sys.argv) < 2:
         print(__doc__)
         return 2

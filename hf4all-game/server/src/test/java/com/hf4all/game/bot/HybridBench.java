@@ -150,6 +150,7 @@ public final class HybridBench {
                 var g0 = com.hf4all.game.engine.StateOps.newGame(cfg.seed(), cfg.cycles(), ps, cfg.modules(), false, cfg.futures(), null,
                         cfg.noPadExplosion(), cfg.noIsobank(), cfg.noPromotionImplants());
                 r = BotGame.resume(g0, List.of(params), log, 200_000, deadline, untilYear, factory, rec);
+                writeFutures(dir.resolve("futures.json"), r.state());
                 Path turns = dir.resolve(com.hf4all.game.history.HistoryStore.TURNS);
                 if (Files.isDirectory(turns)) try (var w = Files.walk(turns)) {
                     for (Path f : w.sorted(java.util.Comparator.reverseOrder()).toList()) Files.delete(f);
@@ -234,6 +235,43 @@ public final class HybridBench {
             List<SeatKpi> seats) {}
 
     /** The size of an ops.etProduce command's 6th argument (the Engineers' extra productions), 0 when absent or unreadable. */
+    /**
+     * Q0 (docs/BOT-FUTURES-PLAN.md): every seat's Future cards at the end of the game - the Future, its VP, done (a star), ready, and the
+     * requirement lines still unmet - into {@code file} (the near-miss table of {@code scripts/tune_games.py --futures}).
+     */
+    static void writeFutures(Path file, GameState g) {
+        try {
+            if (!com.hf4all.game.engine.Futures.enabled(g)) return;
+            com.google.gson.JsonArray seats = new com.google.gson.JsonArray();
+            for (int pi = 0; pi < g.players.size(); pi++) {
+                com.google.gson.JsonObject seat = new com.google.gson.JsonObject();
+                seat.addProperty("seat", pi);
+                com.google.gson.JsonArray fs = new com.google.gson.JsonArray();
+                for (var v : com.hf4all.game.bot.goals.FuturesGoal.views(g, pi)) {
+                    com.google.gson.JsonObject f = new com.google.gson.JsonObject();
+                    f.addProperty("future", v.name);
+                    f.addProperty("card", v.card);
+                    f.addProperty("stack", v.key);
+                    f.addProperty("vp", v.vp);
+                    f.addProperty("done", v.done);
+                    f.addProperty("ok", v.ok);
+                    com.google.gson.JsonArray unmet = new com.google.gson.JsonArray();
+                    if (v.items != null) for (var it : v.items) if (!it.ok()) unmet.add(it.text());
+                    f.add("unmet", unmet);
+                    fs.add(f);
+                }
+                seat.add("futures", fs);
+                seats.add(seat);
+            }
+            com.google.gson.JsonObject root = new com.google.gson.JsonObject();
+            root.addProperty("year", g.year);
+            root.add("seats", seats);
+            Files.writeString(file, Json.GSON.toJson(root), StandardCharsets.UTF_8);
+        } catch (RuntimeException | java.io.IOException e) {
+            System.err.println("futures.json: " + e);
+        }
+    }
+
     static int engineerExtras(String args) {
         try {
             // the first JSON value only: a decision line may end with "  (reason)"
