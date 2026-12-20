@@ -211,8 +211,11 @@ final class HomeBernalProject implements Project {
         target = chosenOrbit;
         plan = chosen;
         engineUid = eng.uid();
-        RoutePlan.Leg leg = chosen.movingLegs().isEmpty() ? null : chosen.movingLegs().get(0);
-        if (leg == null) return Step.NOTHING;
+        RoutePlan.Leg leg = chosen.legNow();
+        if (leg == null) { // the route waits first (a season gate ahead): its first leg is flown in its own Turn (RoutePlan.legNow)
+            if (!chosen.movingLegs().isEmpty()) ctx.log.note(g, ctx.pi, id() + ": the route to " + chosenOrbit + " flies from Turn " + chosen.firstMoveTurn() + ": waiting");
+            return Step.NOTHING;
+        }
         // Load only what this route spends (a lighter class never hurts), from the Bank's Aquas (dirt fuel for a Bernal).
         int need = Math.max(1, chosen.fuelSpent + (leg.afterburn() ? eng.abSteps() : 0));
         int load = 0;

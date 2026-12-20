@@ -131,6 +131,23 @@ public final class RoutePlan {
     /** The legs that actually move (a leg without steps is a Turn of waiting at the same Space). */
     public List<Leg> movingLegs() { return legs.stream().filter(Leg::moves).toList(); }
 
+    /**
+     * The first moving leg when it is flown this Turn (its {@code turn} is 1), else null: the route waits first (e.g. for the Venus flyby
+     * to open in season blue, H8c) and its first moving leg belongs to a later Turn. {@link #movingLegs} drops the waiting legs, so
+     * {@code movingLegs().get(0)} flown now runs a later Turn's leg in this Turn's season (85747 P2 Y44-Y46: "leg 4/3/2 ... 33" flown in red,
+     * the step onto Venus refused every Turn, the HomeLab trip given up with the Home Bernal unanchored for 30 years).
+     */
+    public Leg legNow() {
+        for (Leg l : legs) if (l.moves()) return l.turn() <= 1 ? l : null;
+        return null;
+    }
+
+    /** The Turn of the first moving leg (1 = this Turn), or 0 when nothing moves. */
+    public int firstMoveTurn() {
+        for (Leg l : legs) if (l.moves()) return l.turn();
+        return 0;
+    }
+
     @Override public String toString() {
         StringBuilder b = new StringBuilder(start + "->" + end + " T" + turns + " haz" + hazards + " belt" + worstBelt + " fuel-" + fuelSpent + " left" + fuelLeft + ":");
         for (Leg l : legs) if (l.moves()) b.append(" [T").append(l.turn()).append(l.afterburn() ? "+AB" : "").append(l.jettison() > 0 ? "-J" + l.jettison() : "").append(' ').append(String.join(" ", l.steps())).append(']');

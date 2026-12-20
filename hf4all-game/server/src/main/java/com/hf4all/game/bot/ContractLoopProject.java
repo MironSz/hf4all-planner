@@ -25,6 +25,8 @@ final class ContractLoopProject implements Project {
     private ContractEvaluator.Eval plan;
     /** Position in {@code plan.legs}: which RoutePlan and which moving leg of it comes next. */
     private int planIdx, legIdx;
+    /** The year the current route of the plan ({@code planIdx}) was first tried: its legs' Turns count from it (a waiting route flies its leg in its own Turn, {@link RoutePlan#legNow}); -1 = not yet. */
+    private int segYear = -1;
     private String wantedDeck;
     private String wantedTurnKey;
     private int electTries;
@@ -99,7 +101,7 @@ final class ContractLoopProject implements Project {
         Features f = ctx.f;
         if (g.contracts == null || StateOps.crewLocation(g, g.players.get(ctx.pi)) == null) return Step.NOTHING;
         if (f.contract != null && !f.contract.defaulted()) {
-            if (!f.contract.id().equals(plan == null ? null : plan.id())) { plan = null; planIdx = 0; legIdx = 0; }
+            if (!f.contract.id().equals(plan == null ? null : plan.id())) { plan = null; planIdx = 0; legIdx = 0; segYear = -1; }
             if ("hand".equals(f.contract.where())) return boost(ctx);
             return deliver(ctx);
         }
@@ -124,8 +126,11 @@ final class ContractLoopProject implements Project {
             if (r != null && (back == null || Routes.SAFEST_FASTEST.compare(r, back) < 0)) back = r;
         }
         if (back == null) { ctx.log.note(g, ctx.pi, id() + ": no way home from " + rocket.node() + " with " + rocket.fuelSteps() + " fuel steps"); return Step.NOTHING; }
-        RoutePlan.Leg leg = back.movingLegs().isEmpty() ? null : back.movingLegs().get(0);
-        if (leg == null) return Step.NOTHING;
+        RoutePlan.Leg leg = back.legNow();
+        if (leg == null) { // the way home waits first (a season gate ahead): its first leg is flown in its own Turn (RoutePlan.legNow)
+            if (!back.movingLegs().isEmpty()) ctx.log.note(g, ctx.pi, id() + ": the way home flies from Turn " + back.firstMoveTurn() + ": waiting");
+            return Step.NOTHING;
+        }
         if (leg.hazards() * f(ctx).finaoCost > com.hf4all.game.engine.Actions.finaoPurse(g, p)) { ctx.log.note(g, ctx.pi, id() + ": FINAO for the way home unaffordable"); return Step.NOTHING; }
         Flight.Outcome out = Flight.fly(ctx, "rocket", leg, eng.uid());
         ctx.log.note(ctx.g(), ctx.pi, id() + ": homeward flight " + out + " (" + leg.from() + " -> " + leg.to() + ")");
@@ -157,7 +162,7 @@ final class ContractLoopProject implements Project {
             }
             String deck = Contracts.deckOf(best.id());
             boolean ok = ctx.exec(Cmd.of("contracts.startAuction", deck).labeled("contract auction: " + best.summary()).withEvidence(best));
-            if (ok) { plan = best; planIdx = 0; legIdx = 0; }
+            if (ok) { plan = best; planIdx = 0; legIdx = 0; segYear = -1; }
             return ok ? Step.WAITING : Step.NOTHING;
         }
         if (!ctx.opFree()) return Step.NOTHING;
@@ -236,8 +241,15 @@ final class ContractLoopProject implements Project {
             plan = e;
             planIdx = 0;
             legIdx = 0;
+            segYear = -1;
             leg = nextLeg(r.node);
             if (leg == null) return Step.NOTHING;
+        }
+        // A leg planned for a later Turn of its route (the route waits first, e.g. for the Venus flyby in season blue, H8c) is flown in that Turn.
+        if (segYear < 0) segYear = g.year;
+        if (g.year - segYear + 1 < leg.turn()) {
+            ctx.log.note(g, ctx.pi, id() + ": the leg " + leg.from() + " -> " + leg.to() + " flies in Turn " + leg.turn() + " of its route: waiting");
+            return Step.NOTHING;
         }
         // Fuel for the whole plan, loaded at the Bank only.
         if (plan.fuelTanks() > 0 && StateOps.atBank(p, r.node) && FuelTrack.fuelSteps(r.fuel) < plan.fuelSteps()) {
@@ -291,6 +303,7 @@ final class ContractLoopProject implements Project {
             }
             planIdx++;
             legIdx = 0;
+            segYear = -1;
         }
         return null;
     }

@@ -71,6 +71,8 @@ final class HomeLab {
     /** DELIVER: where the Rocket picks the generator up - null for LEO (boosted), else the Site of our Factory that ET-produces it into the Rocket. */
     private String deliverSite;
     private int stuck;
+    /** This Turn's flight waited on purpose: the route's first moving leg belongs to a later Turn ({@link RoutePlan#legNow}), no lack of progress. */
+    private boolean waited;
     private String lastNode;
     private String turnKey = "";
     private GameState holdState;
@@ -107,6 +109,7 @@ final class HomeLab {
         String tk = g.year + ":" + g.turnNo + ":" + g.current;
         if (tk.equals(turnKey)) return;
         turnKey = tk;
+        waited = false;
         if (!params.homeLab.enabled || !StateOps.hasModule(g, "m2") || phase == Phase.DONE) { release(g); return; }
         StackHolds.bypass(() -> {
             try {
@@ -128,7 +131,12 @@ final class HomeLab {
             return null;
         });
         GameState now = ops.state();
-        if (holdsRocket()) { StackHolds.set(now, pi, Set.of(ROCKET)); holdState = now; }
+        Set<String> holds = new HashSet<>();
+        if (holdsRocket()) holds.add(ROCKET);
+        // The Bernal on its own triangle (OUT / BACK), also through a Turn it waits for its leg (RoutePlan.legNow): the goals play the Turn
+        // around it (other plans go on), but none moves it, unanchors it or takes its cards.
+        if ((phase == Phase.OUT || phase == Phase.BACK) && key != null && now.players.get(pi).stacks.get(key) != null) holds.add(key);
+        if (!holds.isEmpty()) { StackHolds.set(now, pi, holds); holdState = now; }
         else release(now);
         if (now.pending != null) turnKey = ""; // a decision opened (an exomigration): the step resumes once it is made
     }
@@ -548,7 +556,12 @@ final class HomeLab {
         Integer[] eng = new Integer[1];
         RoutePlan rp = route(g, routes, k, nodes, eng);
         if (rp == null || rp.movingLegs().isEmpty()) { note(g, "no route of the " + k + " from " + s.node + " to " + nodes); return false; }
-        RoutePlan.Leg leg = rp.movingLegs().get(0);
+        RoutePlan.Leg leg = rp.legNow();
+        if (leg == null) { // the route waits first (a season gate ahead): fly its leg in its own Turn, not a later Turn's leg in this season
+            waited = true;
+            note(g, "the " + k + " waits at " + s.node + ": the route flies from Turn " + rp.firstMoveTurn() + " (" + rp.turns + " Turns to " + rp.end + ")");
+            return false;
+        }
         Flight.Outcome o = Flight.fly(ops, log, k, leg, eng[0]);
         GameState now = ops.state();
         Stack ns = now.players.get(pi).stacks.get(k);
@@ -561,6 +574,7 @@ final class HomeLab {
     private void progress(GameState g, String k) {
         Stack s = g.players.get(pi).stacks.get(k);
         String node = s == null ? null : s.node;
+        if (waited) { waited = false; lastNode = node; return; }
         if (node != null && !node.equals(lastNode)) { stuck = 0; lastNode = node; }
         else if (++stuck >= params.homeLab.maxStuckTurns) {
             note(g, "no progress for " + stuck + " Turns at " + node + " - the trip is given back to the goals");

@@ -385,7 +385,7 @@ public final class FlightLeaf extends Leaf {
         boolean freeWhenPlanned = homeOrbit && !com.hf4all.game.bot.goals.HomeRoutes.taken(g, to, me);
         Map<String, Object> ev = new LinkedHashMap<>();
         ev.put(GoalPlanner.EV_FLIGHT_STACK, key);
-        ev.put(GoalPlanner.EV_FLIGHT_TO, pl.route().movingLegs().get(0).to());
+        ev.put(GoalPlanner.EV_FLIGHT_TO, endNow(pl.route()));
         Map<String, Object> sw = switchPriced ? routeSwitch(g, me, pl) : null;
         if (sw != null) ev.putAll(sw);
         return new MacroAction(text, this, ops -> fly(ops, pl), (gg, pi) -> {
@@ -421,7 +421,7 @@ public final class FlightLeaf extends Leaf {
         Stack s = p.stacks.get(key());
         List<CardInst> aboard = flown(g, me);
         if (aboard.isEmpty()) return null;
-        String end = pl.route().movingLegs().get(0).to();
+        String end = endNow(pl.route());
         if (FlareShelter.sheltered(p, end) || FlareShelter.exposed(p, aboard, end, params.flare.safeRad) == 0) return null;
         RocketKit.Ship ship = s != null ? RocketKit.shipOf(g, me, key(), ctx) : ship(g, me);
         if (ship == null) return null;
@@ -481,8 +481,14 @@ public final class FlightLeaf extends Leaf {
         String from = node(g, me);
         List<CardInst> aboard = flown(g, me);
         if (from == null || aboard.isEmpty()) return false;
-        String end = pl.route().movingLegs().get(0).to();
+        String end = endNow(pl.route());
         return FlareShelter.sheltered(p, from) && FlareShelter.exposed(p, aboard, end, params.flare.safeRad) > 0;
+    }
+
+    /** Where the craft stands at the end of this Turn on route {@code r}: its first leg's end, or its start while the route waits first ({@link RoutePlan#legNow}). */
+    private static String endNow(RoutePlan r) {
+        RoutePlan.Leg l = r.legNow();
+        return l == null ? r.start : l.to();
     }
 
     /** The cards the leg flies: the stack's and those {@link #willAssemble} puts into the Rocket first (change 277). */
@@ -583,7 +589,11 @@ public final class FlightLeaf extends Leaf {
         Player p = g.players.get(me);
         Stack before = p.stacks.get(key);
         if (before == null) return Flight.Outcome.NOT_STARTED;
-        RoutePlan.Leg leg = pl.route().movingLegs().get(0);
+        RoutePlan.Leg leg = pl.route().legNow();
+        if (leg == null) { // the route waits first (a season gate ahead): a later Turn's leg flown now meets this Turn's season (RoutePlan.legNow)
+            ops.refuse("the route of the " + key + " flies from Turn " + pl.route().firstMoveTurn() + ": it waits this Turn");
+            return Flight.Outcome.NOT_STARTED;
+        }
         Integer uid = pl.uids() != null && leg.engine() >= 0 && leg.engine() < pl.uids().size() ? pl.uids().get(leg.engine()) : null;
         if (uid == null) {
             RocketKit.Ship ship = RocketKit.shipOf(g, me, key, ctx);
