@@ -256,6 +256,19 @@ public final class RocketKit {
         if (withCrew && crew == null) return out;
         Stack r = Stack.at(StateOps.bankNode(p));
         if (withCrew) r.cards.add(StateCopy.copy(crew));
+        // F2a at the activation: the cards as they lift off, before their first use lightens them (afterFirstUse below prices the trip).
+        // Hand b20 s28605 P1 Y56-Y71: Dry Mass 24 at the Bank, 23 or less as priced - the kit "flew to Titan" every Turn, every leg refused.
+        if (!cards.isEmpty()) {
+            Stack heavy = Stack.at(r.node);
+            heavy.cards.addAll(r.cards);
+            for (CardInst x : cards) heavy.cards.add(StateCopy.copy(x));
+            p.stacks.rocket = heavy;
+            if (StateOps.cargoMass(p, "rocket") < FuelTrack.MAX_MASS) {
+                StateOps.syncRocketDry(p);
+                withFuel(c, p, "rocket", heavy);
+                if (heavy.fuel.dry > FuelTrack.MAX_DRY_TO_MOVE) return out;
+            }
+        }
         for (CardInst x : cards) r.cards.add(FactoryKitGoal.afterFirstUse(StateCopy.copy(x)));
         if (r.cards.isEmpty()) return out;
         p.stacks.rocket = r;
@@ -365,6 +378,9 @@ public final class RocketKit {
     public static Ship shipAt(String node, List<EngineInfo> options, com.hf4all.game.model.Fuel fuel, double isoFts) {
         boolean isotopes = isoFts > 1e-9 || fuel != null && "isotope".equals(fuel.grade) && FuelTrack.fuelSteps(fuel) > 0;
         if (!isotopes) options = options.stream().filter(e -> !e.engine().burnsIsotopes()).toList();
+        // F2a: above Dry Mass 23 no engine is activated - no ship. Hand b20 s28605 P1 Y56-Y71: the Rocket at the Bank with the GW, the D kit and
+        // 8 more cards, Dry Mass 24; the kit priced "fly to Titan" on it, every leg refused, the lean ship (FactoryNetworkGoal change 273) never tried
+        options = options.stream().filter(e -> e.dry() <= FuelTrack.MAX_DRY_TO_MOVE).toList();
         EngineInfo best = null;
         List<Engines.Handle> all = new ArrayList<>();
         for (EngineInfo e : options) {
