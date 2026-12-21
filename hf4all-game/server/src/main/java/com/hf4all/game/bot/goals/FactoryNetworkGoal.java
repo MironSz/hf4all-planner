@@ -1201,7 +1201,8 @@ public final class FactoryNetworkGoal implements Goal {
             out.add(new Support(id, i, quote, null, null));
         }
         String node = p.stacks.rocket.node;
-        for (String k : List.of("leo", String.valueOf(BernalStack.homeKey(p)))) {
+        String home = BernalStack.homeKey(p); // null while the Home Bernal is unanchored (a HomeLab trip): seed 28649 Y75 threw "No stack null"
+        for (String k : home == null ? List.of("leo") : List.of("leo", home)) {
             Stack st = p.stacks.get(k);
             if (st == null || !node.equals(st.node)) continue;
             for (CardInst c : st.cards)
