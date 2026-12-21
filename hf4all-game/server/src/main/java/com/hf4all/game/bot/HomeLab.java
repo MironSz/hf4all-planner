@@ -577,6 +577,13 @@ final class HomeLab {
             note(g, "the " + k + " waits at " + s.node + ": the route flies from Turn " + rp.firstMoveTurn() + " (" + rp.turns + " Turns to " + rp.end + ")");
             return false;
         }
+        int finao = leg.hazards() * com.hf4all.game.engine.Actions.finaoCost(g, p);
+        if (finao > com.hf4all.game.engine.Actions.finaoPurse(g, p)) { // as FlightLeaf: seed 38097 (hand b05) P1 Y32-33 stepped into a Hazard with FINAO unpaid - two refusals
+            // not "waited": with no money coming, homeLab.maxStuckTurns gives the trip back
+            note(g, "the " + k + " waits at " + s.node + ": FINAO for the leg " + leg.from() + " -> " + leg.to() + " (" + finao + ") is not in the purse "
+                    + com.hf4all.game.engine.Actions.finaoPurse(g, p));
+            return false;
+        }
         Flight.Outcome o = Flight.fly(ops, log, k, leg, eng[0]);
         GameState now = ops.state();
         Stack ns = now.players.get(pi).stacks.get(k);

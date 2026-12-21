@@ -153,7 +153,12 @@
     "_doc": "Futures (1D): only Futures whose requirements the engine reports met are attempted (Epic Hazard with FINAO); importance = priority x printed VP x a factor rising from 0 at startYear to 1 when 12 years are left.",
     "_group": {"priority": "priority"},
     "priority": 0.32526056089824285,
-    "startYear": 25
+    "startYear": 25,
+    "fromYear": 50,
+    "needsGw": true,
+    "casusBelli": false,
+    "anchorageBonus": 6.0,
+    "anchoredShare": 0.5
   },
 
   "writeOff": {
