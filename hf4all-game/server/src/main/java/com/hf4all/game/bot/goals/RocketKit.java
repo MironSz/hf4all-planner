@@ -777,6 +777,12 @@ public final class RocketKit {
             if (!"rocket".equals(key) || !"water".equals(GwRocketGoal.flyGrade(ops.state(), ops.me())) || !com.hf4all.game.bot.FuelPump.to(ops, key, "water")) return false;
             if (isotopeTank(ops.state().players.get(ops.me()).stacks.get(key))) return false;
         }
+        // No more than the Fuel Strip takes (F3a), as ContractLoopProject: seed 67232 (hand b09) P2 Y77 asked 24 tanks at Wet Mass 13 - refused
+        Player pl = ops.state().players.get(ops.me());
+        Stack st = pl.stacks.get(key);
+        int wetMass = st == null ? 0 : st.fuel == null ? Math.max(1, StateOps.cargoMass(pl, key)) : FuelTrack.stepToPos(st.fuel.wet).mass();
+        tanks = Math.min(tanks, FuelTrack.MAX_MASS - wetMass);
+        if (tanks <= 0) return false;
         return ops.exec(Cmd.of("actions.loadFuel", "leo", tanks, "water", key).labeled("fuel: " + tanks + " tanks"));
     }
 
