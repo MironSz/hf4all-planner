@@ -627,6 +627,19 @@ public final class BotParams {
         public double priority = 2.0;
         /** The importance rises from 0 at this year to 1 when 12 years are left. */
         public int startYear = 25;
+        /**
+         * Q3 (docs/BOT-FUTURES-PLAN.md): Futures are planned for (a target, the pulls into other goals) only from this year (the user's
+         * rule of 2026-12-20: not before year 50). A Future the engine reports ready is attempted outside the gates, as before.
+         */
+        public int fromYear = 50;
+        /** The user's rule of 2026-12-20: Futures are planned for only with an Operational GW (or TW) of ours. */
+        public boolean needsGw = true;
+        /** Casus Belli Futures (Uplift, Secession...) are targets only with this on (a War of Independence; off until its effect is known). */
+        public boolean casusBelli = false;
+        /** The anchorage pull: hydration-equivalent added to an anchorage whose Dirtside gives a target Future its Lab, per 10 VP of the Future. */
+        public double anchorageBonus = 6.0;
+        /** The share of a target's Lab requirement still open once a Bernal with the right Dirtside is anchored (not promoted yet). */
+        public double anchoredShare = 0.5;
     }
 
     /** The write-off of a stack that sees no route (goals.WriteOff): its Crew, and the bonus once a goal is stuck. */
