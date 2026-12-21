@@ -92,7 +92,17 @@ public final class FuturesGoal implements Goal {
         List<Target> cs = candidates(g, me, params);
         if (cs.isEmpty()) return null;
         List<DirtsideBernalGoal.Anchorage> ancs = null;
+        java.util.Set<String> ready = null;
         for (Target t : cs) {
+            if (t.labLeft() <= 0) {
+                // The Lab is there; the engine still says not ready (no Human at the card, the card not Operational): no target until Q4
+                // brings a Human to the card - before, the goal stood at turns(1) with nothing to boost (FuturesScenarioTest)
+                if (ready == null) {
+                    ready = new java.util.HashSet<>();
+                    for (Futures.View v : views(g, me)) if (v.ok && !v.done) ready.add(v.key + ":" + v.idx);
+                }
+                if (!ready.contains(t.held().key() + ":" + t.held().idx())) continue;
+            }
             if (t.labLeft() >= 1) {
                 if (ancs == null) ancs = new DirtsideBernalGoal(params).anchorages(g, me);
                 FutureRecipes.Need lab = t.held().recipe().lab();
