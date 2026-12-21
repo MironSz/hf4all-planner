@@ -620,6 +620,13 @@ public final class BotParams {
          * 44217 P1 20 Turns at the card, the committed Factory plan waiting ("the plan waits") and its free Operation given to the filler.
          */
         public int pathFillerWait = 0;
+        /**
+         * The next Factory first: while the factory network's kit is made and paid for (stage 2 or later, no Aquas short), the second Bernal's
+         * steps before its trip (the card, the construction, the supports) take no Operation - neither committed nor on a spare Operation.
+         * Hand b14 s52024 P2 Y42-Y49: the D kit (W162's dome) ready to boost from Y46, the Operation spent every Turn on the Bernal deck's
+         * cycle (four research + sell) for a card "a Factory of ours promotes" - the D Factory itself would have; no D Factory in 45 years, no TW.
+         */
+        public boolean factoryFirst = true;
     }
 
     /** Futures (1D): Epic Hazard Operations for the printed VP, nothing early, everything late. */

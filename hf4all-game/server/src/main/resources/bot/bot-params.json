@@ -145,6 +145,7 @@
     "pathSetAside": 0,
     "pathFundraise": false,
     "pathFillerWait": 0,
+    "factoryFirst": true,
     "value": 6.5,
     "stageValue": {"card": 0.5, "built": 1.1, "supported": 0.4, "aboard": 0.3, "atAnchorage": 0.7, "anchored": 2.0, "promoted": 1.5}
   },

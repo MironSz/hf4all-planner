@@ -124,6 +124,7 @@ public final class ProjectDefs {
             // (factoryNetwork.planDirtsideDome) - the Factory comes first, by the factory project.
             case "dirtside" -> {
                 DirtsideBernalGoal d = (DirtsideBernalGoal) find(goals, DirtsideBernalGoal.ID);
+                if (DirtsidePath.beforeTrip(d.stagesLeft(g, me)) && factoryFirst(g, me, goals, params)) yield false; // dirtside.factoryFirst
                 // DP-01: the card is the project's first step (DirtsidePath: the deck's top researched, or cycled toward one a Factory of ours promotes)
                 if (d.stagesLeft(g, me).contains("card")) yield DirtsidePath.cardApplies(d, g, me, params);
                 Stack b = secondBernal(p);
@@ -278,6 +279,15 @@ public final class ProjectDefs {
     static String visibleGwTop(GameState g) {
         List<String> d = g.decks.get(com.hf4all.game.engine.Isotope.DECK);
         return d == null || d.isEmpty() || !com.hf4all.game.model.SimHooks.visible(g, d.get(0)) ? null : d.get(0);
+    }
+
+    /**
+     * {@code dirtside.factoryFirst}: the factory network's next Factory has its kit made and paid for (stage 2, no Aquas short) - the
+     * second Bernal's steps before its trip wait for it (hand b14 s52024 P2 Y42-Y49: the Bernal deck cycled every Turn, the D kit never boosted).
+     */
+    public static boolean factoryFirst(GameState g, int me, List<Goal> goals, BotParams params) {
+        if (!params.dirtside.factoryFirst || !(find(goals, FactoryNetworkGoal.ID) instanceof FactoryNetworkGoal net)) return false;
+        return net.assess(g, me).stage() == 2 && !net.stagesLeft(g, me).contains("money") && !net.stagesLeft(g, me).contains("kit");
     }
 
     private static Goal find(List<Goal> goals, String id) {

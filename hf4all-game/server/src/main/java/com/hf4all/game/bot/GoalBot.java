@@ -456,6 +456,11 @@ public final class GoalBot implements BotPlayer, OutOfTurn.Advisor {
         boolean card = left.contains("card");
         if (!card && !(params.dirtside.pathBuilt && com.hf4all.game.bot.goals.DirtsidePath.beforeTrip(left))) { dirtsideCardWait = 0; dirtsideWaitStage = null; return out; }
         if (!left.get(0).equals(dirtsideWaitStage)) { dirtsideCardWait = 0; dirtsideWaitStage = left.get(0); }
+        if (com.hf4all.game.bot.goals.ProjectDefs.factoryFirst(g, pi, goals, params)) { // the next Factory's kit is ready: its Operations first
+            if (dirtsideCardWaitYear != g.year) log.note(g, pi, "dirtside path: no step this Turn (dirtside.factoryFirst: the next Factory's kit is made and paid for)");
+            dirtsideCardWaitYear = g.year; // once a Turn; the wait does not grow (no DP-05 set-aside of the factory plan for it)
+            return out;
+        }
         if (card ? !com.hf4all.game.bot.goals.DirtsidePath.cardApplies(dg, g, pi, params) // nothing in the deck for us now, or too late
                  : !com.hf4all.game.bot.goals.ProjectDefs.applies("dirtside", g, pi, goals, params)) return out; // a GW on its way: its Aquas and Rocket first
         if (!card && dirtsideWaitsForCarrier(g, dg)) {
