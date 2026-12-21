@@ -282,12 +282,13 @@ public final class ProjectDefs {
     }
 
     /**
-     * {@code dirtside.factoryFirst}: the factory network's next Factory has its kit made and paid for (stage 2, no Aquas short) - the
-     * second Bernal's steps before its trip wait for it (hand b14 s52024 P2 Y42-Y49: the Bernal deck cycled every Turn, the D kit never boosted).
+     * {@code dirtside.factoryFirst}: the factory network's next Factory has its kit made and paid for (stage 2 or later, no Aquas short) - the
+     * second Bernal's steps before its trip wait for it (hand b14 s52024 P2 Y42-Y49: the Bernal deck cycled every Turn, the D kit never boosted;
+     * with stage 2 only, Y55-Y61: the kit boosted, "waits for a ship", a 1-Turn dirtside plan committed every Turn, the Rocket idle at 341).
      */
     public static boolean factoryFirst(GameState g, int me, List<Goal> goals, BotParams params) {
         if (!params.dirtside.factoryFirst || !(find(goals, FactoryNetworkGoal.ID) instanceof FactoryNetworkGoal net)) return false;
-        return net.assess(g, me).stage() == 2 && !net.stagesLeft(g, me).contains("money") && !net.stagesLeft(g, me).contains("kit");
+        return net.assess(g, me).stage() >= 2 && !net.stagesLeft(g, me).contains("money") && !net.stagesLeft(g, me).contains("kit");
     }
 
     private static Goal find(List<Goal> goals, String id) {
