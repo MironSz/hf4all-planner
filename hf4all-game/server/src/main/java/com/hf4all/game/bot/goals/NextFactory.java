@@ -90,6 +90,24 @@ public final class NextFactory {
                 }
             }
         }
+        // "no Site for the kit": the network prices the kit's write-off (its cards to the Hand, free actions), so the next Factory is read from
+        // the position after it. Read with the kit aboard as if at home (ETA 7.0: "Rocket home in 0.0") the write-off itself read as a loss -
+        // hand b28 s23453 P1 Y27-Y44: the Rocket at Lagrange #1061 on 0 fuel after four busted Size Rolls, "write off the rocket (no Site for
+        // the kit)" eta:next-factory -0.964, factory-network +0.225, passed over 17 years (0 Factories all game).
+        if (stage == 3 && depth < 3 && a.detail().startsWith("no Site for the kit")) {
+            try {
+                com.hf4all.game.bot.MacroAction w = WriteOff.action(g, me, "rocket", net, "no Site for the kit", true);
+                if (w != null) {
+                    com.hf4all.game.bot.Simulator sim = new com.hf4all.game.bot.Simulator(g, me, params);
+                    if (w.run(sim)) {
+                        Eta on = compute(net, sim.state(), me, params, cur, ctx, depth + 1);
+                        return new Eta(on.turns(), on.ops(), on.home(), on.depart(), on.tail(), stage, "[written off, then " + on.why() + "]");
+                    }
+                }
+            } catch (RuntimeException e) {
+                // the written-off position fails to read: the estimate as before
+            }
+        }
         if (stage == 3) {
             // The kit waits for a ship (FactoryNetworkGoal.WAITS): the Rocket away comes home first, then the kit departs (the g82 Y50 gap:
             // "fly the Crew home" read the next Factory's ETA as unchanged, so the GW project's leg to its maker won the Turn).
