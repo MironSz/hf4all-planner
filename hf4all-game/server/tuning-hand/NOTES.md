@@ -81,4 +81,8 @@ b30 s66087 P2: the Rocket on its own C Factory (#341) with 0 fuel Y24-Y29, writt
 The three no-ET seats share a slow start: first Rocket flight Y32-Y35 (median of all seats Y23-Y26), Black-Sides 0 on every flight.
 Medians stable over b16-b31: Home Y14-16, first Rocket flight Y23-26, first Factory Y27-31. No code fix this round; next: weights.
 | b32+b33 | p11 | p03 + gwRocket.priority 1.99 -> 4.0 + factoryNetwork.fewTypesPenalty 10 -> 20 (p07 + p09, both above p03 before) | 103.0 / 101.3 | 11 (11 Op)/42 | GW Op 29/42 (Y 71.5 / 64.6) | promoted 6 | 41.3 / 41.6 | 2.6 / 2.6 | 15/42 | 0 | GW Op up (20 -> 29) but late, TW and promoted down: no gain over p03 (28/15/7.5). The 20 VP penalty did not cut duplicates (15): they are the only Sites in reach |
-| b34+b35 | p12 | p03 + goodRocket.cruisePriority/landerPriority 1.34 -> 2.5 (weak ships: Crew engine, 0 Black-Sides in the weak seats) | | | | | | | | | |
+| b34+b35 | p12 | p03 + goodRocket.cruisePriority/landerPriority 1.34 -> 2.5 (weak ships: Crew engine, 0 Black-Sides in the weak seats) | 114.4 / 95.3 | 14 (12 Op)/42 | GW Op 25/42 (Y 62.6 / 59.1) | promoted 3 | 42.6 / 42.4 | 2.6 / 2.4 | 15/42 | 0 | promoted down (3), ships unchanged: Rocket flights with Black-Sides 0.47 (b30+b31 0.51), on >= 9 fuel/burn 0.38 (0.38) - the priority does not buy better ships |
+Same code, same p03: b28+b29 23/15/8, b30+b31 20/12/8 - a pair of batches moves +-4 GW Op by seeds alone; p11 and p12 are inside that.
+After a Factory, the Rocket leaves its Site 5+ years later in 149 of 439 Factories (b28-b35), 60 of them with no refuel in between
+(ET 185, boost 182, refuel 173, fundraise 183 Ops in those gaps) - part of it is the ET kit made on the spot, not idleness.
+| b36+b37 | p13 | p03 + aquas.priority 0.149 -> 0.45 (p02 on p00 was promising: 11 GW Op, 8 TW, 6 promoted of 21; the opening is money-bound) | | | | | | | | | |
