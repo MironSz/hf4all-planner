@@ -85,4 +85,10 @@ Medians stable over b16-b31: Home Y14-16, first Rocket flight Y23-26, first Fact
 Same code, same p03: b28+b29 23/15/8, b30+b31 20/12/8 - a pair of batches moves +-4 GW Op by seeds alone; p11 and p12 are inside that.
 After a Factory, the Rocket leaves its Site 5+ years later in 149 of 439 Factories (b28-b35), 60 of them with no refuel in between
 (ET 185, boost 182, refuel 173, fundraise 183 Ops in those gaps) - part of it is the ET kit made on the spot, not idleness.
-| b36+b37 | p13 | p03 + aquas.priority 0.149 -> 0.45 (p02 on p00 was promising: 11 GW Op, 8 TW, 6 promoted of 21; the opening is money-bound) | | | | | | | | | |
+| b36+b37 | p13 | p03 + aquas.priority 0.149 -> 0.45 (p02 on p00 was promising: 11 GW Op, 8 TW, 6 promoted of 21; the opening is money-bound) | 113.7 / 101.3 | 13 (12 Op)/42 | GW Op 25/42 (Y 63.8 / 60.2) | promoted 8 | 39.3 / 43.4 | 2.5 / 2.8 | 14/42 | 0 | inside the noise of p03; opening not faster (medians Home Y15/Y18, first Rocket flight Y25/Y26, first Factory Y28/Y30) |
+p11, p12, p13: none outside the +-4 seat noise of a 14-game pair. Weights stay p03; back to bugs in the weakest seats.
+b37 s35884 P2 (no Home Bernal, 0 Factories, VP 6): L4 Antimatter Factory + Brayton + Project Orion + Bubble Membrane + Qu Tube at LEO a
+Therm short from Y24; every Hand radiator took it over Mass 23, so "research a radiator" (a light one, change 124) Y22-Y84 - 50 years of
+freeMarket. Fix: HomeBernalGoal's not-Operational branch tries swapAtBank (change 96) before asking a research or a write-off. Replay from
+Y21: swap Y28, the Bernal flies Y29, anchored at GEO Y30, the factory network runs from Y31.
+| b38+b39 | p03 | code: Home Bernal swap at LEO when not Operational | | | | | | | | | |

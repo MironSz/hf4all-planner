@@ -391,6 +391,14 @@ public final class HomeBernalGoal implements Goal {
             if (!StateOps.atBank(p, s.node)) return ferryAssessment(g, me, s, key, deck, anchor);
             int hi = homeSupportInHand(g, me, deck, key);
             Heavy heavy = supportVerdict(g, me, deck, key, hi);
+            // A support aboard swapped for a Hand card of its deck flies the stack where no single card added does (hand b37 s35884 P2 Y21-Y84:
+            // L4 Antimatter Factory + Brayton + Project Orion + Bubble Membrane + Qu Tube at LEO a Therm short; each Hand radiator over Mass
+            // 23, "research a radiator" for a light one 50 years while Mo / Li Heat Pipe for Qu Tube flew it - no Home Bernal, no Factory, VP 6).
+            if (heavy != Heavy.FINE || hi < 0) {
+                Swap sw = swapAtBank(g, me, key);
+                if (sw != null) return new Assessment(-1, cur.turns(1) + boostShare(p, quote(g, me, List.of(sw.handIdx()))) + fly + anchor, "not Operational at LEO: swap "
+                        + GameData.get().cards.def(sw.out()).front().name + " for " + GameData.get().cards.def(sw.in()).front().name + " at the Bank", SWAP, key);
+            }
             if (heavy == Heavy.NONE) return new Assessment(-1, rebuild(g, me, key), "no " + deck + " lets the Bernal at LEO fly (Mass " + StateOps.cargoMass(p, key) + "): write-off", null, key);
             if (heavy == Heavy.RESEARCH) hi = -1;
             if (hi >= 0 && tooWeakWith(g, me, key, p.hand.get(hi)))
