@@ -69,3 +69,15 @@ Plus HomeBernalGoal.ferryAsks Aquas + sale (s64995). Replay s28605 Y56-Y66: kit 
 b28 s23453 P1 (0 Factories, VP 20): the kit at Lagrange #1061 on 0 fuel after four busted Size Rolls (Y26, ~9%); "write off the rocket (no Site
 for the kit)" read eta:next-factory -0.964 for 17 years - NextFactory read the stranded kit as "Rocket home in 0.0", ETA 7.0 forever. Fix: the
 "no Site for the kit" ETA is read after the write-off (played on a Simulator copy). Replay: written off Y27 (was Y44), the new kit out Y35 (was Y47).
+Open (b29 s89880 P2, 1 Factory): Y35-Y59 the Crew ferried contract cards (M4N229, M4N231); the kit out Y64, on Kollaa (#362, hydration 1)
+from Y67 with fuel 1: "the kit refuels on Kollaa, 1 refuels from our Claim on Eichsfeldia", yet the ISRU refuel there scores -0.002 (no
+factory-network gain) and the project finds no plan in 5 Turns - fundraises to Y84. Suspect: refuelForClaim (change 240) on a 1-step Site. Not fixed.
+| b30+b31 | p03 | code: 58b4de11 (no-Site ETA read after the write-off) | 103.0 / 97.8 | 12 (12 Op)/42 | GW Op 20/42 | promoted 8 | 40.2 / 40.3 | 2.5 / 2.7 | 13/42 | 0 | level with b28+b29 (23/15/8): the write-off fix is neutral in sum |
+b30 s68991 P2: C C C C C (Leda, Lysithea, Elara, Himalia, then Hellas). Replay Y38-Y41: type plan H (C 0.0), but the only priced Site is our C Claim
+Lysithea at 10.70 (the 10 VP fewTypesPenalty in it) - the Rocket flies on the Crew engine (9 fuel/burn; CT045/CT050 net 2-4), only the
+Jovian irregulars it claimed in Y26 are in reach. Weighing, not a bug: the ship never got a real thruster.
+Factories that never ET-produced: b30 s66087 P2 (1 C Factory Y24, 0 ET in 60 years), s44424 P1 (2 Factories), b31 s22044 P2 (3 Factories).
+b30 s66087 P2: the Rocket on its own C Factory (#341) with 0 fuel Y24-Y29, written off Y29; the Hand's C-black CB065 held for the boosted kit.
+The three no-ET seats share a slow start: first Rocket flight Y32-Y35 (median of all seats Y23-Y26), Black-Sides 0 on every flight.
+Medians stable over b16-b31: Home Y14-16, first Rocket flight Y23-26, first Factory Y27-31. No code fix this round; next: weights.
+| b32+b33 | p11 | p03 + gwRocket.priority 1.99 -> 4.0 + factoryNetwork.fewTypesPenalty 10 -> 20 (p07 + p09, both above p03 before) | | | | | | | | | |
