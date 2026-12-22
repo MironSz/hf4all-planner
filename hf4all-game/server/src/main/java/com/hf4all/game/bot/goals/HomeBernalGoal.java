@@ -1317,7 +1317,16 @@ public final class HomeBernalGoal implements Goal {
         }
         if (where == null) {
             int hi = supportInHand(g, p, deck, bs);
-            if (hi >= 0) out.add(Asks.transport(this, params, TransportGoal.args("support", "rocket", bs.node, null), TransportGoal.Plan.boost(List.of(p.hand.get(hi)), "leo", null, 0, null), "boost the " + deck + " to LEO for the Bernal at " + bs.node));
+            if (hi >= 0) {
+                out.add(Asks.transport(this, params, TransportGoal.args("support", "rocket", bs.node, null), TransportGoal.Plan.boost(List.of(p.hand.get(hi)), "leo", null, 0, null), "boost the " + deck + " to LEO for the Bernal at " + bs.node));
+                // Short of the boost's money nothing asked for it: hand b25 s64995 P1 Y17-Y72, the Bernal at GEO a reactor short, 1 Aqua, "nothing"
+                // every Turn for 55 years (no Fundraise, no sale). The boost and the ferry's tanks, a card the ferry does not take sold for them.
+                int need = quote(g, me, List.of(hi)) + FLIGHT_TANKS + params.economy.reserveAquas;
+                if (p.aquas < need) {
+                    out.add(Asks.aquas(this, params, need, g.year, "the " + deck + "'s boost and ferry to the Bernal at " + bs.node + " (" + need + ")"));
+                    if (g.turn.op == null) out.add(Asks.sale(this, params, "money for the " + deck + "'s ferry to the Bernal"));
+                }
+            }
             return out;
         }
         if (moved) return out;

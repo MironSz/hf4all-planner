@@ -167,6 +167,42 @@ public final class RocketKit {
         return did;
     }
 
+    /**
+     * F2a with the readings' fountains: {@link #enginesOn} counts a heatsink fountain on its light side ({@link FactoryKitGoal#afterFirstUse});
+     * a stack over Dry Mass {@code maxDry} rotates its heavy fountains to light (G1g, a free action) until it is not. Hand b20 s28605 P1
+     * Y56-Y71: Dry Mass 24 with a heavy fountain aboard, 23 as priced - every leg refused for 15 years. (b24-b27 with the readings made
+     * heavy instead, 4ade854b: GW Op 19 / TW 9.5 per 42 seats against 28 / 15 - ships that fly were dropped.)
+     */
+    public static boolean fountainsToLight(GameOps ops, String key, int maxDry) {
+        boolean did = false;
+        for (int i = 0; ; i++) {
+            Stack s = ops.state().players.get(ops.me()).stacks.get(key);
+            if (s == null || s.fuel == null || s.fuel.dry <= maxDry || i >= s.cards.size()) return did;
+            CardInst c = s.cards.get(i);
+            if (c.crew != null || c.isLight() || !com.hf4all.game.engine.Cards.stats(c).ab("fountain")) continue;
+            if (!ops.exec(Cmd.of("actions.radiatorToLight", key, i, false).labeled("rotate " + com.hf4all.game.engine.Cards.stats(c).name + " to light: Dry Mass " + s.fuel.dry + " over " + maxDry + " (F2a)"))) return did;
+            did = true;
+        }
+    }
+
+    /** The heavy heatsink fountains among the cards {@code uids} at the Bank node rotated to light (G1g), as the readings count them: the assembly's room on the Fuel Strip. */
+    public static boolean fountainsToLight(GameOps ops, java.util.Set<Integer> uids) {
+        boolean did = false;
+        Player p = ops.state().players.get(ops.me());
+        String bank = StateOps.bankNode(p);
+        for (String key : StateOps.STACKS) {
+            for (int i = 0; ; i++) {
+                Player np = ops.state().players.get(ops.me());
+                Stack s = np.stacks.get(key);
+                if (s == null || !bank.equals(StateOps.stackNode(np, key)) || i >= s.cards.size()) break;
+                CardInst c = s.cards.get(i);
+                if (c.uid == null || !uids.contains(c.uid) || c.crew != null || c.isLight() || !com.hf4all.game.engine.Cards.stats(c).ab("fountain")) continue;
+                if (ops.exec(Cmd.of("actions.radiatorToLight", key, i, false).labeled("rotate " + com.hf4all.game.engine.Cards.stats(c).name + " to light: room for the assembly"))) did = true;
+            }
+        }
+        return did;
+    }
+
     /* ---------------------------------------------------------------- engines */
 
     /** The best engine (net thrust) of stack {@code key}, read on a copy where we are current with some fuel aboard (memoised). */
@@ -256,19 +292,6 @@ public final class RocketKit {
         if (withCrew && crew == null) return out;
         Stack r = Stack.at(StateOps.bankNode(p));
         if (withCrew) r.cards.add(StateCopy.copy(crew));
-        // F2a at the activation: the cards as they lift off, before their first use lightens them (afterFirstUse below prices the trip).
-        // Hand b20 s28605 P1 Y56-Y71: Dry Mass 24 at the Bank, 23 or less as priced - the kit "flew to Titan" every Turn, every leg refused.
-        if (!cards.isEmpty()) {
-            Stack heavy = Stack.at(r.node);
-            heavy.cards.addAll(r.cards);
-            for (CardInst x : cards) heavy.cards.add(StateCopy.copy(x));
-            p.stacks.rocket = heavy;
-            if (StateOps.cargoMass(p, "rocket") < FuelTrack.MAX_MASS) {
-                StateOps.syncRocketDry(p);
-                withFuel(c, p, "rocket", heavy);
-                if (heavy.fuel.dry > FuelTrack.MAX_DRY_TO_MOVE) return out;
-            }
-        }
         for (CardInst x : cards) r.cards.add(FactoryKitGoal.afterFirstUse(StateCopy.copy(x)));
         if (r.cards.isEmpty()) return out;
         p.stacks.rocket = r;

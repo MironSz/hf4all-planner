@@ -73,6 +73,9 @@ public final class Flight {
             int planned = Math.max(0, have - leg.jettison());
             if (planned < have && planned >= target) ctx.exec(Cmd.of("actions.jettisonFuel", have - planned, key).labeled("jettison to a lighter weight class"));
         }
+        // F2a: the ship readings count a heatsink fountain on its light side (FactoryKitGoal.afterFirstUse); over Dry Mass 23 the heavy ones are
+        // rotated to light before the activation (G1g, a free action). Hand b20 s28605 P1 Y56-Y71: Dry Mass 24 with a heavy fountain, every leg refused.
+        com.hf4all.game.bot.goals.RocketKit.fountainsToLight(ctx, key, FuelTrack.MAX_DRY_TO_MOVE);
         Cmd start = key.equals("rocket") ? Cmd.of("movement.start", idx, leg.afterburn(), Map.of()) : Cmd.of("movement.start", idx, leg.afterburn(), Map.of(), key);
         if (!ctx.exec(start.labeled("leg " + leg.turn() + " " + String.join(" ", leg.steps())))) return Outcome.NOT_STARTED;
         boolean all = true;

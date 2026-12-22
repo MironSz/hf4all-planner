@@ -539,8 +539,28 @@ public final class FlightLeaf extends Leaf {
         if (assemble == null && crewToAssemble(ops.state(), me)) assemble = c -> false;
         if (assemble != null) {
             boolean aboard = pl.leaveCrew() ? s != null : loc != null && "rocket".equals(loc.key());
+            java.util.Set<Integer> wanted = new java.util.HashSet<>();
+            for (CardInst c : RocketKit.assembledCards(ops.state(), me, assemble)) if (c.uid != null) wanted.add(c.uid);
             boolean moved = RocketKit.assemble(ops, assemble, pl.leaveCrew());
             if (!aboard && !moved) { ops.refuse("the kit does not assemble and the Crew is not aboard"); return false; }
+            // The route was priced with the assembled cards: a refused transfer leaves them at the Bank - do not fly without them.
+            // Hand b25 s49002 P1 Y63: "Dry Mass would exceed 32", then "fly the factory kit to Titan" flown by the Crew alone.
+            Stack rk = ops.state().players.get(me).stacks.rocket;
+            if (rk != null) for (CardInst c : rk.cards) if (c.uid != null) wanted.remove(c.uid);
+            // The Rocket's water FTs of cargo weigh on its Dry Mass; the ship readings fly without them (ftsToPurse): to the purse, then again
+            // (s49002 P1 Y63-Y70: 13 FTs aboard, the kit's transfer refused at 32 every Turn).
+            // The heavy fountains rotated to light as the readings count them (RocketKit.fountainsToLight) make room on the Fuel Strip too.
+            boolean freed = false;
+            if (!wanted.isEmpty() && rk != null && rk.ftsOr0() > 0 && rk.node.equals(StateOps.bankNode(ops.state().players.get(me)))
+                    && ops.exec(Cmd.of("actions.transfer", "rocket", "leo", List.of(), rk.ftsOr0(), 0).labeled(rk.ftsOr0() + " FTs of cargo back to the purse at the Bank: the kit goes aboard"))) freed = true;
+            if (!wanted.isEmpty()) { java.util.Set<Integer> all = new java.util.HashSet<>(wanted); if (rk != null) for (CardInst c : rk.cards) if (c.uid != null) all.add(c.uid); freed |= RocketKit.fountainsToLight(ops, all); }
+            if (freed) {
+                did = true;
+                moved |= RocketKit.assemble(ops, assemble, pl.leaveCrew());
+                rk = ops.state().players.get(me).stacks.rocket;
+                if (rk != null) for (CardInst c : rk.cards) if (c.uid != null) wanted.remove(c.uid);
+            }
+            if (!wanted.isEmpty()) { if (!did && !moved) ops.refuse(wanted.size() + " card(s) of the assembled Rocket stay at the Bank"); return did || moved; }
             did |= moved;
         }
         if (pl.fts() > 0) {
