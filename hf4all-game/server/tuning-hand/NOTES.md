@@ -80,4 +80,5 @@ Factories that never ET-produced: b30 s66087 P2 (1 C Factory Y24, 0 ET in 60 yea
 b30 s66087 P2: the Rocket on its own C Factory (#341) with 0 fuel Y24-Y29, written off Y29; the Hand's C-black CB065 held for the boosted kit.
 The three no-ET seats share a slow start: first Rocket flight Y32-Y35 (median of all seats Y23-Y26), Black-Sides 0 on every flight.
 Medians stable over b16-b31: Home Y14-16, first Rocket flight Y23-26, first Factory Y27-31. No code fix this round; next: weights.
-| b32+b33 | p11 | p03 + gwRocket.priority 1.99 -> 4.0 + factoryNetwork.fewTypesPenalty 10 -> 20 (p07 + p09, both above p03 before) | | | | | | | | | |
+| b32+b33 | p11 | p03 + gwRocket.priority 1.99 -> 4.0 + factoryNetwork.fewTypesPenalty 10 -> 20 (p07 + p09, both above p03 before) | 103.0 / 101.3 | 11 (11 Op)/42 | GW Op 29/42 (Y 71.5 / 64.6) | promoted 6 | 41.3 / 41.6 | 2.6 / 2.6 | 15/42 | 0 | GW Op up (20 -> 29) but late, TW and promoted down: no gain over p03 (28/15/7.5). The 20 VP penalty did not cut duplicates (15): they are the only Sites in reach |
+| b34+b35 | p12 | p03 + goodRocket.cruisePriority/landerPriority 1.34 -> 2.5 (weak ships: Crew engine, 0 Black-Sides in the weak seats) | | | | | | | | | |
