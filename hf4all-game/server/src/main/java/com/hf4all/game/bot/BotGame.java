@@ -142,12 +142,13 @@ public final class BotGame {
         Path out = Path.of(args.length > 1 ? args[1] : "target/bot-game-" + seed + ".log");
         BotParams params = args.length > 2 ? BotParams.load(Path.of(args[2])) : BotParams.defaults();
         DecisionLog log = new DecisionLog(false);
-        // The v3 GoalBot (the goal DAG of Goals.standard) by default (-Dbot.kind=goal); -Dbot.kind=hybrid plays HybridBot, -Dbot.kind=stage1 plays the stage-1 Bot.
-        String kind = System.getProperty("bot.kind", BotKinds.GOAL);
+        // The Portfolio Executive MPC bot by default (-Dbot.kind=portfolio); -Dbot.kind=goal/hybrid/stage1 for legacy bots.
+        String kind = System.getProperty("bot.kind", BotKinds.PORTFOLIO);
         BotFactory factory = switch (kind.toLowerCase(java.util.Locale.ROOT)) {
             case BotKinds.STAGE1 -> Bot::new;
             case BotKinds.HYBRID -> HybridBot::new;
-            default -> GoalBot::new;
+            case BotKinds.GOAL -> GoalBot::new;
+            default -> com.hf4all.game.bot.portfolio.PortfolioBot::new;
         };
         // -Dhistory.dir=DIR records the game's history there (history.GameRecorder; -Dhistory.id, default the directory's name, is its gameId).
         GameObserver rec = null;
